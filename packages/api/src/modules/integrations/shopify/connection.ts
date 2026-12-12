@@ -22,7 +22,10 @@ import { and, eq, like, ne, sql } from "@workspace/db";
 import { shopifyConnection, workspaceSecret } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+} from "../../audit/service";
 import { claimTrialIdentity } from "../../billing/trial-identity";
 import {
   decryptWorkspaceSecret,
@@ -146,15 +149,14 @@ export async function connectShopifyShop(
         .where(eq(shopifyConnection.workspaceId, workspaceId))
         .for("update");
     }
-    let disconnected = 0;
+    const disconnected: string[] = [];
     for (const holder of holders) {
-      const removed = await removeShopifyConnection(tx, {
-        workspaceId: holder.workspaceId,
-        shop: input.shop,
-        // No actor or request details: they belong to another workspace.
-        audit: { actorType: "system", diff: { reason: "connected_elsewhere" } },
-      });
-      if (removed !== null) disconnected += 1;
+      const removed = await deleteShopifyConnection(
+        tx,
+        holder.workspaceId,
+        input.shop,
+      );
+      if (removed !== null) disconnected.push(holder.workspaceId);
     }
 
     await tx
@@ -189,6 +191,16 @@ export async function connectShopifyShop(
       kind: "shopify",
       id: input.shop,
     });
+    // The audit chains last, in one order: another takeover (Salla, Zid,
+    // Meta) may audit the same workspaces the other way round (#692).
+    await acquireWorkspaceAuditLocks(tx, workspaceIds);
+    for (const workspaceId of disconnected) {
+      // No actor or request details: they belong to another workspace.
+      await recordDisconnected(tx, workspaceId, input.shop, {
+        actorType: "system",
+        diff: { reason: "connected_elsewhere" },
+      });
+    }
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -202,7 +214,7 @@ export async function connectShopifyShop(
       },
       tx,
     );
-    return { disconnected };
+    return { disconnected: disconnected.length };
   });
 }
 
