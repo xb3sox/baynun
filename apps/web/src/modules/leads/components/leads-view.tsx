@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Card } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
@@ -37,6 +38,7 @@ import {
 } from "~/modules/common/records/use-workspace-lookups";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
+import { ContactInitial } from "~/modules/inbox/components/conversation-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
@@ -222,56 +224,82 @@ interface RowsProps {
   agentName: (id: string) => string | undefined;
 }
 
-/** Wide screens: a real table. Below `lg` the cards below are shown instead. */
+/**
+ * Wide screens: a real table on one surface, its rows Mirsal tiles (#694):
+ * inset, no hairlines, the open lead the one indigo-tinted row; ≤ 56 px.
+ * Below `lg` the tile list below is shown instead.
+ */
 function LeadsTable({ rows, hrefFor, selectedId, agentName }: RowsProps) {
   const { t, i18n } = useTranslation("dashboard");
   const router = useRouter();
+  const cell =
+    "py-1.5 transition-colors duration-(--duration-micro) group-hover/row:bg-muted group-data-[state=selected]/row:bg-accent first:rounded-s-lg last:rounded-e-lg";
   return (
-    <div className="bg-card hidden overflow-hidden rounded-lg border lg:block">
-      <Table>
+    <Card className="hidden p-1.5 lg:block">
+      <Table className="border-separate border-spacing-y-0.5">
         <TableCaption className="sr-only">{t("leads.tableLabel")}</TableCaption>
-        <TableHeader className="bg-muted/60">
-          <TableRow>
-            <TableHead scope="col">{t("leads.fields.name")}</TableHead>
-            <TableHead scope="col">{t("leads.columns.contact")}</TableHead>
-            <TableHead scope="col">{t("leads.fields.interest")}</TableHead>
-            <TableHead scope="col">{t("leads.columns.sourceAgent")}</TableHead>
-            <TableHead scope="col">{t("leads.fields.status")}</TableHead>
-            <TableHead scope="col">{t("leads.fields.created")}</TableHead>
+        <TableHeader className="[&_tr]:border-0">
+          <TableRow className="hover:bg-transparent">
+            {(
+              [
+                t("leads.fields.name"),
+                t("leads.columns.contact"),
+                t("leads.fields.interest"),
+                t("leads.columns.sourceAgent"),
+                t("leads.fields.status"),
+                t("leads.fields.created"),
+              ] as const
+            ).map((label) => (
+              <TableHead
+                key={label}
+                scope="col"
+                className="text-muted-foreground h-9 text-xs"
+              >
+                {label}
+              </TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((lead) => {
             const preview = leadPreview(lead);
+            const label = leadLabel(lead, t("leads.guest"));
+            const selected = lead.id === selectedId;
             return (
               <TableRow
                 key={lead.id}
                 data-lead-id={lead.id}
-                data-state={lead.id === selectedId ? "selected" : undefined}
-                className="hover:bg-accent/60 data-[state=selected]:bg-accent cursor-pointer"
+                data-state={selected ? "selected" : undefined}
+                className="group/row cursor-pointer border-0 hover:bg-transparent data-[state=selected]:bg-transparent"
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest("a,button")) return;
                   router.push(hrefFor(lead.id), { scroll: false });
                 }}
               >
-                <TableCell className="max-w-48">
-                  <Link
-                    href={hrefFor(lead.id)}
-                    scroll={false}
-                    className="focus-visible:outline-ring block min-h-6 min-w-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                  >
-                    <bdi>{leadLabel(lead, t("leads.guest"))}</bdi>
-                  </Link>
-                  {lead.company ? (
-                    <span className="text-muted-foreground block truncate text-xs">
-                      <bdi>{lead.company}</bdi>
-                    </span>
-                  ) : null}
+                <TableCell className={cn(cell, "max-w-56")}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <LeadInitial name={label} selected={selected} />
+                    <div className="flex min-w-0 flex-col">
+                      <Link
+                        href={hrefFor(lead.id)}
+                        scroll={false}
+                        dir="auto"
+                        className="focus-visible:outline-ring block min-h-6 w-fit max-w-full min-w-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      >
+                        {label}
+                      </Link>
+                      {lead.company ? (
+                        <span className="text-muted-foreground block truncate text-xs">
+                          <bdi>{lead.company}</bdi>
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
                 </TableCell>
-                <TableCell>
+                <TableCell className={cn(cell, "max-w-52")}>
                   <ContactLines phone={lead.phone} email={lead.email} />
                 </TableCell>
-                <TableCell className="max-w-64 whitespace-normal">
+                <TableCell className={cn(cell, "max-w-64 whitespace-normal")}>
                   {preview ? (
                     <span className="line-clamp-2 text-sm">
                       <bdi>{preview}</bdi>
@@ -282,18 +310,18 @@ function LeadsTable({ rows, hrefFor, selectedId, agentName }: RowsProps) {
                     </span>
                   )}
                 </TableCell>
-                <TableCell>
-                  <div className="flex flex-col gap-0.5">
+                <TableCell className={cell}>
+                  <div className="flex flex-col">
                     <ChannelLabel channel={lead.source} />
                     <span className="text-muted-foreground text-xs">
                       {agentName(lead.agentId)}
                     </span>
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell className={cell}>
                   <LeadStatusBadge status={lead.status} />
                 </TableCell>
-                <TableCell>
+                <TableCell className={cell}>
                   <time
                     dateTime={lead.createdAt}
                     title={formatDateTime(lead.createdAt, i18n.language)}
@@ -307,61 +335,84 @@ function LeadsTable({ rows, hrefFor, selectedId, agentName }: RowsProps) {
           })}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }
 
-/** Narrow screens: one card per lead, the whole card opens the sheet. */
+/**
+ * Narrow screens: the same tiles as a list on one surface; the whole tile
+ * opens the sheet. The name truncates and the status pill never clips.
+ */
 function LeadsCards({ rows, hrefFor, selectedId, agentName }: RowsProps) {
   const { t, i18n } = useTranslation("dashboard");
   return (
-    <ul
-      aria-label={t("leads.listLabel")}
-      className="flex flex-col gap-2 lg:hidden"
-    >
-      {rows.map((lead) => {
-        const preview = leadPreview(lead);
-        return (
-          <li key={lead.id}>
-            <Link
-              href={hrefFor(lead.id)}
-              scroll={false}
-              aria-current={lead.id === selectedId ? "true" : undefined}
-              className="bg-card hover:bg-accent/60 focus-visible:outline-ring aria-[current=true]:bg-accent flex flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden
-                  className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
-                >
-                  <Icons.UserRound className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1 truncate font-semibold">
-                  <bdi>{leadLabel(lead, t("leads.guest"))}</bdi>
-                </span>
-                <LeadStatusBadge status={lead.status} />
-              </div>
-              <ContactLines phone={lead.phone} email={lead.email} />
-              {preview ? (
-                <p className="text-muted-foreground line-clamp-2 text-sm">
-                  <bdi>{preview}</bdi>
-                </p>
-              ) : null}
-              <div className="text-muted-foreground flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
-                <ChannelLabel channel={lead.source} />
-                <span aria-hidden>·</span>
-                <span className="min-w-0 truncate">
-                  {agentName(lead.agentId)}
-                </span>
-                <time dateTime={lead.createdAt} className="ms-auto shrink-0">
-                  {formatRelativeTime(lead.createdAt, i18n.language)}
-                </time>
-              </div>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <Card className="p-1.5 lg:hidden">
+      <ul aria-label={t("leads.listLabel")} className="flex flex-col gap-0.5">
+        {rows.map((lead) => {
+          const preview = leadPreview(lead);
+          const label = leadLabel(lead, t("leads.guest"));
+          const selected = lead.id === selectedId;
+          return (
+            <li key={lead.id}>
+              <Link
+                href={hrefFor(lead.id)}
+                scroll={false}
+                data-lead-id={lead.id}
+                aria-current={selected ? "true" : undefined}
+                className="hover:bg-muted focus-visible:outline-ring aria-[current=true]:bg-accent flex min-w-0 items-start gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+              >
+                <LeadInitial name={label} selected={selected} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 flex-1">
+                      <span
+                        dir="auto"
+                        className="min-w-0 truncate text-sm font-medium"
+                      >
+                        {label}
+                      </span>
+                    </span>
+                    <LeadStatusBadge status={lead.status} />
+                  </div>
+                  {preview ? (
+                    <p className="text-muted-foreground flex min-w-0 text-xs">
+                      <span dir="auto" className="min-w-0 truncate">
+                        {preview}
+                      </span>
+                    </p>
+                  ) : null}
+                  <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+                    <ChannelIcon channel={lead.source} />
+                    <span className="min-w-0 truncate">
+                      {agentName(lead.agentId)}
+                    </span>
+                    <time
+                      dateTime={lead.createdAt}
+                      className="ms-auto shrink-0"
+                    >
+                      {formatRelativeTime(lead.createdAt, i18n.language)}
+                    </time>
+                  </div>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/** The lead's initial on the indigo tile the inbox uses; card on the open row. */
+function LeadInitial({ name, selected }: { name: string; selected: boolean }) {
+  return (
+    <ContactInitial
+      name={name}
+      className={cn(
+        "size-9 shrink-0",
+        selected && "[&_[data-slot=avatar-fallback]]:bg-card",
+      )}
+    />
   );
 }
 
@@ -408,18 +459,18 @@ function ChannelLabel({ channel }: { channel: LeadSummary["source"] }) {
 
 function ListSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="flex flex-col gap-2">
+    <Card role="status" aria-label={label} className="flex flex-col p-1.5">
       {Array.from({ length: 6 }, (_, i) => (
-        <div
-          key={i}
-          className="bg-card flex flex-col gap-2 rounded-lg border p-3"
-        >
-          <Skeleton className="h-5 w-1/3" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-4 w-4/5" />
+        <div key={i} className="flex items-center gap-3 px-2.5 py-2">
+          <Skeleton className="size-9 shrink-0 rounded-lg" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+          <Skeleton className="h-5 w-16 shrink-0 rounded-xl" />
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 

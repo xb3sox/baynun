@@ -5,12 +5,14 @@ import { APPOINTMENT_TRANSITIONS } from "@workspace/shared/constants";
 import {
   allowedActions,
   APPOINTMENT_STATUSES,
-  appointmentStatusVariant,
+  appointmentStatusTone,
   canConfirmDirectly,
   effectiveTime,
   groupAppointments,
   isAiReadTime,
   isConfirmedAppointment,
+  overflowActions,
+  primaryAction,
 } from "./state";
 
 import type { AppointmentStatus } from "./state";
@@ -52,12 +54,13 @@ describe("allowedActions", () => {
 });
 
 describe("status presentation", () => {
-  it("gives every status a variant", () => {
+  it("gives every status one tone of the shared status badge (#289)", () => {
     for (const status of APPOINTMENT_STATUSES) {
-      expect(appointmentStatusVariant(status)).toBeTruthy();
+      expect(appointmentStatusTone(status)).toBeTruthy();
     }
-    expect(appointmentStatusVariant("confirmed")).toBe("success");
-    expect(appointmentStatusVariant("rejected")).toBe("destructive");
+    expect(appointmentStatusTone("requested")).toBe("info");
+    expect(appointmentStatusTone("confirmed")).toBe("success");
+    expect(appointmentStatusTone("rejected")).toBe("danger");
   });
 
   it("calls it a request until it is confirmed", () => {
@@ -184,5 +187,36 @@ describe("AI-read times (issue #201)", () => {
         confirmedAt: "2026-12-02T15:00:00Z",
       }),
     ).toBe(true);
+  });
+});
+
+describe("primaryAction / overflowActions (#289 compact rows)", () => {
+  it("offers one forward move per open status, and only when allowed", () => {
+    expect(primaryAction("requested")).toBe("confirm");
+    expect(primaryAction("rescheduled")).toBe("confirm");
+    expect(primaryAction("confirmed")).toBe("complete");
+    for (const status of ["rejected", "cancelled", "completed"] as const) {
+      expect(primaryAction(status)).toBeUndefined();
+    }
+    for (const status of APPOINTMENT_STATUSES) {
+      const primary = primaryAction(status);
+      if (primary) expect(allowedActions(status)[primary]).toBe(true);
+    }
+  });
+
+  it("folds every other allowed action into the overflow menu", () => {
+    for (const status of APPOINTMENT_STATUSES) {
+      const allowed = allowedActions(status);
+      const primary = primaryAction(status);
+      const overflow = overflowActions(status);
+      expect(overflow).not.toContain(primary);
+      const all = [...overflow, ...(primary ? [primary] : [])].sort();
+      expect(all).toEqual(
+        Object.entries(allowed)
+          .filter(([, ok]) => ok)
+          .map(([action]) => action)
+          .sort(),
+      );
+    }
   });
 });
