@@ -8,7 +8,7 @@ import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
 import { DashboardPage } from "../pages/dashboard.page";
 
-test("workspace billing settings show top-up packs but no template plans", async ({
+test("workspace billing settings show the plan picker and top-up packs, no template plans", async ({
   page,
 }) => {
   const dashboard = new DashboardPage(page);
@@ -55,9 +55,17 @@ test("workspace billing settings show top-up packs but no template plans", async
       topUps.getByRole("button", { name: "Buy 5,000 AI credits" }),
     ).toBeEnabled();
 
-    // Whole page but the top-up packs, sidebar included: no template catalog
-    // copy anywhere.
+    // The owner sees the plan picker (#590). Paid checkout is off, so each
+    // plan offers "Talk to us" instead of a checkout button.
+    const plans = page.getByTestId("billing-plans");
+    await expect(plans.getByText("Plans", { exact: true })).toBeVisible();
+    await expect(plans.getByTestId("billing-plan")).toHaveCount(2);
+    await expect(plans.getByText("Talk to us").first()).toBeVisible();
+
+    // Whole page but the top-up packs and plan picker, sidebar included: no
+    // template catalog copy anywhere.
     await topUps.evaluate((card) => card.remove());
+    await plans.evaluate((card) => card.remove());
     const text = await page.locator("body").innerText();
     expect(text).not.toMatch(CURRENCY_AMOUNT);
     for (const name of [
