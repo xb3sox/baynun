@@ -186,7 +186,7 @@ Follow [`infra/gcp/README.md`](../../infra/gcp/README.md#first-time-apply): stat
 ### What the workflow does
 
 1. Reads the live web service config (its plain env becomes the web image's build args) and records the live web revision and worker image.
-2. Builds and pushes `web:staging-<sha>`, `worker:<sha>` and `worker-migrate:<sha>`. The web build gets **throwaway random secrets**: the build only checks their format and its output does not depend on them, so CI never reads a real secret.
+2. Builds and pushes `web:staging-<sha>`, `worker:<sha>` and `worker-migrate:<sha>` from a checkout in `src/` (the build context; the Google auth credentials file stays outside it, `.dockerignore` excludes it too, and a step fails the build if one is in the context). The web build gets **throwaway random secrets**: the build only checks their format and its output does not depend on them, so CI never reads a real secret.
 3. Points the migration job at the new image and runs it (step 2 above): `drizzle-kit migrate`, then `db:status`; the job fails on pending migrations or a pgvector older than 0.8.0.
 4. Deploys the new web revision **without traffic**; Cloud Run marks it ready only once its `/api/health` startup probe passes (the `run.app` URL is closed: ingress internal + load balancer, so there is no pre-traffic URL to test).
 5. Deploys the worker, moves 100% of web traffic to the new revision and checks `/api/health`, `/api/ready` and `/ar` on `STAGING_URL` (through the load balancer).
@@ -217,7 +217,7 @@ Artifact Registry keeps the 10 most recent versions of each image. Database: mig
 **`CD / Deploy production`** ([`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml)) is the only workflow that deploys production. Nothing deploys it automatically.
 
 - **Start:** Actions, `CD / Deploy production`, **Run workflow** from `main`, with the full commit SHA of a release that `CD / Deploy staging` deployed successfully.
-- **Check job:** skips with a notice until the `PRODUCTION_*` repository variables exist ([`infra/gcp/README.md`](../../infra/gcp/README.md#production)); otherwise refuses a run not from `main`, a commit not on `main`, or a commit with no successful `staging` deployment.
+- **Check job:** skips with a notice until the `PRODUCTION_*` repository variables exist ([`infra/gcp/README.md`](../../infra/gcp/README.md#production)); otherwise fails closed unless the `Production` environment requires the owner's review and allows `main` only (set both **before** the variables), and refuses a run not from `main`, a commit not on `main`, or a commit without a successful `CD / Deploy staging` run on `main` whose deploy job ran (not skipped).
 - **Approval:** the deploy job runs in the `Production` GitHub environment; the owner (required reviewer) approves each run. WIF for the production project accepts only this workflow file, from `main`, in `Production`.
 - **Deploy:** the same steps as [What the workflow does](#what-the-workflow-does), on `wasil-production-*` and `PRODUCTION_URL`: the release's images are built again for production (the web image inlines production's public settings), then migrate, no-traffic web revision, worker, traffic shift, smoke test through the load balancer, and automatic rollback on failure or cancellation.
 - **Before you run it:** read the release's migrations (step 1); a release that is not safe for the pipeline is deployed by hand, as on staging.

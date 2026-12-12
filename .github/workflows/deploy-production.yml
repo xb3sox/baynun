@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read # compare the release with main
-      deployments: read # find the release's staging deployment
+      actions: read # find the release's staging run; read the Production environment's protection
     outputs:
       ready: ${{ steps.vars.outputs.ready }}
 
@@ -66,9 +66,47 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Only a commit of main that staging deployed and smoke-tested may go
-      # to production. The run itself must come from main too: WIF rejects
-      # any other ref.
+      # Fail closed: without a required reviewer (the repository owner) and a
+      # main-only branch policy on `Production`, nothing would stop an
+      # unapproved deploy. Set both BEFORE the PRODUCTION_* variables
+      # (infra/gcp/README.md, Production).
+      - name: 🛡️ Check the Production environment is protected
+        if: steps.vars.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          env_json=$(gh api "repos/$GITHUB_REPOSITORY/environments/Production") || {
+            echo "::error::Cannot read the Production environment's protection rules; refusing to deploy."
+            exit 1
+          }
+          problems=()
+          reviewer=$(jq -r --arg owner "$GITHUB_REPOSITORY_OWNER" \
+            '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?.reviewer | (.login // .slug // empty)] | index($owner) // empty' <<<"$env_json")
+          [ -n "$reviewer" ] || problems+=("required reviewers must include $GITHUB_REPOSITORY_OWNER")
+
+          custom=$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<<"$env_json")
+          if [ "$custom" != true ]; then
+            problems+=("deployment branches must be a custom policy allowing main only")
+          else
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/Production/deployment-branch-policies" \
+              --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | sort | join(",")') || {
+              echo "::error::Cannot read the Production deployment branch policies; refusing to deploy."
+              exit 1
+            }
+            [ "$branches" = "branch:main" ] || problems+=("deployment branch policies must be exactly main (got: ${branches:-none})")
+          fi
+
+          if [ "${#problems[@]}" -gt 0 ]; then
+            for p in "${problems[@]}"; do echo "::error::Production environment: $p."; done
+            echo "::error::Fix Settings > Environments > Production (infra/gcp/README.md, Production) and run again."
+            exit 1
+          fi
+          echo "Production environment: owner review required, main only."
+
+      # Only a commit of main that a successful CD / Deploy staging run on
+      # main deployed (its deploy job ran, not skipped) may go to
+      # production. The run itself must come from main too: WIF rejects any
+      # other ref.
       - name: 🧾 Check the release was deployed to staging
         if: steps.vars.outputs.ready == 'true'
         env:
@@ -93,18 +131,21 @@ jobs:
             exit 1
           fi
 
+          # Workflow runs are written by GitHub Actions only, unlike
+          # deployment statuses (any token with deployments: write).
           deployed=false
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=staging&sha=$SHA&per_page=100" --jq '.[].id'); do
-            # Any success counts: GitHub marks an older deployment
-            # `inactive` once a newer one succeeds.
-            ok=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=100" --jq 'any(.[]; .state == "success")')
-            if [ "$ok" = true ]; then
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs?head_sha=$SHA&branch=main&status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch == "main" and .path == ".github/workflows/deploy-staging.yml") | .id'); do
+            ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              --jq 'any(.jobs[]; .name == "🚀 Deploy staging" and .conclusion == "success")')
+            if [ "$ran" = true ]; then
               deployed=true
+              echo "Staging run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
               break
             fi
           done
           if [ "$deployed" != true ]; then
-            echo "::error::Commit $SHA has no successful staging deployment. Deploy it with CD / Deploy staging first."
+            echo "::error::Commit $SHA has no successful CD / Deploy staging run on main whose deploy job ran. Deploy it to staging first."
             exit 1
           fi
           echo "Commit $SHA is on main and was deployed to staging."
@@ -132,10 +173,14 @@ jobs:
       MIGRATE_JOB: wasil-production-migrate
 
     steps:
+      # Into src/, the only build context: google-github-actions/auth writes
+      # its credentials file (gha-creds-*.json) to the workspace root, which
+      # must never reach an image layer or the build cache.
       - name: ✅ Checkout the release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
+          path: src
           persist-credentials: false
 
       - name: 🔐 Authenticate to Google Cloud
@@ -209,12 +254,20 @@ jobs:
           cat "$RUNNER_TEMP/build-secrets.env" >> "$GITHUB_ENV"
           rm "$RUNNER_TEMP/build-secrets.env"
 
+      - name: 🧯 No credentials in the build context
+        run: |
+          found=$(find src -name 'gha-creds-*.json' -print)
+          if [ -n "$found" ]; then
+            echo "::error::Credential files in the build context: $found"
+            exit 1
+          fi
+
       - name: 🏗️ Build and push web
         id: web
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: .
-          file: apps/web/Dockerfile
+          context: src
+          file: src/apps/web/Dockerfile
           push: true
           tags: ${{ env.REGISTRY }}/web:production-${{ inputs.sha }}
           cache-from: type=gha,scope=web-production
@@ -236,8 +289,8 @@ jobs:
         id: worker_image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: .
-          file: apps/worker/Dockerfile
+          context: src
+          file: src/apps/worker/Dockerfile
           push: true
           tags: ${{ env.REGISTRY }}/worker:${{ inputs.sha }}
           cache-from: type=gha,scope=worker-production
@@ -247,8 +300,8 @@ jobs:
         id: migrate_image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: .
-          file: apps/worker/Dockerfile
+          context: src
+          file: src/apps/worker/Dockerfile
           target: migrate
           push: true
           tags: ${{ env.REGISTRY }}/worker-migrate:${{ inputs.sha }}
@@ -292,7 +345,7 @@ jobs:
         run: gcloud run services update-traffic "$WEB_SERVICE" --region "$REGION" --to-revisions "$REVISION=100" --quiet
 
       - name: 🩺 Smoke-test through the load balancer
-        uses: ./tooling/github/smoke
+        uses: ./src/tooling/github/smoke
         with:
           base-url: ${{ vars.PRODUCTION_URL }}
 
@@ -312,12 +365,16 @@ jobs:
             gcloud run services update-traffic "$WEB_SERVICE" --region "$REGION" \
               --to-revisions "$PREV_WEB=100" --quiet || status=1
           fi
-          if [ -n "$PREV_WORKER" ] && { [ "$WORKER_OUTCOME" = success ] || [ "$WORKER_OUTCOME" = failure ]; }; then
+          if [ -n "$PREV_WORKER" ] && { [ "$WORKER_OUTCOME" = success ] || [ "$WORKER_OUTCOME" = failure ] || [ "$WORKER_OUTCOME" = cancelled ]; }; then
             echo "Worker: back to $PREV_WORKER"
             gcloud run worker-pools deploy "$WORKER_POOL" --region "$REGION" \
               --image "$PREV_WORKER" --quiet || status=1
           fi
-          echo "::error::Deploy failed and was rolled back (migrations are not rolled back; see docs/runbooks/deploy.md)."
+          if [ "$status" -ne 0 ]; then
+            echo "::error::ROLLBACK FAILED: roll back by hand now (docs/runbooks/deploy.md, Rollback on GCP): web to ${PREV_WEB:-?}, worker to ${PREV_WORKER:-?}."
+          else
+            echo "::error::Deploy failed and was rolled back (migrations are not rolled back; see docs/runbooks/deploy.md)."
+          fi
           exit "$status"
 
       - name: 📝 Summary
