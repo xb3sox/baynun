@@ -132,6 +132,20 @@ export async function connectShopifyShop(
           ne(shopifyConnection.workspaceId, input.workspaceId),
         ),
       );
+    // The connection rows of every workspace this connect writes to,
+    // locked up front in one order: two workspaces taking over each
+    // other's shops at once would otherwise each delete the other's row,
+    // then wait on each other (#686).
+    const workspaceIds = [
+      ...new Set([input.workspaceId, ...holders.map((h) => h.workspaceId)]),
+    ].sort();
+    for (const workspaceId of workspaceIds) {
+      await tx
+        .select({ id: shopifyConnection.id })
+        .from(shopifyConnection)
+        .where(eq(shopifyConnection.workspaceId, workspaceId))
+        .for("update");
+    }
     let disconnected = 0;
     for (const holder of holders) {
       const removed = await removeShopifyConnection(tx, {

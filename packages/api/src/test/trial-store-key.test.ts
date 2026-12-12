@@ -10,11 +10,12 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { and, eq, inArray } from "@workspace/db";
+import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   auditEvent,
   organization,
+  shopifyConnection,
   trialRedemption,
   user,
 } from "@workspace/db/schema";
@@ -455,6 +456,90 @@ describe("Shopify shop trial (issue #686)", () => {
         ),
       );
     expect(connected?.diff).toEqual({ shop, trialEnded: true });
+  });
+
+  it("lets two workspaces take over each other's shops at once", async () => {
+    const shopX = shopDomain();
+    const shopY = shopDomain();
+    const x = await trialWorkspace("x1");
+    const y = await trialWorkspace("y1");
+    await connectShop(x, shopX);
+    await connectShop(y, shopY);
+
+    // Holds both workspaces' audit chains, so a swap stops at its first
+    // audit event (in the other workspace, as it disconnects it): without
+    // one lock order, both swaps get that far, each having deleted the
+    // other's connection row, and then wait on each other.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: (pid: number) => void;
+    const atLock = new Promise<number>((resolve) => {
+      locked = resolve;
+    });
+    const blocker = db.transaction(async (tx) => {
+      const [self] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      for (const id of [x.orgId, y.orgId]) {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`audit_chain:${id}`}, 0))`,
+        );
+      }
+      locked(self?.pid ?? 0);
+      await held;
+    });
+    const blockerPid = await atLock;
+    /** Backends waiting on the blocker, directly or behind one that is. */
+    const waiting = async () => {
+      const [row] = await db.execute<{ n: number }>(
+        sql`with direct as (select pid from pg_stat_activity where ${blockerPid}::int = any(pg_blocking_pids(pid)))
+          select count(*)::int as n from pg_stat_activity
+          where pg_blocking_pids(pid) && (array[${blockerPid}::int] || array(select pid from direct))`,
+      );
+      return row?.n ?? 0;
+    };
+    const waitFor = async (count: number) => {
+      for (let i = 0; i < 200 && (await waiting()) < count; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(await waiting()).toBeGreaterThanOrEqual(count);
+    };
+
+    try {
+      const xTakesY = connectShop(x, shopY);
+      await waitFor(1);
+      const yTakesX = connectShop(y, shopX);
+      await waitFor(2);
+      release();
+      await blocker;
+      const results = await Promise.allSettled([xTakesY, yTakesX]);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+    } finally {
+      release();
+      await blocker.catch(() => undefined);
+    }
+
+    const owners = await db
+      .select({
+        shop: shopifyConnection.shop,
+        workspaceId: shopifyConnection.workspaceId,
+      })
+      .from(shopifyConnection)
+      .where(inArray(shopifyConnection.shop, [shopX, shopY]));
+    expect(new Map(owners.map((row) => [row.shop, row.workspaceId]))).toEqual(
+      new Map([
+        [shopX, y.orgId],
+        [shopY, x.orgId],
+      ]),
+    );
+    // Each took a shop the other's trial redeemed.
+    expect(await isTrialRunning(x.orgId)).toBe(false);
+    expect(await isTrialRunning(y.orgId)).toBe(false);
   });
 
   it("still refuses the shop after the redeeming workspace is deleted", async () => {

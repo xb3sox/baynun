@@ -60,7 +60,9 @@ export const claimTrialIdentities = async (
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
     .where(eq(organization.id, workspaceId))
-    .for("update")
+    // Not FOR UPDATE: a takeover's audit event in another workspace holds
+    // that workspace's row FOR KEY SHARE, which this must not wait on.
+    .for("no key update")
     .limit(1);
   if (!workspace?.trialEndsAt) return false;
 
