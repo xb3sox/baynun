@@ -197,9 +197,12 @@ export const splitHeadline = (text: string): [string, string] => {
 export const TwoTone = ({
   text,
   animate = false,
+  accent = "highlight",
 }: {
   text: string;
   animate?: boolean;
+  /** `saffron`: a saffron underline bar, text keeps its colour (the hero's one accent, #278). */
+  accent?: "highlight" | "saffron";
 }) => {
   const [lead, rest] = splitHeadline(text);
   const leadCount = lead.split(" ").length;
@@ -212,7 +215,12 @@ export const TwoTone = ({
         <>
           {" "}
           <span
-            className={cn("text-(--brand-highlight)", animate && "word-rise")}
+            className={cn(
+              accent === "saffron"
+                ? "bg-[linear-gradient(var(--stage-saffron),var(--stage-saffron))] box-decoration-clone bg-[length:100%_0.16em] bg-bottom bg-no-repeat"
+                : "text-(--brand-highlight)",
+              animate && "word-rise",
+            )}
           >
             {animate ? <Words text={rest} offset={leadCount} /> : rest}
           </span>
