@@ -110,6 +110,9 @@ export const formatRestoreCheckReport = (
   for (const key of report.objects.missing) {
     lines.push(`  missing: ${key}`);
   }
+  for (const key of report.objects.pendingWithoutFile) {
+    lines.push(`  warning: pending upload without a file: ${key}`);
+  }
 
   lines.push(
     `rows: ${Object.entries(report.rowCounts)
@@ -160,11 +163,25 @@ const checkObjects = async (
   database: Pick<Database, "execute">,
   listKeys: (prefix: string) => Promise<string[]>,
 ): Promise<ObjectCheck> => {
-  const rows = await database.execute<{ key: string }>(sql`
-    SELECT storage_path AS key FROM data_source WHERE storage_path IS NOT NULL
-    UNION
-    SELECT storage_path AS key FROM message_attachment WHERE storage_path IS NOT NULL`);
+  // A data_source row is written before the browser uploads its file, so a
+  // `pending` source without one is an abandoned upload: a warning, not a
+  // failure (owner decision, #703). A key any other row references must exist.
+  const rows = await database.execute<{ key: string; pending: boolean }>(sql`
+    SELECT key, bool_and(pending) AS pending
+    FROM (
+      SELECT storage_path AS key, status = 'pending' AS pending
+      FROM data_source WHERE storage_path IS NOT NULL
+      UNION ALL
+      SELECT storage_path AS key, false AS pending
+      FROM message_attachment WHERE storage_path IS NOT NULL
+    ) referenced
+    GROUP BY key`);
   const keys = Array.from(rows, (row) => row.key);
+  const pendingKeys = new Set(
+    Array.from(rows)
+      .filter((row) => row.pending)
+      .map((row) => row.key),
+  );
 
   // One paged listing per top-level folder instead of one HEAD per row.
   const prefixes = new Set(
@@ -177,9 +194,11 @@ const checkObjects = async (
     }
   }
 
+  const absent = keys.filter((key) => !present.has(key)).sort();
   return {
     checked: keys.length,
-    missing: keys.filter((key) => !present.has(key)).sort(),
+    missing: absent.filter((key) => !pendingKeys.has(key)),
+    pendingWithoutFile: absent.filter((key) => pendingKeys.has(key)),
   };
 };
 
@@ -235,7 +254,10 @@ export interface TriggerCheck {
 export interface ObjectCheck {
   /** Distinct referenced keys. */
   checked: number;
+  /** Absent keys of completed sources and attachments: the check fails. */
   missing: string[];
+  /** Absent keys only `pending` sources reference (abandoned uploads): warnings. */
+  pendingWithoutFile: string[];
 }
 
 export interface RestoreCheckReport {

@@ -13,6 +13,7 @@ import {
 import { env } from "../env";
 import {
   createRestoreCheckDatabase,
+  formatRestoreCheckReport,
   listBucketKeys,
   runRestoreCheck,
 } from "../restore-check";
@@ -29,6 +30,7 @@ const DATABASE_NAME = `wasil_restore_check_${RUN_ID}`;
 const PREFIX = `restore-check-${RUN_ID}/`;
 const PRESENT_KEY = `${PREFIX}sources/present.txt`;
 const MISSING_KEY = `${PREFIX}sources/missing.txt`;
+const ABANDONED_KEY = `${PREFIX}sources/abandoned.txt`;
 const MIGRATIONS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../migrations",
@@ -66,8 +68,8 @@ describe("restore:check", () => {
       INSERT INTO agent (id, workspace_id, name, slug, updated_at)
       VALUES ('agt_rc', 'org_rc', 'Agent', 'agent', now())`);
     await writer.execute(sql`
-      INSERT INTO data_source (id, workspace_id, agent_id, type, name, storage_path, content_hash, updated_at)
-      VALUES ('src_rc', 'org_rc', 'agt_rc', 'file', 'present.txt', ${PRESENT_KEY}, 'h', now())`);
+      INSERT INTO data_source (id, workspace_id, agent_id, type, name, status, storage_path, content_hash, updated_at)
+      VALUES ('src_rc', 'org_rc', 'agt_rc', 'file', 'present.txt', 'ready', ${PRESENT_KEY}, 'h', now())`);
 
     const body = "restore check";
     const { url } = await getUploadUrl({
@@ -105,6 +107,7 @@ describe("restore:check", () => {
     expect(report.triggers.every((trigger) => trigger.enabled)).toBe(true);
     expect(report.triggers).toHaveLength(5);
     expect(report.objects.missing).toEqual([]);
+    expect(report.objects.pendingWithoutFile).toEqual([]);
     expect(report.objects.checked).toBe(1);
     const [counts] = await writer.execute<{ organization: string }>(
       sql`SELECT count(*) AS organization FROM organization`,
@@ -127,8 +130,8 @@ describe("restore:check", () => {
 
   it("fails and names every missing object", async () => {
     await writer.execute(sql`
-      INSERT INTO data_source (id, workspace_id, agent_id, type, name, storage_path, content_hash, updated_at)
-      VALUES ('src_rc_missing', 'org_rc', 'agt_rc', 'file', 'missing.txt', ${MISSING_KEY}, 'h2', now())`);
+      INSERT INTO data_source (id, workspace_id, agent_id, type, name, status, storage_path, content_hash, updated_at)
+      VALUES ('src_rc_missing', 'org_rc', 'agt_rc', 'file', 'missing.txt', 'ready', ${MISSING_KEY}, 'h2', now())`);
     try {
       const report = await check();
 
@@ -138,6 +141,29 @@ describe("restore:check", () => {
     } finally {
       await writer.execute(
         sql`DELETE FROM data_source WHERE id = 'src_rc_missing'`,
+      );
+    }
+  });
+
+  it("only warns about an abandoned pending upload", async () => {
+    // The row is written before the browser uploads the file (#703, owner
+    // decision): no file for a pending source is a warning, not a failure.
+    await writer.execute(sql`
+      INSERT INTO data_source (id, workspace_id, agent_id, type, name, status, storage_path, content_hash, updated_at)
+      VALUES ('src_rc_abandoned', 'org_rc', 'agt_rc', 'file', 'abandoned.txt', 'pending', ${ABANDONED_KEY}, 'h3', now())`);
+    try {
+      const report = await check();
+
+      expect(report.objects.checked).toBe(2);
+      expect(report.objects.missing).toEqual([]);
+      expect(report.objects.pendingWithoutFile).toEqual([ABANDONED_KEY]);
+      expect(report.ok).toBe(true);
+      expect(formatRestoreCheckReport(report)).toContain(
+        `  warning: pending upload without a file: ${ABANDONED_KEY}`,
+      );
+    } finally {
+      await writer.execute(
+        sql`DELETE FROM data_source WHERE id = 'src_rc_abandoned'`,
       );
     }
   });
