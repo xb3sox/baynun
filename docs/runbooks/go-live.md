@@ -10,7 +10,7 @@ Public launch happens only when every row in the gate table is **pass** with an 
 - The owner chose a Saudi-region cloud for staging and production (#134, 2026-12-11); #135 (production host, region, domain) is still open.
 - No drill in this runbook has been executed yet. Every gate that needs a running host is **blocked-on-owner** until the owner steps in [`infra/gcp/README.md`](../../infra/gcp/README.md) (first-time apply, steps 1 to 8) are done.
 
-For launch purposes this runbook supersedes the Qdrant parts of `docs/BACKUP_AND_RESTORE.md` and `docs/DEPLOYMENT.md` (cleanup: #707): vectors live in Postgres with pgvector, so there is no Qdrant snapshot to back up. Chatwoot remains an optional integration.
+Vectors live in Postgres with pgvector, so backing up Postgres backs up the vectors; there is no separate vector database. Chatwoot remains an optional integration.
 
 **Scope note on #142:** the issue asks for "Sentry". The code ships PostHog as the selected error tracker and Sentry is not wired (see [Error tracking](#error-tracking)). G8 gates on PostHog; **owner to confirm** that substitution, or ask for Sentry to be wired as a separate change.
 
@@ -451,7 +451,6 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 - Sentry is not wired; PostHog is the only error tracker (owner to confirm, see the scope note).
 - Staging deploy is automated but not applied (#134 owner steps); production has no deploy workflow or tfvars (#706).
 - The G11 load test needs many source IPs started together; no workflow does it yet (#708).
-- `docs/BACKUP_AND_RESTORE.md` and `docs/DEPLOYMENT.md` still describe Qdrant (#707).
 - `db:status` exits 0 even with pending migrations, so it cannot gate a deploy script by itself (the Cloud Run migrate job works around it with `grep`).
 - No severity labels yet; the `security` label exists (proposal in [Security findings process](#security-findings-process)).
 - On a Postgres with pgvector older than 0.8.0 every knowledge-backed chat turn fails (#463). `db:status` and the worker start stop on it, but the web start does not check, so run `db:status` on every deploy. The compose image (`pgvector/pgvector:pg18`) is recent enough; a host-installed Postgres may not be.
