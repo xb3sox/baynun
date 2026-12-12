@@ -141,7 +141,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 - **Do (Agent):** [Load test](#load-test), against staging only, from 15 or more source IPs.
 - **Evidence:** the merged report (`g11-offline.json` and the real-model one) and Cloud SQL CPU and connections during the run (Owner: Cloud SQL, Monitoring tab screenshot).
-- **Repo covers:** `pnpm load-test` ([`tooling/scripts/src/load-test.mjs`](../../tooling/scripts/src/load-test.mjs)) with the merge step and the G11 verdict; `TRUSTED_PROXY_PROVIDER=gcp-lb` so rate limits see client IPs.
+- **Repo covers:** `pnpm load-test` ([`tooling/scripts/src/load-test.mjs`](../../tooling/scripts/src/load-test.mjs)) with the merge step and the G11 verdict; the `Load test / staging (G11)` workflow ([`.github/workflows/load-test-staging.yml`](../../.github/workflows/load-test-staging.yml)) that runs it from many runners at once ([recipe](#from-github-actions)); `TRUSTED_PROXY_PROVIDER=gcp-lb` so rate limits see client IPs.
 - **Missing:** a workflow that starts the runners together (#708). Real-model run needs #136 and a provider spend cap (Owner).
 
 ### G12 Security pass
@@ -395,6 +395,26 @@ pnpm load-test merge runner-*.json --out g11-offline.json
 
 G11 evidence: the merged report (`g11-offline.json` and the real-model one; per route the 2xx RPS, p50/p95/p99, status counts with 429 and errors apart, and chat first text), plus database CPU and connection count during the run from the host's metrics, which the script cannot see.
 
+#### From GitHub Actions
+
+The `Load test / staging (G11)` workflow ([`.github/workflows/load-test-staging.yml`](../../.github/workflows/load-test-staging.yml)) runs the recipe above from `runners` GitHub-hosted jobs at once, each at `total_rps / runners`, then merges their reports and writes the verdict to the run summary.
+
+1. **Variables (Owner, once):** repository variables `STAGING_URL` and `PRODUCTION_URL`, both https origins with no path. The workflow refuses to run when either is unset or malformed, or when their hosts match (case and trailing dots ignored). It compares host names only, so keep `STAGING_URL` pointed at staging, never at a production alias.
+2. **No spend (Owner, before every run):** the workflow calls no provider itself, but each chat turn runs staging's chat path. Before an `offline` run set `AI_CHAT_PROVIDER=offline` and `AI_EMBEDDING_PROVIDER=offline` on the staging web service and redeploy; check that a chat reply is the offline quoted answer. Give the test workspace no WhatsApp number, no Chatwoot hand-off, no tools or integrations (Shopify, Salla) and no outgoing webhooks, so a turn reaches nothing outside staging. A `real` run calls staging's live model: use a key with a provider-side spend cap, keep it short (`duration` 60 to 120), and tick `confirm_spend_cap` (the workflow refuses `real` without it). Afterwards restore the provider settings.
+3. **Test workspace:** the steps in [Before running](#load-test) (published agent, the workflow's `origin` in its allowed domains, limits raised through `abuse-controls`, message allowance, open hours, pgvector 0.8.0+).
+4. **Run:** Actions → `Load test / staging (G11)` → Run workflow, with `agent_id`, `origin`, `total_rps` (50), `duration` (600 offline, 60 or more real), `runners` (15), `model`. Or from a shell:
+
+   ```bash
+   gh workflow run load-test-staging.yml -f agent_id=<agentId> -f origin=https://<allowed-domain> \
+     -f total_rps=50 -f duration=600 -f runners=15 -f model=offline
+   ```
+
+5. **Read:** the `Merge and verdict` job passes only when G11 passes. Its summary shows the merged verdict and the 429 share per route; the `load-test-merged-<run id>` artifact holds `g11-offline.json` (or `g11-real.json`), the G11 evidence. Each runner's own report is kept as `load-test-runner-<n>` for 30 days.
+
+- **Source IPs:** each GitHub-hosted job usually gets its own public IP, but GitHub does not guarantee it. If two runners share an IP, that IP carries twice the per-IP rate and collects 429s: with the test workspace's limits raised, a per-route 429 share well above 0 % in the merged report means IPs collided. Re-run with more runners, or use self-hosted runners or a load-test service with known IPs.
+- **Start together:** runners wait for a common start two minutes after the plan job. Keep `runners` below the account's concurrent job limit (GitHub Free: 20 Linux jobs); queued jobs start late and `merge` refuses runs that overlap less than 90 %.
+- **Inputs:** `agent_id` (letters, digits, `_`, `-`), `origin` (http(s) origin), `total_rps` (above 0, at most 500), `duration` (10 to 3600 s), `runners` (1 to 40); anything else is refused before a runner starts. A warning shows when one runner's share is over the 300/min per-IP limit.
+
 **Local dry run (2026-12-08, not G11 evidence):** one runner, 50 RPS for 600 s, against `pnpm --filter web start` with the local compose database (pgvector 1.0) and the offline model; the seeded agent with one indexed knowledge source; `IP_RATE_LIMIT_MULTIPLIER=20` (local only) and the test workspace's widget limits and message credits raised. Verdict PASS: every request 2xx (chat 3,000 over 610 conversations, config 18,000, message reads 5,998, health 3,000), 0 dropped, 0 refusals, 0 turns without the model; p95 chat turn 144 ms (first text 128 ms), config 32 ms, message reads 41 ms, health 18 ms. One host is not staging: it shows the tool and the flow work, not the capacity. On a database with pgvector 0.6.0, 597 of 600 turns failed with a 500 (#463).
 
 ### Security findings process
@@ -450,7 +470,6 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 - No staging security scan yet (#704); no incident response runbook (#705).
 - Sentry is not wired; PostHog is the only error tracker (owner to confirm, see the scope note).
 - Staging deploy is automated but not applied (#134 owner steps); production has no deploy workflow or tfvars (#706).
-- The G11 load test needs many source IPs started together; no workflow does it yet (#708).
 - `docs/BACKUP_AND_RESTORE.md` and `docs/DEPLOYMENT.md` still describe Qdrant (#707).
 - `db:status` exits 0 even with pending migrations, so it cannot gate a deploy script by itself (the Cloud Run migrate job works around it with `grep`).
 - No severity labels yet; the `security` label exists (proposal in [Security findings process](#security-findings-process)).

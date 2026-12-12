@@ -1,0 +1,369 @@
+name: Load test / staging (G11)
+
+# Go-live gate G11 (#142, issue #708, docs/runbooks/go-live.md "Load test"):
+# `pnpm load-test` (tooling/scripts/src/load-test.mjs) from many runners at
+# once, then one merged report and verdict. Run on demand only: Actions, this
+# workflow, "Run workflow".
+#
+# Why many runners: every API route except /api/health shares a limit of
+# 300 requests/min per client IP, so 50 RPS needs at least 9 source IPs (plan
+# 15). Each GitHub-hosted job usually gets its own public IP, but GitHub does
+# not guarantee it: two jobs can share one. The merged report shows it: a
+# per-route 429 share well above 0 means IPs collided (or the test workspace's
+# limits were not raised). Keep `runners` below the account's concurrent job
+# limit (GitHub Free: 20), or queued jobs start late and `merge` refuses runs
+# that did not overlap.
+#
+# Target: the `STAGING_URL` repository variable, nothing else. Both
+# `STAGING_URL` and `PRODUCTION_URL` must be set and be https origins (no
+# userinfo, no path); the job refuses to run when their hosts match (case and
+# trailing dots ignored). It only compares host names: an alias of production
+# under another name (for example its *.run.app URL or a CNAME) is not caught,
+# so keep STAGING_URL pointed at staging.
+#
+# Spend: this workflow calls no provider itself. Whether a chat turn reaches a
+# paid model depends on staging's AI_CHAT_PROVIDER / AI_EMBEDDING_PROVIDER:
+# set both to `offline` before an `offline` run (runbook). A `real` run needs
+# `confirm_spend_cap` ticked: a live key without a spend cap must never be used.
+on:
+  workflow_dispatch:
+    inputs:
+      agent_id:
+        description: "Published staging test agent id (letters, digits, _ and -)"
+        required: true
+        type: string
+      origin:
+        description: "An allowed domain of that agent, sent as the Origin header, e.g. https://loadtest.example.com"
+        required: true
+        type: string
+      total_rps:
+        description: "Total requests per second across all runners (the G11 target is 50)"
+        required: true
+        default: "50"
+        type: string
+      duration:
+        description: "Seconds per runner (G11: 600 offline, 60 or more real)"
+        required: true
+        default: "600"
+        type: string
+      runners:
+        description: "Parallel runners, one source IP each in the usual case (plan 15 for 50 RPS)"
+        required: true
+        default: "15"
+        type: string
+      model:
+        description: "offline: staging runs AI_CHAT_PROVIDER=offline (no model cost). real: staging calls its live model"
+        required: true
+        default: offline
+        type: choice
+        options:
+          - offline
+          - real
+      confirm_spend_cap:
+        description: "real only: I confirm staging's model key has a spend cap"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: load-test-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: 🔎 Check target and inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base_url: ${{ steps.target.outputs.base_url }}
+      host: ${{ steps.target.outputs.host }}
+      agent_id: ${{ steps.target.outputs.agent_id }}
+      origin: ${{ steps.target.outputs.origin }}
+      rps: ${{ steps.target.outputs.rps }}
+      duration: ${{ steps.target.outputs.duration }}
+      runners: ${{ steps.target.outputs.runners }}
+      matrix: ${{ steps.target.outputs.matrix }}
+      model: ${{ steps.target.outputs.model }}
+      start_at: ${{ steps.target.outputs.start_at }}
+
+    steps:
+      - name: 🔎 Check target and inputs
+        id: target
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          AGENT_ID: ${{ inputs.agent_id }}
+          ORIGIN: ${{ inputs.origin }}
+          TOTAL_RPS: ${{ inputs.total_rps }}
+          DURATION: ${{ inputs.duration }}
+          RUNNERS: ${{ inputs.runners }}
+          MODEL: ${{ inputs.model }}
+          CONFIRM_SPEND_CAP: ${{ inputs.confirm_spend_cap }}
+        run: |
+          # Whole-string checks only: a value with a newline is refused before
+          # anything is written to GITHUB_OUTPUT.
+          has_newline() {
+            [[ $1 == *$'\n'* || $1 == *$'\r'* ]]
+          }
+
+          # Sets HOST (lowercase, trailing dots removed) and PORT (default 443)
+          # from an https origin with no userinfo or path; returns 1 otherwise.
+          parse_origin() {
+            HOST="" PORT=""
+            if has_newline "$1" || ! [[ $1 =~ ^https://([A-Za-z0-9.-]+)(:([0-9]{1,5}))?/?$ ]]; then
+              return 1
+            fi
+            HOST="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]' | sed -E 's/\.+$//')"
+            PORT="${BASH_REMATCH[3]:-443}"
+            [ -n "$HOST" ]
+          }
+
+          for name in STAGING_URL PRODUCTION_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name repository variable is not set (see docs/runbooks/go-live.md, Load test)."
+              exit 1
+            fi
+          done
+
+          if ! parse_origin "$STAGING_URL"; then
+            echo "::error::STAGING_URL must be an https origin with no userinfo or path, e.g. https://staging.example.com"
+            exit 1
+          fi
+          staging_host="$HOST"
+          staging_port="$PORT"
+
+          if ! parse_origin "$PRODUCTION_URL"; then
+            echo "::error::PRODUCTION_URL must be an https origin with no userinfo or path, e.g. https://app.example.com"
+            exit 1
+          fi
+          if [ "$staging_host" = "$HOST" ]; then
+            echo "::error::Refusing to load-test: STAGING_URL has the same host as PRODUCTION_URL."
+            exit 1
+          fi
+
+          # --confirm-host must equal the URL's host as Node reports it (port
+          # only when it is not the https default).
+          host="$staging_host"
+          [ "$staging_port" = "443" ] || host="$host:$staging_port"
+          base_url="https://$host"
+
+          # Inputs: whole-string matches, no newlines.
+          if has_newline "$AGENT_ID" || ! [[ $AGENT_ID =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+            echo "::error::agent_id must be 1 to 64 letters, digits, _ or -."
+            exit 1
+          fi
+          if has_newline "$ORIGIN" || ! [[ $ORIGIN =~ ^https?://([A-Za-z0-9.-]+)(:[0-9]{1,5})?/?$ ]]; then
+            echo "::error::origin must be an http(s) origin with no userinfo or path, e.g. https://loadtest.example.com"
+            exit 1
+          fi
+          origin="${ORIGIN%/}"
+          if has_newline "$TOTAL_RPS" || ! [[ $TOTAL_RPS =~ ^[0-9]{1,3}(\.[0-9]{1,2})?$ ]] \
+            || ! awk -v r="$TOTAL_RPS" 'BEGIN { exit !(r > 0 && r <= 500) }'; then
+            echo "::error::total_rps must be a number above 0 and at most 500, e.g. 50."
+            exit 1
+          fi
+          if has_newline "$DURATION" || ! [[ $DURATION =~ ^[1-9][0-9]{1,3}$ ]] || [ "$DURATION" -gt 3600 ]; then
+            echo "::error::duration must be whole seconds from 10 to 3600."
+            exit 1
+          fi
+          if has_newline "$RUNNERS" || ! [[ $RUNNERS =~ ^[1-9][0-9]?$ ]] || [ "$RUNNERS" -gt 40 ]; then
+            echo "::error::runners must be a whole number from 1 to 40."
+            exit 1
+          fi
+          if ! [[ $MODEL =~ ^(offline|real)$ ]]; then
+            echo "::error::model must be offline or real."
+            exit 1
+          fi
+          if [ "$MODEL" = "real" ] && [ "$CONFIRM_SPEND_CAP" != "true" ]; then
+            echo "::error::A real-model run calls staging's live model: tick confirm_spend_cap only once its key has a spend cap."
+            exit 1
+          fi
+
+          # Each runner's share of the rate; merge sums them back.
+          rps="$(awk -v t="$TOTAL_RPS" -v n="$RUNNERS" 'BEGIN { printf "%.6f", t / n }')"
+          # 45 of every 50 requests count against the 300/min per-IP limit.
+          if awk -v r="$rps" 'BEGIN { exit !(r * 0.9 * 60 > 300) }'; then
+            echo "::warning::$rps RPS per runner is over the 300/min per-IP limit: add runners."
+          fi
+          matrix="$(jq -cn --argjson n "$RUNNERS" '[range(1; $n + 1)]')"
+          # Runners wait for a common start so their windows overlap (merge
+          # needs 90 % overlap).
+          start_at=$(($(date +%s) + 120))
+
+          # Every value is validated above; write outputs last.
+          {
+            echo "base_url=$base_url"
+            echo "host=$host"
+            echo "agent_id=$AGENT_ID"
+            echo "origin=$origin"
+            echo "rps=$rps"
+            echo "duration=$DURATION"
+            echo "runners=$RUNNERS"
+            echo "matrix=$matrix"
+            echo "model=$MODEL"
+            echo "start_at=$start_at"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Load test plan"
+            echo ""
+            echo "- Target: \`$base_url\`, agent \`$AGENT_ID\`, origin \`$origin\`"
+            echo "- $RUNNERS runners × $rps RPS = $TOTAL_RPS RPS for $DURATION s, model \`$MODEL\`"
+            if [ "$MODEL" = "offline" ]; then
+              echo "- Staging must run \`AI_CHAT_PROVIDER=offline\` and \`AI_EMBEDDING_PROVIDER=offline\` (no model cost)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  runner:
+    name: 🏋️ Runner ${{ matrix.runner }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.plan.outputs.matrix) }}
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🟢 Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: ⏱️ Wait for the common start
+        env:
+          START_AT: ${{ needs.plan.outputs.start_at }}
+        run: |
+          now=$(date +%s)
+          wait=$((START_AT - now))
+          if [ "$wait" -gt 0 ]; then
+            echo "Starting in $wait s with the other runners."
+            sleep "$wait"
+          else
+            echo "::warning::This runner started $((-wait)) s after the common start; merge refuses runs that overlap less than 90 %."
+          fi
+
+      - name: 🏋️ Run load
+        env:
+          BASE_URL: ${{ needs.plan.outputs.base_url }}
+          HOST: ${{ needs.plan.outputs.host }}
+          AGENT_ID: ${{ needs.plan.outputs.agent_id }}
+          ORIGIN: ${{ needs.plan.outputs.origin }}
+          RPS: ${{ needs.plan.outputs.rps }}
+          DURATION: ${{ needs.plan.outputs.duration }}
+          MODEL: ${{ needs.plan.outputs.model }}
+          RUNNER: ${{ matrix.runner }}
+        run: |
+          mkdir -p load-test
+          rc=0
+          # Same script as `pnpm load-test`; it has no dependencies to install.
+          node tooling/scripts/src/load-test.mjs \
+            --base-url "$BASE_URL" --confirm-host "$HOST" \
+            --agent-id "$AGENT_ID" --origin "$ORIGIN" \
+            --rps "$RPS" --duration "$DURATION" --model "$MODEL" \
+            --out "load-test/runner-$RUNNER.json" || rc=$?
+          # 0/1 is this runner's own verdict on its share; only the merged
+          # verdict counts for G11. 2 is bad usage.
+          if [ "$rc" -ge 2 ] || [ ! -s "load-test/runner-$RUNNER.json" ]; then
+            echo "::error::Load runner $RUNNER did not produce a report (exit $rc)."
+            exit 1
+          fi
+
+      - name: 📤 Upload runner report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: load-test-runner-${{ matrix.runner }}
+          path: load-test/runner-${{ matrix.runner }}.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  merge:
+    name: 🚦 Merge and verdict
+    needs: [plan, runner]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🟢 Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: 📥 Download runner reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: load-test-runner-*
+          path: load-test
+          merge-multiple: true
+
+      - name: 🚦 Merge reports
+        env:
+          RUNNERS: ${{ needs.plan.outputs.runners }}
+          MODEL: ${{ needs.plan.outputs.model }}
+        run: |
+          shopt -s nullglob
+          reports=(load-test/runner-*.json)
+          if [ "${#reports[@]}" -eq 0 ]; then
+            echo "::error::No runner produced a report."
+            exit 1
+          fi
+          if [ "${#reports[@]}" -ne "$RUNNERS" ]; then
+            echo "::warning::${#reports[@]} of $RUNNERS runners produced a report; the merged rate is short by the missing ones."
+          fi
+
+          merged="load-test/g11-$MODEL.json"
+          rc=0
+          node tooling/scripts/src/load-test.mjs merge "${reports[@]}" --out "$merged" \
+            > load-test/verdict.txt 2>&1 || rc=$?
+          cat load-test/verdict.txt
+
+          {
+            echo "## G11 load test (staging, $MODEL model)"
+            echo ""
+            echo '```text'
+            cat load-test/verdict.txt
+            echo '```'
+            if [ -s "$merged" ]; then
+              echo ""
+              echo "### 429 share per route"
+              echo ""
+              echo "With the test workspace's limits raised, a 429 share well above 0 % means runners likely shared a source IP."
+              echo ""
+              echo "| Route | Sent | 429 | 429 share |"
+              echo "| ----- | ---- | --- | --------- |"
+              jq -r '.routes | to_entries[] | "| \(.key) | \(.value.sent) | \(.value.rateLimited) | \(if .value.sent > 0 then (.value.rateLimited * 10000 / .value.sent | round / 100) else 0 end) % |"' "$merged"
+              echo ""
+              echo "Runs merged: $(jq '.mergedFrom' "$merged") of $RUNNERS. Report: the run's \`load-test-merged-*\` artifact."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # 0 = G11 passed, 1 = failed, 2 = reports could not be merged.
+          exit "$rc"
+
+      - name: 📤 Upload merged report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: load-test-merged-${{ github.run_id }}
+          path: |
+            load-test/g11-*.json
+            load-test/verdict.txt
+          retention-days: 90
+          if-no-files-found: warn
