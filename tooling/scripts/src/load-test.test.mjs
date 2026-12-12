@@ -3,9 +3,12 @@ import { test } from "node:test";
 
 import {
   evaluateGate,
+  expectationFailures,
+  isG11Run,
   mergeReports,
   parseOptions,
   percentile,
+  probeModel,
   readChatStream,
   routeRates,
   runLoad,
@@ -476,4 +479,85 @@ await test("reports against different targets do not merge into a pass", () => {
     assert.equal(merged.gate.pass, false, key);
     assert.match(merged.gate.failures.join("\n"), new RegExp(key));
   }
+});
+
+await test("merge expectations fail a run where a runner never reported (#708)", () => {
+  // 2 of 4 runners at 25 RPS each: the merged targets alone would pass.
+  const merged = mergeReports([runner(9000), runner(9000)]);
+  assert.equal(merged.rps, 50);
+  assert.deepEqual(expectationFailures(merged, { runners: 2, rps: 50 }), []);
+  assert.deepEqual(expectationFailures(merged, { runners: 4, rps: 100 }), [
+    "2 of 4 runner reports merged: every runner must report",
+    "merged target 50 RPS is not the requested 100 RPS",
+  ]);
+  // 50 / 15 per runner, rounded: within tolerance of 50.
+  assert.deepEqual(
+    expectationFailures(
+      { mergedFrom: 15, rps: 3.333333 * 15 },
+      { runners: 15, rps: 50 },
+    ),
+    [],
+  );
+  assert.deepEqual(expectationFailures(merged, {}), []);
+});
+
+await test("below 50 RPS or the minimum duration a run is a smoke run, not G11 (#708)", () => {
+  assert.equal(isG11Run({ model: "offline", rps: 50, durationS: 600 }), true);
+  assert.equal(
+    isG11Run({ model: "offline", rps: 3.333333 * 15, durationS: 600 }),
+    true,
+  );
+  assert.equal(isG11Run({ model: "offline", rps: 10, durationS: 600 }), false);
+  assert.equal(isG11Run({ model: "offline", rps: 50, durationS: 60 }), false);
+  assert.equal(isG11Run({ model: "real", rps: 50, durationS: 60 }), true);
+});
+
+await test("the model probe needs X-Ai-Offline for offline runs and its absence for real ones (#708)", async () => {
+  const options = parseOptions([...REQUIRED, "--model", "offline"]);
+  /** @type {RequestInit[]} */
+  const sent = [];
+  const reply =
+    (
+      /** @type {number} */ status,
+      /** @type {Record<string, string>} */ headers,
+    ) =>
+    /** @type {typeof fetch} */
+    async (_url, init) => {
+      sent.push(init ?? {});
+      return new Response("data: [DONE]\n\n", { status, headers });
+    };
+  const offline = await probeModel(options, {
+    fetchImpl: reply(200, { "x-ai-offline": "true" }),
+  });
+  assert.equal(offline.pass, true);
+  const body = sent[0]?.body;
+  assert.equal(typeof body, "string");
+  assert.equal(JSON.parse(/** @type {string} */ (body)).messages.length, 1);
+  assert.equal(
+    new Headers(sent[0]?.headers).get("origin"),
+    "https://shop.example",
+  );
+
+  const live = await probeModel(options, { fetchImpl: reply(200, {}) });
+  assert.equal(live.pass, false);
+  assert.match(live.message, /AI_CHAT_PROVIDER=offline/);
+
+  const broken = await probeModel(options, {
+    fetchImpl: reply(403, { "x-ai-offline": "true" }),
+  });
+  assert.equal(broken.pass, false);
+
+  const real = parseOptions([...REQUIRED, "--model", "real"]);
+  assert.equal(
+    (await probeModel(real, { fetchImpl: reply(200, {}) })).pass,
+    true,
+  );
+  assert.equal(
+    (
+      await probeModel(real, {
+        fetchImpl: reply(200, { "x-ai-offline": "true" }),
+      })
+    ).pass,
+    false,
+  );
 });

@@ -28,7 +28,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { assertWorkspaceSpendCap } from "../abuse/service";
 import { aiConfig } from "../ai/provider";
-import { recordAuditEvent } from "../audit/service";
+import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
 import { checkWorkspaceChatQuota } from "../billing/entitlements";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { threadConversationIds } from "./thread";
@@ -168,12 +168,14 @@ export async function setWorkspaceTranslation(
   enabled: boolean,
 ) {
   return db.transaction(async (tx) => {
+    // Audit chain, then the organization row: the audit lock order (#736).
+    await acquireWorkspaceAuditLock(tx, actor.workspaceId);
     const [row] = await tx
       .select({ enabled: organization.inboxTranslationEnabled })
       .from(organization)
       .where(eq(organization.id, actor.workspaceId))
       .limit(1)
-      .for("update");
+      .for("no key update");
     if (!row) throw notFound();
     if (row.enabled !== enabled) {
       await tx
