@@ -298,6 +298,8 @@ describe("Issue #413: usage API", () => {
       monthlyMessagesUsed: 0,
       activeCredits: 0,
       creditsRemaining: 0,
+      // Hidden until the owner passes WhatsApp fees through (#413).
+      whatsappFees: null,
     });
 
     const attempt = await buyPack(owner, referenceId);
@@ -310,6 +312,14 @@ describe("Issue #413: usage API", () => {
     expect(after.limits.maxMonthlyMessages).toBe(
       before.limits.maxMonthlyMessages,
     );
+  });
+
+  it("an empty referenceId is rejected, never read as a scope", async () => {
+    const res = await appRouter.request(
+      `${ORIGIN}/api/billing/entitlements?referenceId=`,
+      { headers: { cookie: owner.cookie, origin: ORIGIN } },
+    );
+    expect(res.status).toBe(422);
   });
 
   it("another user cannot read a workspace's usage", async () => {
