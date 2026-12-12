@@ -9,6 +9,12 @@ github_repository_id = "123456789" # gh api repos/<owner>/<name> --jq .id
 # false on the first apply, true once every required secret has a value.
 services_enabled = false
 
+# Who gets alerts (monitoring.tf). Real addresses stay in staging.tfvars only.
+alert_emails = ["oncall@example.com"]
+# alert_sms  = ["+966500000000"]
+# true once the worker build with the heartbeat line (#700) is deployed.
+# worker_heartbeat_alert = true
+
 # Optional secrets that have a value and should reach web and worker.
 # optional_secrets_mounted = ["OPENAI_API_KEY"]
 
