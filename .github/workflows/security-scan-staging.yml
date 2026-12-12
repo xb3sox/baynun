@@ -4,9 +4,12 @@ name: Security / ZAP staging scan
 # (issue #704, docs/runbooks/go-live.md). Run on demand only: Actions, this
 # workflow, "Run workflow".
 #
-# Target: the `STAGING_URL` repository variable, nothing else. The job refuses
-# a URL that is not https, or whose origin or host equals the
-# `PRODUCTION_URL` variable (when set). The baseline scan spiders and reads
+# Target: the `STAGING_URL` repository variable, nothing else. Both
+# `STAGING_URL` and `PRODUCTION_URL` must be set and be https origins (no
+# userinfo, no path); the job refuses to run when their hosts match (case and
+# trailing dots ignored). It only compares host names: an alias of production
+# under another name (for example its *.run.app URL or a CNAME) is not caught,
+# so keep STAGING_URL pointed at staging. The baseline scan spiders and reads
 # responses; it sends no attack payloads.
 #
 # Rules: tooling/zap/rules.tsv documents every ignored rule. The job fails on
@@ -49,35 +52,53 @@ jobs:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
           CHAT_PATH: ${{ inputs.chat_path || vars.STAGING_CHAT_PATH }}
         run: |
-          if [ -z "$STAGING_URL" ]; then
-            echo "::error::STAGING_URL repository variable is not set (see infra/gcp/README.md)."
-            exit 1
-          fi
-
-          # Lowercase origin (scheme://host[:port]), no path or trailing slash.
-          origin() {
-            printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's#^(https?://[^/?#]+).*#\1#'
-          }
-          host() {
-            origin "$1" | sed -E 's#^https?://##; s#:[0-9]+$##'
+          # Whole-string checks only: a value with a newline is refused before
+          # anything is written to GITHUB_OUTPUT.
+          has_newline() {
+            [[ $1 == *$'\n'* || $1 == *$'\r'* ]]
           }
 
-          if ! printf '%s' "$STAGING_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$'; then
-            echo "::error::STAGING_URL must be an https origin with no path, e.g. https://staging.example.com"
-            exit 1
-          fi
-          base="$(origin "$STAGING_URL")"
+          # Sets HOST (lowercase, trailing dots removed) and PORT (default 443)
+          # from an https origin with no userinfo or path; returns 1 otherwise.
+          parse_origin() {
+            HOST="" PORT=""
+            if has_newline "$1" || ! [[ $1 =~ ^https://([A-Za-z0-9.-]+)(:([0-9]{1,5}))?/?$ ]]; then
+              return 1
+            fi
+            HOST="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]' | sed -E 's/\.+$//')"
+            PORT="${BASH_REMATCH[3]:-443}"
+            [ -n "$HOST" ]
+          }
 
-          if [ -n "$PRODUCTION_URL" ]; then
-            if [ "$base" = "$(origin "$PRODUCTION_URL")" ] || [ "$(host "$STAGING_URL")" = "$(host "$PRODUCTION_URL")" ]; then
-              echo "::error::Refusing to scan: STAGING_URL points at PRODUCTION_URL."
+          for name in STAGING_URL PRODUCTION_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name repository variable is not set (see docs/runbooks/go-live.md, Staging security scan)."
               exit 1
             fi
+          done
+
+          if ! parse_origin "$STAGING_URL"; then
+            echo "::error::STAGING_URL must be an https origin with no userinfo or path, e.g. https://staging.example.com"
+            exit 1
           fi
+          staging_host="$HOST"
+          staging_port="$PORT"
+
+          if ! parse_origin "$PRODUCTION_URL"; then
+            echo "::error::PRODUCTION_URL must be an https origin with no userinfo or path, e.g. https://app.example.com"
+            exit 1
+          fi
+          if [ "$staging_host" = "$HOST" ]; then
+            echo "::error::Refusing to scan: STAGING_URL has the same host as PRODUCTION_URL."
+            exit 1
+          fi
+
+          base="https://$staging_host"
+          [ "$staging_port" = "443" ] || base="$base:$staging_port"
 
           paths="/ /ar /en /pricing /auth/login /api/health"
           if [ -n "$CHAT_PATH" ]; then
-            if ! printf '%s' "$CHAT_PATH" | grep -Eq '^(/[A-Za-z0-9._-]+)+$'; then
+            if has_newline "$CHAT_PATH" || ! [[ $CHAT_PATH =~ ^(/[A-Za-z0-9._-]+)+$ ]]; then
               echo "::error::chat_path must look like /ar/chat/<workspace>/<agent>."
               exit 1
             fi
@@ -86,6 +107,7 @@ jobs:
             echo "::warning::No hosted chat page scanned: pass chat_path or set the STAGING_CHAT_PATH variable."
           fi
 
+          # Every value is validated above; write outputs last.
           {
             echo "base=$base"
             echo "paths=$paths"
@@ -103,9 +125,12 @@ jobs:
           docker pull -q "$ZAP_IMAGE"
 
           errors=0
+          index=0
           for path in $PATHS; do
-            name="$(printf '%s' "$path" | sed -E 's#^/##; s#/#-#g')"
-            name="${name:-root}"
+            index=$((index + 1))
+            # The index keeps names unique (/auth/login vs /auth-login).
+            slug="$(printf '%s' "$path" | sed -E 's#^/##; s#/#-#g')"
+            name="$(printf '%02d' "$index")-${slug:-root}"
             echo "::group::ZAP $BASE$path"
             rc=0
             # -c rules, -m spider minutes, -I warnings do not change the exit code.

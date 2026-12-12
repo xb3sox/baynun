@@ -417,9 +417,9 @@ gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
 `Security / ZAP staging scan` (`.github/workflows/security-scan-staging.yml`) runs the OWASP ZAP baseline scan (passive: it spiders and reads responses, no attack payloads) with ZAP 2.17.0, pinned by image digest. It runs on demand only and scans nothing but the `STAGING_URL` repository variable.
 
 - **Targets:** `/`, `/ar`, `/en`, `/pricing`, `/auth/login`, `/api/health`, and one hosted chat page: the `chat_path` input, else the `STAGING_CHAT_PATH` repository variable (for example `/ar/chat/<workspace>/<agent>` of a staging test agent). Without either, the run warns and skips the chat page.
-- **Guards:** the job fails before scanning when `STAGING_URL` is unset, is not an `https://` origin without a path, or has the same origin or host as the `PRODUCTION_URL` repository variable (set it so the guard is active).
+- **Guards:** the job fails before scanning when `STAGING_URL` or `PRODUCTION_URL` (both repository variables, both required) is unset or not an `https://` origin without userinfo or path, when either holds a newline, or when their hosts match (case and trailing dots ignored). It compares host names only: an alias of production under another name (its `*.run.app` URL, a CNAME) is not caught, so keep `STAGING_URL` on staging.
 - **Rules:** [`tooling/zap/rules.tsv`](../../tooling/zap/rules.tsv) lists each ignored rule and why. Only informational or low-risk noise may be ignored, in a reviewed PR. An ignored rule never hides a High.
-- **Result:** the job fails on any High alert or when a scan does not complete. The run summary counts alerts by risk; the `zap-staging-<run id>` artifact holds the HTML, JSON and Markdown report per path for 90 days.
+- **Result:** the job fails on any High alert or when a scan does not complete. The run summary counts alerts by risk; the `zap-staging-<run id>` artifact holds the HTML, JSON and Markdown report per path (`NN-<path>`, numbered so names never collide) for 90 days.
 
 Run it (owner or agent with `actions: write`):
 
