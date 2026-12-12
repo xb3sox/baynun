@@ -776,5 +776,6 @@
       "ok": "No failed payments",
       "failed": "Failed payments or past-due subscriptions: {{count}}"
     }
-  }
+  },
+  "dangerZone": "Danger zone"
 }

@@ -72,11 +72,11 @@
     "title": "Members",
     "header": {
       "title": "Organization members",
-      "description": "Manage your organization members, invitations and roles."
+      "description": "Members, invitations and roles in this workspace."
     },
     "invite": {
       "title": "Invite member",
-      "description": "To add a new member to your organization, send them an invitation.",
+      "description": "Send an invitation to add someone to this workspace.",
       "info": "You can invite multiple members at once.",
       "missingPermission": "You need additional permissions to invite members to this organization.",
       "success_one": "Member invited successfully!",
@@ -102,7 +102,8 @@
       "success": "Member removed successfully!",
       "title": "Remove {{name}}",
       "description": "{{name}} loses access to this workspace right away. To bring them back, you will need to invite them again."
-    }
+    },
+    "inviteCta": "Invite members"
   },
   "name": {
     "edit": {
@@ -232,8 +233,8 @@
     }
   },
   "billing": {
-    "title": "Organization billing",
-    "description": "Manage your organization's billing settings and subscriptions."
+    "title": "Workspace billing",
+    "description": "Plans, usage, credits and invoices for this workspace."
   },
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",

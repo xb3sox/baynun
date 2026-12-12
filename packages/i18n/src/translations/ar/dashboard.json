@@ -3716,7 +3716,14 @@
       "revokeTitle": "إلغاء «{{name}}»؟",
       "revokeBody": "ستُرفض الطلبات التي تستخدم هذا المفتاح فورًا. لا يمكن التراجع عن ذلك.",
       "revoked": "أُلغي المفتاح",
-      "revokedBadge": "ملغى"
+      "revokedBadge": "ملغى",
+      "scopes": {
+        "label": "صلاحيات هذا المفتاح",
+        "messagesSend": "إرسال رسائل إلى الوكلاء",
+        "agentsRead": "عرض قائمة الوكلاء (MCP)",
+        "knowledgeWrite": "إضافة مصادر معرفة (MCP)",
+        "statsRead": "قراءة إحصاءات المحادثات (MCP)"
+      }
     },
     "webhooks": {
       "title": "خطافات الويب",
