@@ -10,7 +10,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { and, eq, inArray, sql } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
   auditEvent,
@@ -21,6 +21,8 @@ import {
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+
+import { holdAuditChains } from "./audit-chain-hold";
 
 import type { TrialIdentity } from "../modules/billing/trial-identity";
 import type { SafeHttpDeps } from "../modules/core/safe-http";
@@ -502,58 +504,22 @@ describe("Shopify shop trial (issue #686)", () => {
     // audit event (in the other workspace, as it disconnects it): without
     // one lock order, both swaps get that far, each having deleted the
     // other's connection row, and then wait on each other.
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let locked!: (pid: number) => void;
-    const atLock = new Promise<number>((resolve) => {
-      locked = resolve;
-    });
-    const blocker = db.transaction(async (tx) => {
-      const [self] = await tx.execute<{ pid: number }>(
-        sql`select pg_backend_pid() as pid`,
-      );
-      for (const id of [x.orgId, y.orgId]) {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`audit_chain:${id}`}, 0))`,
-        );
-      }
-      locked(self?.pid ?? 0);
-      await held;
-    });
-    const blockerPid = await atLock;
-    /** Backends waiting on the blocker, directly or behind one that is. */
-    const waiting = async () => {
-      const [row] = await db.execute<{ n: number }>(
-        sql`with direct as (select pid from pg_stat_activity where ${blockerPid}::int = any(pg_blocking_pids(pid)))
-          select count(*)::int as n from pg_stat_activity
-          where pg_blocking_pids(pid) && (array[${blockerPid}::int] || array(select pid from direct))`,
-      );
-      return row?.n ?? 0;
-    };
-    const waitFor = async (count: number) => {
-      for (let i = 0; i < 200 && (await waiting()) < count; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      expect(await waiting()).toBeGreaterThanOrEqual(count);
-    };
-
+    const hold = await holdAuditChains([x.orgId, y.orgId]);
     try {
       const xTakesY = connectShop(x, shopY);
-      await waitFor(1);
+      await hold.waitFor(1);
       const yTakesX = connectShop(y, shopX);
-      await waitFor(2);
-      release();
-      await blocker;
+      await hold.waitFor(2);
+      hold.release();
+      await hold.done;
       const results = await Promise.allSettled([xTakesY, yTakesX]);
       expect(results.map((result) => result.status)).toEqual([
         "fulfilled",
         "fulfilled",
       ]);
     } finally {
-      release();
-      await blocker.catch(() => undefined);
+      hold.release();
+      await hold.done.catch(() => undefined);
     }
 
     const owners = await db

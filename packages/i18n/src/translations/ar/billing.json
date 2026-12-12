@@ -37,7 +37,14 @@
       "agents": "الوكلاء",
       "storage": "مساحة التخزين",
       "creditsRemaining": "رصيد الشحن المتبقي",
-      "value": "{{used}} من {{limit}}"
+      "value": "{{used}} من {{limit}}",
+      "whatsappFees": "رسوم قوالب واتساب هذا الشهر",
+      "whatsappFeesValue_zero": "{{amount}} ر.س · لا رسائل",
+      "whatsappFeesValue_one": "{{amount}} ر.س · رسالة واحدة",
+      "whatsappFeesValue_two": "{{amount}} ر.س · رسالتان",
+      "whatsappFeesValue_few": "{{amount}} ر.س · {{messages}} رسائل",
+      "whatsappFeesValue_many": "{{amount}} ر.س · {{messages}} رسالة",
+      "whatsappFeesValue_other": "{{amount}} ر.س · {{messages}} رسالة"
     },
     "renewal": {
       "title": "فاتورة التجديد",

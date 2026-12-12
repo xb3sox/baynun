@@ -9,7 +9,7 @@
 
 ## 1. Architectural Guardrails for External Integrations
 
-To prevent vendor lock-in, maintain strict tenant isolation, and ensure high testability, core domain logic never depends directly on external vendor SDKs (OpenAI, Qdrant, Docling, Chatwoot, Langfuse). Every external system interacts through a product-owned TypeScript interface.
+To prevent vendor lock-in, maintain strict tenant isolation, and ensure high testability, core domain logic never depends directly on external vendor SDKs (OpenAI, pgvector, Docling, Chatwoot, Langfuse). Every external system interacts through a product-owned TypeScript interface.
 
 ### Invariants for All Contracts
 
@@ -127,7 +127,7 @@ export interface IEmbeddingProvider {
 }
 ```
 
-- **Sparse Vectors Note:** Sparse lexical weights (BM25) can be generated via a local tokenizer utility within the ingestion adapter or handled server-side directly by Qdrant's sparse index.
+- **Lexical Search Note:** The lexical leg uses PostgreSQL full-text search (`document_chunk.fts`, `tsvector`), so no sparse vectors are generated. Sparse BM25 vectors would only be needed for a dedicated store such as Qdrant, which is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
 - **Timeouts & Retries:** Timeout 10s; retry max 3 with exponential jitter.
 - **Error Taxonomy:** `EmbeddingRateLimitError`, `EmbeddingContextLengthExceededError`, `EmbeddingProviderError`.
 - **Replacement Procedure:** Swap `OpenAIEmbeddingAdapter` for `OllamaEmbeddingAdapter` or `CohereEmbeddingAdapter` via configuration.
@@ -138,7 +138,7 @@ export interface IEmbeddingProvider {
 
 #### Responsibilities
 
-Indexes document chunk vectors with mandatory workspace and agent payload filters; executes dense vector, sparse lexical, and hybrid Reciprocal Rank Fusion (RRF) search.
+Indexes document chunk vectors with mandatory workspace and agent payload filters; executes dense vector (pgvector HNSW), PostgreSQL full-text, and hybrid Reciprocal Rank Fusion (RRF) search.
 
 #### Interface Contract
 
@@ -186,7 +186,7 @@ export interface IVectorStore {
 
 - **Security Invariant:** Any query where `query.workspaceId` is missing or empty MUST throw `UnscopedTenantVectorQueryError` immediately prior to network dispatch.
 - **Timeouts & Retries:** Timeout 5s; retry max 2.
-- **Replacement Procedure:** Default implementation is `QdrantVectorStoreAdapter`. A `PgVectorStoreAdapter` implements the identical interface for single-database environments.
+- **Replacement Procedure:** Default implementation is `createPgVectorStore` (`packages/api/src/modules/knowledge/vector-store.ts`): embeddings live in `document_chunk.embedding` (pgvector) next to the chunk text. A dedicated store (e.g. Qdrant) is deferred until scale requires it ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)) and would implement the identical interface.
 
 ---
 
