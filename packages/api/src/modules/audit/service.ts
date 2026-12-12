@@ -216,6 +216,36 @@ export async function acquireWorkspaceAuditLock(
   );
 }
 
+/**
+ * For a transaction that audits several workspaces (a takeover from
+ * another workspace): takes all their audit-chain locks in one order,
+ * sorted by id, before its first audit event and before it locks any of
+ * their organization rows (a trial claim; see the lock order below). Two
+ * such transactions otherwise each take one chain, then wait on the
+ * other's (40P01) (#692, #736). One workspace needs no order: its event
+ * takes its lock.
+ */
+export async function acquireWorkspaceAuditLocks(
+  executor: AuditTx,
+  workspaceIds: Iterable<string>,
+): Promise<void> {
+  const sorted = [...new Set(workspaceIds)].sort();
+  if (sorted.length < 2) return;
+  for (const workspaceId of sorted) {
+    await acquireWorkspaceAuditLock(executor, workspaceId);
+  }
+}
+
+/**
+ * Lock order (#736): a workspace's audit-chain lock first, then its
+ * organization row. An audited write takes the chain, then the row FOR KEY
+ * SHARE. So a transaction that locks the row (settings updates, trial
+ * claims, `eraseWorkspace`) and audits must call `acquireWorkspaceAuditLock`
+ * before it touches the row; the other order deadlocks with any audited
+ * write on the same workspace (40P01). To change a setting, lock the row FOR
+ * NO KEY UPDATE, not FOR UPDATE: it then does not wait on a transaction that
+ * already holds the row FOR KEY SHARE (a foreign-key insert) and will audit.
+ */
 async function insertChainedAuditEvent(
   executor: AuditTx,
   input: RecordAuditEventInput,

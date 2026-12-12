@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dateTileParts,
   dayRangeToIso,
   formatDateTime,
   fromZonedInputValue,
@@ -9,6 +10,23 @@ import {
   timeZoneLabel,
   toZonedInputValue,
 } from "./format";
+
+describe("dateTileParts (#289 appointment rows)", () => {
+  it("splits the slot into day, month and time in the slot's zone", () => {
+    // 23:30 UTC on 3 Dec is already 4 Dec in Riyadh.
+    const parts = dateTileParts("2026-12-03T23:30:00Z", "en", "Asia/Riyadh");
+    expect(parts.day).toBe("4");
+    expect(parts.month).toBe("Dec");
+    expect(parts.weekday).toBe("Fri");
+    expect(parts.time).toBe("2:30 AM");
+  });
+
+  it("uses Arabic names for the ar locale", () => {
+    const parts = dateTileParts("2026-12-03T13:30:00Z", "ar", "Asia/Riyadh");
+    expect(parts.month).toMatch(/[؀-ۿ]/);
+    expect(parts.time).toMatch(/[؀-ۿ]/);
+  });
+});
 
 describe("formatDateTime", () => {
   it("formats in the requested zone and locale", () => {

@@ -1,0 +1,21 @@
+# ZAP baseline rules for .github/workflows/security-scan-staging.yml (issue #704).
+# Format (ZAP -c file): <rule id><TAB><IGNORE|INFO|WARN|FAIL><TAB><rule name>.
+# Rules not listed keep the ZAP default (WARN). The workflow fails on any High
+# alert, even from a rule IGNOREd here; IGNORE only hides noise from the summary.
+#
+# Every IGNORE below needs a reason. Only informational or low-risk noise
+# rules may be ignored; a rule that can raise Medium or High must not be.
+#
+# 10027: matches words such as "TODO", "user" or "select" inside minified
+# Next.js and React bundles; informational, and the source is reviewed in PRs.
+# 10049: "Storable and Cacheable Content" is informational; caching of
+# private pages is covered by rule 10015 (Re-examine Cache-control
+# Directives), which stays on.
+# 10096: flags numeric constants in JS bundles as Unix timestamps; low risk,
+# always a false positive on the built Next.js chunks.
+# 10109: "Modern Web Application" only says the site uses JavaScript;
+# informational, no risk.
+10027	IGNORE	(Information Disclosure - Suspicious Comments)
+10049	IGNORE	(Storable and Cacheable Content)
+10096	IGNORE	(Timestamp Disclosure - Unix)
+10109	IGNORE	(Modern Web Application)

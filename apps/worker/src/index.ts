@@ -50,9 +50,10 @@ import {
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "@workspace/db";
 import { dataSource, dbClockUtc, ingestionJob } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { logger } from "@workspace/shared/logger";
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
 
 import { DEFAULT_DRAIN_TIMEOUT_MS } from "./drain";
+import { startHeartbeat } from "./heartbeat";
 
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
@@ -326,11 +327,6 @@ export function runWhatsAppOutboxTick(
   return processNextWhatsAppSendJob(deps, options);
 }
 
-/** Driver errors embed query parameters (phone numbers, message text). */
-function safeErrorSummary(error: unknown): { errorName: string } {
-  return { errorName: error instanceof Error ? error.name : "Error" };
-}
-
 /** Outbox backfill + unconfirmed-send sweep; failures are logged only. */
 async function sweepOutboxSafely(options: JobQueueOptions): Promise<void> {
   try {
@@ -533,6 +529,8 @@ export interface RunWorkerOptions extends WorkerLoopOptions {
   /** Liveness file for the container health check; null turns it off. */
   livenessFile?: string | null;
   livenessIntervalMs?: number;
+  /** `Worker heartbeat` log interval (default 5 min) for Cloud Run alerts. */
+  heartbeatIntervalMs?: number;
 }
 
 /**
@@ -565,6 +563,7 @@ export async function runWorker(
     touchLiveness,
     options.livenessIntervalMs ?? DEFAULT_LIVENESS_INTERVAL_MS,
   );
+  const stopHeartbeat = startHeartbeat(options.heartbeatIntervalMs);
 
   let exitCode = 0;
   const loop = startWorkerLoop({
@@ -603,6 +602,7 @@ export async function runWorker(
     if (!finished) {
       // Shutdown started: stop reporting alive and bound the drain.
       clearInterval(liveness);
+      stopHeartbeat();
       const deadline = new Promise<false>((resolve) => {
         drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
       });
@@ -617,6 +617,7 @@ export async function runWorker(
     }
   } finally {
     clearInterval(liveness);
+    stopHeartbeat();
     clearTimeout(drainTimer);
     options.signal?.removeEventListener("abort", stop);
     try {

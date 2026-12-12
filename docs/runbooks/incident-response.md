@@ -1,0 +1,276 @@
+# Incident response runbook
+
+**Issue:** #705 · **Go-live gate:** G26 ([go-live](go-live.md)) · **Last reviewed:** 2026-12-12
+
+What the on-call person does in the first hour of an incident: how bad it is,
+who does what, which commands to run, what to tell customers in Arabic and
+English, and what to do when personal data may be exposed.
+
+Nothing here has been run on a live host yet: commands use the GCP names from
+[`deploy.md`](deploy.md#google-cloud-staging-me-central2) and Terraform
+(`infra/gcp/`), where every resource is `wasil-<env>-…`. Replace `<…>`
+placeholders with real values; never paste secrets or customer personal data
+into the incident channel, a GitHub issue or a status page.
+
+## 1. Severity levels
+
+Pick the highest level that fits. When unsure, pick the higher one and lower
+it later. Raise the level if it touches personal data, payments or more than
+one workspace. Support tickets use S1 to S4 ([support
+playbook](support-playbook.md#4-escalation-by-severity)): S1 opens a SEV1 or
+SEV2 incident, an S2 affecting many workspaces opens a SEV2 or SEV3.
+
+| Level    | Meaning                                                                      | Examples from Wasil                                                                                                                                                                                                         | First response                                                     | Status page and customer updates                                                            |
+| -------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| **SEV1** | Wasil is down or unsafe for many workspaces, or personal data may be exposed | Web app or `/api/ready` down; widget chat down on all sites; one workspace sees another's data; a leaked secret (`SECRETS_ENCRYPTION_KEY`, database password, Moyasar or Meta key); wrong charges to many owners; data lost | On-call acknowledges within **15 min**, any hour; backup at 15 min | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
+| **SEV2** | A core flow is broken for many workspaces, with no workaround                | WhatsApp sends stuck in the outbox; payments not settling (webhook or reconciliation failing); knowledge files not indexing; sign-in failing; AI replies failing for all agents                                             | On-call acknowledges within **15 min**, any hour                   | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
+| **SEV3** | Degraded or limited: one workspace, one channel, or a workaround exists      | Widget slow but answering; one workspace's WhatsApp number disconnected; Salla sync failing; invoices delayed; a worker job retrying but completing                                                                         | Same business day (KSA)                                            | Status page only if customers notice; reply to affected owners via support                  |
+
+Targets match go-live **G23** (status page: first update within 15 min, then
+every 30 min, in Arabic and English) and **G24** (named on-call and backup,
+alerts by phone, escalate to the backup after 15 min without an
+acknowledgement).
+
+## 2. Roles and escalation
+
+One person can hold more than one role in a small team, but name each role in
+the incident channel at the start.
+
+- **Incident lead:** owns the incident until it is resolved. Sets and changes
+  the severity, decides on rollback, keeps the timeline, hands off explicitly
+  ("you are now incident lead") if they step away.
+- **Comms:** posts the status page updates and customer messages on the
+  schedule in section 1, answers support tickets by linking the status page,
+  and tells the incident lead when the next update is due.
+- **Fixer(s):** engineers investigating and changing things. Every change is
+  announced in the channel before it is made.
+
+Escalation path (names are kept by the owner in the private on-call document
+from G24, not in this repo):
+
+| Step | Who                               | When                                                                                      |
+| ---- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                          |
+| 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                         |
+| 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund             |
+| 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible             |
+| 5    | Vendors                           | Google Cloud support, Moyasar, Meta (WhatsApp), the AI provider: when the fault is theirs |
+
+## 3. First-hour checklist
+
+Start a timeline note now (UTC times) and keep it for the postmortem.
+
+1. **Acknowledge** the alert; open the incident channel; name the incident
+   lead and comms; set a first severity.
+2. **Confirm from outside** (the public checks the G9 monitors use):
+
+   ```bash
+   DOMAIN=<domain>
+   curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/health   # liveness: 200 {"status":"ok"}
+   curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/ready    # database: 200, or 503 {"status":"unavailable"}
+   curl -sS -o /dev/null -w '%{http_code}\n' https://$DOMAIN/ar               # pages render
+   ```
+
+   `/api/health` green and `/api/ready` red means the database (step 5).
+   Both red means the web service or the load balancer (step 3).
+
+3. **Web service, revisions and logs** (Cloud Run, me-central2):
+
+   ```bash
+   ENV=production   # or staging
+   REGION=me-central2
+   gcloud run services describe wasil-$ENV-web --region $REGION \
+     --format='yaml(status.conditions,status.traffic,status.latestReadyRevisionName)'
+   gcloud run revisions list --service wasil-$ENV-web --region $REGION --limit 5
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND resource.labels.service_name="wasil-'$ENV'-web" AND (severity>=ERROR OR textPayload:"error" OR textPayload:"Error")' \
+     --freshness=1h --limit 50 --format='value(timestamp,severity,textPayload)'
+   ```
+
+   Plain `console` lines may not carry a severity; if the filter returns
+   nothing, open Logs Explorer on the service. Did a deploy happen just
+   before the incident? Check the revision creation times, and for staging
+   the latest `CD / Deploy staging` run in GitHub Actions.
+
+4. **Worker pool** (WhatsApp outbox, ingestion, Moyasar reconciliation):
+
+   ```bash
+   gcloud run worker-pools describe wasil-$ENV-worker --region $REGION
+   gcloud logging read \
+     'resource.labels.worker_pool_name="wasil-'$ENV'-worker" AND (textPayload:"failed" OR textPayload:"crashed" OR textPayload:"unavailable" OR textPayload:"Unhandled")' \
+     --freshness=1h --limit 50 --format='value(timestamp,textPayload)'
+   ```
+
+   If the filter returns nothing, open Logs Explorer and pick the worker
+   pool as the resource. The alert lines are listed in go-live [Worker](go-live.md#worker)
+   (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Wasil
+worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
+   stuck means the worker is not sweeping.
+
+5. **Cloud SQL status:**
+
+   ```bash
+   gcloud sql instances describe wasil-$ENV-db --format='value(state,settings.activationPolicy)'   # expect RUNNABLE ALWAYS
+   gcloud sql operations list --instance wasil-$ENV-db --limit 5    # maintenance, restart, failover?
+   ```
+
+   Check connections and CPU in the console (Cloud SQL → Monitoring). Google
+   Cloud's own incidents: `https://status.cloud.google.com` (me-central2).
+
+6. **Mitigate first, diagnose later.** If a deploy is the likely cause, roll
+   back web traffic to the previous good revision and redeploy the previous
+   worker image ([`deploy.md` rollback](deploy.md#rollback-on-gcp)):
+
+   ```bash
+   gcloud run services update-traffic wasil-$ENV-web --region $REGION --to-revisions <previous-revision>=100
+   gcloud run worker-pools deploy wasil-$ENV-worker --region $REGION --image <previous worker image>
+   ```
+
+   Never run a destructive migration as a rollback. A bad migration or data
+   corruption follows step 3 of the go-live [Rollback
+   plan](go-live.md#rollback-plan) (on GCP with a Cloud SQL point-in-time
+   clone, see [`deploy.md`](deploy.md#rollback-on-gcp)), and is a
+   SEV1 decided by the incident lead and the owner.
+
+7. **Vendor checks** when the fault looks outside Wasil: Moyasar dashboard
+   (webhook deliveries), Meta WhatsApp Manager (number quality, template
+   status), the AI provider's status page.
+8. **Post the first status update** (section 5) within 15 min of confirming a
+   SEV1 or SEV2, even if the cause is unknown ("investigating").
+9. **Personal data involved?** Go to section 6 now, in parallel.
+10. **Every 30 min:** comms posts an update; the incident lead re-checks the
+    severity and whether a rollback or vendor escalation is due.
+
+## 4. Closing an incident
+
+- Resolve only after the public checks in step 2 stay green for 30 min and
+  the affected flow works end to end (a widget reply, a WhatsApp send leaving
+  the outbox, a test payment settling).
+- Post the "resolved" message; reply to the support tickets that were linked.
+- SEV1 and SEV2: a postmortem (section 7) within **5 business days**. SEV3:
+  postmortem if it happened twice or taught something new.
+
+## 5. Customer message templates
+
+Use on the status page (G23) and in support replies. Follow
+[`docs/BRAND.md`](../BRAND.md): plain words, no exclamation marks, no
+promised fix times, no blame on a named vendor. Replace `<…>`. Times in KSA
+time (AST, UTC+3).
+
+### Investigating
+
+> **AR:** نحقق حاليا في مشكلة تؤثر على `<الخدمة: الويدجت / واتساب / المدفوعات / لوحة التحكم>`. قد يلاحظ بعض العملاء `<الأثر>`. سننشر التحديث التالي في موعد أقصاه `<الوقت>`.
+>
+> **EN:** We are investigating an issue affecting `<service: widget / WhatsApp / payments / dashboard>`. Some customers may see `<impact>`. Our next update will be by `<time>`.
+
+### Identified
+
+> **AR:** حددنا سبب المشكلة التي تؤثر على `<الخدمة>` ونعمل على إصلاحها. `<ما الذي يحدث للبيانات أو الرسائل المعلقة، مثلا: الرسائل المعلقة سترسل تلقائيا بعد الإصلاح>`. التحديث التالي في موعد أقصاه `<الوقت>`.
+>
+> **EN:** We have identified the cause of the issue affecting `<service>` and are working on a fix. `<what happens to pending data or messages, e.g. queued messages will be sent automatically once fixed>`. Next update by `<time>`.
+
+### Monitoring
+
+> **AR:** طبقنا إصلاحا وعادت `<الخدمة>` للعمل. نتابع الوضع للتأكد من استقراره. إذا استمرت المشكلة لديك، تواصل معنا عبر `<رابط الدعم>`.
+>
+> **EN:** We have applied a fix and `<service>` is working again. We are monitoring to make sure it stays stable. If you still see the problem, contact us at `<support link>`.
+
+### Resolved
+
+> **AR:** تم حل المشكلة التي أثرت على `<الخدمة>` من `<وقت البداية>` إلى `<وقت النهاية>` بتوقيت السعودية. نعتذر عن الإزعاج. سنشارك ملخصا لما حدث وما نفعله لمنع تكراره.
+>
+> **EN:** The issue affecting `<service>` from `<start time>` to `<end time>` KSA time is resolved. We are sorry for the disruption. We will share a summary of what happened and what we are doing to prevent it.
+
+## 6. Personal-data breach
+
+> **Owner and counsel to confirm** (#118). This section states the process,
+> not legal advice. Notice wording, thresholds and who signs come from
+> counsel.
+
+A personal-data breach is any access to, disclosure, change or loss of
+personal data that was not authorised: one workspace seeing another's
+conversations or contacts, a leaked database or storage credential, an
+exposed export or attachment link, a leaked `SECRETS_ENCRYPTION_KEY`, a lost
+backup. Always SEV1.
+
+- **Who decides:** the incident lead raises it; the **product owner decides**
+  whether it is a notifiable breach, with counsel. Engineers do not notify
+  regulators or customers on their own.
+- **Contain first:** rotate the exposed secret (new Secret Manager version
+  and redeploy), revoke the exposed link or key, close the faulty route or
+  roll back. Do not delete logs or data to "clean up".
+- **Evidence to keep** (stored in the me-central2 project, access limited to
+  the incident team):
+  - the timeline with UTC times, including **when Wasil became aware**;
+  - Cloud Logging entries for the affected routes and time window (export to
+    a locked bucket in me-central2 before retention removes them);
+  - audit log rows for the affected workspaces (their keyed hashes need
+    `SECRETS_ENCRYPTION_KEY` to verify, go-live G7), Cloud SQL and GCS
+    access logs;
+  - the deployed revisions and commit SHAs at the time;
+  - which workspaces, data categories and approximate number of people
+    were affected, and how that was measured.
+- **Notify SDAIA within 72 hours** of becoming aware, as the Saudi Personal
+  Data Protection Law (PDPL) and its implementing regulations require when
+  the breach may harm people: through SDAIA's breach notification channel,
+  with what happened, the data and people affected, the likely
+  consequences, what was done and the contact person. If not everything is
+  known by then, notify with what is known and follow up.
+- **Notify affected people** without undue delay when the breach may harm
+  them, in Arabic and English, saying what happened, what data, what Wasil
+  did and what they can do. Where Wasil processes data for a workspace
+  owner (the owner's customers' conversations), tell the **affected
+  workspace owners** first so they can meet their own duties, as the DPA
+  says (#118).
+- Record the decision (notify or not, and why) in the incident record, even
+  when the answer is "not notifiable".
+
+## 7. Postmortem template
+
+Blameless: describe what the system and the process allowed, not who made a
+mistake. Store it as a GitHub issue or `docs/postmortems/<date>-<slug>.md`;
+no customer personal data or secrets.
+
+```markdown
+# Postmortem: <title> (<SEV>, <date>)
+
+**Incident lead:** <name> · **Status:** draft | reviewed · **Duration:** <start>–<end> UTC
+
+## Summary
+
+Two or three sentences: what broke, who was affected, how it was fixed.
+
+## Impact
+
+- Customers / workspaces affected: <n, how measured>
+- Channels: widget | WhatsApp | dashboard | billing
+- Data: none | delayed | lost | exposed (link the breach record)
+- Status page updates posted: <times>; SLA targets met: yes | no
+
+## Timeline (UTC)
+
+| Time  | Event                              |
+| ----- | ---------------------------------- |
+| hh:mm | First alert / report               |
+| hh:mm | Acknowledged by on-call            |
+| hh:mm | First status update                |
+| hh:mm | Cause identified                   |
+| hh:mm | Mitigation (rollback, fix) applied |
+| hh:mm | Resolved                           |
+
+## Root cause
+
+What happened technically, and why the safeguards (tests, review, alerts,
+deploy checks) did not stop it.
+
+## What went well / what was hard
+
+## Actions
+
+| Action                        | Type                   | Owner | Issue |
+| ----------------------------- | ---------------------- | ----- | ----- |
+| <prevent / detect / mitigate> | prevent/detect/process | <who> | #<n>  |
+```
+
+Every action gets a GitHub issue linked in the table; the postmortem is done
+when the table has no action without an issue.
