@@ -1228,6 +1228,22 @@ describe("Issue #57: leads and appointments API", () => {
     );
   });
 
+  it("lists the customer's name per appointment, null when no contact (#289)", async () => {
+    const [own] = await db
+      .insert(contact)
+      .values({ workspaceId: orgA, name: "Noura", channel: "widget" })
+      .returning();
+    const named = await seedAppointment({ contactId: own!.id });
+    const anonymous = await seedAppointment();
+    const list = await json<{
+      appointments: { id: string; contactName: string | null }[];
+    }>(call(ownerA, "GET", `${appts(orgA)}?limit=100`), 200);
+    const nameOf = (id: string) =>
+      list.appointments.find((row) => row.id === id)?.contactName;
+    expect(nameOf(named.id)).toBe("Noura");
+    expect(nameOf(anonymous.id)).toBeNull();
+  });
+
   it("appointment transitions follow the table (illegal → 409) and leave a system message", async () => {
     const a = await seedAppointment();
     const path = `${appts(orgA)}/${a.id}`;
