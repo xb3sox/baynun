@@ -5,6 +5,8 @@ const modelOptionSchema = z.object({
   model: z.string(),
   /** openai, anthropic, google or compat (self-hosted). */
   provider: z.string().optional(),
+  /** Where the provider processes chat data (issue #671): us, global, self_hosted. */
+  dataLocation: z.string().optional(),
   creditMultiplier: z.number(),
 });
 

@@ -15,6 +15,7 @@ import {
   organization,
   paymentAttempt,
   paymentEvent,
+  shopifyConnection,
   storeIdentity,
   subscription,
 } from "@workspace/db/schema";
@@ -43,6 +44,8 @@ const { renewMoyasarSubscriptions, strategy: moyasar } =
   await import("@workspace/billing-web/moyasar");
 const { FOUNDING_OFFER, addVat, config, foundingPrice } =
   await import("@workspace/billing");
+const { backfillStoreIdentities } =
+  await import("../modules/billing/store-identity-backfill");
 
 const ORIGIN = "http://localhost:3000";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
@@ -431,6 +434,24 @@ describe("Founding-50 at checkout (#689)", () => {
     expect(kept?.startsAt).not.toBeNull();
     const again = await createOrg("gone-again", ["gone-store"]);
     expect((await checkout(again, STARTER_MONTH.id)).founding).toBe(false);
+  });
+
+  it("a store connected before #690 claims a seat once backfilled (#693)", async () => {
+    const legacy = await createOrg("legacy", []);
+    await db
+      .insert(shopifyConnection)
+      .values({ workspaceId: legacy, shop: `legacy-${RUN_ID}.myshopify.com` });
+    expect((await checkout(legacy, STARTER_MONTH.id)).founding).toBe(false);
+
+    const backfill = () => backfillStoreIdentities({ workspaceIds: [legacy] });
+    expect(await backfill()).toMatchObject({ connections: 1, recorded: 1 });
+    expect(await backfill()).toMatchObject({ recorded: 0, alreadyRecorded: 1 });
+
+    expect(await checkout(legacy, STARTER_MONTH.id)).toMatchObject({
+      founding: true,
+      amount: foundingCharge(STARTER_MONTH),
+    });
+    expect(await seatOf(legacy)).not.toBeNull();
   });
 
   it("never extends a reservation: a repeat checkout keeps its deadline", async () => {

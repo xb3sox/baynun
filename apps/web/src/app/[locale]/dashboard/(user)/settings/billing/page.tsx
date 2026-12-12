@@ -45,8 +45,8 @@ export default async function BillingPage() {
   ) {
     return (
       <>
-        {" "}
-        <SettingsHeading title={t("billing")} /> <BillingEmpty />{" "}
+        <SettingsHeading title={t("billing")} />
+        <BillingEmpty />
       </>
     );
   }

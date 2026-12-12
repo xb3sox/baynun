@@ -2,7 +2,11 @@ import { BillingPlan } from "@workspace/billing";
 import { logger } from "@workspace/shared/logger";
 
 import { passesGoldenSet } from "./golden-gate";
-import { canonicalChatModelId, parseChatModelId } from "./model-id";
+import {
+  canonicalChatModelId,
+  CHAT_MODEL_PROVIDER_DATA_LOCATION,
+  parseChatModelId,
+} from "./model-id";
 import {
   aiConfig,
   isModelProviderConfigured,
@@ -11,7 +15,7 @@ import {
 } from "./provider";
 
 import type { GoldenSetRun } from "./golden-gate";
-import type { ChatModelProvider } from "./model-id";
+import type { ChatModelDataLocation, ChatModelProvider } from "./model-id";
 import type { AiConfig } from "./provider";
 
 export interface ChatModelEntry {
@@ -66,6 +70,11 @@ const PLAN_RANK: Readonly<Record<BillingPlan, number>> = {
 export interface ChatModelOption {
   model: string;
   provider: ChatModelProvider;
+  /**
+   * Where the provider processes chat data (issue #671). Absent on a custom
+   * AI_BASE_URL endpoint: Wasil cannot know where it runs.
+   */
+  dataLocation?: ChatModelDataLocation;
   creditMultiplier: number;
 }
 
@@ -112,11 +121,18 @@ function isEntryAvailable(entry: ChatModelEntry, config: AiConfig): boolean {
   );
 }
 
-const toOption = (model: string, config: AiConfig): ChatModelOption => ({
-  model,
-  provider: parseChatModelId(model).provider,
-  creditMultiplier: creditMultiplier(model, config),
-});
+function toOption(model: string, config: AiConfig): ChatModelOption {
+  const { provider } = parseChatModelId(model);
+  const isCustomEndpoint = provider === "openai" && config.compatibleEndpoint;
+  return {
+    model,
+    provider,
+    ...(isCustomEndpoint
+      ? {}
+      : { dataLocation: CHAT_MODEL_PROVIDER_DATA_LOCATION[provider] }),
+    creditMultiplier: creditMultiplier(model, config),
+  };
+}
 
 const cheapestFirst = (a: ChatModelOption, b: ChatModelOption) =>
   a.creditMultiplier - b.creditMultiplier;

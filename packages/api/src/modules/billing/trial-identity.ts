@@ -60,19 +60,19 @@ const SEAT_IDENTITY_KINDS: ReadonlySet<TrialIdentity["kind"]> = new Set<
  * Records the store identities the workspace proved it controls (#689).
  * Every caller of `claimTrialIdentities` passes only verified ones; those
  * of a `SEAT_IDENTITY_KINDS` kind are kept, and a Founding-50 seat is
- * claimed with one of them.
+ * claimed with one of them. Touches no trial: returns how many were new.
  */
 export const recordStoreIdentities = async (
   tx: AuditTx,
   workspaceId: string,
   identities: TrialIdentity[],
   now = new Date(),
-) => {
+): Promise<number> => {
   const stores = identities.filter((identity) =>
     SEAT_IDENTITY_KINDS.has(identity.kind),
   );
-  if (stores.length === 0) return;
-  await tx
+  if (stores.length === 0) return 0;
+  const inserted = await tx
     .insert(storeIdentity)
     .values(
       stores.map((identity) => ({
@@ -81,7 +81,9 @@ export const recordStoreIdentities = async (
         verifiedAt: now,
       })),
     )
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ identityHash: storeIdentity.identityHash });
+  return inserted.length;
 };
 
 /**
