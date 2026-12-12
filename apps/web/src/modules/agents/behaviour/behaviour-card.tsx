@@ -32,7 +32,7 @@ export function BehaviourCard({
   return (
     <Card>
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h2 id={`${id}-title`} className="font-semibold">
+        <h2 id={`${id}-title`} className="font-heading font-semibold">
           {title}
         </h2>
         <CardDescription>{description}</CardDescription>

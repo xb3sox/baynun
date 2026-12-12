@@ -15,18 +15,12 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@workspace/ui-web/input-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
@@ -327,7 +321,9 @@ export function KnowledgeView({ agentId }: { agentId: string }) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">{t("agents.sources.title")}</h2>
+          <h2 className="font-heading text-lg font-semibold">
+            {t("agents.sources.title")}
+          </h2>
           <p className="text-muted-foreground text-sm">
             {t("agents.sources.description")}
           </p>
@@ -527,8 +523,8 @@ function SourceFilters({
     })),
   ];
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <InputGroup className="sm:max-w-xs">
+    <div className="flex flex-col gap-3">
+      <InputGroup className="sm:max-w-sm">
         <InputGroupAddon>
           <Icons.Search aria-hidden />
         </InputGroupAddon>
@@ -540,28 +536,23 @@ function SourceFilters({
           onChange={(event) => onSearchChange(event.target.value)}
         />
       </InputGroup>
-      <Select
-        items={items}
-        value={kind}
-        onValueChange={(next) => {
-          const match = items.find((item) => item.value === next);
-          if (match) onKindChange(match.value);
-        }}
+      {/* The #287 filter bar: one chip row that scrolls inline, with a fade
+          at the inline end so a clipped chip reads as "scroll for more". */}
+      <div
+        role="toolbar"
+        aria-label={t("agents.sources.filter.typeLabel")}
+        className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto ps-1 pe-8 pb-0.5 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
       >
-        <SelectTrigger
-          aria-label={t("agents.sources.filter.typeLabel")}
-          className="sm:w-44"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start">
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        {items.map((item) => (
+          <FilterChip
+            key={item.value}
+            active={kind === item.value}
+            onClick={() => onKindChange(item.value)}
+          >
+            {item.label}
+          </FilterChip>
+        ))}
+      </div>
     </div>
   );
 }

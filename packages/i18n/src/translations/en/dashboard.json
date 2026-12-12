@@ -15,7 +15,7 @@
   },
   "home": {
     "heading": "Overview",
-    "description": "What your agent did and what needs you, from your workspace's real data.",
+    "description": "What needs you today, from your workspace's real data. Trends are in Analytics.",
     "periodLabel": "Period",
     "period": {
       "7": "Last 7 days",
@@ -91,13 +91,14 @@
         "waiting": "Your WhatsApp number is connected. Publish the agent so it answers there.",
         "done": "Your WhatsApp number is connected to the agent.",
         "action": "Connect WhatsApp"
-      }
+      },
+      "complete": "Setup complete: your agent is live.",
+      "completeAction": "Manage agents"
     },
     "metrics": {
       "title": "Activity",
       "noData": "No data yet",
       "conversations": "Conversations started",
-      "conversationsNote": "Website, hosted page and WhatsApp. Playground tests are not counted.",
       "handedOff": "Handed to your team",
       "share": "{{percent}} of conversations started",
       "leads": "Leads captured",
@@ -109,15 +110,11 @@
       "aiRepliesNote": "Your plan's monthly limit: each AI reply uses at least 1 credit; larger models use more. Counted per calendar month (UTC), playground included."
     },
     "chart": {
-      "title": "Conversations per day",
-      "summary": "{{period}}: {{total}} conversations in total. Busiest day: {{day}} ({{count}}).",
-      "summaryEmpty": "{{period}}: no conversations yet.",
-      "showTable": "Show as a table",
       "date": "Day",
       "conversations": "Conversations"
     },
     "attention": {
-      "title": "Needs attention",
+      "title": "Needs you",
       "empty": "Nothing needs you right now.",
       "waiting": "Waiting for a teammate",
       "failedWhatsApp": "WhatsApp messages that failed to send (last 30 days)",
@@ -125,7 +122,12 @@
       "visitor": "Visitor",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your agent could not answer"
+      "unanswered": "Questions your agent could not answer",
+      "newLeads": "New leads to contact",
+      "openLeads": "Open leads",
+      "todayAppointments": "Today's appointments",
+      "appointment": "Appointment",
+      "openAppointments": "Open appointments"
     },
     "error": {
       "title": "The overview did not load",
@@ -204,7 +206,8 @@
     },
     "chart": {
       "title": "Conversations and handoffs per day",
-      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team."
+      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team.",
+      "empty": "{{period}}: no conversations to chart yet. They appear here as customers write in."
     },
     "channels": {
       "title": "Conversations by channel",
@@ -337,7 +340,7 @@
     "overview": "Overview",
     "knowledge": "Knowledge",
     "playground": "Playground",
-    "publish": "Publish Release",
+    "publish": "Publish release",
     "publishing": "Publishing...",
     "agentStatus": {
       "draft": "Draft",
@@ -420,7 +423,7 @@
     "hostedMessageLabel": "Support message",
     "hostedMessagePlaceholder": "Write a message...",
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
-    "analyticsTitle": "Operational Analytics",
+    "analyticsTitle": "Response times and cost",
     "resolutionRate": "Resolution Rate",
     "escalationRate": "Escalation Rate",
     "avgLatency": "Avg Latency",
@@ -428,10 +431,10 @@
     "totalCost": "Estimated Cost",
     "totalLeads": "Captured Leads",
     "openInquiries": "Open Inquiries",
-    "inquiriesTitle": "Unresolved Inquiries",
+    "inquiriesTitle": "Questions waiting for an answer",
     "inquiriesEmpty": "No unresolved inquiries right now.",
-    "resolveToQa": "Add to Knowledge",
-    "answerPlaceholder": "Write verified answer...",
+    "resolveToQa": "Add to knowledge",
+    "answerPlaceholder": "Write the answer customers should get",
     "inquiryResolved": "Added Q&A answer to agent knowledge.",
     "inquiryResolveError": "Failed to add answer to knowledge.",
     "analyticsError": "Failed to load operational analytics.",
