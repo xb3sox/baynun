@@ -222,6 +222,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   notification: ERASED,
   notification_read: ERASED,
   channel_connection: ERASED,
+  // Proven store identities (#689): keyed HMACs of a Salla / Zid store or a
+  // WhatsApp number; cascade with the workspace.
+  store_identity: ERASED,
   // A Chatwoot Agent Bot's credentials (issue #525), no contact data:
   // cascades from the workspace (and its agent).
   chatwoot_bot_connection: ERASED,
@@ -324,6 +327,9 @@ const GLOBAL_TABLES = [
   // Store identities that had a trial (#669): a keyed HMAC of the store or
   // number id and the redeeming workspace, set null when it is deleted.
   "trial_redemption",
+  // Founding-50 seats (#689): a seat number, the plan and dates, and the
+  // holding workspace, set null when it is deleted (the seat stays taken).
+  "founding_seat",
 ];
 
 type Ws = "a" | "b";
@@ -489,6 +495,10 @@ async function seedWorkspace(
 
   t(organization, workspaceId);
   t(schema.member, workspaceId, "organization_id");
+
+  const identityHash = `identity-${tag}`;
+  await db.insert(schema.storeIdentity).values({ workspaceId, identityHash });
+  t(schema.storeIdentity, identityHash, "identity_hash");
 
   const invitationId = generateId();
   await db.insert(invitation).values({

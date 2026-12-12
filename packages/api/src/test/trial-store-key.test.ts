@@ -16,11 +16,13 @@ import {
   auditEvent,
   organization,
   shopifyConnection,
+  storeIdentity,
   trialRedemption,
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import type { TrialIdentity } from "../modules/billing/trial-identity";
 import type { SafeHttpDeps } from "../modules/core/safe-http";
 
 const { graph } = vi.hoisted(() => ({
@@ -69,7 +71,7 @@ vi.mock("../modules/core/safe-http", async (importOriginal) => {
 });
 
 const { appRouter } = await import("../index");
-const { claimTrialIdentity } =
+const { claimTrialIdentity, hashTrialIdentity } =
   await import("../modules/billing/trial-identity");
 const { toE164 } = await import("../modules/whatsapp/graph-provider");
 const { connectShopifyShop } =
@@ -164,11 +166,8 @@ const trialOf = async (workspaceId: string) =>
 const isTrialRunning = async (workspaceId: string) =>
   ((await trialOf(workspaceId))?.getTime() ?? 0) > Date.now();
 
-const claim = (
-  workspaceId: string,
-  kind: "salla" | "zid" | "whatsapp",
-  id: string,
-) => db.transaction((tx) => claimTrialIdentity(tx, workspaceId, { kind, id }));
+const claim = (workspaceId: string, kind: TrialIdentity["kind"], id: string) =>
+  db.transaction((tx) => claimTrialIdentity(tx, workspaceId, { kind, id }));
 
 afterAll(async () => {
   if (orgIds.length) {
@@ -225,6 +224,39 @@ describe("claimTrialIdentity", () => {
     expect(await claim(other.orgId, "whatsapp", id)).toBe(false);
     expect(await isTrialRunning(ws.orgId)).toBe(true);
     expect(await isTrialRunning(other.orgId)).toBe(true);
+  });
+
+  it("records each proven store identity for Founding-50, trial or not (#689)", async () => {
+    const id = freshId();
+    const noTrial = await plainWorkspace("f1");
+    await claim(noTrial, "salla", id);
+    await claim(noTrial, "salla", id);
+    const rows = await db
+      .select()
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, noTrial));
+    // One row, the same keyed HMAC as the trial key, never the raw id.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.identityHash).toBe(
+      hashTrialIdentity({ kind: "salla", id }),
+    );
+    expect(rows[0]!.identityHash).not.toContain(id);
+
+    // A Shopify shop proves a store; a Page or Instagram account does not.
+    const shop = `${freshId()}.myshopify.com`;
+    await claim(noTrial, "shopify", shop);
+    await claim(noTrial, "meta_page", freshId());
+    await claim(noTrial, "meta_instagram", freshId());
+    const kept = await db
+      .select({ hash: storeIdentity.identityHash })
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, noTrial));
+    expect(kept.map((row) => row.hash).sort()).toEqual(
+      [
+        hashTrialIdentity({ kind: "salla", id }),
+        hashTrialIdentity({ kind: "shopify", id: shop }),
+      ].sort(),
+    );
   });
 
   it("only records a store connected after the trial ended", async () => {
