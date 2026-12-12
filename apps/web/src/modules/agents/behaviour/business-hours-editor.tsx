@@ -173,7 +173,7 @@ export function BusinessHoursEditor({
               return (
                 <div
                   key={day}
-                  className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-start"
+                  className="bg-muted/60 flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-start"
                 >
                   <div className="flex min-h-9 items-center gap-2 sm:w-36 sm:shrink-0">
                     <Checkbox

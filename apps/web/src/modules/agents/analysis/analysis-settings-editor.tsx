@@ -229,7 +229,7 @@ export function AnalysisSettingsEditor({
                   return (
                     <li
                       key={field.key}
-                      className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-start"
+                      className="bg-muted/60 flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-start"
                     >
                       <Input
                         dir="auto"

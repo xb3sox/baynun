@@ -356,6 +356,7 @@ Pass evidence for G8 (links or screenshots from PostHog error tracking):
 
 ### Uptime alerts
 
+- **Repo covers:** uptime checks and alerts on both endpoints in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) (channels from `alert_emails` / `alert_sms`; test notification in [`infra/gcp/README.md`](../../infra/gcp/README.md#alerts)), plus load balancer 5xx and Cloud SQL CPU, disk and connection alerts.
 - Monitor `GET https://<domain>/api/health` (expects HTTP 200 and `{"status":"ok"}`) from an external uptime service, every 1 min, alert after 2 consecutive failures, to at least one phone and one email.
 - Do **not** monitor `/api/status`: since #254 it needs a signed-in global admin outside local development, so an unauthenticated probe would always fail.
 - Also monitor `GET https://<domain>/api/ready` (expects HTTP 200 and `{"status":"ok"}`) with the same cadence and alert rule. `/api/health` is liveness only: it answers before the rate limiter and does not touch the database, so it stays green during a database outage. `/api/ready` runs `SELECT 1` and answers 503 `{"status":"unavailable"}` when the database fails or takes over 3 s (`packages/api/src/monitor.ts`). It sits behind the global per-IP limit (300/min), which a 1 min probe never reaches.
@@ -365,6 +366,8 @@ Pass evidence for G8 (links or screenshots from PostHog error tracking):
 - Also alert on the host's own signals: container restarts, disk above 80 %, database connections near the limit. On Google Cloud: Cloud SQL CPU, disk and connections, and the load balancer's 5xx ratio (#701).
 
 ### Worker
+
+**Repo covers:** on GCP, worker error-line and missing-heartbeat alerts in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) (heartbeat alert behind `worker_heartbeat_alert`, see [`infra/gcp/README.md`](../../infra/gcp/README.md#alerts)).
 
 The worker (`apps/worker`, image `apps/worker/Dockerfile`) runs ingestion, the WhatsApp outbox, appointment notice emails and Moyasar reconciliation in one process. It has no HTTP port:
 

@@ -155,7 +155,9 @@ function AppearanceEditor({
   return (
     <Card>
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-semibold">{t("agents.appearance.title")}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("agents.appearance.title")}
+        </h3>
         <CardDescription>{t("agents.appearance.description")}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6 px-4 pb-4 sm:px-5 sm:pb-5 lg:grid-cols-2">

@@ -260,7 +260,9 @@ function DomainsCard({
   return (
     <Card>
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-semibold">{t("agents.deploy.domainsTitle")}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("agents.deploy.domainsTitle")}
+        </h3>
         <CardDescription>
           {t("agents.deploy.domainsDescription")}
         </CardDescription>
@@ -282,7 +284,7 @@ function DomainsCard({
             {query.data.domains.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-lg border p-2 ps-3"
+                className="bg-muted/60 flex items-center justify-between gap-3 rounded-lg p-2 ps-3"
               >
                 <code dir="ltr" className="font-mono text-sm break-all">
                   {item.domain}
@@ -458,7 +460,9 @@ function PreChatFormEditor({
   return (
     <Card>
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-semibold">{t("agents.preChat.title")}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("agents.preChat.title")}
+        </h3>
         <CardDescription>{t("agents.preChat.description")}</CardDescription>
       </CardHeader>
       <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
@@ -496,7 +500,7 @@ function PreChatFormEditor({
               return (
                 <div
                   key={key}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  className="bg-muted/60 flex flex-wrap items-center justify-between gap-3 rounded-lg p-3"
                 >
                   <div className="flex items-center gap-2">
                     <Checkbox
@@ -582,7 +586,10 @@ function PlatformGuides({ snippet }: { snippet: string }) {
           <TabsList variant="line" className="w-max">
             {GUIDES.map((id) => (
               <TabsTrigger key={id} value={id}>
-                {t(`agents.deploy.guides.${id}.name`)}
+                {/* Product names (HTML, WordPress, Salla): not translated. */}
+                <span translate="no">
+                  {t(`agents.deploy.guides.${id}.name`)}
+                </span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -667,7 +674,9 @@ export function DeployView({ agentId }: { agentId: string }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">{t("agents.deploy.title")}</h2>
+        <h2 className="font-heading text-lg font-semibold">
+          {t("agents.deploy.title")}
+        </h2>
         <p className="text-muted-foreground text-sm">
           {t("agents.deploy.description")}
         </p>
@@ -692,7 +701,7 @@ export function DeployView({ agentId }: { agentId: string }) {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">
+          <h2 className="font-heading text-lg font-semibold">
             {t("agents.deploy.stepper.customize")}
           </h2>
           <p className="text-muted-foreground text-sm">
@@ -819,7 +828,9 @@ function DeployStep({
       <div
         className={cn("flex min-w-0 flex-1 flex-col gap-3", !last && "pb-8")}
       >
-        <h3 className="flex min-h-8 items-center font-semibold">{title}</h3>
+        <h3 className="font-heading flex min-h-8 items-center font-semibold">
+          {title}
+        </h3>
         {children}
       </div>
     </li>
@@ -852,7 +863,7 @@ function ChannelPicker({
         return (
           <FieldLabel
             key={channel}
-            className="has-data-checked:border-primary has-data-checked:bg-primary/5 flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-lg border p-3"
+            className="has-data-checked:border-primary has-data-checked:bg-accent hover:bg-accent/50 ease-wasil flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-xl border p-4 transition-colors duration-(--duration-micro)"
           >
             <span className="flex items-start justify-between gap-2">
               <Icon aria-hidden="true" className="text-primary size-5" />

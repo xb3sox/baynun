@@ -127,7 +127,7 @@ export function ProceduresEditor({
             {saved.map((procedure) => (
               <li
                 key={procedure.id}
-                className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between"
+                className="bg-muted/60 flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="flex min-w-0 flex-col gap-1">
                   <bdi dir="auto" className="font-medium">
