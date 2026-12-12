@@ -49,7 +49,7 @@ For launch purposes this runbook supersedes the Qdrant parts of `docs/BACKUP_AND
 | G23 | Public status page                    | Owner         | A status page on its own domain (e.g. `status.<domain>`) shows the G9 monitors; linked from the footer and help center (#353); one test incident posted and resolved ([recipe](#status-page-and-on-call))                                                              | blocked-on-owner   |          |
 | G24 | On-call and support contact           | Owner         | Named on-call person and backup for launch week (2027-01-26 → 2027-02-08) receive G8/G9/G10 alerts on phone; support inbox answers within 4 h in KSA business hours ([recipe](#status-page-and-on-call))                                                               | blocked-on-owner   |          |
 | G25 | Email deliverability                  | Owner → Agent | SPF, DKIM and DMARC published for the sending domain (`EMAIL_FROM`); one Arabic and one English template each score at least 9/10 on a mail tester                                                                                                                     | blocked-on-owner   |          |
-| G26 | Incident response runbook             | Agent         | `docs/runbooks/incident-response.md` merged: severity levels, AR/EN customer messages, PDPL breach notice to SDAIA within 72 h, postmortem template (#705)                                                                                                             | ready              |          |
+| G26 | Incident response runbook             | Agent         | [`incident-response.md`](incident-response.md) merged: severity levels, AR/EN customer messages, PDPL breach notice to SDAIA within 72 h, postmortem template (#705)                                                                                                   | ready              |          |
 | G27 | External pentest or staging scan      | Owner / Agent | Owner picks: a vendor pentest report, or the documented staging scan (#704); either way 0 open High findings, each finding added to the register                                                                                                                       | blocked-on-owner   |          |
 | G16 | ZATCA seller profile configured       | Owner         | Seller details supplied (#73, #130); all required `ZATCA_SELLER_*` set on web and worker; `/admin` shows invoicing on; one invoice reviewed by an accountant (`docs/OPERATIONS.md` section 3)                                                                          | blocked-on-owner   |          |
 | G17 | Legal pages counsel-approved          | Owner         | #118 closed: signed AR + EN privacy, terms, refund, cookie, DPA texts published                                                                                                                                                                                        | blocked-on-owner   |          |
@@ -202,9 +202,9 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 ### G26 Incident response runbook
 
-- **Do (Agent):** #705.
+- **Do (Agent):** [`incident-response.md`](incident-response.md) (#705): SEV1 to SEV3, roles and escalation, first-hour commands, AR/EN customer messages, PDPL breach process, postmortem template.
 - **Evidence:** the merged PR.
-- **Missing:** #705.
+- **Missing:** on-call names and counsel's breach wording (#118): **owner to confirm**.
 
 ### G27 Pentest or staging scan
 
@@ -430,6 +430,7 @@ gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
 - **Status page:** use a hosted status page fed by the same external monitor as G9, so there is no extra infrastructure. Hosting it apart from the app's host keeps it up during an outage. Add components for Web app, Widget and hosted chat, WhatsApp, and Billing.
 - **Incident updates:** post within 15 min of a confirmed customer-facing outage, then every 30 min until resolved, in Arabic and English.
 - **On-call:** one named person and one backup for launch week. G8, G9 and G10 alerts go to both by phone. Escalate to the backup after 15 min without an acknowledgement.
+- **Incidents:** severity, roles, first-hour commands, customer messages and the personal-data breach process are in the [incident response runbook](incident-response.md) (G26).
 - **Support:** the Wasil-run support inbox (#353) is watched in KSA business hours. First reply within 4 h. Outages are linked to the status page instead of being answered one by one. Macros, refund rules and escalation: [support playbook](support-playbook.md).
 
 ### Rollback plan
@@ -447,7 +448,7 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 - Worker errors are logged only; they do not reach PostHog (#702). Worker logs are plain text and Cloud Run does not use the worker's `HEALTHCHECK` (#700).
 - No uptime checks or alert policies as code (#701).
 - Restore checks are copy-paste SQL; no single read-only command, and the referenced-object check is manual (#703).
-- No staging security scan yet (#704); no incident response runbook (#705).
+- No staging security scan yet (#704).
 - Sentry is not wired; PostHog is the only error tracker (owner to confirm, see the scope note).
 - Staging deploy is automated but not applied (#134 owner steps); production has no deploy workflow or tfvars (#706).
 - The G11 load test needs many source IPs started together; no workflow does it yet (#708).
