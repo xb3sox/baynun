@@ -74,7 +74,7 @@ overrides:
   "minimatch@>=10 <11.0.10": 11.0.10
   # streamdown 2.5 still lists mermaid ^11 (katex 0.16) but never imports it;
   # diagrams need the @streamdown/mermaid plugin, which SafeMarkdown does not pass.
-  "streamdown>mermaid": 12.4.1
+  "streamdown>mermaid@11": 12.4.1
 
 allowBuilds:
   "@sentry/cli": true
