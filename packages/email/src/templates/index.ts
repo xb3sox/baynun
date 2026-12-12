@@ -20,6 +20,7 @@ import { PlanDowngraded } from "./lifecycle/plan-downgraded";
 import { PriceChange } from "./lifecycle/price-change";
 import { QuotaReached } from "./lifecycle/quota-reached";
 import { QuotaWarning } from "./lifecycle/quota-warning";
+import { RenewalNotice } from "./lifecycle/renewal-notice";
 import { RenewalOverdue } from "./lifecycle/renewal-overdue";
 import { SecurityAlert } from "./lifecycle/security-alert";
 import { TrialEnding } from "./lifecycle/trial-ending";
@@ -66,6 +67,7 @@ export const templates: {
   [EmailTemplate.PAYMENT_FAILED]: PaymentFailed,
   [EmailTemplate.PAYMENT_RECEIPT]: PaymentReceipt,
   [EmailTemplate.PRICE_CHANGE]: PriceChange,
+  [EmailTemplate.RENEWAL_NOTICE]: RenewalNotice,
   [EmailTemplate.RENEWAL_OVERDUE]: RenewalOverdue,
   [EmailTemplate.PLAN_DOWNGRADED]: PlanDowngraded,
   [EmailTemplate.EXPORT_READY]: ExportReady,

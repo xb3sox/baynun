@@ -1,8 +1,11 @@
 import {
   BillingModel,
   RecurringInterval,
+  addVat,
   config,
+  foundingPrice,
   getPlanEntitlements,
+  isFoundingOfferOpen,
 } from "@workspace/billing";
 
 import { CLAIM_FEATURES, claims } from "~/config/claims";
@@ -32,6 +35,8 @@ export interface PricingPlan {
   readonly monthly: number;
   readonly yearly: number | null;
   readonly currency: string;
+  /** The variants checkout sells for each period (#590). */
+  readonly variantIds: { readonly month: string; readonly year: string | null };
 }
 
 const flatRecurringCost = (
@@ -47,7 +52,7 @@ const flatRecurringCost = (
       "cost" in v,
   );
   return variant && !variant.custom && "cost" in variant
-    ? { cost: variant.cost, currency: variant.currency }
+    ? { id: variant.id, cost: variant.cost, currency: variant.currency }
     : null;
 };
 
@@ -80,6 +85,7 @@ export const getPricingPlans = (
         monthly: monthly.cost,
         yearly: yearly?.cost ?? null,
         currency: monthly.currency.toUpperCase(),
+        variantIds: { month: monthly.id, year: yearly?.id ?? null },
       },
     ];
   });
@@ -89,3 +95,26 @@ export const freeMonthsPerYear = (plan: PricingPlan) =>
   plan.yearly && plan.monthly > 0
     ? Math.round(12 - plan.yearly / plan.monthly)
     : 0;
+
+/** One price as a card shows it, in halalas (#590). */
+export interface PriceBreakdown {
+  /** The catalog price, before VAT. */
+  readonly net: number;
+  /** What checkout charges: the price plus VAT. */
+  readonly withVat: number;
+  /** The Founding-50 price before VAT, while the offer is open. */
+  readonly founding: number | null;
+}
+
+/**
+ * The same rules for a month or a year: VAT on top, and the Founding-50
+ * discount on either period while the offer takes new stores.
+ */
+export const priceBreakdown = (
+  net: number,
+  isFoundingOpen: boolean = isFoundingOfferOpen(),
+): PriceBreakdown => ({
+  net,
+  withVat: addVat(net),
+  founding: isFoundingOpen && net > 0 ? foundingPrice(net) : null,
+});

@@ -23,12 +23,16 @@ import {
   IS_PRICING_PUBLISHED,
   freeMonthsPerYear,
   getPricingPlans,
+  priceBreakdown,
 } from "~/modules/billing/pricing/plans";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { Container, Eyebrow } from "~/modules/marketing/home/primitives";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 
-import type { PricingPlan } from "~/modules/billing/pricing/plans";
+import type {
+  PriceBreakdown,
+  PricingPlan,
+} from "~/modules/billing/pricing/plans";
 
 export const generateMetadata = getMetadata({
   title: `marketing:${claimKey("landing.pricing.title", claims.paymentsLive)}`,
@@ -216,29 +220,27 @@ const PlanPrice = ({
     formatPrice({ amount: value, currency: plan.currency }, locale);
   return (
     <div className="flex min-h-14 flex-col gap-1">
-      <p
+      <div
         className={cn(
-          "flex items-baseline gap-1",
+          "flex flex-col gap-1",
           hasYearly && "group-data-[period=year]/period:hidden",
         )}
       >
-        <span className="text-3xl font-semibold tabular-nums">
-          {amount(plan.monthly)}
-        </span>
-        <span className="text-muted-foreground text-sm">
-          {t("landing.pricing.perMonth")}
-        </span>
-      </p>
+        <PriceLines
+          price={priceBreakdown(plan.monthly, isFoundingPriceShown())}
+          per={t("landing.pricing.perMonth")}
+          amount={amount}
+          t={t}
+        />
+      </div>
       {hasYearly && (
         <div className="hidden flex-col gap-1 group-data-[period=year]/period:flex">
-          <p className="flex items-baseline gap-1">
-            <span className="text-3xl font-semibold tabular-nums">
-              {amount(plan.yearly ?? 0)}
-            </span>
-            <span className="text-muted-foreground text-sm">
-              {t("landing.pricing.perYear")}
-            </span>
-          </p>
+          <PriceLines
+            price={priceBreakdown(plan.yearly ?? 0, isFoundingPriceShown())}
+            per={t("landing.pricing.perYear")}
+            amount={amount}
+            t={t}
+          />
           {months > 0 && (
             <p className="text-muted-foreground text-xs">
               {t("landing.pricing.savings", { count: months })}
@@ -249,6 +251,45 @@ const PlanPrice = ({
     </div>
   );
 };
+
+interface PriceLinesProps {
+  readonly price: PriceBreakdown;
+  readonly per: string;
+  readonly amount: (value: number) => string;
+  readonly t: Awaited<ReturnType<typeof getTranslation>>["t"];
+}
+
+/** A price before VAT, with VAT, and its Founding-50 price (#590). */
+const PriceLines = ({ price, per, amount, t }: PriceLinesProps) => (
+  <>
+    <p className="flex items-baseline gap-1">
+      <span className="text-3xl font-semibold tabular-nums">
+        {amount(price.net)}
+      </span>
+      <span className="text-muted-foreground text-sm">{per}</span>
+    </p>
+    {price.net > 0 && (
+      <p className="text-muted-foreground text-xs tabular-nums">
+        {t("landing.pricing.withVat", { amount: amount(price.withVat) })}
+      </p>
+    )}
+    {price.founding !== null && (
+      <p className="text-foreground text-xs font-medium tabular-nums">
+        {t("landing.pricing.foundingPrice", {
+          amount: amount(price.founding),
+        })}
+      </p>
+    )}
+  </>
+);
+
+/**
+ * Founding prices are shown while the offer is open and sales starts paid
+ * plans: checkout does not apply the discount yet, so a price next to an
+ * online checkout would not be the one charged.
+ */
+const isFoundingPriceShown = () =>
+  isFoundingOfferOpen() && !claims.paymentsLive;
 
 /** `WEBSITE_WIDGET` → `websiteWidget`, the billing.json `feature.*` key. */
 const toFeatureKey = (feature: string) =>

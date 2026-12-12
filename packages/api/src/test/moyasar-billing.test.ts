@@ -22,6 +22,7 @@ import { createMoyasarSimulator } from "./moyasar-simulator";
 import type {
   RenewalDowngradeNotice,
   RenewalDunningNotice,
+  RenewalNotice,
 } from "@workspace/billing-web/moyasar";
 
 const SECRET = vi.hoisted(() => {
@@ -2959,5 +2960,218 @@ describe("moyasar renewal", () => {
     );
     await runBillingReconciliation({ referenceIds: [referenceId] });
     expect(await renewalOf(subscriptionId)).toHaveLength(1);
+  });
+});
+
+describe("annual plans (#590)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const RETURN_URL = `${ORIGIN}/dashboard`;
+  /** The real Starter annual variant: 10 x the monthly price. */
+  const STARTER_YEAR = billingConfig.plans
+    .find((plan) => plan.id === "starter")!
+    .variants.find((v) => v.model === "recurring" && v.interval === "year")!;
+  const STARTER_MONTH = billingConfig.plans
+    .find((plan) => plan.id === "starter")!
+    .variants.find((v) => v.model === "recurring" && v.interval === "month")!;
+
+  /** A paid annual period whose end is moved to `endsAt`. */
+  async function yearEndingAt(referenceId: string, endsAt: Date) {
+    const paid = await paidPeriod(referenceId, STARTER_YEAR.id);
+    const [sub] = await subscriptionsOf(referenceId);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: endsAt })
+      .where(eq(subscription.id, sub!.id));
+    return { ...paid, subscriptionId: sub!.id };
+  }
+
+  const passAt = async (referenceId: string, now = new Date()) => {
+    const notices: RenewalNotice[] = [];
+    const result = await renewMoyasarSubscriptions({
+      returnUrl: RETURN_URL,
+      referenceIds: [referenceId],
+      now: () => now,
+      onRenewalNotice: (notice) => {
+        notices.push(notice);
+        return Promise.resolve();
+      },
+    });
+    return { result, notices };
+  };
+
+  it("charges the annual price (10 x monthly) plus VAT for one year", async () => {
+    expect(STARTER_YEAR).toMatchObject({ cost: 149_000 });
+    expect(STARTER_MONTH).toMatchObject({ cost: 14_900 });
+    pricing.vat = true;
+    try {
+      const referenceId = await createOrg(owner, "year-vat");
+      const before = sim.requests.length;
+      const { attempt } = await paidPeriod(referenceId, STARTER_YEAR.id);
+      const req = sim.requests
+        .slice(before)
+        .find((r) => r.method === "POST" && r.path === "/invoices");
+      // 1,490.00 SAR + 15% VAT = 1,713.50 SAR.
+      expect(req!.body).toMatchObject({ amount: 171_350, currency: "SAR" });
+      expect(attempt).toMatchObject({ amount: 171_350, interval: "year" });
+      const [sub] = await subscriptionsOf(referenceId);
+      expect(sub!.periodEndsAt.toISOString()).toBe(
+        addInterval(sub!.periodStartsAt, "year").toISOString(),
+      );
+      expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
+    } finally {
+      pricing.vat = false;
+    }
+  });
+
+  it("issues the annual renewal 7 days ahead and tells the payer once", async () => {
+    const referenceId = await createOrg(owner, "year-notice");
+    const endsAt = new Date(Date.now() + 6 * DAY);
+    const { subscriptionId } = await yearEndingAt(referenceId, endsAt);
+
+    const first = await passAt(referenceId);
+    expect(first.result).toMatchObject({ invoiced: 1, errors: 0 });
+    const [renewal] = await renewalOf(subscriptionId);
+    expect(renewal).toMatchObject({
+      interval: "year",
+      variantId: STARTER_YEAR.id,
+      amount: 149_000,
+    });
+    expect(first.notices).toEqual([
+      {
+        referenceId,
+        variantId: STARTER_YEAR.id,
+        amount: 149_000,
+        currency: "SAR",
+        periodEndsAt: endsAt,
+        invoiceUrl: renewal!.providerInvoiceUrl,
+      },
+    ]);
+    // Idempotent: a second pass issues and announces nothing more.
+    const second = await passAt(referenceId);
+    expect(second.result).toMatchObject({ invoiced: 0 });
+    expect(second.notices).toHaveLength(0);
+  });
+
+  it("keeps the 3-day lead for monthly periods, and a year 8 days out waits", async () => {
+    const monthly = await createOrg(owner, "year-monthly");
+    const paid = await paidPeriod(monthly);
+    const [sub] = await subscriptionsOf(monthly);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: new Date(Date.now() + 6 * DAY) })
+      .where(eq(subscription.id, sub!.id));
+    expect(paid.attempt.interval).toBe("month");
+    const month = await passAt(monthly);
+    expect(month.result).toMatchObject({ invoiced: 0 });
+
+    const early = await createOrg(owner, "year-early");
+    await yearEndingAt(early, new Date(Date.now() + 8 * DAY));
+    expect((await passAt(early)).result).toMatchObject({ invoiced: 0 });
+    // A day later it is inside the 7-day lead.
+    expect(
+      (await passAt(early, new Date(Date.now() + 1.5 * DAY))).result,
+    ).toMatchObject({ invoiced: 1 });
+  });
+
+  it("a monthly renewal sends no renewal notice", async () => {
+    const referenceId = await createOrg(owner, "year-none");
+    await paidPeriod(referenceId);
+    const [sub] = await subscriptionsOf(referenceId);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: new Date(Date.now() + DAY) })
+      .where(eq(subscription.id, sub!.id));
+    const { result, notices } = await passAt(referenceId);
+    expect(result).toMatchObject({ invoiced: 1 });
+    expect(notices).toHaveLength(0);
+  });
+
+  it("a year renewed late, after it ended, gets no advance notice", async () => {
+    const referenceId = await createOrg(owner, "year-late");
+    await yearEndingAt(referenceId, new Date(Date.now() - DAY));
+    const { result, notices } = await passAt(referenceId);
+    expect(result).toMatchObject({ invoiced: 1 });
+    expect(notices).toHaveLength(0);
+  });
+
+  it("a failed notice is logged and keeps the invoice", async () => {
+    const referenceId = await createOrg(owner, "year-fail");
+    const { subscriptionId } = await yearEndingAt(
+      referenceId,
+      new Date(Date.now() + 5 * DAY),
+    );
+    const onRenewalNotice = vi.fn<() => Promise<void>>(() =>
+      Promise.reject(new Error("smtp down")),
+    );
+    expect(
+      await renewMoyasarSubscriptions({
+        returnUrl: RETURN_URL,
+        referenceIds: [referenceId],
+        onRenewalNotice,
+      }),
+    ).toMatchObject({ invoiced: 1, errors: 0 });
+    expect(onRenewalNotice).toHaveBeenCalledTimes(1);
+    expect(await renewalOf(subscriptionId)).toHaveLength(1);
+  });
+
+  it("the worker emails the billing owner the renewal date and amount", async () => {
+    const referenceId = await createOrg(owner, "year-mail");
+    await yearEndingAt(referenceId, new Date(Date.now() + 6 * DAY));
+    const sent: { to: string; variables: Record<string, string> }[] = [];
+    const { notifyRenewalNotice } =
+      await import("../modules/billing/renewal-notice");
+    await renewMoyasarSubscriptions({
+      returnUrl: RETURN_URL,
+      referenceIds: [referenceId],
+      onRenewalNotice: (notice) =>
+        notifyRenewalNotice(notice, {
+          isConfigured: () => true,
+          send: (email) => {
+            sent.push(email);
+            return Promise.resolve();
+          },
+        }),
+    });
+    const [ownerRow] = await db
+      .select({ email: user.email })
+      .from(user)
+      .where(eq(user.id, owner.id));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe(ownerRow!.email);
+    expect(sent[0]!.variables.url).toBe(
+      new URL(
+        `/dashboard/moy-year-mail-${RUN_ID}/settings/billing`,
+        process.env.URL,
+      ).toString(),
+    );
+    expect(sent[0]!.variables.amount).toBe("1,490.00 SAR");
+    expect(sent[0]!.variables.renewsOn).toBeTruthy();
+  });
+
+  it("follows the #141 refund rules: a partial refund keeps the year, a full one ends it", async () => {
+    const referenceId = await createOrg(owner, "year-refund");
+    const { attempt, payment } = await paidPeriod(referenceId, STARTER_YEAR.id);
+
+    sim.refund(payment.id, 50_000);
+    await webhook(payment.id, "payment_refunded");
+    expect(await attemptById(attempt.id)).toMatchObject({
+      status: "partially_refunded",
+      refundedAmount: 50_000,
+    });
+    expect((await subscriptionsOf(referenceId))[0]!.status).toBe("active");
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
+
+    sim.refund(payment.id, 99_000);
+    await webhook(payment.id, "payment_refunded");
+    expect(await attemptById(attempt.id)).toMatchObject({
+      status: "refunded",
+      refundedAmount: 149_000,
+    });
+    const [sub] = await subscriptionsOf(referenceId);
+    expect(sub!.status).toBe("canceled");
+    expect(sub!.periodEndsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("free");
+    // A refunded year is never renewed.
+    expect((await passAt(referenceId)).result).toMatchObject({ invoiced: 0 });
   });
 });

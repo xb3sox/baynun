@@ -34,6 +34,7 @@ export type {
   DunningStage,
   RenewalDowngradeNotice,
   RenewalDunningNotice,
+  RenewalNotice,
   RenewalOptions,
   RenewalPriceChange,
   RenewalResult,

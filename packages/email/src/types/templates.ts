@@ -45,6 +45,7 @@ const LifecycleEmailTemplate = {
   PAYMENT_FAILED: "payment-failed",
   PAYMENT_RECEIPT: "payment-receipt",
   PRICE_CHANGE: "price-change",
+  RENEWAL_NOTICE: "renewal-notice",
   RENEWAL_OVERDUE: "renewal-overdue",
   PLAN_DOWNGRADED: "plan-downgraded",
   EXPORT_READY: "export-ready",
@@ -82,6 +83,12 @@ interface LifecycleEmailVariables {
   [LifecycleEmailTemplate.PRICE_CHANGE]: {
     url: string;
     previousAmount: string;
+    amount: string;
+    renewsOn: string;
+  };
+  /** An annual renewal, 7 days before the year ends (issue #590). */
+  [LifecycleEmailTemplate.RENEWAL_NOTICE]: {
+    url: string;
     amount: string;
     renewsOn: string;
   };
