@@ -104,11 +104,15 @@ async function getAiCosts(executor: Executor, start: Date, end: Date) {
   }));
 }
 
-/** Delivered (charged) template sends on WhatsApp, by template category. */
-async function getWhatsAppTemplateCounts(
+/**
+ * Delivered (charged) template sends on WhatsApp, by template category; one
+ * workspace's only when `workspaceId` is given (the usage page, #413).
+ */
+export async function getWhatsAppTemplateCounts(
   executor: Executor,
   start: Date,
   end: Date,
+  workspaceId?: string,
 ): Promise<WhatsAppTemplateCount[]> {
   const rows = await executor.execute<{
     workspaceId: string;
@@ -126,6 +130,7 @@ async function getWhatsAppTemplateCounts(
       and c.channel = 'whatsapp'
       and m.metadata ? 'whatsappTemplate'
       and m.delivery_status in ('delivered', 'read')
+      ${workspaceId ? sql`and c.workspace_id = ${workspaceId}` : sql``}
     group by c.workspace_id, t.category
   `);
   return rows.map((row) => ({

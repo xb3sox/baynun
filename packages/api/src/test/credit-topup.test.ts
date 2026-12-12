@@ -298,6 +298,8 @@ describe("Issue #413: usage API", () => {
       monthlyMessagesUsed: 0,
       activeCredits: 0,
       creditsRemaining: 0,
+      // Hidden until the owner passes WhatsApp fees through (#413).
+      whatsappFees: null,
     });
 
     const attempt = await buyPack(owner, referenceId);

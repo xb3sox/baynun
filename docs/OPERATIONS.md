@@ -211,6 +211,8 @@ The admin report **AI margins** (`/admin/margins`, API `GET /api/admin/margins?m
 
 **Currency**: everything is reported in USD. SAR amounts (Moyasar, and the billing config prices, which are halalas like the admin MRR) are converted at `BILLING_SAR_PER_USD` (default `3.75`, the SAR peg). Revenue in any other currency is left out and named on the page, never guessed.
 
+**WhatsApp fees on the usage page** (issue #413): hidden by default. Set `WHATSAPP_FEES_PASS_THROUGH=true` only once workspaces are actually billed for WhatsApp template fees (an owner decision); the workspace Billing page then shows this UTC month's delivered or read template messages and their fees, priced with the same rate card (`WHATSAPP_TEMPLATE_FEES_USD`) and converted to SAR at `BILLING_SAR_PER_USD`. No other fee model is used.
+
 **Alerts**: the worker (`runAiMarginAlertLoop`, hourly; one worker at a time under a Postgres advisory lock) emails every verified platform admin (`user.role` includes `admin`) once per UTC month per alert:
 
 - a workspace's gross margin is below `AI_MARGIN_ALERT_PERCENT` (default `50`), or it has costs and no revenue; only workspaces with at least $1 of AI and WhatsApp cost that month alert (`DEFAULT_MIN_ALERT_COST_USD`), so early-month noise stays quiet;
