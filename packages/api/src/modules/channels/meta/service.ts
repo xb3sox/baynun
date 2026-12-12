@@ -602,6 +602,14 @@ async function writeGrantedPage(
         })
         .returning();
   if (!row) throw new Error("Meta channel could not be written");
+  // The audit chains in one order: another takeover (a Shopify, Salla or
+  // Zid connect, another Page) may audit the same workspaces the other way
+  // round (#692). Before the trial claim, which takes this workspace's
+  // chain, then its row (#736).
+  await acquireWorkspaceAuditLocks(tx, [
+    actor.workspaceId,
+    ...otherAudits.map((audit) => audit.workspaceId),
+  ]);
   // Meta's OAuth granted the Page (and linked the Instagram account) and
   // took its webhook subscription: one trial per Page or account (#686).
   const trialEnded = await claimTrialIdentities(tx, actor.workspaceId, [
@@ -609,13 +617,6 @@ async function writeGrantedPage(
     ...(instagram
       ? [{ kind: "meta_instagram" as const, id: instagram.id }]
       : []),
-  ]);
-  // The audit chains last, in one order: another takeover (a Shopify, Salla
-  // or Zid connect, another Page) may audit the same workspaces the other
-  // way round (#692).
-  await acquireWorkspaceAuditLocks(tx, [
-    actor.workspaceId,
-    ...otherAudits.map((audit) => audit.workspaceId),
   ]);
   for (const audit of otherAudits) {
     await recordAuditEvent(audit, tx);
