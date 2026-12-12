@@ -148,8 +148,8 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 - **Do (Agent):** on the release commit: `pnpm audit:deps`; `gh issue list -R xb3sox/wasil --state open --label security`; update [the register](../audit/07-security-register.md) (its summary is as of 2026-12-08; #459 has since closed); add the staging scan's findings (G27).
 - **Evidence:** the command outputs (on 2026-12-12 the open `security` list is empty), the updated register commit.
-- **Repo covers:** register, `pnpm audit:deps` in `tests.yml`, weekly `advisories.yml`.
-- **Missing:** the staging scan (#704). Severity labels `severity:P0` / `severity:P1` do not exist; create them (Agent, `gh label create`) or keep the register as the only source.
+- **Repo covers:** register, `pnpm audit:deps` in `tests.yml`, weekly `advisories.yml`, the [staging scan](#staging-security-scan-zap) (`security-scan-staging.yml`).
+- **Missing:** a staging scan run (needs staging, #134). Severity labels `severity:P0` / `severity:P1` do not exist; create them (Agent, `gh label create`) or keep the register as the only source.
 
 ### G13 Accessibility pass
 
@@ -208,9 +208,10 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 ### G27 Pentest or staging scan
 
-- **Do (Owner):** decide vendor pentest or documented scan. **Do (Agent):** for the scan, run #704 on staging and add each finding to the register.
-- **Evidence:** the report (vendor PDF, or the scan artifact link) and the register commit with 0 open High.
-- **Missing:** #704; the vendor choice is the owner's.
+- **Do (Owner):** decide vendor pentest or documented scan. **Do (Agent):** for the scan, follow [Staging security scan (ZAP)](#staging-security-scan-zap) and add each finding to the register.
+- **Evidence:** the report (vendor PDF, or the scan run and artifact link) and the register commit with 0 open High.
+- **Repo covers:** `.github/workflows/security-scan-staging.yml`, `tooling/zap/rules.tsv`.
+- **Missing:** a run on staging (needs #134); the vendor choice is the owner's.
 
 ## Recipes
 
@@ -401,7 +402,7 @@ G11 evidence: the merged report (`g11-offline.json` and the real-model one; per 
 
 The register is [`docs/audit/07-security-register.md`](../audit/07-security-register.md) (pre-staging: the audit and the PR review verdicts, triaged; the staging scan's findings are added when it runs). The `security` label exists; severity labels do not yet, and no workflow enforces the review steps below. This section is the process to follow, and the severity labels are a **proposal**.
 
-1. **Findings sources:** the Codex review run on each PR by the build process (its final verdict is posted as a PR comment), `docs/audit/06-codex-review.md` (the pre-launch audit), a Strix (or equivalent) scan of **staging** before launch, and `pnpm audit:deps` (fails on high/critical advisories not allowlisted in `tooling/scripts/audit-allowlist.json`; the weekly `CI / Advisories (weekly report)` workflow lists current advisories without failing).
+1. **Findings sources:** the Codex review run on each PR by the build process (its final verdict is posted as a PR comment), `docs/audit/06-codex-review.md` (the pre-launch audit), the [ZAP baseline scan of **staging**](#staging-security-scan-zap) (or a vendor pentest, G27) before launch, and `pnpm audit:deps` (fails on high/critical advisories not allowlisted in `tooling/scripts/audit-allowlist.json`; the weekly `CI / Advisories (weekly report)` workflow lists current advisories without failing).
 2. **Register:** every finding from those sources is listed once in the G12 evidence (a table: source, finding, severity, issue link, status), so nothing depends on a label being applied correctly.
 3. **Triage:** each P0 or P1 finding becomes a GitHub issue with `type:bug` and `release-blocker`. P0 = exploitable now (auth bypass, cross-tenant data, payment tampering, secret exposure); P1 = exploitable with preconditions, or a broken security control. Label it `security` too (the label exists). Proposal: create `severity:P0` and `severity:P1` labels and apply them.
 4. **Gate check on launch day:** every register row marked P0/P1 is closed with a linked fix (and, for scan findings, a re-scan showing it is gone), and once the labels exist this returns an empty list (an error from the command is a failed check, not a pass):
@@ -410,6 +411,33 @@ The register is [`docs/audit/07-security-register.md`](../audit/07-security-regi
 gh issue list -R xb3sox/wasil --state open --label security --label severity:P0
 gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
 ```
+
+### Staging security scan (ZAP)
+
+`Security / ZAP staging scan` (`.github/workflows/security-scan-staging.yml`) runs the OWASP ZAP baseline scan (passive: it spiders and reads responses, no attack payloads) with ZAP 2.17.0, pinned by image digest. It runs on demand only and scans nothing but the `STAGING_URL` repository variable.
+
+- **Targets:** `/`, `/ar`, `/en`, `/pricing`, `/auth/login`, `/api/health`, and one hosted chat page: the `chat_path` input, else the `STAGING_CHAT_PATH` repository variable (for example `/ar/chat/<workspace>/<agent>` of a staging test agent). Without either, the run warns and skips the chat page.
+- **Guards:** the job fails before scanning when `STAGING_URL` or `PRODUCTION_URL` (both repository variables, both required) is unset or not an `https://` origin without userinfo or path, when either holds a newline, or when their hosts match (case and trailing dots ignored). It compares host names only: an alias of production under another name (its `*.run.app` URL, a CNAME) is not caught, so keep `STAGING_URL` on staging.
+- **Rules:** [`tooling/zap/rules.tsv`](../../tooling/zap/rules.tsv) lists each ignored rule and why. Only informational or low-risk noise may be ignored, in a reviewed PR. An ignored rule never hides a High.
+- **Result:** the job fails on any High alert or when a scan does not complete. The run summary counts alerts by risk; the `zap-staging-<run id>` artifact holds the HTML, JSON and Markdown report per path (`NN-<path>`, numbered so names never collide) for 90 days.
+
+Run it (owner or agent with `actions: write`):
+
+```bash
+gh workflow run security-scan-staging.yml -R xb3sox/wasil -f chat_path=/ar/chat/<workspace>/<agent>
+gh run list -R xb3sox/wasil --workflow security-scan-staging.yml --limit 1   # note the run id
+gh run watch <run-id> -R xb3sox/wasil --exit-status
+gh run download <run-id> -R xb3sox/wasil -D zap-reports
+```
+
+Add the findings to [the register](../audit/07-security-register.md):
+
+1. Add a section "Staging scan (ZAP)" with the run link, the commit it scanned, and the date; update the summary's "Not run yet" line.
+2. One row per alert (rule ID and name, not per URL): rule, finding, severity, issue, status. Map ZAP risk to the register's scale by impact: a High is at least P1; a Medium is P1 when it breaks a security control (for example a missing CSP or HSTS on a page), else P2; Low and Informational are P2 or "accepted" with the reason.
+3. Each P0 or P1 gets an issue (`type:bug`, `release-blocker`, `security`), per [Security findings process](#security-findings-process). Close it only with a fix and a re-run of the scan showing the alert gone; link that run.
+4. An alert accepted as a false positive goes into `tooling/zap/rules.tsv` as `IGNORE` (Low or Informational rules only) with its reason, in the same PR as the register row.
+
+G27 evidence for the scan path: the run link, the artifact, and the register commit with 0 open High.
 
 ### Accessibility pass
 
