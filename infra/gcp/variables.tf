@@ -170,3 +170,37 @@ variable "network_cidrs" {
     private_svc = "10.20.0.0/20"
   }
 }
+
+variable "alert_emails" {
+  description = "Email addresses that get every alert (monitoring.tf). Keep them in staging.tfvars, never in the repository."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for e in var.alert_emails : can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))])
+    error_message = "Use plain email addresses."
+  }
+}
+
+variable "alert_sms" {
+  description = "Optional phone numbers (E.164, e.g. +9665XXXXXXXX) that get every alert by SMS. Keep them in staging.tfvars, never in the repository."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for n in var.alert_sms : can(regex("^\\+[1-9][0-9]{6,14}$", n))])
+    error_message = "Use E.164 numbers, e.g. +966500000000."
+  }
+}
+
+variable "db_max_connections" {
+  description = "Cloud SQL max_connections, for the 80% connections alert. 100 is the Cloud SQL default for db_tier's 3.75 GB of memory; change both together."
+  type        = number
+  default     = 100
+}
+
+variable "worker_heartbeat_alert" {
+  description = "Alert when the worker writes no `Worker heartbeat` line for 15 min. Turn on once a worker build with the heartbeat (#700) is deployed, or it fires at once."
+  type        = bool
+  default     = false
+}

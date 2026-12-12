@@ -6,14 +6,15 @@ Terraform for one Wasil environment (`staging` by default) in **me-central2 (Dam
 
 ## What it creates
 
-| File         | Resources                                                                                                                                                                                                                   |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tf`    | APIs; me-central2 log bucket; VPC with a Cloud Run egress subnet, a proxy-only subnet and private services access; Cloud SQL Postgres (private IP only, TLS required, daily backups + PITR); file bucket; Artifact Registry |
-| `secrets.tf` | Secret Manager entries (names only, replicated in me-central2 only) for every secret in `.env.example` plus `OPENAI_API_KEY`                                                                                                |
-| `iam.tf`     | One service account per workload (web, worker, migrate, storage, deployer) with only the roles it uses                                                                                                                      |
-| `wif.tf`     | Workload Identity Federation: GitHub Actions jobs of `github_repository` in the `staging` GitHub environment may act as the deployer. No service account key                                                                |
-| `run.tf`     | Cloud Run web service, worker pool (always-on CPU, 1 instance) and migration job (only with `services_enabled = true`)                                                                                                      |
-| `lb.tf`      | Regional external HTTPS load balancer for `domain` with a Google-managed certificate (TLS terminates in me-central2); HTTP redirects to HTTPS                                                                               |
+| File            | Resources                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tf`       | APIs; me-central2 log bucket; VPC with a Cloud Run egress subnet, a proxy-only subnet and private services access; Cloud SQL Postgres (private IP only, TLS required, daily backups + PITR); file bucket; Artifact Registry                                                                                                                                                                                                                           |
+| `secrets.tf`    | Secret Manager entries (names only, replicated in me-central2 only) for every secret in `.env.example` plus `OPENAI_API_KEY`                                                                                                                                                                                                                                                                                                                          |
+| `iam.tf`        | One service account per workload (web, worker, migrate, storage, deployer) with only the roles it uses                                                                                                                                                                                                                                                                                                                                                |
+| `wif.tf`        | Workload Identity Federation: GitHub Actions jobs of `github_repository` in the `staging` GitHub environment may act as the deployer. No service account key                                                                                                                                                                                                                                                                                          |
+| `run.tf`        | Cloud Run web service, worker pool (always-on CPU, 1 instance) and migration job (only with `services_enabled = true`)                                                                                                                                                                                                                                                                                                                                |
+| `lb.tf`         | Regional external HTTPS load balancer for `domain` with a Google-managed certificate (TLS terminates in me-central2); HTTP redirects to HTTPS                                                                                                                                                                                                                                                                                                         |
+| `monitoring.tf` | Alert channels from `alert_emails` / `alert_sms`; uptime checks on `/api/health` and `/api/ready` (60 s, body has `"status":"ok"`) and their alerts (2 failed checks); load balancer 5xx above 1 % for 5 min; Cloud SQL CPU and disk above 80 % for 10 min, connections above 80 % of `db_max_connections`; worker log metrics with alerts on any error line and on a missing heartbeat (all but the Cloud SQL alerts need `services_enabled = true`) |
 
 Names are `wasil-<environment>-*`. Use **one GCP project per environment**.
 
@@ -112,6 +113,24 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
    None of them is a secret, and no GitHub secret is needed (WIF). Set `STAGING_URL` last, once the certificate is active: the deploy workflow skips cleanly until all four of `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` and `STAGING_URL` exist.
 
 8. **First deploy:** run `CD / Deploy staging` from the Actions tab (or push to `main`).
+
+## Alerts
+
+`monitoring.tf` covers go-live gates G9 and G10 (`docs/runbooks/go-live.md`). Alerts go to every address in `alert_emails` and number in `alert_sms` (set them in `staging.tfvars` only). Each new email channel gets no verification step; each SMS number must be verified once in the console (Monitoring, Alerting, Edit notification channels).
+
+- **Worker liveness:** Cloud Run worker pools publish no restart or health metric to alert on, so the worker alert is the `Worker heartbeat` log line (#700) going missing for 15 min (`google_logging_metric.worker_heartbeat`). Set `worker_heartbeat_alert = true` once a worker build with that line is deployed; before that the alert would fire at once.
+- **Worker errors:** `google_logging_metric.worker_errors` counts the worker's error lines (plain text or the JSON `message` from #700); any occurrence alerts.
+- **Send a test notification:** write one matching worker log line; the `worker error` alert reaches every channel within a few minutes, and closes by itself:
+
+  ```bash
+  PROJECT_ID=<your-project-id>
+  curl -sS -X POST "https://logging.googleapis.com/v2/entries:write" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d '{"entries":[{"logName":"projects/'"$PROJECT_ID"'/logs/alert-test","textPayload":"Wasil worker loop crashed (alert test)",
+         "resource":{"type":"cloud_run_worker_pool","labels":{"project_id":"'"$PROJECT_ID"'","location":"me-central2","worker_pool_name":"wasil-staging-worker"}}}]}'
+  ```
+
+  Uptime alerts are tested for real in the G9 recipe (database unreachable makes `/api/ready` fail).
 
 ## Changing configuration
 
