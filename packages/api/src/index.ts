@@ -38,6 +38,7 @@ import { zidPublicRouter } from "./modules/integrations/zid/router";
 import { helpCenterRouter } from "./modules/knowledge/help-center-router";
 import { organizationRouter } from "./modules/organization/router";
 import { eraseWorkspaceForOwner } from "./modules/privacy/service";
+import { mcpRouter } from "./modules/public-api/mcp";
 import { publicV1Router } from "./modules/public-api/v1";
 import { userRouter } from "./modules/user/router";
 import { waitlistPublicRouter } from "./modules/waitlist/router";
@@ -154,6 +155,7 @@ const appRouter = new Hono()
   .route("/integrations/shopify", shopifyCallbackRouter)
   .route("/organizations", organizationRouter)
   .route("/user", userRouter)
+  .route("/v1/mcp", mcpRouter)
   .route("/v1", publicV1Router)
   .route("/waitlist", waitlistPublicRouter)
   .route("/whatsapp", whatsappWebhookRouter)

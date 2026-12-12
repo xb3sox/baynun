@@ -411,7 +411,8 @@ function SourceChips({
               size="xs"
               variant={selected ? "default" : "outline"}
               aria-pressed={selected}
-              className="ms-0"
+              // The Mirsal source pill (#271): a book, then [n] and the name.
+              className="ms-0 rounded-full"
               title={
                 source.quotedContent
                   ? `${label} — ${source.quotedContent.slice(0, 160)}`
@@ -419,6 +420,7 @@ function SourceChips({
               }
               onClick={() => onToggle(selected ? null : source)}
             >
+              <Icons.BookOpen aria-hidden />
               <span className="tabular-nums">[{source.citationIndex}]</span>
               <span dir="auto" className="max-w-32 truncate">
                 {source.sourceName ?? t("inbox.sources.heading")}

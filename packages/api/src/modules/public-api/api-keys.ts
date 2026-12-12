@@ -19,7 +19,13 @@ import type { Permissions } from "@workspace/auth";
 import type { Context, Next } from "hono";
 
 export const API_KEY_PREFIX = "wasil_";
-export const API_KEY_SCOPES = ["messages:send"] as const;
+export const API_KEY_SCOPES = [
+  "messages:send",
+  // MCP server (#591).
+  "agents:read",
+  "knowledge:write",
+  "stats:read",
+] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 /** Characters of the key kept in clear so people can tell keys apart. */
 const DISPLAY_PREFIX_LENGTH = API_KEY_PREFIX.length + 6;

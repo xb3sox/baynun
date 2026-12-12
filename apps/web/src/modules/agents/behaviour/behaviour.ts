@@ -47,6 +47,7 @@ export const agentBehaviourSchema = z.object({
     promptVariables: z.record(z.string(), z.string()).nullish(),
     analysisSettings: savedAnalysisSettingsSchema.nullish(),
     followUpSuggestions: z.boolean().optional(),
+    clarifyingQuestions: z.boolean().optional(),
   }),
   latestVersion: z
     .object({
