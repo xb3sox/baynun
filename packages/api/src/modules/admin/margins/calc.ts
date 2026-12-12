@@ -247,7 +247,7 @@ export function computeMarginReport(input: MarginInput): MarginReport {
     get(cost.workspaceId).aiCostUsd += cost.costUsd;
   for (const sent of input.whatsapp) {
     const entry = get(sent.workspaceId);
-    const category = isCategory(sent.category) ? sent.category : "marketing";
+    const category = whatsappCategoryOf(sent.category);
     entry.whatsappMessages += sent.count;
     entry.whatsappFeesUsd += sent.count * config.whatsappFeesUsd[category];
   }
@@ -331,6 +331,13 @@ export function computeMarginReport(input: MarginInput): MarginReport {
     unconvertedCurrencies: [...unconverted].sort(),
     unattributedRevenueUsd,
   };
+}
+
+/** A template's fee category; a deleted template counts as marketing. */
+export function whatsappCategoryOf(
+  category: string | null | undefined,
+): WhatsAppCategory {
+  return isCategory(category) ? category : "marketing";
 }
 
 function overlapMs(from: Date, to: Date, start: Date, end: Date): number {
