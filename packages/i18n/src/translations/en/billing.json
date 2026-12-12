@@ -37,7 +37,10 @@
       "agents": "Agents",
       "storage": "Storage",
       "creditsRemaining": "Top-up credits remaining",
-      "value": "{{used}} of {{limit}}"
+      "value": "{{used}} of {{limit}}",
+      "whatsappFees": "WhatsApp template fees this month",
+      "whatsappFeesValue_one": "{{amount}} SAR · {{messages}} message",
+      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages"
     },
     "renewal": {
       "title": "Renewal invoice",
