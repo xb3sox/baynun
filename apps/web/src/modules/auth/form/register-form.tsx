@@ -259,7 +259,7 @@ export const RegisterCta = () => {
           }
           className="hover:text-primary inline-flex min-h-6 items-center ps-2 font-medium underline underline-offset-4"
         >
-          {t("register.cta")}!
+          {t("register.cta")}
         </TurboLink>
       </div>
     </div>

@@ -163,6 +163,7 @@ describe("analysis extraction (issue #477)", () => {
         intent: "x",
         topic: "y",
         needsFollowUp: false,
+        outcome: "resolved",
         fields: {
           order_number: null,
           product: "Shoes",
@@ -177,6 +178,7 @@ describe("analysis extraction (issue #477)", () => {
         intent: "x",
         topic: "y",
         needsFollowUp: false,
+        outcome: "resolved",
         fields: {
           order_number: null,
           product: "Hats",
@@ -225,6 +227,7 @@ describe("analysis extraction (issue #477)", () => {
           intent: "  طلب استرجاع  ",
           topic: "تأخير   الشحن",
           needsFollowUp: true,
+          outcome: "unresolved",
           fields: {
             order_number: "12345",
             product: null,
@@ -245,6 +248,7 @@ describe("analysis extraction (issue #477)", () => {
       intent: "طلب استرجاع",
       topic: "تأخير الشحن",
       needsFollowUp: true,
+      outcome: "unresolved",
       fields: {
         order_number: { name: "رقم الطلب", value: "12345" },
         product: { name: "Product", value: null },
@@ -264,6 +268,7 @@ describe("analysis extraction (issue #477)", () => {
         intent: "Shipping Question",
         topic: "Delivery",
         needsFollowUp: false,
+        outcome: "resolved",
       }),
       language: "en",
       fields: [],
@@ -276,6 +281,7 @@ describe("analysis extraction (issue #477)", () => {
         intent: "shipping question",
         topic: "delivery",
         needsFollowUp: false,
+        outcome: "resolved",
         fields: {},
       },
     });

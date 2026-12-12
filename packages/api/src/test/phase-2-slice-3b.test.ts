@@ -1530,6 +1530,11 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
     });
     if (!orgQuota) throw new Error("Failed to create quota follow-up org");
     createdOrgIds.push(orgQuota.id);
+    // This case tests the free storage limit: no trial (#71).
+    await db
+      .update(organization)
+      .set({ trialEndsAt: null })
+      .where(eq(organization.id, orgQuota.id));
 
     const qAgentRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgQuota.id}/agents`,

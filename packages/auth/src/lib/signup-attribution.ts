@@ -1,5 +1,5 @@
-import { and, eq, isNull } from "@workspace/db";
-import { signupAttribution } from "@workspace/db/schema";
+import { and, eq, isNull, sql } from "@workspace/db";
+import { signupAttribution, waitlistEntry } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import type { FirstTouch, SignupAnswer } from "./attribution";
@@ -59,4 +59,14 @@ export const eraseUserSignupAttribution = async (userId: string) => {
     .update(signupAttribution)
     .set({ heardFromOther: null })
     .where(eq(signupAttribution.userId, userId));
+};
+
+/**
+ * When its user is deleted: drops the pre-launch waitlist entry under the
+ * same email (issue #582). Waitlist emails are stored lowercase.
+ */
+export const eraseUserWaitlistEntry = async (email: string) => {
+  await db
+    .delete(waitlistEntry)
+    .where(eq(waitlistEntry.email, sql`lower(${email})`));
 };

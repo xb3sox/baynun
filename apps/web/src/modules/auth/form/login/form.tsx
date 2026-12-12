@@ -131,7 +131,7 @@ export const LoginCta = () => {
           }
           className="hover:text-primary inline-flex min-h-6 items-center ps-2 font-medium underline underline-offset-4"
         >
-          {t("login.cta")}!
+          {t("login.cta")}
         </TurboLink>
       </div>
     </div>

@@ -19,7 +19,7 @@ test("Arabic login page renders right-to-left with Arabic labels", async ({
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   await expect(
-    page.getByRole("heading", { name: "أهلًا بعودتك! 👋" }),
+    page.getByRole("heading", { name: "تسجيل الدخول إلى واصل" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "تسجيل الدخول", exact: true }),

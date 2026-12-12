@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { Suspense, useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
@@ -26,6 +26,8 @@ import {
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { unwrap } from "~/modules/common/records/errors";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
+import { SallaCard } from "~/modules/integrations/salla/salla-card";
+import { ZidCard } from "~/modules/integrations/zid/zid-card";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import type { InferResponseType } from "hono/client";
@@ -98,6 +100,16 @@ function Integrations({
       )}
       <ApiKeysCard organizationId={organizationId} canManage={canManage} />
       <WebhooksCard organizationId={organizationId} canManage={canManage} />
+      {canManage ? (
+        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+          <SallaCard organizationId={organizationId} />
+        </Suspense>
+      ) : null}
+      {canManage ? (
+        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+          <ZidCard organizationId={organizationId} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

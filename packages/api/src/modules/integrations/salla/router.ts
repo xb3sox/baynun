@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { and, eq, inArray, like, sql } from "@workspace/db";
-import { workspaceSecret } from "@workspace/db/schema";
+import { eq } from "@workspace/db";
+import { organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../../env";
@@ -14,30 +15,47 @@ import {
   validate,
 } from "../../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
+import { claimTrialIdentity } from "../../billing/trial-identity";
 import {
-  decryptWorkspaceSecret,
-  encryptWorkspaceSecret,
-} from "../../tools/secrets-vault";
+  findSallaMerchantOwners,
+  getSallaAccessToken,
+  getSallaConfig,
+  isConnectedToOtherStore,
+  isSallaConfigured,
+  lockSallaMerchant,
+  lockSallaMerchantOwners,
+  removeSallaConnection,
+  sallaConnectedAt,
+  storeTokens,
+  takeOverSallaMerchant,
+  upsertSecret,
+  deleteSallaSecrets,
+} from "./connection";
+import {
+  isSallaStoreEventName,
+  listSallaStoreEvents,
+  parseSallaStoreEvent,
+  storeSallaStoreEvent,
+} from "./events";
+import { dispatchSallaOrderEvent, parseSallaOrderEvent } from "./order-events";
 import {
   buildSallaInstallUrl,
   createSallaState,
   exchangeSallaCode,
   fetchSallaMerchantId,
   lookupSallaOrder,
-  refreshSallaTokens,
-  SALLA_ACCESS_TOKEN_SECRET,
   SALLA_MERCHANT_ID_SECRET,
-  SALLA_REFRESH_MARGIN_MS,
-  SALLA_REFRESH_TOKEN_SECRET,
-  SALLA_SECRET_PREFIX,
-  SALLA_TOKEN_EXPIRES_AT_SECRET,
   sallaMerchantMarker,
   verifySallaState,
   verifySallaWebhookSignature,
 } from "./service";
-
-import type { AuditTx } from "../../audit/service";
-import type { SallaTokens } from "./service";
+import {
+  canQueueSallaProductResync,
+  isSallaProductEventName,
+  listSallaSources,
+  queueSallaCatalogSync,
+  requestSallaProductResync,
+} from "./sync";
 
 const CALLBACK_PATH = "/api/integrations/salla/callback";
 
@@ -70,178 +88,6 @@ function parseSallaEventTime(raw: string | undefined): number | null {
   if (!raw) return null;
   const parsed = Date.parse(raw);
   return Number.isNaN(parsed) ? null : parsed;
-}
-
-interface SallaAppConfig {
-  clientId: string;
-  clientSecret: string;
-  baseUrl: string;
-}
-
-function getSallaConfig(): SallaAppConfig {
-  if (!env.SALLA_CLIENT_ID || !env.SALLA_CLIENT_SECRET || !env.URL) {
-    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
-      code: "salla.unconfigured",
-      message: "Salla app credentials are not configured",
-    });
-  }
-  return {
-    clientId: env.SALLA_CLIENT_ID,
-    clientSecret: env.SALLA_CLIENT_SECRET,
-    baseUrl: env.URL.replace(/\/+$/, ""),
-  };
-}
-
-async function upsertSecret(
-  tx: AuditTx,
-  input: { workspaceId: string; name: string; value: string; userId?: string },
-): Promise<void> {
-  const encryptedValue = encryptWorkspaceSecret(
-    input.workspaceId,
-    input.name,
-    input.value,
-  );
-  await tx
-    .insert(workspaceSecret)
-    .values({
-      workspaceId: input.workspaceId,
-      name: input.name,
-      encryptedValue,
-      keyVersion: 1,
-      createdBy: input.userId,
-    })
-    .onConflictDoUpdate({
-      target: [workspaceSecret.workspaceId, workspaceSecret.name],
-      set: {
-        encryptedValue,
-        keyVersion: sql`${workspaceSecret.keyVersion} + 1`,
-      },
-    });
-}
-
-async function storeTokens(
-  tx: AuditTx,
-  workspaceId: string,
-  tokens: SallaTokens,
-  userId?: string,
-): Promise<void> {
-  const values: [string, string][] = [
-    [SALLA_ACCESS_TOKEN_SECRET, tokens.accessToken],
-    [SALLA_REFRESH_TOKEN_SECRET, tokens.refreshToken],
-    [SALLA_TOKEN_EXPIRES_AT_SECRET, String(tokens.expiresAt)],
-  ];
-  for (const [name, value] of values) {
-    await upsertSecret(tx, { workspaceId, name, value, userId });
-  }
-}
-
-/** Serialises Salla token refreshes of one workspace (refresh tokens are single-use). */
-async function lockWorkspaceTokens(tx: AuditTx, workspaceId: string) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext(${`salla:${workspaceId}`}))`,
-  );
-}
-
-/**
- * A valid access token for the workspace, refreshed under a per-workspace
- * lock when it expires within the margin. The new pair is committed in the
- * same transaction, so no two requests ever spend the same refresh token.
- */
-async function readTokens(
-  executor: Pick<AuditTx, "select">,
-  workspaceId: string,
-): Promise<{ accessToken: string; refreshToken: string; expiresAt: number }> {
-  const rows = await executor
-    .select()
-    .from(workspaceSecret)
-    .where(
-      and(
-        eq(workspaceSecret.workspaceId, workspaceId),
-        inArray(workspaceSecret.name, [
-          SALLA_ACCESS_TOKEN_SECRET,
-          SALLA_REFRESH_TOKEN_SECRET,
-          SALLA_TOKEN_EXPIRES_AT_SECRET,
-        ]),
-      ),
-    );
-  const values = new Map(
-    rows.map((row) => [
-      row.name,
-      decryptWorkspaceSecret(row.workspaceId, row.name, row.encryptedValue),
-    ]),
-  );
-  const accessToken = values.get(SALLA_ACCESS_TOKEN_SECRET);
-  const refreshToken = values.get(SALLA_REFRESH_TOKEN_SECRET);
-  if (!accessToken || !refreshToken) {
-    throw new HttpException(HttpStatusCode.NOT_FOUND, {
-      code: "salla.not_connected",
-      message: "Salla is not connected for this workspace",
-    });
-  }
-  return {
-    accessToken,
-    refreshToken,
-    expiresAt: Number(values.get(SALLA_TOKEN_EXPIRES_AT_SECRET) ?? 0),
-  };
-}
-
-/** Whether the workspace has a Salla connection (no decryption). */
-export async function isSallaConnected(workspaceId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: workspaceSecret.id })
-    .from(workspaceSecret)
-    .where(
-      and(
-        eq(workspaceSecret.workspaceId, workspaceId),
-        eq(workspaceSecret.name, SALLA_ACCESS_TOKEN_SECRET),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
-
-const isFresh = (expiresAt: number) =>
-  expiresAt - Date.now() > SALLA_REFRESH_MARGIN_MS;
-
-/**
- * A valid access token for the workspace. Fresh tokens are read without a
- * lock; an expiring one is refreshed under a per-workspace lock and re-read
- * after locking, so only one request ever spends the single-use refresh token
- * and the new pair is stored in the same transaction.
- */
-export async function getSallaAccessToken(
-  workspaceId: string,
-): Promise<string> {
-  const current = await readTokens(db, workspaceId);
-  if (isFresh(current.expiresAt)) {
-    return current.accessToken;
-  }
-
-  return db.transaction(async (tx) => {
-    await lockWorkspaceTokens(tx, workspaceId);
-    const locked = await readTokens(tx, workspaceId);
-    if (isFresh(locked.expiresAt)) {
-      return locked.accessToken;
-    }
-    const config = getSallaConfig();
-    const tokens = await refreshSallaTokens({
-      refreshToken: locked.refreshToken,
-      clientId: config.clientId,
-      clientSecret: config.clientSecret,
-    });
-    await storeTokens(tx, workspaceId, tokens);
-    return tokens.accessToken;
-  });
-}
-
-async function deleteSallaSecrets(tx: AuditTx, workspaceId: string) {
-  await tx.delete(workspaceSecret).where(
-    and(
-      eq(workspaceSecret.workspaceId, workspaceId),
-      // The prefix holds no LIKE wildcards (`_`, `%`).
-      like(workspaceSecret.name, `${SALLA_SECRET_PREFIX}%`),
-    ),
-  );
 }
 
 /**
@@ -291,8 +137,20 @@ export const sallaPublicRouter = new Hono()
       const merchantId = await fetchSallaMerchantId(tokens.accessToken);
 
       await db.transaction(async (tx) => {
-        await lockWorkspaceTokens(tx, state.workspaceId);
-        // A reconnect to another store must not leave the old marker behind.
+        // One workspace per store, the one connecting it now: any other
+        // loses it first, under the store's lock, so two connects of one
+        // store never both keep it. This also takes our token lock.
+        await lockSallaMerchant(tx, merchantId);
+        await takeOverSallaMerchant(tx, state.workspaceId, merchantId);
+        // A reconnect to another store must not leave the old marker, nor
+        // the old store's products and customers, behind.
+        const replaced = (await isConnectedToOtherStore(
+          tx,
+          state.workspaceId,
+          merchantId,
+        ))
+          ? await removeSallaConnection(tx, state.workspaceId)
+          : null;
         await deleteSallaSecrets(tx, state.workspaceId);
         await storeTokens(tx, state.workspaceId, tokens, userId);
         await upsertSecret(tx, {
@@ -307,6 +165,11 @@ export const sallaPublicRouter = new Hono()
           value: merchantId,
           userId,
         });
+        // A store that already had a trial does not get another (#669).
+        const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
+          kind: "salla",
+          id: merchantId,
+        });
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,
@@ -316,13 +179,26 @@ export const sallaPublicRouter = new Hono()
             resourceType: "integration",
             resourceId: merchantId,
             ...extractRequestAuditMeta(c),
-            diff: { merchantId },
+            diff: {
+              merchantId,
+              ...(replaced ? { replaced } : {}),
+              ...(trialEnded ? { trialEnded } : {}),
+            },
           },
           tx,
         );
       });
 
-      return c.redirect(`${config.baseUrl}/dashboard?salla=connected`, 302);
+      // Back to the card the install started from.
+      const [workspace] = await db
+        .select({ slug: organization.slug })
+        .from(organization)
+        .where(eq(organization.id, state.workspaceId))
+        .limit(1);
+      const target = workspace?.slug
+        ? `/dashboard/${encodeURIComponent(workspace.slug)}/settings/integrations`
+        : "/dashboard";
+      return c.redirect(`${config.baseUrl}${target}?salla=connected`, 302);
     },
   )
   .post("/webhook", async (c) => {
@@ -360,46 +236,156 @@ export const sallaPublicRouter = new Hono()
       });
     }
 
-    // Only uninstall is acted on in this version; other events are
-    // acknowledged so Salla does not retry them.
-    if (parsed.data.event !== "app.uninstalled") {
+    const { event } = parsed.data;
+    const isStoreEvent = isSallaStoreEventName(event);
+    const orderEvent = parseSallaOrderEvent(payload);
+    const isProductEvent = isSallaProductEventName(event);
+    // Other events are acknowledged so Salla does not retry them.
+    if (
+      !isStoreEvent &&
+      !orderEvent &&
+      !isProductEvent &&
+      event !== "app.uninstalled"
+    ) {
       return c.json({ ok: true });
     }
 
     const merchantId = String(parsed.data.merchant);
-    const eventAt = parseSallaEventTime(parsed.data.created_at);
-    const owners = await db
-      .select({
-        workspaceId: workspaceSecret.workspaceId,
-        connectedAt: workspaceSecret.createdAt,
-      })
-      .from(workspaceSecret)
-      .where(eq(workspaceSecret.name, sallaMerchantMarker(merchantId)));
-
-    for (const { workspaceId, connectedAt } of owners) {
-      // The marker is re-created on every (re)connect, so an uninstall that
-      // happened before it is a late or replayed delivery for an old install.
-      if (eventAt !== null && eventAt <= connectedAt.getTime()) {
-        continue;
+    try {
+      if (isStoreEvent || orderEvent) {
+        // New orders and abandoned carts: kept for the workspace connected
+        // to the store, one row per order or cart (a retry updates it).
+        // New and shipped orders also send the WhatsApp template the
+        // workspace mapped to them (#532), once per event.
+        const record = isStoreEvent ? parseSallaStoreEvent(payload) : null;
+        const workspaces = await db.transaction(async (tx) => {
+          // The marker stays share-locked until the rows are written: a
+          // removal in flight is waited for, and then there is no owner.
+          const owners = await findSallaMerchantOwners(tx, merchantId, {
+            share: true,
+          });
+          if (record) {
+            await storeSallaStoreEvent(
+              tx,
+              owners.map((owner) => owner.workspaceId),
+              record,
+            );
+          }
+          if (orderEvent) {
+            for (const { workspaceId } of owners) {
+              await dispatchSallaOrderEvent(tx, workspaceId, orderEvent);
+            }
+          }
+          return owners.length;
+        });
+        logger.info({ event, workspaces }, "Salla store webhook handled");
+        return c.json({ ok: true });
       }
+
+      if (isProductEvent) {
+        // A product hidden, deleted or changed: the synced catalog is read
+        // again shortly (once per burst of changes): the webhook only asks
+        // (see requestSallaProductResync). Plan, spend and storage
+        // are checked first, on the pool, never inside the transaction.
+        const allowed = new Set<string>();
+        for (const owner of await findSallaMerchantOwners(db, merchantId)) {
+          if (await canQueueSallaProductResync(owner.workspaceId)) {
+            allowed.add(owner.workspaceId);
+          }
+        }
+        const requested =
+          allowed.size === 0
+            ? 0
+            : await db.transaction(async (tx) => {
+                const owners = await findSallaMerchantOwners(tx, merchantId, {
+                  share: true,
+                });
+                let count = 0;
+                for (const owner of owners) {
+                  // One that connected the store since has nothing synced.
+                  if (!allowed.has(owner.workspaceId)) continue;
+                  count += await requestSallaProductResync(
+                    tx,
+                    owner.workspaceId,
+                  );
+                }
+                return count;
+              });
+        logger.info({ event, requested }, "Salla product webhook handled");
+        return c.json({ ok: true });
+      }
+
+      const eventAt = parseSallaEventTime(parsed.data.created_at);
       await db.transaction(async (tx) => {
-        await lockWorkspaceTokens(tx, workspaceId);
-        await deleteSallaSecrets(tx, workspaceId);
-        await recordAuditEvent(
-          {
-            workspaceId,
-            actorType: "webhook",
-            action: "integration.salla_uninstalled",
-            resourceType: "integration",
-            resourceId: merchantId,
-            diff: { merchantId },
-          },
-          tx,
-        );
+        // Under the store's lock, as a connect: never half of one.
+        await lockSallaMerchant(tx, merchantId);
+        // Read under the owners' token locks: one that moved to another
+        // store meanwhile keeps that connection.
+        const owners = await lockSallaMerchantOwners(tx, merchantId);
+        for (const { workspaceId, connectedAt } of owners) {
+          // The marker is re-created on every (re)connect, so an uninstall
+          // that happened before it is a late or replayed delivery for an
+          // old install.
+          if (eventAt !== null && eventAt <= connectedAt.getTime()) {
+            continue;
+          }
+          // Tokens, the synced catalog and the stored store events.
+          const removed = await removeSallaConnection(tx, workspaceId);
+          await recordAuditEvent(
+            {
+              workspaceId,
+              actorType: "webhook",
+              action: "integration.salla_uninstalled",
+              resourceType: "integration",
+              resourceId: merchantId,
+              diff: { merchantId, ...removed },
+            },
+            tx,
+          );
+        }
       });
+      return c.json({ ok: true });
+    } catch (error) {
+      throw webhookFailure(error);
     }
-    return c.json({ ok: true });
   });
+
+/**
+ * A failed delivery as a bare 500 (Salla retries it). Only the error's name
+ * and code are logged: a failed query's message carries its parameters,
+ * which can hold a customer's name, phone or email.
+ */
+function webhookFailure(error: unknown): HttpException {
+  if (error instanceof HttpException) return error;
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = [error, cause]
+    .map((value) =>
+      typeof value === "object" &&
+      value !== null &&
+      "code" in value &&
+      typeof value.code === "string"
+        ? value.code
+        : null,
+    )
+    .find((value) => value !== null);
+  logger.error(
+    {
+      errorName: error instanceof Error ? error.name : typeof error,
+      code: code ?? null,
+    },
+    "Salla webhook failed",
+  );
+  return new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
+    code: "salla.webhook_failed",
+    message: "Salla webhook could not be handled",
+  });
+}
+
+const syncSchema = z.object({ agentId: z.string().trim().min(1).max(128) });
+
+const eventsQuerySchema = z.object({
+  type: z.enum(["order_created", "cart_abandoned"]).optional(),
+});
 
 /** Workspace-scoped Salla endpoints: /organizations/:id/integrations/salla */
 export const sallaRouter = new Hono()
@@ -410,6 +396,22 @@ export const sallaRouter = new Hono()
       permissions: { agent: ["tools"] },
     })(c, next),
   )
+  // The dashboard card: connection, synced stores and stored events.
+  .get("/", async (c) => {
+    const workspaceId = c.req.param("id") ?? "";
+    const connectedAt = await sallaConnectedAt(workspaceId);
+    const [sources, recent] = await Promise.all([
+      listSallaSources(workspaceId),
+      listSallaStoreEvents(workspaceId, { limit: 1 }),
+    ]);
+    return c.json({
+      configured: isSallaConfigured(),
+      connected: connectedAt !== null,
+      connectedAt,
+      sources,
+      lastEventAt: recent[0]?.occurredAt ?? null,
+    });
+  })
   .post("/install", (c) => {
     const config = getSallaConfig();
     const state = createSallaState(
@@ -422,6 +424,22 @@ export const sallaRouter = new Hono()
       state,
     });
     return c.json({ url });
+  })
+  // Reads the store into the agent's knowledge (the worker does the work).
+  .post("/sync", validate("json", syncSchema), async (c) => {
+    const queued = await queueSallaCatalogSync({
+      workspaceId: c.req.param("id") ?? "",
+      agentId: c.req.valid("json").agentId,
+      userId: c.var.user.id,
+      auditMeta: extractRequestAuditMeta(c),
+    });
+    return c.json(queued, 202);
+  })
+  .get("/events", validate("query", eventsQuerySchema), async (c) => {
+    const events = await listSallaStoreEvents(c.req.param("id") ?? "", {
+      type: c.req.valid("query").type,
+    });
+    return c.json({ events });
   })
   .post("/orders/lookup", validate("json", orderLookupSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
@@ -443,8 +461,8 @@ export const sallaRouter = new Hono()
   .delete("/", async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     await db.transaction(async (tx) => {
-      await lockWorkspaceTokens(tx, workspaceId);
-      await deleteSallaSecrets(tx, workspaceId);
+      // Tokens, the synced catalog and the stored store events.
+      const removed = await removeSallaConnection(tx, workspaceId);
       await recordAuditEvent(
         {
           workspaceId,
@@ -454,6 +472,7 @@ export const sallaRouter = new Hono()
           resourceType: "integration",
           resourceId: workspaceId,
           ...extractRequestAuditMeta(c),
+          diff: { ...removed },
         },
         tx,
       );

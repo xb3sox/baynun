@@ -1,17 +1,10 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { and, eq, like } from "@workspace/db";
-import { workspaceSecret } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { env } from "../../../env";
-import { recordAuditEvent } from "../../audit/service";
-import {
-  decryptWorkspaceSecret,
-  INTEGRATION_SECRET_PREFIX,
-} from "../../tools/secrets-vault";
+import { disconnectShopifyShopOwner, withShopifyShopOwner } from "./connection";
 import {
   dbShopifyOrderDataStore,
   dispatchShopifyOrderEvent,
@@ -19,16 +12,14 @@ import {
   parseShopifyOrder,
   shopifyOrderIdSchema,
 } from "./order-events";
-import {
-  normalizeShopDomain,
-  SHOPIFY_SHOP_DOMAIN_SECRET,
-  verifyShopifyWebhookHmac,
-} from "./service";
+import { normalizeShopDomain, verifyShopifyWebhookHmac } from "./service";
 
+import type {
+  DisconnectShopifyShopInput,
+  ShopifyHttpDeps,
+  ShopifyShopDisconnect,
+} from "./connection";
 import type { ShopifyOrderDataStore, ShopifyOrderEvent } from "./order-events";
-
-/** Every vault row the Shopify integration owns for a workspace. */
-const SHOPIFY_SECRET_PATTERN = `${INTEGRATION_SECRET_PREFIX}shopify:%`;
 
 /** Topics that remove the shop's stored credentials. */
 const DISCONNECT_TOPICS = new Set(["app/uninstalled", "shop/redact"]);
@@ -38,6 +29,8 @@ const DISCONNECT_TOPICS = new Set(["app/uninstalled", "shop/redact"]);
  * stored; order webhooks leave a send-log row and, when sent, the WhatsApp
  * message filled from the order (#532). A redact erases both for the listed
  * orders; a data request tells each workspace holding them where they are.
+ * Both follow the data, not the connection: a workspace that lost the shop
+ * (#577) still holds what earlier events left there.
  */
 const CUSTOMER_TOPICS = new Set(["customers/data_request", "customers/redact"]);
 
@@ -48,39 +41,43 @@ const customerRequestSchema = z
   })
   .loose();
 
+/** The one workspace a shop is connected to (#577), as webhooks reach it. */
 export interface ShopifyCredentialStore {
-  /** Workspaces with a Shopify connection and the shop each one is for. */
-  listConnectedShops: () => Promise<{ workspaceId: string; shop: string }[]>;
-  /** Deletes the workspace's `integration:shopify:*` rows (disconnects it). */
-  removeCredentials: (
-    workspaceId: string,
-    input: { shop: string; topic: string },
-  ) => Promise<void>;
+  /**
+   * Hands an order event to the workspace connected to its shop (#532), in
+   * a transaction that holds that connection, so a disconnect waits for it
+   * and an event after one stores nothing. Returns that workspace; null
+   * when the shop is connected to none.
+   */
+  deliverOrderEvent: (event: ShopifyOrderEvent) => Promise<string | null>;
+  /**
+   * Disconnects the workspace connected to the shop: deletes its
+   * `integration:shopify:*` rows. `kept` when the webhook is about an
+   * earlier install of the shop; `not_connected` when none is connected.
+   */
+  disconnectShop: (
+    input: DisconnectShopifyShopInput,
+  ) => Promise<ShopifyShopDisconnect>;
 }
 
 export interface ShopifyWebhookDeps {
   getClientSecret: () => string | undefined;
   store: ShopifyCredentialStore;
-  /** Sends a workspace's WhatsApp template for an order event (#532). */
-  dispatchOrderEvent?: (
-    workspaceId: string,
-    event: ShopifyOrderEvent,
-  ) => Promise<unknown>;
   /** What order events left, for the GDPR topics (#532). */
   orderData?: ShopifyOrderDataStore;
 }
 
 /**
- * Hands an order event to every workspace connected to the shop. A failure
- * throws (500) so Shopify retries; workspaces already handled skip the
- * retry (each event is logged once per workspace). Returns how many
- * workspaces it was handed to.
+ * Hands an order event to the workspace connected to the shop. A failure
+ * throws (500) so Shopify retries; a retry of an event already handled is
+ * skipped (each event is logged once per workspace). Returns how many
+ * workspaces it was handed to: 1, or 0 when none holds the shop.
  */
 export async function handleShopifyOrderEvent(
   rawShop: string,
   topic: string,
   rawBody: Buffer,
-  deps: Required<Pick<ShopifyWebhookDeps, "store" | "dispatchOrderEvent">>,
+  store: ShopifyCredentialStore,
 ): Promise<number> {
   if (!isShopifyOrderTopic(topic)) return 0;
   let shop: string;
@@ -91,14 +88,8 @@ export async function handleShopifyOrderEvent(
   }
   const order = parseShopifyOrder(rawBody);
   if (!order) return 0;
-  const connected = await deps.store.listConnectedShops();
-  const workspaceIds = connected
-    .filter((entry) => entry.shop === shop)
-    .map((entry) => entry.workspaceId);
-  for (const workspaceId of workspaceIds) {
-    await deps.dispatchOrderEvent(workspaceId, { topic, shop, order });
-  }
-  return workspaceIds.length;
+  const workspaceId = await store.deliverOrderEvent({ topic, shop, order });
+  return workspaceId ? 1 : 0;
 }
 
 /**
@@ -138,34 +129,41 @@ export async function handleShopifyCustomerRequest(
 }
 
 /**
- * Disconnects every workspace connected to `rawShop`. Returns how many were
- * disconnected; 0 when none is (already) connected, so retries are no-ops.
+ * Disconnects the workspace connected to `rawShop`, unless the webhook was
+ * triggered (`triggeredAt`) for an earlier install (`kept`). Retries are
+ * no-ops: none is connected any more (`not_connected`).
  */
 export async function disconnectShopifyShop(
   rawShop: string,
   topic: string,
   store: ShopifyCredentialStore,
-): Promise<number> {
+  triggeredAt: Date | null = null,
+): Promise<ShopifyShopDisconnect> {
   let shop: string;
   try {
     shop = normalizeShopDomain(rawShop);
   } catch {
-    return 0;
+    return { status: "not_connected" };
   }
-  const connected = await store.listConnectedShops();
-  const workspaceIds = connected
-    .filter((entry) => entry.shop === shop)
-    .map((entry) => entry.workspaceId);
-  for (const workspaceId of workspaceIds) {
-    await store.removeCredentials(workspaceId, { shop, topic });
-  }
-  return workspaceIds.length;
+  return store.disconnectShop({ shop, topic, triggeredAt });
 }
 
-/** Erases what every order event of the shop left (`shop/redact`). */
+/** `X-Shopify-Triggered-At` as a date; null when missing or unreadable. */
+function parseTriggeredAt(raw: string | undefined): Date | null {
+  if (!raw) return null;
+  const at = Date.parse(raw);
+  return Number.isNaN(at) ? null : new Date(at);
+}
+
+/**
+ * Erases what every order event of the shop left (`shop/redact`), except,
+ * for an owner the redact did not disconnect (it installed the app again),
+ * what it stored since that authorization.
+ */
 async function eraseShopOrderData(
   rawShop: string,
   orderData: ShopifyOrderDataStore,
+  disconnect: ShopifyShopDisconnect,
 ): Promise<number> {
   let shop: string;
   try {
@@ -173,58 +171,34 @@ async function eraseShopOrderData(
   } catch {
     return 0;
   }
-  return orderData.erase({ shop, orderIds: null, topic: "shop/redact" });
+  return orderData.erase({
+    shop,
+    orderIds: null,
+    topic: "shop/redact",
+    keep:
+      disconnect.status === "kept"
+        ? {
+            workspaceId: disconnect.workspaceId,
+            since: disconnect.authorizedAt,
+          }
+        : undefined,
+  });
 }
 
-export const dbShopifyCredentialStore: ShopifyCredentialStore = {
-  listConnectedShops: async () => {
-    const rows = await db
-      .select({
-        workspaceId: workspaceSecret.workspaceId,
-        name: workspaceSecret.name,
-        encryptedValue: workspaceSecret.encryptedValue,
-      })
-      .from(workspaceSecret)
-      .where(eq(workspaceSecret.name, SHOPIFY_SHOP_DOMAIN_SECRET));
-    return rows.flatMap((row) => {
-      try {
-        const shop = decryptWorkspaceSecret(
-          row.workspaceId,
-          row.name,
-          row.encryptedValue,
-        );
-        return [{ workspaceId: row.workspaceId, shop }];
-      } catch {
-        return [];
-      }
-    });
-  },
-  removeCredentials: async (workspaceId, { shop, topic }) => {
-    await db.transaction(async (tx) => {
-      const deleted = await tx
-        .delete(workspaceSecret)
-        .where(
-          and(
-            eq(workspaceSecret.workspaceId, workspaceId),
-            like(workspaceSecret.name, SHOPIFY_SECRET_PATTERN),
-          ),
-        )
-        .returning({ id: workspaceSecret.id });
-      if (deleted.length === 0) return;
-      await recordAuditEvent(
-        {
-          workspaceId,
-          actorType: "system",
-          action: "integration.shopify_disconnected",
-          resourceType: "integration",
-          resourceId: shop,
-          diff: { shop, topic },
-        },
-        tx,
-      );
-    });
-  },
-};
+/** The store backed by the database; `deps` reach Shopify (`shop/redact`). */
+export function createDbShopifyCredentialStore(
+  deps: ShopifyHttpDeps = {},
+): ShopifyCredentialStore {
+  return {
+    deliverOrderEvent: (event) =>
+      withShopifyShopOwner(event.shop, (tx, workspaceId) =>
+        dispatchShopifyOrderEvent(tx, workspaceId, event),
+      ),
+    disconnectShop: (input) => disconnectShopifyShopOwner(input, deps),
+  };
+}
+
+export const dbShopifyCredentialStore = createDbShopifyCredentialStore();
 
 const webhookShopSchema = z
   .object({
@@ -281,11 +255,21 @@ export function createShopifyWebhookRouter(
         c.req.header("x-shopify-shop-domain"),
         rawBody,
       );
-      const disconnected = await disconnectShopifyShop(shop, topic, deps.store);
+      const disconnect = await disconnectShopifyShop(
+        shop,
+        topic,
+        deps.store,
+        parseTriggeredAt(c.req.header("x-shopify-triggered-at")),
+      );
       // 48 hours after an uninstall: nothing of the shop's orders is kept.
       const erased =
-        topic === "shop/redact" ? await eraseShopOrderData(shop, orderData) : 0;
-      logger.info({ topic, disconnected, erased }, "Shopify webhook handled");
+        topic === "shop/redact"
+          ? await eraseShopOrderData(shop, orderData, disconnect)
+          : 0;
+      logger.info(
+        { topic, owner: disconnect.status, erased },
+        "Shopify webhook handled",
+      );
     } else if (CUSTOMER_TOPICS.has(topic)) {
       const workspaces = await handleShopifyCustomerRequest(
         shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
@@ -299,11 +283,7 @@ export function createShopifyWebhookRouter(
         shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
         topic,
         rawBody,
-        {
-          store: deps.store,
-          dispatchOrderEvent:
-            deps.dispatchOrderEvent ?? dispatchShopifyOrderEvent,
-        },
+        deps.store,
       );
       logger.info({ topic, workspaces }, "Shopify order webhook handled");
     }

@@ -24,6 +24,7 @@ const COUNTRY_HEADER: Record<TrustedProxyProvider, string | null> = {
   cloudflare: "cf-ipcountry",
   vercel: "x-vercel-ip-country",
   forwarded: null,
+  "gcp-lb": null,
   none: null,
 };
 

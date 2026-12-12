@@ -15,16 +15,18 @@ export interface AgentFilterOption {
 /**
  * Analytics agent filter (issue #105): a native select whose choice is a
  * URL, so the period and the agent stay in the address bar and the page is
- * rendered on the server.
+ * rendered on the server. Also the resolution rate's channel filter (#607).
  */
 export function AgentFilter({
   label,
   value,
   options,
+  testId = "analytics-agent-filter",
 }: {
   label: string;
   value: string;
   options: readonly AgentFilterOption[];
+  testId?: string;
 }) {
   const router = useRouter();
   const { locale } = useParams<{ locale?: string }>();
@@ -36,7 +38,7 @@ export function AgentFilter({
       </label>
       <select
         id={selectId}
-        data-testid="analytics-agent-filter"
+        data-testid={testId}
         value={options.find((option) => option.value === value)?.href ?? ""}
         onChange={(event) =>
           router.push(localizeHref(event.target.value, locale))

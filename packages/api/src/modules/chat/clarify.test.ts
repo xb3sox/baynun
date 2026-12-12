@@ -150,16 +150,22 @@ describe("isClarifyReply", () => {
 
 describe("weakTurnOverride", () => {
   const refusalPhrase = "I don't know.";
+  const handoffReply = "A teammate will reply soon.";
 
   it("keeps the model's question or its refusal", () => {
     expect(
       weakTurnOverride({
         rawModelText: "Cleaning or whitening?\n[[CLARIFY]]",
         refusalPhrase,
+        handoffReply,
       }),
     ).toBeNull();
     expect(
-      weakTurnOverride({ rawModelText: refusalPhrase, refusalPhrase }),
+      weakTurnOverride({
+        rawModelText: refusalPhrase,
+        refusalPhrase,
+        handoffReply,
+      }),
     ).toBeNull();
   });
 
@@ -168,18 +174,31 @@ describe("weakTurnOverride", () => {
       weakTurnOverride({
         rawModelText: "Whitening costs 800 SAR [1].",
         refusalPhrase,
+        handoffReply,
       }),
     ).toBe(refusalPhrase);
-    // An unflagged question, or a flag on a handoff, is no clarify either.
-    expect(
-      weakTurnOverride({ rawModelText: "Which one?", refusalPhrase }),
-    ).toBe(refusalPhrase);
+    // An unflagged question is no clarify either.
     expect(
       weakTurnOverride({
-        rawModelText: "A teammate will help.\n[[CLARIFY]]\n[[ESCALATE]]",
+        rawModelText: "Which one?",
         refusalPhrase,
+        handoffReply,
       }),
     ).toBe(refusalPhrase);
+  });
+
+  it("tells the visitor about a handoff the turn still applies", () => {
+    // The escalation commits from the raw text, so the reply must say so;
+    // the model's own prose (maybe an answer) never shows.
+    for (const rawModelText of [
+      "Whitening costs 800 SAR [1].\n[[ESCALATE:INSUFFICIENT_INFO]]",
+      "A teammate will help.\n[[CLARIFY]]\n[[ESCALATE]]",
+      "[[ESCALATE]]",
+    ]) {
+      expect(
+        weakTurnOverride({ rawModelText, refusalPhrase, handoffReply }),
+      ).toBe(handoffReply);
+    }
   });
 });
 

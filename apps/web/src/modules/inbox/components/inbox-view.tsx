@@ -77,7 +77,7 @@ function InboxShell({
   defaultPanelOpen: boolean;
   panelCookieName: string;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t } = useTranslation(["dashboard", "common"]);
   const params = useParams<{ conversationId?: string }>();
   const router = useRouter();
   const announce = useAnnounce();
@@ -175,17 +175,22 @@ function InboxShell({
         )}
       >
         {selectedId ? (
-          <Thread
-            key={selectedId}
-            organizationId={activeOrganization.id}
-            conversationId={selectedId}
-            currentUserId={session.data?.user.id}
-            backHref={paths.inbox.index}
-            canManage={canManage}
-            panelOpen={panelOpen}
-            onTogglePanel={togglePanel}
-            onOpenSheet={() => setSheetOpen(true)}
-          />
+          <>
+            {/* Below lg the list pane (and its h1) is hidden while a
+                conversation is open: keep one h1 on the page (#271). */}
+            <h1 className="sr-only lg:hidden">{t("common:inbox")}</h1>
+            <Thread
+              key={selectedId}
+              organizationId={activeOrganization.id}
+              conversationId={selectedId}
+              currentUserId={session.data?.user.id}
+              backHref={paths.inbox.index}
+              canManage={canManage}
+              panelOpen={panelOpen}
+              onTogglePanel={togglePanel}
+              onOpenSheet={() => setSheetOpen(true)}
+            />
+          </>
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <Notice

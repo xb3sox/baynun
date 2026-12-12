@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./billing-portal";
+export * from "./cancel";
 export * from "./checkout";
 export * from "./usage";
 

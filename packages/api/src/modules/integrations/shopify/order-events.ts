@@ -1,14 +1,15 @@
 /**
  * Shopify order webhooks that send WhatsApp event templates (#532):
  * `orders/create` (new order) and `orders/fulfilled` (order shipped). The
- * webhook router verifies the HMAC and finds the workspaces connected to the
- * shop; this module reads the order and hands it to the WhatsApp event
- * dispatcher, once per workspace. The order itself is never stored: only the
- * filled template (as the WhatsApp message) and the send log row.
+ * webhook router verifies the HMAC and finds the one workspace connected to
+ * the shop (#577); this module reads the order and hands it to the WhatsApp
+ * event dispatcher. The order itself is never stored: only the filled
+ * template (as the WhatsApp message) and the send log row.
  */
 import * as z from "zod";
 
-import { db } from "@workspace/db/server";
+import { and, eq, ne } from "@workspace/db";
+import { whatsappEventSend } from "@workspace/db/schema";
 
 import {
   dispatchWhatsAppEvent,
@@ -16,7 +17,9 @@ import {
   reportEventSends,
 } from "../../whatsapp/event-templates";
 
+import type { AuditTx } from "../../audit/service";
 import type {
+  EventSendKeep,
   EventSendSelector,
   WhatsAppEventOutcome,
   WhatsAppEventValues,
@@ -186,21 +189,38 @@ export function shopifyOrderValues(
   };
 }
 
-/** Sends the template the workspace mapped to this order event, if any. */
-export function dispatchShopifyOrderEvent(
+/**
+ * Sends the template the workspace mapped to this order event, if any, in
+ * the caller's transaction (the one holding the shop's owner row, #577).
+ * An event a former owner of the shop already handled is `repeated`:
+ * Shopify retries one it got no answer for, also after the shop moved to
+ * another workspace.
+ */
+export async function dispatchShopifyOrderEvent(
+  tx: AuditTx,
   workspaceId: string,
   { topic, shop, order }: ShopifyOrderEvent,
 ): Promise<WhatsAppEventOutcome> {
-  return db.transaction((tx) =>
-    dispatchWhatsAppEvent(tx, {
-      workspaceId,
-      event: SHOPIFY_ORDER_TOPICS[topic],
-      eventKey: shopifyOrderEventKey(shop, topic, order.id),
-      target: { phone: shopifyOrderRecipient(order).phone },
-      language: order.customer_locale ?? null,
-      values: ({ contactName }) => shopifyOrderValues(order, contactName),
-    }),
-  );
+  const eventKey = shopifyOrderEventKey(shop, topic, order.id);
+  const [handled] = await tx
+    .select({ id: whatsappEventSend.id })
+    .from(whatsappEventSend)
+    .where(
+      and(
+        eq(whatsappEventSend.eventKey, eventKey),
+        ne(whatsappEventSend.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  if (handled) return { outcome: "repeated" };
+  return dispatchWhatsAppEvent(tx, {
+    workspaceId,
+    event: SHOPIFY_ORDER_TOPICS[topic],
+    eventKey,
+    target: { phone: shopifyOrderRecipient(order).phone },
+    language: order.customer_locale ?? null,
+    values: ({ contactName }) => shopifyOrderValues(order, contactName),
+  });
 }
 
 /**
@@ -209,11 +229,15 @@ export function dispatchShopifyOrderEvent(
  * are filled into the text). The GDPR webhooks act on it.
  */
 export interface ShopifyOrderDataStore {
-  /** Erases it for these orders, or for every order of the shop (null). */
+  /**
+   * Erases it for these orders, or for every order of the shop (null), but
+   * not what `keep` names (only with every order).
+   */
   erase: (input: {
     shop: string;
     orderIds: readonly (number | string)[] | null;
     topic: string;
+    keep?: EventSendKeep;
   }) => Promise<number>;
   /** Tells each workspace holding it for these orders where it is. */
   report: (input: {
@@ -226,8 +250,9 @@ export interface ShopifyOrderDataStore {
 function orderEvents(
   shop: string,
   orderIds: readonly (number | string)[] | null,
+  keep?: EventSendKeep,
 ): EventSendSelector {
-  if (!orderIds) return { eventKeyPrefix: `shopify:${shop}:` };
+  if (!orderIds) return { eventKeyPrefix: `shopify:${shop}:`, keep };
   return {
     eventKeys: orderIds.flatMap((id) =>
       ORDER_TOPICS.map((topic) => shopifyOrderEventKey(shop, topic, id)),
@@ -236,8 +261,8 @@ function orderEvents(
 }
 
 export const dbShopifyOrderDataStore: ShopifyOrderDataStore = {
-  erase: async ({ shop, orderIds, topic }) => {
-    const erased = await eraseEventSends(orderEvents(shop, orderIds), {
+  erase: async ({ shop, orderIds, topic, keep }) => {
+    const erased = await eraseEventSends(orderEvents(shop, orderIds, keep), {
       action: "integration.shopify_data_erased",
       resourceType: "integration",
       resourceId: shop,

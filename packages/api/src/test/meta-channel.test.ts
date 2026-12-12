@@ -535,6 +535,15 @@ async function channelOf(pageId: string) {
   return row;
 }
 
+/** Whether the workspace's trial is still running (issue #686). */
+async function isTrialRunning(workspaceId: string) {
+  const [row] = await db
+    .select({ trialEndsAt: organization.trialEndsAt })
+    .from(organization)
+    .where(eq(organization.id, workspaceId));
+  return (row?.trialEndsAt?.getTime() ?? 0) > Date.now();
+}
+
 async function postSigned(
   payload: unknown,
   options: { secret?: string; signature?: string | null; raw?: string } = {},
@@ -1321,7 +1330,12 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         inserted = resolve;
       });
       // Another connect links the same Instagram account, not yet committed.
+      let clashPid = 0;
       const clash = db.transaction(async (tx) => {
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        clashPid = self?.pid ?? 0;
         await tx.insert(metaChannel).values({
           workspaceId: orgB,
           agentId: agentB,
@@ -1341,14 +1355,18 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
           back.searchParams.get("selection")!,
           [page.id],
         );
-        // Wait until the connect is blocked on the account's unique index.
-        for (let i = 0; i < 100; i++) {
+        // Wait until the connect is blocked by the clash itself (other
+        // test files share the database, so any lock wait is not enough).
+        let isBlocked = false;
+        for (let i = 0; i < 200 && !isBlocked; i++) {
           const [waiting] = await db.execute<{ n: number }>(
-            sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+            sql`select count(*)::int as n from pg_stat_activity where ${clashPid}::int = any(pg_blocking_pids(pid))`,
           );
-          if ((waiting?.n ?? 0) > 0) break;
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          isBlocked = (waiting?.n ?? 0) > 0;
+          if (!isBlocked)
+            await new Promise((resolve) => setTimeout(resolve, 50));
         }
+        expect(isBlocked).toBe(true);
         release();
         await clash;
         const { outcome } = await confirmed;
@@ -1390,6 +1408,90 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       } finally {
         setMetaAppConfigForTest(META_CONFIG);
       }
+    });
+  });
+
+  describe("trial key (issue #686)", () => {
+    /** A new email's workspace: Better Auth starts its trial. */
+    async function trialWorkspace(label: string) {
+      const owner = await signIn(`trial-${label}`);
+      const orgId = await createOrg(owner, `meta-trial-${label}-${RUN_ID}`);
+      const [row] = await db
+        .insert(agent)
+        .values({
+          workspaceId: orgId,
+          name: label,
+          slug: `meta-trial-${label}`,
+          status: "active",
+        })
+        .returning({ id: agent.id });
+      return { owner, orgId, agentId: row!.id };
+    }
+
+    it("ends a new email's trial on a Page another trial connected; a reconnect keeps it", async () => {
+      const page = grantedPage();
+      const first = await trialWorkspace("p1");
+      expect(await isTrialRunning(first.orgId)).toBe(true);
+      expect(
+        await connectPages(first.owner, first.orgId, first.agentId, [page]),
+      ).toMatchObject({ connected: 1 });
+      // Reconnecting the Page from the same workspace changes nothing.
+      expect(
+        await connectPages(first.owner, first.orgId, first.agentId, [page]),
+      ).toMatchObject({ refreshed: 1 });
+      expect(await isTrialRunning(first.orgId)).toBe(true);
+
+      // The workspace goes; the Page comes back under a new email.
+      await db.delete(organization).where(eq(organization.id, first.orgId));
+      const second = await trialWorkspace("p2");
+      expect(
+        await connectPages(second.owner, second.orgId, second.agentId, [
+          { ...page, igId: metaId("1784") },
+        ]),
+      ).toMatchObject({ connected: 1 });
+      expect(await isTrialRunning(second.orgId)).toBe(false);
+      const row = (await channelOf(page.id))!;
+      const [connected] = await auditsOf(
+        second.orgId,
+        "meta.page_connected",
+        row.id,
+      );
+      expect(connected?.diff).toMatchObject({ trialEnded: true });
+      await disconnect(second.owner, second.orgId, page.id);
+    });
+
+    it("ends it on an Instagram account another trial connected, under a new Page", async () => {
+      const page = grantedPage();
+      const first = await trialWorkspace("i1");
+      await connectPages(first.owner, first.orgId, first.agentId, [page]);
+      await db.delete(organization).where(eq(organization.id, first.orgId));
+
+      const second = await trialWorkspace("i2");
+      const outcome = await connectPages(
+        second.owner,
+        second.orgId,
+        second.agentId,
+        [{ ...grantedPage(), igId: page.igId }],
+      );
+      expect(outcome).toMatchObject({ connected: 1, messengerOnly: 0 });
+      expect(await isTrialRunning(second.orgId)).toBe(false);
+    });
+
+    it("claims nothing for a Page that stays with another workspace", async () => {
+      const page = grantedPage();
+      const holder = await trialWorkspace("t1");
+      await connectPages(holder.owner, holder.orgId, holder.agentId, [page]);
+      const other = await trialWorkspace("t2");
+      // The holder's token still works: the Page is taken, not connected.
+      const outcome = await connectPages(
+        other.owner,
+        other.orgId,
+        other.agentId,
+        [{ ...page, igId: metaId("1784") }],
+      );
+      expect(outcome).toMatchObject({ status: "none", taken: 1 });
+      expect(await isTrialRunning(other.orgId)).toBe(true);
+      await disconnect(holder.owner, holder.orgId, page.id);
     });
   });
 

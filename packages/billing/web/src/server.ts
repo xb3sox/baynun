@@ -1,6 +1,10 @@
 import { strategy } from "./providers";
 
-export type { BillingPaymentEvent, BillingTx } from "./providers/types";
+export type {
+  BillingPaymentEvent,
+  BillingTx,
+  BillingUser,
+} from "./providers/types";
 
 export const {
   webhookHandler,
@@ -10,4 +14,8 @@ export const {
   updateSubscription,
   recordUsage,
   getUsage,
+  retention,
+  cancelSubscription,
+  canChangeRenewal,
+  checkCancelable,
 } = strategy;

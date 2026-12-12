@@ -304,6 +304,27 @@ describe("clarifying questions (issue #622)", () => {
     expect(replies[0]?.metadata).not.toHaveProperty("clarify");
   });
 
+  it("a handoff from loosely related sources tells the visitor a teammate takes over", async () => {
+    await setClarify(true);
+    state.score = 0.15;
+    state.reply = "التبييض 800 ريال [1].\n[[ESCALATE]]";
+    const conv = await newConversation(`vis_cl_handoff${RUN_ID}`);
+    const body = await sendTurn(conv, "kam el si3r");
+    // The handoff commits, so the reply says so; the model's prose never shows.
+    expect(body).not.toContain("800");
+    expect(body).toMatch(/teammate|فريقنا/);
+    const replies = await agentReplies(conv.id);
+    expect(replies[0]?.isRefusal).toBe(false);
+    expect(replies[0]?.content).toMatch(/teammate|فريقنا/);
+    expect(replies[0]?.metadata).not.toHaveProperty("clarify");
+    const [row] = await db
+      .select({ status: conversation.status })
+      .from(conversation)
+      .where(eq(conversation.id, conv.id));
+    // Built-in handoff: AI paused, waiting for staff.
+    expect(row?.status).toBe("waiting");
+  });
+
   it("refuses a clearly out-of-scope message without a model call", async () => {
     await setClarify(true);
     state.score = null;

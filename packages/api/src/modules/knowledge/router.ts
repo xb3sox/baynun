@@ -50,7 +50,7 @@ import {
   publishSourceInputSchema,
   setSourcePublished,
 } from "./help-center";
-import { agentEmbeddingModel, isCrawlSource } from "./indexer";
+import { agentEmbeddingModel, isRemoteSource } from "./indexer";
 import { parseQaChunkContent } from "./parser";
 import { insertActiveSourceJob, nextSyncAt } from "./schedule";
 
@@ -279,7 +279,7 @@ async function queueSourceIngestion(
   const job = await insertActiveSourceJob(tx, {
     workspaceId: input.workspaceId,
     sourceId: source.id,
-    type: input.inline ? "inline" : isCrawlSource(source) ? "crawl" : "file",
+    type: input.inline ? "inline" : isRemoteSource(source) ? "crawl" : "file",
     payload: input.inline ? { ...input.inline } : null,
     // The content it reads: the text's hash, or the source's current one.
     idempotencyKey: `${source.id}:${
@@ -375,7 +375,7 @@ async function queueExistingSource(input: {
   }
 
   // Text and Q&A are only kept as chunks: the worker has nothing to re-read.
-  if (!source.storagePath && !isCrawlSource(source)) {
+  if (!source.storagePath && !isRemoteSource(source)) {
     throw new HttpException(HttpStatusCode.BAD_REQUEST, {
       code: "knowledge.resync_content_required",
       message: "Content or storage path is required to resync",

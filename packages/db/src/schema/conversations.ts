@@ -101,6 +101,29 @@ export const conversationSentimentEnum = pgEnum(
   CONVERSATION_SENTIMENTS,
 );
 
+/**
+ * How a conversation ended (issue #607), as the analysis job judged it:
+ * the customer's issue was answered (`resolved`), they left their details
+ * (`lead`), asked for an appointment (`booked`), a person took part
+ * (`escalated`), the business still owes them an answer (`unresolved`), or
+ * it is still going on (`ongoing`).
+ */
+export const CONVERSATION_OUTCOMES = [
+  "resolved",
+  "lead",
+  "booked",
+  "escalated",
+  "unresolved",
+  "ongoing",
+] as const;
+
+export type ConversationOutcome = (typeof CONVERSATION_OUTCOMES)[number];
+
+export const conversationOutcomeEnum = pgEnum(
+  "conversation_outcome",
+  CONVERSATION_OUTCOMES,
+);
+
 /** A custom field's extracted value, kept with the field's name at the time. */
 export interface ConversationAnalysisFieldValue {
   name: string;
@@ -354,6 +377,8 @@ export const conversation = pgTable(
       t.teamId,
       t.lastMessageAt,
     ),
+    // Issue #607: the conversations that started in an Analytics period.
+    index("conversation_workspace_created_idx").on(t.workspaceId, t.createdAt),
     // Retention sweep (issue #76): a workspace's oldest threads first.
     index("conversation_workspace_last_msg_idx").on(
       t.workspaceId,
@@ -475,6 +500,8 @@ export const conversationAnalysis = pgTable(
     intent: text(),
     topic: text(),
     needsFollowUp: boolean().notNull().default(false),
+    // Issue #607: how the conversation ended (null until analysed).
+    outcome: conversationOutcomeEnum(),
     fields: jsonb().$type<Record<string, ConversationAnalysisFieldValue>>(),
     model: text(),
     analyzedThrough: timestamp(),
@@ -631,8 +658,35 @@ export const messageFeedback = pgTable(
   (t) => [
     uniqueIndex("message_feedback_message_idx").on(t.messageId),
     index("message_feedback_workspace_agent_idx").on(t.workspaceId, t.agentId),
+    // Issue #607: a conversation's thumbs-down replies (resolution rate).
+    index("message_feedback_conversation_idx").on(t.conversationId),
   ],
 );
+
+export const challengeDialectEnum = pgEnum("challenge_dialect", [
+  "najdi",
+  "hijazi",
+  "arabizi",
+  "other",
+]);
+
+/**
+ * Dialect challenge scoreboard (issue #583): the platform owner's review of
+ * one reply of the challenge agent. The dialect is tagged by hand; a reply
+ * marked wrong counts as wrong instead of answered; the asker's words and
+ * the reply are shown on the public page only with `hasConsent`. A reply
+ * with no row counts under `other`, not wrong, not shown.
+ */
+export const challengeReview = pgTable("challenge_review", {
+  messageId: text()
+    .primaryKey()
+    .references(() => message.id, { onDelete: "cascade" }),
+  dialect: challengeDialectEnum().notNull().default("other"),
+  isWrong: boolean().notNull().default(false),
+  hasConsent: boolean().notNull().default(false),
+  reviewedBy: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp().notNull().defaultNow(),
+});
 
 export const unresolvedInquiry = pgTable(
   "unresolved_inquiry",

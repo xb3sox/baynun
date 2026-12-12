@@ -11,10 +11,12 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getSession } from "~/lib/auth/server";
+import { getLocale } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
 import { billing } from "~/modules/billing/lib/api";
+import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
@@ -134,7 +136,11 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
     <HydrationBoundary state={dehydrate(queryClient)}>
       <DashboardSidebar menu={menu} />
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <DashboardActionBar menu={menu} user={user} />
+        <DashboardActionBar
+          menu={menu}
+          user={user}
+          latestChangelogAt={getLatestChangelogAt(await getLocale())}
+        />
         <DashboardInset>{children}</DashboardInset>
       </SidebarInset>
     </HydrationBoundary>

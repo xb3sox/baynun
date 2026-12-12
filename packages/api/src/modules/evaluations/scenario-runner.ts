@@ -16,6 +16,10 @@ import { aiConfig } from "../ai/provider";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
 import { isDirectiveTurn } from "../chat/directives";
 import {
+  screenRetrievedChunks,
+  screenVisitorHistory,
+} from "../chat/injection-guard";
+import {
   createDefaultModelGateway,
   rewriteMultiTurnQuery,
 } from "../chat/model-gateway";
@@ -24,12 +28,17 @@ import {
   interpolatePromptVariables,
 } from "../chat/prompt-builder";
 import {
+  retrieveForQueries,
+  rewriteFirstTurnQuery,
+} from "../chat/query-rewrite";
+import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
 } from "../chat/refusal-guard";
 import { resolveWorkspaceTimeZone } from "../chat/service";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
+  DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
 import {
@@ -140,25 +149,48 @@ export async function createAgentResponder(input: {
   const refusalGuard = createGroundingRefusalGuard();
 
   return async ({ history, message }) => {
-    const priorHistory = history.map((turn) => ({
-      role:
-        turn.role === "customer" ? ("user" as const) : ("assistant" as const),
-      content: turn.content,
-    }));
-    const query = await rewriteMultiTurnQuery({
-      history: priorHistory,
-      latestQuery: message,
-      onUsage: input.recordUsage,
-    });
-    const retrieval = await retrieveWorkspaceChunks({
-      workspaceId,
-      agentId,
-      query,
-      scoreThreshold: DEFAULT_CALIBRATED_THRESHOLD,
-    });
+    // As the chat (#606): earlier flagged turns and injected source lines are
+    // withheld from the model.
+    const priorHistory = screenVisitorHistory(
+      history.map((turn) => ({
+        role:
+          turn.role === "customer" ? ("user" as const) : ("assistant" as const),
+        content: turn.content,
+      })),
+    );
+    // As the chat: the first turn gets the first-turn rewrite (#616).
+    const queries =
+      priorHistory.length === 0
+        ? (
+            await rewriteFirstTurnQuery({
+              query: message,
+              onUsage: input.recordUsage,
+            })
+          ).queries
+        : [
+            await rewriteMultiTurnQuery({
+              history: priorHistory,
+              latestQuery: message,
+              onUsage: input.recordUsage,
+            }),
+          ];
+    const retrieved = await retrieveForQueries(
+      queries,
+      (query) =>
+        retrieveWorkspaceChunks({
+          workspaceId,
+          agentId,
+          query,
+          scoreThreshold: DEFAULT_CALIBRATED_THRESHOLD,
+        }),
+      DEFAULT_RETRIEVAL_LIMIT,
+    );
+    const retrieval = {
+      ...retrieved,
+      chunks: screenRetrievedChunks(retrieved.chunks),
+    };
     const refusal = refusalGuard.evaluate({
       query: message,
-      history: priorHistory,
       chunks: retrieval.chunks,
       refusalPhrase,
       minDenseScore: DEFAULT_CALIBRATED_THRESHOLD,

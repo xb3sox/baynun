@@ -593,8 +593,120 @@
     {
       "idx": 84,
       "version": "7",
-      "when": 1796850895887,
-      "tag": "0084_agent_clarifying_questions",
+      "when": 1796843360116,
+      "tag": "0084_salla_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796851812578,
+      "tag": "0085_shopify_one_workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796853618722,
+      "tag": "0086_zid_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796858952012,
+      "tag": "0087_conversation_outcome",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796862272783,
+      "tag": "0088_ai_margin",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796864224022,
+      "tag": "0089_health_score",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796868516977,
+      "tag": "0090_waitlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796876527514,
+      "tag": "0091_dialect_challenge",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796878634645,
+      "tag": "0092_demo_bot",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796887518684,
+      "tag": "0093_missions",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796937964395,
+      "tag": "0094_cancel_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796942447483,
+      "tag": "0095_mission_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797011540361,
+      "tag": "0096_organization_trial",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797011542498,
+      "tag": "0097_user_trial_redeemed",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797077745810,
+      "tag": "0098_trial_redemption",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797084385855,
+      "tag": "0099_founding_seat",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797092175851,
+      "tag": "0100_agent_clarifying_questions",
       "breakpoints": true
     }
   ]

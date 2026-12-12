@@ -8,9 +8,11 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { getSession } from "~/lib/auth/server";
+import { getLocale } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { AppSegmentProviders } from "~/lib/providers/app-segment";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
+import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
@@ -43,6 +45,42 @@ const menu = [
         href: pathsConfig.admin.customers.index,
         exact: false,
         icon: <Icons.HandCoins />,
+      },
+      {
+        title: "margins",
+        href: pathsConfig.admin.margins.index,
+        exact: false,
+        icon: <Icons.TrendingUp />,
+      },
+      {
+        title: "waitlist",
+        href: pathsConfig.admin.waitlist.index,
+        exact: false,
+        icon: <Icons.Mail />,
+      },
+      {
+        title: "demoAgents",
+        href: pathsConfig.admin.demo.index,
+        exact: false,
+        icon: <Icons.Bot />,
+      },
+      {
+        title: "health",
+        href: pathsConfig.admin.health.index,
+        exact: false,
+        icon: <Icons.Stethoscope />,
+      },
+      {
+        title: "cancellations",
+        href: pathsConfig.admin.cancellations.index,
+        exact: false,
+        icon: <Icons.CircleX />,
+      },
+      {
+        title: "challenge",
+        href: pathsConfig.admin.challenge.index,
+        exact: false,
+        icon: <Icons.MessagesSquare />,
       },
     ],
   },
@@ -106,7 +144,12 @@ async function AdminWorkspace({ children }: { children: React.ReactNode }) {
     <>
       <DashboardSidebar menu={menu} />
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <DashboardActionBar menu={menu} user={user} switcher={false} />
+        <DashboardActionBar
+          menu={menu}
+          user={user}
+          switcher={false}
+          latestChangelogAt={getLatestChangelogAt(await getLocale())}
+        />
         <DashboardInset>{children}</DashboardInset>
       </SidebarInset>
     </>

@@ -44,7 +44,7 @@ test("settings sections share one sub-nav, and old URLs redirect", async ({
 
     // Delete workspace unlocks only once the workspace name is typed.
     await page.goto(localized(routes.settings.index));
-    await page.getByRole("button", { name: "Delete organization" }).click();
+    await page.getByRole("button", { name: "Delete workspace" }).click();
     const dialog = page.getByRole("dialog");
     const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
     await expect(confirm).toBeDisabled();

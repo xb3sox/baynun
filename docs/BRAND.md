@@ -42,24 +42,24 @@ rules live in [DESIGN.md](./DESIGN.md).
 ## 4. Look and feel
 
 Calm, precise, warm, and sure of itself. Warm paper and charcoal-navy ink
-with one indigo-ink accent; saffron only as the highlight inside the night
-band. Product evidence over decoration. (Brand B, owner decision
+with one indigo-ink accent; on the night band it brightens to the glow
+(Mirsal, #271). Product evidence over decoration. (Brand B, owner decision
 2026-12-01, #60.)
 
-| Role                            | Light                                                | Dark                     |
-| ------------------------------- | ---------------------------------------------------- | ------------------------ |
-| Paper (background)              | `oklch(0.984 0.004 95)`                              | `oklch(0.185 0.016 250)` |
-| Ink (foreground)                | `oklch(0.235 0.022 252)`                             | `oklch(0.94 0.006 100)`  |
-| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                               | `oklch(0.74 0.11 268)`   |
-| Saffron (night highlight)       | `oklch(0.82 0.13 80)` on the night band, both themes |                          |
-| Success / warning / destructive | green / amber / red at AA                            | lifted for dark          |
-| Info (citations)                | sky `oklch(0.52 0.12 240)`                           | `oklch(0.74 0.11 235)`   |
-| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                  | `oklch(0.26 0.04 268)`   |
+| Role                            | Light                                                 | Dark                     |
+| ------------------------------- | ----------------------------------------------------- | ------------------------ |
+| Paper (background)              | `oklch(0.984 0.004 95)`                               | `oklch(0.185 0.016 250)` |
+| Ink (foreground)                | `oklch(0.235 0.022 252)`                              | `oklch(0.94 0.006 100)`  |
+| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                                | `oklch(0.74 0.11 268)`   |
+| Glow (night accent)             | `oklch(0.68 0.17 276)` on the night band, both themes |                          |
+| Success / warning / destructive | green / amber / red at AA                             | lifted for dark          |
+| Info (citations)                | sky `oklch(0.52 0.12 240)`                            | `oklch(0.74 0.11 235)`   |
+| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                   | `oklch(0.26 0.04 268)`   |
 
 Every listed text pair meets WCAG AA (4.5:1). The indigo button is 7.26:1
 in light and 8.07:1 in dark. DESIGN.md has the full table.
 
-- **Type:** Readex Pro for display headings (Arabic and Latin), IBM Plex
+- **Type:** Alexandria for display headings (Arabic and Latin), IBM Plex
   Sans Arabic (Arabic and UI), Inter (Latin), IBM Plex Mono (IDs, code).
   Arabic line-height 1.75 for text, 1.3 for display. Never letter-space
   Arabic.
@@ -234,6 +234,9 @@ Nothing is posted automatically.
   easily; no heavy regional slang, no Arabizi.
 - **MSA** (plain, short sentences) on LinkedIn, and on every channel for
   prices, offers, terms and policy wording, where the exact words matter.
+- **One Saudi dialect per post.** Use a plain "white" Saudi dialect that
+  leans Najdi. Never mix Najdi and Hijazi forms in one post (for example وش
+  with دحين), and skip local idioms such as يا طويل العمر.
 - **One register per post.** Never mix dialect and MSA in one sentence.
   Dialect changes the verbs and the tone, not the product's names: the
   glossary terms (§6) stay the same, for example وكيل، محادثة، مصدر.
@@ -246,6 +249,11 @@ Nothing is posted automatically.
   for the MSA cases above.
 
 ### 8.2 Voice per channel
+
+**Channel priority** (#504): Instagram, X and TikTok are the main channels.
+LinkedIn is for agencies and partners. YouTube holds evergreen product demos.
+Snapchat is optional, posted only when there is time: its reach is mostly
+shoppers, not store owners.
 
 | Channel   | Who reads it                                      | Register                                     | Format                                                              |
 | --------- | ------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
@@ -321,6 +329,8 @@ prove: الأفضل، الأول، الوحيد; best, first, only.
   figure) or of their voice. Never present an AI person as a customer,
   employee or reviewer.
 - Clearly illustrated graphics need no label. If in doubt, label it.
+- This also follows SDAIA's guidance on disclosing synthetic content in
+  Saudi Arabia (guidance, not law).
 
 ### 8.6 Approvals
 
@@ -341,7 +351,7 @@ approval covers that post only.
 
 Set Arabic text in Canva, never inside an image or video model: models break
 letter joins, dots and right-to-left order. Generate the image without
-text, then add the words in Canva with the brand fonts (§4: Readex Pro for
+text, then add the words in Canva with the brand fonts (§4: Alexandria for
 headlines, IBM Plex Sans Arabic for body text). Add them to the Canva brand
 kit if they are missing.
 
@@ -358,3 +368,21 @@ rewrite it or drop it.
    (§7.1).
 3. **Useful to a store owner?** It helps a store owner learn, decide or do
    something, not only hear about Wasil.
+
+### 8.9 Timing
+
+- **Ramadan (from about 2027-02-08):** post after taraweeh and before sahoor,
+  when people are online. Avoid the hours before iftar. Casual, simple
+  recordings work better than polished campaigns; keep the tone calm, never
+  hard-sell. No religious content in the brand's voice.
+- **Outside Ramadan:** the times in the launch calendar §1.
+
+### 8.10 Creators, reviews and Saudi rules
+
+- **Creators:** pay or gift only creators who hold a valid Mawthooq licence
+  (GCAM, now GAMR). Check the certificate, handle and expiry first.
+- **Our own accounts:** a 2022 GCAM statement says companies posting on their
+  own accounts need no licence. This is not confirmed for 2026; counsel
+  confirms it in #118 before any paid or gifted creator post.
+- **App store reviews:** ask happy stores for an honest review. Never offer a
+  discount, gift or anything else for a review or a rating.

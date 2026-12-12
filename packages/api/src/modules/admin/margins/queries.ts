@@ -1,0 +1,310 @@
+import { findVariantById } from "@workspace/billing";
+import { addInterval } from "@workspace/billing-web/moyasar";
+import { inArray, sql } from "@workspace/db";
+import { order, organization } from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+
+import { monthlyRevenue } from "../funnel/mrr";
+import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
+
+import type {
+  CashRevenue,
+  MarginConfig,
+  MarginReport,
+  RateRevenue,
+  SpreadRevenue,
+  WhatsAppTemplateCount,
+} from "./calc";
+
+/** The pool or a transaction. */
+export type Executor =
+  | typeof db
+  | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Store whose payments are recorded as amounts (payment_attempt). */
+const MOYASAR = "moyasar";
+/**
+ * Plan prices in the billing config are SAR minor units (halalas), the same
+ * convention as the admin MRR; their schema default currency is not used.
+ */
+const CONFIG_CURRENCY = "sar";
+
+/**
+ * The month's margin report (#588) from recorded data only, never a provider
+ * API: AI cost from `ai_cost_event`; WhatsApp fees estimated from delivered
+ * template messages; revenue from Moyasar payments (`payment_attempt`, net
+ * of refunds, spread over the paid period) and, for Stripe, Lemon Squeezy
+ * and Polar (no amounts stored), the configured price of each subscription
+ * row and succeeded order.
+ */
+export async function getMarginReport(
+  period: string,
+  config: MarginConfig = marginConfigFromEnv(),
+  {
+    now = new Date(),
+    executor = db,
+  }: {
+    /** Revenue is earned up to now in the current month (costs are to date). */
+    now?: Date;
+    /** A transaction to read in; defaults to the pool. */
+    executor?: Executor;
+  } = {},
+): Promise<MarginReport> {
+  const { start, end } = monthBounds(period);
+  // Sequential: a transaction runs one statement at a time anyway.
+  const aiCosts = await getAiCosts(executor, start, end);
+  const whatsapp = await getWhatsAppTemplateCounts(executor, start, end);
+  const spread = await getMoyasarPeriods(executor, start, end);
+  const cash = await getMoyasarOneTime(executor, start, end);
+  const rates = await getSubscriptionRates(executor, start, end);
+  const orders = await getOrders(executor, start, end);
+
+  const ids = [
+    ...new Set(
+      [...aiCosts, ...whatsapp, ...spread, ...cash, ...rates, ...orders].map(
+        (row) => row.workspaceId,
+      ),
+    ),
+  ];
+  const workspaces =
+    ids.length === 0
+      ? []
+      : await executor
+          .select({ id: organization.id, name: organization.name })
+          .from(organization)
+          .where(inArray(organization.id, ids));
+
+  return computeMarginReport({
+    period,
+    workspaces,
+    aiCosts,
+    whatsapp,
+    spread,
+    rates,
+    cash: [...cash, ...orders],
+    config,
+    now,
+  });
+}
+
+async function getAiCosts(executor: Executor, start: Date, end: Date) {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    costUsd: string;
+  }>(sql`
+    select workspace_id as "workspaceId",
+      sum(estimated_cost_usd)::text as "costUsd"
+    from ai_cost_event
+    where created_at >= ${utc(start)} and created_at < ${utc(end)}
+    group by workspace_id
+  `);
+  return rows.map((row) => ({
+    workspaceId: row.workspaceId,
+    costUsd: Number(row.costUsd),
+  }));
+}
+
+/** Delivered (charged) template sends on WhatsApp, by template category. */
+async function getWhatsAppTemplateCounts(
+  executor: Executor,
+  start: Date,
+  end: Date,
+): Promise<WhatsAppTemplateCount[]> {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    category: string | null;
+    count: string;
+  }>(sql`
+    select c.workspace_id as "workspaceId",
+      t.category::text as "category",
+      count(*)::text as "count"
+    from message m
+    join conversation c on c.id = m.conversation_id
+    left join whatsapp_template t
+      on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
+    where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
+      and c.channel = 'whatsapp'
+      and m.metadata ? 'whatsappTemplate'
+      and m.delivery_status in ('delivered', 'read')
+    group by c.workspace_id, t.category
+  `);
+  return rows.map((row) => ({
+    workspaceId: row.workspaceId,
+    category: row.category,
+    count: Number(row.count),
+  }));
+}
+
+/** Paid Moyasar periods overlapping the month, net of refunds. */
+async function getMoyasarPeriods(
+  executor: Executor,
+  start: Date,
+  end: Date,
+): Promise<SpreadRevenue[]> {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    net: number;
+    currency: string;
+    interval: string;
+    startsAt: Date | string;
+  }>(sql`
+    select pa.reference_id as "workspaceId",
+      (pa.amount - pa.refunded_amount) as "net",
+      pa.currency as "currency",
+      pa.interval as "interval",
+      s.period_starts_at as "startsAt"
+    from payment_attempt pa
+    join subscription s on s.id = pa.subscription_id
+    where pa.provider = ${MOYASAR}
+      and pa.status in ('paid', 'partially_refunded')
+      and pa.interval is not null
+      and s.period_starts_at < ${utc(end)}
+      and s.period_starts_at >= ${utc(start)} - interval '1 year 1 day'
+  `);
+  return rows.flatMap((row) => {
+    const startsAt = fromUtc(row.startsAt);
+    const endsAt = periodEnd(startsAt, row.interval);
+    if (!endsAt || row.net <= 0) return [];
+    return [
+      {
+        workspaceId: row.workspaceId,
+        amountMinor: row.net,
+        currency: row.currency,
+        startsAt,
+        endsAt,
+      },
+    ];
+  });
+}
+
+/** One-time Moyasar payments (one-time plans, top-ups) paid in the month. */
+async function getMoyasarOneTime(
+  executor: Executor,
+  start: Date,
+  end: Date,
+): Promise<CashRevenue[]> {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    net: number;
+    currency: string;
+  }>(sql`
+    select reference_id as "workspaceId",
+      (amount - refunded_amount) as "net",
+      currency as "currency"
+    from payment_attempt
+    where provider = ${MOYASAR}
+      and status in ('paid', 'partially_refunded')
+      and interval is null
+      and paid_at >= ${utc(start)} and paid_at < ${utc(end)}
+  `);
+  return rows.map((row) => ({
+    workspaceId: row.workspaceId,
+    amountMinor: row.net,
+    currency: row.currency,
+  }));
+}
+
+/**
+ * Other stores' subscriptions that were paid for during the month: active
+ * from creation (or the trial's end) to the end of the current period.
+ * Only `active` and `canceled` (paid to its end) count: a `past_due`,
+ * `unpaid` or `paused` row's period is not known to be paid, so it is left
+ * out (understating revenue alerts early rather than late).
+ */
+async function getSubscriptionRates(
+  executor: Executor,
+  start: Date,
+  end: Date,
+): Promise<RateRevenue[]> {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    variantId: string;
+    activeFrom: Date | string;
+    activeTo: Date | string;
+  }>(sql`
+    select cu.reference_id as "workspaceId",
+      s.variant_id as "variantId",
+      greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
+      s.period_ends_at as "activeTo"
+    from subscription s
+    join customer cu on cu.id = s.customer_id
+    where s.store <> ${MOYASAR}
+      and s.status in ('active', 'canceled')
+      and greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) < ${utc(end)}
+      and s.period_ends_at > ${utc(start)}
+  `);
+  return rows.flatMap((row) => {
+    const monthlyMinor = monthlyRevenue(pricedVariant(row.variantId));
+    if (monthlyMinor <= 0) return [];
+    return [
+      {
+        workspaceId: row.workspaceId,
+        monthlyMinor,
+        currency: CONFIG_CURRENCY,
+        activeFrom: fromUtc(row.activeFrom),
+        activeTo: fromUtc(row.activeTo),
+      },
+    ];
+  });
+}
+
+/** Other stores' succeeded one-time orders in the month, at config price. */
+async function getOrders(
+  executor: Executor,
+  start: Date,
+  end: Date,
+): Promise<CashRevenue[]> {
+  const rows = await executor.execute<{
+    workspaceId: string;
+    variantId: string;
+  }>(sql`
+    select cu.reference_id as "workspaceId", o.variant_id as "variantId"
+    from ${order} o
+    join customer cu on cu.id = o.customer_id
+    where o.store <> ${MOYASAR}
+      and o.status = 'succeeded'
+      and o.created_at >= ${utc(start)} and o.created_at < ${utc(end)}
+  `);
+  return rows.flatMap((row) => {
+    const cost = pricedVariant(row.variantId)?.cost ?? 0;
+    if (cost <= 0) return [];
+    return [
+      {
+        workspaceId: row.workspaceId,
+        amountMinor: cost,
+        currency: CONFIG_CURRENCY,
+      },
+    ];
+  });
+}
+
+function pricedVariant(variantId: string) {
+  const variant = findVariantById(variantId);
+  if (!variant || !("cost" in variant) || typeof variant.cost !== "number") {
+    return undefined;
+  }
+  return {
+    cost: variant.cost,
+    interval: "interval" in variant ? variant.interval : undefined,
+  };
+}
+
+/** The end of a paid Moyasar period (the grant's calendar rule). */
+function periodEnd(from: Date, interval: string): Date | null {
+  try {
+    return addInterval(from, interval);
+  } catch {
+    return null;
+  }
+}
+
+/** A UTC instant for the `timestamp` (no zone, UTC) columns. */
+export const utc = (at: Date) =>
+  sql`(${at.toISOString()}::timestamptz at time zone 'UTC')`;
+
+/** A raw `timestamp` value (UTC, no zone; a string from raw SQL) as a Date. */
+export function fromUtc(value: Date | string): Date {
+  if (value instanceof Date) return value;
+  const iso = value.includes("T") ? value : value.replace(" ", "T");
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+}

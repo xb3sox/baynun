@@ -87,13 +87,17 @@ export function isClarifyReply(input: {
  * A weak turn (`isWeakClarifyTurn`) that nothing else let through may only
  * ask or refuse: sources below the grounding bar never back an answer. The
  * refusal replaces any other reply; null keeps the model's question (or its
- * own refusal).
+ * own refusal). A handoff still commits (its directive is applied from the
+ * raw text), so it gets `handoffReply` instead: the visitor is told a
+ * teammate takes over, and the model's prose never shows.
  */
 export function weakTurnOverride(input: {
   rawModelText: string;
   refusalPhrase: string;
+  handoffReply: string;
 }): string | null {
   const parsed = parseDirectives(input.rawModelText, { timeZone: "UTC" });
+  if (parsed.escalate) return input.handoffReply;
   const visible = parsed.visible.trim();
   if (visible === input.refusalPhrase.trim()) return null;
   return isClarifyReply({

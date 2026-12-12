@@ -45,11 +45,13 @@ const LifecycleEmailTemplate = {
   PAYMENT_FAILED: "payment-failed",
   PAYMENT_RECEIPT: "payment-receipt",
   PRICE_CHANGE: "price-change",
+  RENEWAL_NOTICE: "renewal-notice",
   RENEWAL_OVERDUE: "renewal-overdue",
   PLAN_DOWNGRADED: "plan-downgraded",
   EXPORT_READY: "export-ready",
   SECURITY_ALERT: "security-alert",
   WEEKLY_REPORT: "weekly-report",
+  WIN_BACK: "win-back",
 } as const;
 
 /**
@@ -84,14 +86,30 @@ interface LifecycleEmailVariables {
     amount: string;
     renewsOn: string;
   };
+  /** An annual renewal, 7 days before the year ends (issue #590). */
+  [LifecycleEmailTemplate.RENEWAL_NOTICE]: {
+    url: string;
+    amount: string;
+    renewsOn: string;
+  };
   /** An unpaid renewal, before the workspace is downgraded (issue #378). */
+  /**
+   * Dunning (issue #670): sent on days 0, 3 and 6 of an unpaid renewal;
+   * `final` is the last notice before the downgrade to Free.
+   */
   [LifecycleEmailTemplate.RENEWAL_OVERDUE]: {
     url: string;
     amount: string;
     downgradesOn: string;
+    stage: "first" | "reminder" | "final";
   };
   /** The unpaid renewal's workspace was downgraded to Free (issue #378). */
   [LifecycleEmailTemplate.PLAN_DOWNGRADED]: { url: string };
+  /**
+   * 14 days after a store canceled (issue #585): `url` is pricing,
+   * `unsubscribeUrl` the page that stops win-back emails.
+   */
+  [LifecycleEmailTemplate.WIN_BACK]: { url: string; unsubscribeUrl: string };
   [LifecycleEmailTemplate.EXPORT_READY]: { url: string; expiresOn: string };
   [LifecycleEmailTemplate.SECURITY_ALERT]: {
     url: string;
@@ -122,6 +140,11 @@ export const EmailTemplate = {
   ...AuthEmailTemplate,
   CONTACT_FORM: "contact-form",
   APPOINTMENT_NOTICE: "appointment-notice",
+  AI_MARGIN_ALERT: "ai-margin-alert",
+  WAITLIST_CONFIRM: "waitlist-confirm",
+  WAITLIST_INVITE: "waitlist-invite",
+  WAITLIST_LAUNCH: "waitlist-launch",
+  HEALTH_DIGEST: "health-digest",
   ...LifecycleEmailTemplate,
 } as const;
 
@@ -137,5 +160,66 @@ export type EmailVariables = AuthEmailVariables &
     [EmailTemplate.APPOINTMENT_NOTICE]: {
       /** The translated notice, as stored in the conversation. */
       body: string;
+    };
+    /**
+     * AI cost vs revenue alert for the platform admins (issue #588). `url`
+     * opens the admin margin report; amounts arrive formatted (USD).
+     */
+    [EmailTemplate.AI_MARGIN_ALERT]: {
+      url: string;
+      /** `YYYY-MM`, UTC. */
+      period: string;
+      /** The alert margin, e.g. "50%". */
+      threshold: string;
+      /** Workspaces newly below it; `margin` is empty without revenue. */
+      workspaces: {
+        name: string;
+        margin: string;
+        revenue: string;
+        cost: string;
+      }[];
+      /** Total AI spend and the cap, or empty when the cap was not crossed. */
+      totalSpend: string;
+      spendCap: string;
+    };
+    /**
+     * Weekly customer health digest for the platform admins (issue #586):
+     * the riskiest stores, each with the signals that cost it points.
+     * `url` opens the admin health list.
+     */
+    [EmailTemplate.HEALTH_DIGEST]: {
+      url: string;
+      /** ISO week, `YYYY-Www` (UTC). */
+      week: string;
+      /** Stores below the healthy score, of all stores. */
+      needHelp: number;
+      total: number;
+      workspaces: {
+        name: string;
+        /** 0 to 100, lower is riskier. */
+        score: number;
+        /** Signals that cost points, most first. */
+        reasons: {
+          /** `healthReasons.<signal>.<reason>` in the common namespace. */
+          signal: string;
+          reason: string;
+          points: number;
+          values: Record<string, number>;
+        }[];
+      }[];
+    };
+  } & {
+    /**
+     * Waitlist emails (issue #582). `url` is the one action (confirm, sign
+     * up, open Wasil); `unsubscribeUrl` leaves the waitlist.
+     */
+    [
+      K in
+        | typeof EmailTemplate.WAITLIST_CONFIRM
+        | typeof EmailTemplate.WAITLIST_INVITE
+        | typeof EmailTemplate.WAITLIST_LAUNCH
+    ]: {
+      url: string;
+      unsubscribeUrl: string;
     };
   };

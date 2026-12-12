@@ -39,6 +39,7 @@ import {
   automationEvent,
   automationRule,
   automationRuleRun,
+  billingEmailOptOut,
   cannedResponse,
   channelConnection,
   chatwootBotConnection,
@@ -58,6 +59,8 @@ import {
   message,
   messageFeedback,
   metaChannel,
+  mission,
+  missionContact,
   metaOAuthSelection,
   organization,
   outboxEvent,
@@ -224,12 +227,22 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /overview", "member", 200],
   ["GET /overview/export", "member", 200],
   ["GET /overview/agents", "member", 200],
+  ["GET /overview/resolution", "member", 200],
   ["GET /overview/performance", "member", 200],
   ["GET /overview/performance/export", "member", 200],
   // 503: the Salla app is not configured in tests (no real provider call).
+  ["GET /integrations/salla", "owner", 200],
   ["POST /integrations/salla/install", "owner", 503],
+  ["POST /integrations/salla/sync", "owner", 422],
+  ["GET /integrations/salla/events", "owner", 200],
   ["POST /integrations/salla/orders/lookup", "owner", 422],
   ["DELETE /integrations/salla", "owner", 200],
+  // 503: the Zid app is not configured in tests (no real provider call).
+  ["GET /integrations/zid", "owner", 200],
+  ["POST /integrations/zid/install", "owner", 503],
+  ["POST /integrations/zid/sync", "owner", 422],
+  ["POST /integrations/zid/orders/lookup", "owner", 422],
+  ["DELETE /integrations/zid", "owner", 200],
   ["POST /integrations/shopify/install", "owner", 422],
   ["POST /integrations/shopify/orders/lookup", "owner", 422],
   ["DELETE /integrations/shopify", "owner", 404],
@@ -314,6 +327,18 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /whatsapp/campaigns", "admin", 422],
   ["GET /whatsapp/campaigns/:campaignId", "admin", 404],
   ["POST /whatsapp/campaigns/:campaignId/cancel", "admin", 404],
+  // Missions (issue #533): admins only.
+  ["GET /missions", "admin", 200],
+  ["POST /missions", "admin", 422],
+  ["GET /missions/:missionId", "admin", 404],
+  ["POST /missions/:missionId/cancel", "admin", 404],
+  ["GET /missions/:missionId/contacts", "admin", 404],
+  [
+    "POST /missions/:missionId/contacts/:missionContactId/approve",
+    "admin",
+    404,
+  ],
+  ["POST /missions/:missionId/contacts/:missionContactId/reject", "admin", 404],
   ["GET /whatsapp/connections/:connectionId/event-templates", "admin", 404],
   [
     "PUT /whatsapp/connections/:connectionId/event-templates/:event",
@@ -426,7 +451,31 @@ const BILLING_ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /invoices/:invoiceId", "admin", 404],
   ["POST /checkout", "admin", 200],
   ["GET /portal", "owner", 200],
+  // Cancel flow (#585): owner-only like the portal; an unknown period is 404.
+  ["GET /cancel", "owner", 404],
+  ["POST /cancel", "owner", 404],
 ];
+
+// Fields a billing route needs to get past validation to its access check.
+const BILLING_PARAMS: Record<string, Record<string, string>> = {
+  "GET /cancel": { subscriptionId: UNKNOWN_ID },
+  "POST /cancel": {
+    subscriptionId: UNKNOWN_ID,
+    reason: "price",
+    locale: "en",
+    redirectUrl: `${ORIGIN}/dashboard`,
+  },
+};
+
+// Billing routes that are not org-scoped, so they have no matrix row: a
+// session cookie grants nothing there. Listed so a new route must be
+// classified (and given a matrix row if it is org-scoped).
+const BILLING_PUBLIC_ROUTES: Record<string, string> = {
+  "GET /email/unsubscribe":
+    "public link from a billing email; redirects to the page, changes nothing",
+  "POST /email/unsubscribe":
+    "RFC 8058 one-click unsubscribe; HMAC token per user, no session",
+};
 
 const BILLING_CASES: RouteCase[] = BILLING_ROUTES.map(
   ([route, minRole, allowed]) => ({ route, minRole, allowed }),
@@ -736,10 +785,39 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
             `${route.method} ${route.path.slice(BILLING_PREFIX.length)}`,
         ),
     );
-    const listed = new Set(BILLING_CASES.map((entry) => entry.route));
+    const publicRoutes = Object.keys(BILLING_PUBLIC_ROUTES);
+    const listed = new Set([
+      ...BILLING_CASES.map((entry) => entry.route),
+      ...publicRoutes,
+    ]);
 
     expect([...mounted].filter((route) => !listed.has(route))).toEqual([]);
     expect([...listed].filter((route) => !mounted.has(route))).toEqual([]);
+  });
+
+  it("billing email unsubscribe grants nothing to a session", async () => {
+    // Without a valid token every actor gets the same answer and no opt-out.
+    for (const actor of ACTORS) {
+      const headers = { cookie: requireActor(actor).cookie, origin: ORIGIN };
+      const url = `${ORIGIN}${BILLING_PREFIX}/email/unsubscribe?u=${requireActor(actor).id}&t=forged`;
+      expect(
+        (await appRouter.request(url, { method: "POST", headers })).status,
+      ).toBe(200);
+      expect(
+        (await appRouter.request(url, { method: "GET", headers })).status,
+      ).toBe(303);
+    }
+    expect(
+      await db
+        .select()
+        .from(billingEmailOptOut)
+        .where(
+          inArray(
+            billingEmailOptOut.userId,
+            ACTORS.map((actor) => requireActor(actor).id),
+          ),
+        ),
+    ).toEqual([]);
   });
 
   it("has a row for every /api/ai route", () => {
@@ -992,9 +1070,13 @@ async function callBillingAs(actor: Actor, route: string): Promise<number> {
     cookie: requireActor(actor).cookie,
     origin: ORIGIN,
   };
+  const params = BILLING_PARAMS[route] ?? {};
   if (method === "GET") {
     url.searchParams.set("referenceId", workspaceId);
     url.searchParams.set("redirectUrl", `${ORIGIN}/dashboard`);
+    for (const [key, value] of Object.entries(params)) {
+      url.searchParams.set(key, value);
+    }
     const res = await appRouter.request(url.toString(), { method, headers });
     return res.status;
   }
@@ -1003,11 +1085,13 @@ async function callBillingAs(actor: Actor, route: string): Promise<number> {
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify({
       referenceId: workspaceId,
-      variant: { id: "tenancy-matrix-variant" },
+      // A top-up pack: plan checkout is shut until payments open (#368).
+      variant: { id: "topup-1000" },
       redirect: {
         success: `${ORIGIN}/dashboard`,
         cancel: `${ORIGIN}/dashboard`,
       },
+      ...params,
     }),
   });
   return res.status;
@@ -1108,6 +1192,8 @@ async function seedChildren(
     fieldId: generateId(),
     segmentId: generateId(),
     campaignId: generateId(),
+    missionId: generateId(),
+    missionContactId: generateId(),
     policyId: generateId(),
     ruleId: generateId(),
     macroId: generateId(),
@@ -1411,6 +1497,29 @@ async function seedChildren(
     segmentId: ids.segmentId,
     scheduledAt: new Date(Date.now() + 86_400_000),
   });
+  await db.insert(mission).values({
+    id: ids.missionId,
+    workspaceId: workspace,
+    name: "B mission",
+    goal: "B goal",
+    connectionId: ids.connectionId,
+    templateId: ids.templateId,
+    templateName: "b_template",
+    templateLanguage: "en",
+    segmentId: ids.segmentId,
+    maxAttempts: 2,
+    followUpAfterHours: 48,
+  });
+  await db.insert(missionContact).values({
+    id: ids.missionContactId,
+    workspaceId: workspace,
+    missionId: ids.missionId,
+    contactId: ids.contactId,
+    status: "awaiting_approval",
+    nextActionAt: new Date(),
+    draftKind: "text",
+    draftText: "B draft",
+  });
   await db.insert(slaPolicy).values({
     id: ids.policyId,
     workspaceId: workspace,
@@ -1592,6 +1701,11 @@ async function snapshotChildren(): Promise<unknown[]> {
       .select()
       .from(whatsappCampaign)
       .where(eq(whatsappCampaign.workspaceId, otherWorkspace)),
+    db.select().from(mission).where(eq(mission.workspaceId, otherWorkspace)),
+    db
+      .select()
+      .from(missionContact)
+      .where(eq(missionContact.workspaceId, otherWorkspace)),
     db
       .select()
       .from(slaPolicy)

@@ -1,0 +1,62 @@
+{
+  "event": "order.created",
+  "merchant": 1305146709,
+  "created_at": "Tue Dec 01 2026 13:00:27 GMT+0300",
+  "data": {
+    "id": 1820000001,
+    "cart_reference_id": 9900001,
+    "reference_id": 21000001,
+    "urls": {
+      "customer": "https://ward.example/order/1820000001",
+      "admin": "https://s.salla.sa/orders/order/1820000001"
+    },
+    "date": {
+      "date": "2026-12-01 13:00:20.000000",
+      "timezone_type": 3,
+      "timezone": "Asia/Riyadh"
+    },
+    "source": "store",
+    "status": {
+      "id": 566146469,
+      "name": "بإنتظار المراجعة",
+      "slug": "under_review",
+      "customized": { "id": 1298199463, "name": "بإنتظار المراجعة" }
+    },
+    "payment_method": "mada",
+    "currency": "SAR",
+    "amounts": {
+      "sub_total": { "amount": 210, "currency": "SAR" },
+      "shipping_cost": { "amount": 20.5, "currency": "SAR" },
+      "total": { "amount": 230.5, "currency": "SAR" }
+    },
+    "shipping": {
+      "company": "SMSA",
+      "receiver": {
+        "name": "Sara Ali",
+        "phone": "+966555555555",
+        "email": "sara@example.com"
+      },
+      "address": {
+        "country": "SA",
+        "city": "Riyadh",
+        "street_number": "never stored"
+      },
+      "shipment": { "id": null, "pickup_id": null, "tracking_link": null }
+    },
+    "shipments": [],
+    "customer": {
+      "id": 9,
+      "first_name": "Sara",
+      "last_name": "Ali",
+      "mobile": 555555555,
+      "mobile_code": "+966",
+      "email": "sara@example.com",
+      "city": "Riyadh",
+      "country": "SA"
+    },
+    "items": [
+      { "name": "Rose box", "quantity": 2 },
+      { "name": "Card", "quantity": 1 }
+    ]
+  }
+}

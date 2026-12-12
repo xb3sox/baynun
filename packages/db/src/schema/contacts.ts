@@ -134,6 +134,8 @@ export const contactSegment = pgTable(
   (t) => [
     uniqueIndex("contact_segment_workspace_name_idx").on(t.workspaceId, t.name),
     index("contact_segment_created_by_idx").on(t.createdByUserId),
+    // Target of tenant-qualified foreign keys (missions, #533).
+    unique("contact_segment_id_workspace_unique").on(t.id, t.workspaceId),
   ],
 );
 
