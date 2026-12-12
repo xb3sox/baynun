@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { CLAIM_KEYS, CLAIM_PATTERNS, claimKey, claims } from "./claims";
+import {
+  CLAIM_FEATURES,
+  CLAIM_KEYS,
+  CLAIM_PATTERNS,
+  claimKey,
+  claims,
+} from "./claims";
 
 import type { ClaimFlag, Claims } from "./claims";
 
@@ -11,11 +17,11 @@ interface Tree {
 
 const FLAGS = Object.keys(claims) as ClaimFlag[];
 
-const read = (locale: string) =>
+const read = (locale: string, ns = "marketing") =>
   JSON.parse(
     readFileSync(
       new URL(
-        `../../../../packages/i18n/src/translations/${locale}/marketing.json`,
+        `../../../../packages/i18n/src/translations/${locale}/${ns}.json`,
         import.meta.url,
       ),
       "utf8",
@@ -61,6 +67,10 @@ const rendered = (locale: string, state: Claims) => {
   );
   return renderable(locale, state).filter(([key]) => !replaced.has(key));
 };
+
+/** `WHATSAPP` → `feature.whatsapp`, as the pricing page keys it. */
+const featureKey = (feature: string) =>
+  `feature.${feature.toLowerCase().replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}`;
 
 /** `docs/BRAND.md`, the copy rules AI-drafted posts follow. */
 const brandGuide = () =>
@@ -158,5 +168,24 @@ describe("claims registry", () => {
         expect(offenders).toEqual([]);
       },
     );
+  });
+
+  describe.each(["ar", "en"])("%s pricing plan copy (billing)", (locale) => {
+    const planStrings = flatten(read(locale, "billing")).filter(([key]) =>
+      /^(plan|feature)\./.test(key),
+    );
+
+    it.each(FLAGS)("renders no %s wording while that claim is off", (flag) => {
+      const gated = new Set(
+        Object.entries(CLAIM_FEATURES)
+          .filter(([, f]) => f === flag)
+          .map(([feature]) => featureKey(feature)),
+      );
+      const offenders = planStrings
+        .filter(([key]) => !gated.has(key))
+        .filter(([, text]) => CLAIM_PATTERNS[flag].test(text))
+        .map(([key]) => key);
+      expect(offenders).toEqual([]);
+    });
   });
 });

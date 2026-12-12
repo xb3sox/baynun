@@ -43,10 +43,7 @@ export const claimKey = <K extends string>(
  * claim. Anything listed here renders only through `claimKey`.
  */
 export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
-  whatsappLive: [
-    "landing.channels.whatsapp.body",
-    "landing.faq.items.whatsapp.a",
-  ],
+  whatsappLive: ["landing.faq.items.whatsapp.a"],
   paymentsLive: [
     "landing.pricing.title",
     "landing.pricing.body",
@@ -55,6 +52,14 @@ export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
   zatcaLive: [],
   pdplReviewed: ["landing.security.note"],
   hasCustomerProof: [],
+};
+
+/**
+ * Plan feature keys (billing config `FEATURES`) that state a claim. The
+ * pricing page lists one only while its claim holds.
+ */
+export const CLAIM_FEATURES: Readonly<Record<string, ClaimFlag>> = {
+  WHATSAPP: "whatsappLive",
 };
 
 /**

@@ -24,7 +24,7 @@ const { plans } = billingConfigSchema.parse({
       variants: [flat("free-month", 0)],
     },
     {
-      id: BillingPlan.PREMIUM,
+      id: BillingPlan.STARTER,
       name: "premium",
       description: "premium",
       features: [],
@@ -36,7 +36,7 @@ const { plans } = billingConfigSchema.parse({
       ],
     },
     {
-      id: BillingPlan.ENTERPRISE,
+      id: BillingPlan.GROWTH,
       name: "enterprise",
       description: "enterprise",
       features: [],
@@ -60,7 +60,7 @@ const { plans } = billingConfigSchema.parse({
 describe("findDowngradeVariant (#585)", () => {
   it("offers the next lower paid plan in the same interval and currency", () => {
     expect(findDowngradeVariant("ent-month", plans)).toMatchObject({
-      plan: { id: BillingPlan.PREMIUM },
+      plan: { id: BillingPlan.STARTER },
       variant: { id: "pro-month", cost: 9_900 },
     });
     expect(findDowngradeVariant("ent-year", plans)?.variant.id).toBe(

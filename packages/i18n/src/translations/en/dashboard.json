@@ -15,7 +15,7 @@
   },
   "home": {
     "heading": "Overview",
-    "description": "What your assistant did and what needs you, from your workspace's real data.",
+    "description": "What your agent did and what needs you, from your workspace's real data.",
     "periodLabel": "Period",
     "period": {
       "7": "Last 7 days",
@@ -125,7 +125,7 @@
       "visitor": "Visitor",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your assistant could not answer"
+      "unanswered": "Questions your agent could not answer"
     },
     "error": {
       "title": "The overview did not load",
@@ -180,7 +180,7 @@
   },
   "analytics": {
     "heading": "Analytics",
-    "description": "How customers reach your assistant and how it copes, from your workspace's real data.",
+    "description": "How customers reach your agent and how it copes, from your workspace's real data.",
     "filter": {
       "agent": "Agent",
       "allAgents": "All agents"
@@ -251,7 +251,7 @@
     },
     "resolution": {
       "title": "AI resolution rate",
-      "description": "Conversations your assistant resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
+      "description": "Conversations your agent resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
       "empty": "No analysed conversation has finished in this period yet. Each conversation is analysed about a minute after it goes quiet.",
       "rate": "Resolved by AI",
       "rateNote": "{{resolved}} of {{settled}} finished conversations whose 7-day return window is over. Conversations still going on are not counted.",
@@ -409,7 +409,8 @@
     "hostedCsatDown": "Not helpful",
     "hostedCsatThanks": "Thanks for your feedback.",
     "hostedCsatError": "Your rating was not saved. Try again.",
-    "hostedGreeting": "Hi! How can I help you?",
+    "hostedGreeting": "How can I help?",
+    "hostedAiChip": "AI agent",
     "hostedSuggestedHelp": "What can you help me with?",
     "hostedSuggestedContact": "How can I reach a team member?",
     "hostedEmpty": "Ask a question to get started.",
@@ -453,7 +454,7 @@
       "logoError": "Enter a link that starts with http:// or https://.",
       "badgeLabel": "Show “Powered by Wasil”",
       "badgeHint": "Shown at the bottom of the chat.",
-      "badgeLocked": "Your plan always shows this badge. Upgrade to Premium to hide it.",
+      "badgeLocked": "Your plan always shows this badge. Upgrade to Growth to hide it.",
       "save": "Save appearance",
       "saving": "Saving...",
       "saved": "Appearance saved",
@@ -545,6 +546,14 @@
         "enableHint": "Written in the customer's language. Not shown after a handoff to your team, outside business hours or when the agent cannot answer.",
         "save": "Save suggested replies",
         "saved": "Suggested replies saved"
+      },
+      "clarify": {
+        "title": "Clarifying questions",
+        "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
+        "enable": "Ask a clarifying question",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "save": "Save clarifying questions",
+        "saved": "Clarifying questions saved"
       },
       "hours": {
         "title": "Business hours",
@@ -1185,7 +1194,18 @@
           "answering": "Answering now: {{model}}",
           "replaced": "The saved model {{saved}} isn't on your plan, so your plan's default model {{model}} answers instead.",
           "afterPublish": "After you publish, {{model}} answers.",
-          "loadError": "We couldn't load the models. Reopen settings to try again."
+          "loadError": "We couldn't load the models. Reopen settings to try again.",
+          "provider": {
+            "openai": "OpenAI",
+            "anthropic": "Anthropic",
+            "google": "Google",
+            "compat": "Self-hosted"
+          },
+          "dataLocation": {
+            "us": "Data processed in the United States",
+            "global": "Data processed in the provider's global regions",
+            "self_hosted": "Data processed on a self-hosted server"
+          }
         },
         "saved": "Agent updated",
         "saving": "Saving...",
@@ -1204,7 +1224,7 @@
         "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
         "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
         "modelNotInPlan": "This model isn't on your plan. Pick another model or upgrade the plan.",
-        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Premium to refresh them on a schedule.",
+        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Starter to refresh them on a schedule.",
         "network": "We couldn't reach the server. Check your connection and try again.",
         "server": "Something went wrong on our side. Wait a moment, then try again.",
         "secretHost": "The API key {{secret}} can't be sent to {{host}}. A workspace owner must add {{host}} to the key's allowed hosts.",
@@ -1387,7 +1407,7 @@
         "hourly": "Every hour",
         "daily": "Every day",
         "weekly": "Every week",
-        "upgradeHint": "Upgrade to Premium to refresh this website automatically.",
+        "upgradeHint": "Upgrade to Starter to refresh this website automatically.",
         "saved": "Refresh schedule saved"
       },
       "delete": {
@@ -1594,9 +1614,9 @@
     },
     "unanswered": {
       "title": "Unanswered questions",
-      "description": "Questions your assistant could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
+      "description": "Questions your agent could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
       "back": "Back to knowledge",
-      "empty": "No open questions. Your assistant had an answer for everything it was asked.",
+      "empty": "No open questions. Your agent had an answer for everything it was asked.",
       "error": "The questions did not load.",
       "timesAsked_one": "Asked {{formatted}} time",
       "timesAsked_other": "Asked {{formatted}} times",
@@ -1758,7 +1778,7 @@
   },
   "inbox": {
     "title": "Inbox",
-    "description": "Reply to customers, take over from the AI and resolve conversations.",
+    "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
     "searchPlaceholder": "Search name, phone, message",
     "viewsLabel": "Conversation views",
@@ -1820,7 +1840,7 @@
     },
     "senders": {
       "visitor": "Customer",
-      "agent": "AI assistant",
+      "agent": "AI agent",
       "staff": "Team",
       "you": "You",
       "note": "Internal note",
@@ -1829,7 +1849,7 @@
     "actionsLabel": "Conversation actions",
     "actions": {
       "takeover": "Take over",
-      "resumeAi": "Resume AI",
+      "resumeAi": "Give back to agent",
       "resolve": "Resolve",
       "reopen": "Reopen",
       "assignMe": "Assign to me",
@@ -3680,7 +3700,14 @@
       "revokeTitle": "Revoke “{{name}}”?",
       "revokeBody": "Requests using this key will be refused straight away. This cannot be undone.",
       "revoked": "Key revoked",
-      "revokedBadge": "Revoked"
+      "revokedBadge": "Revoked",
+      "scopes": {
+        "label": "What this key can do",
+        "messagesSend": "Send messages to agents",
+        "agentsRead": "List agents (MCP)",
+        "knowledgeWrite": "Add knowledge sources (MCP)",
+        "statsRead": "Read conversation stats (MCP)"
+      }
     },
     "webhooks": {
       "title": "Webhooks",

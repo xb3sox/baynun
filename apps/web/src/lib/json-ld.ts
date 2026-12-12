@@ -204,6 +204,53 @@ export const buildArticleJsonLd = ({
   },
 });
 
+/** One plan price as the pricing page shows it. */
+interface PricingOffer {
+  readonly name: string;
+  /** Major units (SAR), before VAT. */
+  readonly price: number;
+  readonly currency: string;
+  /** UN/CEFACT billing unit: `MON` a month, `ANN` a year. */
+  readonly unitCode: "MON" | "ANN";
+}
+
+interface PricingJsonLdInput {
+  /** Absolute URL of the pricing page in this language. */
+  readonly url: string;
+  readonly name: string;
+  readonly description: string;
+  /** Prices exactly as the page shows them (monthly and yearly). */
+  readonly offers: readonly PricingOffer[];
+}
+
+/** Product + Offers for the pricing page, matching the visible prices. */
+export const buildPricingJsonLd = ({
+  url,
+  name,
+  description,
+  offers,
+}: PricingJsonLdInput) => ({
+  "@context": "https://schema.org",
+  "@type": "Product",
+  name,
+  description,
+  url,
+  offers: offers.map((offer) => ({
+    "@type": "Offer",
+    name: offer.name,
+    price: offer.price.toFixed(2),
+    priceCurrency: offer.currency,
+    url,
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: offer.price.toFixed(2),
+      priceCurrency: offer.currency,
+      unitCode: offer.unitCode,
+      valueAddedTaxIncluded: false,
+    },
+  })),
+});
+
 /** Inline `<script type="application/ld+json">` body, safe against `</script>`. */
 export const toJsonLdScript = (data: unknown) =>
   JSON.stringify(data).replace(/</g, "\\u003c");

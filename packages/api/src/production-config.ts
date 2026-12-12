@@ -75,7 +75,13 @@ export const LOCAL_STACK_SAMPLES: readonly string[] = ["wasil_local_dev"];
  */
 export type ConfigScope = "server" | "web";
 
-const PROXY_PROVIDERS = ["none", "cloudflare", "vercel", "forwarded"] as const;
+const PROXY_PROVIDERS = [
+  "none",
+  "cloudflare",
+  "vercel",
+  "forwarded",
+  "gcp-lb",
+] as const;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 const urlSchema = z.url();

@@ -673,6 +673,41 @@
       "when": 1796942447483,
       "tag": "0095_mission_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797011540361,
+      "tag": "0096_organization_trial",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797011542498,
+      "tag": "0097_user_trial_redeemed",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797077745810,
+      "tag": "0098_trial_redemption",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797084385855,
+      "tag": "0099_founding_seat",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797092175851,
+      "tag": "0100_agent_clarifying_questions",
+      "breakpoints": true
     }
   ]
 }

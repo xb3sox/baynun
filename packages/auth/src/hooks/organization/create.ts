@@ -1,6 +1,7 @@
 import { logger } from "@workspace/shared/logger";
 
 import { seedDefaultCannedResponses } from "../../lib/canned-defaults";
+import { startWorkspaceTrial } from "../../lib/server";
 import { linkSignupAttribution } from "../../lib/signup-attribution";
 import { OrganizationHooks } from "./types";
 
@@ -33,5 +34,14 @@ export const { afterCreateOrganization } = {
         error,
       );
     }
+
+    // Issue #71: every new workspace starts its free trial (one per owner).
+    // Kept in this one hook: a second `afterCreateOrganization` spread into
+    // the hooks object would silently replace this one.
+    await startWorkspaceTrial(
+      organization.id,
+      new Date(organization.createdAt),
+      user.id,
+    );
   },
 } satisfies OrganizationHooks;

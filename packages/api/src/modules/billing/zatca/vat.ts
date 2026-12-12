@@ -1,9 +1,12 @@
+import { VAT_RATE_BASIS_POINTS } from "@workspace/billing";
+
 /**
  * Standard KSA VAT rate, 15% since 1 July 2020 (Royal Order A/638):
  * https://zatca.gov.sa/en/RulesRegulations/VAT/Pages/About-Vat.aspx
- * Held in basis points so all math stays in integers.
+ * Held in basis points so all math stays in integers. One constant with the
+ * checkout's `addVat`, so the charge and the invoice split cannot drift.
  */
-export const STANDARD_VAT_RATE_BASIS_POINTS = 1500;
+export const STANDARD_VAT_RATE_BASIS_POINTS = VAT_RATE_BASIS_POINTS;
 
 export interface VatSplit {
   /** Amount exclusive of VAT, halalas. */
@@ -15,9 +18,9 @@ export interface VatSplit {
 }
 
 /**
- * THE pricing rule for tax invoices: a configured plan price is the amount
- * the customer is charged and it INCLUDES VAT. So the invoice total is the
- * payment amount, net = round(total / (1 + rate)) to the nearest halala
+ * THE pricing rule for tax invoices: the amount the customer is charged
+ * INCLUDES VAT (checkout charges the pre-VAT plan price plus VAT, `addVat`).
+ * So the invoice total is the payment amount, net = round(total / (1 + rate)) to the nearest halala
  * (half up), and VAT = total - net. Subtotal + VAT = total by construction.
  *
  * Integer-only: net = floor((2 * total * 10000 + d) / (2 * d)) with

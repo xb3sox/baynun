@@ -22,6 +22,12 @@ vi.mock("@workspace/billing-web/server", async (importOriginal) => ({
   ),
 }));
 
+// Paid checkout ships off; this suite tests the auth gates in front of it.
+vi.mock("@workspace/billing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/billing")>()),
+  PAID_CHECKOUT_ENABLED: true,
+}));
+
 const ORG_CREATE_DENIED = "organization:error.cannotCreateNew";
 
 const expectForbidden = async (res: Response, code = "error.forbidden") => {

@@ -671,12 +671,21 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
               <Icons.Bot className="size-5" />
             </AvatarFallback>
           </Avatar>
-          <div className="min-w-0 wrap-anywhere" dir="auto">
-            <h1 className="font-heading text-lg font-semibold sm:text-xl">
-              {agent.name}
-            </h1>
+          <div className="min-w-0 wrap-anywhere">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1
+                dir="auto"
+                className="font-heading text-xl font-semibold sm:text-2xl"
+              >
+                {agent.name}
+              </h1>
+              {/* AI disclosure is mandatory (BRAND §7.1.7). */}
+              <span className="bg-ai text-ai-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+                {t("agents.hostedAiChip")}
+              </span>
+            </div>
             {agent.description ? (
-              <p className="text-muted-foreground text-xs">
+              <p dir="auto" className="text-muted-foreground text-xs">
                 {agent.description}
               </p>
             ) : null}
@@ -784,7 +793,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                       <div className="bg-ai text-ai-foreground flex size-12 items-center justify-center rounded-lg">
                         <Icons.MessageCircle aria-hidden className="size-5" />
                       </div>
-                      <h2 className="font-heading text-xl font-semibold">
+                      <h2 className="font-heading text-lg font-semibold">
                         {t("agents.hostedGreeting")}
                       </h2>
                       <p className="text-muted-foreground text-sm">

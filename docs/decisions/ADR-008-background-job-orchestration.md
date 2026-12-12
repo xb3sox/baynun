@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-17). Amendment proposed in ADR-013 (2026-12-08).
+Accepted (2026-11-17). Amendment proposed in ADR-020 (2026-12-08).
 
 ## Context & Purpose
 

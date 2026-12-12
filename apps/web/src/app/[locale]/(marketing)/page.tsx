@@ -8,16 +8,11 @@ import { buildLandingJsonLd, toJsonLdScript } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
 import { ArabicProof } from "~/modules/marketing/home/arabic-proof";
-import { Bento } from "~/modules/marketing/home/bento";
-import { Channels } from "~/modules/marketing/home/channels";
-import { FinalCta, PricingNote } from "~/modules/marketing/home/closing";
-import { Dialects } from "~/modules/marketing/home/dialects";
+import { FinalCta } from "~/modules/marketing/home/closing";
 import { Faq } from "~/modules/marketing/home/faq";
 import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
-import { Handoff } from "~/modules/marketing/home/handoff";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
-import { Leads } from "~/modules/marketing/home/leads";
 import { Deferred } from "~/modules/marketing/home/primitives";
 import { ProofStrip } from "~/modules/marketing/home/proof-strip";
 import { Security } from "~/modules/marketing/home/security";
@@ -68,9 +63,11 @@ const JsonLd = async () => {
 };
 
 /**
- * The landing (#271): hero, proof strip, dialects, Arabic eval proof (#122),
- * trained on your content (the "how it works" target), handoff (night band), leads, bento, channels,
- * security (night band), pricing note, waitlist (#582), FAQ, final call to action.
+ * The landing (#271, direction B "Mirsal", with A's fewer sections): the
+ * hero on the night stage with the product scene, the proof strip, Arabic
+ * eval proof (#122), trained on your content (the "how it works" target),
+ * security (night band), the waitlist (#582), FAQ, final call to action.
+ * Pricing stays off the page until it is published (#70).
  *
  * Every block below the hero is `Deferred`. Its placeholder heights (phone,
  * then desktop) are close to the real ones: hash links scroll by them before
@@ -85,32 +82,14 @@ export default function HomePage() {
       <Deferred className="[contain-intrinsic-size:auto_36rem] sm:[contain-intrinsic-size:auto_19rem] lg:[contain-intrinsic-size:auto_12rem]">
         <ProofStrip />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_44rem] sm:[contain-intrinsic-size:auto_45rem] lg:[contain-intrinsic-size:auto_36rem]">
-        <Dialects />
-      </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_62rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_36rem]">
         <ArabicProof />
       </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_106rem] sm:[contain-intrinsic-size:auto_109rem] lg:[contain-intrinsic-size:auto_78rem]">
         <Trained />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_80rem] sm:[contain-intrinsic-size:auto_67rem] lg:[contain-intrinsic-size:auto_54rem]">
-        <Handoff />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_66rem] sm:[contain-intrinsic-size:auto_60rem] lg:[contain-intrinsic-size:auto_42rem]">
-        <Leads />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_141rem] sm:[contain-intrinsic-size:auto_110rem] lg:[contain-intrinsic-size:auto_87rem]">
-        <Bento />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_60rem] sm:[contain-intrinsic-size:auto_66rem] lg:[contain-intrinsic-size:auto_44rem]">
-        <Channels />
-      </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_78rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_46rem]">
         <Security />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_18rem] sm:[contain-intrinsic-size:auto_16rem] lg:[contain-intrinsic-size:auto_12.5rem]">
-        <PricingNote />
       </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_52rem] sm:[contain-intrinsic-size:auto_50rem] lg:[contain-intrinsic-size:auto_34rem]">
         <Waitlist />

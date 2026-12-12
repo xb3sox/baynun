@@ -52,6 +52,8 @@ import { dataSource, dbClockUtc, ingestionJob } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { DEFAULT_DRAIN_TIMEOUT_MS } from "./drain";
+
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
 import type { ReconcileResult } from "@workspace/api/billing-reconcile";
@@ -119,8 +121,6 @@ const DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_HEALTH_DIGEST_INTERVAL_MS = 60 * 60_000;
 /** One win-back email pass (cancels 14 days old, one batch) this often. */
 const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
-/** After SIGTERM (or memory pressure) in-flight work gets this long. */
-const DEFAULT_DRAIN_TIMEOUT_MS = 30_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
 /** Touched while the worker runs; the Docker HEALTHCHECK reads its mtime. */
 export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "wasil-worker.alive");

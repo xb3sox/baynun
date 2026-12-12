@@ -17,7 +17,7 @@ export class LoginPage {
 
   async waitForReady() {
     await expect(
-      this.page.getByRole("heading", { name: "Welcome back! 👋" }),
+      this.page.getByRole("heading", { name: "Sign in to Wasil" }),
     ).toBeVisible();
   }
 

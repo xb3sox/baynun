@@ -27,7 +27,10 @@ import { env } from "./env";
 import { hooks } from "./hooks";
 import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
-import { syncSubscriptionSeats } from "./lib/server";
+import {
+  getOrganizationMembershipLimit,
+  syncSubscriptionSeats,
+} from "./lib/server";
 import { getUrl, isVerifiedUser, trustedOrigins } from "./lib/utils";
 import { ac, roles } from "./rbac";
 import { AuthProvider, SocialProvider, VerificationType } from "./types";
@@ -191,6 +194,9 @@ export const auth = betterAuth({
     organization({
       requireEmailVerificationOnInvitation: true,
       allowUserToCreateOrganization: (user) => isVerifiedUser(user),
+      // Plan member limit (#71), checked on add-member and invite accept.
+      membershipLimit: (_user, organization) =>
+        getOrganizationMembershipLimit(organization.id),
       sendInvitationEmail: async (
         { invitation, inviter, organization },
         request,

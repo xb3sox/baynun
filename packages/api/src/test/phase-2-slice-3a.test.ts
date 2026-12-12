@@ -38,7 +38,7 @@ import type { LookupAddress } from "node:dns";
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
-const PREMIUM_MONTHLY_VARIANT = "price_1SnNneF6GIkBZmgVdX4GP7O8";
+const PREMIUM_MONTHLY_VARIANT = "starter-month-sar";
 
 const createdOrgIds: string[] = [];
 const createdUserIds: string[] = [];
@@ -124,6 +124,11 @@ describe("Phase 2 Slice 3A: Safe Crawler, Embedding Migration, Worker Queue & Qu
     if (!quotaOrg) throw new Error("Failed to create quota test organization");
     orgIdQuota = quotaOrg.id;
     createdOrgIds.push(orgIdQuota);
+    // These cases test the free plan: end the new workspaces' trial (#71).
+    await db
+      .update(organization)
+      .set({ trialEndsAt: null })
+      .where(inArray(organization.id, [orgId, orgIdQuota]));
 
     const agentRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgId}/agents`,

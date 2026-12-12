@@ -52,7 +52,7 @@ export const SectionTitle = ({
   <h2
     id={id}
     className={cn(
-      "font-heading font-semibold tracking-[-0.02em] text-balance",
+      "font-heading font-bold tracking-[-0.02em] text-balance",
       size === "md" && "text-2xl leading-tight sm:text-3xl rtl:leading-snug",
       size === "lg" &&
         "text-3xl leading-[1.1] sm:text-4xl lg:text-[2.75rem] rtl:leading-[1.3]",

@@ -13,6 +13,7 @@ import {
   organization,
   sallaResyncRequest,
   sallaStoreEvent,
+  trialRedemption,
   user,
   workspaceSecret,
 } from "@workspace/db/schema";
@@ -190,7 +191,7 @@ vi.mock("@workspace/billing/server", async (importOriginal) => {
     ...actual,
     getCustomersWithPurchasesByReferenceId: async (workspaceId: string) =>
       premium.has(workspaceId)
-        ? [{ entitlements: [{ id: "premium", active: true }] }]
+        ? [{ entitlements: [{ id: "starter", active: true }] }]
         : [],
   };
 });
@@ -265,6 +266,11 @@ async function createWorkspace(owner: Actor, label: string) {
   });
   const { id } = (await res.json()) as { id: string };
   orgIds.push(id);
+  // Free plan limits, not the 14-day trial's (#71): no scheduled re-sync.
+  await db
+    .update(organization)
+    .set({ trialEndsAt: null })
+    .where(eq(organization.id, id));
   const [row] = await db
     .insert(agent)
     .values({ workspaceId: id, name: `Agent ${label}`, slug: `a-${label}` })
@@ -490,6 +496,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (orgIds.length) {
+    await db
+      .delete(trialRedemption)
+      .where(inArray(trialRedemption.workspaceId, orgIds));
     await db.delete(organization).where(inArray(organization.id, orgIds));
   }
   if (userIds.length) {
@@ -1267,6 +1276,14 @@ describe("Salla uninstall and disconnect", () => {
   });
 });
 
+const trialOf = async (workspaceId: string) =>
+  (
+    await db
+      .select({ trialEndsAt: organization.trialEndsAt })
+      .from(organization)
+      .where(eq(organization.id, workspaceId))
+  )[0]?.trialEndsAt;
+
 describe("reconnecting Salla", () => {
   const connect = (owner: Actor, workspaceId: string) =>
     call(
@@ -1442,5 +1459,44 @@ describe("reconnecting Salla", () => {
     const names = await secretNamesOf(mover.orgId);
     expect(names).toContain(service.sallaMerchantMarker(newStore));
     expect(names).toContain(service.SALLA_ACCESS_TOKEN_SECRET);
+  });
+
+  it("ends a new email's trial when its store already had one (#669)", async () => {
+    const merchant = `7${Date.now()}`;
+    const trialEndsAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    const trialWorkspace = async (owner: Actor, label: string) => {
+      const ws = await createWorkspace(owner, label);
+      await db
+        .update(organization)
+        .set({ trialEndsAt })
+        .where(eq(organization.id, ws.orgId));
+      return ws;
+    };
+    const firstOwner = await signIn("trial-1");
+    const newEmail = await signIn("trial-2");
+    const first = await trialWorkspace(firstOwner, "t1");
+    const second = await trialWorkspace(newEmail, "t2");
+
+    salla.install = { accessToken: "access-a", merchantId: merchant };
+    expect((await connect(firstOwner, first.orgId)).status).toBe(302);
+    // A reconnect of the store that redeemed it keeps the trial.
+    expect((await connect(firstOwner, first.orgId)).status).toBe(302);
+    expect(await trialOf(first.orgId)).toEqual(trialEndsAt);
+
+    const before = Date.now();
+    expect((await connect(newEmail, second.orgId)).status).toBe(302);
+    const ended = await trialOf(second.orgId);
+    expect(ended!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(ended!.getTime()).toBeLessThanOrEqual(Date.now());
+    const [audit] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, second.orgId),
+          eq(auditEvent.action, "integration.salla_connected"),
+        ),
+      );
+    expect(audit?.diff).toEqual({ merchantId: merchant, trialEnded: true });
   });
 });

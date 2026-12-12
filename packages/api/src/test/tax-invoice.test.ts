@@ -50,7 +50,7 @@ const { SECRET, SELLER_VAT } = vi.hoisted(() => {
 vi.mock("@workspace/billing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/billing")>();
   const premium = actual.config.plans
-    .find((plan) => plan.id === "premium")!
+    .find((plan) => plan.id === "starter")!
     .variants.find((v) => v.model === "recurring" && v.interval === "month")!;
   const variant = {
     ...premium,
@@ -59,6 +59,11 @@ vi.mock("@workspace/billing", async (importOriginal) => {
   };
   return {
     ...actual,
+    // Founding-50 seats are global; founding-checkout.test.ts owns them.
+    FOUNDING_OFFER: { ...actual.FOUNDING_OFFER, stores: 0 },
+    // Paid checkout ships off; the suite's price is the charged total.
+    PAID_CHECKOUT_ENABLED: true,
+    addVat: (cost: number) => cost,
     findVariantById: (id: string) =>
       id === premium.id
         ? (variant as ReturnType<typeof actual.findVariantById>)
@@ -77,7 +82,7 @@ const { getSellerProfile } = await import("../modules/billing/zatca/seller");
 const { decodeTlvBase64 } = await import("../modules/billing/zatca/tlv");
 const { config: billingConfig } = await import("@workspace/billing");
 const PREMIUM = billingConfig.plans
-  .find((plan) => plan.id === "premium")!
+  .find((plan) => plan.id === "starter")!
   .variants.find((v) => v.model === "recurring" && v.interval === "month")!.id;
 
 const ORIGIN = "http://localhost:3000";

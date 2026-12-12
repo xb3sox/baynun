@@ -29,6 +29,14 @@ export const preset = {
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().optional(),
     // "model=input/output,..." USD per 1M tokens (issue #228).
     AI_MODEL_PRICES: z.string().trim().min(1).optional(),
+    // Other chat model providers (issue #534). Each is offered in the model
+    // picker only when set, and only for models with a passing Arabic
+    // golden-set run (modules/ai/golden-gate.ts).
+    ANTHROPIC_API_KEY: z.string().optional(),
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+    // A self-hosted OpenAI-compatible server (vLLM with Jais or ALLaM).
+    AI_COMPAT_BASE_URL: z.string().url().optional(),
+    AI_COMPAT_API_KEY: z.string().optional(),
     // AI margin report and alerts (#588); see docs/OPERATIONS.md.
     AI_MARGIN_ALERT_PERCENT: z.coerce.number().min(0).max(100).optional(),
     AI_MONTHLY_SPEND_CAP_USD: z.coerce.number().positive().optional(),
@@ -82,7 +90,7 @@ export const preset = {
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
     TRUSTED_PROXY_PROVIDER: z
-      .enum(["none", "cloudflare", "vercel", "forwarded"])
+      .enum(["none", "cloudflare", "vercel", "forwarded", "gcp-lb"])
       .optional(),
     /**
      * Test-only: multiplies the global per-IP request limit for E2E runs,

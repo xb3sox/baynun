@@ -11,8 +11,8 @@ import type { BillingPlan } from "@workspace/billing";
  */
 export const PLAN_NAMES = {
   free: { ar: "مجانية", en: "Free" },
-  premium: { ar: "مميزة", en: "Premium" },
-  enterprise: { ar: "المؤسسات", en: "Enterprise" },
+  starter: { ar: "المبتدئة", en: "Starter" },
+  growth: { ar: "النمو", en: "Growth" },
 } as const satisfies Record<BillingPlan, { ar: string; en: string }>;
 
 const INTERVALS = {

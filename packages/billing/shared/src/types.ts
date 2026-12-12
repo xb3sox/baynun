@@ -24,8 +24,8 @@ export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus];
 
 export const BillingPlan = {
   FREE: "free",
-  PREMIUM: "premium",
-  ENTERPRISE: "enterprise",
+  STARTER: "starter",
+  GROWTH: "growth",
 } as const;
 export type BillingPlan = (typeof BillingPlan)[keyof typeof BillingPlan];
 

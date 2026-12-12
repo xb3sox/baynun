@@ -1,29 +1,80 @@
 import { BillingPlan } from "@workspace/billing";
 import { logger } from "@workspace/shared/logger";
 
-import { aiConfig, modelPrice, resolveChatModel } from "./provider";
+import { passesGoldenSet } from "./golden-gate";
+import {
+  canonicalChatModelId,
+  CHAT_MODEL_PROVIDER_DATA_LOCATION,
+  parseChatModelId,
+} from "./model-id";
+import {
+  aiConfig,
+  isModelProviderConfigured,
+  modelPrice,
+  resolveChatModel,
+} from "./provider";
 
+import type { GoldenSetRun } from "./golden-gate";
+import type { ChatModelDataLocation, ChatModelProvider } from "./model-id";
 import type { AiConfig } from "./provider";
+
+export interface ChatModelEntry {
+  /** Provider-qualified id (model-id.ts); OpenAI's keep their bare names. */
+  id: string;
+  /** The lowest plan that may pick it. */
+  minPlan: BillingPlan;
+  /**
+   * The model's recorded passing run on the Arabic golden set (issue
+   * #534): required before a non-OpenAI model is offered.
+   */
+  goldenRun?: GoldenSetRun;
+}
 
 /**
  * Per-agent model choice (issue #102): the curated chat models an owner may
- * pick, the lowest plan that may pick each, and how many credits a reply
- * costs (its multiplier). Any other model name is refused.
+ * pick and the lowest plan that may pick each. A reply costs its credit
+ * multiplier (its price against the platform model's). Any other model
+ * name is refused.
+ *
+ * Issue #534: an entry is offered only when its provider is configured,
+ * it has a price (built in, or AI_MODEL_PRICES for self-hosted models) and,
+ * outside OpenAI, it passed the Arabic golden set: run
+ * `pnpm with-env pnpm --filter @workspace/api eval:ar -- --model <id>` with
+ * real keys and paste the printed `goldenRun` here.
  */
-const CHAT_MODEL_CATALOG: Readonly<Record<string, BillingPlan>> = {
-  "gpt-4.1-nano": BillingPlan.FREE,
-  "gpt-4o-mini": BillingPlan.FREE,
-  "gpt-4o": BillingPlan.PREMIUM,
-};
+export const CHAT_MODEL_CATALOG: readonly ChatModelEntry[] = [
+  { id: "gpt-4.1-nano", minPlan: BillingPlan.FREE },
+  { id: "gpt-4o-mini", minPlan: BillingPlan.FREE },
+  { id: "gpt-4o", minPlan: BillingPlan.STARTER },
+  { id: "anthropic:claude-haiku-5-5", minPlan: BillingPlan.STARTER },
+  { id: "anthropic:claude-sonnet-5-5", minPlan: BillingPlan.STARTER },
+  { id: "google:gemini-3.5-flash-lite", minPlan: BillingPlan.STARTER },
+  // Arabic-first models on a self-hosted vLLM (served under their Hugging
+  // Face ids); the operator prices them in AI_MODEL_PRICES.
+  {
+    id: "compat:humain-ai/ALLaM-7B-Instruct-preview",
+    minPlan: BillingPlan.STARTER,
+  },
+  {
+    id: "compat:inception42/jais-adapted-13b-chat",
+    minPlan: BillingPlan.STARTER,
+  },
+];
 
 const PLAN_RANK: Readonly<Record<BillingPlan, number>> = {
   [BillingPlan.FREE]: 0,
-  [BillingPlan.PREMIUM]: 1,
-  [BillingPlan.ENTERPRISE]: 2,
+  [BillingPlan.STARTER]: 1,
+  [BillingPlan.GROWTH]: 2,
 };
 
 export interface ChatModelOption {
   model: string;
+  provider: ChatModelProvider;
+  /**
+   * Where the provider processes chat data (issue #671). Absent on a custom
+   * AI_BASE_URL endpoint: Wasil cannot know where it runs.
+   */
+  dataLocation?: ChatModelDataLocation;
   creditMultiplier: number;
 }
 
@@ -56,48 +107,79 @@ export function creditMultiplier(
 const storedModelsHonoured = (config: AiConfig) =>
   !config.chatModelPinned && !config.compatibleEndpoint;
 
+/**
+ * Whether an entry can be offered at all (issue #534): its provider is
+ * configured, it is priced (never metered at 0) and, outside OpenAI, it has
+ * a recorded passing golden-set run.
+ */
+function isEntryAvailable(entry: ChatModelEntry, config: AiConfig): boolean {
+  const { provider } = parseChatModelId(entry.id);
+  return (
+    isModelProviderConfigured(provider, config) &&
+    modelPrice(entry.id, config) !== undefined &&
+    (provider === "openai" || passesGoldenSet(entry.id, entry.goldenRun))
+  );
+}
+
+function toOption(model: string, config: AiConfig): ChatModelOption {
+  const { provider } = parseChatModelId(model);
+  const isCustomEndpoint = provider === "openai" && config.compatibleEndpoint;
+  return {
+    model,
+    provider,
+    ...(isCustomEndpoint
+      ? {}
+      : { dataLocation: CHAT_MODEL_PROVIDER_DATA_LOCATION[provider] }),
+    creditMultiplier: creditMultiplier(model, config),
+  };
+}
+
+const cheapestFirst = (a: ChatModelOption, b: ChatModelOption) =>
+  a.creditMultiplier - b.creditMultiplier;
+
 /** The models the picker offers on `plan`, cheapest first. */
 export function chatModelsForPlan(
   plan: string,
   config: AiConfig = aiConfig,
+  catalog: readonly ChatModelEntry[] = CHAT_MODEL_CATALOG,
 ): ChatModelOption[] {
   const models = storedModelsHonoured(config)
-    ? Object.entries(CHAT_MODEL_CATALOG)
-        .filter(([, minPlan]) => planRank(plan) >= planRank(minPlan))
-        .map(([model]) => model)
+    ? catalog
+        .filter((entry) => isEntryAvailable(entry, config))
+        .filter((entry) => planRank(plan) >= planRank(entry.minPlan))
+        .map((entry) => entry.id)
     : [config.chatModel];
-  return models
-    .map((model) => ({
-      model,
-      creditMultiplier: creditMultiplier(model, config),
-    }))
-    .sort((a, b) => a.creditMultiplier - b.creditMultiplier);
+  return models.map((model) => toOption(model, config)).sort(cheapestFirst);
 }
 
 export function isChatModelAllowed(
   model: string,
   plan: string,
   config: AiConfig = aiConfig,
+  catalog: readonly ChatModelEntry[] = CHAT_MODEL_CATALOG,
 ): boolean {
-  return chatModelsForPlan(plan, config).some((m) => m.model === model);
+  const id = canonicalChatModelId(model);
+  return chatModelsForPlan(plan, config, catalog).some(
+    (m) => canonicalChatModelId(m.model) === id,
+  );
 }
 
 /**
  * Catalog models above `plan`, cheapest first: the picker shows them locked
- * (issue #416). Empty when only the platform model is offered.
+ * (issue #416). Empty when only the platform model is offered; models the
+ * deployment cannot serve (issue #534) are not shown.
  */
 export function lockedChatModelsForPlan(
   plan: string,
   config: AiConfig = aiConfig,
+  catalog: readonly ChatModelEntry[] = CHAT_MODEL_CATALOG,
 ): ChatModelOption[] {
   if (!storedModelsHonoured(config)) return [];
-  return Object.entries(CHAT_MODEL_CATALOG)
-    .filter(([, minPlan]) => planRank(plan) < planRank(minPlan))
-    .map(([model]) => ({
-      model,
-      creditMultiplier: creditMultiplier(model, config),
-    }))
-    .sort((a, b) => a.creditMultiplier - b.creditMultiplier);
+  return catalog
+    .filter((entry) => isEntryAvailable(entry, config))
+    .filter((entry) => planRank(plan) < planRank(entry.minPlan))
+    .map((entry) => toOption(entry.id, config))
+    .sort(cheapestFirst);
 }
 
 /**
@@ -108,8 +190,9 @@ export function lockedChatModelsForPlan(
 export function planDefaultChatModel(
   plan: string,
   config: AiConfig = aiConfig,
+  catalog: readonly ChatModelEntry[] = CHAT_MODEL_CATALOG,
 ): string {
-  const allowed = chatModelsForPlan(plan, config);
+  const allowed = chatModelsForPlan(plan, config, catalog);
   return allowed.some((m) => m.model === config.chatModel)
     ? config.chatModel
     : (allowed[0]?.model ?? config.chatModel);
@@ -138,16 +221,17 @@ export function agentChatModel(
   storedModel: string | null | undefined,
   plan: string | undefined,
   config: AiConfig = aiConfig,
+  catalog: readonly ChatModelEntry[] = CHAT_MODEL_CATALOG,
 ): string {
   const effectivePlan = plan ?? BillingPlan.FREE;
   if (
     !storedModel ||
     !storedModelsHonoured(config) ||
-    isChatModelAllowed(storedModel, effectivePlan, config)
+    isChatModelAllowed(storedModel, effectivePlan, config, catalog)
   ) {
     return resolveChatModel(storedModel, config);
   }
-  const model = planDefaultChatModel(effectivePlan, config);
+  const model = planDefaultChatModel(effectivePlan, config, catalog);
   const key = `${effectivePlan}:${storedModel}`;
   if (!replacedStoredModels.has(key)) {
     replacedStoredModels.add(key);

@@ -174,9 +174,10 @@ export function scoreRuleLayer(set: HandoffRefusalSet): RuleLayerScore {
     });
   }
   for (const item of set.refusal) {
+    // The guard reads only the current message (#606): earlier turns are
+    // withheld from the model instead, so `item.history` cannot refuse.
     const decision = guard.evaluate({
       query: item.question,
-      history: item.history,
       chunks: GROUNDED,
     });
     const predicted = decision.shouldRefuse ? "refuse" : "answer";

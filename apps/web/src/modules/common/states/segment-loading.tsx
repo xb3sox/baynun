@@ -6,6 +6,7 @@ import {
   AnalyticsSkeleton,
   TeamPerformanceSkeleton,
 } from "~/modules/analytics/components/analytics-skeleton";
+import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
 import { HomeSkeleton } from "~/modules/overview/components/home-skeleton";
 
 /**
@@ -73,6 +74,18 @@ const SHAPES = {
   ),
   settings: () => (
     <div className="flex flex-col gap-6">
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-40 w-full" />
+      ))}
+    </div>
+  ),
+  // A settings section: its tabs stay put below the title while it loads (#292).
+  settingsSection: () => (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
+        <HeaderSkeleton />
+        <SettingsTabsSlot />
+      </div>
       {Array.from({ length: 3 }, (_, i) => (
         <Skeleton key={i} className="h-40 w-full" />
       ))}

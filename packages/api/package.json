@@ -38,6 +38,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "billing:backfill-store-identities": "tsx src/modules/billing/store-identity-backfill-cli.ts",
     "embeddings:dimension": "tsx src/modules/knowledge/dimension-migration-cli.ts",
     "eval:ar": "tsx src/modules/evaluations/run-arabic-eval-cli.ts",
     "eval:handoff": "tsx src/modules/evaluations/run-handoff-eval-cli.ts",
@@ -48,7 +49,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.35",
+    "@ai-sdk/google": "4.0.38",
     "@ai-sdk/openai": "4.0.35",
+    "@ai-sdk/openai-compatible": "3.0.26",
     "@hono/zod-validator": "0.8.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@opentelemetry/api": "1.10.0",

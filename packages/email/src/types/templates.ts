@@ -45,6 +45,7 @@ const LifecycleEmailTemplate = {
   PAYMENT_FAILED: "payment-failed",
   PAYMENT_RECEIPT: "payment-receipt",
   PRICE_CHANGE: "price-change",
+  RENEWAL_NOTICE: "renewal-notice",
   RENEWAL_OVERDUE: "renewal-overdue",
   PLAN_DOWNGRADED: "plan-downgraded",
   EXPORT_READY: "export-ready",
@@ -85,11 +86,22 @@ interface LifecycleEmailVariables {
     amount: string;
     renewsOn: string;
   };
+  /** An annual renewal, 7 days before the year ends (issue #590). */
+  [LifecycleEmailTemplate.RENEWAL_NOTICE]: {
+    url: string;
+    amount: string;
+    renewsOn: string;
+  };
   /** An unpaid renewal, before the workspace is downgraded (issue #378). */
+  /**
+   * Dunning (issue #670): sent on days 0, 3 and 6 of an unpaid renewal;
+   * `final` is the last notice before the downgrade to Free.
+   */
   [LifecycleEmailTemplate.RENEWAL_OVERDUE]: {
     url: string;
     amount: string;
     downgradesOn: string;
+    stage: "first" | "reminder" | "final";
   };
   /** The unpaid renewal's workspace was downgraded to Free (issue #378). */
   [LifecycleEmailTemplate.PLAN_DOWNGRADED]: { url: string };

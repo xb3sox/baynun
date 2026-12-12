@@ -1,6 +1,6 @@
 /**
  * Mission worker pass (issue #533), run by the worker's mission loop on the
- * existing `SKIP LOCKED` worker (ADR-008; the durable engine of ADR-013 is
+ * existing `SKIP LOCKED` worker (ADR-008; the durable engine of ADR-021 is
  * not needed for this: each contact's whole state is its row).
  *
  * Each pass:

@@ -170,6 +170,9 @@ export const DEMO_WORKSPACE_ENTITLEMENTS: PlanEntitlements = {
   maxAgents: 10_000,
   maxSourcesPerAgent: 1,
   maxMonthlyMessages: 3_000,
+  // Plan conversation quota (#71) must not cap the shared demo below its
+  // message ceiling: every demo conversation spends at least one credit.
+  maxMonthlyConversations: 3_000,
   maxStorageBytes: 1024 * 1024 * 1024,
   maxCrawlPages: DEMO_CRAWL_MAX_PAGES,
   allowTools: false,

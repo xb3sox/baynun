@@ -56,8 +56,8 @@ const MONTHLY = billingConfig.plans
       v.cost > 0,
   ) as { id: string; cost: number };
 
-/** A one-time config price (halalas). */
-const ONE_TIME = billingConfig.plans
+/** A one-time config price (halalas), or none. */
+const ONE_TIME = (billingConfig.plans
   .flatMap((plan) => plan.variants)
   .find(
     (v) =>
@@ -65,7 +65,9 @@ const ONE_TIME = billingConfig.plans
       "cost" in v &&
       typeof v.cost === "number" &&
       v.cost > 0,
-  ) as { id: string; cost: number };
+  ) as { id: string; cost: number } | undefined) ??
+  // #350 sells no one-time plan: an unpriced order adds nothing.
+  { id: "no-one-time-variant", cost: 0 };
 
 interface Actor {
   id: string;
@@ -318,7 +320,7 @@ async function seedLosing(workspaceId: string) {
     model: "gpt-4o",
     promptTokens: 1,
     completionTokens: 1,
-    estimatedCostUsd: "3.000000",
+    estimatedCostUsd: "30.000000",
     createdAt: at("03-20"),
   });
   const [stripeCustomer] = await db
@@ -412,7 +414,7 @@ describe("admin AI margin report (issue #588)", () => {
     const revenue =
       Math.round(((MONTHLY.cost * 16) / 31 / 100 / 3.75) * 10_000) / 10_000;
     expect(byId[losing]).toMatchObject({
-      aiCostUsd: 3,
+      aiCostUsd: 30,
       whatsappFeesUsd: 0,
       revenueUsd: revenue,
       belowThreshold: true,
@@ -421,7 +423,7 @@ describe("admin AI margin report (issue #588)", () => {
 
     // Worst margin first; the run's month holds only these two.
     expect(body.rows.map((r) => r.workspaceId)).toEqual([losing, paying]);
-    expect(body.totals.aiCostUsd).toBe(7);
+    expect(body.totals.aiCostUsd).toBe(34);
     expect(body.totals.revenueUsd).toBeCloseTo(revenueUsd + revenue, 4);
     expect(body.sarPerUsd).toBe(3.75);
     expect(body.unconvertedCurrencies).toEqual([]);
@@ -551,7 +553,7 @@ describe("AI margin alerts (issue #588)", () => {
     expect(variables.url).toBe(`${ORIGIN}/admin/margins?month=${MONTH}`);
     expect(variables.threshold).toBe("50%");
     expect(variables.workspaces.map((w) => w.name)).toEqual(["Margins losing"]);
-    expect(variables.totalSpend).toBe("$7.00");
+    expect(variables.totalSpend).toBe("$34.00");
     expect(variables.spendCap).toBe("$5.00");
     expect(
       (await claims()).sort((a, b) => a.kind.localeCompare(b.kind)),

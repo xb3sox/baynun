@@ -17,7 +17,7 @@
     },
     "notEnabled": {
       "title": "Billing is not enabled yet",
-      "description": "Paid plans are not available in this workspace yet, so there is nothing to subscribe to or pay for. Your workspace works within these limits.",
+      "description": "This workspace has no paid plan yet. It works within these limits.",
       "limitsTitle": "Current limits",
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",
@@ -43,6 +43,23 @@
       "title": "Renewal invoice",
       "description": "Your next paid period is invoiced. Pay {{amount}} {{currency}} to keep your plan after {{date}}.",
       "pay": "Pay renewal"
+    },
+    "plans": {
+      "title": "Plans",
+      "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
+      "descriptionLive": "Pay monthly or yearly. Prices are in SAR; VAT is added at checkout.",
+      "periodLabel": "Billing period",
+      "monthly": "Monthly",
+      "yearly_zero": "Yearly",
+      "yearly_one": "Yearly ({{count}} month free)",
+      "yearly_other": "Yearly ({{count}} months free)",
+      "pricePerMonth": "{{amount}} SAR / month",
+      "pricePerYear": "{{amount}} SAR / year",
+      "withVat": "{{amount}} SAR with VAT",
+      "foundingPrice": "Founding 50: {{amount}} SAR",
+      "choose": "Choose plan",
+      "chooseLabel": "Choose the {{plan}} plan",
+      "talkToUs": "Talk to us"
     },
     "topUp": {
       "title": "Buy more AI credits",
@@ -71,7 +88,7 @@
       "confirm": "Cancel subscription",
       "confirmDescription": "Your plan stays active until {{date}}. After that, your workspace moves to the Free plan. Your data is kept.",
       "offerTitle": "Pay less instead",
-      "offerDescription": "Switch to the {{plan}} plan for {{amount}} {{currency}} from your next renewal on {{date}}. You keep your workspace, agents and knowledge.",
+      "offerDescription": "Switch to the {{plan}} plan for {{amount}} {{currency}} incl. VAT from your next renewal on {{date}}. You keep your workspace, agents and knowledge.",
       "acceptDowngrade": "Switch to {{plan}}",
       "noPause": "Pausing is not available for your payment method.",
       "cancelAnyway": "Cancel anyway",
@@ -102,41 +119,31 @@
   "plan": {
     "free": {
       "name": "Free",
-      "description": "For small projects just getting started"
+      "description": "Try Wasil on your website, no card needed"
     },
-    "premium": {
-      "name": "Premium",
-      "description": "Unlock advanced features for professional growth",
-      "badge": "Bestseller"
+    "starter": {
+      "name": "Starter",
+      "description": "For stores answering more customers every day",
+      "badge": "Most popular"
     },
-    "enterprise": {
-      "name": "Enterprise",
-      "description": "Designed for organizations and big teams"
+    "growth": {
+      "name": "Growth",
+      "description": "For growing teams that need insight and bookings"
     }
   },
   "feature": {
-    "sync": "Seamless sync across devices",
-    "basicSupport": "Basic email support",
-    "limitedStorage": "Limited cloud storage",
-    "emailNotifications": "Email alert notifications",
-    "basicReports": "Basic usage reports",
-    "advancedSync": "Advanced real-time sync",
-    "prioritySupport": "Priority customer support",
-    "moreStorage": "More cloud storage space",
-    "teamCollaboration": "Team collaboration tools",
-    "smsNotifications": "SMS alert notifications",
-    "advancedReports": "Advanced analytics reports",
-    "unlimitedStorage": "Unlimited cloud storage",
-    "customBranding": "Custom branding options",
-    "dedicatedSupport": "Dedicated account support",
-    "apiAccess": "Full API access",
-    "userRoles": "Full user roles management",
-    "auditLogs": "Compliance audit logs",
-    "singleSignOn": "Enterprise single sign-on",
-    "advancedAnalytics": "Advanced usage analytics"
+    "websiteWidget": "Website chat widget",
+    "citedAnswers": "Answers with sources",
+    "humanHandoff": "Hand over to your team",
+    "whatsapp": "WhatsApp Business",
+    "orderLookup": "Salla order status",
+    "analytics": "Conversation analytics",
+    "appointments": "Appointment booking",
+    "noBranding": "No Wasil badge"
   },
   "error": {
     "checkout": "An error occurred while checking out.",
+    "checkoutDisabled": "Online payment isn't available yet. Contact us to start a paid plan.",
     "checkoutRetrieve": "An error occurred while retrieving the checkout session.",
     "portal": "An error occurred while getting the portal URL.",
     "invalidProvider": "Invalid billing provider!",
