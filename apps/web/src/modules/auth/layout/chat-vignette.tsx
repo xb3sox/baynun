@@ -16,7 +16,7 @@ import {
 /**
  * Product proof beside the sign-in form (lg+ only): one static exchange from
  * the landing demo, with sample data and the same "illustrative" caption.
- * Readable by assistive tech (named by the frame and its caption) and holds
+ * Decorative: the layout hides its panel from assistive tech, and it holds
  * nothing focusable, so Tab goes straight to the form.
  */
 export const AuthChatVignette = async () => {

@@ -17,7 +17,9 @@ describe("sourcePills", () => {
       mark,
     );
     expect(el.className).toBe("src");
-    expect(el.querySelector(".sr")?.textContent).toBe("المصادر");
+    expect(el.querySelector(".sr")?.textContent).toBe("المصادر: ");
+    // Label, then the names with a separator: read as one sentence.
+    expect(el.textContent).toBe("المصادر: قائمة الأسعار, Returns");
     const pills = el.querySelectorAll(".sc");
     expect(pills).toHaveLength(2);
     expect(pills[0]?.tagName).toBe("SPAN");

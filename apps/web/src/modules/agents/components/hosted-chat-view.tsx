@@ -992,7 +992,12 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                 </figcaption>
                 <blockquote
                   dir="auto"
-                  className="text-muted-foreground line-clamp-3 border-s-2 ps-2 text-xs"
+                  // A long quote scrolls, so it takes focus for keyboard users
+                  // (WCAG 2.1.1, axe scrollable-region-focusable), as the
+                  // inbox thread log does.
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                  tabIndex={0}
+                  className="text-muted-foreground max-h-40 overflow-y-auto border-s-2 ps-2 text-xs"
                 >
                   {selectedCitation.quotedContent}
                 </blockquote>

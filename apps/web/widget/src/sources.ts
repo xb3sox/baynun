@@ -46,8 +46,11 @@ export function sourcePills(
   mark: () => Element,
 ): HTMLDivElement {
   const box = h("div", "src", { dir: "auto" });
-  box.append(h("span", "sr", {}, label));
-  for (const { name, url } of refs) {
+  // Read as "Sources: A, B": the label and separators are for screen
+  // readers (and the DOM text); the pills carry the names.
+  box.append(h("span", "sr", {}, `${label}: `));
+  refs.forEach(({ name, url }, index) => {
+    if (index > 0) box.append(h("span", "sr", {}, ", "));
     const pill = url
       ? h("a", "sc", {
           href: url,
@@ -57,6 +60,6 @@ export function sourcePills(
       : h("span", "sc");
     pill.append(mark(), h("bdi", "", {}, name));
     box.append(pill);
-  }
+  });
   return box;
 }

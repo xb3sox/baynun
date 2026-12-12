@@ -232,7 +232,7 @@
    it keeps that colour's contrast on any brand. */
 .sub {
   display: inline-block;
-  margin-block-start: 2px;
+  margin: 2px 0 0;
   padding-inline: 8px;
   border: 1px solid;
   border-radius: 999px;
