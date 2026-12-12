@@ -39,7 +39,8 @@ export default async function AuthLayout({
           </div>
         </section>
 
-        <aside className="stage hidden min-w-0 flex-col items-center border-s px-10 pt-24 pb-12 lg:flex">
+        {/* The image slot (login-04): the product on the Mirsal night stage. */}
+        <aside className="night dark hidden min-w-0 flex-col items-center justify-center px-10 py-12 lg:flex">
           <AuthChatVignette />
         </aside>
       </main>

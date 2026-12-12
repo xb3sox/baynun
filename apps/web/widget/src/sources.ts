@@ -1,3 +1,5 @@
+import { h } from "./dom";
+
 /** A cited source as the widget shows it under a reply. */
 export interface SourceRef {
   name: string;
@@ -32,4 +34,29 @@ export function sourceRefs(raw: unknown, articleBase: string): SourceRef[] {
     else if (!known.url) known.url = url;
   }
   return [...byName.values()];
+}
+
+/**
+ * The cited sources under a reply as pills, as on the hosted chat page
+ * (#293): a book mark and the name; a published one links to its page.
+ */
+export function sourcePills(
+  refs: SourceRef[],
+  label: string,
+  mark: () => Element,
+): HTMLDivElement {
+  const box = h("div", "src", { dir: "auto" });
+  box.append(h("span", "sr", {}, label));
+  for (const { name, url } of refs) {
+    const pill = url
+      ? h("a", "sc", {
+          href: url,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        })
+      : h("span", "sc");
+    pill.append(mark(), h("bdi", "", {}, name));
+    box.append(pill);
+  }
+  return box;
 }

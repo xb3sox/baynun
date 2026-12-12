@@ -7,7 +7,11 @@ import {
 } from "@workspace/ui-web/message";
 
 import { getTranslation } from "~/lib/i18n";
-import { MockFrame, SourceChip } from "~/modules/marketing/home/primitives";
+import {
+  MockFrame,
+  SourceChip,
+  TwoTone,
+} from "~/modules/marketing/home/primitives";
 
 /**
  * Product proof beside the sign-in form (lg+ only): one static exchange from
@@ -21,13 +25,22 @@ export const AuthChatVignette = async () => {
   return (
     <figure
       data-testid="auth-chat-vignette"
-      className="flex w-full max-w-md flex-col gap-3"
+      className="relative isolate flex w-full max-w-md flex-col gap-3"
     >
-      <MockFrame label={t("landing.demo.label")}>
-        <div className="flex items-center gap-3 border-be px-4 py-3">
+      {/* The landing's promise, then its proof; one soft glow behind. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -inset-x-24 inset-y-0 -z-10 bg-[radial-gradient(50%_50%_at_50%_60%,color-mix(in_oklab,var(--glow)_22%,transparent),transparent_75%)]"
+      />
+      <p className="font-heading mb-5 text-center text-3xl leading-[1.15] font-extrabold tracking-[-0.03em] text-balance xl:text-4xl rtl:leading-[1.3]">
+        <TwoTone text={t("landing.hero.title")} />
+      </p>
+      {/* On paper, as on a store's site, like the landing hero (#271). */}
+      <MockFrame label={t("landing.demo.label")} className="paper">
+        <div className="bg-foreground text-background flex items-center gap-3 px-4 py-3">
           <span
             aria-hidden
-            className="bg-primary text-primary-foreground flex size-9 shrink-0 items-center justify-center rounded-full"
+            className="bg-glow text-glow-foreground flex size-9 shrink-0 items-center justify-center rounded-lg"
           >
             <Icons.MessageCircle className="size-4.5" />
           </span>
@@ -35,11 +48,11 @@ export const AuthChatVignette = async () => {
             <p className="truncate text-sm font-semibold">
               {t("landing.demo.agentName")}
             </p>
-            <p className="text-muted-foreground truncate text-xs">
+            <p className="truncate text-xs opacity-80">
               {t("landing.demo.online")}
             </p>
           </div>
-          <span className="bg-ai text-ai-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+          <span className="bg-background/15 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
             {t("landing.demo.aiChip")}
           </span>
         </div>
@@ -77,7 +90,7 @@ export const AuthChatVignette = async () => {
           </Message>
         </div>
       </MockFrame>
-      <figcaption className="flex items-center justify-center gap-1.5 text-center text-xs text-(--stage-indigo-ink)">
+      <figcaption className="text-muted-foreground flex items-center justify-center gap-1.5 text-center text-xs">
         <Icons.Info aria-hidden className="size-3.5 shrink-0" />
         {t("landing.demo.caption")}
       </figcaption>
