@@ -453,7 +453,8 @@ export async function takeOverSallaMerchant(
  * chains of `workspaceId` and of those workspaces first, in one order:
  * another takeover (of any store, shop or Page) may audit the same
  * workspaces the other way round (#692). Call it after the connect's other
- * writes, before its own audit event.
+ * writes, before its trial claim (which locks the workspace's row, #736)
+ * and its own audit event.
  */
 export async function recordSallaMerchantTakeovers(
   tx: AuditTx,
