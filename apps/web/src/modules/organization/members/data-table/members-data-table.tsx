@@ -53,10 +53,14 @@ export const MembersDataTable = ({ organizationId }: MembersDataTableProps) => {
     );
   }
 
-  // A small team reads as a plain list: no filters, no pager (#292).
+  // A small team reads as a plain list: no filters, no pager (#292). Not
+  // while a filter is set or the previous (filtered) result is still shown,
+  // so clearing a search never unmounts the toolbar mid-typing.
   const isCompact = isCompactTable({
     total: query.data?.total,
     isFiltered: table.state.columnFilters.length > 0,
+    isPlaceholderData: query.isPlaceholderData,
+    pageIndex: table.state.pagination.pageIndex,
   });
 
   return (

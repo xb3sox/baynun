@@ -41,6 +41,8 @@ const menu = [
         title: "settings",
         href: pathsConfig.dashboard.user.settings.index,
         icon: <Icons.Settings />,
+        // Stays current (and keeps its breadcrumb) on Security and Billing.
+        exact: false,
         // Reached through the settings tabs below the page title (#292).
         pages: [
           {

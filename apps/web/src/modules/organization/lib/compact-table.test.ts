@@ -23,4 +23,16 @@ describe("isCompactTable", () => {
   it("is not compact before the total is known", () => {
     expect(isCompactTable({ total: undefined, isFiltered: false })).toBe(false);
   });
+
+  it("waits for fresh data: a kept previous (filtered) total is not trusted", () => {
+    expect(
+      isCompactTable({ total: 1, isFiltered: false, isPlaceholderData: true }),
+    ).toBe(false);
+  });
+
+  it("keeps the pager on a later page", () => {
+    expect(isCompactTable({ total: 3, isFiltered: false, pageIndex: 1 })).toBe(
+      false,
+    );
+  });
 });

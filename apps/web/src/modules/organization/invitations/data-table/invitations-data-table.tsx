@@ -65,6 +65,8 @@ export const InvitationsDataTable = ({
   const fitsOnePage = isCompactTable({
     total: query.data?.total,
     isFiltered: false,
+    isPlaceholderData: query.isPlaceholderData,
+    pageIndex: table.state.pagination.pageIndex,
   });
 
   return (
