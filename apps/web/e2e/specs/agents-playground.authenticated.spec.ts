@@ -140,20 +140,24 @@ test("switching the agent's model changes the credits a Playground reply uses", 
         .click();
       const settings = page.getByRole("dialog", { name: "Agent settings" });
       await expect(settings).toContainText("Answering now: gpt-4o-mini");
+      // Each option names its provider (#534): "<model> <provider>".
       const gpt4oMini = settings.getByRole("radio", {
-        name: "gpt-4o-mini",
+        name: "gpt-4o-mini OpenAI",
         exact: true,
       });
       const gpt4o = settings.getByRole("radio", {
-        name: "gpt-4o",
+        name: "gpt-4o OpenAI",
         exact: true,
       });
       await expect(gpt4oMini).toBeChecked();
+      // Each option says where its provider processes chat data (#671).
       await expect(gpt4oMini).toHaveAccessibleDescription(
-        "1× credits per reply",
+        "Data processed in the United States 1× credits per reply",
       );
       await expect(gpt4o).toBeEnabled();
-      await expect(gpt4o).toHaveAccessibleDescription("17× credits per reply");
+      await expect(gpt4o).toHaveAccessibleDescription(
+        "Data processed in the United States 17× credits per reply",
+      );
       await gpt4o.check();
       await attachScreenshot(page, testInfo, "model-picker-gpt-4o");
       await settings.getByRole("button", { name: "Save changes" }).click();

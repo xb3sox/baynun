@@ -31,6 +31,7 @@ import {
   agentVersion,
   agentWidgetEmbed,
   aiCostEvent,
+  aiMarginAlert,
   allowedDomain,
   apiKey,
   appointmentRequest,
@@ -66,9 +67,13 @@ import {
   message,
   messageAttachment,
   messageCredit,
+  challengeReview,
   messageFeedback,
   messageSource,
   messageTranslation,
+  channelOptOut,
+  metaChannel,
+  metaOAuthSelection,
   notification,
   notificationRead,
   order,
@@ -77,9 +82,14 @@ import {
   paymentAttempt,
   paymentEvent,
   quotaNotice,
+  sallaResyncRequest,
+  sallaStoreEvent,
+  shopifyConnection,
+  signupAttribution,
   slaEvent,
   slaPolicy,
   subscription,
+  subscriptionCancellation,
   taxCreditNote,
   taxInvoice,
   taxInvoiceLine,
@@ -100,6 +110,8 @@ import {
   whatsappTemplate,
   workspaceAbuseConfig,
   workspaceSecret,
+  mission,
+  missionContact,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -181,6 +193,7 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   message_source: ERASED,
   message_attachment: ERASED,
   message_feedback: ERASED,
+  challenge_review: ERASED,
   // Inbox auto-translate (issue #516): a message in another language, so
   // contact data; cascades with its message, conversation and workspace.
   message_translation: ERASED,
@@ -209,18 +222,34 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   notification: ERASED,
   notification_read: ERASED,
   channel_connection: ERASED,
+  // Proven store identities (#689): keyed HMACs of a Salla / Zid store or a
+  // WhatsApp number; cascade with the workspace.
+  store_identity: ERASED,
   // A Chatwoot Agent Bot's credentials (issue #525), no contact data:
   // cascades from the workspace (and its agent).
   chatwoot_bot_connection: ERASED,
   whatsapp_send_job: ERASED,
   whatsapp_template: ERASED,
   whatsapp_opt_out: ERASED,
+  // Consent on a Telegram bot or a Page (missions, #648), as WhatsApp's.
+  channel_opt_out: ERASED,
   whatsapp_campaign: ERASED,
   whatsapp_campaign_recipient: ERASED,
+  // Missions (issue #533): the goal and settings cascade from the workspace;
+  // a contact's row (status, drafts the AI wrote for them) cascades from the
+  // workspace and from the contact, so a contact erase takes it.
+  mission: ERASED,
+  mission_contact: ERASED,
   whatsapp_event_template: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
   telegram_channel: ERASED,
+  // A connected Facebook Page (issue #107): its encrypted Page token and
+  // public Page / Instagram account names; cascades from the workspace.
+  meta_channel: ERASED,
+  // Pages a Facebook sign-in returned, waiting 15 minutes for the admin to
+  // tick (issue #107): one vault envelope; cascades from the workspace.
+  meta_oauth_selection: ERASED,
   webhook_endpoint: ERASED,
   outbox_event: ERASED,
   api_key: ERASED,
@@ -230,15 +259,31 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   embedding_migration_stage: ERASED,
   workspace_abuse_config: ERASED,
   ai_cost_event: ERASED,
+  // A margin alert already sent for the workspace (#588), ids and a month
+  // only: cascades from the workspace.
+  ai_margin_alert: ERASED,
   workspace_secret: ERASED,
+  // Which workspace a Shopify shop is connected to (#577): the shop domain,
+  // no contact data. Cascades from the workspace.
+  shopify_connection: ERASED,
   agent_tool: ERASED,
   tool_invocation: ERASED,
+  // Salla orders and abandoned carts: a customer's name, phone and email.
+  salla_store_event: ERASED,
+  // A synced store to read again (ids and a time, no contact data):
+  // cascades from the workspace and from its knowledge source.
+  salla_resync_request: ERASED,
   // No foreign key to the workspace: deleted explicitly.
   quota_notice: ERASED,
+  // Signup source (issue #564): cascades from the workspace.
+  signup_attribution: ERASED,
   // Deleted by the `delete_customers_on_organization_delete` trigger
   // (migration 0015); subscriptions and orders cascade from the customer.
   customer: ERASED,
   subscription: ERASED,
+  // Cancel flow exit survey (#585): the reason and the store's own text for
+  // `other`; cascades from its period (so from the customer).
+  subscription_cancellation: ERASED,
   order: ERASED,
   // Compliance record: outlives the workspace (its own retention purge).
   audit_event: RETAINED,
@@ -263,6 +308,28 @@ const GLOBAL_TABLES = [
   "rate_limit_bucket",
   "tax_invoice_counter",
   "tax_credit_note_counter",
+  // Pre-launch waitlist (#582): an email and store URL, no workspace. The row
+  // is deleted by its unsubscribe link, by deleting the account with the same
+  // email, and by the worker 30 days after signup if never confirmed.
+  "waitlist_entry",
+  // Demo bots from a store URL (#580): a store URL, times and the admin or
+  // claimer's user id (set null when they are deleted), no visitor data. The
+  // agent sits in the shared demo workspace (its chats are deleted on claim
+  // and with the agent after 14 days unclaimed); a claimed agent belongs to
+  // the claimer's workspace, whose erase deletes it and nulls the link here.
+  "demo_bot",
+  // Win-back email opt-outs (#585): a user id and a topic, no workspace;
+  // cascades with the account.
+  "billing_email_opt_out",
+  // The weekly customer health digest's claim per ISO week (#586):
+  // platform-wide, no workspace or personal data.
+  "health_digest",
+  // Store identities that had a trial (#669): a keyed HMAC of the store or
+  // number id and the redeeming workspace, set null when it is deleted.
+  "trial_redemption",
+  // Founding-50 seats (#689): a seat number, the plan and dates, and the
+  // holding workspace, set null when it is deleted (the seat stays taken).
+  "founding_seat",
 ];
 
 type Ws = "a" | "b";
@@ -404,7 +471,9 @@ interface BaseFixture {
   endpointId: string;
   connectionId: string;
   campaignId: string;
+  missionId: string;
   helpdeskConnectionId: string;
+  telegramChannelId: string;
   labelId: string;
   chunkId: string;
   toolId: string;
@@ -426,6 +495,10 @@ async function seedWorkspace(
 
   t(organization, workspaceId);
   t(schema.member, workspaceId, "organization_id");
+
+  const identityHash = `identity-${tag}`;
+  await db.insert(schema.storeIdentity).values({ workspaceId, identityHash });
+  t(schema.storeIdentity, identityHash, "identity_hash");
 
   const invitationId = generateId();
   await db.insert(invitation).values({
@@ -655,6 +728,10 @@ async function seedWorkspace(
     .returning();
   t(ingestionJob, job!.id);
   await db
+    .insert(sallaResyncRequest)
+    .values({ sourceId: source!.id, workspaceId });
+  t(sallaResyncRequest, source!.id, "source_id");
+  await db
     .insert(embeddingMigrationStage)
     .values({ jobId: job!.id, chunkId: chunk!.id, embedding: EMBEDDING });
   t(embeddingMigrationStage, job!.id, "job_id");
@@ -697,6 +774,11 @@ async function seedWorkspace(
     .values({ workspaceId, agentId, conversationId, messageId, rating: "up" })
     .returning();
   t(messageFeedback, feedback!.id);
+
+  await db
+    .insert(challengeReview)
+    .values({ messageId, dialect: "najdi", hasConsent: true });
+  t(challengeReview, messageId, "message_id");
 
   const [translationRow] = await db
     .insert(messageTranslation)
@@ -1011,6 +1093,38 @@ async function seedWorkspace(
     .returning();
   t(whatsappCampaignRecipient, campaignRecipient!.id);
 
+  const [missionRow] = await db
+    .insert(mission)
+    .values({
+      workspaceId,
+      name: `Visits ${tag}`,
+      goal: "Books a visit",
+      connectionId: connection!.id,
+      templateId: template!.id,
+      templateName: template!.name,
+      templateLanguage: template!.languageCode,
+      parameters: ["10%"],
+      segmentId: segment!.id,
+      maxAttempts: 3,
+      followUpAfterHours: 48,
+      createdBy: ownerId,
+    })
+    .returning();
+  t(mission, missionRow!.id);
+  const [missionContactRow] = await db
+    .insert(missionContact)
+    .values({
+      workspaceId,
+      missionId: missionRow!.id,
+      contactId: baseContact!.id,
+      nextActionAt: new Date(),
+      draftKind: "text",
+      draftText: `Hello ${tag}`,
+      lastMessageId: messageId,
+    })
+    .returning();
+  t(missionContact, missionContactRow!.id);
+
   const [inbox] = await db
     .insert(emailChannel)
     .values({
@@ -1034,6 +1148,43 @@ async function seedWorkspace(
     .returning();
   t(telegramChannel, telegramBot!.id);
 
+  const [metaPage] = await db
+    .insert(metaChannel)
+    .values({
+      workspaceId,
+      agentId,
+      pageId: `page-${tag}`,
+      pageName: `Page ${tag}`,
+      pageTokenEncrypted: "not-a-real-ciphertext",
+    })
+    .returning();
+  t(metaChannel, metaPage!.id);
+
+  const [channelOptOutRow] = await db
+    .insert(channelOptOut)
+    .values({
+      workspaceId,
+      channel: "telegram",
+      telegramChannelId: telegramBot!.id,
+      contactId: baseContact!.id,
+      eventAt: new Date(),
+      keyword: "stop",
+    })
+    .returning();
+  t(channelOptOut, channelOptOutRow!.id);
+
+  const [selection] = await db
+    .insert(metaOAuthSelection)
+    .values({
+      workspaceId,
+      userId: ownerId,
+      agentId,
+      pagesEncrypted: "not-a-real-ciphertext",
+      expiresAt: new Date(Date.now() + 15 * 60_000),
+    })
+    .returning();
+  t(metaOAuthSelection, selection!.id);
+
   const [endpoint] = await db
     .insert(webhookEndpoint)
     .values({
@@ -1056,6 +1207,24 @@ async function seedWorkspace(
     })
     .returning();
   t(outboxEvent, event!.id);
+
+  const [storeEvent] = await db
+    .insert(sallaStoreEvent)
+    .values({
+      workspaceId,
+      type: "order_created",
+      merchantId: `merchant-${tag}`,
+      occurredAt: new Date(),
+      resourceId: `order-${tag}`,
+      total: 120,
+      currency: "SAR",
+      itemCount: 1,
+      customerName: `Shopper ${ws}`,
+      customerPhone: `9665${String(Math.random()).slice(2, 10)}`,
+      customerEmail: `shopper-${tag}@example.com`,
+    })
+    .returning();
+  t(sallaStoreEvent, storeEvent!.id);
 
   const [key] = await db
     .insert(apiKey)
@@ -1084,6 +1253,12 @@ async function seedWorkspace(
     .returning();
   t(aiCostEvent, cost!.id);
 
+  const [marginAlert] = await db
+    .insert(aiMarginAlert)
+    .values({ workspaceId, period: "2026-12", kind: "workspace_margin" })
+    .returning();
+  t(aiMarginAlert, marginAlert!.id);
+
   const [secret] = await db
     .insert(workspaceSecret)
     .values({
@@ -1093,6 +1268,12 @@ async function seedWorkspace(
     })
     .returning();
   t(workspaceSecret, secret!.id);
+
+  const [shop] = await db
+    .insert(shopifyConnection)
+    .values({ workspaceId, shop: `${tag}.myshopify.com` })
+    .returning();
+  t(shopifyConnection, shop!.id);
 
   const [tool] = await db
     .insert(agentTool)
@@ -1135,6 +1316,12 @@ async function seedWorkspace(
     .returning();
   t(quotaNotice, notice!.id);
 
+  const [signupSource] = await db
+    .insert(signupAttribution)
+    .values({ organizationId: workspaceId, heardFrom: "x" })
+    .returning();
+  t(signupAttribution, signupSource!.id);
+
   // Retained classes.
   const audit = await recordAuditEvent({
     workspaceId,
@@ -1167,6 +1354,20 @@ async function seedWorkspace(
     })
     .returning();
   t(subscription, sub!.id);
+  const [cancellation] = await db
+    .insert(subscriptionCancellation)
+    .values({
+      workspaceId,
+      subscriptionId: sub!.id,
+      variantId: "pro",
+      reason: "other",
+      details: `closing ${tag}`,
+      outcome: "canceled",
+      locale: "ar",
+      periodEndsAt: new Date("2026-02-01"),
+    })
+    .returning();
+  t(subscriptionCancellation, cancellation!.id);
   const [paidOrder] = await db
     .insert(order)
     .values({
@@ -1306,7 +1507,9 @@ async function seedWorkspace(
     endpointId: endpoint!.id,
     connectionId: connection!.id,
     campaignId: campaign!.id,
+    missionId: missionRow!.id,
     helpdeskConnectionId: helpdesk!.id,
+    telegramChannelId: telegramBot!.id,
     labelId: labelRow!.id,
     chunkId: chunk!.id,
     toolId: tool!.id,
@@ -1332,7 +1535,8 @@ interface TargetFixture {
  * mapping, a WhatsApp send) and an unlinked widget chat of the same visitor,
  * leads and appointments linked by the contact or captured in its
  * conversations, notifications about them, a tool call, an outbound webhook
- * event, an unanswered question it asked last, and its opt-out.
+ * event, an unanswered question it asked last, its opt-out, and Salla
+ * store events with its phone or email.
  */
 async function seedTargetContact(
   workspaceId: string,
@@ -1597,6 +1801,11 @@ async function seedTargetContact(
     .returning();
   t(messageFeedback, feedback!.id);
 
+  await db
+    .insert(challengeReview)
+    .values({ messageId: reply!.id, dialect: "hijazi", hasConsent: true });
+  t(challengeReview, reply!.id, "message_id");
+
   const [mapping] = await db
     .insert(chatwootMapping)
     .values({
@@ -1807,6 +2016,20 @@ async function seedTargetContact(
     .returning();
   t(whatsappOptOut, optOut!.id);
 
+  // The target's STOP on the workspace's Telegram bot goes with them.
+  const [channelConsent] = await db
+    .insert(channelOptOut)
+    .values({
+      workspaceId,
+      channel: "telegram",
+      telegramChannelId: fixture.telegramChannelId,
+      contactId,
+      eventAt: new Date(),
+      keyword: "stop",
+    })
+    .returning();
+  t(channelOptOut, channelConsent!.id);
+
   // A campaign sent to the target: their recipient row goes with them, the
   // campaign itself stays.
   const [campaignRecipient] = await db
@@ -1819,6 +2042,21 @@ async function seedTargetContact(
     })
     .returning();
   t(whatsappCampaignRecipient, campaignRecipient!.id);
+
+  // A mission following up with the target: their row goes with them, the
+  // mission itself stays.
+  const [missionContactRow] = await db
+    .insert(missionContact)
+    .values({
+      workspaceId,
+      missionId: fixture.missionId,
+      contactId,
+      nextActionAt: new Date(),
+      draftKind: "text",
+      draftText: `Hello ${TARGET.name}`,
+    })
+    .returning();
+  t(missionContact, missionContactRow!.id);
 
   const [eventSend] = await db
     .insert(whatsappEventSend)
@@ -1833,6 +2071,60 @@ async function seedTargetContact(
     })
     .returning();
   t(whatsappEventSend, eventSend!.id);
+
+  // Matched by the contact's phone (stored canonical: country code and
+  // national number) or email, in its workspace only.
+  const targetDigits = TARGET.phone.replace(/\D/g, "");
+  const storeEvents = await db
+    .insert(sallaStoreEvent)
+    .values([
+      {
+        workspaceId,
+        type: "order_created",
+        merchantId: `merchant-target-${RUN_ID}`,
+        occurredAt: new Date(),
+        resourceId: `order-target-${RUN_ID}`,
+        customerName: TARGET.name,
+        customerPhone: targetDigits,
+      },
+      {
+        workspaceId,
+        type: "cart_abandoned",
+        merchantId: `merchant-target-${RUN_ID}`,
+        occurredAt: new Date(),
+        resourceId: `cart-target-${RUN_ID}`,
+        customerEmail: TARGET.email,
+        checkoutUrl: "https://shop.example.com/cart",
+      },
+    ])
+    .returning();
+  for (const row of storeEvents) t(sallaStoreEvent, row.id);
+  // Another country's number with the same national digits is someone else.
+  const [sameEnding] = await db
+    .insert(sallaStoreEvent)
+    .values({
+      workspaceId,
+      type: "order_created",
+      merchantId: `merchant-target-${RUN_ID}`,
+      occurredAt: new Date(),
+      resourceId: `order-other-country-${RUN_ID}`,
+      customerPhone: `66${targetDigits.slice(3)}`,
+    })
+    .returning();
+  track(base, sallaStoreEvent, "a", sameEnding!.id);
+  const [storeEventB] = await db
+    .insert(sallaStoreEvent)
+    .values({
+      workspaceId: otherWorkspaceId,
+      type: "order_created",
+      merchantId: `merchant-target-${RUN_ID}`,
+      occurredAt: new Date(),
+      resourceId: `order-target-${RUN_ID}`,
+      customerPhone: targetDigits,
+      customerEmail: TARGET.email,
+    })
+    .returning();
+  track(base, sallaStoreEvent, "b", storeEventB!.id);
 
   return {
     contactId,
@@ -2002,6 +2294,7 @@ describe("contact erase", () => {
         outboxEvents: 1,
         unresolvedInquiries: 1,
         segments: 2,
+        storeEvents: 2,
         storedObjects: 3,
       },
     });

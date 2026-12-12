@@ -21,6 +21,7 @@ import {
   conversation,
   message,
   organization,
+  shopifyConnection,
   user,
   whatsappEventEnum,
   whatsappEventSend,
@@ -417,6 +418,11 @@ beforeAll(async () => {
         SHOP_B,
       ),
     },
+  ]);
+  // Webhooks are routed by the shop's owner row (#577).
+  await db.insert(shopifyConnection).values([
+    { workspaceId: orgA, shop: SHOP_A },
+    { workspaceId: orgB, shop: SHOP_B },
   ]);
 }, 60_000);
 

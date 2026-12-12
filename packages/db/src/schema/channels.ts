@@ -1,12 +1,15 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  foreignKey,
   index,
   integer,
   pgEnum,
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -77,6 +80,8 @@ export const channelConnection = pgTable(
     uniqueIndex("channel_connection_verify_token_hash_idx").on(
       t.verifyTokenHash,
     ),
+    // Target of tenant-qualified foreign keys (missions, #533).
+    unique("channel_connection_id_workspace_unique").on(t.id, t.workspaceId),
   ],
 );
 
@@ -215,6 +220,8 @@ export const whatsappTemplate = pgTable(
     uniqueIndex("whatsapp_template_appointment_notice_idx")
       .on(t.connectionId, t.appointmentNotice, t.languageCode)
       .where(sql`${t.appointmentNotice} is not null`),
+    // Target of tenant-qualified foreign keys (missions, #533).
+    unique("whatsapp_template_id_workspace_unique").on(t.id, t.workspaceId),
   ],
 );
 
@@ -350,6 +357,8 @@ export const whatsappEventSend = pgTable(
     index("whatsapp_event_send_connection_idx").on(t.connectionId),
     index("whatsapp_event_send_contact_idx").on(t.contactId),
     index("whatsapp_event_send_message_idx").on(t.messageId),
+    // A Shopify retry after the shop moved to another workspace (#577).
+    index("whatsapp_event_send_event_key_idx").on(t.eventKey),
   ],
 );
 
@@ -507,6 +516,8 @@ export const telegramChannel = pgTable(
     // A bot has one webhook, so it belongs to exactly one workspace.
     uniqueIndex("telegram_channel_bot_id_idx").on(t.botId),
     index("telegram_channel_workspace_idx").on(t.workspaceId),
+    // Target of tenant-qualified foreign keys (missions, #648).
+    unique("telegram_channel_id_workspace_unique").on(t.id, t.workspaceId),
   ],
 );
 
@@ -523,6 +534,170 @@ export const telegramChannelRelations = relations(
     }),
   }),
 );
+
+/**
+ * A workspace's Facebook Page, and the Instagram professional account linked
+ * to it, for Messenger and Instagram DMs (issue #107). The owner connects it
+ * through Meta's OAuth dialog; the Page access token is stored only as a
+ * secrets-vault envelope (`encryptWorkspaceSecret`, AAD bound to workspace +
+ * channel). Inbound DMs arrive at the app-wide webhook signed with the Meta
+ * app secret and are routed by `pageId` (Messenger) or `instagramAccountId`
+ * (Instagram), each unique platform-wide. `sandbox` rows belong to the
+ * simulator (local and e2e): they never call Meta and are refused in
+ * production.
+ */
+export const metaChannel = pgTable(
+  "meta_channel",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // Agent that answers inbound DMs on this Page and its Instagram account.
+    agentId: text()
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    pageId: text().notNull(),
+    pageName: text(),
+    instagramAccountId: text(),
+    instagramUsername: text(),
+    pageTokenEncrypted: text().notNull(),
+    status: channelConnectionStatusEnum().notNull().default("pending"),
+    // Why a `disabled` Page stopped answering (`token_revoked`); null else.
+    disabledReason: text(),
+    sandbox: boolean().notNull().default(false),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    // A Page (and its Instagram account) belongs to exactly one workspace.
+    uniqueIndex("meta_channel_page_id_idx").on(t.pageId),
+    uniqueIndex("meta_channel_instagram_account_id_idx").on(
+      t.instagramAccountId,
+    ),
+    index("meta_channel_workspace_idx").on(t.workspaceId),
+    // Target of tenant-qualified foreign keys (missions, #648).
+    unique("meta_channel_id_workspace_unique").on(t.id, t.workspaceId),
+  ],
+);
+
+// The chats a channel opt-out applies to: a Telegram bot's, or a Page's
+// Messenger or Instagram DMs (issue #648).
+export const channelOptOutChannelEnum = pgEnum("channel_opt_out_channel", [
+  "telegram",
+  "messenger",
+  "instagram",
+]);
+
+/**
+ * A contact's consent to business-initiated messages (missions, #648) on a
+ * Telegram bot or a Page's Messenger or Instagram DMs, from their latest
+ * STOP / START keyword or a mission reply judged a request to stop all
+ * messages; WhatsApp's is `whatsapp_opt_out`. `eventAt` is the platform's
+ * timestamp of that message: an older one delivered late never overrides a
+ * newer one. The contact is the channel's own user (a Telegram user, a PSID
+ * or an IGSID); every reference is tenant-qualified and cascades.
+ */
+export const channelOptOut = pgTable(
+  "channel_opt_out",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    channel: channelOptOutChannelEnum().notNull(),
+    /** The bot (`telegram`). */
+    telegramChannelId: text(),
+    /** The Page (`messenger`, `instagram`). */
+    metaChannelId: text(),
+    contactId: text().notNull(),
+    optedOut: boolean().notNull().default(true),
+    eventAt: timestamp().notNull(),
+    keyword: text(),
+    sourceMessageId: text(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    foreignKey({
+      name: "channel_opt_out_telegram_channel_workspace_fk",
+      columns: [t.telegramChannelId, t.workspaceId],
+      foreignColumns: [telegramChannel.id, telegramChannel.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "channel_opt_out_meta_channel_workspace_fk",
+      columns: [t.metaChannelId, t.workspaceId],
+      foreignColumns: [metaChannel.id, metaChannel.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "channel_opt_out_contact_workspace_fk",
+      columns: [t.contactId, t.workspaceId],
+      foreignColumns: [contact.id, contact.workspaceId],
+    }).onDelete("cascade"),
+    // One consent per contact per bot or Page (and platform).
+    uniqueIndex("channel_opt_out_target_contact_idx").on(
+      t.channel,
+      sql`coalesce(${t.telegramChannelId}, ${t.metaChannelId})`,
+      t.contactId,
+    ),
+    index("channel_opt_out_workspace_idx").on(t.workspaceId),
+    index("channel_opt_out_telegram_channel_idx").on(t.telegramChannelId),
+    index("channel_opt_out_meta_channel_idx").on(t.metaChannelId),
+    index("channel_opt_out_contact_idx").on(t.contactId),
+    check(
+      "channel_opt_out_target_check",
+      sql`(${t.channel} = 'telegram' and ${t.telegramChannelId} is not null and ${t.metaChannelId} is null)
+        or (${t.channel} in ('messenger', 'instagram') and ${t.metaChannelId} is not null and ${t.telegramChannelId} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Pages a finished Meta sign-in returned, waiting for the admin to tick the
+ * ones to connect (issue #107). Short-lived, bound to the workspace and the
+ * user who signed in, deleted on use. The Pages, with their tokens, are one
+ * secrets-vault envelope: no plaintext token is stored.
+ */
+export const metaOAuthSelection = pgTable(
+  "meta_oauth_selection",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    agentId: text()
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    pagesEncrypted: text().notNull(),
+    expiresAt: timestamp().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    index("meta_oauth_selection_workspace_idx").on(t.workspaceId),
+    index("meta_oauth_selection_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export const metaChannelRelations = relations(metaChannel, ({ one }) => ({
+  workspace: one(organization, {
+    fields: [metaChannel.workspaceId],
+    references: [organization.id],
+  }),
+  agent: one(agent, {
+    fields: [metaChannel.agentId],
+    references: [agent.id],
+  }),
+}));
 
 export const selectChannelConnectionSchema =
   createSelectSchema(channelConnection);

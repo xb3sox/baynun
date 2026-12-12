@@ -83,6 +83,37 @@ describe("proxy", () => {
     expect(redirect.headers.get("content-security-policy")).toBeTruthy();
   });
 
+  it("keeps the first visit's partner code and UTM values (issue #564)", async () => {
+    const proxy = await loadProxy();
+    const res = await proxy(
+      new NextRequest(
+        "http://localhost/?ref=Agency1&utm_source=instagram&utm_campaign=launch",
+      ),
+    );
+    const cookie = res.headers.get("set-cookie") ?? "";
+
+    expect(cookie).toContain("wasil_attribution=");
+    // URL-encoded once by Next; the auth cookie parser decodes it once.
+    expect(decodeURIComponent(cookie)).toContain(
+      '{"partnerCode":"agency1","utmSource":"instagram","utmCampaign":"launch"}',
+    );
+    expect(cookie.toLowerCase()).toContain("httponly");
+
+    const later = await proxy(
+      new NextRequest("http://localhost/en?utm_source=x", {
+        headers: { cookie: "wasil_attribution=first" },
+      }),
+    );
+    expect(later.headers.get("set-cookie") ?? "").not.toContain(
+      "wasil_attribution=",
+    );
+
+    const plain = await proxy(new NextRequest("http://localhost/en"));
+    expect(plain.headers.get("set-cookie") ?? "").not.toContain(
+      "wasil_attribution=",
+    );
+  });
+
   it("lets only the agent's allowed domains frame the hosted chat page", async () => {
     const proxy = await loadProxy();
     getHostedChatFrame.mockResolvedValue({

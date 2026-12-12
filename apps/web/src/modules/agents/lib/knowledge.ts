@@ -169,8 +169,9 @@ export function toSyncSchedule(value: string | null | undefined): SyncSchedule {
 }
 
 /**
- * Only a crawled website is read again on a schedule (the API's
- * `isCrawlSource`): a stored file never changes, text and Q&A are not kept.
+ * Only a crawled website or a synced Salla or Zid store is read again on a schedule
+ * (the API's `isRemoteSource`): a stored file never changes, text and Q&A
+ * are not kept.
  */
 export function isSchedulableSource(source: {
   type: string;
@@ -180,7 +181,9 @@ export function isSchedulableSource(source: {
   return (
     source.type === "url" &&
     !source.storagePath &&
-    typeof source.metadata?.seedUrl === "string"
+    (typeof source.metadata?.seedUrl === "string" ||
+      source.metadata?.integration === "salla" ||
+      source.metadata?.integration === "zid")
   );
 }
 
@@ -363,6 +366,12 @@ export type ReasonKey =
   | "siteUnreadable"
   | "storageQuota"
   | "spendCap"
+  | "sallaDisconnected"
+  | "sallaForbidden"
+  | "sallaUnreadable"
+  | "zidDisconnected"
+  | "zidForbidden"
+  | "zidUnreadable"
   | "generic";
 
 const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
@@ -373,6 +382,12 @@ const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
   [/^Website could not be read$/, "siteUnreadable"],
   [/^Workspace storage quota exceeded$/, "storageQuota"],
   [/^Workspace monthly AI spend limit reached$/, "spendCap"],
+  [/^Salla store is not connected$/, "sallaDisconnected"],
+  [/^Salla store did not allow reading its products$/, "sallaForbidden"],
+  [/^Salla store could not be read$/, "sallaUnreadable"],
+  [/^Zid store is not connected$/, "zidDisconnected"],
+  [/^Zid store did not allow reading its products$/, "zidForbidden"],
+  [/^Zid store could not be read$/, "zidUnreadable"],
   [/Invalid JSON document/, "invalidJson"],
   [/Invalid Q&A JSON format/, "invalidQa"],
   [/Invalid PDF signature/, "invalidPdf"],

@@ -27,6 +27,9 @@ export const user = pgTable("user", {
   banned: boolean("banned").default(false),
   banReason: text("ban_reason"),
   banExpires: timestamp("ban_expires"),
+  // When this user's one free trial was granted (#71). Kept on the user so
+  // deleting the trial workspace does not unlock another trial.
+  trialRedeemedAt: timestamp("trial_redeemed_at"),
 });
 
 export const session = pgTable(
@@ -154,6 +157,9 @@ export const organization = pgTable(
     inboxTranslationEnabled: boolean("inbox_translation_enabled")
       .notNull()
       .default(false),
+    // End of the free trial, set once when the workspace is created (#71).
+    // Not a Better Auth field, so no organization API can change it.
+    trialEndsAt: timestamp("trial_ends_at"),
   },
   (t) => [
     check(

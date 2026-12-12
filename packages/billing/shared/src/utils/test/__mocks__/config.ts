@@ -47,7 +47,7 @@ export const config = billingConfigSchema.parse({
       ],
     },
     {
-      id: BillingPlan.PREMIUM,
+      id: BillingPlan.STARTER,
       name: "plan.premium.name",
       description: "plan.premium.description",
       badge: "plan.premium.badge",
@@ -92,7 +92,7 @@ export const config = billingConfigSchema.parse({
       ],
     },
     {
-      id: BillingPlan.ENTERPRISE,
+      id: BillingPlan.GROWTH,
       name: "plan.enterprise.name",
       description: "plan.enterprise.description",
       badge: null,

@@ -19,9 +19,9 @@ export async function teammateWillReplyText(locale?: string): Promise<string> {
 /**
  * Stores the visitor-facing escalation notice. On WhatsApp it goes through
  * the outbox in the same transaction (one message, one send job: a retried
- * request re-uses neither); on Telegram it is stored `pending` and pushed
- * with the turn's other pending replies (#522); elsewhere the visitor reads
- * it from the thread.
+ * request re-uses neither); on Telegram, Messenger and Instagram it is
+ * stored `pending` and pushed with the turn's other pending replies (#522,
+ * #107); elsewhere the visitor reads it from the thread.
  */
 export async function storeEscalationNotice(
   tx: AuditTx,
@@ -29,7 +29,11 @@ export async function storeEscalationNotice(
   workspaceId: string,
   content: string,
 ) {
-  const pushed = conv.channel === "whatsapp" || conv.channel === "telegram";
+  const pushed =
+    conv.channel === "whatsapp" ||
+    conv.channel === "telegram" ||
+    conv.channel === "messenger" ||
+    conv.channel === "instagram";
   const [saved] = await tx
     .insert(message)
     .values({

@@ -3,6 +3,7 @@ const AUTH_PREFIX = "/auth";
 const BLOG_PREFIX = "/blog";
 const DASHBOARD_PREFIX = "/dashboard";
 const DOCS_PREFIX = "/docs";
+const CHANGELOG_PREFIX = "/changelog";
 const LEGAL_PREFIX = "/legal";
 const COMPARE_PREFIX = "/compare";
 const ALTERNATIVES_PREFIX = "/alternatives";
@@ -25,11 +26,34 @@ const pathsConfig = {
       index: `${ADMIN_PREFIX}/customers`,
       customer: (id: string) => `${ADMIN_PREFIX}/customers/${id}`,
     },
+    margins: {
+      index: `${ADMIN_PREFIX}/margins`,
+    },
+    waitlist: {
+      index: `${ADMIN_PREFIX}/waitlist`,
+    },
+    demo: {
+      index: `${ADMIN_PREFIX}/demo`,
+    },
+    health: {
+      index: `${ADMIN_PREFIX}/health`,
+    },
+    cancellations: {
+      index: `${ADMIN_PREFIX}/cancellations`,
+    },
+    challenge: {
+      index: `${ADMIN_PREFIX}/challenge`,
+    },
   },
   marketing: {
     pricing: "/pricing",
     contact: "/contact",
+    /** Demo agent from a store URL (issue #580); `/demo/<token>` is a demo. */
+    demo: {
+      index: "/demo",
+    },
     security: "/security",
+    challenge: "/challenge",
     blog: {
       index: BLOG_PREFIX,
       post: (slug: string) => `${BLOG_PREFIX}/${slug}`,
@@ -37,6 +61,11 @@ const pathsConfig = {
     docs: {
       index: DOCS_PREFIX,
       article: (slug: string) => `${DOCS_PREFIX}/${slug}`,
+    },
+    changelog: {
+      index: CHANGELOG_PREFIX,
+      entry: (slug: string) => `${CHANGELOG_PREFIX}#${slug}`,
+      rss: `${CHANGELOG_PREFIX}/rss.xml`,
     },
     legal: (slug: string) => `${LEGAL_PREFIX}/${slug}`,
     compare: (slug: string) => `${COMPARE_PREFIX}/${slug}`,
@@ -109,6 +138,8 @@ const pathsConfig = {
       },
       leads: `${DASHBOARD_PREFIX}/${slug}/leads`,
       appointments: `${DASHBOARD_PREFIX}/${slug}/appointments`,
+      /** Outbound follow-up missions (issue #647). */
+      missions: `${DASHBOARD_PREFIX}/${slug}/missions`,
       settings: {
         index: `${DASHBOARD_PREFIX}/${slug}/settings`,
         billing: `${DASHBOARD_PREFIX}/${slug}/settings/billing`,

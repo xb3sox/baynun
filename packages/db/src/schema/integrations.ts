@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -12,6 +13,7 @@ import {
 import { generateId } from "@workspace/shared/utils";
 
 import { organization, user } from "./auth";
+import { dataSource } from "./knowledge";
 
 /**
  * Outbound webhooks and the public API (issue #75).
@@ -117,6 +119,120 @@ export const apiKey = pgTable(
   ],
 );
 
+/**
+ * Which workspace a Shopify shop is connected to (#577). The token and the
+ * shop domain stay in the encrypted vault (`integration:shopify:*`); this row
+ * is the plaintext owner that webhooks are routed by. The unique indexes
+ * keep one workspace per shop (the newest authorization takes over) and one
+ * shop per workspace. Created and deleted with the vault rows.
+ */
+export const shopifyConnection = pgTable(
+  "shopify_connection",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Normalized `<store>.myshopify.com`. */
+    shop: text().notNull(),
+    /**
+     * When the owner authorized the app, taken before the OAuth code
+     * exchange. A shop webhook triggered at or before it is about an
+     * earlier install (e.g. the uninstall a disconnect queued).
+     */
+    authorizedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("shopify_connection_shop_idx").on(t.shop),
+    uniqueIndex("shopify_connection_workspace_idx").on(t.workspaceId),
+  ],
+);
+
+export const sallaStoreEventTypeEnum = pgEnum("salla_store_event_type", [
+  "order_created",
+  "cart_abandoned",
+]);
+
+/**
+ * Store events a connected Salla store sent (issue #99): new orders and
+ * abandoned carts, as a short summary (never the raw payload). One row per
+ * order or cart: a retried or repeated delivery updates it, never adds one.
+ * The customer's name, phone (digits) and email are contact data: a contact
+ * erase removes the rows that match them, and a Salla uninstall or
+ * disconnect removes every row of the workspace.
+ */
+export const sallaStoreEvent = pgTable(
+  "salla_store_event",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    type: sallaStoreEventTypeEnum().notNull(),
+    merchantId: text().notNull(),
+    /** Salla's id of the order or cart. */
+    resourceId: text().notNull(),
+    /** The order number customers see (orders only). */
+    reference: text(),
+    /** Order status slug (orders only). */
+    status: text(),
+    total: numeric({ precision: 14, scale: 2, mode: "number" }),
+    currency: text(),
+    itemCount: integer(),
+    customerName: text(),
+    /** Digits only, with the country code. */
+    customerPhone: text(),
+    /** Lowercase. */
+    customerEmail: text(),
+    /** Where the customer finishes an abandoned cart. */
+    checkoutUrl: text(),
+    /** When Salla says the event happened (else when it arrived). */
+    occurredAt: timestamp().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("salla_store_event_workspace_resource_idx").on(
+      t.workspaceId,
+      t.type,
+      t.resourceId,
+    ),
+    index("salla_store_event_workspace_occurred_idx").on(
+      t.workspaceId,
+      t.occurredAt,
+    ),
+  ],
+);
+
+/**
+ * A synced Salla store to read again (issue #99): Salla reported a product
+ * change. One row per knowledge source. The product webhook only writes
+ * this row, never a job; the scheduler tick (and the end of a run of the
+ * source) turns it into a run, and a run deletes it right before it reads
+ * the store, so a row still here was asked for after the last read.
+ * `requestedAt` is the first change not read yet: the run waits a little
+ * after it, so a burst of changes is read once. Keyed by source alone, so
+ * synced Zid stores (issue #100) use it too.
+ */
+export const sallaResyncRequest = pgTable("salla_resync_request", {
+  sourceId: text()
+    .primaryKey()
+    .references(() => dataSource.id, { onDelete: "cascade" }),
+  workspaceId: text()
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  requestedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
 export type SelectWebhookEndpoint = typeof webhookEndpoint.$inferSelect;
 export type SelectOutboxEvent = typeof outboxEvent.$inferSelect;
 export type SelectApiKey = typeof apiKey.$inferSelect;
+export type SelectSallaStoreEvent = typeof sallaStoreEvent.$inferSelect;

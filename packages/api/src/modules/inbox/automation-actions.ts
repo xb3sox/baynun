@@ -18,7 +18,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
-import { deliverPendingTelegramReplies } from "../channels/telegram/outbound";
+import { deliverPendingChannelReplies } from "../channels/push";
 import { transitionConversation } from "../escalation/handoff";
 import {
   checkWhatsAppSendPolicy,
@@ -226,21 +226,25 @@ async function setPriority(
 
 /**
  * Channels a canned reply can reach: stored reads, WhatsApp's outbox, and
- * Telegram (stored `pending`, pushed once the caller commits: #567).
+ * Telegram, Messenger and Instagram (stored `pending`, pushed once the
+ * caller commits: #567, #612).
  */
 function canReply(channel: (typeof conversation.$inferSelect)["channel"]) {
   return (
     STORED_READ_CHANNELS.has(channel) ||
     channel === "whatsapp" ||
-    channel === "telegram"
+    channel === "telegram" ||
+    channel === "messenger" ||
+    channel === "instagram"
   );
 }
 
 /**
  * After the actions' transaction commits: pushes a canned reply stored
- * `pending` for a Telegram chat (a network call, so never inside it). A
- * failed or missed push (a crash after commit) leaves the reply pending for
- * the worker's Telegram outbox sweep (#568); never throws.
+ * `pending` for a Telegram chat or a Messenger / Instagram DM (a network
+ * call, so never inside it). A failed or missed push (a crash after commit)
+ * leaves the reply pending for the worker's outbox sweeps (#568, #107);
+ * never throws.
  */
 export async function pushAppliedReplies(
   workspaceId: string,
@@ -252,7 +256,7 @@ export async function pushAppliedReplies(
   );
   if (!replied) return;
   try {
-    await deliverPendingTelegramReplies({ workspaceId, conversationId });
+    await deliverPendingChannelReplies({ workspaceId, conversationId });
   } catch (error) {
     // Error name only: no content or tokens.
     logger.warn(

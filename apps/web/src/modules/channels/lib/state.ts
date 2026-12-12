@@ -221,6 +221,8 @@ export type ChannelsErrorKey =
   | "telegramWebhookFailed"
   | "telegramUnreachable"
   | "telegramNotConfigured"
+  | "metaNotConfigured"
+  | "metaInvalidState"
   | "chatwootTaken"
   | "chatwootUrl"
   | "helpdeskAccount"
@@ -260,6 +262,10 @@ export function channelsErrorKey(
       return "telegramUnreachable";
     case "telegram.not_configured":
       return "telegramNotConfigured";
+    case "meta.not_configured":
+      return "metaNotConfigured";
+    case "meta.invalid_state":
+      return "metaInvalidState";
     case "chatwoot_bot.account_taken":
       return "chatwootTaken";
     case "chatwoot_bot.invalid_url":

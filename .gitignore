@@ -79,3 +79,13 @@ agent-artifacts/
 
 # Local design-audit evidence (before/after screenshots, recordings) — never committed (#271 rules)
 design-audit/
+
+# Terraform (infra/gcp): state lives in a GCS backend; real tfvars and the
+# backend config name the owner's project, so they stay local.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!*.tfvars.example
+infra/**/backend.hcl

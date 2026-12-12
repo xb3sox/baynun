@@ -39,10 +39,11 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { withoutRuleLabel } from "../analysis/settings";
 import { recordAuditEvent } from "../audit/service";
-import {
-  deliverPendingTelegramReplies,
-  resetTelegramDelivery,
-} from "../channels/telegram/outbound";
+import { resetMetaDelivery } from "../channels/meta/outbound";
+import { isMetaChannel } from "../channels/meta/secrets";
+import { getMetaThreadState } from "../channels/meta/window";
+import { deliverPendingChannelReplies } from "../channels/push";
+import { resetTelegramDelivery } from "../channels/telegram/outbound";
 import { MAX_TELEGRAM_CAPTION_CHARS } from "../channels/telegram/parse";
 import { VISITOR_VISIBLE_SENDER_TYPES } from "../chat/service";
 import { transitionConversation } from "../escalation/handoff";
@@ -653,7 +654,8 @@ export async function exportConversation(
 /**
  * One conversation for the thread view. WhatsApp threads also carry the 24h
  * window and opt-out state, so the composer can offer a template instead of
- * a free-form reply Meta would refuse.
+ * a free-form reply Meta would refuse; Messenger and Instagram threads carry
+ * their 24h window (issue #107).
  */
 export async function getConversation(
   workspaceId: string,
@@ -672,9 +674,12 @@ export async function getConversation(
     await attachLabels(workspaceId, rows),
   );
   if (!summary) throw notFound();
-  const [state, records, procedure, links] = await Promise.all([
+  const [state, metaState, records, procedure, links] = await Promise.all([
     summary.channel === "whatsapp"
       ? getWhatsAppThreadState(db, workspaceId, conversationId)
+      : null,
+    isMetaChannel(summary.channel)
+      ? getMetaThreadState(db, workspaceId, conversationId)
       : null,
     conversationRecords(workspaceId, conversationId),
     conversationProcedure(workspaceId, conversationId),
@@ -691,6 +696,14 @@ export async function getConversation(
           windowOpen: state.windowOpen,
           windowClosesAt: state.windowClosesAt,
           optedOut: state.optedOut,
+        }
+      : null,
+    meta: metaState
+      ? {
+          channelId: metaState.channelId,
+          platform: metaState.platform,
+          windowOpen: metaState.windowOpen,
+          windowClosesAt: metaState.windowClosesAt,
         }
       : null,
   };
@@ -776,6 +789,24 @@ function policyConflict(code: WhatsAppPolicyCode): HttpException {
   return new HttpException(HttpStatusCode.CONFLICT, {
     code: `whatsapp.${code}`,
     message: POLICY_MESSAGES[code],
+  });
+}
+
+/**
+ * Messenger and Instagram (issue #107): a free-form reply only inside Meta's
+ * 24h window, so a closed one is a 409 before anything is stored.
+ */
+async function assertMetaWindowOpen(
+  tx: AuditTx,
+  workspaceId: string,
+  conversationId: string,
+): Promise<void> {
+  const state = await getMetaThreadState(tx, workspaceId, conversationId);
+  if (!state || state.windowOpen) return;
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: "meta.outside_service_window",
+    message:
+      "Meta's 24-hour window has closed; the customer must message first",
   });
 }
 
@@ -1563,6 +1594,9 @@ export async function sendStaffReply(
       });
       if (code) throw policyConflict(code);
     }
+    if (isMetaChannel(row.channel)) {
+      await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
+    }
 
     const [saved] = await tx
       .insert(message)
@@ -1624,15 +1658,16 @@ export async function sendStaffReply(
 
 /**
  * Pushes a just-stored or re-queued reply when its conversation is a
- * Telegram thread (after the transaction: the send is a network call), and
- * returns the message as it now stands. Other channels: returned as is.
+ * Telegram, Messenger or Instagram thread (after the transaction: the send
+ * is a network call), and returns the message as it now stands. Other
+ * channels: returned as is.
  */
 export async function pushChannelReply(
   actor: InboxActor,
   saved: MessageRow,
 ): Promise<MessageRow> {
   if (saved.deliveryStatus !== "pending") return saved;
-  const pushed = await deliverPendingTelegramReplies({
+  const pushed = await deliverPendingChannelReplies({
     workspaceId: actor.workspaceId,
     conversationId: saved.conversationId,
   });
@@ -1646,9 +1681,9 @@ export async function pushChannelReply(
 }
 
 /**
- * Re-queues a failed WhatsApp or Telegram send (agent or staff message):
- * WhatsApp through its send entry point, Telegram by `pushChannelReply`
- * once committed. Only `failed` outbound messages of such a conversation in
+ * Re-queues a failed WhatsApp, Telegram, Messenger or Instagram send (agent
+ * or staff message): WhatsApp through its send entry point, the others by
+ * `pushChannelReply` once committed (Meta's only inside its 24h window). Only `failed` outbound messages of such a conversation in
  * the actor's workspace qualify; audited. A send whose outcome the provider
  * never confirmed (`delivery_unconfirmed`) may have reached the customer, so
  * it is re-sent only when the caller accepts that duplicate risk.
@@ -1698,13 +1733,16 @@ export async function retryMessageSend(
       .for("update");
     if (!msg) throw notFound("Message");
     if (
-      (row.channel !== "whatsapp" && row.channel !== "telegram") ||
+      (row.channel !== "whatsapp" &&
+        row.channel !== "telegram" &&
+        !isMetaChannel(row.channel)) ||
       (msg.senderType !== "agent" && msg.senderType !== "human") ||
       msg.deliveryStatus !== "failed"
     ) {
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "message.not_retryable",
-        message: "Only failed WhatsApp or Telegram replies can be re-sent",
+        message:
+          "Only failed WhatsApp, Telegram, Messenger or Instagram replies can be re-sent",
       });
     }
     if (
@@ -1717,6 +1755,9 @@ export async function retryMessageSend(
           "The provider never confirmed this message; it may already have been delivered. Retry with acceptDuplicateRisk to send it again.",
       });
     }
+    if (isMetaChannel(row.channel)) {
+      await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
+    }
 
     const [updated] = await tx
       .update(message)
@@ -1726,7 +1767,9 @@ export async function retryMessageSend(
         metadata:
           row.channel === "telegram"
             ? resetTelegramDelivery()
-            : sql`${message.metadata} - 'deliveryError'`,
+            : isMetaChannel(row.channel)
+              ? resetMetaDelivery()
+              : sql`${message.metadata} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();

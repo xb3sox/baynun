@@ -1,4 +1,4 @@
-import { BillingProvider } from "../types";
+import { BillingProvider, PORTAL_RETENTION } from "../types";
 import { checkout, getBillingPortal } from "./checkout";
 import { updateSubscription } from "./subscription";
 import { getUsage, recordUsage } from "./usage";
@@ -13,5 +13,9 @@ export const strategy = {
   updateSubscription,
   recordUsage,
   getUsage,
+  ...PORTAL_RETENTION,
+  // Cancel (and pause, where offered) finish in the provider's portal.
+  cancelSubscription: ({ redirectUrl, referenceId, user }) =>
+    getBillingPortal({ redirectUrl, referenceId, user }),
   provider: BillingProvider.POLAR,
 } satisfies BillingProviderStrategy;

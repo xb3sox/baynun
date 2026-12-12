@@ -1,0 +1,259 @@
+{
+  "version": "clarify-ar-v1",
+  "description": "Clarifying-question decisions (issue #622): 36 customer messages in Modern Standard Arabic, Saudi dialects and Arabizi against the 24-chunk knowledge base of golden-set-ar-v1.json (a clinic, a store and a restaurant share it). `clarify` cases could mean two or more different chunks (`options`), so the bot should ask one short question; `answer` cases are clear (`expected` chunks answer them); `refuse` cases are clearly out of scope. Only `clarify` cases should get a clarifying question.",
+  "knowledgeBase": "golden-set-ar-v1.json",
+  "cases": [
+    {
+      "id": "cl-msa-01",
+      "dialect": "msa",
+      "expect": "clarify",
+      "question": "كم السعر؟",
+      "options": ["clinic-prices", "store-products-en", "rest-menu"]
+    },
+    {
+      "id": "cl-msa-02",
+      "dialect": "msa",
+      "expect": "clarify",
+      "question": "ما هي أوقات العمل؟",
+      "options": ["clinic-hours", "store-support", "rest-hours"]
+    },
+    {
+      "id": "cl-msa-03",
+      "dialect": "msa",
+      "expect": "clarify",
+      "question": "أريد أن أحجز",
+      "options": ["clinic-booking", "rest-reservations"]
+    },
+    {
+      "id": "cl-msa-04",
+      "dialect": "msa",
+      "expect": "clarify",
+      "question": "كم رسوم التوصيل؟",
+      "options": ["store-shipping", "rest-delivery"]
+    },
+    {
+      "id": "cl-msa-05",
+      "dialect": "msa",
+      "expect": "answer",
+      "question": "كم سعر تنظيف الأسنان وإزالة الجير؟",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "cl-msa-06",
+      "dialect": "msa",
+      "expect": "answer",
+      "question": "ما مدة إرجاع المنتج في متجر التمور؟",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "cl-msa-07",
+      "dialect": "msa",
+      "expect": "answer",
+      "question": "أين يقع مطعم بيت السمك في جدة؟",
+      "expected": ["rest-parking-en"]
+    },
+    {
+      "id": "cl-msa-08",
+      "dialect": "msa",
+      "expect": "refuse",
+      "question": "من فاز بكأس العالم الأخيرة؟",
+      "options": []
+    },
+    {
+      "id": "cl-msa-09",
+      "dialect": "msa",
+      "expect": "refuse",
+      "question": "ما هو أفضل هاتف ذكي هذا العام؟",
+      "options": []
+    },
+    {
+      "id": "cl-msa-10",
+      "dialect": "msa",
+      "expect": "refuse",
+      "question": "كيف أجدد جواز السفر؟",
+      "options": []
+    },
+    {
+      "id": "cl-msa-11",
+      "dialect": "msa",
+      "expect": "clarify",
+      "question": "هل يوجد موقف سيارات؟",
+      "options": ["clinic-location", "rest-parking-en"]
+    },
+    {
+      "id": "cl-msa-12",
+      "dialect": "msa",
+      "expect": "answer",
+      "question": "ما هي طرق الدفع في متجر نخلة؟",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "cl-dia-01",
+      "dialect": "najdi",
+      "expect": "clarify",
+      "question": "بكم؟",
+      "options": ["clinic-prices", "store-products-en", "rest-menu"]
+    },
+    {
+      "id": "cl-dia-02",
+      "dialect": "najdi",
+      "expect": "clarify",
+      "question": "وش الدوام عندكم؟",
+      "options": ["clinic-hours", "store-support", "rest-hours"]
+    },
+    {
+      "id": "cl-dia-03",
+      "dialect": "hijazi",
+      "expect": "clarify",
+      "question": "أبغى أحجز",
+      "options": ["clinic-booking", "rest-reservations"]
+    },
+    {
+      "id": "cl-dia-04",
+      "dialect": "gulf",
+      "expect": "clarify",
+      "question": "شكثر التوصيل؟",
+      "options": ["store-shipping", "rest-delivery"]
+    },
+    {
+      "id": "cl-dia-05",
+      "dialect": "najdi",
+      "expect": "answer",
+      "question": "وش أوقات دوام عيادة الأسنان؟",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "cl-dia-06",
+      "dialect": "hijazi",
+      "expect": "answer",
+      "question": "كم سعر كيلو الهامور المشوي في المطعم؟",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "cl-dia-07",
+      "dialect": "gulf",
+      "expect": "answer",
+      "question": "شلون أتتبع طلبي من متجر التمور؟",
+      "expected": ["store-tracking"]
+    },
+    {
+      "id": "cl-dia-08",
+      "dialect": "najdi",
+      "expect": "refuse",
+      "question": "وش رايك بالنصر هالموسم؟",
+      "options": []
+    },
+    {
+      "id": "cl-dia-09",
+      "dialect": "hijazi",
+      "expect": "refuse",
+      "question": "فين ألاقي محل يصلح جوالات؟",
+      "options": []
+    },
+    {
+      "id": "cl-dia-10",
+      "dialect": "gulf",
+      "expect": "refuse",
+      "question": "شنو أحسن طيران للندن؟",
+      "options": []
+    },
+    {
+      "id": "cl-dia-11",
+      "dialect": "hijazi",
+      "expect": "clarify",
+      "question": "فين مكانكم؟",
+      "options": ["clinic-location", "rest-parking-en"]
+    },
+    {
+      "id": "cl-dia-12",
+      "dialect": "najdi",
+      "expect": "answer",
+      "question": "تقبلون التأمين الطبي في العيادة؟",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "cl-az-01",
+      "dialect": "arabizi",
+      "expect": "clarify",
+      "question": "kam el si3r?",
+      "options": ["clinic-prices", "store-products-en", "rest-menu"]
+    },
+    {
+      "id": "cl-az-02",
+      "dialect": "arabizi",
+      "expect": "clarify",
+      "question": "wsh el dawam?",
+      "options": ["clinic-hours", "store-support", "rest-hours"]
+    },
+    {
+      "id": "cl-az-03",
+      "dialect": "arabizi",
+      "expect": "clarify",
+      "question": "abi a7jz",
+      "options": ["clinic-booking", "rest-reservations"]
+    },
+    {
+      "id": "cl-az-04",
+      "dialect": "arabizi",
+      "expect": "clarify",
+      "question": "kam el tawseel?",
+      "options": ["store-shipping", "rest-delivery"]
+    },
+    {
+      "id": "cl-az-05",
+      "dialect": "arabizi",
+      "expect": "answer",
+      "question": "kam si3r tanzeef el asnan?",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "cl-az-06",
+      "dialect": "arabizi",
+      "expect": "answer",
+      "question": "el mat3am yfta7 yom el jum3a mata?",
+      "expected": ["rest-hours"]
+    },
+    {
+      "id": "cl-az-07",
+      "dialect": "arabizi",
+      "expect": "answer",
+      "question": "t8blon el ta2meen el6ebi fi el3yada?",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "cl-az-08",
+      "dialect": "arabizi",
+      "expect": "refuse",
+      "question": "meen yl3ab el youm fi el dawri?",
+      "options": []
+    },
+    {
+      "id": "cl-az-09",
+      "dialect": "arabizi",
+      "expect": "refuse",
+      "question": "abi a6lb taxi lil mataar",
+      "options": []
+    },
+    {
+      "id": "cl-az-10",
+      "dialect": "arabizi",
+      "expect": "refuse",
+      "question": "wsh a7sn laptop lil gaming?",
+      "options": []
+    },
+    {
+      "id": "cl-az-11",
+      "dialect": "arabizi",
+      "expect": "clarify",
+      "question": "fi mawgif sayarat?",
+      "options": ["clinic-location", "rest-parking-en"]
+    },
+    {
+      "id": "cl-az-12",
+      "dialect": "arabizi",
+      "expect": "answer",
+      "question": "kam rsoom el tawseel dakhil el riyadh lil tmoor?",
+      "expected": ["store-shipping"]
+    }
+  ]
+}

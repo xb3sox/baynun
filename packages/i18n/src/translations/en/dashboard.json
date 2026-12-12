@@ -15,7 +15,7 @@
   },
   "home": {
     "heading": "Overview",
-    "description": "What your assistant did and what needs you, from your workspace's real data.",
+    "description": "What your agent did and what needs you, from your workspace's real data.",
     "periodLabel": "Period",
     "period": {
       "7": "Last 7 days",
@@ -125,7 +125,7 @@
       "visitor": "Visitor",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your assistant could not answer"
+      "unanswered": "Questions your agent could not answer"
     },
     "error": {
       "title": "The overview did not load",
@@ -180,7 +180,7 @@
   },
   "analytics": {
     "heading": "Analytics",
-    "description": "How customers reach your assistant and how it copes, from your workspace's real data.",
+    "description": "How customers reach your agent and how it copes, from your workspace's real data.",
     "filter": {
       "agent": "Agent",
       "allAgents": "All agents"
@@ -247,6 +247,39 @@
       "followUp": {
         "title": "Needs follow-up",
         "empty": "No customer is waiting for a follow-up."
+      }
+    },
+    "resolution": {
+      "title": "AI resolution rate",
+      "description": "Conversations your agent resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
+      "empty": "No analysed conversation has finished in this period yet. Each conversation is analysed about a minute after it goes quiet.",
+      "rate": "Resolved by AI",
+      "rateNote": "{{resolved}} of {{settled}} finished conversations whose 7-day return window is over. Conversations still going on are not counted.",
+      "pending": "{{n}} more finished in the last 7 days: pending until 7 days pass without the customer coming back with the same issue.",
+      "channel": "Channel",
+      "allChannels": "All channels",
+      "outcomes": {
+        "title": "How conversations ended",
+        "resolved": "Resolved",
+        "lead": "Lead captured",
+        "booked": "Booked",
+        "escalated": "Handed to your team",
+        "unresolved": "Unresolved",
+        "ongoing": "Still going on"
+      },
+      "excluded": {
+        "title": "Resolved, but not counted",
+        "humanTookPart": "A teammate took part",
+        "unhappy": "Customer was unhappy",
+        "cameBack": "Came back with the same issue",
+        "none": "Every resolved conversation counted."
+      },
+      "byChannel": "By channel",
+      "byAgent": "By agent",
+      "columns": {
+        "finished": "Finished",
+        "resolved": "Resolved by AI",
+        "rate": "Rate"
       }
     },
     "tabs": {
@@ -376,7 +409,8 @@
     "hostedCsatDown": "Not helpful",
     "hostedCsatThanks": "Thanks for your feedback.",
     "hostedCsatError": "Your rating was not saved. Try again.",
-    "hostedGreeting": "Hi! How can I help you?",
+    "hostedGreeting": "How can I help?",
+    "hostedAiChip": "AI agent",
     "hostedSuggestedHelp": "What can you help me with?",
     "hostedSuggestedContact": "How can I reach a team member?",
     "hostedEmpty": "Ask a question to get started.",
@@ -420,7 +454,7 @@
       "logoError": "Enter a link that starts with http:// or https://.",
       "badgeLabel": "Show “Powered by Wasil”",
       "badgeHint": "Shown at the bottom of the chat.",
-      "badgeLocked": "Your plan always shows this badge. Upgrade to Premium to hide it.",
+      "badgeLocked": "Your plan always shows this badge. Upgrade to Growth to hide it.",
       "save": "Save appearance",
       "saving": "Saving...",
       "saved": "Appearance saved",
@@ -512,6 +546,14 @@
         "enableHint": "Written in the customer's language. Not shown after a handoff to your team, outside business hours or when the agent cannot answer.",
         "save": "Save suggested replies",
         "saved": "Suggested replies saved"
+      },
+      "clarify": {
+        "title": "Clarifying questions",
+        "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
+        "enable": "Ask a clarifying question",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "save": "Save clarifying questions",
+        "saved": "Clarifying questions saved"
       },
       "hours": {
         "title": "Business hours",
@@ -1152,7 +1194,18 @@
           "answering": "Answering now: {{model}}",
           "replaced": "The saved model {{saved}} isn't on your plan, so your plan's default model {{model}} answers instead.",
           "afterPublish": "After you publish, {{model}} answers.",
-          "loadError": "We couldn't load the models. Reopen settings to try again."
+          "loadError": "We couldn't load the models. Reopen settings to try again.",
+          "provider": {
+            "openai": "OpenAI",
+            "anthropic": "Anthropic",
+            "google": "Google",
+            "compat": "Self-hosted"
+          },
+          "dataLocation": {
+            "us": "Data processed in the United States",
+            "global": "Data processed in the provider's global regions",
+            "self_hosted": "Data processed on a self-hosted server"
+          }
         },
         "saved": "Agent updated",
         "saving": "Saving...",
@@ -1171,7 +1224,7 @@
         "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
         "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
         "modelNotInPlan": "This model isn't on your plan. Pick another model or upgrade the plan.",
-        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Premium to refresh them on a schedule.",
+        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Starter to refresh them on a schedule.",
         "network": "We couldn't reach the server. Check your connection and try again.",
         "server": "Something went wrong on our side. Wait a moment, then try again.",
         "secretHost": "The API key {{secret}} can't be sent to {{host}}. A workspace owner must add {{host}} to the key's allowed hosts.",
@@ -1354,7 +1407,7 @@
         "hourly": "Every hour",
         "daily": "Every day",
         "weekly": "Every week",
-        "upgradeHint": "Upgrade to Premium to refresh this website automatically.",
+        "upgradeHint": "Upgrade to Starter to refresh this website automatically.",
         "saved": "Refresh schedule saved"
       },
       "delete": {
@@ -1384,6 +1437,12 @@
         "siteUnreadable": "We couldn't read that website. Try again, or add files instead.",
         "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
         "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
+        "sallaDisconnected": "Your Salla store is not connected. Connect it again in Settings, Integrations, then sync.",
+        "sallaForbidden": "Salla did not allow reading your products. Check the app's permissions in Salla, reconnect the store, then sync.",
+        "sallaUnreadable": "We couldn't read your Salla store. Try again in a few minutes.",
+        "zidDisconnected": "Your Zid store is not connected. Connect it again in Settings, Integrations, then sync.",
+        "zidForbidden": "Zid did not allow reading your products. Check the app's permissions in Zid, reconnect the store, then sync.",
+        "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
         "generic": "Processing failed. Try again, or delete the source and add it again."
       },
       "filter": {
@@ -1555,9 +1614,9 @@
     },
     "unanswered": {
       "title": "Unanswered questions",
-      "description": "Questions your assistant could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
+      "description": "Questions your agent could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
       "back": "Back to knowledge",
-      "empty": "No open questions. Your assistant had an answer for everything it was asked.",
+      "empty": "No open questions. Your agent had an answer for everything it was asked.",
       "error": "The questions did not load.",
       "timesAsked_one": "Asked {{formatted}} time",
       "timesAsked_other": "Asked {{formatted}} times",
@@ -1719,7 +1778,7 @@
   },
   "inbox": {
     "title": "Inbox",
-    "description": "Reply to customers, take over from the AI and resolve conversations.",
+    "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
     "searchPlaceholder": "Search name, phone, message",
     "viewsLabel": "Conversation views",
@@ -1766,6 +1825,8 @@
       "api": "API",
       "whatsapp": "WhatsApp",
       "telegram": "Telegram",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
       "email": "Email",
       "chatwoot": "Chatwoot",
       "playground": "Playground"
@@ -1779,7 +1840,7 @@
     },
     "senders": {
       "visitor": "Customer",
-      "agent": "AI assistant",
+      "agent": "AI agent",
       "staff": "Team",
       "you": "You",
       "note": "Internal note",
@@ -1788,7 +1849,7 @@
     "actionsLabel": "Conversation actions",
     "actions": {
       "takeover": "Take over",
-      "resumeAi": "Resume AI",
+      "resumeAi": "Give back to agent",
       "resolve": "Resolve",
       "reopen": "Reopen",
       "assignMe": "Assign to me",
@@ -1829,6 +1890,7 @@
       "blockedChild": "This is a child ticket. Reply to the customer from its parent conversation.",
       "blockedChatwoot": "This conversation comes from Chatwoot. Reply or take it over in Chatwoot.",
       "blockedNoteOnly": "You can still leave an internal note.",
+      "metaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
       "noteAdded": "Note added",
       "optedOut": "This customer opted out of WhatsApp messages from your business. You can still reply while they message you, but templates will not be sent."
     },
@@ -1877,6 +1939,19 @@
           "rejected": "Not sent: Telegram rejected this message. Check the image link and buttons.",
           "generic": "Telegram could not deliver this message."
         }
+      },
+      "meta": {
+        "confirmDescription": "Meta never confirmed this message, so the customer may already have it. Sending again could deliver it twice.",
+        "reasons": {
+          "outsideWindow": "Not sent: the 24-hour reply window had closed. The customer has to message again first.",
+          "unavailable": "Not sent: this person cannot receive messages from the Page right now.",
+          "credentials": "Not sent: the Page access is no longer valid. Connect the Page again.",
+          "connection": "Not sent: the Page was disconnected.",
+          "rateLimited": "Not sent: Meta is limiting messages right now. Try again shortly.",
+          "unconfirmed": "Meta did not confirm delivery. Check before sending again.",
+          "rejected": "Not sent: Meta rejected this message.",
+          "generic": "Meta could not deliver this message."
+        }
       }
     },
     "emailDraft": {
@@ -1922,6 +1997,7 @@
       "sent": "Template queued for delivery"
     },
     "errorWindowClosed": "The 24-hour reply window has closed. Send an approved template instead.",
+    "errorMetaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
     "errorOptedOut": "This customer opted out of WhatsApp messages from your business.",
     "errorTemplate": "This template cannot be sent. Check it is approved and every value is filled.",
     "errorLabelConflict": "A label with this name already exists.",
@@ -2732,6 +2808,169 @@
       }
     }
   },
+  "missions": {
+    "title": "Missions",
+    "description": "Give the AI a goal and a list of contacts; it follows up on WhatsApp, Telegram, Messenger or Instagram until each one reaches the goal, declines or opts out.",
+    "new": "New mission",
+    "formTitle": "New mission",
+    "rules": "Each contact gets the approved template (your first message on Telegram, Messenger and Instagram) first, then AI follow-ups after a quiet thread. Contacts who opted out are skipped, nothing is sent in quiet hours, and follow-ups stop when the contact replies with a yes or a no.",
+    "fields": {
+      "name": "Mission name",
+      "goal": "Goal",
+      "goalPlaceholder": "For example: the customer books a renewal call",
+      "number": "WhatsApp number",
+      "numberPlaceholder": "Choose a number",
+      "noNumbers": "Connect a WhatsApp number in Channels first.",
+      "template": "Approved template (first message)",
+      "templatePlaceholder": "Choose a template",
+      "noTemplates": "This number has no approved templates yet.",
+      "segment": "Contact segment",
+      "segmentPlaceholder": "Choose a segment",
+      "noSegments": "No saved segments yet. Save one in Contacts first.",
+      "maxAttempts": "Messages per contact",
+      "maxAttemptsHint": "From 1 to 10, the first message included.",
+      "followUpAfterHours": "Hours between follow-ups",
+      "followUpAfterHoursHint": "From 1 to 720 hours of silence on the thread.",
+      "quietHours": "Quiet hours",
+      "quietStart": "Quiet from (hour)",
+      "quietEnd": "Quiet until (hour)",
+      "quietHoursHint": "Hours 0 to 23. Nothing is sent from the first hour until the second. The same hour twice means no quiet hours.",
+      "timezone": "Time zone",
+      "approval": "Approval before sending",
+      "channel": "Channel",
+      "channelOptions": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "messenger": "Messenger",
+        "instagram": "Instagram"
+      },
+      "bot": "Telegram bot",
+      "botPlaceholder": "Choose a bot",
+      "noBots": "Connect a Telegram bot in Channels first.",
+      "page": "Facebook Page",
+      "pagePlaceholder": "Choose a Page",
+      "noPages": "Connect a Facebook Page in Channels first.",
+      "noInstagramPages": "Connect a Page with an Instagram account in Channels first.",
+      "message": "First message",
+      "messageHint": "Sent as written. Only people who already messaged the bot or Page are contacted; on Messenger and Instagram, only within 24 hours of their last message."
+    },
+    "approval": {
+      "none": "No approval",
+      "ai_drafts": "Approve AI drafts",
+      "all": "Approve every message"
+    },
+    "approvalHint": {
+      "none": "Every message goes out on its own.",
+      "ai_drafts": "The template goes out on its own; you approve each AI-written follow-up.",
+      "all": "You approve every message, the first template included."
+    },
+    "formErrors": {
+      "name": "Enter a mission name.",
+      "goal": "Describe the goal.",
+      "goalTooShort": "Describe the goal in a few words.",
+      "connectionId": "Choose a WhatsApp number.",
+      "templateId": "Choose an approved template.",
+      "segmentId": "Choose a contact segment.",
+      "parameters": "Fill in every template value.",
+      "maxAttemptsRange": "Enter a whole number from 1 to 10.",
+      "followUpAfterHoursRange": "Enter a whole number of hours from 1 to 720.",
+      "quietHoursRange": "Enter hours from 0 to 23.",
+      "timezoneRange": "Choose a time zone.",
+      "channelId": "Choose where to send from.",
+      "message": "Write the first message."
+    },
+    "start": "Start mission",
+    "started": "Mission started. The first messages go out over the next minutes.",
+    "loadError": "Missions could not be loaded.",
+    "empty": "No missions yet. Start one to follow up with a segment of contacts.",
+    "listLabel": "Missions",
+    "status": {
+      "running": "Running",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "failed": "Stopped"
+    },
+    "reasons": {
+      "templateUnavailable": "Stopped: the template is no longer approved.",
+      "connectionDisabled": "Stopped: the WhatsApp number is disabled.",
+      "segmentDeleted": "Stopped: the segment was deleted.",
+      "other": "Stopped."
+    },
+    "awaitingCount_one": "{{count}} draft to approve",
+    "awaitingCount_other": "{{count}} drafts to approve",
+    "segmentDeleted": "Deleted segment",
+    "startedAt": "Started {{time}}",
+    "stats": {
+      "contacts": "Contacts",
+      "goalReached": "Goal reached",
+      "declined": "Declined",
+      "optedOut": "Opted out",
+      "limitReached": "Limit reached",
+      "stopped": "Stopped",
+      "messagesSent": "Messages sent"
+    },
+    "open": "View details",
+    "close": "Hide details",
+    "cancel": "Cancel mission",
+    "cancelTitle": "Cancel this mission?",
+    "cancelBody": "No contact is messaged again and drafts waiting for approval are dropped. Messages already sent stay in the inbox.",
+    "cancelled": "Mission cancelled",
+    "queue": {
+      "title": "Waiting for approval",
+      "empty": "No drafts waiting.",
+      "loadError": "Drafts could not be loaded.",
+      "kindTemplate": "Template",
+      "kindText": "AI draft",
+      "editLabel": "Message",
+      "approve": "Approve",
+      "edit": "Edit",
+      "approveEdited": "Approve edited message",
+      "reject": "Reject",
+      "approved": "Approved. It goes out on the next pass, outside quiet hours.",
+      "rejected": "Rejected. This contact is not followed up again."
+    },
+    "contacts": {
+      "title": "Contacts",
+      "empty": "No contacts yet. The segment is picked up within a few minutes.",
+      "loadError": "Contacts could not be loaded.",
+      "contact": "Contact",
+      "status": "Result",
+      "attempts": "Messages",
+      "outcome": "Conversation outcome",
+      "thread": "Conversation",
+      "openThread": "Open conversation"
+    },
+    "contactStatus": {
+      "active": "In progress",
+      "awaiting_approval": "Waiting for approval",
+      "goal_reached": "Goal reached",
+      "declined": "Declined",
+      "opted_out": "Opted out",
+      "limit_reached": "Limit reached",
+      "stopped": "Stopped",
+      "skipped": "Skipped"
+    },
+    "outcome": {
+      "resolved": "Resolved",
+      "lead": "Lead",
+      "booked": "Booked",
+      "escalated": "Escalated",
+      "unresolved": "Unresolved",
+      "ongoing": "Ongoing",
+      "none": "Not analyzed yet"
+    },
+    "errors": {
+      "notCancellable": "This mission has already finished.",
+      "noPendingDraft": "This draft is no longer waiting. The contact may have replied.",
+      "aiUnavailable": "Missions need an AI model. Ask your administrator to configure one.",
+      "templateNotApproved": "This template is not approved.",
+      "templateParameters": "Fill in every template value.",
+      "connectionDisabled": "This WhatsApp number is disabled.",
+      "channelDisabled": "This bot or Page is disabled. Reconnect it in Channels.",
+      "notFound": "This item no longer exists. Refresh the page.",
+      "createNotFound": "The number, template or segment no longer exists. Refresh and choose again."
+    }
+  },
   "channels": {
     "title": "Channels",
     "description": "Where customers reach your agents: your website chat, WhatsApp, email and any Chatwoot inbox.",
@@ -2935,6 +3174,69 @@
       "unconfiguredTitle": "Telegram cannot reach this Wasil service yet",
       "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Wasil service to set one up.",
       "routingHint": "Each bot is answered by the agent you chose. A bot can be connected to one workspace only."
+    },
+    "metaPages": {
+      "title": "Facebook Messenger and Instagram",
+      "description": "Connect a Facebook Page and its Instagram professional account so customers can message your agent in their DMs. Conversations show up in the inbox, where your team can take over.",
+      "restrictedBody": "Only owners and admins can see and manage Facebook Pages. Ask an admin to connect one.",
+      "loadError": "Unable to load Facebook Pages.",
+      "listLabel": "Facebook Pages",
+      "empty": "No Facebook Page connected yet.",
+      "formTitle": "Connect a Facebook Page",
+      "formHint": "Sign in with Facebook, then tick here the Pages to connect. Each Page connects with its Instagram account. Wasil keeps the Page access encrypted and never shows it.",
+      "agentRequired": "Choose the agent that answers.",
+      "connect": "Continue with Facebook",
+      "addTestPage": "Add a test Page",
+      "testPageAdded": "Test Page added",
+      "unconfiguredTitle": "Messenger and Instagram are not available yet",
+      "unconfiguredBody": "The team that runs your Wasil service has to set up the Meta app, and Meta has to approve it, before Pages can be connected.",
+      "unnamed": "Unnamed Page",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
+      "testPage": "Test Page",
+      "pending": "Setting up",
+      "openFacebook": "Open {{name}} on Facebook",
+      "openInstagram": "Open @{{username}} on Instagram",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "Meta stops sending this Page's Messenger and Instagram messages to Wasil and the saved access is deleted. Past conversations stay in the inbox. Signing in with Facebook again does not reconnect it unless you tick it.",
+      "disconnected": "Page disconnected",
+      "unsubscribeLeft": "Disconnected, but Meta could not be told to stop sending. Remove Wasil from the Page's business integrations in Facebook to be sure.",
+      "routingHint": "Each Page and its Instagram account are answered by the agent you chose. A Page can be connected to one workspace only. Meta only lets you reply within 24 hours of the customer's last message.",
+      "outcome": {
+        "connected": "Pages connected: {{count}}.",
+        "none": "Facebook returned no Page. Choose at least one Page in the Facebook window.",
+        "failed": "Meta did not let Wasil connect the chosen Pages. Try again.",
+        "denied": "Facebook sign-in was cancelled.",
+        "taken": "Already connected to another workspace: {{count}}.",
+        "failedPages": "Could not be connected: {{count}}.",
+        "nothing": "No Page was connected.",
+        "messengerOnly": "Connected for Messenger only, because their Instagram account is linked to another Page: {{count}}.",
+        "dismiss": "Dismiss"
+      },
+      "selection": {
+        "title": "Choose the Pages to connect",
+        "hint": "Pages already connected here are ticked. A Page you disconnected stays disconnected unless you tick it.",
+        "listLabel": "Pages from Facebook",
+        "connected": "Connected here",
+        "confirm": "Connect ticked Pages",
+        "cancel": "Cancel",
+        "expired": "This Facebook sign-in has expired. Continue with Facebook again.",
+        "noneTicked": "Tick at least one Page."
+      },
+      "reconnect": {
+        "badge": "Reconnect needed",
+        "body": "Meta no longer accepts this Page's access, so it stopped answering. Continue with Facebook and tick the Page to reconnect it."
+      },
+      "test": {
+        "formLabel": "Send a test message to {{name}}",
+        "platform": "Channel",
+        "text": "Customer message",
+        "textRequired": "Write a message.",
+        "send": "Send",
+        "reply": "Agent reply",
+        "noReply": "No reply yet. The AI may be paused, or the message needs a teammate."
+      }
     },
     "chatwoot": {
       "title": "Chatwoot",
@@ -3245,7 +3547,7 @@
     },
     "events": {
       "title": "Automatic messages",
-      "description": "Send an approved template on its own when an order is placed or shipped in your Shopify store, or when a customer books an appointment. Only customers who have already messaged this number receive it, and customers who opted out are skipped.",
+      "description": "Send an approved template on its own when an order is placed or shipped in your Shopify or Salla store, or when a customer books an appointment. Only customers who have already messaged this number receive it, and customers who opted out are skipped.",
       "loadError": "Unable to load automatic messages.",
       "noTemplates": "Add the templates approved in Meta for this number first, then choose one for each event.",
       "template": "Template",
@@ -3261,17 +3563,17 @@
       "removed": "Automatic message removed",
       "turnedOn": "Automatic message turned on",
       "turnedOff": "Automatic message turned off",
-      "storeNotConnected": "Your Shopify store is not connected, so no orders arrive yet. Connect it under Integrations.",
+      "storeNotConnected": "Your Shopify or Salla store is not connected, so no orders arrive yet. Connect it under Integrations.",
       "storeRefused": "Shopify did not agree to send order events. Reconnect your store under Integrations; if this keeps happening, the app may still need Shopify's approval to read customer data.",
       "enabledFor": "Send automatically: {{event}}",
       "event": {
         "order_created": {
           "title": "New order",
-          "hint": "Shopify: when a customer places an order."
+          "hint": "Shopify or Salla: when a customer places an order."
         },
         "order_fulfilled": {
           "title": "Order shipped",
-          "hint": "Shopify: when an order is fulfilled and shipped."
+          "hint": "Shopify: when an order is fulfilled and shipped. Salla: when a shipment is created for it."
         },
         "appointment_booked": {
           "title": "Appointment booked",
@@ -3361,6 +3663,8 @@
       "telegramWebhookFailed": "Telegram refused the delivery address. Check that this Wasil service has a public https address.",
       "telegramUnreachable": "Could not reach Telegram. Try again in a minute.",
       "telegramNotConfigured": "This Wasil service has no public address for Telegram yet.",
+      "metaNotConfigured": "Messenger and Instagram are not set up on this Wasil service yet.",
+      "metaInvalidState": "The Facebook sign-in expired or was started by someone else. Start again.",
       "chatwootTaken": "A bot is already connected for this Chatwoot account.",
       "chatwootUrl": "Enter a public Chatwoot address that starts with https://.",
       "helpdeskAccount": "Enter your helpdesk subdomain, or your HubSpot Hub ID.",
@@ -3396,7 +3700,14 @@
       "revokeTitle": "Revoke “{{name}}”?",
       "revokeBody": "Requests using this key will be refused straight away. This cannot be undone.",
       "revoked": "Key revoked",
-      "revokedBadge": "Revoked"
+      "revokedBadge": "Revoked",
+      "scopes": {
+        "label": "What this key can do",
+        "messagesSend": "Send messages to agents",
+        "agentsRead": "List agents (MCP)",
+        "knowledgeWrite": "Add knowledge sources (MCP)",
+        "statsRead": "Read conversation stats (MCP)"
+      }
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3421,6 +3732,60 @@
         "delivered": "Delivered",
         "dead": "Failed"
       }
+    },
+    "salla": {
+      "title": "Salla store",
+      "description": "Connect your Salla store so your agents know your products, and keep new orders and abandoned carts in Wasil.",
+      "unconfigured": "Salla is not available on this server yet.",
+      "connect": "Connect Salla",
+      "connected": "Connected",
+      "connectedToast": "Salla store connected",
+      "connectedSince": "Connected {{time}}",
+      "lastEvent": "Last order or cart {{time}}",
+      "noEvents": "No orders or abandoned carts yet.",
+      "sources": "Synced agents",
+      "lastSync": "Synced {{time}}",
+      "neverSynced": "Not synced yet",
+      "syncing": "Syncing",
+      "failed": "Sync failed",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "agent": "Agent",
+      "agentPlaceholder": "Choose an agent",
+      "noAgents": "Create an agent first, then add your store to its knowledge.",
+      "sync": "Sync now",
+      "syncQueued": "Sync started. Products appear in the agent's knowledge in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Salla?",
+      "disconnectBody": "We remove the store's access, its products from your agents' knowledge, and the stored orders and abandoned carts. This cannot be undone.",
+      "disconnectConfirm": "Disconnect store",
+      "disconnected": "Salla disconnected"
+    },
+    "zid": {
+      "title": "Zid store",
+      "description": "Connect your Zid store so your agents know your products and answer order status questions from the store.",
+      "unconfigured": "Zid is not available on this server yet.",
+      "connect": "Connect Zid",
+      "connected": "Connected",
+      "connectedToast": "Zid store connected",
+      "connectedSince": "Connected {{time}}",
+      "sources": "Synced agents",
+      "lastSync": "Synced {{time}}",
+      "neverSynced": "Not synced yet",
+      "syncing": "Syncing",
+      "failed": "Sync failed",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "agent": "Agent",
+      "agentPlaceholder": "Choose an agent",
+      "noAgents": "Create an agent first, then add your store to its knowledge.",
+      "sync": "Sync now",
+      "syncQueued": "Sync started. Products appear in the agent's knowledge in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Zid?",
+      "disconnectBody": "We remove the store's access and its products from your agents' knowledge. This cannot be undone.",
+      "disconnectConfirm": "Disconnect store",
+      "disconnected": "Zid disconnected"
     }
   },
   "usage": {

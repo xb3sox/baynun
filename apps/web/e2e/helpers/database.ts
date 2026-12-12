@@ -156,15 +156,16 @@ export const seedEmailDraft = async ({
     return id;
   });
 
-/** Premium, monthly (`@workspace/billing` config): the plan gpt-4o needs. */
-const PREMIUM_MONTHLY_VARIANT = "price_1SnNneF6GIkBZmgVdX4GP7O8";
+/** Starter, monthly (`@workspace/billing` config): the plan gpt-4o needs. */
+const PREMIUM_MONTHLY_VARIANT = "starter-month-sar";
 
 /**
- * An open billing-sandbox invoice for one month of Premium, recorded as
+ * An open billing-sandbox invoice for one month of Starter, recorded as
  * checkout records one (a `payment_attempt` bound to `sbx_inv_<id>`).
- * Checkout cannot open it itself yet: plans have no SAR price (top-up packs
- * do), and the sandbox, like Moyasar, sells SAR only. Paying it on the
- * sandbox page runs the real settlement. Returns the invoice id.
+ * Checkout cannot open it itself yet: paid plan checkout is switched off
+ * (`PAID_CHECKOUT_ENABLED`). The amount is 149 SAR plus 15% VAT, as checkout
+ * would charge. Paying it on the sandbox page runs the real settlement.
+ * Returns the invoice id.
  */
 export const seedPremiumSandboxInvoice = async (workspaceId: string) =>
   withSql(async (sql) => {
@@ -174,7 +175,7 @@ export const seedPremiumSandboxInvoice = async (workspaceId: string) =>
       insert into payment_attempt (id, provider, reference_id, variant_id,
         amount, currency, interval, provider_invoice_id)
       values (${attemptId}, 'moyasar', ${workspaceId}, ${PREMIUM_MONTHLY_VARIANT},
-        1900, 'SAR', 'month', ${invoiceId})`;
+        17135, 'SAR', 'month', ${invoiceId})`;
     return invoiceId;
   });
 

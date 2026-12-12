@@ -75,7 +75,13 @@ export const LOCAL_STACK_SAMPLES: readonly string[] = ["wasil_local_dev"];
  */
 export type ConfigScope = "server" | "web";
 
-const PROXY_PROVIDERS = ["none", "cloudflare", "vercel", "forwarded"] as const;
+const PROXY_PROVIDERS = [
+  "none",
+  "cloudflare",
+  "vercel",
+  "forwarded",
+  "gcp-lb",
+] as const;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 const urlSchema = z.url();
@@ -345,12 +351,17 @@ export function validateProductionConfig(
   }
 
   // Test-only knobs that must never reach a real deployment.
-  const simulator = value(source, "WHATSAPP_SIMULATOR_ENABLED");
-  if (
-    simulator !== undefined &&
-    !["false", "0", "off", "no"].includes(simulator.toLowerCase())
-  ) {
-    add("WHATSAPP_SIMULATOR_ENABLED", "must be off in production");
+  for (const name of [
+    "WHATSAPP_SIMULATOR_ENABLED",
+    "META_SIMULATOR_ENABLED",
+  ] as const) {
+    const simulator = value(source, name);
+    if (
+      simulator !== undefined &&
+      !["false", "0", "off", "no"].includes(simulator.toLowerCase())
+    ) {
+      add(name, "must be off in production");
+    }
   }
   for (const name of [
     "AUTH_RATE_LIMIT_MULTIPLIER",

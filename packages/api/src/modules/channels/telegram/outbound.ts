@@ -37,6 +37,10 @@ import { logger } from "@workspace/shared/logger";
 // Not from ./parse: that pulls the WhatsApp service (and its HTTP
 // middleware) into the worker bundle, which only needs the push.
 import { quickRepliesOf } from "../../chat/quick-replies";
+import {
+  MISSION_BLOCK_MESSAGES,
+  missionReplyBlock,
+} from "../../missions/send-guard";
 import { getTelegramClient, MAX_TELEGRAM_TEXT_CHARS } from "./client";
 import { decryptBotToken } from "./secrets";
 
@@ -473,6 +477,19 @@ export async function deliverPendingTelegramReplies(input: {
       eq(message.id, reply.id),
       eq(message.deliveryStatus, "pending"),
     );
+    // A mission message whose mission or contact ended, or that would land
+    // in quiet hours or late, is never sent (issue #648).
+    const blocked = await missionReplyBlock(reply);
+    if (blocked) {
+      await db
+        .update(message)
+        .set({
+          deliveryStatus: "failed",
+          metadata: systemFailure(blocked, MISSION_BLOCK_MESSAGES[blocked]),
+        })
+        .where(settled);
+      continue;
+    }
     let result: TelegramResult<{ messageId: number }>;
     try {
       result = await sendReply(client, token, chatId, reply);

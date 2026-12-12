@@ -51,6 +51,10 @@ import { generateId } from "@workspace/shared/utils";
 
 import { env } from "../../env";
 import { interactiveOf, quickRepliesOf } from "../chat/quick-replies";
+import {
+  MISSION_BLOCK_MESSAGES,
+  missionSendBlock,
+} from "../missions/send-guard";
 import { decryptWorkspaceSecret } from "../tools/secrets-vault";
 import {
   CHOICES_SENT_AS_KEY,
@@ -250,6 +254,53 @@ export async function sendWhatsAppMessage(
   return { queued: true };
 }
 
+/**
+ * Withdraws queued (not yet claimed) sends of these messages: the job and
+ * its message fail with `code`, no notification (staff stopped them). Used
+ * when a mission is cancelled or a contact's mission ends (#533).
+ */
+export async function withdrawQueuedWhatsAppSends(
+  tx: AuditTx,
+  input: {
+    workspaceId: string;
+    messageIds: string[];
+    code: string;
+    message: string;
+  },
+): Promise<number> {
+  if (input.messageIds.length === 0) return 0;
+  const jobs = await tx
+    .update(whatsappSendJob)
+    .set({ status: "failed", lastError: input.code, completedAt: sql`now()` })
+    .where(
+      and(
+        eq(whatsappSendJob.workspaceId, input.workspaceId),
+        eq(whatsappSendJob.status, "queued"),
+        inArray(whatsappSendJob.messageId, input.messageIds),
+      ),
+    )
+    .returning({ messageId: whatsappSendJob.messageId });
+  for (const job of jobs) {
+    const [msg] = await tx
+      .select({ conversationId: message.conversationId })
+      .from(message)
+      .where(eq(message.id, job.messageId))
+      .limit(1);
+    if (!msg) continue;
+    await failMessage(
+      tx,
+      {
+        workspaceId: input.workspaceId,
+        conversationId: msg.conversationId,
+        messageId: job.messageId,
+      },
+      deliveryError(permanent(input.code, input.message), "system"),
+      { notify: false },
+    );
+  }
+  return jobs.length;
+}
+
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
@@ -318,7 +369,7 @@ const afterMs = (ms: number) =>
 const beforeMs = (ms: number) =>
   sql`now() - make_interval(secs => ${Math.ceil(ms / 1000)})`;
 
-function decryptAccessToken(conn: ConnectionRow): string | null {
+export function decryptAccessToken(conn: ConnectionRow): string | null {
   if (!conn.accessTokenEncrypted) return null;
   try {
     return decryptWorkspaceSecret(
@@ -825,9 +876,13 @@ export async function processNextWhatsAppSendJob(
       conversationId: send.conversationId,
       kind: send.template ? "template" : "text",
     });
+    // Mission messages (#533): cancelled, finished, quiet hours or stale.
+    const blocked = policy ? null : await missionSendBlock(send.messageId);
     result = policy
       ? permanent(policy, POLICY_MESSAGES[policy])
-      : await dispatch(send);
+      : blocked
+        ? permanent(blocked, MISSION_BLOCK_MESSAGES[blocked])
+        : await dispatch(send);
   } catch {
     // Nothing was sent (dispatch never throws): back off and try again.
     result = {

@@ -5,6 +5,7 @@ import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { I18nControls } from "~/modules/common/i18n/controls";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { Wordmark } from "~/modules/common/wordmark";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import { FooterNavigation } from "~/modules/marketing/layout/footer/navigation";
 import { StatusIndicator } from "~/modules/marketing/layout/status-indicator";
@@ -29,10 +30,9 @@ export const Footer = async () => {
             <TurboLink
               href={pathsConfig.index}
               className="flex shrink-0 items-center gap-3"
-              aria-label={appConfig.name}
             >
-              <Icons.Logo className="text-primary h-8" />
-              <Icons.LogoText className="text-foreground h-4" />
+              <Icons.Logo aria-hidden className="text-primary h-8" />
+              <Wordmark name={t("common:wordmark")} />
             </TurboLink>
 
             <p className="text-muted-foreground text-sm text-pretty">

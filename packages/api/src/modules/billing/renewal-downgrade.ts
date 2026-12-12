@@ -1,9 +1,10 @@
 /**
- * Unpaid renewal notices (issue #378). A Moyasar renewal still unpaid
- * `warnAfterMs` (day 5) after its period ended warns the workspace's billing
- * owners; unpaid at the end of the grace (day 7) the renewal pass downgrades
- * the workspace to Free, cancels the invoice and tells them. The renewal pass
- * calls each at most once per renewal.
+ * Unpaid renewal notices (issues #378, #670). A Moyasar renewal still unpaid
+ * after its period ended sends the workspace's billing owners a dunning email
+ * on days 0, 3 and 6 (`dunningAfterMs`); unpaid at the end of the grace
+ * (day 7) the renewal pass downgrades the workspace to Free, cancels the
+ * invoice and tells them. The renewal pass calls each at most once per step
+ * and none once the renewal is paid.
  */
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
 import { config as i18nConfig, formatDate } from "@workspace/i18n";
@@ -15,7 +16,10 @@ import {
   formatAmount,
 } from "./price-change";
 
-import type { RenewalDowngradeNotice } from "@workspace/billing-web/moyasar";
+import type {
+  RenewalDowngradeNotice,
+  RenewalDunningNotice,
+} from "@workspace/billing-web/moyasar";
 import type { EmailVariables } from "@workspace/email";
 
 type DowngradeEmail =
@@ -71,9 +75,9 @@ const notify = async (
   }
 };
 
-/** Day 5: the renewal is unpaid; pay it before the downgrade date. */
+/** Days 0, 3 and 6: the renewal is unpaid; pay it before the downgrade. */
 export const notifyDowngradeWarning = (
-  notice: RenewalDowngradeNotice,
+  notice: RenewalDunningNotice,
   dependencies: DowngradeNoticeDependencies = {},
 ): Promise<void> =>
   notify(
@@ -86,6 +90,7 @@ export const notifyDowngradeWarning = (
         url,
         amount: formatAmount(notice.amount, notice.currency),
         downgradesOn: formatDate(notice.downgradesAt, locale),
+        stage: notice.stage,
       },
     }),
     dependencies,

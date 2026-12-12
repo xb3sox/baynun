@@ -12,6 +12,7 @@ import {
   dataSource,
   ingestionJob,
   organization,
+  sallaResyncRequest,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -360,6 +361,42 @@ describe("scheduled source re-sync", () => {
     });
     expect(queued).toBe(1);
     expect(await jobsFor([id])).toHaveLength(1);
+    await db.delete(dataSource).where(eq(dataSource.id, id));
+  });
+
+  it("turns Salla re-sync requests into runs on every tick", async () => {
+    // A synced store, never due on schedule, whose product change was
+    // asked for before the worker that ran it died.
+    const id = generateId();
+    await db.insert(dataSource).values({
+      id,
+      workspaceId: ORG_ID,
+      agentId: AGENT_ID,
+      type: "url",
+      name: "Salla store",
+      status: "ready",
+      contentHash: `sched_${id}`,
+      syncSchedule: null,
+      metadata: { integration: "salla" },
+    });
+    await db.insert(sallaResyncRequest).values({
+      sourceId: id,
+      workspaceId: ORG_ID,
+      requestedAt: new Date(Date.now() - HOUR),
+    });
+
+    await runSourceScheduleLoop({
+      workspaceId: ORG_ID,
+      maxIterations: 1,
+      sourceScheduleDeps: { isWorkspaceAllowed: allowAll },
+    });
+    expect(await jobsFor([id])).toEqual([{ sourceId: id, status: "queued" }]);
+    expect(
+      await db
+        .select()
+        .from(sallaResyncRequest)
+        .where(eq(sallaResyncRequest.sourceId, id)),
+    ).toEqual([]);
     await db.delete(dataSource).where(eq(dataSource.id, id));
   });
 });

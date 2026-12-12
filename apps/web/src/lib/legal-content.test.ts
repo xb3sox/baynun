@@ -49,4 +49,25 @@ describe("legal content", () => {
     }
     expect(pathsConfig.marketing.legal("x")).toBe("/legal/x");
   });
+
+  // Issue #671: every chat model provider (packages/api model-id.ts) is
+  // a listed sub-processor with where it processes chat data.
+  it.each(config.locales)("lists every model provider (%s)", (locale) => {
+    const mdx = readFileSync(
+      new URL(`sub-processors/${locale}.mdx`, contentDir),
+      "utf8",
+    );
+    const selfHosted =
+      locale === "ar"
+        ? "| خادم نماذج مستضاف ذاتيًا "
+        : "| Self-hosted model server ";
+    for (const provider of [
+      "| OpenAI ",
+      "| Anthropic ",
+      "| Google (Gemini API) ",
+      selfHosted,
+    ]) {
+      expect(mdx).toContain(provider);
+    }
+  });
 });

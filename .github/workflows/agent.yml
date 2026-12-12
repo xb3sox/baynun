@@ -4,7 +4,8 @@ name: Agent / Build
 # works with the owner's PC off. One issue per run, one run at a time.
 #
 # Triggers: the owner labels an issue `agent`; every 4 hours (picks the next
-# ready issue, or exits in seconds); a manual run with an optional issue.
+# ready issue in Project board Todo order, or exits in seconds); a manual run
+# with an optional issue.
 #
 # Auth (no long-lived GitHub token):
 #   CLAUDE_CODE_OAUTH_TOKEN  secret from `claude setup-token` (Claude plan;
@@ -77,6 +78,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          # Classic PAT with only `read:project`: GITHUB_TOKEN and GitHub Apps
+          # cannot read a user-owned Project. Optional; absent = oldest first.
+          PROJECT_TOKEN: ${{ secrets.PROJECT_READ_TOKEN }}
+          PROJECT_NUMBER: "16"
           EVENT_ISSUE: ${{ github.event.issue.number }}
           INPUT_ISSUE: ${{ inputs.issue }}
           INPUT_PR: ${{ inputs.pr }}
@@ -104,12 +109,37 @@ jobs:
               echo "⏭️ PR #$pr not eligible (open, by the Claude app, same repo, no codex-fixed)"
             fi
           fi
-          # 2. Next ready issue.
+          # 2. Next ready issue: the topmost ready one in the board's Todo column,
+          #    else the oldest ready one (no token, or the board read failed).
           n="${EVENT_ISSUE:-${INPUT_ISSUE:-}}"
           if [ -z "$n" ]; then
-            n=$(gh issue list -R "$REPO" -l agent \
+            ready=$(gh issue list -R "$REPO" -l agent \
               --search "author:$OWNER no:assignee -is:blocked -label:blocked -label:human sort:created-asc" \
-              --limit 1 --json number -q '.[0].number // empty')
+              --limit 1000 --json number -q '[.[].number]')
+            board='[]'
+            if [ -n "${PROJECT_TOKEN:-}" ]; then
+              board=$(GH_TOKEN="$PROJECT_TOKEN" gh api graphql --paginate \
+                -f owner="$OWNER" -F num="$PROJECT_NUMBER" -f query='
+                  query($owner: String!, $num: Int!, $endCursor: String) {
+                    user(login: $owner) { projectV2(number: $num) {
+                      items(first: 100, after: $endCursor) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          isArchived
+                          fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                          content { ... on Issue { number repository { nameWithOwner } } }
+                        }
+                      } } } }' \
+                --jq '.data.user.projectV2.items.nodes[]
+                      | select((.isArchived | not) and .fieldValueByName.name == "Todo"
+                               and .content.repository.nameWithOwner == env.REPO)
+                      | .content.number' | jq -s .) \
+                || { echo "⚠️ Board unreadable; picking oldest first"; board='[]'; }
+            else
+              echo "ℹ️ No PROJECT_READ_TOKEN; picking oldest first"
+            fi
+            n=$(jq -nr --argjson b "$board" --argjson r "$ready" \
+              '(first($b[] | select(IN($r[]))) // $r[0]) // empty')
           fi
           if [ -z "$n" ]; then
             echo "✅ No ready agent issues"; exit 0

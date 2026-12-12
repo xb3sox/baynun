@@ -38,6 +38,7 @@ const visitorHeaders: Record<
   cloudflare: (ip) => ({ "cf-connecting-ip": ip }),
   vercel: (ip) => ({ "x-vercel-forwarded-for": ip }),
   forwarded: (ip) => ({ "x-forwarded-for": ip }),
+  "gcp-lb": (ip) => ({ "x-forwarded-for": `${ip}, 34.0.0.1` }),
 };
 
 describe("server-render API calls are keyed by the visitor", () => {

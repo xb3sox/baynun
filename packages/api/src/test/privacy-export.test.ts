@@ -15,19 +15,32 @@ import {
   appointmentRequest,
   auditEvent,
   channelConnection,
+  channelOptOut,
   contact,
+  contactField,
+  contactNote,
+  contactSegment,
   conversation,
+  conversationAnalysis,
   dataSource,
   emailChannel,
+  helpdeskConnection,
+  helpdeskTicket,
   invitation,
   lead,
   member,
   message,
   messageAttachment,
+  messageTranslation,
+  mission,
+  missionContact,
   notification,
   organization,
+  telegramChannel,
   user,
   webhookEndpoint,
+  whatsappCampaign,
+  whatsappCampaignRecipient,
   workspaceSecret,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -113,6 +126,12 @@ interface ExportFile {
   leads: { id: string }[];
   appointments: { id: string }[];
   notifications: { id: string }[];
+  channelOptOuts: {
+    channel: string;
+    contactId: string;
+    optedOut: boolean;
+    keyword: string | null;
+  }[];
   invitations: { email: string }[];
   auditEvents: { action: string }[];
 }
@@ -305,6 +324,25 @@ beforeAll(async () => {
     address: `support-${RUN_ID}@example.com`,
     inboundTokenHash: `${SECRET}-inbound`,
   });
+  const [bot] = await db
+    .insert(telegramChannel)
+    .values({
+      workspaceId: orgId,
+      agentId,
+      botId: `bot-${RUN_ID}`,
+      botTokenEncrypted: `${SECRET}-bot`,
+      webhookSecretHash: `${SECRET}-hook`,
+    })
+    .returning({ id: telegramChannel.id });
+  // A STOP on the Telegram bot (missions, #648).
+  await db.insert(channelOptOut).values({
+    workspaceId: orgId,
+    channel: "telegram",
+    telegramChannelId: bot!.id,
+    contactId,
+    eventAt: new Date(),
+    keyword: "stop",
+  });
 
   await seedOtherWorkspace();
 }, 60_000);
@@ -370,6 +408,14 @@ describe("Issue #76: workspace data export", () => {
     expect(file.leads).toHaveLength(1);
     expect(file.appointments).toHaveLength(1);
     expect(file.notifications).toHaveLength(1);
+    expect(file.channelOptOuts).toEqual([
+      expect.objectContaining({
+        channel: "telegram",
+        contactId,
+        optedOut: true,
+        keyword: "stop",
+      }),
+    ]);
     expect(file.invitations.map((i) => i.email)).toEqual([
       `invitee-${RUN_ID}@example.com`,
     ]);
@@ -425,6 +471,260 @@ describe("Issue #76: workspace data export", () => {
     expect(result.file.truncated.messages).toBe(true);
     expect(result.file.truncated.conversations).toBe(false);
     expect(result.truncated).toEqual(["messages"]);
+  });
+
+  it("carries the contact profile data: custom fields, notes, segments (#480)", async () => {
+    const [field] = await db
+      .insert(contactField)
+      .values({
+        workspaceId: orgId,
+        key: "tier",
+        label: "Tier",
+        type: "select",
+        options: ["gold", "silver"],
+      })
+      .returning();
+    await db
+      .update(contact)
+      .set({ customFields: { tier: "gold" }, emailTrusted: true })
+      .where(eq(contact.id, contactId));
+    const [note] = await db
+      .insert(contactNote)
+      .values({
+        workspaceId: orgId,
+        contactId,
+        authorUserId: owner.id,
+        body: `note-${RUN_ID}`,
+      })
+      .returning();
+    const [segment] = await db
+      .insert(contactSegment)
+      .values({
+        workspaceId: orgId,
+        name: `VIP ${RUN_ID}`,
+        filter: {
+          q: "sara",
+          fields: [{ key: "tier", op: "eq", value: "gold" }],
+        },
+        createdByUserId: owner.id,
+      })
+      .returning();
+    // Another workspace's notes, fields and segments never leak in.
+    const [otherContact] = await db
+      .select({ id: contact.id })
+      .from(contact)
+      .where(eq(contact.workspaceId, OTHER_ORG));
+    await db.insert(contactField).values({
+      workspaceId: OTHER_ORG,
+      key: `other-field-${RUN_ID}`,
+      label: "Other",
+    });
+    await db.insert(contactNote).values({
+      workspaceId: OTHER_ORG,
+      contactId: otherContact!.id,
+      body: `other-note-${RUN_ID}`,
+    });
+    await db.insert(contactSegment).values({
+      workspaceId: OTHER_ORG,
+      name: `other-segment-${RUN_ID}`,
+      filter: {},
+    });
+
+    const result = await buildWorkspaceExport(orgId);
+    const raw = JSON.stringify(result.file);
+    expect(raw).not.toContain(`other-field-${RUN_ID}`);
+    expect(raw).not.toContain(`other-note-${RUN_ID}`);
+    expect(raw).not.toContain(`other-segment-${RUN_ID}`);
+
+    expect(result.file.contacts).toEqual([
+      expect.objectContaining({
+        id: contactId,
+        customFields: { tier: "gold" },
+        emailTrusted: true,
+      }),
+    ]);
+    expect(result.file.contactFields).toEqual([
+      expect.objectContaining({
+        id: field!.id,
+        key: "tier",
+        label: "Tier",
+        type: "select",
+        options: ["gold", "silver"],
+      }),
+    ]);
+    expect(result.file.contactNotes).toEqual([
+      expect.objectContaining({
+        id: note!.id,
+        contactId,
+        authorUserId: owner.id,
+        body: `note-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.file.contactSegments).toEqual([
+      expect.objectContaining({
+        id: segment!.id,
+        name: `VIP ${RUN_ID}`,
+        filter: segment!.filter,
+        createdByUserId: owner.id,
+      }),
+    ]);
+    expect(result.counts).toMatchObject({
+      contactFields: 1,
+      contactNotes: 1,
+      contactSegments: 1,
+    });
+
+    const cut = await buildWorkspaceExport(orgId, {
+      limits: { contactNotes: 0 },
+    });
+    expect(cut.file.contactNotes).toEqual([]);
+    expect(cut.truncated).toEqual(["contactNotes"]);
+  });
+
+  it("carries missions, campaigns, translations, analysis and helpdesk tickets", async () => {
+    const [bot] = await db
+      .select({ id: telegramChannel.id })
+      .from(telegramChannel)
+      .where(eq(telegramChannel.workspaceId, orgId));
+    const [connection] = await db
+      .select({ id: channelConnection.id })
+      .from(channelConnection)
+      .where(eq(channelConnection.workspaceId, orgId));
+    const [createdMission] = await db
+      .insert(mission)
+      .values({
+        workspaceId: orgId,
+        name: `mission-${RUN_ID}`,
+        goal: "books a visit",
+        channel: "telegram",
+        telegramChannelId: bot!.id,
+        openingText: `opening-${RUN_ID}`,
+        maxAttempts: 2,
+        followUpAfterHours: 24,
+      })
+      .returning();
+    await db.insert(missionContact).values({
+      workspaceId: orgId,
+      missionId: createdMission!.id,
+      contactId,
+      conversationId,
+      nextActionAt: new Date(),
+      draftKind: "text",
+      draftText: `draft-${RUN_ID}`,
+    });
+    const [campaign] = await db
+      .insert(whatsappCampaign)
+      .values({
+        workspaceId: orgId,
+        name: `campaign-${RUN_ID}`,
+        connectionId: connection!.id,
+        templateName: "promo",
+        templateLanguage: "ar",
+        scheduledAt: new Date(),
+      })
+      .returning();
+    await db.insert(whatsappCampaignRecipient).values({
+      workspaceId: orgId,
+      campaignId: campaign!.id,
+      contactId,
+      status: "skipped",
+      skipReason: "contact_opted_out",
+    });
+    await db.insert(messageTranslation).values({
+      workspaceId: orgId,
+      conversationId,
+      messageId: messageIds[0]!,
+      language: "en",
+      content: `translated-${RUN_ID}`,
+      model: "test-model",
+    });
+    await db.insert(conversationAnalysis).values({
+      conversationId,
+      workspaceId: orgId,
+      intent: `intent-${RUN_ID}`,
+      topic: "pricing",
+      needsFollowUp: true,
+    });
+    const [helpdesk] = await db
+      .insert(helpdeskConnection)
+      .values({
+        workspaceId: orgId,
+        provider: "zendesk",
+        accountId: `acme-${RUN_ID}`,
+        credentialsEncrypted: `${SECRET}-helpdesk`,
+      })
+      .returning();
+    await db.insert(helpdeskTicket).values({
+      workspaceId: orgId,
+      connectionId: helpdesk!.id,
+      conversationId,
+      externalTicketId: `ticket-${RUN_ID}`,
+    });
+
+    const result = await buildWorkspaceExport(orgId);
+    const raw = JSON.stringify(result.file);
+    expect(raw).not.toContain(SECRET);
+    expect(raw).not.toContain(`"credentialsEncrypted"`);
+
+    expect(result.file.missions).toEqual([
+      expect.objectContaining({
+        id: createdMission!.id,
+        name: `mission-${RUN_ID}`,
+        goal: "books a visit",
+        openingText: `opening-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.file.missionContacts).toEqual([
+      expect.objectContaining({
+        missionId: createdMission!.id,
+        contactId,
+        draftText: `draft-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.file.campaigns).toEqual([
+      expect.objectContaining({
+        id: campaign!.id,
+        name: `campaign-${RUN_ID}`,
+        templateName: "promo",
+      }),
+    ]);
+    expect(result.file.campaignRecipients).toEqual([
+      expect.objectContaining({
+        campaignId: campaign!.id,
+        contactId,
+        status: "skipped",
+        skipReason: "contact_opted_out",
+      }),
+    ]);
+    expect(result.file.messageTranslations).toEqual([
+      expect.objectContaining({
+        messageId: messageIds[0],
+        language: "en",
+        content: `translated-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.file.conversationAnalyses).toEqual([
+      expect.objectContaining({
+        conversationId,
+        intent: `intent-${RUN_ID}`,
+        topic: "pricing",
+        needsFollowUp: true,
+      }),
+    ]);
+    expect(result.file.helpdeskTickets).toEqual([
+      expect.objectContaining({
+        conversationId,
+        provider: "zendesk",
+        externalTicketId: `ticket-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.truncated).toEqual([]);
+
+    const cut = await buildWorkspaceExport(orgId, {
+      limits: { missionContacts: 0 },
+    });
+    expect(cut.file.missionContacts).toEqual([]);
+    expect(cut.truncated).toEqual(["missionContacts"]);
   });
 
   it("is rate-limited per workspace", async () => {

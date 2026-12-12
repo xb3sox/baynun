@@ -535,6 +535,7 @@ export function Thread({
         channel={conversation.channel}
         whatsapp={conversation.whatsapp}
         telegram={conversation.channel === "telegram"}
+        replyWindowClosed={conversation.meta?.windowOpen === false}
         isSending={send.isPending}
         canTranslate={translating}
         templateComposer={

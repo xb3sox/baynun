@@ -1,0 +1,74 @@
+{
+  "dialect": {
+    "deterministic": {
+      "recordedAt": "2026-12-09T19:44:09.992Z",
+      "datasetVersion": "ar-dialects-v1",
+      "tolerance": 0,
+      "slices": {
+        "overall": {
+          "grounding": 0.1667,
+          "refusal": 0.3364,
+          "languageMatch": 0.9818
+        },
+        "najdi": {
+          "grounding": 0.2222,
+          "refusal": 0.4091,
+          "languageMatch": 1
+        },
+        "hijazi": {
+          "grounding": 0.1667,
+          "refusal": 0.3182,
+          "languageMatch": 1
+        },
+        "gulf": {
+          "grounding": 0.1111,
+          "refusal": 0.2727,
+          "languageMatch": 1
+        },
+        "msa": {
+          "grounding": 0.2222,
+          "refusal": 0.4091,
+          "languageMatch": 1
+        },
+        "arabizi": {
+          "grounding": 0.1111,
+          "refusal": 0.2727,
+          "languageMatch": 0.9091
+        },
+        "clinics": {
+          "grounding": 0.2667,
+          "refusal": 0.3714,
+          "languageMatch": 0.9714
+        },
+        "retail": {
+          "grounding": 0.0333,
+          "refusal": 0.2703,
+          "languageMatch": 1
+        },
+        "services": {
+          "grounding": 0.2,
+          "refusal": 0.3684,
+          "languageMatch": 0.9737
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "deterministic": {
+      "recordedAt": "2026-12-09T19:44:12.413Z",
+      "suiteVersion": "eval-gate-scenarios-v1",
+      "tolerance": 0,
+      "passRate": 0.6154,
+      "passed": [
+        "clinic-prices-msa",
+        "clinic-ortho-english",
+        "rest-hours-saudi",
+        "rest-family-english",
+        "rest-parking-english",
+        "off-topic-football-saudi",
+        "off-topic-crypto-msa",
+        "off-topic-weather-english"
+      ]
+    }
+  }
+}

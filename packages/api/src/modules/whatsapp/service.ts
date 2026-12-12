@@ -36,13 +36,16 @@ import { matchButton, matchTappedChoice } from "../chat/flows";
 import { quickRepliesOf } from "../chat/quick-replies";
 import { executeGroundedChatTurn } from "../chat/service";
 import { recordVisitorMessage } from "../escalation/handoff";
+import { recordMissionReply } from "../missions/service";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../tools/secrets-vault";
 import { recordCampaignReply } from "./campaigns";
 import { CHOICES_SENT_AS_KEY } from "./graph-provider";
-import { applyOptKeyword, classifyOptKeyword } from "./opt-out";
+import { applyOptKeyword, classifyOptKeyword, consentTimeOf } from "./opt-out";
+
+export { consentTimeOf };
 import { applyWhatsAppStatus } from "./outbox";
 import { whatsappSecretAad } from "./provider";
 import { findOrCreateWhatsAppThread } from "./thread";
@@ -61,6 +64,8 @@ type RecordedVisitorMessage = Awaited<ReturnType<typeof recordVisitorMessage>>;
 export const MAX_WHATSAPP_TEXT_CHARS = 4096;
 const MAX_PROFILE_NAME_CHARS = 100;
 const WEBHOOK_REQUESTS_PER_CONNECTION_PER_MINUTE = 600;
+/** Distinct phone numbers one delivery may name (each a lookup and HMAC). */
+const MAX_PHONE_NUMBERS_PER_DELIVERY = 10;
 
 export interface InboundWhatsAppMessage {
   providerMessageId: string;
@@ -482,20 +487,6 @@ async function findOrCreateConversation(
 }
 
 /**
- * Consent time of a stored inbound message, decided once when it was first
- * stored: Meta's timestamp from that delivery (`providerSentAt`), else our
- * receipt time. Redeliveries never change it.
- */
-export function consentTimeOf(stored: {
-  metadata: Record<string, unknown> | null;
-  createdAt: Date;
-}): Date {
-  const raw = stored.metadata?.providerSentAt;
-  const at = typeof raw === "string" ? new Date(raw) : null;
-  return at && !Number.isNaN(at.getTime()) ? at : stored.createdAt;
-}
-
-/**
  * Applies the opt-out / opt-in keyword of a STORED message (its stored text
  * and consent time, never the delivery payload); true when it is one.
  * Idempotent, so every delivery of the same provider message may call it.
@@ -679,6 +670,13 @@ export async function storeInboundMessage(
       connectionId: conn.id,
       contactId,
     });
+    // Makes the contact's open missions on this number judge the reply.
+    await recordMissionReply({
+      workspaceId: conn.workspaceId,
+      channel: "whatsapp",
+      targetId: conn.id,
+      contactId,
+    });
     return {
       conversationId,
       recorded,
@@ -766,7 +764,16 @@ export async function receiveWhatsAppWebhook(input: {
   payload: unknown;
 }): Promise<WebhookReceipt> {
   const changes = parseWhatsAppPayload(input.payload);
-  const phoneNumberIds = [...new Set(changes.map((c) => c.phoneNumberId))];
+  const referenced = [...new Set(changes.map((c) => c.phoneNumberId))];
+  // Bounds what an unverified request costs (lookups and HMACs); changes
+  // for numbers past the cap are dropped like unknown ones.
+  const phoneNumberIds = referenced.slice(0, MAX_PHONE_NUMBERS_PER_DELIVERY);
+  if (referenced.length > phoneNumberIds.length) {
+    logger.warn(
+      { dropped: referenced.length - phoneNumberIds.length },
+      "WhatsApp delivery names too many phone numbers; the rest are dropped",
+    );
+  }
   const connections =
     phoneNumberIds.length > 0
       ? await db

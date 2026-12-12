@@ -45,6 +45,14 @@ describe("sitemap", () => {
     }
   });
 
+  it("lists the changelog in Arabic and English", () => {
+    for (const locale of ["ar", "en"]) {
+      expect(urls.some((url) => url.endsWith(`/${locale}/changelog`))).toBe(
+        true,
+      );
+    }
+  });
+
   it("lists the Chatbase comparison and alternatives pages in both languages", () => {
     for (const locale of ["ar", "en"]) {
       for (const path of ["compare/chatbase", "alternatives/chatbase"]) {
@@ -53,5 +61,10 @@ describe("sitemap", () => {
         );
       }
     }
+  });
+
+  it("leaves the pricing page out until it is published", () => {
+    // IS_PRICING_PUBLISHED is off until the margin check (#350).
+    expect(urls.some((url) => url.endsWith("/pricing"))).toBe(false);
   });
 });

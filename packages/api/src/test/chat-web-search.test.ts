@@ -206,6 +206,11 @@ async function createWorkspace(label: string) {
   });
   if (!org) throw new Error("Failed to create test organization");
   orgIds.push(org.id);
+  // Plan limits, not the 14-day trial's (#71): the quota test exhausts them.
+  await db
+    .update(organization)
+    .set({ trialEndsAt: null })
+    .where(eq(organization.id, org.id));
   const [created] = await db
     .insert(agent)
     .values({

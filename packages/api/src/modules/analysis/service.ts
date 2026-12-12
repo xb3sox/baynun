@@ -3,8 +3,9 @@
  * claims a few conversations that have a visitor message the last analysis
  * did not read (or a staff reply, while it says a follow-up is needed) and
  * have been quiet for a moment, extracts sentiment, intent, topic,
- * follow-up need and the owner's custom fields with one structured-output
- * call (metered like every other AI call), stores them,
+ * follow-up need, outcome (issue #607: the model's proposal settled by what
+ * the database knows, see `outcome.ts`) and the owner's custom fields with
+ * one structured-output call (metered like every other AI call), stores them,
  * applies the agent's triage rules and, when the agent has it turned on,
  * hands a conversation that turned negative to a human (the built-in
  * handoff with its "a teammate will reply" notice, as the escalate API
@@ -46,7 +47,7 @@ import { logger } from "@workspace/shared/logger";
 import { checkWorkspaceSpendCap } from "../abuse/service";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
-import { deliverPendingTelegramReplies } from "../channels/telegram/outbound";
+import { deliverPendingChannelReplies } from "../channels/push";
 import { calculateModelCostUsd } from "../chat/model-gateway";
 import {
   REOPEN_SYSTEM_MESSAGES,
@@ -57,8 +58,10 @@ import {
   teammateWillReplyText,
 } from "../escalation/notice";
 import { extractConversationAnalysis } from "./extract";
+import { deriveConversationOutcome, lastReplyRefused } from "./outcome";
 import { analysisRuleValues, triageFromRules } from "./rules";
 import { resolveAnalysisSettings } from "./settings";
+import { loadOutcomeSignals } from "./signals";
 
 import type { AiConfig } from "../ai/provider";
 import type { AuditTx } from "../audit/service";
@@ -214,6 +217,7 @@ async function loadTranscript(conversationId: string) {
     .select({
       senderType: message.senderType,
       content: message.content,
+      isRefusal: message.isRefusal,
       // Full precision (microseconds): a Date would round it down, and the
       // message would look newer than what was analysed forever.
       createdAt: sql<string>`${message.createdAt}::text`,
@@ -234,13 +238,17 @@ async function loadTranscript(conversationId: string) {
         (row) => row.senderType === "visitor" || row.senderType === "human",
       )?.createdAt
     : undefined;
-  const transcript = [...rows]
-    .reverse()
-    .flatMap((row): TranscriptLine[] =>
-      isTranscriptRole(row.senderType)
-        ? [{ role: row.senderType, content: row.content }]
-        : [],
-    );
+  const transcript = [...rows].reverse().flatMap((row): TranscriptLine[] =>
+    isTranscriptRole(row.senderType)
+      ? [
+          {
+            role: row.senderType,
+            content: row.content,
+            ...(row.isRefusal ? { refused: true } : {}),
+          },
+        ]
+      : [],
+  );
   return { through, transcript };
 }
 
@@ -373,6 +381,8 @@ async function storeAnalysis(input: {
   modelName: string;
   through: string;
   analysis: ExtractedAnalysis;
+  /** The latest AI reply was a refusal (the unresolved-inquiry signal). */
+  lastReplyRefused: boolean;
   settings: ReturnType<typeof resolveAnalysisSettings>;
   /**
    * What the customer reads when the conversation is handed off; null when
@@ -411,6 +421,21 @@ async function storeAnalysis(input: {
       !(await reopenedSinceAnalysis(tx, input.conversationId));
 
     const { analysis } = input;
+    // Only a conversation that turns negative while the AI answers it.
+    const notice = input.handoffNotice;
+    const handsOff =
+      notice !== null && !repeatsMood && conv.status === "active";
+    const signals = await loadOutcomeSignals(tx, input);
+    const outcome = deriveConversationOutcome({
+      model: analysis.outcome,
+      needsFollowUp: analysis.needsFollowUp,
+      signals: {
+        ...signals,
+        // This result hands it to a person.
+        humanInvolved: signals.humanInvolved || handsOff,
+        lastReplyRefused: input.lastReplyRefused,
+      },
+    });
     await tx
       .update(conversationAnalysis)
       .set({
@@ -418,6 +443,7 @@ async function storeAnalysis(input: {
         intent: analysis.intent,
         topic: analysis.topic,
         needsFollowUp: analysis.needsFollowUp,
+        outcome,
         fields: analysis.fields,
         model: input.modelName,
         analyzedThrough: timestampSql(input.through),
@@ -488,11 +514,7 @@ async function storeAnalysis(input: {
       );
     }
 
-    // Only a conversation that turns negative while the AI answers it.
-    const notice = input.handoffNotice;
-    const handsOff =
-      notice !== null && !repeatsMood && conv.status === "active";
-    if (handsOff) {
+    if (handsOff && notice !== null) {
       await transitionConversation(
         {
           workspaceId: input.workspaceId,
@@ -598,6 +620,7 @@ async function analyzeConversation(
     modelName,
     through,
     analysis: result.analysis,
+    lastReplyRefused: lastReplyRefused(transcript),
     settings,
     // In the agent's language (else the customer's), like its replies.
     handoffNotice:
@@ -607,15 +630,16 @@ async function analyzeConversation(
         : null,
   });
   if (!stored?.handedOff) return "analyzed";
-  // Telegram's notice was stored `pending`: push it now that it committed
-  // (a no-op for other channels; a failed push is settled on the message).
-  await deliverPendingTelegramReplies({
+  // A pushed channel's notice was stored `pending`: push it now that it
+  // committed (a no-op for other channels; a failed push is settled on the
+  // message).
+  await deliverPendingChannelReplies({
     workspaceId: claimed.workspaceId,
     conversationId: claimed.id,
   }).catch((error: unknown) => {
     logger.error(
       { error, conversationId: claimed.id },
-      "Pushing the Telegram handoff notice failed",
+      "Pushing the handoff notice failed",
     );
   });
   return "handedOff";
