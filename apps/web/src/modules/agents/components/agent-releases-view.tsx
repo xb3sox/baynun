@@ -16,7 +16,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { agentDetailQuery } from "../lib/agent-detail";
 import { AgentStatus } from "./agent-status";
 
-/** What is live now; "Publish Release" in the header ships a new one. */
+/** What is live now; "Publish release" in the header ships a new one. */
 export function AgentReleasesView({ agentId }: { agentId: string }) {
   const { t } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();

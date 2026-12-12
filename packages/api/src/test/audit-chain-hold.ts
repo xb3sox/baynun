@@ -10,6 +10,8 @@ export interface AuditChainHold {
   done: Promise<void>;
   /** Waits until `count` backends wait on the hold, directly or not. */
   waitFor: (count: number) => Promise<void>;
+  /** How many backends wait on the hold now, directly or not. */
+  waiting: () => Promise<number>;
 }
 
 /**
@@ -57,5 +59,5 @@ export async function holdAuditChains(
     }
     expect(await waiting()).toBeGreaterThanOrEqual(count);
   };
-  return { release, done, waitFor };
+  return { release, done, waitFor, waiting };
 }
