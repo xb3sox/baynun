@@ -1,6 +1,7 @@
 import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -174,6 +175,12 @@ export const paymentAttempt = pgTable(
      * downgrades to Free; set once, so the warning is sent at most once.
      */
     downgradeWarnedAt: timestamp(),
+    /**
+     * Priced at the Founding-50 price (#689): a checkout that holds or
+     * reserves the workspace's `founding_seat`, or a renewal inside its
+     * 24 months.
+     */
+    founding: boolean().notNull().default(false),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -395,6 +402,41 @@ export const trialRedemption = pgTable(
   (t) => [index("trial_redemption_workspace_idx").on(t.workspaceId)],
 );
 
+/**
+ * Founding-50 seats (#689): the first `FOUNDING_OFFER.stores` paying
+ * workspaces pay the founding price for 24 months on the plan they bought.
+ * The seat number is the key and the check bounds it, so two checkouts
+ * racing for the last seat cannot both hold it; one row per workspace
+ * (unique). A checkout reserves a seat (`startsAt` null) until its invoice
+ * expires; the first paid founding checkout starts it. A started seat
+ * outlives the workspace (`workspaceId` goes null): it was one of the 50.
+ */
+export const foundingSeat = pgTable(
+  "founding_seat",
+  {
+    seat: integer().primaryKey(),
+    workspaceId: text()
+      .unique()
+      .references(() => organization.id, { onDelete: "set null" }),
+    /** The plan the founding price is locked to. */
+    planId: text().notNull(),
+    /** The checkout that reserved it, then the one whose payment started it. */
+    attemptId: text(),
+    reservedAt: timestamp().notNull().defaultNow(),
+    /** When the first founding payment was made; null while reserved. */
+    startsAt: timestamp(),
+    /** `startsAt` + 24 months: periods starting from here pay list price. */
+    endsAt: timestamp(),
+  },
+  (t) => [
+    check("founding_seat_number", sql`${t.seat} between 1 and 50`),
+    check(
+      "founding_seat_window",
+      sql`(${t.startsAt} is null) = (${t.endsAt} is null)`,
+    ),
+  ],
+);
+
 export const customerRelations = relations(customer, ({ many }) => ({
   subscriptions: many(subscription),
   orders: many(order),
@@ -451,3 +493,5 @@ export type InsertSubscriptionCancellation =
 export type SelectOrder = z.infer<typeof selectOrderSchema>;
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type UpdateOrder = z.infer<typeof updateOrderSchema>;
+
+export type SelectFoundingSeat = typeof foundingSeat.$inferSelect;

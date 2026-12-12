@@ -1,3 +1,4 @@
+import { FOUNDING_OFFER } from "@workspace/billing";
 import {
   aliasedTable,
   and,
@@ -29,6 +30,7 @@ import {
   fetchPayment,
   MoyasarNotFoundError,
 } from "./api";
+import { releaseRefundedFoundingSeat, startFoundingSeat } from "./founding";
 import {
   classifyPayment,
   ledgerEventsFor,
@@ -208,6 +210,16 @@ const activate = async (
         .set({ status: "active" })
         .where(eq(subscription.id, attempt.renewsSubscriptionId));
     }
+  }
+
+  // A paid founding checkout starts the workspace's Founding-50 window.
+  if (!attempt.renewsSubscriptionId) {
+    await startFoundingSeat(
+      tx,
+      attempt,
+      startsAt,
+      addMonths(startsAt, FOUNDING_OFFER.months),
+    );
   }
 
   const [row] = await tx
@@ -493,7 +505,10 @@ const applyTransition = async (
     decision.effect === "grant"
       ? await activate(tx, attempt, paymentId, now)
       : {};
-  if (decision.effect === "end") await endPeriod(tx, attempt, now);
+  if (decision.effect === "end") {
+    await endPeriod(tx, attempt, now);
+    await releaseRefundedFoundingSeat(tx, attempt);
+  }
   if (decision.next === "failed") await markRenewedPastDue(tx, attempt, now);
 
   await tx

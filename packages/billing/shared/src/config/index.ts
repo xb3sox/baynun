@@ -36,8 +36,9 @@ const ANNUAL_MONTHS_CHARGED = 10;
 /**
  * Founding-50 (#350, revised 2026-12-11): the first 50 stores that sign
  * before 1 February 2027 (Riyadh time) pay 50% off their plan for 24 months,
- * at the plan's quota as it is when they sign. Checkout does not apply it
- * yet: paid plans start through sales while `PAID_CHECKOUT_ENABLED` is off.
+ * at the plan's quota as it is when they sign. Moyasar checkout and
+ * renewals charge `foundingPrice()` to a workspace holding one of the
+ * `stores` seats (#689); the seat count is bounded in the database too.
  */
 export const FOUNDING_OFFER = {
   percentOff: 50,

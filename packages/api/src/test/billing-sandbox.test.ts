@@ -43,6 +43,8 @@ vi.mock("@workspace/billing", async (importOriginal) => {
   };
   return {
     ...actual,
+    // Founding-50 seats are global; founding-checkout.test.ts owns them.
+    FOUNDING_OFFER: { ...actual.FOUNDING_OFFER, stores: 0 },
     // Plan checkout ships off (`PAID_CHECKOUT_ENABLED`); this suite buys plans.
     PAID_CHECKOUT_ENABLED: true,
     findVariantById: (id: string) =>

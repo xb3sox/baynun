@@ -1,0 +1,426 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { count, desc, eq, inArray } from "@workspace/db";
+import {
+  customer,
+  foundingSeat,
+  organization,
+  paymentAttempt,
+  paymentEvent,
+  subscription,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+
+import { createMoyasarSimulator } from "./moyasar-simulator";
+
+import type { RenewalPriceChange } from "@workspace/billing-web/moyasar";
+
+const SECRET = vi.hoisted(() => {
+  const secret = "whsec_test_moyasar_0123456789";
+  process.env.MOYASAR_SECRET_KEY = "sk_test_simulated";
+  process.env.MOYASAR_WEBHOOK_SECRET = secret;
+  return secret;
+});
+
+// Plan checkout ships off (`PAID_CHECKOUT_ENABLED`); this suite buys plans
+// at the real catalog prices, VAT and Founding-50 offer.
+vi.mock("@workspace/billing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/billing")>()),
+  PAID_CHECKOUT_ENABLED: true,
+}));
+
+const { appRouter } = await import("../index");
+const { renewMoyasarSubscriptions, strategy: moyasar } =
+  await import("@workspace/billing-web/moyasar");
+const { FOUNDING_OFFER, addVat, config, foundingPrice } =
+  await import("@workspace/billing");
+
+const ORIGIN = "http://localhost:3000";
+const RUN_ID = crypto.randomUUID().slice(0, 8);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const orgIds: string[] = [];
+const redirect = {
+  success: `${ORIGIN}/billing/success`,
+  cancel: `${ORIGIN}/billing/cancel`,
+};
+const sim = createMoyasarSimulator(globalThis.fetch);
+
+/** A real SAR plan variant and its list price before VAT. */
+const variantOf = (planId: string, interval: "month" | "year") => {
+  const variant = config.plans
+    .find((plan) => plan.id === planId)!
+    .variants.find(
+      (v) => !v.custom && v.model === "recurring" && v.interval === interval,
+    )!;
+  return { id: variant.id, cost: "cost" in variant ? variant.cost : 0 };
+};
+const STARTER_MONTH = variantOf("starter", "month");
+const STARTER_YEAR = variantOf("starter", "year");
+const GROWTH_MONTH = variantOf("growth", "month");
+const listCharge = (v: { cost: number }) => addVat(v.cost);
+const foundingCharge = (v: { cost: number }) => addVat(foundingPrice(v.cost));
+
+const createOrg = async (label: string) => {
+  const id = `fnd-${label}-${RUN_ID}`;
+  await db.insert(organization).values({
+    id,
+    name: id,
+    slug: id,
+    createdAt: new Date(),
+  });
+  orgIds.push(id);
+  return id;
+};
+
+/** Checkout straight through the provider; returns the new attempt. */
+const checkout = async (referenceId: string, variantId: string) => {
+  await moyasar.checkout({
+    referenceId,
+    variant: { id: variantId },
+    redirect,
+    user: { id: referenceId, email: `${referenceId}@example.com` },
+  } as Parameters<typeof moyasar.checkout>[0]);
+  const [attempt] = await db
+    .select()
+    .from(paymentAttempt)
+    .where(eq(paymentAttempt.referenceId, referenceId))
+    .orderBy(desc(paymentAttempt.createdAt))
+    .limit(1);
+  return attempt!;
+};
+
+const webhook = (paymentId: string, type = "payment_paid") =>
+  appRouter.request(`${ORIGIN}/api/billing/webhook/moyasar`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: crypto.randomUUID(),
+      type,
+      created_at: new Date().toISOString(),
+      secret_token: SECRET,
+      account_name: "test",
+      live: false,
+      data: { id: paymentId, status: "paid", amount: 1, currency: "SAR" },
+    }),
+  });
+
+/** Pays the attempt's invoice; returns the paying payment id. */
+const pay = async (attempt: { providerInvoiceId: string | null }) => {
+  const payment = sim.pay(attempt.providerInvoiceId!);
+  expect((await webhook(payment.id)).status).toBe(200);
+  return payment.id;
+};
+
+const seatOf = async (workspaceId: string) =>
+  (
+    await db
+      .select()
+      .from(foundingSeat)
+      .where(eq(foundingSeat.workspaceId, workspaceId))
+  )[0] ?? null;
+
+const seatCount = async () =>
+  (await db.select({ n: count() }).from(foundingSeat))[0]!.n;
+
+const renewalOf = async (subscriptionId: string) =>
+  (
+    await db
+      .select()
+      .from(paymentAttempt)
+      .where(eq(paymentAttempt.renewsSubscriptionId, subscriptionId))
+  )[0]!;
+
+const periodOf = async (workspaceId: string) =>
+  (
+    await db
+      .select({ sub: subscription })
+      .from(subscription)
+      .innerJoin(customer, eq(customer.id, subscription.customerId))
+      .where(eq(customer.referenceId, workspaceId))
+      .orderBy(desc(subscription.periodEndsAt))
+      .limit(1)
+  )[0]!.sub;
+
+/** Fills every free seat but `leave` with started seats of new workspaces. */
+const fillSeats = async (leave: number) => {
+  const taken = new Set(
+    (await db.select({ seat: foundingSeat.seat }).from(foundingSeat)).map(
+      (row) => row.seat,
+    ),
+  );
+  const free = Array.from({ length: FOUNDING_OFFER.stores }, (_, i) => i + 1)
+    .filter((seat) => !taken.has(seat))
+    .slice(leave);
+  const now = new Date();
+  for (const seat of free) {
+    const workspaceId = await createOrg(`fill${seat}`);
+    await db.insert(foundingSeat).values({
+      seat,
+      workspaceId,
+      planId: "starter",
+      reservedAt: now,
+      startsAt: now,
+      endsAt: new Date(now.getTime() + 730 * DAY_MS),
+    });
+  }
+};
+
+beforeAll(async () => {
+  vi.stubGlobal("fetch", sim.fetch);
+  // The 50 seats are global: start this suite from none (a test database;
+  // every other suite that buys plans mocks the offer to 0 seats).
+  await db.delete(foundingSeat);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await db.delete(foundingSeat);
+  if (!orgIds.length) return;
+  await db
+    .delete(paymentAttempt)
+    .where(inArray(paymentAttempt.referenceId, orgIds));
+  await db
+    .delete(paymentEvent)
+    .where(inArray(paymentEvent.referenceId, orgIds));
+  await db.delete(customer).where(inArray(customer.referenceId, orgIds));
+  await db.delete(organization).where(inArray(organization.id, orgIds));
+});
+
+describe("Founding-50 at checkout (#689)", () => {
+  it("charges the founding price and starts a 24-month seat once paid", async () => {
+    const org = await createOrg("month");
+    const attempt = await checkout(org, STARTER_MONTH.id);
+    expect(attempt.founding).toBe(true);
+    expect(attempt.amount).toBe(foundingCharge(STARTER_MONTH));
+    expect(attempt.amount).toBeLessThan(listCharge(STARTER_MONTH));
+    expect(sim.invoices.get(attempt.providerInvoiceId!)?.amount).toBe(
+      attempt.amount,
+    );
+
+    // Reserved, not started, until paid.
+    const reserved = await seatOf(org);
+    expect(reserved).toMatchObject({ planId: "starter", startsAt: null });
+    expect(reserved?.attemptId).toBe(attempt.id);
+
+    await pay(attempt);
+    const seat = await seatOf(org);
+    const period = await periodOf(org);
+    expect(seat?.startsAt).toEqual(period.periodStartsAt);
+    const endsAt = new Date(period.periodStartsAt);
+    endsAt.setUTCMonth(endsAt.getUTCMonth() + 24);
+    expect(seat?.endsAt?.getTime()).toBeGreaterThanOrEqual(
+      endsAt.getTime() - 3 * DAY_MS,
+    );
+    expect(seat?.endsAt?.getTime()).toBeLessThanOrEqual(endsAt.getTime());
+
+    // A second checkout on the same plan (monthly -> yearly) stays founding
+    // and keeps the original start; another plan is at list price.
+    const year = await checkout(org, STARTER_YEAR.id);
+    expect(year.amount).toBe(foundingCharge(STARTER_YEAR));
+    const growth = await checkout(org, GROWTH_MONTH.id);
+    expect(growth).toMatchObject({
+      founding: false,
+      amount: listCharge(GROWTH_MONTH),
+    });
+    expect((await seatOf(org))?.startsAt).toEqual(seat?.startsAt);
+  });
+
+  it("annual plans: the founding year is the year's price with 50% off", async () => {
+    const org = await createOrg("year");
+    const attempt = await checkout(org, STARTER_YEAR.id);
+    expect(attempt).toMatchObject({
+      founding: true,
+      interval: "year",
+      amount: foundingCharge(STARTER_YEAR),
+    });
+    expect(foundingPrice(STARTER_YEAR.cost)).toBe(
+      foundingPrice(STARTER_MONTH.cost) * 10,
+    );
+    await pay(attempt);
+    expect((await seatOf(org))?.startsAt).not.toBeNull();
+  });
+
+  it("renewals: founding inside the 24 months, list price (with notice) after", async () => {
+    const org = await createOrg("renew");
+    const yearOrg = await createOrg("renewyear");
+    await pay(await checkout(org, STARTER_MONTH.id));
+    await pay(await checkout(yearOrg, STARTER_YEAR.id));
+    const notices: RenewalPriceChange[] = [];
+    const renew = (now: Date) =>
+      renewMoyasarSubscriptions({
+        returnUrl: `${ORIGIN}/billing`,
+        referenceIds: [org, yearOrg],
+        onPriceChange: (notice) => {
+          notices.push(notice);
+          return Promise.resolve();
+        },
+        now: () => now,
+      });
+
+    const month = await periodOf(org);
+    const year = await periodOf(yearOrg);
+    // The 23rd renewal of a 24-month window: still founding.
+    await db
+      .update(foundingSeat)
+      .set({ endsAt: new Date(month.periodEndsAt.getTime() + 30 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, org));
+    await renew(new Date(month.periodEndsAt.getTime() - DAY_MS));
+    const inside = await renewalOf(month.id);
+    expect(inside).toMatchObject({
+      founding: true,
+      amount: foundingCharge(STARTER_MONTH),
+    });
+    expect(notices).toHaveLength(0);
+
+    // The 24th period ends the window: the next one is at list price, and
+    // the payer is told before it can be paid. A period starting within
+    // days of the end (month-end clamping drift) is not a 25th month.
+    await db.delete(paymentAttempt).where(eq(paymentAttempt.id, inside.id));
+    await db
+      .update(foundingSeat)
+      .set({ endsAt: new Date(month.periodEndsAt.getTime() + 3 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, org));
+    await renew(new Date(month.periodEndsAt.getTime() - DAY_MS));
+    const after = await renewalOf(month.id);
+    expect(after).toMatchObject({
+      founding: false,
+      amount: listCharge(STARTER_MONTH),
+    });
+    expect(notices).toEqual([
+      expect.objectContaining({
+        referenceId: org,
+        previousAmount: foundingCharge(STARTER_MONTH),
+        amount: listCharge(STARTER_MONTH),
+      }),
+    ]);
+
+    // An annual founding seat renews its second year at the founding price.
+    await renew(new Date(year.periodEndsAt.getTime() - DAY_MS));
+    expect(await renewalOf(year.id)).toMatchObject({
+      founding: true,
+      interval: "year",
+      amount: foundingCharge(STARTER_YEAR),
+    });
+  });
+
+  it("is refused at and after the 2027-02-01 Riyadh deadline, kept by seat holders", async () => {
+    const holder = await createOrg("holder");
+    await pay(await checkout(holder, STARTER_MONTH.id));
+    const before = await createOrg("before");
+    const at = await createOrg("at");
+
+    // 2027-02-01 00:00 in Riyadh (UTC+3) is 2027-01-31 21:00 UTC.
+    expect(FOUNDING_OFFER.signBefore.toISOString()).toBe(
+      "2027-01-31T21:00:00.000Z",
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-31T20:59:59.999Z"));
+    expect((await checkout(before, STARTER_MONTH.id)).founding).toBe(true);
+
+    vi.setSystemTime(FOUNDING_OFFER.signBefore);
+    const late = await checkout(at, STARTER_MONTH.id);
+    expect(late).toMatchObject({
+      founding: false,
+      amount: listCharge(STARTER_MONTH),
+    });
+    expect(await seatOf(at)).toBeNull();
+    // A store that already holds a seat keeps its price after the deadline.
+    expect((await checkout(holder, STARTER_MONTH.id)).founding).toBe(true);
+    // A reservation not paid by the deadline is not renewed by a new one.
+    expect((await checkout(before, STARTER_MONTH.id)).founding).toBe(false);
+  });
+
+  it("releases the seat of a failed invoice, an expired reservation and a refunded payment", async () => {
+    const failed = await createOrg("failed");
+    sim.failNext("/invoices", 500);
+    await expect(checkout(failed, STARTER_MONTH.id)).rejects.toMatchObject({
+      code: "billing:error.checkout",
+    });
+    expect(await seatOf(failed)).toBeNull();
+
+    // An abandoned checkout's reservation is freed once its invoice can no
+    // longer be paid; the next checkout reclaims the seat.
+    const abandoned = await createOrg("abandoned");
+    await checkout(abandoned, STARTER_MONTH.id);
+    await db
+      .update(foundingSeat)
+      .set({ reservedAt: new Date(Date.now() - 2 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, abandoned));
+    await checkout(await createOrg("next"), STARTER_MONTH.id);
+    expect(await seatOf(abandoned)).toBeNull();
+
+    // A fully refunded founding payment gives the seat back.
+    const refunded = await createOrg("refunded");
+    const attempt = await checkout(refunded, STARTER_MONTH.id);
+    const paymentId = await pay(attempt);
+    expect((await seatOf(refunded))?.startsAt).not.toBeNull();
+    sim.refund(paymentId, attempt.amount);
+    expect((await webhook(paymentId, "payment_refunded")).status).toBe(200);
+    expect(await seatOf(refunded)).toBeNull();
+  });
+
+  it("the 50th and 51st stores racing: exactly one gets the last seat", async () => {
+    await fillSeats(1);
+    expect(await seatCount()).toBe(FOUNDING_OFFER.stores - 1);
+    const racers = await Promise.all(
+      ["r1", "r2", "r3", "r4"].map((label) => createOrg(label)),
+    );
+
+    const attempts = await Promise.all(
+      racers.map((org) => checkout(org, STARTER_MONTH.id)),
+    );
+    const winners = attempts.filter((attempt) => attempt.founding);
+    expect(winners).toHaveLength(1);
+    expect(winners[0]!.amount).toBe(foundingCharge(STARTER_MONTH));
+    for (const loser of attempts.filter((attempt) => !attempt.founding)) {
+      expect(loser.amount).toBe(listCharge(STARTER_MONTH));
+    }
+    expect(await seatCount()).toBe(FOUNDING_OFFER.stores);
+
+    // The 51st store, now: list price, no seat.
+    const late = await createOrg("51st");
+    expect(await checkout(late, STARTER_MONTH.id)).toMatchObject({
+      founding: false,
+      amount: listCharge(STARTER_MONTH),
+    });
+    expect(await seatOf(late)).toBeNull();
+
+    // The database refuses a 51st seat even past the code's check.
+    await expect(
+      db.insert(foundingSeat).values({ seat: 51, planId: "starter" }),
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({
+        constraint_name: "founding_seat_number",
+      }),
+    });
+    // And a workspace cannot hold two seats.
+    const [winner] = await db
+      .select()
+      .from(foundingSeat)
+      .where(eq(foundingSeat.workspaceId, winners[0]!.referenceId));
+    await db.delete(foundingSeat).where(eq(foundingSeat.seat, 1));
+    await expect(
+      db.insert(foundingSeat).values({
+        seat: 1,
+        workspaceId: winner!.workspaceId,
+        planId: "starter",
+      }),
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({
+        constraint_name: "founding_seat_workspaceId_unique",
+      }),
+    });
+  });
+});
