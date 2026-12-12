@@ -108,8 +108,10 @@ describe("org settings and audited writes share one lock order (#736)", () => {
     "a $name update and a store connect on one workspace both commit",
     async ({ run }) => {
       const ws = await createWorkspace();
-      // The update queues on the chain first; the connect then claims the
-      // trial (organization row) and queues on the chain behind it.
+      // Regression guard for the new order (passes on main too): the update
+      // queues on the chain first, then the connect. Were the trial claim to
+      // lock the organization row before the chain, the update would get the
+      // chain, wait on the row, and deadlock with the connect.
       const hold = await holdAuditChains([ws.workspaceId]);
       const settings = settle(run(ws));
       await hold.waitFor(1);
@@ -154,6 +156,9 @@ describe("org settings and audited writes share one lock order (#736)", () => {
       const atLock = new Promise<number>((resolve) => {
         locked = resolve;
       });
+      // Regression guard for the new order (passes on main too): with the
+      // chain taken first, an update that locked the row FOR UPDATE would
+      // wait on this key-share holder while it waits on the chain (40P01).
       // As a foreign-key insert does: the row FOR KEY SHARE, an audit later.
       const keyShare = settle(
         db.transaction(async (tx) => {
@@ -181,19 +186,26 @@ describe("org settings and audited writes share one lock order (#736)", () => {
         }),
       );
       const holderPid = await atLock;
-      const progress = { isSettled: false };
+      const progress = { isSettled: false, wasBlocked: false };
       const settings = settle(run(ws)).then((result) => {
         progress.isSettled = true;
         return result;
       });
-      // Until the update commits or waits on the key-share holder.
+      // The update must commit while the key-share holder is still open,
+      // never waiting on it.
       for (let i = 0; i < 200 && !progress.isSettled; i++) {
-        if (await isBlockedBy(holderPid)) break;
+        if (await isBlockedBy(holderPid)) {
+          progress.wasBlocked = true;
+          break;
+        }
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
+      const { isSettled, wasBlocked } = progress;
       go();
 
       const [update, write] = await Promise.all([settings, keyShare]);
+      expect(wasBlocked).toBe(false);
+      expect(isSettled).toBe(true);
       expect(errorCode(update)).toBeNull();
       expect(errorCode(write)).toBeNull();
     },
