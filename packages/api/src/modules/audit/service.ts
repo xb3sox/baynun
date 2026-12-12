@@ -205,15 +205,50 @@ export function extractRequestAuditMeta(input: Headers | Context): {
  * The workspace's audit-chain lock (transaction-scoped, re-entrant). Every
  * audited write takes it before committing, so taking it earlier also
  * serialises a read-then-write against them (inbox auto-assignment).
+ *
+ * Lock order (#742): the workspace's erase gate, then its audit chain, then
+ * its rows. A write may hold rows of the workspace before it audits (a
+ * foreign-key insert holds the organization row FOR KEY SHARE); only
+ * `eraseWorkspace` needs them all, and it takes the gate exclusively first.
+ * So this takes the gate shared without waiting: while an erase holds or
+ * waits for it, the write fails here (409) instead of waiting on the chain
+ * the erase holds while the erase waits on its rows (40P01).
  */
 export async function acquireWorkspaceAuditLock(
   executor: AuditTx,
   workspaceId: string,
 ): Promise<void> {
+  const [gate] = await executor.execute<{ isOpen: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
+  );
+  if (!gate?.isOpen) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      code: "audit.workspace_erasing",
+      message: "The workspace is being erased",
+    });
+  }
   const lockKey = `audit_chain:${workspaceId}`;
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
   );
+}
+
+/**
+ * For `eraseWorkspace` only, before its audit chain: waits out every
+ * transaction that took the workspace's audit chain, and makes each later
+ * one fail until the erase ends (see the lock order above).
+ */
+export async function acquireWorkspaceEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<void> {
+  await executor.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${eraseGateKey(workspaceId)}, 0))`,
+  );
+}
+
+function eraseGateKey(workspaceId: string): string {
+  return `workspace_erase:${workspaceId}`;
 }
 
 /**
