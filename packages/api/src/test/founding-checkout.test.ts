@@ -8,13 +8,14 @@ import {
   vi,
 } from "vitest";
 
-import { count, desc, eq, inArray } from "@workspace/db";
+import { count, desc, eq, inArray, sql } from "@workspace/db";
 import {
   customer,
   foundingSeat,
   organization,
   paymentAttempt,
   paymentEvent,
+  storeIdentity,
   subscription,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -68,7 +69,14 @@ const GROWTH_MONTH = variantOf("growth", "month");
 const listCharge = (v: { cost: number }) => addVat(v.cost);
 const foundingCharge = (v: { cost: number }) => addVat(foundingPrice(v.cost));
 
-const createOrg = async (label: string) => {
+/**
+ * A workspace; by default with one proven store identity of its own (a
+ * seat needs one). `identities: []` for a workspace that proved none.
+ */
+const createOrg = async (
+  label: string,
+  identities: string[] = [`store-${label}`],
+) => {
   const id = `fnd-${label}-${RUN_ID}`;
   await db.insert(organization).values({
     id,
@@ -77,6 +85,14 @@ const createOrg = async (label: string) => {
     createdAt: new Date(),
   });
   orgIds.push(id);
+  if (identities.length) {
+    await db.insert(storeIdentity).values(
+      identities.map((identity) => ({
+        workspaceId: id,
+        identityHash: `${identity}-${RUN_ID}`,
+      })),
+    );
+  }
   return id;
 };
 
@@ -371,6 +387,188 @@ describe("Founding-50 at checkout (#689)", () => {
     expect(await seatOf(refunded)).toBeNull();
   });
 
+  it("needs a proven store identity; one business holds one seat", async () => {
+    // No connected, verified store: list price, no seat.
+    const anonymous = await createOrg("anon", []);
+    expect(await checkout(anonymous, STARTER_MONTH.id)).toMatchObject({
+      founding: false,
+      amount: listCharge(STARTER_MONTH),
+    });
+    expect(await seatOf(anonymous)).toBeNull();
+
+    // The same store proven in a second workspace: list price there.
+    const first = await createOrg("biz-a", ["biz"]);
+    const second = await createOrg("biz-b", ["biz"]);
+    expect((await checkout(first, STARTER_MONTH.id)).founding).toBe(true);
+    expect((await checkout(second, STARTER_MONTH.id)).founding).toBe(false);
+
+    // Overlapping identities (a Salla store and a WhatsApp number, one of
+    // them also in another workspace): still one seat.
+    const multi = await createOrg("multi", ["m-salla", "m-phone"]);
+    const overlap = await createOrg("overlap", ["m-phone", "o-zid"]);
+    expect((await checkout(multi, STARTER_MONTH.id)).founding).toBe(true);
+    expect((await checkout(overlap, STARTER_MONTH.id)).founding).toBe(false);
+
+    // Two workspaces of one store racing: one seat.
+    const racers = [
+      await createOrg("twin-a", ["twin"]),
+      await createOrg("twin-b", ["twin"]),
+    ];
+    const raced = await Promise.all(
+      racers.map((org) => checkout(org, STARTER_MONTH.id)),
+    );
+    expect(raced.filter((attempt) => attempt.founding)).toHaveLength(1);
+
+    // A started seat outlives its workspace: the store cannot claim again.
+    const gone = await createOrg("gone", ["gone-store"]);
+    await pay(await checkout(gone, STARTER_MONTH.id));
+    await db.delete(organization).where(eq(organization.id, gone));
+    const [kept] = await db
+      .select()
+      .from(foundingSeat)
+      .where(eq(foundingSeat.identityHash, `gone-store-${RUN_ID}`));
+    expect(kept).toMatchObject({ workspaceId: null });
+    expect(kept?.startsAt).not.toBeNull();
+    const again = await createOrg("gone-again", ["gone-store"]);
+    expect((await checkout(again, STARTER_MONTH.id)).founding).toBe(false);
+  });
+
+  it("never extends a reservation: a repeat checkout keeps its deadline", async () => {
+    const org = await createOrg("squat");
+    const first = await checkout(org, STARTER_MONTH.id);
+    const reserved = (await seatOf(org))!.reservedAt;
+    const firstExpiry = sim.invoices.get(first.providerInvoiceId!)!.expired_at;
+
+    await db
+      .update(foundingSeat)
+      .set({ reservedAt: new Date(reserved.getTime() - 20 * 60 * 60 * 1000) })
+      .where(eq(foundingSeat.workspaceId, org));
+    const repeat = await checkout(org, STARTER_MONTH.id);
+    expect(repeat.founding).toBe(true);
+    // Payable only until the (moved) first reservation's invoice deadline.
+    const repeatExpiry = new Date(
+      sim.invoices.get(repeat.providerInvoiceId!)!.expired_at!,
+    ).getTime();
+    expect(repeatExpiry).toBeLessThan(new Date(firstExpiry!).getTime());
+    expect(repeatExpiry).toBe(
+      reserved.getTime() - 20 * 60 * 60 * 1000 + DAY_MS,
+    );
+    expect((await seatOf(org))!.reservedAt.getTime()).toBe(
+      reserved.getTime() - 20 * 60 * 60 * 1000,
+    );
+
+    // Close to the reservation's end: no new founding invoice on it.
+    await db
+      .update(foundingSeat)
+      .set({ reservedAt: new Date(Date.now() - DAY_MS + 5 * 60 * 1000) })
+      .where(eq(foundingSeat.workspaceId, org));
+    expect((await checkout(org, STARTER_MONTH.id)).founding).toBe(false);
+
+    // Lapsed: released; the store queues again with a fresh reservation.
+    await db
+      .update(foundingSeat)
+      .set({ reservedAt: new Date(Date.now() - 2 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, org));
+    const requeued = await checkout(org, STARTER_MONTH.id);
+    expect(requeued.founding).toBe(true);
+    expect(Date.now() - (await seatOf(org))!.reservedAt.getTime()).toBeLessThan(
+      60_000,
+    );
+  });
+
+  it("strict 24 months: a period that would end past the window is at list price", async () => {
+    const org = await createOrg("late-switch");
+    await pay(await checkout(org, STARTER_MONTH.id));
+    // Six months of the window left.
+    await db
+      .update(foundingSeat)
+      .set({ endsAt: new Date(Date.now() + 182 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, org));
+    expect(await checkout(org, STARTER_YEAR.id)).toMatchObject({
+      founding: false,
+      amount: listCharge(STARTER_YEAR),
+    });
+    expect((await checkout(org, STARTER_MONTH.id)).founding).toBe(true);
+    // Under a month left (beyond the 7-day margin): list price.
+    await db
+      .update(foundingSeat)
+      .set({ endsAt: new Date(Date.now() + 20 * DAY_MS) })
+      .where(eq(foundingSeat.workspaceId, org));
+    expect((await checkout(org, STARTER_MONTH.id)).founding).toBe(false);
+  });
+
+  it("refunds: found by payment after the workspace is gone, rebound when another is kept, open founding renewals canceled", async () => {
+    // A failed repeat checkout keeps the reservation an earlier, still
+    // payable invoice rests on.
+    const repeat = await createOrg("repeat");
+    const payable = await checkout(repeat, STARTER_MONTH.id);
+    sim.failNext("/invoices", 500);
+    await expect(checkout(repeat, STARTER_MONTH.id)).rejects.toMatchObject({
+      code: "billing:error.checkout",
+    });
+    expect(await seatOf(repeat)).toMatchObject({
+      attemptId: payable.id,
+      startsAt: null,
+    });
+
+    // Both founding payments refunded: the seat is freed (no leak).
+    const twice = await createOrg("twice");
+    const a = await checkout(twice, STARTER_MONTH.id);
+    const aPayment = await pay(a);
+    const b = await checkout(twice, STARTER_YEAR.id);
+    const bPayment = await pay(b);
+    sim.refund(aPayment, a.amount);
+    expect((await webhook(aPayment, "payment_refunded")).status).toBe(200);
+    expect(await seatOf(twice)).toMatchObject({ attemptId: b.id });
+    sim.refund(bPayment, b.amount);
+    expect((await webhook(bPayment, "payment_refunded")).status).toBe(200);
+    expect(await seatOf(twice)).toBeNull();
+
+    // The workspace was deleted before the refund: the seat is still freed.
+    const deleted = await createOrg("deleted");
+    const paid = await checkout(deleted, STARTER_MONTH.id);
+    const paidPayment = await pay(paid);
+    const seatNumber = (await seatOf(deleted))!.seat;
+    await db.delete(organization).where(eq(organization.id, deleted));
+    sim.refund(paidPayment, paid.amount);
+    expect((await webhook(paidPayment, "payment_refunded")).status).toBe(200);
+    expect(
+      await db
+        .select()
+        .from(foundingSeat)
+        .where(eq(foundingSeat.seat, seatNumber)),
+    ).toHaveLength(0);
+
+    // A refund that frees the seat cancels its open founding renewal, so
+    // it cannot be paid at 50% off any more.
+    const renewing = await createOrg("renewing");
+    const checkoutAttempt = await checkout(renewing, STARTER_MONTH.id);
+    const checkoutPayment = await pay(checkoutAttempt);
+    const period = await periodOf(renewing);
+    await renewMoyasarSubscriptions({
+      returnUrl: `${ORIGIN}/billing`,
+      referenceIds: [renewing],
+      now: () => new Date(period.periodEndsAt.getTime() - DAY_MS),
+    });
+    const renewal = await renewalOf(period.id);
+    expect(renewal.founding).toBe(true);
+    sim.refund(checkoutPayment, checkoutAttempt.amount);
+    expect((await webhook(checkoutPayment, "payment_refunded")).status).toBe(
+      200,
+    );
+    expect(await seatOf(renewing)).toBeNull();
+    expect(sim.invoices.get(renewal.providerInvoiceId!)?.status).toBe(
+      "canceled",
+    );
+  });
+
+  it("the database bound on seats is FOUNDING_OFFER.stores", async () => {
+    const [row] = await db.execute<{ def: string }>(
+      sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'founding_seat_number'`,
+    );
+    const bound = /seat >= 1\) AND \(seat <= (\d+)\)/i.exec(row!.def);
+    expect(Number(bound?.[1])).toBe(FOUNDING_OFFER.stores);
+  });
   it("the 50th and 51st stores racing: exactly one gets the last seat", async () => {
     await fillSeats(1);
     expect(await seatCount()).toBe(FOUNDING_OFFER.stores - 1);

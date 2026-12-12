@@ -3,11 +3,25 @@ import {
   findPlanByVariantId,
   isFoundingOfferOpen,
 } from "@workspace/billing";
-import { and, eq, inArray, isNull, lt, ne } from "@workspace/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "@workspace/db";
 import {
   foundingSeat,
   organization,
   paymentAttempt,
+  storeIdentity,
 } from "@workspace/db/schema";
 import { logger } from "@workspace/shared/logger";
 
@@ -21,24 +35,47 @@ import type {
 } from "@workspace/db/schema";
 
 /**
- * Founding-50 at checkout (#689). The first `FOUNDING_OFFER.stores`
- * workspaces to pay for a plan before `FOUNDING_OFFER.signBefore` (Riyadh
- * midnight) pay `foundingPrice()` on that plan for `FOUNDING_OFFER.months`
- * months from their first founding payment, monthly or yearly.
+ * Founding-50 at checkout (#689). The first `FOUNDING_OFFER.stores` stores
+ * to pay for a plan before `FOUNDING_OFFER.signBefore` (Riyadh midnight)
+ * pay `foundingPrice()` on that plan for `FOUNDING_OFFER.months` months
+ * from their first founding payment, monthly or yearly.
  *
  * Race safety comes from the table, like `trial_redemption` (#669): the
  * seat number is the primary key (bounded 1..50 by a check), so of two
  * checkouts inserting the last free seat one inserts and the other's
  * `on conflict do nothing` returns nothing; it then reads again and finds
- * every seat taken. One row per workspace (unique), so retries and
- * concurrent checkouts of one workspace share its seat.
+ * every seat taken. One row per workspace and per store identity (both
+ * unique).
  *
- * A checkout only reserves a seat (`startsAt` null); an unpaid reservation
- * is released once its invoice can no longer be paid (`reservationTtlMs`),
- * so abandoned checkouts do not use up the 50. The first paid founding
- * checkout starts the seat. A full refund or void of that payment, with no
- * other founding payment of the workspace kept, releases it again.
+ * A seat needs a store identity the workspace proved (`store_identity`:
+ * an OAuth-connected Salla or Zid store, or a live WhatsApp number Meta
+ * confirmed); without one the checkout is at list price. A business that
+ * proved one of its identities in another workspace holding a seat does
+ * not get a second one: the claim takes a transaction lock per identity,
+ * so two workspaces sharing one cannot both pass the check.
+ *
+ * A checkout only reserves a seat (`startsAt` null), once: a repeat
+ * checkout never extends it, and its invoice is payable only until the
+ * reservation's. An unpaid reservation is released once that invoice can
+ * no longer be paid, so abandoned checkouts do not hold seats; the
+ * workspace then queues again. The first paid founding checkout starts the
+ * seat. A full refund or void of the payment it rests on, with no other
+ * founding payment kept, releases it again.
  */
+
+/** A reservation outlives its invoice by this (a late webhook). */
+export const FOUNDING_RESERVATION_GRACE_MS = 60 * 60 * 1000;
+
+/** A reservation with less invoice time left than this is not reused. */
+export const FOUNDING_MIN_PAYABLE_MS = 15 * 60 * 1000;
+
+/**
+ * A period may end this long after the window and stay founding. Month
+ * ends are clamped (Jan 31 -> Feb 28 -> Mar 28), so the 24th monthly
+ * period can end a few days off `startsAt + 24 months`; a 25th month (or a
+ * year reaching past the window) ends weeks later and is at list price.
+ */
+export const FOUNDING_END_MARGIN_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The plan a variant belongs to; null for top-ups and unknown ids. */
 export const planOfVariant = (variantId: string) =>
@@ -58,34 +95,75 @@ export const foundingSeatOf = async (
 };
 
 /**
- * A period starting closer than this to the window's end is at list price.
- * Month ends are clamped (Jan 31 -> Feb 28 -> Mar 28), so a chain of 24
- * monthly periods can end up to 3 days before `startsAt + 24 months`; this
- * keeps that drift from buying a 25th founding month.
- */
-export const FOUNDING_END_MARGIN_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * Whether a started seat prices a period of `planId` starting at
- * `periodStartsAt`: the same plan, starting at least
- * `FOUNDING_END_MARGIN_MS` before the 24 months end. A period that starts
- * inside the window is charged the founding price for its whole length
- * (a year starting in month 20 included).
+ * Whether a started seat prices a period of `planId` ending at
+ * `periodEndsAt`: the same plan, and the whole period inside the 24 months
+ * (`FOUNDING_END_MARGIN_MS` allowed for month-end clamping). Strict: a
+ * period reaching past the window is at list price, never prorated; a
+ * year bought or renewed late in the window included.
  */
 export const isFoundingPeriod = (
   seat: SelectFoundingSeat | null,
   planId: string | null,
-  periodStartsAt: Date,
+  periodEndsAt: Date,
 ) =>
   !!seat?.startsAt &&
   !!seat.endsAt &&
   !!planId &&
   seat.planId === planId &&
-  periodStartsAt.getTime() < seat.endsAt.getTime() - FOUNDING_END_MARGIN_MS;
+  periodEndsAt.getTime() <= seat.endsAt.getTime() + FOUNDING_END_MARGIN_MS;
+
+/**
+ * The store identity a new seat is claimed with: one the workspace proved,
+ * none of whose identities is behind another seat. Locks each identity
+ * (sorted, so two claims cannot deadlock) until the transaction ends.
+ * Null without a proven identity or when the store already holds a seat.
+ */
+const claimableIdentity = async (
+  tx: BillingTx,
+  workspaceId: string,
+): Promise<string | null> => {
+  const hashes = (
+    await tx
+      .select({ hash: storeIdentity.identityHash })
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, workspaceId))
+      .orderBy(asc(storeIdentity.identityHash))
+  ).map((row) => row.hash);
+  if (!hashes.length) return null;
+  for (const hash of hashes) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`founding:${hash}`}, 0))`,
+    );
+  }
+  const [held] = await tx
+    .select({ seat: foundingSeat.seat })
+    .from(foundingSeat)
+    .where(
+      and(
+        or(
+          isNull(foundingSeat.workspaceId),
+          ne(foundingSeat.workspaceId, workspaceId),
+        ),
+        or(
+          inArray(foundingSeat.identityHash, hashes),
+          inArray(
+            foundingSeat.workspaceId,
+            tx
+              .select({ id: storeIdentity.workspaceId })
+              .from(storeIdentity)
+              .where(inArray(storeIdentity.identityHash, hashes)),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return held ? null : hashes[0]!;
+};
 
 /**
  * Takes the lowest free seat for the workspace, or returns its own. Null
- * when every seat is taken. No deadline check: callers decide that.
+ * when every seat is taken, the workspace proved no store identity, or the
+ * store already holds a seat. No deadline check: callers decide that.
  */
 const takeSeat = async (
   tx: BillingTx,
@@ -93,6 +171,10 @@ const takeSeat = async (
   planId: string,
   now: Date,
 ): Promise<SelectFoundingSeat | null> => {
+  const own = await foundingSeatOf(tx, workspaceId);
+  if (own) return own;
+  const identityHash = await claimableIdentity(tx, workspaceId);
+  if (!identityHash) return null;
   // Each pass either inserts, finds its own row, or loses a seat to a
   // concurrent insert that committed; at most `stores` seats can be lost.
   for (let pass = 0; pass <= FOUNDING_OFFER.stores; pass += 1) {
@@ -108,35 +190,60 @@ const takeSeat = async (
         break;
       }
     }
-    const own = await foundingSeatOf(tx, workspaceId);
-    if (own) return own;
     if (!free) return null;
     const [row] = await tx
       .insert(foundingSeat)
-      .values({ seat: free, workspaceId, planId, reservedAt: now })
+      .values({
+        seat: free,
+        workspaceId,
+        identityHash,
+        planId,
+        reservedAt: now,
+      })
       .onConflictDoNothing()
       .returning();
     if (row) return row;
+    const mine = await foundingSeatOf(tx, workspaceId);
+    if (mine) return mine;
   }
   return null;
 };
 
+/** How a new checkout is priced. */
+export interface FoundingQuote {
+  isFounding: boolean;
+  /**
+   * When a founding checkout's invoice must stop taking payment: the
+   * reservation's own invoice deadline (never extended). Null: the
+   * checkout's usual one.
+   */
+  payableUntil: Date | null;
+}
+
 /**
  * Prices a new checkout of `variantId` (a recurring plan variant) for the
  * workspace, inside the checkout transaction. Founding when the workspace's
- * started seat covers a period of that plan starting now, or, while the
- * offer is open, when it reserves (or already reserved) a seat. Returns
- * whether the checkout is founding.
+ * started seat covers the whole period of that plan bought now
+ * (`periodEndsAt`), or, while the offer is open, when it reserves a seat
+ * or still holds an unexpired reservation.
  */
 export const reserveFoundingCheckout = async (
   tx: BillingTx,
   workspaceId: string,
   variantId: string,
-  now: Date,
-  reservationTtlMs: number,
-): Promise<boolean> => {
+  {
+    now,
+    periodEndsAt,
+    invoiceTtlMs,
+  }: {
+    now: Date;
+    periodEndsAt: Date;
+    invoiceTtlMs: number;
+  },
+): Promise<FoundingQuote> => {
+  const listPrice = { isFounding: false, payableUntil: null };
   const planId = planOfVariant(variantId);
-  if (!planId) return false;
+  if (!planId) return listPrice;
 
   // Unpaid reservations whose invoice can no longer be paid free their seat
   // (rows another checkout is releasing are skipped, never waited on).
@@ -146,7 +253,12 @@ export const reserveFoundingCheckout = async (
     .where(
       and(
         isNull(foundingSeat.startsAt),
-        lt(foundingSeat.reservedAt, new Date(now.getTime() - reservationTtlMs)),
+        lt(
+          foundingSeat.reservedAt,
+          new Date(
+            now.getTime() - invoiceTtlMs - FOUNDING_RESERVATION_GRACE_MS,
+          ),
+        ),
       ),
     )
     .for("update", { skipLocked: true });
@@ -163,22 +275,38 @@ export const reserveFoundingCheckout = async (
   }
 
   const seat = await foundingSeatOf(tx, workspaceId);
-  if (seat?.startsAt) return isFoundingPeriod(seat, planId, now);
-  if (!isFoundingOfferOpen(now)) return false;
+  if (seat?.startsAt) {
+    return {
+      isFounding: isFoundingPeriod(seat, planId, periodEndsAt),
+      payableUntil: null,
+    };
+  }
+  if (!isFoundingOfferOpen(now)) return listPrice;
 
   if (seat) {
-    // Reserved, not paid yet: this checkout is the one the store chose.
+    // Reserved, not paid yet: the store may pick another plan, but the
+    // reservation keeps its first time, and this invoice its deadline.
+    const payableUntil = new Date(seat.reservedAt.getTime() + invoiceTtlMs);
+    if (payableUntil.getTime() - now.getTime() < FOUNDING_MIN_PAYABLE_MS) {
+      return listPrice;
+    }
     const kept = await tx
       .update(foundingSeat)
-      .set({ planId, reservedAt: now })
+      .set({ planId })
       .where(
         and(eq(foundingSeat.seat, seat.seat), isNull(foundingSeat.startsAt)),
       )
       .returning({ seat: foundingSeat.seat });
-    if (kept.length) return true;
+    if (kept.length) return { isFounding: true, payableUntil };
     // Started (or released) since it was read: price it as it is now.
-    const current = await foundingSeatOf(tx, workspaceId);
-    return isFoundingPeriod(current, planId, now);
+    return {
+      isFounding: isFoundingPeriod(
+        await foundingSeatOf(tx, workspaceId),
+        planId,
+        periodEndsAt,
+      ),
+      payableUntil: null,
+    };
   }
 
   // Only a workspace (a store) holds a seat, never a personal account.
@@ -187,10 +315,14 @@ export const reserveFoundingCheckout = async (
     .from(organization)
     .where(eq(organization.id, workspaceId))
     .limit(1);
-  if (!workspace) return false;
+  if (!workspace) return listPrice;
 
   const taken = await takeSeat(tx, workspaceId, planId, now);
-  return !!taken;
+  if (!taken || taken.startsAt) return listPrice;
+  return {
+    isFounding: true,
+    payableUntil: new Date(taken.reservedAt.getTime() + invoiceTtlMs),
+  };
 };
 
 /** Binds the workspace's reservation to the checkout that holds it. */
@@ -210,23 +342,52 @@ export const bindFoundingReservation = (
     );
 
 /**
- * A founding checkout whose invoice could not be created: its reservation
- * is released at once (nothing can pay it).
+ * A founding checkout whose invoice could not be created. Its reservation
+ * moves to another founding checkout of the workspace whose invoice can
+ * still be paid, or, with none, is released (nothing can pay it).
  */
-export const releaseFoundingReservation = (tx: BillingTx, attemptId: string) =>
-  tx
-    .delete(foundingSeat)
+export const releaseFoundingReservation = async (
+  tx: BillingTx,
+  attempt: SelectPaymentAttempt,
+  invoiceTtlMs: number,
+  now: Date = new Date(),
+) => {
+  if (!attempt.founding || attempt.renewsSubscriptionId) return;
+  const [other] = await tx
+    .select({ id: paymentAttempt.id })
+    .from(paymentAttempt)
     .where(
-      and(eq(foundingSeat.attemptId, attemptId), isNull(foundingSeat.startsAt)),
-    );
+      and(
+        eq(paymentAttempt.provider, BillingProvider.MOYASAR),
+        eq(paymentAttempt.referenceId, attempt.referenceId),
+        eq(paymentAttempt.founding, true),
+        isNull(paymentAttempt.renewsSubscriptionId),
+        ne(paymentAttempt.id, attempt.id),
+        isNotNull(paymentAttempt.providerInvoiceId),
+        inArray(paymentAttempt.status, ["pending", "failed", "rejected"]),
+        gt(paymentAttempt.createdAt, new Date(now.getTime() - invoiceTtlMs)),
+      ),
+    )
+    .orderBy(desc(paymentAttempt.createdAt))
+    .limit(1);
+  const reserved = and(
+    eq(foundingSeat.attemptId, attempt.id),
+    isNull(foundingSeat.startsAt),
+  );
+  if (other) {
+    await tx.update(foundingSeat).set({ attemptId: other.id }).where(reserved);
+    return;
+  }
+  await tx.delete(foundingSeat).where(reserved);
+};
 
 /**
  * A founding checkout was paid (inside the attempt's lock): the seat starts
  * at `paidAt` and ends at `endsAt`, on the plan paid for. A seat already
  * started keeps its start. A reservation released before this payment
- * arrived (a late capture) takes a free seat again; with none left the
- * period is still granted at the price paid, and renewals are at list
- * price.
+ * arrived (a late capture) takes a free seat again; with none left (or no
+ * claimable store identity) the period is still granted at the price
+ * paid, and renewals are at list price.
  */
 export const startFoundingSeat = async (
   tx: BillingTx,
@@ -254,7 +415,7 @@ export const startFoundingSeat = async (
   if (await foundingSeatOf(tx, attempt.referenceId)) return; // started
   if (!(await takeSeat(tx, attempt.referenceId, planId, paidAt))) {
     logger.error(
-      `[moyasar] founding checkout ${attempt.id} paid with no seat left; period granted at the price paid, renewals at list price`,
+      `[moyasar] founding checkout ${attempt.id} paid with no seat to take; period granted at the price paid, renewals at list price`,
     );
     return;
   }
@@ -262,17 +423,28 @@ export const startFoundingSeat = async (
 };
 
 /**
- * The payment that started the seat was fully refunded or voided: the
- * workspace did not pay, so the seat goes back to the 50, unless another
- * founding payment of the workspace is still kept.
+ * The payment a seat rests on was fully refunded or voided. Found by the
+ * payment, so it works after the workspace was deleted. Another founding
+ * payment of the workspace still kept takes its place (so refunding that
+ * one later frees the seat too); with none, the store did not pay and the
+ * seat goes back to the 50. Returns whether the seat was released.
  */
 export const releaseRefundedFoundingSeat = async (
   tx: BillingTx,
   attempt: SelectPaymentAttempt,
-) => {
-  if (!attempt.founding || attempt.renewsSubscriptionId) return;
-  const seat = await foundingSeatOf(tx, attempt.referenceId);
-  if (!seat?.startsAt || seat.attemptId !== attempt.id) return;
+): Promise<boolean> => {
+  if (!attempt.founding) return false;
+  const [seat] = await tx
+    .select()
+    .from(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.attemptId, attempt.id),
+        isNotNull(foundingSeat.startsAt),
+      ),
+    )
+    .limit(1);
+  if (!seat) return false;
   const [kept] = await tx
     .select({ id: paymentAttempt.id })
     .from(paymentAttempt)
@@ -285,10 +457,18 @@ export const releaseRefundedFoundingSeat = async (
         ne(paymentAttempt.id, attempt.id),
       ),
     )
+    .orderBy(asc(paymentAttempt.createdAt))
     .limit(1);
-  if (kept) return;
+  if (kept) {
+    await tx
+      .update(foundingSeat)
+      .set({ attemptId: kept.id })
+      .where(eq(foundingSeat.seat, seat.seat));
+    return false;
+  }
   await tx.delete(foundingSeat).where(eq(foundingSeat.seat, seat.seat));
   logger.info(
     `[moyasar] founding seat ${seat.seat} released: payment of ${attempt.id} refunded`,
   );
+  return true;
 };

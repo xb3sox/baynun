@@ -29,7 +29,12 @@ import { cancelInvoice, createInvoice, fetchInvoice } from "./api";
 import { MOYASAR_CURRENCY, resolvePrice } from "./checkout";
 import { foundingSeatOf, isFoundingPeriod, planOfVariant } from "./founding";
 import { canExpire, SETTLED_STATUSES, UNPAID_STATUSES } from "./lifecycle";
-import { isAttemptBusy, lockAttempt, settledPaymentIds } from "./payment";
+import {
+  addInterval,
+  isAttemptBusy,
+  lockAttempt,
+  settledPaymentIds,
+} from "./payment";
 
 import type { BillingTx } from "../types";
 import type { MoyasarInvoice } from "./api";
@@ -315,15 +320,15 @@ export const renewMoyasarSubscriptions = async (
       if (!price.interval) return "skipped" as const;
 
       // Founding-50 (#689): the next period starts where this one ends; it
-      // is at the founding price while that is inside the seat's 24 months
-      // on the same plan, at list price from then on (`onPriceChange`
-      // tells the payer before it can be paid).
+      // is at the founding price only if it also ends inside the seat's 24
+      // months on the same plan, at list price from then on (strict, no
+      // proration; `onPriceChange` tells the payer before it can be paid).
       const isFounding =
         price.foundingAmount !== null &&
         isFoundingPeriod(
           await foundingSeatOf(tx, period.referenceId),
           planOfVariant(price.variantId),
-          period.periodEndsAt,
+          addInterval(period.periodEndsAt, price.interval),
         );
 
       const [row] = await tx

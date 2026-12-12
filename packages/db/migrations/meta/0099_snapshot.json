@@ -1,5 +1,5 @@
 {
-  "id": "95d55116-84db-4b50-b889-d2c8d9884b2a",
+  "id": "db8185c5-7552-4255-ae79-4c383afdfebe",
   "prevId": "e6ca6ae4-8fe8-4c10-b78f-c308a5349ef7",
   "version": "7",
   "dialect": "postgresql",
@@ -3138,6 +3138,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "identity_hash": {
+          "name": "identity_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "plan_id": {
           "name": "plan_id",
           "type": "text",
@@ -3193,6 +3199,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "workspace_id"
+          ]
+        },
+        "founding_seat_identityHash_unique": {
+          "name": "founding_seat_identityHash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "identity_hash"
           ]
         }
       },
@@ -3887,6 +3900,76 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.store_identity": {
+      "name": "store_identity",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "identity_hash": {
+          "name": "identity_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_identity_hash_idx": {
+          "name": "store_identity_hash_idx",
+          "columns": [
+            {
+              "expression": "identity_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_identity_workspace_id_organization_id_fk": {
+          "name": "store_identity_workspace_id_organization_id_fk",
+          "tableFrom": "store_identity",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "store_identity_workspace_id_identity_hash_pk": {
+          "name": "store_identity_workspace_id_identity_hash_pk",
+          "columns": [
+            "workspace_id",
+            "identity_hash"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -7,6 +7,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -404,12 +405,14 @@ export const trialRedemption = pgTable(
 
 /**
  * Founding-50 seats (#689): the first `FOUNDING_OFFER.stores` paying
- * workspaces pay the founding price for 24 months on the plan they bought.
+ * stores pay the founding price for 24 months on the plan they bought.
  * The seat number is the key and the check bounds it, so two checkouts
- * racing for the last seat cannot both hold it; one row per workspace
- * (unique). A checkout reserves a seat (`startsAt` null) until its invoice
- * expires; the first paid founding checkout starts it. A started seat
- * outlives the workspace (`workspaceId` goes null): it was one of the 50.
+ * racing for the last seat cannot both hold it. One seat per workspace and
+ * per store identity (both unique), so one business cannot hold several by
+ * opening workspaces. A checkout reserves a seat (`startsAt` null) once,
+ * until its invoice expires (never extended); the first paid founding
+ * checkout starts it. A started seat outlives the workspace (`workspaceId`
+ * goes null, `identityHash` stays): it was one of the 50.
  */
 export const foundingSeat = pgTable(
   "founding_seat",
@@ -418,14 +421,25 @@ export const foundingSeat = pgTable(
     workspaceId: text()
       .unique()
       .references(() => organization.id, { onDelete: "set null" }),
+    /**
+     * The `store_identity` hash the seat was claimed with: a store holds
+     * one seat, whatever workspace it is connected to.
+     */
+    identityHash: text().unique(),
     /** The plan the founding price is locked to. */
     planId: text().notNull(),
-    /** The checkout that reserved it, then the one whose payment started it. */
+    /**
+     * The checkout that reserved it, then the founding payment it rests on
+     * (rebound to another kept one when that payment is refunded).
+     */
     attemptId: text(),
     reservedAt: timestamp().notNull().defaultNow(),
     /** When the first founding payment was made; null while reserved. */
     startsAt: timestamp(),
-    /** `startsAt` + 24 months: periods starting from here pay list price. */
+    /**
+     * `startsAt` + 24 months: a period ending after this (plus a 7-day
+     * margin for month-end clamping) pays list price.
+     */
     endsAt: timestamp(),
   },
   (t) => [
@@ -434,6 +448,28 @@ export const foundingSeat = pgTable(
       "founding_seat_window",
       sql`(${t.startsAt} is null) = (${t.endsAt} is null)`,
     ),
+  ],
+);
+
+/**
+ * Store identities a workspace has proven it controls (#689): a Salla
+ * merchant or Zid store connected by OAuth, or a live WhatsApp number whose
+ * token Meta confirmed. Recorded where the connect flows key trials
+ * (`claimTrialIdentities`), with the same HMAC as `trial_redemption`. A
+ * Founding-50 seat needs one; deleted with the workspace.
+ */
+export const storeIdentity = pgTable(
+  "store_identity",
+  {
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    identityHash: text().notNull(),
+    verifiedAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.identityHash] }),
+    index("store_identity_hash_idx").on(t.identityHash),
   ],
 );
 
@@ -495,3 +531,4 @@ export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type UpdateOrder = z.infer<typeof updateOrderSchema>;
 
 export type SelectFoundingSeat = typeof foundingSeat.$inferSelect;
+export type SelectStoreIdentity = typeof storeIdentity.$inferSelect;

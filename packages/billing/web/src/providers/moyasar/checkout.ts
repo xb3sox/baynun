@@ -20,6 +20,7 @@ import {
   releaseFoundingReservation,
   reserveFoundingCheckout,
 } from "./founding";
+import { addInterval } from "./payment";
 
 import type { CheckoutPayload, GetBillingPortalPayload } from "../../schema";
 import type { BillingUser } from "../types";
@@ -29,11 +30,6 @@ export const MOYASAR_CURRENCY = "SAR";
 const MIN_AMOUNT = 100;
 /** An unpaid hosted invoice stops accepting payment after this long. */
 export const INVOICE_TTL_MS = 24 * 60 * 60 * 1000;
-/**
- * A founding seat reserved by an unpaid checkout is kept this long: past
- * the invoice's expiry, plus margin for a late webhook.
- */
-export const FOUNDING_RESERVATION_TTL_MS = INVOICE_TTL_MS + 60 * 60 * 1000;
 
 /**
  * The price comes from the server-side plan config only, before VAT; the
@@ -103,17 +99,19 @@ export const checkout = async ({
 
   // The Founding-50 price (#689) when the workspace holds or reserves a
   // seat for this plan; the seat and the attempt are written together.
-  const attempt = await db.transaction(async (tx) => {
-    const isFounding =
+  const now = new Date();
+  const written = await db.transaction(async (tx) => {
+    const quote =
       price.foundingAmount !== null &&
       price.foundingAmount >= MIN_AMOUNT &&
-      (await reserveFoundingCheckout(
-        tx,
-        referenceId,
-        price.variantId,
-        new Date(),
-        FOUNDING_RESERVATION_TTL_MS,
-      ));
+      price.interval
+        ? await reserveFoundingCheckout(tx, referenceId, price.variantId, {
+            now,
+            periodEndsAt: addInterval(now, price.interval),
+            invoiceTtlMs: INVOICE_TTL_MS,
+          })
+        : null;
+    const isFounding = !!quote?.isFounding && price.foundingAmount !== null;
     const [row] = await tx
       .insert(paymentAttempt)
       .values({
@@ -130,8 +128,9 @@ export const checkout = async ({
       })
       .returning();
     if (row?.founding) await bindFoundingReservation(tx, referenceId, row.id);
-    return row;
+    return row ? { row, payableUntil: quote?.payableUntil ?? null } : null;
   });
+  const attempt = written?.row;
 
   if (!attempt) {
     throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
@@ -148,7 +147,11 @@ export const checkout = async ({
       description: `Wasil ${attempt.variantId}`,
       success_url: redirect.success,
       back_url: redirect.cancel,
-      expired_at: new Date(Date.now() + INVOICE_TTL_MS).toISOString(),
+      // A founding reservation is never extended: its invoice stops when
+      // the reservation's first invoice would have.
+      expired_at: (
+        written?.payableUntil ?? new Date(Date.now() + INVOICE_TTL_MS)
+      ).toISOString(),
       metadata: {
         attemptId: attempt.id,
         referenceId: attempt.referenceId,
@@ -177,8 +180,9 @@ export const checkout = async ({
         .update(paymentAttempt)
         .set({ status: "failed", failureReason: "invoice_create_failed" })
         .where(eq(paymentAttempt.id, attempt.id));
-      // No invoice can pay it: its founding reservation is free again.
-      await releaseFoundingReservation(tx, attempt.id);
+      // No invoice can pay it: its founding reservation moves to another
+      // payable checkout of the workspace, or is free again.
+      await releaseFoundingReservation(tx, attempt, INVOICE_TTL_MS);
     });
     if (error instanceof HttpException) throw error;
     logger.error(`[moyasar] checkout ${attempt.id} failed: ${String(error)}`);

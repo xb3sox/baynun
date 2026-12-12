@@ -13,6 +13,7 @@ import { eq, inArray } from "@workspace/db";
 import {
   agent,
   organization,
+  storeIdentity,
   trialRedemption,
   user,
 } from "@workspace/db/schema";
@@ -66,7 +67,7 @@ vi.mock("../modules/core/safe-http", async (importOriginal) => {
 });
 
 const { appRouter } = await import("../index");
-const { claimTrialIdentity } =
+const { claimTrialIdentity, hashTrialIdentity } =
   await import("../modules/billing/trial-identity");
 const { toE164 } = await import("../modules/whatsapp/graph-provider");
 
@@ -220,6 +221,23 @@ describe("claimTrialIdentity", () => {
     expect(await claim(other.orgId, "whatsapp", id)).toBe(false);
     expect(await isTrialRunning(ws.orgId)).toBe(true);
     expect(await isTrialRunning(other.orgId)).toBe(true);
+  });
+
+  it("records each proven store identity for Founding-50, trial or not (#689)", async () => {
+    const id = freshId();
+    const noTrial = await plainWorkspace("f1");
+    await claim(noTrial, "salla", id);
+    await claim(noTrial, "salla", id);
+    const rows = await db
+      .select()
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, noTrial));
+    // One row, the same keyed HMAC as the trial key, never the raw id.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.identityHash).toBe(
+      hashTrialIdentity({ kind: "salla", id }),
+    );
+    expect(rows[0]!.identityHash).not.toContain(id);
   });
 
   it("only records a store connected after the trial ended", async () => {
