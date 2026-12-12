@@ -295,6 +295,14 @@ reference page.
   why, with a link, instead of a disabled red button. Settings tables under
   10 rows drop their filters and pager. Time zones show the localized city
   and zone name, never the raw IANA id.
+- **Customer-facing (#293):** the hosted chat is full height: a slim bar
+  (the business's logo or brand colour, its name, the "وكيل ذكي" chip),
+  then the chat, with the empty state pinned just above the composer.
+  Suggested prompts, follow-ups and sources are pills; a source pill is a
+  book, `[n]` and the name (the landing's Source pill). The widget (vanilla,
+  ≤ 20 KB gz) mirrors this in its own CSS: AI chip in the header, the same
+  greeting, source pills. Auth is `login-04`: the form, and the landing's
+  promise plus the chat on paper on the night stage (lg+).
 - **Empty states:** `EmptyState` (`@workspace/ui-web/empty-state`): an icon,
   one sentence, and one action (create for a fresh list, "clear filters" for
   a filtered one). Errors use the same shape with a retry action.
