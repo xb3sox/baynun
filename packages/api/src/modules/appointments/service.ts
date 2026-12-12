@@ -202,6 +202,9 @@ export async function listAppointments(input: ListAppointmentsInput) {
       ...appointmentSelect,
       // The conversation's channel: where the customer notice goes.
       channel: conversation.channel,
+      // The row's customer (#289 compact list); a request may predate
+      // contact capture, so it can be null.
+      contactName: contact.name,
       cursorAt: sql<string>`${appointmentRequest.createdAt}::text`,
       workspaceTimeZone: organization.timeZone,
     })
@@ -214,6 +217,13 @@ export async function listAppointments(input: ListAppointmentsInput) {
       ),
     )
     .leftJoin(organization, eq(organization.id, appointmentRequest.workspaceId))
+    .leftJoin(
+      contact,
+      and(
+        eq(contact.id, appointmentRequest.contactId),
+        eq(contact.workspaceId, input.workspaceId),
+      ),
+    )
     .where(
       and(
         eq(appointmentRequest.workspaceId, input.workspaceId),
