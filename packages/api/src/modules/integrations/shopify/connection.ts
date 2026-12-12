@@ -186,14 +186,15 @@ export async function connectShopifyShop(
       value: input.shop,
       userId: input.userId,
     });
+    // The audit chains in one order: another takeover (Salla, Zid, Meta)
+    // may audit the same workspaces the other way round (#692). Before the
+    // trial claim, which takes this workspace's chain, then its row (#736).
+    await acquireWorkspaceAuditLocks(tx, workspaceIds);
     // The OAuth callback proved the shop: one trial per shop (#686).
     const trialEnded = await claimTrialIdentity(tx, input.workspaceId, {
       kind: "shopify",
       id: input.shop,
     });
-    // The audit chains last, in one order: another takeover (Salla, Zid,
-    // Meta) may audit the same workspaces the other way round (#692).
-    await acquireWorkspaceAuditLocks(tx, workspaceIds);
     for (const workspaceId of disconnected) {
       // No actor or request details: they belong to another workspace.
       await recordDisconnected(tx, workspaceId, input.shop, {
