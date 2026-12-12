@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getOrganization } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
+import { DangerZone } from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { DeleteOrganization } from "~/modules/organization/settings/delete-organization";
 import { EditLogo } from "~/modules/organization/settings/edit-logo";
@@ -24,7 +25,7 @@ export default async function SettingsPage({
 }) {
   const { organization } = await params;
   const activeOrganization = await getOrganization({ slug: organization });
-  const { t } = await getTranslation({ ns: "organization" });
+  const { t } = await getTranslation({ ns: ["organization", "common"] });
 
   if (!activeOrganization) {
     return notFound();
@@ -41,8 +42,11 @@ export default async function SettingsPage({
       <EditTimeZone organizationId={activeOrganization.id} />
       <EditTwoFactorPolicy organizationId={activeOrganization.id} />
       <EditWeeklyReport organizationId={activeOrganization.id} />
-      <LeaveOrganization organizationId={activeOrganization.id} />
-      <DeleteOrganization organizationId={activeOrganization.id} />
+      {/* One quiet danger zone, last on the page (#292). */}
+      <DangerZone title={t("common:dangerZone")}>
+        <LeaveOrganization organizationId={activeOrganization.id} />
+        <DeleteOrganization organizationId={activeOrganization.id} />
+      </DangerZone>
     </>
   );
 }

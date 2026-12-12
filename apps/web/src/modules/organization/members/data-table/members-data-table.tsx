@@ -7,6 +7,7 @@ import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolba
 
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 import { organization } from "~/modules/organization/lib/api";
+import { isCompactTable } from "~/modules/organization/lib/compact-table";
 
 import { useColumns } from "./columns";
 
@@ -52,10 +53,16 @@ export const MembersDataTable = ({ organizationId }: MembersDataTableProps) => {
     );
   }
 
+  // A small team reads as a plain list: no filters, no pager (#292).
+  const isCompact = isCompactTable({
+    total: query.data?.total,
+    isFiltered: table.state.columnFilters.length > 0,
+  });
+
   return (
     <div className="flex w-full flex-col gap-2">
-      <DataTableToolbar table={table} />
-      <DataTable table={table} />
+      {isCompact ? null : <DataTableToolbar table={table} />}
+      <DataTable table={table} hidePagination={isCompact} />
     </div>
   );
 };

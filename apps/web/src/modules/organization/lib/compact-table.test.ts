@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+
+import { COMPACT_TABLE_ROWS, isCompactTable } from "./compact-table";
+
+describe("isCompactTable", () => {
+  it("is compact below 10 rows with no filter", () => {
+    expect(isCompactTable({ total: 2, isFiltered: false })).toBe(true);
+    expect(
+      isCompactTable({ total: COMPACT_TABLE_ROWS - 1, isFiltered: false }),
+    ).toBe(true);
+  });
+
+  it("keeps the toolbar and pager from 10 rows", () => {
+    expect(
+      isCompactTable({ total: COMPACT_TABLE_ROWS, isFiltered: false }),
+    ).toBe(false);
+  });
+
+  it("keeps the toolbar while a filter is set, so it can be cleared", () => {
+    expect(isCompactTable({ total: 0, isFiltered: true })).toBe(false);
+  });
+
+  it("is not compact before the total is known", () => {
+    expect(isCompactTable({ total: undefined, isFiltered: false })).toBe(false);
+  });
+});

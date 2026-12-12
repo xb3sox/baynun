@@ -8,6 +8,7 @@ import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolba
 
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 import { organization } from "~/modules/organization/lib/api";
+import { isCompactTable } from "~/modules/organization/lib/compact-table";
 
 import { useColumns } from "./columns";
 
@@ -59,10 +60,17 @@ export const InvitationsDataTable = ({
     );
   }
 
+  // The status filter stays (pending is only the default view); the pager
+  // goes while every invitation fits on one page (#292).
+  const fitsOnePage = isCompactTable({
+    total: query.data?.total,
+    isFiltered: false,
+  });
+
   return (
     <div className="flex flex-col gap-2">
       <DataTableToolbar table={table} />
-      <DataTable table={table} />
+      <DataTable table={table} hidePagination={fitsOnePage} />
     </div>
   );
 };
