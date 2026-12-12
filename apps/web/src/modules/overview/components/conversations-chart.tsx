@@ -1,19 +1,9 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-
 import { useTranslation } from "@workspace/i18n";
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@workspace/ui-web/chart";
+import { ChartFrame } from "@workspace/ui-web/chart-frame";
 
-import { formatCount, formatDay } from "../lib/format";
-
-import type { ChartConfig } from "@workspace/ui-web/chart";
+import { formatDay } from "../lib/format";
 
 export interface ConversationsChartProps {
   series: readonly {
@@ -23,86 +13,45 @@ export interface ConversationsChartProps {
   }[];
   /** Also draw the conversations handed to the team, next to each day's total. */
   withHandoffs?: boolean;
+  /** Figcaption under the chart. */
+  summary: React.ReactNode;
+  /** Shown instead of a flat zero line when the period has no conversations. */
+  emptyMessage: React.ReactNode;
 }
 
 /**
- * Conversations per day as bars. Hidden from assistive tech and out of the
- * tab order (no accessibility layer): the card carries a text summary and a
- * table with the same numbers. Recharts has no
- * RTL mode, so in Arabic the time axis runs right-to-left and the value axis
- * sits on the right.
+ * Conversations per day as an area chart through the shared `ChartFrame`
+ * (issue #291): it flips for RTL, formats numbers in the UI language's
+ * digits and swaps an all-zero period for a no-data state. The drawing is
+ * hidden from assistive tech; the frame carries a figcaption and a
+ * screen-reader table with the same numbers.
  */
 export default function ConversationsChart({
   series,
   withHandoffs = false,
+  summary,
+  emptyMessage,
 }: ConversationsChartProps) {
   const { t, i18n } = useTranslation("dashboard");
   const locale = i18n.language;
-  const rtl = i18n.dir(locale) === "rtl";
-  const config = {
-    conversations: {
-      label: t("home.chart.conversations"),
-      color: "var(--chart-1)",
-    },
-    handedOff: {
-      label: t("home.metrics.handedOff"),
-      color: "var(--chart-4)",
-    },
-  } satisfies ChartConfig;
-
   return (
-    <ChartContainer
-      config={config}
-      className="aspect-auto h-56 w-full"
-      aria-hidden
-    >
-      <BarChart
-        data={[...series]}
-        margin={{ top: 8, left: 0, right: 0 }}
-        accessibilityLayer={false}
-      >
-        <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="date"
-          reversed={rtl}
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          minTickGap={16}
-          tickFormatter={(value: string) => formatDay(value, locale)}
-        />
-        <YAxis
-          orientation={rtl ? "right" : "left"}
-          allowDecimals={false}
-          tickLine={false}
-          axisLine={false}
-          width={32}
-          tickFormatter={(value: number) => formatCount(value, locale)}
-        />
-        <ChartTooltip
-          cursor={false}
-          content={
-            <ChartTooltipContent
-              labelFormatter={(value) => formatDay(String(value), locale)}
-            />
-          }
-        />
-        <Bar
-          dataKey="conversations"
-          fill="var(--color-conversations)"
-          radius={4}
-          isAnimationActive={false}
-        />
-        {withHandoffs && (
-          <Bar
-            dataKey="handedOff"
-            fill="var(--color-handedOff)"
-            radius={4}
-            isAnimationActive={false}
-          />
-        )}
-        {withHandoffs && <ChartLegend content={<ChartLegendContent />} />}
-      </BarChart>
-    </ChartContainer>
+    <ChartFrame
+      kind="area"
+      data={series}
+      xKey="date"
+      xLabel={t("home.chart.date")}
+      series={[
+        { key: "conversations", label: t("home.chart.conversations") },
+        ...(withHandoffs
+          ? [{ key: "handedOff", label: t("home.metrics.handedOff") }]
+          : []),
+      ]}
+      locale={locale}
+      dir={i18n.dir(locale)}
+      formatX={(value) => formatDay(String(value), locale)}
+      summary={summary}
+      emptyMessage={emptyMessage}
+      integer
+    />
   );
 }
