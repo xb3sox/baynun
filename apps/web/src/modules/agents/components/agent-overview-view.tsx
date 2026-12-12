@@ -21,7 +21,7 @@ import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { formatCount } from "~/modules/overview/lib/format";
 
-import { agentDetailQuery } from "../lib/agent-detail";
+import { agents } from "../lib/api";
 import { knowledgeFreshness } from "../lib/knowledge";
 import { fetchSources, sourcesKey } from "../lib/knowledge-api";
 import { AgentEmptyState } from "./agent-empty-state";
@@ -43,7 +43,7 @@ export function AgentOverviewView({ agentId }: { agentId: string }) {
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
 
-  const query = useQuery(agentDetailQuery(orgId, agentId));
+  const query = useQuery(agents.queries.detail(orgId, agentId));
 
   if (!orgId || query.isLoading) {
     return <Skeleton className="h-48 w-full" />;

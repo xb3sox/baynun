@@ -62,6 +62,7 @@ vi.mock("~/modules/channels/lib/api", () => ({
   },
 }));
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: ({ queryKey }: { queryKey: readonly string[] }) => {
     if (queryKey[0] === "agents") {
       return {
