@@ -18,7 +18,11 @@ import { HttpException } from "@workspace/shared/utils";
 import { env } from "../../env";
 import { localize } from "../../middleware";
 import { onError } from "../../utils/on-error";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import {
+  extractRequestAuditMeta,
+  recordAuditEvent,
+  recordCommittedAuditEvent,
+} from "../audit/service";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
 import { helpdeskWebhookRouter } from "./helpdesk-webhook";
@@ -473,7 +477,7 @@ export function createEscalationRouter(webhookSecret?: string) {
           );
         }
 
-        await recordAuditEvent({
+        await recordCommittedAuditEvent({
           workspaceId,
           actorType: "system",
           action: "escalation.email_fallback_sent",
