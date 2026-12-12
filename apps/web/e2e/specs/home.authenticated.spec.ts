@@ -91,6 +91,10 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       "AI credits this month",
     ]);
     await expect(page.getByText("Conversations started")).toHaveCount(0);
+    // The chart loads client-only: let the page settle, or an absent chart
+    // proves nothing.
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("[data-slot=chart-frame]")).toHaveCount(0);
     await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
 
     await page.getByRole("link", { name: "Last 30 days" }).click();
@@ -159,6 +163,8 @@ test.describe("mobile (375px), Arabic", () => {
         main.getByTestId("home-metrics").locator("dd").first(),
       ).toHaveText("0");
       // Trends are on Analytics only.
+      await page.waitForLoadState("networkidle");
+      await expect(main.locator("[data-slot=chart-frame]")).toHaveCount(0);
       await expect(main.locator(".recharts-wrapper")).toHaveCount(0);
       await expect(main).not.toContainText("المحادثات الجديدة");
       const overflow = await page.evaluate(

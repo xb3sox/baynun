@@ -110,7 +110,6 @@
       "aiRepliesNote": "Your plan's monthly limit: each AI reply uses at least 1 credit; larger models use more. Counted per calendar month (UTC), playground included."
     },
     "chart": {
-      "showTable": "Show as a table",
       "date": "Day",
       "conversations": "Conversations"
     },
@@ -126,7 +125,7 @@
       "unanswered": "Questions your agent could not answer",
       "newLeads": "New leads to contact",
       "openLeads": "Open leads",
-      "todayAppointments": "Today's appointments (UTC)",
+      "todayAppointments": "Today's appointments",
       "appointment": "Appointment",
       "openAppointments": "Open appointments"
     },

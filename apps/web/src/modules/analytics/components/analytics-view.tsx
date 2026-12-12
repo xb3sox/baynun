@@ -484,48 +484,6 @@ function TrendCard({
             period: t(`home.period.${period}`),
           })}
         />
-        {totals.conversations > 0 && (
-          <details className="border-t pt-2 text-sm">
-            <summary className="text-muted-foreground hover:text-foreground min-h-6 cursor-pointer py-1">
-              {t("home.chart.showTable")}
-            </summary>
-            <div className="max-h-80 overflow-y-auto">
-              <table className="mt-2 w-full text-sm">
-                <caption className="sr-only">
-                  {t("analytics.chart.title")}
-                </caption>
-                <thead>
-                  <tr className="text-muted-foreground border-b">
-                    <th scope="col" className="py-1 text-start font-medium">
-                      {t("home.chart.date")}
-                    </th>
-                    <th scope="col" className="py-1 text-end font-medium">
-                      {t("home.chart.conversations")}
-                    </th>
-                    <th scope="col" className="py-1 text-end font-medium">
-                      {t("home.metrics.handedOff")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {series.map((point) => (
-                    <tr key={point.date} className="border-b last:border-0">
-                      <td className="py-1">
-                        {formatDay(point.date, locale, "long")}
-                      </td>
-                      <td className="py-1 text-end tabular-nums">
-                        {formatCount(point.conversations, locale)}
-                      </td>
-                      <td className="py-1 text-end tabular-nums">
-                        {formatCount(point.handedOff, locale)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        )}
       </CardContent>
     </Card>
   );

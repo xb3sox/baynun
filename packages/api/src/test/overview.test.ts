@@ -525,7 +525,7 @@ describe("Issue #89: workspace overview", () => {
       items: [{ name: "Broken", agentId, agentName: "Bot" }],
     });
     // Home's "needs you" list (#291): leads nobody contacted yet, newest
-    // first, and today's (UTC) live appointment requests by time.
+    // first, and today's live appointments (in their own zone) by time.
     expect(week.attention.newLeads).toMatchObject({
       count: 2,
       items: [{ phone: "+966500000001" }, { phone: "+966500000002" }],

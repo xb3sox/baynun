@@ -585,11 +585,6 @@ function NeedsYou({
     todayAppointments,
   } = overview.attention;
   const visitor = t("home.attention.visitor");
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
   const iconClass = "text-muted-foreground size-4";
   const warnClass = "text-warning size-4";
   const groups: NeedsYouGroup[] = [
@@ -627,12 +622,11 @@ function NeedsYou({
         label:
           item.contactName ?? item.service ?? t("home.attention.appointment"),
         meta: item.contactName ? item.service : null,
-        time: item.requestedAt
-          ? {
-              iso: item.requestedAt,
-              text: time.format(new Date(item.requestedAt)),
-            }
-          : null,
+        // In the appointment's own zone, as on the Appointments page.
+        time: {
+          iso: item.startsAt,
+          text: formatTime(item.startsAt, locale, item.timezone),
+        },
         href: paths.inbox.conversation(item.conversationId),
       })),
       more: {
@@ -802,4 +796,13 @@ function NeedsYouSection({
       )}
     </section>
   );
+}
+
+/** A time of day in the given IANA zone. */
+function formatTime(value: string, locale: string, timeZone: string) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(value));
 }
