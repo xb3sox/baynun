@@ -21,13 +21,31 @@ import { db } from "@workspace/db/server";
 
 import type { SafeHttpDeps } from "../modules/core/safe-http";
 
-const { graph } = vi.hoisted(() => ({
+const { graph, vault } = vi.hoisted(() => ({
   graph: {
     /** Numbers each access token controls: phone number id → display. */
     tokens: new Map<string, Map<string, string>>(),
     requests: 0,
   },
+  /** Set to make the vault act as if no key material were configured. */
+  vault: { isUnconfigured: false },
 }));
+
+vi.mock("../modules/tools/secrets-vault", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../modules/tools/secrets-vault")>();
+  return {
+    ...actual,
+    encryptWorkspaceSecret: (
+      ...args: Parameters<typeof actual.encryptWorkspaceSecret>
+    ) => {
+      if (vault.isUnconfigured) {
+        throw new Error("Secrets encryption key material is not configured");
+      }
+      return actual.encryptWorkspaceSecret(...args);
+    },
+  };
+});
 
 vi.mock("../modules/core/safe-http", async (importOriginal) => {
   const actual =
@@ -61,7 +79,7 @@ vi.mock("../modules/core/safe-http", async (importOriginal) => {
   };
 });
 
-const { backfillStoreIdentities } =
+const { backfillStoreIdentities, isVaultKeyMismatch } =
   await import("../modules/billing/store-identity-backfill");
 const { hashTrialIdentity } = await import("../modules/billing/trial-identity");
 const { upsertSecret } =
@@ -125,7 +143,13 @@ const connectZid = async (workspaceId: string, storeId: string) =>
 
 const connectWhatsApp = async (
   workspaceId: string,
-  input: { phoneNumberId: string; accessToken?: string; sandbox?: boolean },
+  input: {
+    phoneNumberId: string;
+    accessToken?: string;
+    sandbox?: boolean;
+    /** Encrypt the token for another connection: it will not decrypt. */
+    isUndecryptable?: boolean;
+  },
 ) => {
   const [row] = await db
     .insert(agent)
@@ -146,7 +170,7 @@ const connectWhatsApp = async (
     accessTokenEncrypted: input.accessToken
       ? encryptConnectionSecret(
           workspaceId,
-          id,
+          input.isUndecryptable ? crypto.randomUUID() : id,
           "access_token",
           input.accessToken,
         )
@@ -231,7 +255,8 @@ describe("store_identity backfill (#693)", () => {
       connections: 7,
       recorded: 5,
       alreadyRecorded: 0,
-      skipped: { sandbox: 1, noToken: 1, notVerified: 1 },
+      tokensRead: 2,
+      skipped: { sandbox: 1, noToken: 1, decryptFailed: 0, notVerified: 1 },
     });
     expect(await hashesOf(ws.salla!)).toEqual([
       hashTrialIdentity({ kind: "salla", id: ids.salla }),
@@ -280,7 +305,8 @@ describe("store_identity backfill (#693)", () => {
       connections: 7,
       recorded: 0,
       alreadyRecorded: 4,
-      skipped: { sandbox: 1, noToken: 1, notVerified: 1 },
+      tokensRead: 1,
+      skipped: { sandbox: 1, noToken: 1, decryptFailed: 0, notVerified: 1 },
     });
     // Only the refused number is asked again; the recorded one is not.
     expect(graph.requests - requestsBefore).toBe(1);
@@ -291,5 +317,53 @@ describe("store_identity backfill (#693)", () => {
         .where(inArray(storeIdentity.workspaceId, orgIds))
         .orderBy(storeIdentity.workspaceId, storeIdentity.identityHash),
     ).toEqual(rowsBefore);
+  });
+
+  it("counts tokens that do not decrypt apart, and flags a wrong vault key", async () => {
+    const workspaceId = await trialWorkspace("undecryptable");
+    await connectWhatsApp(workspaceId, {
+      phoneNumberId: freshId(),
+      accessToken: `token-${RUN_ID}`,
+      isUndecryptable: true,
+    });
+    const requestsBefore = graph.requests;
+
+    const result = await backfillStoreIdentities({
+      workspaceIds: [workspaceId],
+    });
+
+    expect(result).toEqual({
+      connections: 1,
+      recorded: 0,
+      alreadyRecorded: 0,
+      tokensRead: 1,
+      skipped: { sandbox: 0, noToken: 0, decryptFailed: 1, notVerified: 0 },
+    });
+    expect(isVaultKeyMismatch(result)).toBe(true);
+    expect(graph.requests).toBe(requestsBefore);
+    expect(await hashesOf(workspaceId)).toEqual([]);
+    // Some tokens decrypt: not a wrong key, just unreadable rows.
+    expect(
+      isVaultKeyMismatch({
+        ...result,
+        tokensRead: 2,
+      }),
+    ).toBe(false);
+  });
+
+  it("fails before writing anything without usable vault key material", async () => {
+    const workspaceId = await trialWorkspace("novault");
+    await db
+      .insert(shopifyConnection)
+      .values({ workspaceId, shop: `sib-novault-${RUN_ID}.myshopify.com` });
+    vault.isUnconfigured = true;
+    try {
+      await expect(
+        backfillStoreIdentities({ workspaceIds: [workspaceId] }),
+      ).rejects.toThrow(/not configured/);
+    } finally {
+      vault.isUnconfigured = false;
+    }
+    expect(await hashesOf(workspaceId)).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@ import { db } from "@workspace/db/server";
 
 import { sallaMerchantMarker } from "../integrations/salla/service";
 import { zidStoreMarker } from "../integrations/zid/service";
+import { encryptWorkspaceSecret } from "../tools/secrets-vault";
 import { verifyWhatsAppNumber } from "../whatsapp/graph-provider";
 import { decryptAccessToken } from "../whatsapp/outbox";
 import { hashTrialIdentity, recordStoreIdentities } from "./trial-identity";
@@ -36,12 +37,16 @@ export interface StoreIdentityBackfillResult {
   recorded: number;
   /** Connections whose identities were all recorded already. */
   alreadyRecorded: number;
+  /** Stored WhatsApp tokens this run tried to decrypt. */
+  tokensRead: number;
   /** WhatsApp connections that could not be (re-)verified. */
   skipped: {
     /** A test number: never a store identity. */
     sandbox: number;
-    /** No stored token (or it no longer decrypts). */
+    /** No stored token. */
     noToken: number;
+    /** A stored token that does not decrypt with this vault key. */
+    decryptFailed: number;
     /** Graph refused the token or the number. */
     notVerified: number;
   };
@@ -56,6 +61,13 @@ export interface StoreIdentityBackfillOptions {
 
 type Database = typeof db;
 
+/**
+ * Every token read failed to decrypt: the vault key is not the one the
+ * tokens were stored under (e.g. a wrong `SECRETS_ENCRYPTION_KEY`).
+ */
+export const isVaultKeyMismatch = (result: StoreIdentityBackfillResult) =>
+  result.tokensRead > 0 && result.skipped.decryptFailed === result.tokensRead;
+
 interface ProvenStore {
   workspaceId: string;
   identities: TrialIdentity[];
@@ -69,9 +81,13 @@ export async function backfillStoreIdentities(
     connections: 0,
     recorded: 0,
     alreadyRecorded: 0,
-    skipped: { sandbox: 0, noToken: 0, notVerified: 0 },
+    tokensRead: 0,
+    skipped: { sandbox: 0, noToken: 0, decryptFailed: 0, notVerified: 0 },
   };
   if (workspaceIds?.length === 0) return result;
+  // Fails loudly, before anything is written, without usable vault key
+  // material: otherwise every stored token would count as unreadable.
+  encryptWorkspaceSecret("store-identity-backfill", "vault-check", "ok");
 
   const record = async (store: ProvenStore) => {
     const inserted = await executor.transaction((tx) =>
@@ -126,9 +142,14 @@ export async function backfillStoreIdentities(
       result.alreadyRecorded += 1;
       continue;
     }
+    if (!connection.accessTokenEncrypted) {
+      result.skipped.noToken += 1;
+      continue;
+    }
+    result.tokensRead += 1;
     const accessToken = decryptAccessToken(connection);
     if (!accessToken) {
-      result.skipped.noToken += 1;
+      result.skipped.decryptFailed += 1;
       continue;
     }
     // Outside any transaction: no network call holds one.
