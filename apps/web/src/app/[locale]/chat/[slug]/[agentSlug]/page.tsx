@@ -3,13 +3,15 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { config } from "@workspace/i18n";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { getLocale } from "~/lib/i18n";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { HOSTED_CHAT_AGENT_HEADER } from "~/lib/security";
 import { OG_IMAGE_SIZE } from "~/lib/seo";
-import { HostedChatView } from "~/modules/agents/components/hosted-chat-view";
+import {
+  HostedChatSkeleton,
+  HostedChatView,
+} from "~/modules/agents/components/hosted-chat-view";
 import { getHostedAgent } from "~/modules/agents/lib/get-hosted-agent";
 import { hostedChatLocaleRedirect } from "~/modules/agents/lib/hosted-page";
 
@@ -69,10 +71,8 @@ export default async function WorkspaceHostedAgentChatPage({
     (await headers()).get(HOSTED_CHAT_AGENT_HEADER) ?? undefined;
 
   return (
-    <main className="bg-background flex min-h-svh w-full flex-col px-4 py-6">
-      <Suspense
-        fallback={<Skeleton className="mx-auto h-[80svh] w-full max-w-3xl" />}
-      >
+    <main className="bg-background flex min-h-svh w-full flex-col">
+      <Suspense fallback={<HostedChatSkeleton />}>
         <HostedChatView
           slug={agentSlug}
           workspaceSlug={workspaceSlug}
