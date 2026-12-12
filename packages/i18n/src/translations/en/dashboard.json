@@ -547,6 +547,14 @@
         "save": "Save suggested replies",
         "saved": "Suggested replies saved"
       },
+      "clarify": {
+        "title": "Clarifying questions",
+        "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
+        "enable": "Ask a clarifying question",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "save": "Save clarifying questions",
+        "saved": "Clarifying questions saved"
+      },
       "hours": {
         "title": "Business hours",
         "description": "Outside these hours the agent sends your offline reply instead of answering. Saved changes apply right away.",

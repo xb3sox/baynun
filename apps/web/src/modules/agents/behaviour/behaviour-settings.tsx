@@ -14,6 +14,7 @@ import { organization } from "~/modules/organization/lib/api";
 import { AnalysisSettingsEditor } from "../analysis/analysis-settings-editor";
 import { agentBehaviourQuery, toBusinessHoursDraft } from "./behaviour";
 import { BusinessHoursEditor } from "./business-hours-editor";
+import { ClarifyEditor } from "./clarify-editor";
 import { FollowUpsEditor } from "./follow-ups-editor";
 import { ProceduresEditor } from "./procedures-editor";
 import { PromptVariablesEditor } from "./prompt-variables-editor";
@@ -60,6 +61,7 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
   );
   const variables = agent.promptVariables ?? null;
   const followUps = agent.followUpSuggestions ?? false;
+  const clarify = agent.clarifyingQuestions ?? true;
   const procedures = latestVersion?.procedures ?? [];
   const analysis = agent.analysisSettings ?? null;
 
@@ -77,6 +79,13 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
         orgId={orgId}
         agentId={agentId}
         saved={followUps}
+        canEdit={canEdit}
+      />
+      <ClarifyEditor
+        key={`clarify-${String(clarify)}`}
+        orgId={orgId}
+        agentId={agentId}
+        saved={clarify}
         canEdit={canEdit}
       />
       <BusinessHoursEditor

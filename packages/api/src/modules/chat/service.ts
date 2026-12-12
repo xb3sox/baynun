@@ -98,6 +98,15 @@ import {
   DEFAULT_OUT_OF_HOURS_MESSAGE,
   evaluateBusinessHours,
 } from "./business-hours";
+import {
+  CLARIFY_METADATA_KEY,
+  clarifyModeFor,
+  isClarifyReply,
+  isWeakClarifyTurn,
+  spentTurnOverride,
+  wasClarifyReply,
+  weakTurnOverride,
+} from "./clarify";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
   isDirectiveTurn,
@@ -613,6 +622,27 @@ export async function loadStoredChatHistory(
       role: m.senderType === "visitor" ? "user" : "assistant",
       content: m.content,
     }));
+}
+
+/**
+ * The last reply the visitor saw (from the AI or a teammate) was an AI
+ * clarifying question (issue #622): this turn may not ask another.
+ */
+export async function loadLastReplyClarified(
+  conversationId: string,
+): Promise<boolean> {
+  const [last] = await db
+    .select({ metadata: message.metadata })
+    .from(message)
+    .where(
+      and(
+        eq(message.conversationId, conversationId),
+        inArray(message.senderType, ["agent", "human"]),
+      ),
+    )
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(1);
+  return wasClarifyReply(last?.metadata);
 }
 
 /**
@@ -1439,6 +1469,20 @@ async function runGroundedChatTurn(
   );
   // Tappable choices (issue #510): on channels where the customer can tap.
   const interactiveOn = wantsInteractiveChoices(input.channel);
+  // Clarifying questions (issue #622): one at most, then answer, refuse or
+  // hand off. A failed read never allows a second question.
+  const clarifyMode = clarifyModeFor({
+    enabled: input.foundAgent.clarifyingQuestions,
+    previousReplyClarified: input.foundAgent.clarifyingQuestions
+      ? await loadLastReplyClarified(convId).catch((error: unknown) => {
+          logger.error(
+            { error, workspaceId: input.workspaceId, conversationId: convId },
+            "Reading the last clarifying question failed",
+          );
+          return true;
+        })
+      : false,
+  });
   // Procedures (issue #476): the model picks at most one per turn and
   // reports its steps through two tools; the tracker enforces the order.
   const procedures = activeVersion?.procedures ?? [];
@@ -1481,6 +1525,15 @@ async function runGroundedChatTurn(
       followUpSuggestions: followUpsOn,
       procedures: procedureTracker.view(),
       interactiveChoices: interactiveOn,
+      clarify:
+        clarifyMode === "off"
+          ? undefined
+          : {
+              mode: clarifyMode,
+              weakContext:
+                chunks.length > 0 &&
+                !hasGroundedChunks(chunks, calibratedThreshold),
+            },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
   // exceed the token budget are refused like the spend cap: before anything
@@ -2136,13 +2189,21 @@ async function runGroundedChatTurn(
   // So can a procedure step (asking the customer for details, issue #476).
   const procedureTurn =
     refusal.reason === "no_grounded_chunks" && procedures.length > 0;
+  // So can a clarifying question, when sources are only loosely related
+  // (issue #622): clarify before refusing.
+  const clarifyTurn = isWeakClarifyTurn({
+    mode: clarifyMode,
+    refusalReason: refusal.reason,
+    chunkCount: promptChunks.length,
+  });
 
   if (
     refusal.shouldRefuse &&
     !directiveTurn &&
     !actionTurn &&
     !webTurn &&
-    !procedureTurn
+    !procedureTurn &&
+    !clarifyTurn
   ) {
     const totalDurationMs = Date.now() - start;
     const stored = await withAiTurnGuard(aiTurn, async (tx) => {
@@ -2212,14 +2273,40 @@ async function runGroundedChatTurn(
   // Directive turns get a translated acknowledgement (directive-only replies,
   // and every appointment request instead of the model's prose), streamed
   // and stored alike: the gateway reports what it streamed.
-  const resolveReply = createReplyResolver({
-    acknowledgements: await directiveAcknowledgements(
-      input.foundAgent.branding?.language,
-      input.locale,
-    ),
+  const acknowledgements = await directiveAcknowledgements(
+    input.foundAgent.branding?.language,
+    input.locale,
+  );
+  const directiveResolver = createReplyResolver({
+    acknowledgements,
     visitorText,
     channel: input.channel,
   });
+  // A turn let through only to clarify (issue #622) asks, refuses or hands
+  // off; its reply is held to the end so an answer from weak sources never
+  // streams.
+  const clarifyOnlyTurn =
+    clarifyTurn &&
+    refusal.shouldRefuse &&
+    !directiveTurn &&
+    !actionTurn &&
+    !webTurn &&
+    !procedureTurn;
+  // After a question (`spent`), a second one is refused in code, not only by
+  // the prompt; that turn is held to the end too so it never streams.
+  const clarifySpentTurn = clarifyMode === "spent";
+  const resolveReply = clarifyOnlyTurn
+    ? (rawModelText: string, streamed: boolean) =>
+        weakTurnOverride({
+          rawModelText,
+          refusalPhrase,
+          handoffReply: acknowledgements.escalate,
+        }) ?? directiveResolver(rawModelText, streamed)
+    : clarifySpentTurn
+      ? (rawModelText: string, streamed: boolean) =>
+          spentTurnOverride({ rawModelText, refusalPhrase }) ??
+          directiveResolver(rawModelText, streamed)
+      : directiveResolver;
 
   // A stored model outside the catalog or the plan (downgrade) gives way to
   // the plan's default model, with a logged warning (issue #102).
@@ -2416,7 +2503,7 @@ async function runGroundedChatTurn(
       // booking / contact / handoff intent in the last 3 visitor turns (the
       // same signal as the refusal guard) are therefore sent as one chunk;
       // every other turn streams incrementally.
-      holdReplyUntilEnd: directiveIntent,
+      holdReplyUntilEnd: directiveIntent || clarifyOnlyTurn || clarifySpentTurn,
       // Disconnect, takeover or provider failure: nothing is stored or
       // acted on, but the tokens the provider processed are metered.
       onIncomplete: thenRelease(
@@ -2552,16 +2639,26 @@ async function runGroundedChatTurn(
             visibleText,
             parsed: directives,
           });
+          // The model's own question: a bare [[CLARIFY]] line got the
+          // generic acknowledgement instead, which asks nothing.
+          const clarified = isClarifyReply({
+            mode: clarifyMode,
+            parsed: directives,
+            isRefusal: isModelRefusal,
+            visibleText: directives.visible,
+          });
           // Choices replace the follow-up chips: one set of taps at a time.
-          const followUps = choices
-            ? []
-            : followUpSuggestionsFor({
-                enabled: followUpsOn,
-                channel: input.channel,
-                isRefusal: isModelRefusal,
-                visibleText,
-                parsed: directives,
-              });
+          // A clarifying question waits for the answer: no follow-ups.
+          const followUps =
+            choices || clarified
+              ? []
+              : followUpSuggestionsFor({
+                  enabled: followUpsOn,
+                  channel: input.channel,
+                  isRefusal: isModelRefusal,
+                  visibleText,
+                  parsed: directives,
+                });
 
           const procedureOutcome = procedureTracker.result();
           // A takeover/escalation/close that committed while this reply was
@@ -2589,6 +2686,7 @@ async function runGroundedChatTurn(
                     ? { [FOLLOW_UP_METADATA_KEY]: followUps }
                     : {}),
                   ...(choices ? { [INTERACTIVE_METADATA_KEY]: choices } : {}),
+                  ...(clarified ? { [CLARIFY_METADATA_KEY]: true } : {}),
                   ...(procedureOutcome.changed && procedureOutcome.state
                     ? {
                         procedure: {

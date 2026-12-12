@@ -367,5 +367,12 @@ describe("stored embedding origin (database)", () => {
     const report = await runArabicDialectBenchmark();
     expect(report.cases.length).toBeGreaterThan(0);
     expect(report.generationMode).toBe("deterministic");
+    // The clarify set (issue #622) runs in the same workspace.
+    expect(report.clarify.cases.length).toBeGreaterThanOrEqual(30);
+    expect(report.clarify.byDialectGroup.map((g) => g.slice)).toEqual([
+      "msa",
+      "dialect",
+      "arabizi",
+    ]);
   }, 120_000);
 });

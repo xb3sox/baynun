@@ -7,6 +7,7 @@ import {
 import { dirname, resolve } from "node:path";
 
 import { goldenRunFromReport, goldenSetFailures } from "../ai/golden-gate";
+import { formatClarifyScoreTable } from "./clarify-eval";
 import {
   checkDialectGate,
   DEFAULT_GATE_TOLERANCE,
@@ -25,6 +26,7 @@ import {
   scoreArabicDialectRun,
 } from "./golden-arabic";
 
+import type { ClarifyBenchmarkReport } from "./clarify-eval";
 import type { ArabicBenchmarkReport } from "./golden-arabic";
 
 /**
@@ -109,6 +111,8 @@ async function main(): Promise<number> {
   }
 
   let report: ArabicBenchmarkReport;
+  // Clarifying questions (issue #622): pipeline runs only.
+  let clarify: ClarifyBenchmarkReport | null = null;
   if (options.answersPath) {
     const { dataset, chunks } = loadArabicDialectSet(datasetPath);
     const external = externalAnswersSchema.parse(
@@ -131,14 +135,19 @@ async function main(): Promise<number> {
     const { runArabicDialectBenchmark } = await import("./benchmark-runner");
     // --no-query-rewrite: the pipeline without the first-turn rewrite
     // (issue #616), to compare a run with and without it.
-    report = await runArabicDialectBenchmark({
+    const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
       queryRewrite: !process.argv.includes("--no-query-rewrite"),
     });
+    report = run;
+    clarify = run.clarify;
   }
 
-  let markdown = formatArabicScoreTable(report);
+  let markdown = [
+    formatArabicScoreTable(report),
+    ...(clarify ? [formatClarifyScoreTable(clarify)] : []),
+  ].join("\n");
   let exitCode = 0;
   if (options.model && !options.answersPath) {
     // Issue #534: a catalog model is judged by the golden-set gate, not
