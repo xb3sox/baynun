@@ -5,6 +5,7 @@ import { and, asc, desc, eq, gt, lt, sql } from "@workspace/db";
 import { auditEvent, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 import { getUploadUrl } from "@workspace/storage/server";
 
@@ -19,6 +20,7 @@ import type { Context } from "hono";
 
 export const GENESIS_AUDIT_HASH = "0".repeat(64);
 const VERIFY_BATCH_SIZE = 1000;
+const WORKSPACE_ERASING_CODE = "audit.workspace_erasing";
 
 export type AuditTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -212,18 +214,23 @@ export function extractRequestAuditMeta(input: Headers | Context): {
  * `eraseWorkspace` needs them all, and it takes the gate exclusively first.
  * So this takes the gate shared without waiting: while an erase holds or
  * waits for it, the write fails here (409) instead of waiting on the chain
- * the erase holds while the erase waits on its rows (40P01).
+ * the erase holds while the erase waits on its rows (40P01). The erase
+ * itself, holding the gate, passes `holdsEraseGate`: Postgres can refuse
+ * its own shared request against the gate it holds (PG16).
  */
 export async function acquireWorkspaceAuditLock(
   executor: AuditTx,
   workspaceId: string,
+  options: AuditLockOptions = {},
 ): Promise<void> {
-  const [gate] = await executor.execute<{ isOpen: boolean }>(
-    sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
-  );
+  const [gate] = options.holdsEraseGate
+    ? [{ isOpen: true }]
+    : await executor.execute<{ isOpen: boolean }>(
+        sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
+      );
   if (!gate?.isOpen) {
     throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: "audit.workspace_erasing",
+      code: WORKSPACE_ERASING_CODE,
       message: "The workspace is being erased",
     });
   }
@@ -233,15 +240,25 @@ export async function acquireWorkspaceAuditLock(
   );
 }
 
+export interface AuditLockOptions {
+  /** Only `eraseWorkspace`, after `acquireWorkspaceEraseGate`. */
+  holdsEraseGate?: boolean;
+}
+
 /**
- * For `eraseWorkspace` only, before its audit chain: waits out every
- * transaction that took the workspace's audit chain, and makes each later
- * one fail until the erase ends (see the lock order above).
+ * For `eraseWorkspace` only, as its first lock: one erase of the workspace
+ * at a time (a second waits here, holding nothing, then finds the workspace
+ * gone), so at most one erase ever waits on the gate. Then the gate: waits
+ * out every transaction that took the workspace's audit chain, and makes
+ * each later one fail until the erase ends (see the lock order above).
  */
 export async function acquireWorkspaceEraseGate(
   executor: AuditTx,
   workspaceId: string,
 ): Promise<void> {
+  await executor.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`workspace_erase_turn:${workspaceId}`}, 0))`,
+  );
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${eraseGateKey(workspaceId)}, 0))`,
   );
@@ -273,8 +290,9 @@ export async function acquireWorkspaceAuditLocks(
 async function insertChainedAuditEvent(
   executor: AuditTx,
   input: RecordAuditEventInput,
+  options: AuditLockOptions,
 ): Promise<SelectAuditEvent> {
-  await acquireWorkspaceAuditLock(executor, input.workspaceId);
+  await acquireWorkspaceAuditLock(executor, input.workspaceId, options);
 
   // No FK on workspace_id (rows outlive the workspace), so check it here. The
   // key-share lock holds off a concurrent workspace delete until this commits,
@@ -360,11 +378,46 @@ async function insertChainedAuditEvent(
 export async function recordAuditEvent(
   input: RecordAuditEventInput,
   tx?: AuditTx,
+  options: AuditLockOptions = {},
 ): Promise<SelectAuditEvent> {
   if (tx) {
-    return insertChainedAuditEvent(tx, input);
+    return insertChainedAuditEvent(tx, input, options);
   }
-  return db.transaction((innerTx) => insertChainedAuditEvent(innerTx, input));
+  return db.transaction((innerTx) =>
+    insertChainedAuditEvent(innerTx, input, options),
+  );
+}
+
+/**
+ * For an audit event recorded after its effect committed (an email already
+ * sent): while the workspace is being erased (#742) it logs and records
+ * nothing instead of throwing, so the caller does not answer with an error
+ * that asks for a retry of what already happened. Returns null then.
+ */
+export async function recordCommittedAuditEvent(
+  input: RecordAuditEventInput,
+): Promise<SelectAuditEvent | null> {
+  try {
+    return await recordAuditEvent(input);
+  } catch (error) {
+    if (!isWorkspaceErasing(error)) throw error;
+    logger.warn(
+      {
+        ...safeErrorSummary(error),
+        action: input.action,
+        workspaceId: input.workspaceId,
+      },
+      "Audit event skipped: the workspace is being erased",
+    );
+    return null;
+  }
+}
+
+/** The 409 an audited write gets while its workspace is being erased. */
+export function isWorkspaceErasing(error: unknown): boolean {
+  return (
+    error instanceof HttpException && error.code === WORKSPACE_ERASING_CODE
+  );
 }
 
 type AuditChainRow = Pick<

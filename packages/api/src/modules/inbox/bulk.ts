@@ -9,7 +9,7 @@
 import { db } from "@workspace/db/server";
 import { HttpException } from "@workspace/shared/utils";
 
-import { recordAuditEvent } from "../audit/service";
+import { recordCommittedAuditEvent } from "../audit/service";
 import { assertAssignableMember, assertLabel, assertTeam } from "./guards";
 import {
   dropLabelLink,
@@ -96,7 +96,7 @@ export async function applyBulkAction(
   const succeeded = results.filter((r) => r.ok).map((r) => r.id);
   const failed = results.filter((r) => !r.ok).map((r) => r.id);
   const { type, ...target } = action;
-  await recordAuditEvent({
+  await recordCommittedAuditEvent({
     workspaceId: actor.workspaceId,
     actorType: "user",
     actorId: actor.userId,

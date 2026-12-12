@@ -9,7 +9,7 @@
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { eq, inArray } from "@workspace/db";
+import { asc, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   auditEvent,
@@ -21,7 +21,12 @@ import {
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
-import { recordAuditEvent } from "../modules/audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  acquireWorkspaceEraseGate,
+  recordAuditEvent,
+  recordCommittedAuditEvent,
+} from "../modules/audit/service";
 import { claimTrialIdentities } from "../modules/billing/trial-identity";
 import { connectShopifyShop } from "../modules/integrations/shopify/connection";
 import { eraseWorkspace } from "../modules/privacy/service";
@@ -186,6 +191,126 @@ describe("workspace erase and audited foreign-key inserts (#742)", () => {
     },
   );
 });
+
+describe("concurrent workspace erases (#742)", () => {
+  it("two erases of one workspace: one erases, the other returns cleanly", async () => {
+    const ws = await createWorkspace();
+    // An audited write in flight holds the erase gate shared, so both
+    // erases start before either can take it exclusively.
+    const write = await holdAuditedWrite(ws.workspaceId);
+    const first = settle(eraseWorkspace(eraseInput(ws)));
+    const second = settle(eraseWorkspace(eraseInput(ws)));
+    await write.waitFor(2);
+    write.release();
+    await write.done;
+
+    const results = await Promise.all([first, second]);
+    for (const result of results) expect(errorCode(result)).toBeNull();
+    const outcomes = results.map((result) =>
+      result.ok ? result.value : undefined,
+    );
+    expect(outcomes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ alreadyErased: false }),
+        expect.objectContaining({ alreadyErased: true }),
+      ]),
+    );
+    expect(await workspaceExists(ws.workspaceId)).toBe(false);
+    const events = await db
+      .select({ action: auditEvent.action })
+      .from(auditEvent)
+      .where(eq(auditEvent.workspaceId, ws.workspaceId))
+      .orderBy(asc(auditEvent.sequenceNumber));
+    expect(events.map((event) => event.action)).toEqual([
+      "test.write",
+      "workspace.erased",
+    ]);
+  });
+});
+
+describe("audit events after a commit (#742)", () => {
+  it("are skipped, not thrown, while the workspace is being erased", async () => {
+    const ws = await createWorkspace();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let gated!: () => void;
+    const atGate = new Promise<void>((resolve) => {
+      gated = resolve;
+    });
+    const erase = db.transaction(async (tx) => {
+      await acquireWorkspaceEraseGate(tx, ws.workspaceId);
+      gated();
+      await held;
+    });
+    await atGate;
+    const input = {
+      workspaceId: ws.workspaceId,
+      actorType: "system" as const,
+      action: "test.after_commit",
+      resourceType: "organization",
+      resourceId: ws.workspaceId,
+    };
+    const skipped = await recordCommittedAuditEvent(input).finally(release);
+    await erase;
+    expect(skipped).toBeNull();
+    // Once the erase ends, it records again.
+    expect(await recordCommittedAuditEvent(input)).not.toBeNull();
+  });
+});
+
+interface AuditedWriteHold {
+  release: () => void;
+  done: Promise<void>;
+  waitFor: (count: number) => Promise<void>;
+}
+
+/** An audited write that took the workspace's audit lock and waits. */
+async function holdAuditedWrite(
+  workspaceId: string,
+): Promise<AuditedWriteHold> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let locked!: (pid: number) => void;
+  const atLock = new Promise<number>((resolve) => {
+    locked = resolve;
+  });
+  const done = db.transaction(async (tx) => {
+    const [self] = await tx.execute<{ pid: number }>(
+      sql`select pg_backend_pid() as pid`,
+    );
+    await acquireWorkspaceAuditLock(tx, workspaceId);
+    locked(self?.pid ?? 0);
+    await held;
+    await recordAuditEvent(
+      {
+        workspaceId,
+        actorType: "system",
+        action: "test.write",
+        resourceType: "organization",
+        resourceId: workspaceId,
+      },
+      tx,
+    );
+  });
+  const holderPid = await atLock;
+  const waitFor = async (count: number) => {
+    for (let i = 0; i < 200; i++) {
+      const [row] = await db.execute<{ n: number }>(
+        sql`with direct as (select pid from pg_stat_activity where ${holderPid}::int = any(pg_blocking_pids(pid)))
+          select count(*)::int as n from pg_stat_activity
+          where pg_blocking_pids(pid) && (array[${holderPid}::int] || array(select pid from direct))`,
+      );
+      if ((row?.n ?? 0) >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`fewer than ${count} backends wait on the write`);
+  };
+  return { release, done, waitFor };
+}
 
 function eraseInput(ws: Workspace) {
   return {

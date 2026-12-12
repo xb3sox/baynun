@@ -393,9 +393,10 @@ export async function eraseWorkspace(input: {
 
   const erased = await db.transaction(async (tx) => {
     // The audit lock order (#742): the erase gate first, holding nothing.
-    // It waits out the transactions that took this workspace's audit chain
-    // and makes later ones fail, so a write holding a row the delete below
-    // needs fails at its audit event instead of waiting on this erase.
+    // It waits for an erase of this workspace already running, then out
+    // the transactions that took its audit chain, and makes later ones
+    // fail, so a write holding a row the delete below needs fails at its
+    // audit event instead of waiting on this erase.
     await acquireWorkspaceEraseGate(tx, workspaceId);
     try {
       // Then the workspace's audit chain and row (key share), the order
@@ -413,6 +414,7 @@ export async function eraseWorkspace(input: {
           diff: { via, storedObjects },
         },
         tx,
+        { holdsEraseGate: true },
       );
     } catch (error) {
       // Deleted by a concurrent request after the read above.

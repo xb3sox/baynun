@@ -40,7 +40,7 @@ import {
 } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { recordAuditEvent } from "../audit/service";
+import { recordAuditEvent, recordCommittedAuditEvent } from "../audit/service";
 import { sendWhatsAppMessage } from "./outbox";
 import {
   findTemplate,
@@ -372,7 +372,7 @@ export async function reportEventSends(
     found.set(row.workspaceId, entry);
   }
   for (const entry of found.values()) {
-    await recordAuditEvent({
+    await recordCommittedAuditEvent({
       workspaceId: entry.workspaceId,
       actorType: "system",
       action: audit.action,
