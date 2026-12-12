@@ -5,6 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
@@ -61,6 +68,8 @@ function onListKeyDown(event: React.KeyboardEvent<HTMLUListElement>) {
 const ALL_LABELS = "all";
 const ALL_TEAMS = "all";
 const ALL_STATUSES = "all";
+/** Filter selects share one row and wrap two-up on a phone. */
+const FILTER_SELECT = "min-w-0 flex-1 basis-36";
 
 export function ConversationList({
   organizationId,
@@ -180,10 +189,52 @@ export function ConversationList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* List header (#288, Mirsal #271): the h1 with one settings menu,
+          then search, view chips and one row of filters. Admin tools live
+          in the menu so the rows start high on a phone. */}
       <div className="flex flex-col gap-3 border-b p-3">
-        <h1 className="font-heading px-1 text-2xl font-semibold">
-          {t("common:inbox")}
-        </h1>
+        <div className="flex items-center gap-2 px-1">
+          <h1 className="font-heading min-w-0 flex-1 truncate text-2xl leading-normal font-bold">
+            {t("common:inbox")}
+          </h1>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("inbox.settingsMenu")}
+                  title={t("inbox.settingsMenu")}
+                >
+                  <Icons.Settings2 aria-hidden />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-52">
+              {canManage ? (
+                <>
+                  <DropdownMenuItem onClick={() => setManageOpen(true)}>
+                    <Icons.Tag aria-hidden />
+                    {t("inbox.labels.manage")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setManageStatusesOpen(true)}>
+                    <Icons.CircleCheck aria-hidden />
+                    {t("inbox.tickets.manageStatuses")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSlaOpen(true)}>
+                    <Icons.ClockFading aria-hidden />
+                    {t("inbox.sla.manage")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem onClick={onOpenHelp}>
+                <Icons.Keyboard aria-hidden />
+                {t("inbox.shortcuts.open")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Icons.Search
@@ -201,8 +252,7 @@ export function ConversationList({
             />
           </div>
           <Button
-            variant={selecting ? "secondary" : "ghost"}
-            size="sm"
+            variant={selecting ? "secondary" : "outline"}
             aria-pressed={selecting}
             title={t("inbox.bulk.selectLabel")}
             onClick={() => {
@@ -213,28 +263,6 @@ export function ConversationList({
             <Icons.CheckSquare aria-hidden />
             {t("inbox.bulk.select")}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="max-lg:hidden"
-            aria-label={t("inbox.shortcuts.open")}
-            aria-haspopup="dialog"
-            onClick={onOpenHelp}
-          >
-            <Icons.Keyboard aria-hidden />
-          </Button>
-          {canManage ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("inbox.sla.manage")}
-              title={t("inbox.sla.manage")}
-              aria-haspopup="dialog"
-              onClick={() => setSlaOpen(true)}
-            >
-              <Icons.ClockFading aria-hidden />
-            </Button>
-          ) : null}
         </div>
         {/* Views (#288, the #287 filter-bar pattern): a scrollable chip row
             with counts — nothing is clipped, RTL scrolls inline-first, and
@@ -262,36 +290,39 @@ export function ConversationList({
             );
           })}
         </div>
-        {teams.length > 0 ? (
-          <Select
-            items={[
-              { value: ALL_TEAMS, label: t("inbox.teams.filterAll") },
-              ...teams.map((team) => ({ value: team.id, label: team.name })),
-            ]}
-            value={activeTeamId ?? ALL_TEAMS}
-            onValueChange={(next) => setTeamId(next ?? ALL_TEAMS)}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-full"
-              aria-label={t("inbox.teams.filterLabel")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectItem value={ALL_TEAMS}>
-                {t("inbox.teams.filterAll")}
-              </SelectItem>
-              {teams.map((team) => (
-                <SelectItem key={team.id} value={team.id}>
-                  <span dir="auto">{team.name}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-        {statuses.length > 0 || canManage ? (
-          <div className="flex items-center gap-2">
+        {teams.length + statuses.length + labels.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {teams.length > 0 ? (
+              <Select
+                items={[
+                  { value: ALL_TEAMS, label: t("inbox.teams.filterAll") },
+                  ...teams.map((team) => ({
+                    value: team.id,
+                    label: team.name,
+                  })),
+                ]}
+                value={activeTeamId ?? ALL_TEAMS}
+                onValueChange={(next) => setTeamId(next ?? ALL_TEAMS)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className={FILTER_SELECT}
+                  aria-label={t("inbox.teams.filterLabel")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value={ALL_TEAMS}>
+                    {t("inbox.teams.filterAll")}
+                  </SelectItem>
+                  {teams.map((team) => (
+                    <SelectItem key={team.id} value={team.id}>
+                      <span dir="auto">{team.name}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
             {statuses.length > 0 ? (
               <Select
                 items={[
@@ -309,7 +340,7 @@ export function ConversationList({
               >
                 <SelectTrigger
                   size="sm"
-                  className="min-w-0 flex-1"
+                  className={FILTER_SELECT}
                   aria-label={t("inbox.tickets.statusFilterLabel")}
                 >
                   <SelectValue />
@@ -326,29 +357,6 @@ export function ConversationList({
                 </SelectContent>
               </Select>
             ) : null}
-            {canManage ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => setManageStatusesOpen(true)}
-              >
-                <Icons.Settings2 aria-hidden />
-                {t("inbox.tickets.manageStatuses")}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        <AvailabilityToggle
-          organizationId={organizationId}
-          currentUserId={currentUserId}
-        />
-        <TranslationSettings
-          organizationId={organizationId}
-          canManage={canManage}
-        />
-        {labels.length > 0 || canManage ? (
-          <div className="flex items-center gap-2">
             {labels.length > 0 ? (
               <Select
                 items={[
@@ -363,7 +371,7 @@ export function ConversationList({
               >
                 <SelectTrigger
                   size="sm"
-                  className="min-w-0 flex-1"
+                  className={FILTER_SELECT}
                   aria-label={t("inbox.labels.filterLabel")}
                 >
                   <SelectValue />
@@ -380,19 +388,16 @@ export function ConversationList({
                 </SelectContent>
               </Select>
             ) : null}
-            {canManage ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => setManageOpen(true)}
-              >
-                <Icons.Tag aria-hidden />
-                {t("inbox.labels.manage")}
-              </Button>
-            ) : null}
           </div>
         ) : null}
+        <AvailabilityToggle
+          organizationId={organizationId}
+          currentUserId={currentUserId}
+        />
+        <TranslationSettings
+          organizationId={organizationId}
+          canManage={canManage}
+        />
       </div>
 
       {selecting ? (
@@ -449,6 +454,7 @@ export function ConversationList({
             <ul
               ref={listRef}
               aria-label={t("inbox.listLabel")}
+              className="flex flex-col gap-0.5 py-2"
               onKeyDown={onListKeyDown}
             >
               {rows.map((conversation) => (
@@ -513,14 +519,18 @@ export function ConversationList({
 
 function ListSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="flex flex-col">
+    <div
+      role="status"
+      aria-label={label}
+      className="flex flex-col gap-0.5 py-2"
+    >
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex gap-3 border-b px-3 py-3">
-          <Skeleton className="size-8 shrink-0 rounded-full" />
+        <div key={i} className="mx-2 flex h-[4.5rem] gap-3 px-2.5 py-2">
+          <Skeleton className="size-9 shrink-0 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-4 w-2/5" />
             <Skeleton className="h-4 w-4/5" />
-            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-4 w-1/3" />
           </div>
         </div>
       ))}
