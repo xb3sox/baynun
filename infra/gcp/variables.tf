@@ -200,7 +200,7 @@ variable "db_max_connections" {
 }
 
 variable "worker_heartbeat_alert" {
-  description = "Alert when the worker writes no `Worker heartbeat` line for 15 min. Turn on once a worker build with the heartbeat (#700) is deployed, or it fires at once."
+  description = "Alert when the worker writes no `Worker heartbeat` line for 15 min. Turn on once a worker build with the heartbeat (#700) is deployed; before that it guards nothing."
   type        = bool
   default     = false
 }

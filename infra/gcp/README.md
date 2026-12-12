@@ -118,7 +118,8 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
 
 `monitoring.tf` covers go-live gates G9 and G10 (`docs/runbooks/go-live.md`). Alerts go to every address in `alert_emails` and number in `alert_sms` (set them in `staging.tfvars` only). Each new email channel gets no verification step; each SMS number must be verified once in the console (Monitoring, Alerting, Edit notification channels).
 
-- **Worker liveness:** Cloud Run worker pools publish no restart or health metric to alert on, so the worker alert is the `Worker heartbeat` log line (#700) going missing for 15 min (`google_logging_metric.worker_heartbeat`). Set `worker_heartbeat_alert = true` once a worker build with that line is deployed; before that the alert would fire at once.
+- **Worker liveness:** Cloud Run worker pools publish no restart or health metric to alert on, so the worker alert is the `Worker heartbeat` log line (#700) going missing for 15 min (`google_logging_metric.worker_heartbeat`). Set `worker_heartbeat_alert = true` once a worker build with that line is deployed; before that there is no heartbeat to miss, so the alert guards nothing.
+- **First apply:** alert policies on a new log-based metric can fail once with "Cannot find metric(s)" while the metric becomes visible; run `terraform apply` again.
 - **Worker errors:** `google_logging_metric.worker_errors` counts the worker's error lines (plain text or the JSON `message` from #700); any occurrence alerts.
 - **Send a test notification:** write one matching worker log line; the `worker error` alert reaches every channel within a few minutes, and closes by itself:
 
