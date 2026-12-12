@@ -10,7 +10,6 @@ import {
   BillingReference,
   PAID_CHECKOUT_ENABLED,
   config as billingConfig,
-  findPlanByVariantId,
   isFoundingOfferOpen,
 } from "@workspace/billing";
 
@@ -30,6 +29,7 @@ import { getPricingPlans } from "~/modules/billing/pricing/plans";
 import { BillingEmpty } from "~/modules/billing/settings/billing-empty";
 import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
 import { PlanPicker } from "~/modules/billing/settings/plan-picker";
+import { getPlanPickerState } from "~/modules/billing/settings/plan-picker-state";
 import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { RenewalNotice } from "~/modules/billing/settings/renewal-notice";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
@@ -122,23 +122,23 @@ export default async function BillingPage({
     ) : null;
   // Plans with a monthly / yearly switch (#590): owners and admins choose
   // one (checkout needs `create`); sales takes it while checkout is off.
-  // Beside an active paid period only higher plans are offered, through
-  // sales (#95): checkout would sell a second period.
-  const activePeriod = summary
-    .flatMap((customer) => customer.subscriptions)
-    .find((sub) => sub.status === "active");
-  const currentPlanId = activePeriod
-    ? findPlanByVariantId(activePeriod.variantId).plan?.id
-    : undefined;
-  // An active period on a plan the config no longer lists: offer nothing.
+  // Beside a live period only higher plans, through sales; none while a
+  // renewal is past due (#95). See `getPlanPickerState`.
+  const plans = getPricingPlans();
+  const pickerState = getPlanPickerState(
+    summary.flatMap((customer) => customer.subscriptions),
+    plans,
+  );
   const planPicker =
-    canManage && (!activePeriod || currentPlanId) ? (
+    canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
-        plans={getPricingPlans()}
+        plans={plans}
         referenceId={activeOrganization.id}
         canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
         isFoundingOpen={isFoundingOfferOpen()}
-        currentPlanId={currentPlanId}
+        currentPlanId={
+          pickerState.kind === "upgrade" ? pickerState.currentPlanId : undefined
+        }
       />
     ) : null;
   const invoicesList = invoices ? (

@@ -157,6 +157,8 @@ describe("PlanPicker (#590)", () => {
   it("offers an active Starter period only the higher plans, through sales (#95)", async () => {
     const { host, root } = await render({
       currentPlanId: BillingPlan.STARTER,
+      // Sales path with the offer open: only `!isUpgrade` hides the price.
+      canCheckout: false,
       isFoundingOpen: true,
     });
     const plans = plansIn(host);
@@ -172,7 +174,9 @@ describe("PlanPicker (#590)", () => {
         ?.getAttribute("href"),
     ).toBe("/contact");
     expect(host.textContent).toContain("settings.plans.upgradeTitle");
-    expect(host.textContent).toContain("settings.plans.upgradeDescription");
+    expect(host.textContent).toContain(
+      'settings.plans.upgradeDescription {"plan":"plan.starter.name"}',
+    );
     expect(host.textContent).not.toContain("foundingPrice");
     await act(async () => root.unmount());
   });
