@@ -883,7 +883,11 @@ describe("Zid takeovers at once (#692)", () => {
     expect((await connect(ownerA, x.orgId, "manager-a")).status).toBe(302);
     expect((await connect(ownerB, y.orgId, "manager-b")).status).toBe(302);
 
-    // Each swap stops at its first audit event, in the other workspace.
+    // A sanity check, not a regression test for #692 (it passes without
+    // the fix): the sorted token locks already run the two swaps one at a
+    // time, so only the first reaches its audit event while the hold is
+    // on; the second waits behind it on a token lock (waitFor counts it).
+    // The cross-provider test below is the one that proves the fix.
     const hold = await holdAuditChains([x.orgId, y.orgId]);
     try {
       const xTakesY = connect(ownerA, x.orgId, "manager-b");

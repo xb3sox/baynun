@@ -1524,7 +1524,7 @@ describe("reconnecting Salla", () => {
       ).map((row) => [row.name, row.workspaceId]),
     );
 
-  it("lets two workspaces take over each other's stores at once (#692)", async () => {
+  it("lets two workspaces take over each other's stores at once", async () => {
     const storeX = `35${Date.now()}`;
     const storeY = `36${Date.now()}`;
     const x = await createWorkspace(ownerA, "sx");
@@ -1532,7 +1532,11 @@ describe("reconnecting Salla", () => {
     await seedConnection(x.orgId, storeX, "access-a");
     await seedConnection(y.orgId, storeY, "access-b");
 
-    // Each swap stops at its first audit event, in the other workspace.
+    // A sanity check, not a regression test for #692 (it passes without
+    // the fix): the sorted token locks already run the two swaps one at a
+    // time, so only the first reaches its audit event while the hold is
+    // on; the second waits behind it on a token lock (waitFor counts it).
+    // The cross-provider test below is the one that proves the fix.
     const hold = await holdAuditChains([x.orgId, y.orgId]);
     try {
       salla.install = { accessToken: "access-b", merchantId: storeY };
