@@ -15,7 +15,7 @@ const EXCEPTIONS = new Set([
   "[organization]/inbox/[conversationId]/page.tsx",
 ]);
 
-const HEADER = /\b(PageHeader|SettingsHeading)\b/;
+const HEADER = /<(PageHeader|SettingsHeading)\b/;
 
 const listPages = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -26,9 +26,12 @@ const listPages = (dir: string): string[] =>
 
 const resolveModule = (specifier: string): string | undefined => {
   const base = join(SRC, specifier.replace(/^~\//, ""));
-  return [`${base}.tsx`, `${base}.ts`, join(base, "index.tsx")].find(
-    existsSync,
-  );
+  return [
+    `${base}.tsx`,
+    `${base}.ts`,
+    join(base, "index.tsx"),
+    join(base, "index.ts"),
+  ].find(existsSync);
 };
 
 /** The page itself or a `~/modules` file it imports renders the header. */
@@ -42,10 +45,10 @@ const usesPageHeader = (page: string): boolean => {
   });
 };
 
-/** A page that only redirects renders nothing. */
+/** A page that only redirects renders no component. */
 const isRedirectOnly = (page: string): boolean => {
   const source = readFileSync(page, "utf8");
-  return /\bredirect\(/.test(source) && !/return\s*\(?\s*</.test(source);
+  return /\bredirect\(/.test(source) && !/<[A-Z]/.test(source);
 };
 
 describe("PageHeader coverage (#287)", () => {
