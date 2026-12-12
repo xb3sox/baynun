@@ -6,7 +6,7 @@ import {
   monthBounds,
   whatsappCategoryOf,
 } from "../admin/margins/calc";
-import { getWhatsAppTemplateCounts } from "../admin/margins/queries";
+import { getWorkspaceWhatsAppTemplateCounts } from "../admin/margins/queries";
 
 import type {
   MarginConfig,
@@ -65,8 +65,14 @@ export async function getWorkspaceWhatsAppFees(
     source = process.env,
   }: { now?: Date; source?: MarginEnv } = {},
 ): Promise<WorkspaceWhatsAppFees | null> {
-  if (!isWhatsAppFeePassThrough(source)) return null;
+  // No workspace, no fees: never fall back to every workspace's messages.
+  if (!workspaceId || !isWhatsAppFeePassThrough(source)) return null;
   const { start, end } = monthBounds(marginPeriod(now));
-  const counts = await getWhatsAppTemplateCounts(db, start, end, workspaceId);
+  const counts = await getWorkspaceWhatsAppTemplateCounts(
+    db,
+    start,
+    end,
+    workspaceId,
+  );
   return shapeWhatsAppFees(counts, marginConfigFromEnv(source));
 }

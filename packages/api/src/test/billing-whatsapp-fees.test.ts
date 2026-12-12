@@ -12,6 +12,7 @@ import {
 import { db } from "@workspace/db/server";
 
 import { DEFAULT_WHATSAPP_FEES_USD } from "../modules/admin/margins/calc";
+import { getWorkspaceWhatsAppTemplateCounts } from "../modules/admin/margins/queries";
 import {
   getWorkspaceWhatsAppFees,
   isWhatsAppFeePassThrough,
@@ -100,6 +101,9 @@ describe("isWhatsAppFeePassThrough", () => {
 describe("getWorkspaceWhatsAppFees", () => {
   let workspaceId: string;
   let otherId: string;
+  let foreignId: string;
+  let foreignTemplateId = "";
+  const templateIds = new Map<string, string>();
 
   beforeAll(async () => {
     const insertOrg = async (label: string) => {
@@ -112,12 +116,13 @@ describe("getWorkspaceWhatsAppFees", () => {
     };
     workspaceId = await insertOrg("main");
     otherId = await insertOrg("other");
+    foreignId = await insertOrg("foreign");
 
     const seed = async (
       id: string,
       rows: {
         delivery: "delivered" | "read" | "failed" | "sent";
-        template?: "utility" | "deleted" | "none";
+        template?: "utility" | "deleted" | "none" | "foreign";
         day?: string;
       }[],
     ) => {
@@ -154,6 +159,7 @@ describe("getWorkspaceWhatsAppFees", () => {
           channel: "whatsapp",
         })
         .returning({ id: conversation.id });
+      templateIds.set(id, template!.id);
       await db.insert(message).values(
         rows.map((row) => {
           const kind = row.template ?? "utility";
@@ -168,7 +174,11 @@ describe("getWorkspaceWhatsAppFees", () => {
                 : {
                     whatsappTemplate: {
                       templateId:
-                        kind === "deleted" ? "tpl_deleted" : template!.id,
+                        kind === "deleted"
+                          ? "tpl_deleted"
+                          : kind === "foreign"
+                            ? foreignTemplateId
+                            : template!.id,
                       name: "order_update",
                       languageCode: "ar",
                       parameters: ["1"],
@@ -192,12 +202,49 @@ describe("getWorkspaceWhatsAppFees", () => {
     ]);
     // Another workspace's template messages never count here.
     await seed(otherId, [{ delivery: "delivered" }, { delivery: "read" }]);
+    foreignTemplateId = templateIds.get(otherId)!;
+    // A message naming another workspace's (utility) template: that
+    // template must not set its rate, so it counts as unknown (marketing).
+    await seed(foreignId, [{ delivery: "delivered", template: "foreign" }]);
   });
 
   afterAll(async () => {
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
+  });
+
+  it("is null without a workspace id, never every workspace's fees", async () => {
+    expect(
+      await getWorkspaceWhatsAppFees("", { now: at("03-20"), source: ON }),
+    ).toBeNull();
+    await expect(
+      getWorkspaceWhatsAppTemplateCounts(db, at("03-01"), at("03-31"), ""),
+    ).rejects.toThrow("workspaceId is required");
+  });
+
+  it("never counts another workspace's messages", async () => {
+    const counts = await getWorkspaceWhatsAppTemplateCounts(
+      db,
+      new Date(`${YEAR}-03-01T00:00:00.000Z`),
+      new Date(`${YEAR}-04-01T00:00:00.000Z`),
+      otherId,
+    );
+    expect(counts).toEqual([
+      { workspaceId: otherId, category: "utility", count: 2 },
+    ]);
+  });
+
+  it("ignores a template that belongs to another workspace", async () => {
+    const counts = await getWorkspaceWhatsAppTemplateCounts(
+      db,
+      new Date(`${YEAR}-03-01T00:00:00.000Z`),
+      new Date(`${YEAR}-04-01T00:00:00.000Z`),
+      foreignId,
+    );
+    expect(counts).toEqual([
+      { workspaceId: foreignId, category: null, count: 1 },
+    ]);
   });
 
   it("is null while fees are not passed through", async () => {

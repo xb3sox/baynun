@@ -314,6 +314,14 @@ describe("Issue #413: usage API", () => {
     );
   });
 
+  it("an empty referenceId is rejected, never read as a scope", async () => {
+    const res = await appRouter.request(
+      `${ORIGIN}/api/billing/entitlements?referenceId=`,
+      { headers: { cookie: owner.cookie, origin: ORIGIN } },
+    );
+    expect(res.status).toBe(422);
+  });
+
   it("another user cannot read a workspace's usage", async () => {
     const referenceId = await createOrg(owner, "usage-tenant");
     const stranger = await signIn("stranger");
