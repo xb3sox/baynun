@@ -436,6 +436,10 @@ export async function runActions(
       );
       results.push({ type: action.type, outcome });
     } catch (error) {
+      // This includes `audit.workspace_erasing` (#742): an action (an
+      // `assign_team`) that audits while its workspace is being erased is
+      // recorded as skipped and not retried. That is fine: the workspace
+      // and this run go with the erase.
       if (error instanceof HttpException) {
         results.push({
           type: action.type,
