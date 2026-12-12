@@ -6,10 +6,19 @@ import {
   formatPrice,
   isFoundingOfferOpen,
 } from "@workspace/billing";
-import { isKey } from "@workspace/i18n";
+import { isKey, numberLocale } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui-web/table";
 
 import { claimKey, claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
@@ -26,7 +35,7 @@ import {
   priceBreakdown,
 } from "~/modules/billing/pricing/plans";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { Container, Eyebrow } from "~/modules/marketing/home/primitives";
+import { Container } from "~/modules/marketing/home/primitives";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 
 import type {
@@ -89,10 +98,9 @@ const PricingPage = async () => {
       />
       <Container>
         <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 text-center">
-          <Eyebrow>{t("landing.pricing.eyebrow")}</Eyebrow>
           <h1
             id="pricing-title"
-            className="text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl rtl:leading-snug"
+            className="font-heading text-4xl leading-[1.1] font-bold tracking-[-0.02em] text-balance md:text-5xl rtl:leading-[1.3]"
           >
             {t(claimKey("landing.pricing.title", claims.paymentsLive))}
           </h1>
@@ -200,7 +208,128 @@ const PricingPage = async () => {
           </p>
           {claims.whatsappLive && <p>{t("landing.pricing.metaFees")}</p>}
         </div>
+
+        <PlanComparison plans={plans} locale={locale} t={t} tb={tb} />
+
+        <div className="mx-auto mt-16 flex max-w-5xl flex-col items-start gap-4 border-t pt-10 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-heading text-xl font-bold">
+              {t("landing.pricing.questions.title")}
+            </h2>
+            <p className="text-muted-foreground text-pretty">
+              {t("landing.pricing.questions.body")}
+            </p>
+          </div>
+          <TurboLink
+            href={pathsConfig.marketing.contact}
+            className={buttonVariants({
+              variant: "outline",
+              className: "shrink-0",
+            })}
+          >
+            {t("landing.pricing.cta")}
+          </TurboLink>
+        </div>
       </Container>
+    </section>
+  );
+};
+
+type Translate = Awaited<ReturnType<typeof getTranslation>>["t"];
+
+interface PlanComparisonProps {
+  readonly plans: readonly PricingPlan[];
+  readonly locale: string;
+  readonly t: Translate;
+  readonly tb: (key: string) => string;
+}
+
+/** Every plan side by side: its quota, seats and each feature (#294). */
+const PlanComparison = ({ plans, locale, t, tb }: PlanComparisonProps) => {
+  const features = [...new Set(plans.flatMap((plan) => plan.features))];
+  const number = (value: number) => value.toLocaleString(numberLocale(locale));
+
+  return (
+    <section
+      aria-labelledby="pricing-compare-title"
+      className="mx-auto mt-16 flex max-w-5xl flex-col gap-6"
+    >
+      <h2
+        id="pricing-compare-title"
+        className="font-heading text-2xl font-bold sm:text-3xl rtl:leading-snug"
+      >
+        {t("landing.pricing.compare.title")}
+      </h2>
+      <Table>
+        <TableCaption className="sr-only">
+          {t("landing.pricing.compare.title")}
+        </TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="w-2/5">
+              {t("landing.pricing.compare.feature")}
+            </TableHead>
+            {plans.map((plan) => (
+              <TableHead key={plan.id} scope="col" className="text-center">
+                {tb(plan.name)}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableHead scope="row" className="font-normal whitespace-normal">
+              {t("landing.pricing.compare.conversations")}
+            </TableHead>
+            {plans.map((plan) => (
+              <TableCell key={plan.id} className="text-center tabular-nums">
+                {number(plan.monthlyConversations)}
+              </TableCell>
+            ))}
+          </TableRow>
+          <TableRow>
+            <TableHead scope="row" className="font-normal whitespace-normal">
+              {t("landing.pricing.compare.members")}
+            </TableHead>
+            {plans.map((plan) => (
+              <TableCell key={plan.id} className="text-center tabular-nums">
+                {number(plan.members)}
+              </TableCell>
+            ))}
+          </TableRow>
+          {features.map((feature) => (
+            <TableRow key={feature}>
+              <TableHead scope="row" className="font-normal whitespace-normal">
+                {tb(`feature.${toFeatureKey(feature)}`)}
+              </TableHead>
+              {plans.map((plan) => (
+                <TableCell key={plan.id} className="text-center">
+                  {plan.features.includes(feature) ? (
+                    <>
+                      <Icons.Check
+                        aria-hidden
+                        className="text-primary mx-auto size-4"
+                      />
+                      <span className="sr-only">
+                        {t("landing.pricing.compare.included")}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden className="text-muted-foreground">
+                        —
+                      </span>
+                      <span className="sr-only">
+                        {t("landing.pricing.compare.notIncluded")}
+                      </span>
+                    </>
+                  )}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </section>
   );
 };
