@@ -405,14 +405,17 @@ function LeadsCards({ rows, hrefFor, selectedId, agentName }: RowsProps) {
 
 /** The lead's initial on the indigo tile the inbox uses; card on the open row. */
 function LeadInitial({ name, selected }: { name: string; selected: boolean }) {
+  // Decorative: the name beside it already labels the row or link.
   return (
-    <ContactInitial
-      name={name}
-      className={cn(
-        "size-9 shrink-0",
-        selected && "[&_[data-slot=avatar-fallback]]:bg-card",
-      )}
-    />
+    <span aria-hidden className="contents">
+      <ContactInitial
+        name={name}
+        className={cn(
+          "size-9 shrink-0",
+          selected && "[&_[data-slot=avatar-fallback]]:bg-card",
+        )}
+      />
+    </span>
   );
 }
 

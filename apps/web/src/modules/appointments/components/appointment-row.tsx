@@ -8,11 +8,13 @@ import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui-web/dropdown-menu";
+import { useBreakpoint } from "@workspace/ui-web/hooks/use-media-query";
 import { Icons } from "@workspace/ui-web/icons";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
@@ -74,6 +76,8 @@ export function AppointmentRow({
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const [expanded, setExpanded] = useState(false);
+  // Matches Tailwind `sm`: the row's own details button shows from here.
+  const isWide = useBreakpoint("sm");
   const headingId = useId();
   const detailsId = useId();
   const time = effectiveTime(appointment);
@@ -253,16 +257,18 @@ export function AppointmentRow({
                   );
                 })}
                 {overflow.length > 0 ? <DropdownMenuSeparator /> : null}
-                <DropdownMenuItem
-                  className="sm:hidden"
-                  onClick={() => setExpanded((open) => !open)}
-                >
-                  <Icons.ChevronDown
-                    aria-hidden
-                    className={cn(expanded && "rotate-180")}
-                  />
-                  {t("appointments.details")}
-                </DropdownMenuItem>
+                {/* Phones only (rendered, not just hidden, so desktop
+                    keyboard users never land on it): the details toggle,
+                    with its state as a checked item. */}
+                {isWide ? null : (
+                  <DropdownMenuCheckboxItem
+                    checked={expanded}
+                    onCheckedChange={setExpanded}
+                    closeOnClick
+                  >
+                    {t("appointments.details")}
+                  </DropdownMenuCheckboxItem>
+                )}
                 <DropdownMenuItem
                   render={
                     <Link href={conversationHref}>
