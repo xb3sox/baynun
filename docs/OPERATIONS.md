@@ -20,13 +20,13 @@ Wasil integrates telemetry into the `@workspace/monitoring` and `@workspace/shar
 
 All AI interactions and vector retrieval operations emit OpenTelemetry (OTEL) standard spans:
 
-| Span Name            | Target Component            | Tracked Attributes & Metrics                                                                                                                   | Target SLA / Threshold             |
-| :------------------- | :-------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
-| `vector.retrieve`    | Qdrant Hybrid Search        | `db.system: qdrant`, `retrieval.duration_ms`, `matches.count`, `scores.max_dense`, `scores.max_rrf`                                            | < 150ms (p95)                      |
-| `model.generate`     | Vercel AI SDK Gateway       | `gen_ai.system`, `gen_ai.request.model`, `latency.ttft_ms`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cost_usd` | TTFT < 800ms (p95), Total < 3500ms |
-| `guardrail.evaluate` | Grounding & Refusal Guard   | `guardrail.grounded`, `guardrail.refusal_reason`, `guardrail.threshold_evaluated`                                                              | Refusal rate: 5–15% baseline       |
-| `tool.mcp.execute`   | Controlled MCP Tool Adapter | `mcp.tool_name`, `mcp.duration_ms`, `mcp.status`, `mcp.permission_verified`                                                                    | < 1,000ms                          |
-| `error.record`       | Exception Handler           | `error.type`, `error.message`, `http.status_code`, `workspace_id`                                                                              | Error rate < 0.1%                  |
+| Span Name            | Target Component             | Tracked Attributes & Metrics                                                                                                                   | Target SLA / Threshold             |
+| :------------------- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
+| `vector.retrieve`    | pgvector + FTS Hybrid Search | `db.system: pgvector`, `retrieval.duration_ms`, `matches.count`, `scores.max_dense`, `scores.max_rrf`                                          | < 150ms (p95)                      |
+| `model.generate`     | Vercel AI SDK Gateway        | `gen_ai.system`, `gen_ai.request.model`, `latency.ttft_ms`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cost_usd` | TTFT < 800ms (p95), Total < 3500ms |
+| `guardrail.evaluate` | Grounding & Refusal Guard    | `guardrail.grounded`, `guardrail.refusal_reason`, `guardrail.threshold_evaluated`                                                              | Refusal rate: 5–15% baseline       |
+| `tool.mcp.execute`   | Controlled MCP Tool Adapter  | `mcp.tool_name`, `mcp.duration_ms`, `mcp.status`, `mcp.permission_verified`                                                                    | < 1,000ms                          |
+| `error.record`       | Exception Handler            | `error.type`, `error.message`, `http.status_code`, `workspace_id`                                                                              | Error rate < 0.1%                  |
 
 ### OpenTelemetry Collector & Langfuse Export Configuration
 

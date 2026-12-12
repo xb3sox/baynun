@@ -17,9 +17,12 @@ locals {
   worker_env = merge(local.base_env, {
     # Cloud Run stops an instance about 10 s after SIGTERM.
     WORKER_DRAIN_MS = "8000"
+    # One JSON line per log entry with `severity`, for Cloud Logging (#700).
+    LOG_FORMAT = "json"
   }, var.app_env)
   web_env = merge(local.base_env, {
     NEXT_PUBLIC_URL = local.public_url
+    LOG_FORMAT      = "json"
   }, var.app_env, var.web_env)
 }
 
