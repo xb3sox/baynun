@@ -5,7 +5,10 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../../env";
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+} from "../../audit/service";
 import { decryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { upsertSecret } from "../salla/connection";
 import { deleteStoreSources } from "../store-sync";
@@ -393,32 +396,66 @@ export async function removeZidConnection(
   return { sources };
 }
 
+/** A workspace that lost the store to the one connecting it now. */
+export interface ZidStoreTakeover {
+  workspaceId: string;
+  removed: RemovedZidData;
+}
+
 /**
  * Before `workspaceId` connects the store: a store is connected to one
  * workspace, the one that connected it last, so any other workspace holding
- * it loses the connection and its synced catalog. Each gets an audit event
- * that names neither the new workspace nor who connected it. Runs under the
- * store's lock (lockZidStore), and leaves the token locks of every
- * workspace involved held, taken in one order.
+ * it loses the connection and its synced catalog. Runs under the store's
+ * lock (lockZidStore), and leaves the token locks of every workspace
+ * involved held, taken in one order. Audits nothing: the connect records
+ * the takeovers with `recordZidStoreTakeovers`, once its own writes are
+ * done.
  */
 export async function takeOverZidStore(
   tx: AuditTx,
   workspaceId: string,
   storeId: string,
-): Promise<void> {
+): Promise<ZidStoreTakeover[]> {
   const others = (await lockZidStoreOwners(tx, storeId, workspaceId))
     .map((owner) => owner.workspaceId)
     .filter((id) => id !== workspaceId);
+  const takeovers: ZidStoreTakeover[] = [];
   for (const other of others) {
-    const removed = await removeZidConnection(tx, other);
+    takeovers.push({
+      workspaceId: other,
+      removed: await removeZidConnection(tx, other),
+    });
+  }
+  return takeovers;
+}
+
+/**
+ * The connect's audit events in the workspaces it took the store from,
+ * naming neither the new workspace nor who connected it. Takes the audit
+ * chains of `workspaceId` and of those workspaces first, in one order:
+ * another takeover (of any store, shop or Page) may audit the same
+ * workspaces the other way round (#692). Call it after the connect's other
+ * writes, before its trial claim (which locks the workspace's row, #736)
+ * and its own audit event.
+ */
+export async function recordZidStoreTakeovers(
+  tx: AuditTx,
+  workspaceId: string,
+  takeovers: ZidStoreTakeover[],
+): Promise<void> {
+  await acquireWorkspaceAuditLocks(tx, [
+    workspaceId,
+    ...takeovers.map((takeover) => takeover.workspaceId),
+  ]);
+  for (const takeover of takeovers) {
     await recordAuditEvent(
       {
-        workspaceId: other,
+        workspaceId: takeover.workspaceId,
         actorType: "system",
         action: "integration.zid_disconnected",
         resourceType: "integration",
-        resourceId: other,
-        diff: { reason: "connected_elsewhere", ...removed },
+        resourceId: takeover.workspaceId,
+        diff: { reason: "connected_elsewhere", ...takeover.removed },
       },
       tx,
     );
