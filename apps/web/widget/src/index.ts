@@ -7,6 +7,7 @@
 import { choicesOf, currentChoices, fillChoices } from "./choices";
 import { isHexColor, textOn, toTheme } from "./color";
 import { withDeadline } from "./deadline";
+import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
@@ -22,7 +23,7 @@ import {
   SESSION_TTL_MS,
   writeSession,
 } from "./session";
-import { sourceRefs } from "./sources";
+import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
 import { findAnswer, storedRetry } from "./turn";
 
@@ -106,18 +107,6 @@ declare global {
 }
 
 // ── DOM helpers ──
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls?: string,
-  attrs?: Record<string, string>,
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  for (const [k, v] of Object.entries(attrs ?? {})) el.setAttribute(k, v);
-  if (text !== undefined) el.textContent = text;
-  return el;
-};
 const icon = (d: string, cls = "") => {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -129,6 +118,7 @@ const icon = (d: string, cls = "") => {
   return svg;
 };
 const X_PATH = "M18 6 6 18M6 6l12 12";
+const BOOK_PATH = "M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14";
 const THUMB_PATH =
   "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z";
 
@@ -747,25 +737,9 @@ function boot() {
         if (msg.role === "human") el.appendChild(h("span", "who", {}, t.team));
         el.appendChild(renderMarkdown(document, msg.text));
         if (msg.sources?.length) {
-          const src = h("span", "src", { dir: "auto" }, `${t.sources} `);
-          msg.sources.forEach((source, index) => {
-            if (index > 0) src.append(" · ");
-            src.append(
-              source.url
-                ? h(
-                    "a",
-                    "",
-                    {
-                      href: source.url,
-                      target: "_blank",
-                      rel: "noopener noreferrer",
-                    },
-                    source.name,
-                  )
-                : source.name,
-            );
-          });
-          el.appendChild(src);
+          el.appendChild(
+            sourcePills(msg.sources, t.sources, () => icon(BOOK_PATH)),
+          );
         }
       }
       scrollDown();

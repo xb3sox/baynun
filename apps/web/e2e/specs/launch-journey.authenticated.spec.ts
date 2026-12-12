@@ -405,7 +405,9 @@ for (const locale of ["ar", "en"] as const) {
       releaseHistory();
       const citation = answers.first().locator(".src");
       await expect(citation).toBeVisible({ timeout: 30_000 });
-      await expect(citation).toHaveText(`${w.sources} ${knowledge.title}`);
+      // A source pill per name, after a label read only by screen readers.
+      await expect(citation.locator(".sr").first()).toHaveText(`${w.sources}:`);
+      await expect(citation.locator(".sc")).toHaveText([knowledge.title]);
       await expect(answers).toHaveCount(1);
       await expect(chat.getByRole("alert")).toBeHidden();
 
