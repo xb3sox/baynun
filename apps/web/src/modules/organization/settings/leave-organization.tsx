@@ -10,13 +10,7 @@ import { toast } from "@workspace/ui-web/toast";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
-import {
-  SettingsCard,
-  SettingsCardHeader,
-  SettingsCardTitle,
-  SettingsCardDescription,
-  SettingsCardFooter,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { DangerZoneItem } from "~/modules/common/layout/dashboard/settings-card";
 import { TypedConfirmDialog } from "~/modules/common/typed-confirm/typed-confirm-dialog";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { organization } from "~/modules/organization/lib/api";
@@ -48,34 +42,24 @@ export const LeaveOrganization = ({
   }
 
   return (
-    <SettingsCard
-      variant="destructive"
-      disabled={!canCurrentMemberLeave}
-      className="text-start"
-    >
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("leave.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("leave.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-
-      <SettingsCardFooter>
-        {canCurrentMemberLeave ? (
+    <DangerZoneItem
+      title={t("leave.title")}
+      description={t("leave.description")}
+      note={canCurrentMemberLeave ? null : t("leave.cannotLeaveAsOnlyOwner")}
+      action={
+        canCurrentMemberLeave ? (
           <ConfirmLeaveModal
             organizationId={activeOrganization.id}
             organizationName={activeOrganization.name}
             render={
-              <Button size="sm" className="ms-auto" variant="destructive">
+              <Button size="sm" variant="destructive-outline">
                 {t("leave.cta")}
               </Button>
             }
           />
-        ) : (
-          t("leave.cannotLeaveAsOnlyOwner")
-        )}
-      </SettingsCardFooter>
-    </SettingsCard>
+        ) : null
+      }
+    />
   );
 };
 

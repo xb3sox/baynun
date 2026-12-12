@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toBusinessHoursDraft } from "./behaviour";
 import { BusinessHoursEditor } from "./business-hours-editor";
+import { ClarifyEditor } from "./clarify-editor";
 import { FollowUpsEditor } from "./follow-ups-editor";
 import { PromptVariablesEditor } from "./prompt-variables-editor";
 import { StarterPromptsEditor } from "./starter-prompts-editor";
@@ -202,6 +203,21 @@ describe("agent behaviour editors", () => {
     await act(async () => button("agents.behaviour.followUps.save").click());
 
     expect(sentBody()).toEqual({ followUpSuggestions: true });
+  });
+
+  it("turns clarifying questions off (issue #622)", async () => {
+    await render(
+      <ClarifyEditor orgId="org-1" agentId="agent-1" saved canEdit />,
+    );
+    const toggle = host.querySelector<HTMLElement>("[role=switch]");
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    expect(toggle?.getAttribute("aria-describedby")).toBe(
+      "behaviour-clarify-on-hint",
+    );
+    await act(async () => toggle?.click());
+    await act(async () => button("agents.behaviour.clarify.save").click());
+
+    expect(sentBody()).toEqual({ clarifyingQuestions: false });
   });
 
   it("sends nothing when the follow-up toggle is unchanged", async () => {

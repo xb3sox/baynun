@@ -1,0 +1,1 @@
+ALTER TABLE "agent" ADD COLUMN "clarifying_questions" boolean DEFAULT true NOT NULL;

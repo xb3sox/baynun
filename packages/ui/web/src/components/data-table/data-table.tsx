@@ -22,10 +22,13 @@ interface DataTableProps<
   TData extends RowData,
 > extends React.ComponentProps<"div"> {
   table: ReactTable<DataTableFeatures, TData>;
+  /** Hide the pager, e.g. when every row fits on one page. */
+  hidePagination?: boolean;
 }
 
 export function DataTable<TData extends RowData>({
   table,
+  hidePagination = false,
   children,
   className,
   ...props
@@ -79,7 +82,7 @@ export function DataTable<TData extends RowData>({
           </TableBody>
         </Table>
       </div>
-      <DataTablePagination table={table} />
+      {hidePagination ? null : <DataTablePagination table={table} />}
     </div>
   );
 }

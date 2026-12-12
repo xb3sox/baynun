@@ -5,7 +5,6 @@ import { useMemo } from "react";
 
 import { isSubscriptionActive } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertTitle, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -26,12 +25,8 @@ import { authClient } from "~/lib/auth/client";
 import { billing } from "~/modules/billing/lib/api";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 import {
-  SettingsCard,
-  SettingsCardHeader,
-  SettingsCardTitle,
-  SettingsCardDescription,
-  SettingsCardFooter,
-  SettingsCardContent,
+  DangerZone,
+  DangerZoneItem,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { organization } from "~/modules/organization/lib/api";
@@ -45,7 +40,7 @@ interface DeleteAccountProps {
 }
 
 export const DeleteAccount = ({ user }: DeleteAccountProps) => {
-  const { t } = useTranslation("auth");
+  const { t } = useTranslation(["auth", "common"]);
 
   const summary = useQuery(billing.queries.summary.get(user.id));
   const organizations = useQuery({
@@ -76,83 +71,77 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
     ],
   );
 
+  const subscriptionCount = activeSubscriptions?.length ?? 0;
+  const organizationCount = organizations.data?.length ?? 0;
+  // Blockers read as quiet notes with a link to fix them (#292), not as a
+  // disabled red button inside a pink box.
+  const blockers = [
+    subscriptionCount > 0 && {
+      href: pathsConfig.dashboard.user.settings.billing,
+      text: t("account.delete.blocker.subscriptions.description", {
+        count: subscriptionCount,
+      }),
+      link: t("account.delete.blocker.subscriptions.title", {
+        count: subscriptionCount,
+      }),
+    },
+    organizationCount > 0 && {
+      href: pathsConfig.dashboard.user.index,
+      text: t("account.delete.blocker.organizations.description", {
+        count: organizationCount,
+      }),
+      link: t("account.delete.blocker.organizations.title", {
+        count: organizationCount,
+      }),
+    },
+  ].filter((blocker) => !!blocker);
+
   return (
-    <SettingsCard variant="destructive">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("account.delete.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("account.delete.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-
-      {!canDelete && (
-        <SettingsCardContent className="flex flex-col gap-2">
-          {activeSubscriptions && activeSubscriptions.length > 0 && (
-            <TurboLink
-              href={pathsConfig.dashboard.user.settings.billing}
-              className="group"
-            >
-              <Alert
-                variant="destructive"
-                className="group-hover:bg-destructive/10 transition-colors"
-              >
-                <Icons.AlertTriangle />
-                <AlertTitle>
-                  {t("account.delete.blocker.subscriptions.title", {
-                    count: activeSubscriptions?.length ?? 0,
-                  })}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("account.delete.blocker.subscriptions.description", {
-                    count: activeSubscriptions?.length ?? 0,
-                  })}
-                </AlertDescription>
-              </Alert>
-            </TurboLink>
-          )}
-
-          {organizations.data && organizations.data.length > 0 && (
-            <TurboLink
-              href={pathsConfig.dashboard.user.index}
-              className="group"
-            >
-              <Alert
-                variant="destructive"
-                className="group-hover:bg-destructive/10 transition-colors"
-              >
-                <Icons.AlertTriangle />
-                <AlertTitle>
-                  {t("account.delete.blocker.organizations.title", {
-                    count: organizations.data?.length ?? 0,
-                  })}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("account.delete.blocker.organizations.description", {
-                    count: organizations.data?.length ?? 0,
-                  })}
-                </AlertDescription>
-              </Alert>
-            </TurboLink>
-          )}
-        </SettingsCardContent>
-      )}
-
-      <SettingsCardFooter>
-        <ConfirmModal
-          isAnonymous={user.isAnonymous ?? false}
-          render={
-            <Button
-              size="sm"
-              className="ms-auto"
-              variant="destructive"
-              disabled={!canDelete}
-            >
-              {t("account.delete.cta")}
-            </Button>
-          }
-        />
-      </SettingsCardFooter>
-    </SettingsCard>
+    <DangerZone title={t("common:dangerZone")}>
+      <DangerZoneItem
+        title={t("account.delete.title")}
+        description={t("account.delete.description")}
+        note={
+          blockers.length ? (
+            <ul className="flex flex-col gap-1">
+              {blockers.map((blocker) => (
+                <li key={blocker.href} className="flex items-start gap-2">
+                  <Icons.AlertTriangle
+                    aria-hidden
+                    className="text-warning mt-0.5 size-4 shrink-0"
+                  />
+                  <span className="flex flex-col">
+                    <TurboLink
+                      href={blocker.href}
+                      className="text-primary w-fit font-medium underline-offset-4 hover:underline"
+                    >
+                      {blocker.link}
+                    </TurboLink>
+                    {blocker.text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null
+        }
+        action={
+          blockers.length ? null : (
+            <ConfirmModal
+              isAnonymous={user.isAnonymous ?? false}
+              render={
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  disabled={!canDelete}
+                >
+                  {t("account.delete.cta")}
+                </Button>
+              }
+            />
+          )
+        }
+      />
+    </DangerZone>
   );
 };
 

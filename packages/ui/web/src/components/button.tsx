@@ -20,6 +20,9 @@ const buttonVariants = cva(
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
+        // The quiet danger-zone button: destructive ink on the page, no fill.
+        "destructive-outline":
+          "bg-background text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive dark:bg-input/30 aria-expanded:bg-destructive/10 border shadow-xs",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

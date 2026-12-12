@@ -8,15 +8,18 @@ _Last updated: [date]. Draft for legal review._
 
 We use the providers below to run Wasil. Each is bound by a written agreement with confidentiality, security and data-protection terms. Transfers outside Saudi Arabia follow the PDPL and the Regulation on Personal Data Transfer outside the Kingdom.
 
-| Provider                          | Purpose                                                     | Data                                      | Location              |
-| --------------------------------- | ----------------------------------------------------------- | ----------------------------------------- | --------------------- |
-| Google Cloud                      | Hosting, database, file storage, backups                    | All service data                          | Saudi Arabia (Dammam) |
-| OpenAI                            | AI answers and search embeddings (no training on your data) | Conversation messages, knowledge excerpts | United States         |
-| Postmark (ActiveCampaign)         | Account and service emails                                  | Name, email, email content                | United States         |
-| Moyasar                           | Subscription payments                                       | Billing contact, payment details          | Saudi Arabia          |
-| Meta (WhatsApp Business Platform) | WhatsApp messaging, when you connect WhatsApp               | Phone numbers, messages                   | Global                |
-| Sentry                            | Error monitoring                                            | Technical logs, limited user identifiers  | [EU / United States]  |
-| PostHog                           | Product analytics                                           | Usage events, limited user identifiers    | [EU / United States]  |
+| Provider                          | Purpose                                                          | Data                                      | Location                  |
+| --------------------------------- | ---------------------------------------------------------------- | ----------------------------------------- | ------------------------- |
+| Google Cloud                      | Hosting, database, file storage, backups                         | All service data                          | Saudi Arabia (Dammam)     |
+| OpenAI                            | AI answers and search embeddings (no training on your data)      | Conversation messages, knowledge excerpts | United States             |
+| Anthropic                         | AI answers, when an agent uses a Claude model                    | Conversation messages, knowledge excerpts | United States             |
+| Google (Gemini API)               | AI answers, when an agent uses a Gemini model                    | Conversation messages, knowledge excerpts | Global (Google's regions) |
+| Self-hosted model server          | AI answers, when an agent uses a self-hosted model (ALLaM, Jais) | Conversation messages, knowledge excerpts | Where the server runs     |
+| Postmark (ActiveCampaign)         | Account and service emails                                       | Name, email, email content                | United States             |
+| Moyasar                           | Subscription payments                                            | Billing contact, payment details          | Saudi Arabia              |
+| Meta (WhatsApp Business Platform) | WhatsApp messaging, when you connect WhatsApp                    | Phone numbers, messages                   | Global                    |
+| Sentry                            | Error monitoring                                                 | Technical logs, limited user identifiers  | [EU / United States]      |
+| PostHog                           | Product analytics                                                | Usage events, limited user identifiers    | [EU / United States]      |
 
 ## Optional, when you turn them on
 

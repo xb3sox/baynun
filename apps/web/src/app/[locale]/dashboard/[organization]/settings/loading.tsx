@@ -1,5 +1,5 @@
 import { SegmentLoading } from "~/modules/common/states/segment-loading";
 
 export default function Loading() {
-  return <SegmentLoading shape="settings" />;
+  return <SegmentLoading shape="settingsSection" />;
 }

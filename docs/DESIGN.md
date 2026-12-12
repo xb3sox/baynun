@@ -273,7 +273,8 @@ reference page.
   (`apps/web/src/modules/common/layout/dashboard/page-header.tsx`) on every
   page: one `h1`, an optional description and status, actions at the inline
   end (primary last), tabs or a sub-nav below. Settings pages use it through
-  `SettingsHeading`. Exceptions: the inbox list pane (its `h1` sits in the
+  `SettingsHeading`, which shows the settings layout's section tabs below the
+  title (`SettingsTabsProvider`; a select on phones). Exceptions: the inbox list pane (its `h1` sits in the
   pane), the hosted chat, and admin pages, which keep `DashboardHeader`.
 - **Surfaces:** two card weights only.
   - `raised` (default `Card`): `bg-card` plus a border, for a section.
@@ -287,6 +288,13 @@ reference page.
   = `ghost`, one primary per view. A primary action is never a text link;
   `link` is for inline prose only. The same action keeps the same style on
   every page.
+- **Settings (#292):** labelled sections (`SettingsCard`), each with one
+  save bar (`SettingsCardFooter`) kept near its fields. One `DangerZone` per
+  page, last: a quiet bordered list, each action a `destructive-outline`
+  button behind a confirm dialog; never a tinted box. A blocked action shows
+  why, with a link, instead of a disabled red button. Settings tables under
+  10 rows drop their filters and pager. Time zones show the localized city
+  and zone name, never the raw IANA id.
 - **Empty states:** `EmptyState` (`@workspace/ui-web/empty-state`): an icon,
   one sentence, and one action (create for a fresh list, "clear filters" for
   a filtered one). Errors use the same shape with a retry action.
