@@ -10,6 +10,7 @@ import {
   BillingReference,
   PAID_CHECKOUT_ENABLED,
   config as billingConfig,
+  findPlanByVariantId,
   isFoundingOfferOpen,
 } from "@workspace/billing";
 
@@ -120,18 +121,24 @@ export default async function BillingPage({
       />
     ) : null;
   // Plans with a monthly / yearly switch (#590): owners and admins choose
-  // one (checkout needs `create`); sales takes it while checkout is off. Not
-  // offered beside an active paid period: checkout would sell a second one.
-  const hasActivePeriod = summary.some((customer) =>
-    customer.subscriptions.some((sub) => sub.status === "active"),
-  );
+  // one (checkout needs `create`); sales takes it while checkout is off.
+  // Beside an active paid period only higher plans are offered, through
+  // sales (#95): checkout would sell a second period.
+  const activePeriod = summary
+    .flatMap((customer) => customer.subscriptions)
+    .find((sub) => sub.status === "active");
+  const currentPlanId = activePeriod
+    ? findPlanByVariantId(activePeriod.variantId).plan?.id
+    : undefined;
+  // An active period on a plan the config no longer lists: offer nothing.
   const planPicker =
-    canManage && !hasActivePeriod ? (
+    canManage && (!activePeriod || currentPlanId) ? (
       <PlanPicker
         plans={getPricingPlans()}
         referenceId={activeOrganization.id}
         canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
         isFoundingOpen={isFoundingOfferOpen()}
+        currentPlanId={currentPlanId}
       />
     ) : null;
   const invoicesList = invoices ? (

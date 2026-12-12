@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BillingPlan } from "@workspace/billing";
+
 import { getPricingPlans } from "~/modules/billing/pricing/plans";
 
 import { PlanPicker } from "./plan-picker";
@@ -45,7 +47,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const render = async ({
   canCheckout = true,
   isFoundingOpen = false,
-}: { canCheckout?: boolean; isFoundingOpen?: boolean } = {}) => {
+  currentPlanId,
+}: {
+  canCheckout?: boolean;
+  isFoundingOpen?: boolean;
+  currentPlanId?: BillingPlan;
+} = {}) => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -57,6 +64,7 @@ const render = async ({
           referenceId="org-1"
           canCheckout={canCheckout}
           isFoundingOpen={isFoundingOpen}
+          currentPlanId={currentPlanId}
         />
       </QueryClientProvider>,
     ),
@@ -143,6 +151,35 @@ describe("PlanPicker (#590)", () => {
     expect(links[0]?.getAttribute("href")).toBe("/contact");
     expect(host.textContent).toContain("settings.plans.description");
     expect(host.textContent).not.toContain("descriptionLive");
+    await act(async () => root.unmount());
+  });
+
+  it("offers an active Starter period only the higher plans, through sales (#95)", async () => {
+    const { host, root } = await render({
+      currentPlanId: BillingPlan.STARTER,
+      isFoundingOpen: true,
+    });
+    const plans = plansIn(host);
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toContain('pricePerMonth {"amount":"449.00"}');
+    // Checkout would sell a second period beside the active one.
+    expect(
+      host.querySelectorAll("[data-testid='billing-plan'] button"),
+    ).toHaveLength(0);
+    expect(
+      host
+        .querySelector("[data-testid='billing-plan'] a")
+        ?.getAttribute("href"),
+    ).toBe("/contact");
+    expect(host.textContent).toContain("settings.plans.upgradeTitle");
+    expect(host.textContent).toContain("settings.plans.upgradeDescription");
+    expect(host.textContent).not.toContain("foundingPrice");
+    await act(async () => root.unmount());
+  });
+
+  it("renders nothing for an active period on the top plan", async () => {
+    const { host, root } = await render({ currentPlanId: BillingPlan.GROWTH });
+    expect(host.querySelector("[data-testid='billing-plans']")).toBeNull();
     await act(async () => root.unmount());
   });
 });
