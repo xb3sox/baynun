@@ -3,15 +3,17 @@
  * that already redeemed a trial ends the running trial of any other
  * workspace that connects it, so a new email does not get a second trial
  * for the same store. The Salla and Zid OAuth connects are covered in
- * `salla-catalog-sync.test.ts` and `zid-integration.test.ts`. Meta's Graph
- * API is a fake behind the safe HTTP client (never the network).
+ * `salla-catalog-sync.test.ts` and `zid-integration.test.ts`, Meta Pages
+ * (#686) in `meta-channel.test.ts`. Meta's Graph API is a fake behind the
+ * safe HTTP client (never the network); Shopify is never called.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { eq, inArray } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
+  auditEvent,
   organization,
   trialRedemption,
   user,
@@ -69,6 +71,8 @@ const { appRouter } = await import("../index");
 const { claimTrialIdentity } =
   await import("../modules/billing/trial-identity");
 const { toE164 } = await import("../modules/whatsapp/graph-provider");
+const { connectShopifyShop } =
+  await import("../modules/integrations/shopify/connection");
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -410,6 +414,58 @@ describe("WhatsApp number trial", () => {
     ).toBe(201);
     expect(await isTrialRunning(second.orgId)).toBe(false);
     expect(await isTrialRunning(first.orgId)).toBe(true);
+  });
+});
+
+describe("Shopify shop trial (issue #686)", () => {
+  /** What the verified OAuth callback hands over once Shopify approved. */
+  const connectShop = (ws: { owner: Actor; orgId: string }, shop: string) =>
+    connectShopifyShop({
+      workspaceId: ws.orgId,
+      userId: ws.owner.id,
+      shop,
+      accessToken: `shpat_${freshId()}`,
+      authorizedAt: new Date(),
+    });
+
+  const shopDomain = () => `trial-key-${freshId()}.myshopify.com`;
+
+  it("ends a new email's trial on a shop another trial connected", async () => {
+    const shop = shopDomain();
+    const first = await trialWorkspace("s3");
+    expect(await connectShop(first, shop)).toEqual({ disconnected: 0 });
+    const firstTrial = await trialOf(first.orgId);
+    // Reconnecting the shop from the same workspace changes nothing.
+    expect(await connectShop(first, shop)).toEqual({ disconnected: 0 });
+    expect(await trialOf(first.orgId)).toEqual(firstTrial);
+    expect(await isTrialRunning(first.orgId)).toBe(true);
+
+    // The newest authorization takes the shop over, but not a new trial.
+    const second = await trialWorkspace("s4");
+    expect(await connectShop(second, shop)).toEqual({ disconnected: 1 });
+    expect(await isTrialRunning(second.orgId)).toBe(false);
+    expect(await isTrialRunning(first.orgId)).toBe(true);
+    const [connected] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, second.orgId),
+          eq(auditEvent.action, "integration.shopify_connected"),
+        ),
+      );
+    expect(connected?.diff).toEqual({ shop, trialEnded: true });
+  });
+
+  it("still refuses the shop after the redeeming workspace is deleted", async () => {
+    const shop = shopDomain();
+    const first = await trialWorkspace("s5");
+    await connectShop(first, shop);
+    await db.delete(organization).where(eq(organization.id, first.orgId));
+
+    const next = await trialWorkspace("s6");
+    await connectShop(next, shop);
+    expect(await isTrialRunning(next.orgId)).toBe(false);
   });
 });
 
