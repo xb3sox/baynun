@@ -23,17 +23,25 @@ import {
   contactNote,
   contactSegment,
   conversation,
+  conversationAnalysis,
   dataSource,
+  helpdeskConnection,
+  helpdeskTicket,
   invitation,
   lead,
   member,
   message,
   messageAttachment,
   messageFeedback,
+  messageTranslation,
+  mission,
+  missionContact,
   notification,
   organization,
   unresolvedInquiry,
   user,
+  whatsappCampaign,
+  whatsappCampaignRecipient,
   whatsappOptOut,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -55,8 +63,15 @@ export const WORKSPACE_EXPORT_LIMITS = {
   contactSegments: 1000,
   conversations: 1000,
   messages: 10_000,
+  messageTranslations: 10_000,
+  conversationAnalyses: 1000,
   attachments: 5000,
   feedback: 5000,
+  helpdeskTickets: 1000,
+  missions: 500,
+  missionContacts: 10_000,
+  campaigns: 500,
+  campaignRecipients: 10_000,
   leads: 5000,
   appointments: 5000,
   whatsappOptOuts: 5000,
@@ -386,6 +401,207 @@ async function readSections(
     limits.attachments,
   );
 
+  // Inbox auto-translate (#516): translated message text of the exported
+  // conversations.
+  const messageTranslations = capped(
+    conversationIds.length === 0
+      ? []
+      : await tx
+          .select({
+            id: messageTranslation.id,
+            conversationId: messageTranslation.conversationId,
+            messageId: messageTranslation.messageId,
+            language: messageTranslation.language,
+            messageLanguage: messageTranslation.messageLanguage,
+            content: messageTranslation.content,
+            isOriginal: messageTranslation.isOriginal,
+            model: messageTranslation.model,
+            createdAt: messageTranslation.createdAt,
+          })
+          .from(messageTranslation)
+          .where(
+            and(
+              eq(messageTranslation.workspaceId, workspaceId),
+              inArray(messageTranslation.conversationId, conversationIds),
+            ),
+          )
+          .orderBy(
+            desc(messageTranslation.createdAt),
+            desc(messageTranslation.id),
+          )
+          .limit(limits.messageTranslations + 1),
+    limits.messageTranslations,
+  );
+
+  // What the model concluded about each exported conversation (#500, #607);
+  // the worker's claim lease and retry counters stay out.
+  const conversationAnalyses = capped(
+    conversationIds.length === 0
+      ? []
+      : await tx
+          .select({
+            conversationId: conversationAnalysis.conversationId,
+            sentiment: conversationAnalysis.sentiment,
+            intent: conversationAnalysis.intent,
+            topic: conversationAnalysis.topic,
+            needsFollowUp: conversationAnalysis.needsFollowUp,
+            outcome: conversationAnalysis.outcome,
+            fields: conversationAnalysis.fields,
+            model: conversationAnalysis.model,
+            analyzedAt: conversationAnalysis.analyzedAt,
+            createdAt: conversationAnalysis.createdAt,
+            updatedAt: conversationAnalysis.updatedAt,
+          })
+          .from(conversationAnalysis)
+          .where(
+            and(
+              eq(conversationAnalysis.workspaceId, workspaceId),
+              inArray(conversationAnalysis.conversationId, conversationIds),
+            ),
+          )
+          .orderBy(
+            desc(conversationAnalysis.createdAt),
+            desc(conversationAnalysis.conversationId),
+          )
+          .limit(limits.conversationAnalyses + 1),
+    limits.conversationAnalyses,
+  );
+
+  // Helpdesk handoffs (#524): which ticket a conversation became. The
+  // connection's credentials are never read.
+  const helpdeskTickets = capped(
+    await tx
+      .select({
+        id: helpdeskTicket.id,
+        conversationId: helpdeskTicket.conversationId,
+        provider: helpdeskConnection.provider,
+        externalTicketId: helpdeskTicket.externalTicketId,
+        createdAt: helpdeskTicket.createdAt,
+        updatedAt: helpdeskTicket.updatedAt,
+      })
+      .from(helpdeskTicket)
+      .innerJoin(
+        helpdeskConnection,
+        eq(helpdeskConnection.id, helpdeskTicket.connectionId),
+      )
+      .where(
+        and(
+          eq(helpdeskTicket.workspaceId, workspaceId),
+          eq(helpdeskConnection.workspaceId, workspaceId),
+        ),
+      )
+      .orderBy(desc(helpdeskTicket.createdAt), desc(helpdeskTicket.id))
+      .limit(limits.helpdeskTickets + 1),
+    limits.helpdeskTickets,
+  );
+
+  // Outbound missions (#533, #648) and who they reached.
+  const missions = capped(
+    await tx
+      .select({
+        id: mission.id,
+        name: mission.name,
+        goal: mission.goal,
+        channel: mission.channel,
+        templateName: mission.templateName,
+        templateLanguage: mission.templateLanguage,
+        openingText: mission.openingText,
+        parameters: mission.parameters,
+        segmentId: mission.segmentId,
+        maxAttempts: mission.maxAttempts,
+        followUpAfterHours: mission.followUpAfterHours,
+        approval: mission.approval,
+        status: mission.status,
+        statusReason: mission.statusReason,
+        startedAt: mission.startedAt,
+        completedAt: mission.completedAt,
+        contactCount: mission.contactCount,
+        createdBy: mission.createdBy,
+        createdAt: mission.createdAt,
+        updatedAt: mission.updatedAt,
+      })
+      .from(mission)
+      .where(eq(mission.workspaceId, workspaceId))
+      .orderBy(desc(mission.createdAt), desc(mission.id))
+      .limit(limits.missions + 1),
+    limits.missions,
+  );
+
+  const missionContacts = capped(
+    await tx
+      .select({
+        id: missionContact.id,
+        missionId: missionContact.missionId,
+        contactId: missionContact.contactId,
+        conversationId: missionContact.conversationId,
+        status: missionContact.status,
+        statusReason: missionContact.statusReason,
+        attempts: missionContact.attempts,
+        draftKind: missionContact.draftKind,
+        draftText: missionContact.draftText,
+        draftApproved: missionContact.draftApproved,
+        lastSentAt: missionContact.lastSentAt,
+        completedAt: missionContact.completedAt,
+        createdAt: missionContact.createdAt,
+        updatedAt: missionContact.updatedAt,
+      })
+      .from(missionContact)
+      .where(eq(missionContact.workspaceId, workspaceId))
+      .orderBy(desc(missionContact.createdAt), desc(missionContact.id))
+      .limit(limits.missionContacts + 1),
+    limits.missionContacts,
+  );
+
+  // WhatsApp template campaigns (#558) and their recipients.
+  const campaigns = capped(
+    await tx
+      .select({
+        id: whatsappCampaign.id,
+        name: whatsappCampaign.name,
+        templateName: whatsappCampaign.templateName,
+        templateLanguage: whatsappCampaign.templateLanguage,
+        parameters: whatsappCampaign.parameters,
+        segmentId: whatsappCampaign.segmentId,
+        status: whatsappCampaign.status,
+        scheduledAt: whatsappCampaign.scheduledAt,
+        startedAt: whatsappCampaign.startedAt,
+        completedAt: whatsappCampaign.completedAt,
+        statusReason: whatsappCampaign.statusReason,
+        recipientCount: whatsappCampaign.recipientCount,
+        createdBy: whatsappCampaign.createdBy,
+        createdAt: whatsappCampaign.createdAt,
+        updatedAt: whatsappCampaign.updatedAt,
+      })
+      .from(whatsappCampaign)
+      .where(eq(whatsappCampaign.workspaceId, workspaceId))
+      .orderBy(desc(whatsappCampaign.createdAt), desc(whatsappCampaign.id))
+      .limit(limits.campaigns + 1),
+    limits.campaigns,
+  );
+
+  const campaignRecipients = capped(
+    await tx
+      .select({
+        id: whatsappCampaignRecipient.id,
+        campaignId: whatsappCampaignRecipient.campaignId,
+        contactId: whatsappCampaignRecipient.contactId,
+        status: whatsappCampaignRecipient.status,
+        skipReason: whatsappCampaignRecipient.skipReason,
+        messageId: whatsappCampaignRecipient.messageId,
+        queuedAt: whatsappCampaignRecipient.queuedAt,
+        repliedAt: whatsappCampaignRecipient.repliedAt,
+        createdAt: whatsappCampaignRecipient.createdAt,
+      })
+      .from(whatsappCampaignRecipient)
+      .where(eq(whatsappCampaignRecipient.workspaceId, workspaceId))
+      .orderBy(
+        desc(whatsappCampaignRecipient.createdAt),
+        desc(whatsappCampaignRecipient.id),
+      )
+      .limit(limits.campaignRecipients + 1),
+    limits.campaignRecipients,
+  );
+
   const feedback = capped(
     await tx
       .select({
@@ -589,8 +805,15 @@ async function readSections(
       contactSegments,
       conversations,
       messages,
+      messageTranslations,
+      conversationAnalyses,
       attachments,
       feedback,
+      helpdeskTickets,
+      missions,
+      missionContacts,
+      campaigns,
+      campaignRecipients,
       leads,
       appointments,
       whatsappOptOuts,
