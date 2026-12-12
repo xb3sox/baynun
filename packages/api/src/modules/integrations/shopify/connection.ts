@@ -23,6 +23,7 @@ import { shopifyConnection, workspaceSecret } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../../audit/service";
+import { claimTrialIdentity } from "../../billing/trial-identity";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
@@ -113,8 +114,9 @@ export interface DisconnectShopifyWorkspaceInput {
 /**
  * Stores the workspace's Shopify connection. The newest authorization takes
  * over: every other workspace holding the shop is disconnected. A workspace
- * that connects another shop gives up its previous one. Returns how many
- * workspaces were disconnected.
+ * that connects another shop gives up its previous one. A shop that already
+ * redeemed a trial ends this workspace's running trial (#686). Returns how
+ * many workspaces were disconnected.
  */
 export async function connectShopifyShop(
   input: ConnectShopifyShopInput,
@@ -130,6 +132,20 @@ export async function connectShopifyShop(
           ne(shopifyConnection.workspaceId, input.workspaceId),
         ),
       );
+    // The connection rows of every workspace this connect writes to,
+    // locked up front in one order: two workspaces taking over each
+    // other's shops at once would otherwise each delete the other's row,
+    // then wait on each other (#686).
+    const workspaceIds = [
+      ...new Set([input.workspaceId, ...holders.map((h) => h.workspaceId)]),
+    ].sort();
+    for (const workspaceId of workspaceIds) {
+      await tx
+        .select({ id: shopifyConnection.id })
+        .from(shopifyConnection)
+        .where(eq(shopifyConnection.workspaceId, workspaceId))
+        .for("update");
+    }
     let disconnected = 0;
     for (const holder of holders) {
       const removed = await removeShopifyConnection(tx, {
@@ -168,6 +184,11 @@ export async function connectShopifyShop(
       value: input.shop,
       userId: input.userId,
     });
+    // The OAuth callback proved the shop: one trial per shop (#686).
+    const trialEnded = await claimTrialIdentity(tx, input.workspaceId, {
+      kind: "shopify",
+      id: input.shop,
+    });
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -177,7 +198,7 @@ export async function connectShopifyShop(
         resourceType: "integration",
         resourceId: input.shop,
         ...input.requestMeta,
-        diff: { shop: input.shop },
+        diff: { shop: input.shop, ...(trialEnded ? { trialEnded } : {}) },
       },
       tx,
     );

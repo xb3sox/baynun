@@ -8,13 +8,21 @@ import { env } from "../../env";
 import type { AuditTx } from "../audit/service";
 
 /**
- * One free trial per store (#669): a Salla merchant, a Zid store, a
- * WhatsApp phone number id or its verified E.164 number. Kept as an HMAC
+ * One free trial per store (#669, #686): a Salla merchant, a Zid store, a
+ * WhatsApp phone number id or its verified E.164 number, a Shopify shop
+ * domain, a Meta Page id or its Instagram account id. Kept as an HMAC
  * under a key of its own (HKDF from BETTER_AUTH_SECRET), so the table does
  * not reveal the ids; rotating that secret forgets earlier redemptions.
  */
 export interface TrialIdentity {
-  kind: "salla" | "zid" | "whatsapp" | "whatsapp_phone";
+  kind:
+    | "salla"
+    | "zid"
+    | "whatsapp"
+    | "whatsapp_phone"
+    | "shopify"
+    | "meta_page"
+    | "meta_instagram";
   id: string;
 }
 
@@ -52,7 +60,9 @@ export const claimTrialIdentities = async (
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
     .where(eq(organization.id, workspaceId))
-    .for("update")
+    // Not FOR UPDATE: a takeover's audit event in another workspace holds
+    // that workspace's row FOR KEY SHARE, which this must not wait on.
+    .for("no key update")
     .limit(1);
   if (!workspace?.trialEndsAt) return false;
 
