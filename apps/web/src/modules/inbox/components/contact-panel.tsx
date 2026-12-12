@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -25,6 +24,7 @@ import { inbox } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { contactLabel } from "../lib/state";
 import { ContactLeadStatus } from "./contact-lead-status";
+import { ContactInitial } from "./conversation-row";
 import { ConversationTeam } from "./conversation-team";
 import {
   ConversationCustomStatus,
@@ -61,7 +61,7 @@ function ContactDetails({
         aria-label={t("inbox.contact.title")}
         className="flex flex-col gap-3 p-4"
       >
-        <Skeleton className="size-10 rounded-full" />
+        <Skeleton className="size-10 rounded-lg" />
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-4 w-1/2" />
         <Skeleton className="h-4 w-3/4" />
@@ -98,12 +98,10 @@ function ContactDetails({
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-3">
-        <Avatar>
-          <AvatarFallback>{Array.from(name)[0]?.toUpperCase()}</AvatarFallback>
-        </Avatar>
+        <ContactInitial name={name} className="size-10" />
         <p
           dir="auto"
-          className="min-w-0 flex-1 text-base font-semibold break-words"
+          className="font-heading min-w-0 flex-1 text-base leading-normal font-bold break-words"
         >
           {name}
         </p>

@@ -146,7 +146,7 @@ export function ThreadHeader({
             ref={titleRef}
             tabIndex={-1}
             dir="auto"
-            className="truncate text-base font-semibold outline-none"
+            className="font-heading truncate text-lg leading-normal font-bold outline-none"
           >
             {name}
           </h2>

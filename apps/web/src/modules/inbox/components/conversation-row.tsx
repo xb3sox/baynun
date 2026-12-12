@@ -44,7 +44,7 @@ export function ConversationRow({
     <li className="flex items-center">
       {onCheckedChange ? (
         // Beside the link, never inside it: one control per element.
-        <span className="flex h-[4.5rem] items-center border-b ps-3">
+        <span className="flex h-[4.5rem] items-center ps-3">
           <Checkbox
             checked={checked ?? false}
             onCheckedChange={(next) => onCheckedChange(next)}
@@ -58,13 +58,13 @@ export function ConversationRow({
         data-conversation-name={name}
         aria-current={selected ? "page" : undefined}
         className={cn(
-          "hover:bg-accent/60 focus-visible:outline-ring flex h-[4.5rem] min-w-0 flex-1 items-center gap-3 border-b px-3 py-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-          selected && "bg-accent",
+          // Mirsal rows (#271): inset tiles on the list, no hairline between
+          // them; the open conversation is the one indigo-tinted tile.
+          "group/row hover:bg-muted focus-visible:outline-ring mx-2 flex h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+          selected && "bg-accent hover:bg-accent",
         )}
       >
-        <Avatar className="size-9">
-          <AvatarFallback>{Array.from(name)[0]?.toUpperCase()}</AvatarFallback>
-        </Avatar>
+        <ContactInitial name={name} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {/* Line 1: name and time. */}
           <div className="flex items-baseline gap-2">
@@ -153,5 +153,25 @@ export function ConversationRow({
         </div>
       </Link>
     </li>
+  );
+}
+
+/** The contact's initial on a square-ish indigo tile (Mirsal #271), shared by
+ * the list rows and the contact panel. */
+export function ContactInitial({
+  name,
+  className,
+}: {
+  name: string;
+  className?: string;
+}) {
+  return (
+    <Avatar className={cn("size-9 rounded-lg", className)}>
+      {/* On the open (indigo-tinted) row the tile turns to card so it stays
+          visible. */}
+      <AvatarFallback className="bg-accent text-accent-foreground group-aria-[current=page]/row:bg-card rounded-lg border-0 font-semibold">
+        {Array.from(name)[0]?.toUpperCase()}
+      </AvatarFallback>
+    </Avatar>
   );
 }
