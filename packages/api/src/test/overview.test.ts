@@ -220,6 +220,7 @@ describe("Issue #89: workspace overview", () => {
       workspaceId: orgA,
       agentId: agentA!.id,
       conversationId: convA!.id,
+      requestedAt: new Date(),
     });
     await db.insert(dataSource).values({
       workspaceId: orgA,
@@ -254,7 +255,7 @@ describe("Issue #89: workspace overview", () => {
     expect(Object.values(body.totals).every((n) => n === 0)).toBe(true);
     expect(body.aiReplyQuota.used).toBe(0);
     expect(Object.values(body.attention).map((g) => g.count)).toEqual([
-      0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0,
     ]);
     // Org A's own overview does see them.
     const own = (await (await call(staff, overview(orgA))).json()) as {
@@ -269,7 +270,7 @@ describe("Issue #89: workspace overview", () => {
     expect(own.channels).toEqual([{ channel: "whatsapp", conversations: 1 }]);
     expect(own.csat).toEqual({ up: 1, down: 0 });
     expect(Object.values(own.attention).map((g) => g.count)).toEqual([
-      1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1,
     ]);
   }, 30_000);
 
@@ -406,11 +407,43 @@ describe("Issue #89: workspace overview", () => {
         createdAt: new Date(from.getTime() - 1),
       },
     ]);
-    await db.insert(appointmentRequest).values({
+    await db.insert(appointmentRequest).values([
+      {
+        workspaceId,
+        agentId,
+        conversationId: today.id,
+        createdAt: new Date("2030-06-14T10:00:00.000Z"),
+        // Requested for tomorrow: not on today's list.
+        requestedAt: new Date("2030-06-16T09:00:00.000Z"),
+      },
+      {
+        workspaceId,
+        agentId,
+        conversationId: today.id,
+        service: "Cleaning",
+        createdAt: new Date("2030-06-01T10:00:00.000Z"),
+        requestedAt: new Date("2030-06-15T16:00:00.000Z"),
+        status: "confirmed",
+      },
+      {
+        workspaceId,
+        agentId,
+        conversationId: today.id,
+        createdAt: new Date("2030-06-01T10:00:00.000Z"),
+        requestedAt: new Date("2030-06-15T15:00:00.000Z"),
+        // Cancelled: nothing to prepare for.
+        status: "cancelled",
+      },
+    ]);
+    // A lead someone already contacted is not "new".
+    await db.insert(lead).values({
       workspaceId,
       agentId,
-      conversationId: today.id,
-      createdAt: new Date("2030-06-14T10:00:00.000Z"),
+      visitorId: "l3",
+      name: "Contacted",
+      phone: "+966500000003",
+      status: "contacted",
+      createdAt: new Date("2030-05-01T10:00:00.000Z"),
     });
     await db.insert(dataSource).values([
       {
@@ -490,6 +523,18 @@ describe("Issue #89: workspace overview", () => {
     expect(week.attention.failedSources).toMatchObject({
       count: 1,
       items: [{ name: "Broken", agentId, agentName: "Bot" }],
+    });
+    // Home's "needs you" list (#291): leads nobody contacted yet, newest
+    // first, and today's (UTC) live appointment requests by time.
+    expect(week.attention.newLeads).toMatchObject({
+      count: 2,
+      items: [{ phone: "+966500000001" }, { phone: "+966500000002" }],
+    });
+    expect(week.attention.todayAppointments).toMatchObject({
+      count: 1,
+      items: [
+        { service: "Cleaning", status: "confirmed", conversationId: today.id },
+      ],
     });
 
     const month = await getWorkspaceOverview(workspaceId, 30, now);

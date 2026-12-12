@@ -566,7 +566,17 @@ function withTotal<T extends { total: number }>(rows: T[]) {
 
 async function getAttention(workspaceId: string, now: Date) {
   const total = sql<number>`(count(*) over ())::int`;
-  const [waiting, failedSends, failedSources, unanswered] = await Promise.all([
+  // Today as a whole UTC day, like the periods.
+  const todayFrom = new Date(`${utcDay(now)}T00:00:00.000Z`);
+  const todayUntil = new Date(todayFrom.getTime() + DAY_MS);
+  const [
+    waiting,
+    failedSends,
+    failedSources,
+    unanswered,
+    newLeads,
+    todayAppointments,
+  ] = await Promise.all([
     db
       .select({
         id: conversation.id,
@@ -677,12 +687,62 @@ async function getAttention(workspaceId: string, now: Date) {
         desc(unresolvedInquiry.id),
       )
       .limit(ATTENTION_LIMIT),
+    // Issue #291: leads nobody has contacted yet, newest first.
+    db
+      .select({
+        id: lead.id,
+        conversationId: lead.conversationId,
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        createdAt: lead.createdAt,
+        total,
+      })
+      .from(lead)
+      .where(and(eq(lead.workspaceId, workspaceId), eq(lead.status, "new")))
+      .orderBy(desc(lead.createdAt), desc(lead.id))
+      .limit(ATTENTION_LIMIT),
+    // Issue #291: appointment requests for today that are still on, by time.
+    db
+      .select({
+        id: appointmentRequest.id,
+        conversationId: appointmentRequest.conversationId,
+        service: appointmentRequest.service,
+        requestedAt: appointmentRequest.requestedAt,
+        status: appointmentRequest.status,
+        contactName: contact.name,
+        total,
+      })
+      .from(appointmentRequest)
+      .leftJoin(
+        contact,
+        and(
+          eq(contact.id, appointmentRequest.contactId),
+          eq(contact.workspaceId, workspaceId),
+        ),
+      )
+      .where(
+        and(
+          eq(appointmentRequest.workspaceId, workspaceId),
+          inArray(appointmentRequest.status, [
+            "requested",
+            "confirmed",
+            "rescheduled",
+          ]),
+          gte(appointmentRequest.requestedAt, todayFrom),
+          lt(appointmentRequest.requestedAt, todayUntil),
+        ),
+      )
+      .orderBy(appointmentRequest.requestedAt, appointmentRequest.id)
+      .limit(ATTENTION_LIMIT),
   ]);
   return {
     waiting: withTotal(waiting),
     failedWhatsApp: withTotal(failedSends),
     failedSources: withTotal(failedSources),
     unanswered: withTotal(unanswered),
+    newLeads: withTotal(newLeads),
+    todayAppointments: withTotal(todayAppointments),
   };
 }
 

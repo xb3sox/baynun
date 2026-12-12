@@ -192,17 +192,19 @@ export async function AnalyticsView({
               }
             />
           )}
-          {hasConversations && (
-            <div className="grid gap-6 lg:grid-cols-5">
-              <TrendCard
-                t={t}
-                overview={overview}
-                locale={locale}
-                period={period}
-              />
+          {/* The trend always shows: a no-data state, never a blank half. */}
+          <div className="grid gap-6 lg:grid-cols-5">
+            <TrendCard
+              t={t}
+              overview={overview}
+              locale={locale}
+              period={period}
+              isWide={!hasConversations}
+            />
+            {hasConversations && (
               <ChannelsCard t={t} overview={overview} locale={locale} />
-            </div>
-          )}
+            )}
+          </div>
           <Insights t={t} overview={overview} locale={locale} paths={paths} />
           <SlaMetrics t={t} overview={overview} locale={locale} />
         </>
@@ -437,17 +439,23 @@ function TrendCard({
   overview,
   locale,
   period,
+  isWide,
 }: {
   t: T;
   overview: Overview;
   locale: string;
   period: OverviewPeriod;
+  /** No channels card beside it: take the whole row. */
+  isWide: boolean;
 }) {
   const { series, totals } = overview;
   const first = series[0]?.date;
   const last = series.at(-1)?.date;
   return (
-    <Card className="min-w-0 lg:col-span-3">
+    <Card
+      data-testid="analytics-trend"
+      className={isWide ? "min-w-0 lg:col-span-5" : "min-w-0 lg:col-span-3"}
+    >
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
         <h2 className="font-heading font-semibold">
           {t("analytics.chart.title")}
@@ -459,57 +467,65 @@ function TrendCard({
             handedOff: formatCount(totals.handedOff, locale),
           })}
         </p>
-        {first && last && (
-          <p className="text-muted-foreground text-xs">
-            {t("home.periodRange", {
-              from: formatDay(first, locale, "long"),
-              to: formatDay(last, locale, "long"),
-            })}
-          </p>
-        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 pb-4 sm:px-5 sm:pb-5">
-        <ConversationsChart series={series} withHandoffs />
-        <details className="border-t pt-2 text-sm">
-          <summary className="text-muted-foreground hover:text-foreground min-h-6 cursor-pointer py-1">
-            {t("home.chart.showTable")}
-          </summary>
-          <div className="max-h-80 overflow-y-auto">
-            <table className="mt-2 w-full text-sm">
-              <caption className="sr-only">
-                {t("analytics.chart.title")}
-              </caption>
-              <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th scope="col" className="py-1 text-start font-medium">
-                    {t("home.chart.date")}
-                  </th>
-                  <th scope="col" className="py-1 text-end font-medium">
-                    {t("home.chart.conversations")}
-                  </th>
-                  <th scope="col" className="py-1 text-end font-medium">
-                    {t("home.metrics.handedOff")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {series.map((point) => (
-                  <tr key={point.date} className="border-b last:border-0">
-                    <td className="py-1">
-                      {formatDay(point.date, locale, "long")}
-                    </td>
-                    <td className="py-1 text-end tabular-nums">
-                      {formatCount(point.conversations, locale)}
-                    </td>
-                    <td className="py-1 text-end tabular-nums">
-                      {formatCount(point.handedOff, locale)}
-                    </td>
+        <ConversationsChart
+          series={series}
+          withHandoffs
+          summary={
+            first && last
+              ? t("home.periodRange", {
+                  from: formatDay(first, locale, "long"),
+                  to: formatDay(last, locale, "long"),
+                })
+              : null
+          }
+          emptyMessage={t("analytics.chart.empty", {
+            period: t(`home.period.${period}`),
+          })}
+        />
+        {totals.conversations > 0 && (
+          <details className="border-t pt-2 text-sm">
+            <summary className="text-muted-foreground hover:text-foreground min-h-6 cursor-pointer py-1">
+              {t("home.chart.showTable")}
+            </summary>
+            <div className="max-h-80 overflow-y-auto">
+              <table className="mt-2 w-full text-sm">
+                <caption className="sr-only">
+                  {t("analytics.chart.title")}
+                </caption>
+                <thead>
+                  <tr className="text-muted-foreground border-b">
+                    <th scope="col" className="py-1 text-start font-medium">
+                      {t("home.chart.date")}
+                    </th>
+                    <th scope="col" className="py-1 text-end font-medium">
+                      {t("home.chart.conversations")}
+                    </th>
+                    <th scope="col" className="py-1 text-end font-medium">
+                      {t("home.metrics.handedOff")}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+                </thead>
+                <tbody>
+                  {series.map((point) => (
+                    <tr key={point.date} className="border-b last:border-0">
+                      <td className="py-1">
+                        {formatDay(point.date, locale, "long")}
+                      </td>
+                      <td className="py-1 text-end tabular-nums">
+                        {formatCount(point.conversations, locale)}
+                      </td>
+                      <td className="py-1 text-end tabular-nums">
+                        {formatCount(point.handedOff, locale)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
       </CardContent>
     </Card>
   );
