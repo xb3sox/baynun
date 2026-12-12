@@ -107,7 +107,7 @@ export function DeployChannelsCard({ agentId }: { agentId: string }) {
               {routed.map((connection) => (
                 <li
                   key={connection.id}
-                  className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border p-2 ps-3"
+                  className="bg-muted/60 flex min-w-0 flex-wrap items-center gap-2 rounded-lg p-2 ps-3"
                 >
                   <bdi dir="ltr" className="font-medium">
                     {connection.displayPhoneNumber ?? connection.phoneNumberId}
