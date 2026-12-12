@@ -25,7 +25,7 @@ export function FollowUpChips({
           variant="outline"
           size="sm"
           dir="auto"
-          className="hover:bg-accent hover:text-accent-foreground h-auto min-h-8 max-w-full text-start whitespace-normal"
+          className="hover:bg-accent hover:text-accent-foreground h-auto min-h-8 max-w-full rounded-full px-3.5 text-start whitespace-normal"
           onClick={() => onPick(text)}
         >
           {text}
