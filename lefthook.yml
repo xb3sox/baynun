@@ -2,7 +2,7 @@ pre-commit:
   parallel: true
   commands:
     format:
-      run: pnpm format:fix {staged_files}
+      run: pnpm format:fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
       glob:
         - "*.{js,ts,tsx,jsx,mjs,cjs,json,css,md,mdx}"

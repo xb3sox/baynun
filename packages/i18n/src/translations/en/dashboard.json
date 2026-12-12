@@ -2742,6 +2742,7 @@
     "visitorWrote": "Visitor wrote: “{{text}}”",
     "received": "Received {{time}}",
     "actionsLabel": "Appointment actions",
+    "moreActions": "More actions",
     "actions": {
       "confirm": "Confirm",
       "reschedule": "Reschedule",

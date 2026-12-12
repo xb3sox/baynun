@@ -2754,6 +2754,7 @@
     "visitorWrote": "كتب الزائر: «{{text}}»",
     "received": "وصل {{time}}",
     "actionsLabel": "إجراءات الموعد",
+    "moreActions": "إجراءات أخرى",
     "actions": {
       "confirm": "تأكيد",
       "reschedule": "إعادة جدولة",
