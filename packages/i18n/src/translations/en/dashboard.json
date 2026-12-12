@@ -1200,6 +1200,11 @@
             "anthropic": "Anthropic",
             "google": "Google",
             "compat": "Self-hosted"
+          },
+          "dataLocation": {
+            "us": "Data processed in the United States",
+            "global": "Data processed in the provider's global regions",
+            "self_hosted": "Data processed on a self-hosted server"
           }
         },
         "saved": "Agent updated",
