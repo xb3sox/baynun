@@ -69,6 +69,15 @@ export type TelegramBot = InferResponseType<
   200
 >["bots"][number];
 
+const voiceNumbers = () => api.organizations[":id"].channels.voice.numbers;
+
+type VoiceNumbersRoute =
+  (typeof api.organizations)[":id"]["channels"]["voice"]["numbers"];
+export type VoiceNumber = InferResponseType<
+  VoiceNumbersRoute["$get"],
+  200
+>["numbers"][number];
+
 const metaChannel = () => api.organizations[":id"].channels.meta;
 
 type MetaPagesRoute =
@@ -156,6 +165,12 @@ const queries = {
       queryKey: [KEY, organizationId, "telegram-bots"],
       queryFn: () =>
         unwrap(telegramBots().$get({ param: { id: organizationId } })),
+    }),
+  voiceNumbers: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "voice-numbers"],
+      queryFn: () =>
+        unwrap(voiceNumbers().$get({ param: { id: organizationId } })),
     }),
   metaPages: (organizationId: string) =>
     queryOptions({
@@ -333,6 +348,34 @@ const mutations = {
       unwrap(
         telegramBots()[":channelId"].$delete({
           param: { id: organizationId, channelId },
+        }),
+      ),
+  }),
+  connectVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "connect-voice-number"],
+    mutationFn: ({
+      organizationId,
+      body,
+    }: {
+      organizationId: string;
+      body: { agentId: string; phoneNumber: string; provider: "sip" };
+    }) =>
+      unwrap(
+        voiceNumbers().$post({ param: { id: organizationId }, json: body }),
+      ),
+  }),
+  disconnectVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "disconnect-voice-number"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+    }: {
+      organizationId: string;
+      numberId: string;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].$delete({
+          param: { id: organizationId, numberId },
         }),
       ),
   }),

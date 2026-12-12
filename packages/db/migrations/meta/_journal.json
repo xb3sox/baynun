@@ -708,6 +708,13 @@
       "when": 1797092175851,
       "tag": "0100_agent_clarifying_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797100827550,
+      "tag": "0101_voice_calls",
+      "breakpoints": true
     }
   ]
 }

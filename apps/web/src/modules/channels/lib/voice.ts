@@ -1,0 +1,56 @@
+/** Pure helpers for the phone call screens (issue #526; no React, no network). */
+
+/** Same rule as the API: `+`, country code, up to 15 digits. */
+const E164 = /^\+[1-9]\d{6,14}$/;
+
+export interface VoiceNumberDraft {
+  agentId: string;
+  phoneNumber: string;
+}
+
+export interface VoiceNumberErrors {
+  agentId?: "required";
+  phoneNumber?: "required" | "invalid";
+}
+
+/** Spaces, dashes, brackets and a `00` prefix are accepted, as the API does. */
+export function normalizeVoiceNumber(raw: string): string {
+  const compact = raw.replace(/[\s().-]/g, "");
+  return compact.startsWith("00") ? `+${compact.slice(2)}` : compact;
+}
+
+export function validateVoiceNumberDraft(
+  draft: VoiceNumberDraft,
+): VoiceNumberErrors {
+  const errors: VoiceNumberErrors = {};
+  if (!draft.agentId) errors.agentId = "required";
+  const number = normalizeVoiceNumber(draft.phoneNumber);
+  if (!number) errors.phoneNumber = "required";
+  else if (!E164.test(number)) errors.phoneNumber = "invalid";
+  return errors;
+}
+
+/** `m:ss` (or `h:mm:ss`) for a call's duration. */
+export function formatCallDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** The call event a `system` message carries, if it is one. */
+export function voiceCallEventOf(
+  metadata: unknown,
+): { status: "completed" | "failed"; durationSeconds: number } | null {
+  if (!metadata || typeof metadata !== "object") return null;
+  const event = (metadata as { voiceCall?: unknown }).voiceCall;
+  if (!event || typeof event !== "object") return null;
+  const { status, durationSeconds } = event as {
+    status?: unknown;
+    durationSeconds?: unknown;
+  };
+  if (status !== "completed" && status !== "failed") return null;
+  if (typeof durationSeconds !== "number") return null;
+  return { status, durationSeconds };
+}

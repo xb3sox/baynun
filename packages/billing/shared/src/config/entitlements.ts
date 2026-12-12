@@ -19,6 +19,8 @@ export interface PlanEntitlements {
   allowHidePoweredBy: boolean;
   /** Agent web searches and page reads per UTC month (issue #509). */
   maxMonthlyWebLookups: number;
+  /** Phone call minutes the agent answers per UTC month (issue #526). */
+  maxMonthlyVoiceMinutes: number;
   defaultMonthlySpendCapUsd: number;
   workspaceRequestsPerMinute: number;
 }
@@ -37,6 +39,7 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     allowScheduledResync: false,
     allowHidePoweredBy: false,
     maxMonthlyWebLookups: 50,
+    maxMonthlyVoiceMinutes: 0,
     defaultMonthlySpendCapUsd: 5,
     workspaceRequestsPerMinute: 120,
   },
@@ -54,6 +57,7 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     // The "Powered by" badge stays on Starter; hiding it is Growth (#350).
     allowHidePoweredBy: false,
     maxMonthlyWebLookups: 2_000,
+    maxMonthlyVoiceMinutes: 100,
     defaultMonthlySpendCapUsd: 100,
     workspaceRequestsPerMinute: 300,
   },
@@ -70,6 +74,7 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     allowScheduledResync: true,
     allowHidePoweredBy: true,
     maxMonthlyWebLookups: 20_000,
+    maxMonthlyVoiceMinutes: 1_000,
     defaultMonthlySpendCapUsd: 1000,
     workspaceRequestsPerMinute: 1200,
   },

@@ -40,6 +40,7 @@ import { MetaPagesCard } from "./meta-pages-card";
 import { SimulatorPanel } from "./simulator-panel";
 import { StuckSendsPanel } from "./stuck-sends-panel";
 import { TelegramBotsCard } from "./telegram-bots-card";
+import { VoiceNumbersCard } from "./voice-numbers-card";
 
 import type { Connection } from "../lib/api";
 
@@ -243,6 +244,15 @@ function Channels({
       <TelegramBotsCard
         organizationId={organizationId}
         publicUrl={appConfig.url}
+        roleKnown={roleKnown}
+        canManage={canManage}
+        agents={agents}
+        agentsReady={!agentsPending}
+        nameOf={nameOf}
+      />
+
+      <VoiceNumbersCard
+        organizationId={organizationId}
         roleKnown={roleKnown}
         canManage={canManage}
         agents={agents}

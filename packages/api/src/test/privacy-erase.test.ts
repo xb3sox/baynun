@@ -97,8 +97,12 @@ import {
   teamMember,
   telegramChannel,
   toolInvocation,
+  mission,
+  missionContact,
   unresolvedInquiry,
   user,
+  voiceCall,
+  voiceNumber,
   webhookDelivery,
   webhookEndpoint,
   whatsappCampaign,
@@ -110,8 +114,6 @@ import {
   whatsappTemplate,
   workspaceAbuseConfig,
   workspaceSecret,
-  mission,
-  missionContact,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -244,6 +246,10 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
   telegram_channel: ERASED,
+  // Phone calls (issue #526): numbers and calls cascade from the workspace;
+  // a contact erase blanks the caller number of its calls (billing stays).
+  voice_number: ERASED,
+  voice_call: ERASED,
   // A connected Facebook Page (issue #107): its encrypted Page token and
   // public Page / Instagram account names; cascades from the workspace.
   meta_channel: ERASED,
@@ -1147,6 +1153,30 @@ async function seedWorkspace(
     })
     .returning();
   t(telegramChannel, telegramBot!.id);
+
+  const [voiceLine] = await db
+    .insert(voiceNumber)
+    .values({
+      workspaceId,
+      agentId,
+      phoneNumber: `+9661${String(Math.random()).slice(2, 11)}`,
+      provider: "sip",
+    })
+    .returning();
+  t(voiceNumber, voiceLine!.id);
+  const [voiceCallRow] = await db
+    .insert(voiceCall)
+    .values({
+      workspaceId,
+      voiceNumberId: voiceLine!.id,
+      provider: "sip",
+      providerCallId: `call-${tag}`,
+      fromNumber: "+966500000099",
+      toNumber: voiceLine!.phoneNumber,
+      status: "completed",
+    })
+    .returning();
+  t(voiceCall, voiceCallRow!.id);
 
   const [metaPage] = await db
     .insert(metaChannel)

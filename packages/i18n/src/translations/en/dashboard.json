@@ -1843,7 +1843,8 @@
       "instagram": "Instagram",
       "email": "Email",
       "chatwoot": "Chatwoot",
-      "playground": "Playground"
+      "playground": "Playground",
+      "voice": "Phone call"
     },
     "handling": {
       "ai": "AI",
@@ -2384,6 +2385,10 @@
       "result": "Updated: {{done}}. Skipped: {{skipped}}.",
       "resultAll": "Updated: {{done}}.",
       "tooMany": "Select up to {{max}} conversations at a time."
+    },
+    "voiceCall": {
+      "completed": "Call ended · {{duration}}",
+      "failed": "Call dropped · {{duration}}"
     }
   },
   "records": {
@@ -3189,6 +3194,39 @@
       "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Wasil service to set one up.",
       "routingHint": "Each bot is answered by the agent you chose. A bot can be connected to one workspace only."
     },
+    "voice": {
+      "title": "Phone calls",
+      "description": "Connect a phone number so customers can call your agent and talk to it in Arabic. Calls show up in the inbox with their status and duration.",
+      "restrictedBody": "Only owners and admins can see and manage phone numbers. Ask an admin to connect one.",
+      "loadError": "Unable to load phone numbers.",
+      "listLabel": "Phone numbers",
+      "empty": "No phone number yet.",
+      "formTitle": "Connect a phone number",
+      "fields": {
+        "phoneNumber": "Phone number"
+      },
+      "phoneNumberHint": "The number customers dial, in international format, e.g. +966112345678. It must reach Wasil through your SIP trunk.",
+      "errors": {
+        "agentId": {
+          "required": "Choose the agent that answers."
+        },
+        "phoneNumber": {
+          "required": "Enter the phone number.",
+          "invalid": "Use international format, e.g. +966112345678."
+        }
+      },
+      "connect": "Connect number",
+      "connected": "Phone number connected",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{number}}?",
+      "disconnectBody": "Calls to this number are no longer answered by the agent. Past calls stay in the inbox.",
+      "disconnected": "Phone number disconnected",
+      "minutes": "{{used}} of {{limit}} call minutes used this month",
+      "noMinutesTitle": "No call minutes left",
+      "noMinutesBody": "Calls are not answered until next month or until you upgrade your plan.",
+      "unconfiguredTitle": "Calls are not answered yet",
+      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is."
+    },
     "metaPages": {
       "title": "Facebook Messenger and Instagram",
       "description": "Connect a Facebook Page and its Instagram professional account so customers can message your agent in their DMs. Conversations show up in the inbox, where your team can take over.",
@@ -3688,7 +3726,9 @@
       "conflict": "That conflicts with an existing connection.",
       "invalid": "Some values are not valid. Check the fields and try again.",
       "rateLimited": "Too many attempts. Wait a minute and try again.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "voiceInvalidNumber": "Enter the number in international format, e.g. +966112345678.",
+      "voiceNumberTaken": "This phone number is already connected."
     }
   },
   "integrations": {

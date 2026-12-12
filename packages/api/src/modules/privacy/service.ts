@@ -15,6 +15,7 @@ import {
   sallaStoreEvent,
   toolInvocation,
   unresolvedInquiry,
+  voiceCall,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -285,6 +286,20 @@ export async function eraseContact(input: {
         and(
           eq(conversation.workspaceId, workspaceId),
           inArray(conversation.id, lockedConversationIds),
+        ),
+      );
+    // Phone calls (issue #526) keep their minutes for billing; the caller's
+    // number and the link to the contact and its conversations go.
+    await tx
+      .update(voiceCall)
+      .set({ fromNumber: "erased", contactId: null, conversationId: null })
+      .where(
+        and(
+          eq(voiceCall.workspaceId, workspaceId),
+          or(
+            eq(voiceCall.contactId, contactId),
+            inArray(voiceCall.conversationId, lockedConversationIds),
+          ),
         ),
       );
     await tx

@@ -996,7 +996,9 @@ function isPushChannel(channel: string): boolean {
     channel === "whatsapp" ||
     channel === "telegram" ||
     channel === "messenger" ||
-    channel === "instagram"
+    channel === "instagram" ||
+    // Voice replies are spoken by the call after the turn (issue #526).
+    channel === "voice"
   );
 }
 
@@ -1113,7 +1115,8 @@ interface GroundedChatTurnInput {
     | "telegram"
     | "messenger"
     | "instagram"
-    | "chatwoot";
+    | "chatwoot"
+    | "voice";
   conversationId?: string;
   /**
    * Channel webhooks (WhatsApp) store the visitor message themselves, with
@@ -1525,6 +1528,7 @@ async function runGroundedChatTurn(
       followUpSuggestions: followUpsOn,
       procedures: procedureTracker.view(),
       interactiveChoices: interactiveOn,
+      spokenReplies: input.channel === "voice",
       clarify:
         clarifyMode === "off"
           ? undefined
