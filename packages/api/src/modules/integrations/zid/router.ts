@@ -173,12 +173,13 @@ export const zidPublicRouter = new Hono()
           value: storeId,
           userId,
         });
+        // Takes the audit chains, sorted, before the trial claim (#736).
+        await recordZidStoreTakeovers(tx, state.workspaceId, takeovers);
         // A store that already had a trial does not get another (#669).
         const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
           kind: "zid",
           id: storeId,
         });
-        await recordZidStoreTakeovers(tx, state.workspaceId, takeovers);
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,

@@ -170,12 +170,13 @@ export const sallaPublicRouter = new Hono()
           value: merchantId,
           userId,
         });
+        // Takes the audit chains, sorted, before the trial claim (#736).
+        await recordSallaMerchantTakeovers(tx, state.workspaceId, takeovers);
         // A store that already had a trial does not get another (#669).
         const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
           kind: "salla",
           id: merchantId,
         });
-        await recordSallaMerchantTakeovers(tx, state.workspaceId, takeovers);
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,
