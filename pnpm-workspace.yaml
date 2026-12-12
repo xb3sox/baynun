@@ -75,6 +75,10 @@ overrides:
   # streamdown 2.5 still lists mermaid ^11 (katex 0.16) but never imports it;
   # diagrams need the @streamdown/mermaid plugin, which SafeMarkdown does not pass.
   "streamdown>mermaid@11": 12.4.1
+  # Issue #731: css-what 6/7 advisories (dev only, @svgr/webpack 8 -> svgo 3 and
+  # css-select 5). No patched 6.x/7.x; svgo 4.1 still wants ^7. v8 is ESM-only and
+  # keeps parse/stringify and the selector types; Node >=20.19 require()s it.
+  "css-what@>=6 <8.1.0": 8.1.0
 
 allowBuilds:
   "@sentry/cli": true
