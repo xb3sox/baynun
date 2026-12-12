@@ -15,6 +15,8 @@ interface BehaviourPatch {
   businessHours?: BusinessHoursPatch;
   promptVariables?: Record<string, string>;
   followUpSuggestions?: boolean;
+  /** One clarifying question for an unclear message (issue #622). */
+  clarifyingQuestions?: boolean;
   /** The whole list; saved on a new version (issue #476). */
   procedures?: ProcedurePayload[];
   analysisSettings?: AnalysisSettingsPatch;

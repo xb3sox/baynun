@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FOUNDING_OFFER,
   PAID_CHECKOUT_ENABLED,
   VAT_RATE_BASIS_POINTS,
   config,
 } from "../../config";
-import { addVat } from "../price";
+import { RecurringInterval } from "../../types";
+import { addVat, foundingPrice } from "../price";
 
 describe("addVat", () => {
   it("adds 15% VAT to a pre-VAT price, rounded to the halala", () => {
@@ -36,5 +38,36 @@ describe("addVat", () => {
 describe("PAID_CHECKOUT_ENABLED", () => {
   it("ships off until the owner turns payments on", () => {
     expect(PAID_CHECKOUT_ENABLED).toBe(false);
+  });
+});
+
+/** A plan's flat recurring cost for one interval, if it sells one. */
+const costOf = (plan: (typeof config.plans)[number], interval: string) => {
+  const variant = plan.variants.find(
+    (v) => !v.custom && v.model === "recurring" && v.interval === interval,
+  );
+  return variant && "cost" in variant ? variant.cost : null;
+};
+
+describe("foundingPrice (#590)", () => {
+  it("takes the Founding-50 percentage off, rounded to the halala", () => {
+    expect(FOUNDING_OFFER.percentOff).toBe(50);
+    expect(foundingPrice(14_900)).toBe(7_450);
+    expect(foundingPrice(149_000)).toBe(74_500);
+    expect(foundingPrice(0)).toBe(0);
+    expect(foundingPrice(3)).toBe(2);
+    expect(foundingPrice(1_000, 15)).toBe(850);
+    expect(() => foundingPrice(-1)).toThrow(RangeError);
+    expect(() => foundingPrice(1.5)).toThrow(RangeError);
+  });
+
+  it("applies to annual plans too: founding year = 10 x founding month", () => {
+    for (const plan of config.plans) {
+      const month = costOf(plan, RecurringInterval.MONTH);
+      const year = costOf(plan, RecurringInterval.YEAR);
+      if (!month || !year) continue;
+      expect(foundingPrice(year)).toBe(foundingPrice(month) * 10);
+      expect(foundingPrice(year)).toBeLessThan(year);
+    }
   });
 });

@@ -694,6 +694,20 @@
       "when": 1797077745810,
       "tag": "0098_trial_redemption",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797084385855,
+      "tag": "0099_founding_seat",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797092175851,
+      "tag": "0100_agent_clarifying_questions",
+      "breakpoints": true
     }
   ]
 }

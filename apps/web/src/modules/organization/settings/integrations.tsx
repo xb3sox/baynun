@@ -7,6 +7,7 @@ import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
+import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
@@ -24,6 +25,7 @@ import {
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
 import { unwrap } from "~/modules/common/records/errors";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { SallaCard } from "~/modules/integrations/salla/salla-card";
@@ -36,6 +38,20 @@ const KEY = "integrations";
 const OPENAPI_PATH = "/api/v1/openapi.json";
 
 const keysRoute = () => api.organizations[":id"]["api-keys"];
+
+const API_KEY_SCOPE_OPTIONS = [
+  "messages:send",
+  "agents:read",
+  "knowledge:write",
+  "stats:read",
+] as const;
+type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number];
+const SCOPE_LABEL_KEYS = {
+  "messages:send": "messagesSend",
+  "agents:read": "agentsRead",
+  "knowledge:write": "knowledgeWrite",
+  "stats:read": "statsRead",
+} as const satisfies Record<ApiKeyScope, string>;
 const hooksRoute = () => api.organizations[":id"].webhooks;
 
 type ApiKeyRow = InferResponseType<
@@ -69,11 +85,15 @@ export function IntegrationsView() {
 }
 
 function ViewSkeleton() {
+  // The settings tabs stay usable while the workspace loads (#292).
   return (
-    <div className="flex w-full flex-col gap-4" aria-hidden="true">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-40 w-full" />
-      <Skeleton className="h-56 w-full" />
+    <div className="flex w-full flex-col gap-4">
+      <Skeleton aria-hidden className="h-8 w-48" />
+      <SettingsTabsSlot />
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-56 w-full" />
+      </div>
     </div>
   );
 }
@@ -159,6 +179,7 @@ function ApiKeysCard({
   const queryClient = useQueryClient();
   const nameId = useId();
   const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(["messages:send"]);
   const [created, setCreated] = useState<string | null>(null);
   const queryKey = [KEY, organizationId, "keys"];
   const query = useQuery({
@@ -173,12 +194,13 @@ function ApiKeysCard({
       unwrap(
         keysRoute().$post({
           param: { id: organizationId },
-          json: { name: keyName, scopes: ["messages:send"] },
+          json: { name: keyName, scopes },
         }),
       ),
     onSuccess: (data) => {
       setCreated(data.secret);
       setName("");
+      setScopes(["messages:send"]);
       void refresh();
     },
     onError: () => toast.add({ title: t("integrations.error"), type: "error" }),
@@ -222,7 +244,9 @@ function ApiKeysCard({
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (name.trim()) create.mutate(name.trim());
+              if (name.trim() && scopes.length > 0) {
+                create.mutate(name.trim());
+              }
             }}
           >
             <div className="flex min-w-48 flex-1 flex-col gap-1.5">
@@ -235,10 +259,14 @@ function ApiKeysCard({
                 onChange={(event) => setName(event.target.value)}
               />
             </div>
-            <Button type="submit" disabled={!name.trim() || create.isPending}>
+            <Button
+              type="submit"
+              disabled={!name.trim() || scopes.length === 0 || create.isPending}
+            >
               <Icons.Plus aria-hidden="true" />
               {t("integrations.keys.create")}
             </Button>
+            <ScopePicker value={scopes} onChange={setScopes} />
           </form>
         ) : null}
         {created ? (
@@ -273,6 +301,49 @@ function ApiKeysCard({
         )}
       </SettingsCardContent>
     </SettingsCard>
+  );
+}
+
+/** What a new key may do; the MCP server (#591) uses the last three. */
+function ScopePicker({
+  value,
+  onChange,
+}: {
+  value: ApiKeyScope[];
+  onChange: (next: ApiKeyScope[]) => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  const baseId = useId();
+  return (
+    <fieldset className="flex basis-full flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium">
+        {t("integrations.keys.scopes.label")}
+      </legend>
+      {API_KEY_SCOPE_OPTIONS.map((scope) => {
+        const id = `${baseId}-${scope}`;
+        return (
+          <div key={scope} className="flex items-center gap-2">
+            <Checkbox
+              id={id}
+              checked={value.includes(scope)}
+              onCheckedChange={(checked) =>
+                onChange(
+                  checked
+                    ? [...value, scope]
+                    : value.filter((item) => item !== scope),
+                )
+              }
+            />
+            <Label htmlFor={id} className="font-normal">
+              {t(`integrations.keys.scopes.${SCOPE_LABEL_KEYS[scope]}`)}{" "}
+              <code dir="ltr" className="text-muted-foreground text-xs">
+                {scope}
+              </code>
+            </Label>
+          </div>
+        );
+      })}
+    </fieldset>
   );
 }
 

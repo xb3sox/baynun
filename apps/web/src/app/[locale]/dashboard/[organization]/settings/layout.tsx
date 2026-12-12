@@ -15,14 +15,16 @@ import {
   getSettingsNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
+import { SettingsTabsProvider } from "~/modules/common/layout/dashboard/settings-tabs";
 import { SettingsNav } from "~/modules/organization/settings/settings-nav";
 
 import type { SettingsSection } from "~/modules/organization/settings/settings-nav";
 
 /**
  * Every settings section shares one sub-nav, built from the nav config for the
- * member's role. The nav loads in its own Suspense boundary so `children`
- * (wrapped in `loading.tsx`) shows the settings skeleton straight away.
+ * member's role. Each page's `SettingsHeading` shows it below the title
+ * (#292). The nav loads in its own Suspense boundary so `children` (wrapped
+ * in `loading.tsx`) shows the settings skeleton straight away.
  */
 export default function SettingsLayout({
   children,
@@ -32,20 +34,23 @@ export default function SettingsLayout({
   params: Promise<{ organization: string }>;
 }) {
   return (
-    <>
-      <Suspense fallback={<SettingsNavSkeleton />}>
-        <SettingsSubNav params={params} />
-      </Suspense>
+    <SettingsTabsProvider
+      tabs={
+        <Suspense fallback={<SettingsNavSkeleton />}>
+          <SettingsSubNav params={params} />
+        </Suspense>
+      }
+    >
       {children}
-    </>
+    </SettingsTabsProvider>
   );
 }
 
 function SettingsNavSkeleton() {
   return (
-    <div aria-hidden className="flex w-full gap-1 border-b pb-2">
+    <div aria-hidden className="flex h-11 w-full gap-1 border-b pt-1">
       {Array.from({ length: 4 }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-24" />
+        <Skeleton key={i} className="h-8 w-20" />
       ))}
     </div>
   );
@@ -82,7 +87,6 @@ async function SettingsSubNav({
       id: entry.id,
       label: isKey(entry.label, i18n, "common") ? t(entry.label) : entry.label,
       href: getPathname({ locale, path: href }),
-      segment: href.slice(paths.settings.index.length + 1) || null,
     };
   });
 

@@ -18,17 +18,25 @@ vi.mock("@workspace/i18n", () => ({
 const catalog = agentModelsSchema.parse({
   plan: "starter",
   models: [
-    { model: "gpt-4o-mini", provider: "openai", creditMultiplier: 1 },
+    {
+      model: "gpt-4o-mini",
+      provider: "openai",
+      dataLocation: "us",
+      creditMultiplier: 1,
+    },
     {
       model: "anthropic:claude-haiku-5-5",
       provider: "anthropic",
+      dataLocation: "us",
       creditMultiplier: 8,
     },
+    { model: "qwen3:4b", provider: "openai", creditMultiplier: 1 },
   ],
   lockedModels: [
     {
       model: "compat:humain-ai/ALLaM-7B-Instruct-preview",
       provider: "compat",
+      dataLocation: "self_hosted",
       creditMultiplier: 2,
     },
   ],
@@ -38,6 +46,13 @@ const catalog = agentModelsSchema.parse({
 /** The radio's accessible name, from its aria-labelledby ids. */
 const labelOf = (radio: Element) =>
   (radio.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ");
+
+/** The radio's description, from its aria-describedby ids. */
+const descriptionOf = (radio: Element) =>
+  (radio.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ");
@@ -77,7 +92,32 @@ describe("ModelField", () => {
     expect(radios.map(labelOf)).toEqual([
       "gpt-4o-mini agents.create.settings.model.provider.openai",
       "claude-haiku-5-5 agents.create.settings.model.provider.anthropic",
+      "qwen3:4b agents.create.settings.model.provider.openai",
       "humain-ai/ALLaM-7B-Instruct-preview agents.create.settings.model.provider.compat",
+    ]);
+  });
+
+  /** Issue #671: each model says where its provider processes chat data. */
+  it("describes each model with its data location, when known", () => {
+    act(() =>
+      root.render(
+        <ModelField
+          idPrefix="agent"
+          catalog={catalog}
+          hasError={false}
+          liveModel="gpt-4o-mini"
+          isPublished={false}
+          value="gpt-4o-mini"
+          onChange={() => undefined}
+        />,
+      ),
+    );
+    const radios = [...host.querySelectorAll("[role=radio]")];
+    expect(radios.map(descriptionOf)).toEqual([
+      "agents.create.settings.model.dataLocation.us agents.create.settings.model.credits",
+      "agents.create.settings.model.dataLocation.us agents.create.settings.model.credits",
+      "agents.create.settings.model.credits",
+      "agents.create.settings.model.locked agents.create.settings.model.dataLocation.self_hosted agents.create.settings.model.credits",
     ]);
   });
 });

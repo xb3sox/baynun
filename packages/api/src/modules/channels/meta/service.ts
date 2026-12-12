@@ -49,6 +49,7 @@ import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
 import { recordAuditEvent } from "../../audit/service";
+import { claimTrialIdentities } from "../../billing/trial-identity";
 import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
@@ -584,6 +585,14 @@ async function writeGrantedPage(
         })
         .returning();
   if (!row) throw new Error("Meta channel could not be written");
+  // Meta's OAuth granted the Page (and linked the Instagram account) and
+  // took its webhook subscription: one trial per Page or account (#686).
+  const trialEnded = await claimTrialIdentities(tx, actor.workspaceId, [
+    { kind: "meta_page", id: page.id },
+    ...(instagram
+      ? [{ kind: "meta_instagram" as const, id: instagram.id }]
+      : []),
+  ]);
   await recordAuditEvent(
     {
       ...auditMeta(actor),
@@ -598,6 +607,7 @@ async function writeGrantedPage(
         reconnected: Boolean(existing),
         movedFromAnotherWorkspace: moved,
         instagramMoved,
+        ...(trialEnded ? { trialEnded } : {}),
       },
     },
     tx,

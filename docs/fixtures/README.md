@@ -13,6 +13,18 @@
 | `handoff-refusal-ar-holdout-v1.json` | 47 held-out cases: shop messages that look like a request or injection, spelling variants (#615).   |
 | `prompt-injection-v1.json`           | 193 prompt-injection attacks (53% Arabic) in 5 placements, plus 126 benign look-alikes (#606).      |
 
+## clarify-set-ar-v1: clarifying questions (#622)
+
+36 messages (12 MSA, 12 Najdi/Hijazi/Gulf, 12 Arabizi) over the same 24
+chunks: per group 4 `clarify` (the message could mean two or more chunks,
+listed in `options`), 4 `answer` (clear; `expected` answers it) and 4 `refuse`
+(clearly out of scope). A decision is correct when the bot asks a clarifying
+question exactly on the `clarify` cases. Target: **≥ 85%** correct
+(`CLARIFY_DECISION_TARGET` in `evaluations/clarify-eval.ts`). `eval:ar` runs
+it in the same workspace as the dialect set, with clarifying questions on
+(the agent default), and appends its table to the report. The deterministic
+offline model only smoke-tests it; the baseline comes from the first live run.
+
 ## golden-set-ar-dialects-v1: Saudi dialect benchmark (#42)
 
 22 questions per dialect (Najdi, Hijazi, Gulf, MSA, Arabizi): 6 each for

@@ -1,0 +1,198 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { isKey, useTranslation } from "@workspace/i18n";
+import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { Spinner } from "@workspace/ui-web/spinner";
+import { toast } from "@workspace/ui-web/toast";
+
+import { pathsConfig } from "~/config/paths";
+import { formatSar } from "~/modules/billing/invoices/format";
+import { billing } from "~/modules/billing/lib/api";
+import { BillingPeriod } from "~/modules/billing/pricing/billing-period-switch";
+import {
+  freeMonthsPerYear,
+  priceBreakdown,
+} from "~/modules/billing/pricing/plans";
+import {
+  SettingsCard,
+  SettingsCardContent,
+  SettingsCardDescription,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "~/modules/common/layout/dashboard/settings-card";
+import { TurboLink } from "~/modules/common/turbo-link";
+
+import type { PricingPlan } from "~/modules/billing/pricing/plans";
+
+interface PlanPickerProps {
+  readonly plans: readonly PricingPlan[];
+  readonly referenceId: string;
+  /** Paid checkout is on (`PAID_CHECKOUT_ENABLED` and `paymentsLive`). */
+  readonly canCheckout: boolean;
+  /** Read on the server, so server and browser render the same prices. */
+  readonly isFoundingOpen: boolean;
+}
+
+/**
+ * Paid plans with a monthly / yearly switch (#590), for owners and admins
+ * (the page checks billing `create`, as the checkout API does). Prices come
+ * from the billing config: before VAT, with VAT, and the Founding-50 price
+ * while the offer is open and sales starts plans (checkout does not apply
+ * it, so it is never shown next to a checkout button). Choosing a plan opens
+ * the hosted Moyasar invoice for that period; while paid checkout is off it
+ * links to sales instead.
+ */
+export const PlanPicker = ({
+  plans,
+  referenceId,
+  canCheckout,
+  isFoundingOpen,
+}: PlanPickerProps) => {
+  const { t, i18n } = useTranslation("billing");
+  const router = useRouter();
+  const [period, setPeriod] = useState<BillingPeriod>(BillingPeriod.MONTH);
+  const paid = plans.filter((plan) => plan.monthly > 0);
+  const freeMonths = Math.max(0, ...paid.map(freeMonthsPerYear));
+  const isYear = period === BillingPeriod.YEAR;
+  // A plan without a yearly variant is not offered yearly.
+  const shown = isYear ? paid.filter((plan) => plan.variantIds.year) : paid;
+
+  const checkout = useMutation({
+    ...billing.mutations.checkout.create,
+    onSuccess: ({ url }) => router.push(url),
+    onError: () => toast.add({ title: t("error.checkout"), type: "error" }),
+  });
+
+  const handleChoose = (variantId: string) => {
+    const back = window.location.href;
+    checkout.mutate({
+      json: {
+        variant: { id: variantId },
+        referenceId,
+        redirect: { success: back, cancel: back },
+      },
+    });
+  };
+
+  const options = [
+    { value: BillingPeriod.MONTH, text: t("settings.plans.monthly") },
+    {
+      value: BillingPeriod.YEAR,
+      text: t("settings.plans.yearly", { count: freeMonths }),
+    },
+  ] as const;
+
+  return (
+    <SettingsCard data-testid="billing-plans">
+      <SettingsCardHeader>
+        <SettingsCardTitle>{t("settings.plans.title")}</SettingsCardTitle>
+        <SettingsCardDescription>
+          {t(
+            canCheckout
+              ? "settings.plans.descriptionLive"
+              : "settings.plans.description",
+          )}
+        </SettingsCardDescription>
+      </SettingsCardHeader>
+
+      <SettingsCardContent className="flex flex-col gap-4">
+        <div
+          role="group"
+          aria-label={t("settings.plans.periodLabel")}
+          className="bg-muted flex w-fit gap-1 rounded-full p-1"
+        >
+          {options.map(({ value, text }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={period === value}
+              onClick={() => setPeriod(value)}
+              className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground focus-visible:ring-ring rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none aria-pressed:shadow-sm"
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {shown.map((plan) => {
+            const variantId = isYear
+              ? (plan.variantIds.year ?? plan.variantIds.month)
+              : plan.variantIds.month;
+            const price = priceBreakdown(
+              isYear ? (plan.yearly ?? plan.monthly) : plan.monthly,
+              isFoundingOpen && !canCheckout,
+            );
+            const name = isKey(plan.name, i18n, "billing")
+              ? t(plan.name)
+              : plan.name;
+            const isChoosing =
+              checkout.isPending &&
+              checkout.variables.json.variant.id === variantId;
+            return (
+              <li
+                key={plan.id}
+                data-testid="billing-plan"
+                className="flex flex-col gap-2 rounded-lg border p-4"
+              >
+                <span className="text-sm font-medium">{name}</span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {t(
+                    isYear
+                      ? "settings.plans.pricePerYear"
+                      : "settings.plans.pricePerMonth",
+                    { amount: formatSar(price.net) },
+                  )}
+                </span>
+                <span className="text-muted-foreground text-sm tabular-nums">
+                  {t("settings.plans.withVat", {
+                    amount: formatSar(price.withVat),
+                  })}
+                </span>
+                {price.founding !== null && (
+                  <span className="text-sm font-medium tabular-nums">
+                    {t("settings.plans.foundingPrice", {
+                      amount: formatSar(price.founding),
+                    })}
+                  </span>
+                )}
+                <div className="mt-2">
+                  {canCheckout ? (
+                    <Button
+                      size="sm"
+                      aria-label={t("settings.plans.chooseLabel", {
+                        plan: name,
+                      })}
+                      disabled={checkout.isPending}
+                      onClick={() => handleChoose(variantId)}
+                    >
+                      {isChoosing ? (
+                        <Spinner className="size-4" />
+                      ) : (
+                        t("settings.plans.choose")
+                      )}
+                    </Button>
+                  ) : (
+                    <TurboLink
+                      href={pathsConfig.marketing.contact}
+                      className={buttonVariants({
+                        size: "sm",
+                        variant: "outline",
+                      })}
+                    >
+                      {t("settings.plans.talkToUs")}
+                    </TurboLink>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </SettingsCardContent>
+    </SettingsCard>
+  );
+};
