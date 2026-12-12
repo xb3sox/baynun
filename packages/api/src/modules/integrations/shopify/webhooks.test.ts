@@ -21,8 +21,9 @@ import {
   handleShopifyCustomerRequest,
 } from "./webhooks";
 
+import type { DisconnectShopifyShopInput } from "./connection";
 import type { ShopifyOrderDataStore, ShopifyOrderEvent } from "./order-events";
-import type { ShopifyCredentialStore, ShopifyWebhookDeps } from "./webhooks";
+import type { ShopifyCredentialStore } from "./webhooks";
 
 const SHOP = "demo-store.myshopify.com";
 const OTHER_SHOP = "other-store.myshopify.com";
@@ -32,11 +33,19 @@ function sign(body: string, secret = SECRET): string {
   return createHmac("sha256", secret).update(body, "utf8").digest("base64");
 }
 
-/** Vault rows per workspace, as the router's store sees them. */
-function memoryStore(): {
+/**
+ * Vault rows per workspace, as the router's store sees them: a shop's owner
+ * is the one workspace whose vault names it (#577).
+ */
+function memoryStore(
+  dispatch: (
+    workspaceId: string,
+    event: ShopifyOrderEvent,
+  ) => Promise<unknown> = async () => {},
+): {
   store: ShopifyCredentialStore;
   vault: Map<string, Map<string, string>>;
-  removals: { workspaceId: string; shop: string; topic: string }[];
+  removals: (DisconnectShopifyShopInput & { workspaceId: string })[];
 } {
   const vault = new Map<string, Map<string, string>>([
     [
@@ -55,22 +64,29 @@ function memoryStore(): {
       ]),
     ],
   ]);
-  const removals: { workspaceId: string; shop: string; topic: string }[] = [];
+  const removals: (DisconnectShopifyShopInput & { workspaceId: string })[] = [];
+  const ownerOf = (shop: string) =>
+    [...vault.entries()].find(
+      ([, secrets]) => secrets.get(SHOPIFY_SHOP_DOMAIN_SECRET) === shop,
+    )?.[0] ?? null;
   return {
     vault,
     removals,
     store: {
-      listConnectedShops: async () =>
-        [...vault.entries()].flatMap(([workspaceId, secrets]) => {
-          const shop = secrets.get(SHOPIFY_SHOP_DOMAIN_SECRET);
-          return shop ? [{ workspaceId, shop }] : [];
-        }),
-      removeCredentials: async (workspaceId, input) => {
+      deliverOrderEvent: async (event) => {
+        const workspaceId = ownerOf(event.shop);
+        if (workspaceId) await dispatch(workspaceId, event);
+        return workspaceId;
+      },
+      disconnectShop: async (input) => {
+        const workspaceId = ownerOf(input.shop);
+        if (!workspaceId) return { status: "not_connected" };
         const secrets = vault.get(workspaceId);
         for (const name of secrets?.keys() ?? []) {
           if (name.startsWith("integration:shopify:")) secrets?.delete(name);
         }
         removals.push({ workspaceId, ...input });
+        return { status: "disconnected", workspaceId };
       },
     },
   };
@@ -121,6 +137,7 @@ function post(
   topic: string,
   body: string,
   hmac: string | null = sign(body),
+  headers: Record<string, string> = {},
 ) {
   return app.request("/webhooks", {
     method: "POST",
@@ -129,6 +146,7 @@ function post(
       "x-shopify-topic": topic,
       "x-shopify-shop-domain": SHOP,
       ...(hmac === null ? {} : { "x-shopify-hmac-sha256": hmac }),
+      ...headers,
     },
     body,
   });
@@ -193,12 +211,39 @@ describe("Shopify mandatory webhooks", () => {
       "shpat_b",
     );
     expect(removals).toEqual([
-      { workspaceId: "org_a", shop: SHOP, topic: "app/uninstalled" },
+      {
+        workspaceId: "org_a",
+        shop: SHOP,
+        topic: "app/uninstalled",
+        triggeredAt: null,
+      },
     ]);
 
     const again = await post(app, "app/uninstalled", body);
     expect(again.status).toBe(200);
     expect(removals).toHaveLength(1);
+  });
+
+  it("passes X-Shopify-Triggered-At to the store, so a late uninstall of an earlier install can be told apart", async () => {
+    const body = JSON.stringify({ id: 1, myshopify_domain: SHOP });
+    const at = "2026-12-09T10:15:30.123456789Z";
+    for (const [header, expected] of [
+      [at, new Date("2026-12-09T10:15:30.123Z")],
+      ["yesterday-ish", null],
+    ] as const) {
+      const { store, removals } = memoryStore();
+      await post(buildApp(store), "app/uninstalled", body, sign(body), {
+        "x-shopify-triggered-at": header,
+      });
+      expect(removals).toEqual([
+        {
+          workspaceId: "org_a",
+          shop: SHOP,
+          topic: "app/uninstalled",
+          triggeredAt: expected,
+        },
+      ]);
+    }
   });
 
   it("deletes the shop's credentials and order data on shop/redact", async () => {
@@ -214,6 +259,36 @@ describe("Shopify mandatory webhooks", () => {
     expect(vault.get("org_a")?.has(SHOPIFY_ACCESS_TOKEN_SECRET)).toBe(false);
     expect(calls).toEqual([
       { kind: "erase", shop: SHOP, orderIds: null, topic: "shop/redact" },
+    ]);
+  });
+
+  it("keeps what the owner's current install stored when shop/redact leaves it connected", async () => {
+    const authorizedAt = new Date("2026-12-09T10:00:00.000Z");
+    const { store } = memoryStore();
+    const keptStore: ShopifyCredentialStore = {
+      ...store,
+      disconnectShop: async () => ({
+        status: "kept",
+        workspaceId: "org_a",
+        authorizedAt,
+      }),
+    };
+    const { orderData, calls } = memoryOrderData();
+    const body = JSON.stringify({ shop_id: 1, shop_domain: SHOP });
+    const response = await post(
+      buildApp(keptStore, SECRET, orderData),
+      "shop/redact",
+      body,
+    );
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      {
+        kind: "erase",
+        shop: SHOP,
+        orderIds: null,
+        topic: "shop/redact",
+        keep: { workspaceId: "org_a", since: authorizedAt },
+      },
     ]);
   });
 
@@ -278,26 +353,19 @@ describe("Shopify mandatory webhooks", () => {
 });
 
 describe("Shopify order webhooks (#532)", () => {
-  function orderApp(
-    store: ShopifyCredentialStore,
-    dispatchOrderEvent: ShopifyWebhookDeps["dispatchOrderEvent"],
-  ) {
+  function orderApp(store: ShopifyCredentialStore) {
     return new Hono().route(
       "/webhooks",
-      createShopifyWebhookRouter({
-        getClientSecret: () => SECRET,
-        store,
-        dispatchOrderEvent,
-      }),
+      createShopifyWebhookRouter({ getClientSecret: () => SECRET, store }),
     );
   }
 
-  it("hands each order topic to the workspaces connected to the shop", async () => {
-    const { store } = memoryStore();
+  it("hands each order topic to the workspace connected to the shop", async () => {
     const seen: { workspaceId: string; event: ShopifyOrderEvent }[] = [];
-    const app = orderApp(store, async (workspaceId, event) => {
+    const { store } = memoryStore(async (workspaceId, event) => {
       seen.push({ workspaceId, event });
     });
+    const app = orderApp(store);
     for (const [topic, fixture] of [
       ["orders/create", ordersCreate],
       ["orders/fulfilled", ordersFulfilled],
@@ -322,11 +390,11 @@ describe("Shopify order webhooks (#532)", () => {
   });
 
   it("acts on nothing unsigned, for an unknown shop, or without an order", async () => {
-    const { store } = memoryStore();
     const seen: string[] = [];
-    const app = orderApp(store, async (workspaceId) => {
+    const { store } = memoryStore(async (workspaceId) => {
       seen.push(workspaceId);
     });
+    const app = orderApp(store);
     const body = JSON.stringify(ordersCreate);
     expect((await post(app, "orders/create", body, null)).status).toBe(401);
     expect(
@@ -347,20 +415,13 @@ describe("Shopify order webhooks (#532)", () => {
     expect(seen).toEqual([]);
   });
 
-  it("answers 500 when a workspace fails, so Shopify retries", async () => {
-    const { store } = memoryStore();
-    const app = new Hono()
-      .route(
-        "/webhooks",
-        createShopifyWebhookRouter({
-          getClientSecret: () => SECRET,
-          store,
-          dispatchOrderEvent: async () => {
-            throw new Error("database down");
-          },
-        }),
-      )
-      .onError((_error, c) => c.json({ error: "internal" }, 500));
+  it("answers 500 when the workspace fails, so Shopify retries", async () => {
+    const { store } = memoryStore(async () => {
+      throw new Error("database down");
+    });
+    const app = orderApp(store).onError((_error, c) =>
+      c.json({ error: "internal" }, 500),
+    );
     const response = await post(
       app,
       "orders/create",
@@ -503,7 +564,7 @@ describe("disconnectShopifyShop", () => {
     const { store, removals } = memoryStore();
     await expect(
       disconnectShopifyShop("evil.com", "app/uninstalled", store),
-    ).resolves.toBe(0);
+    ).resolves.toEqual({ status: "not_connected" });
     expect(removals).toEqual([]);
   });
 });

@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "104830228123456",
+      "name": "مقهى واصل",
+      "access_token": "EAAGm0PX4ZCpsBAPageAccessTokenForWasilCafe",
+      "instagram_business_account": {
+        "id": "17841400455012345",
+        "username": "wasil.cafe"
+      }
+    }
+  ],
+  "paging": {
+    "cursors": {
+      "before": "MTA0ODMwMjI4MTIzNDU2",
+      "after": "MTA0ODMwMjI4MTIzNDU2"
+    }
+  }
+}

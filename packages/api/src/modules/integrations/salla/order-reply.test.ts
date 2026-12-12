@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const remote = vi.hoisted(() => ({
   connected: true,
+  zidConnected: false,
   calls: [] as { orderNumber: string; phone: string }[],
+  zidCalls: [] as { orderNumber: string; phone: string; language?: string }[],
   fail: false,
   recent: 0,
 }));
@@ -15,7 +17,7 @@ vi.mock("@workspace/db/server", () => {
   return { db: { select: () => chain } };
 });
 
-vi.mock("./router", () => ({
+vi.mock("./connection", () => ({
   isSallaConnected: async () => remote.connected,
   getSallaAccessToken: async () => "token",
 }));
@@ -30,6 +32,40 @@ vi.mock("./service", () => ({
           statusSlug: "shipped",
           createdAt: null,
           total: 230,
+          currency: "SAR",
+        }
+      : null;
+  },
+}));
+
+vi.mock("../zid/connection", () => ({
+  isZidConnected: async () => remote.zidConnected,
+  getZidCredentials: async () => ({
+    authorization: "zid-auth",
+    managerToken: "zid-manager",
+    storeId: "3",
+  }),
+}));
+vi.mock("../zid/service", () => ({
+  lookupZidOrder: async (input: {
+    orderNumber: string;
+    phone: string;
+    language?: string;
+    managerToken: string;
+  }) => {
+    remote.zidCalls.push({
+      orderNumber: input.orderNumber,
+      phone: input.phone,
+      language: input.language,
+    });
+    return input.managerToken === "zid-manager" &&
+      input.phone.endsWith("557777777")
+      ? {
+          referenceId: input.orderNumber,
+          status: "جديد",
+          statusSlug: "new",
+          createdAt: null,
+          total: 124.15,
           currency: "SAR",
         }
       : null;
@@ -69,6 +105,7 @@ describe("extractOrderQuery", () => {
 describe("answerOrderStatus", () => {
   beforeEach(() => {
     remote.connected = true;
+    remote.zidConnected = false;
     remote.fail = false;
     remote.recent = 0;
     remote.calls.length = 0;
@@ -103,9 +140,46 @@ describe("answerOrderStatus", () => {
   });
 });
 
+describe("answerOrderStatus with Zid", () => {
+  beforeEach(() => {
+    remote.connected = false;
+    remote.zidConnected = true;
+    remote.fail = false;
+    remote.recent = 0;
+    remote.calls.length = 0;
+    remote.zidCalls.length = 0;
+  });
+
+  it("answers from Zid when only Zid is connected", async () => {
+    expect(await ask("order #60407024 0557777777")).toEqual({
+      text: "Order 60407024: جديد. Total 124.15 SAR.",
+      lookedUp: true,
+    });
+    expect(remote.calls).toEqual([]);
+    expect(remote.zidCalls).toEqual([
+      { orderNumber: "60407024", phone: "0557777777", language: "en" },
+    ]);
+  });
+
+  it("answers a Zid phone mismatch as not found", async () => {
+    expect(await ask("order #60407024 0551111111")).toEqual({
+      text: expect.stringMatching(/couldn't find/),
+      lookedUp: true,
+    });
+  });
+
+  it("prefers Salla when both stores are connected", async () => {
+    remote.connected = true;
+    await ask("order #279766354 0557777777");
+    expect(remote.calls).toHaveLength(1);
+    expect(remote.zidCalls).toEqual([]);
+  });
+});
+
 describe("answerOrderStatus limits", () => {
   beforeEach(() => {
     remote.connected = true;
+    remote.zidConnected = false;
     remote.fail = false;
     remote.recent = 0;
     remote.calls.length = 0;

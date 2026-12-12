@@ -12,6 +12,7 @@ import {
   organization,
   outboxEvent,
   quotaNotice,
+  sallaStoreEvent,
   toolInvocation,
   unresolvedInquiry,
 } from "@workspace/db/schema";
@@ -21,6 +22,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { getAvatarPath } from "../../lib/avatar";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { sallaEventsOfContact } from "../integrations/salla/events";
 import {
   conversationStoragePrefix,
   pathsWithin,
@@ -48,6 +50,7 @@ export interface ContactEraseCounts {
   outboxEvents: number;
   unresolvedInquiries: number;
   segments: number;
+  storeEvents: number;
   storedObjects: number;
 }
 
@@ -83,7 +86,8 @@ interface ContactSubject {
  * captured in one of its conversations, the notifications about them, tool
  * calls and outbound webhook events of those conversations, unanswered
  * questions whose stored sample is the contact's own words, saved segments
- * that name the contact (see `segmentNames`), and the contact itself (its
+ * that name the contact (see `segmentNames`), Salla orders and abandoned
+ * carts with the contact's phone or email, and the contact itself (its
  * WhatsApp opt-out and notes cascade). Every query is scoped to
  * `workspaceId`.
  *
@@ -254,6 +258,15 @@ export async function eraseContact(input: {
             )
             .returning({ id: contactSegment.id })
         : [];
+    const storeEventsMatch = sallaEventsOfContact(locked);
+    const storeEvents = storeEventsMatch
+      ? await tx
+          .delete(sallaStoreEvent)
+          .where(
+            and(eq(sallaStoreEvent.workspaceId, workspaceId), storeEventsMatch),
+          )
+          .returning({ id: sallaStoreEvent.id })
+      : [];
 
     await tx
       .delete(lead)
@@ -289,6 +302,7 @@ export async function eraseContact(input: {
       outboxEvents: outboxEvents.length,
       unresolvedInquiries: unresolvedInquiries.length,
       segments: segments.length,
+      storeEvents: storeEvents.length,
       storedObjects,
     };
     // Ids and counts only: never the contact's name, phone or email.

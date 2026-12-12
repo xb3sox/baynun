@@ -9,19 +9,19 @@ describe("invoice line text", () => {
     for (const locale of ["ar", "en"] as const) {
       const { t } = await getTranslation({ locale, ns: "billing" });
       expect(PLAN_NAMES.free[locale]).toBe(t("plan.free.name"));
-      expect(PLAN_NAMES.premium[locale]).toBe(t("plan.premium.name"));
-      expect(PLAN_NAMES.enterprise[locale]).toBe(t("plan.enterprise.name"));
+      expect(PLAN_NAMES.starter[locale]).toBe(t("plan.starter.name"));
+      expect(PLAN_NAMES.growth[locale]).toBe(t("plan.growth.name"));
     }
   });
 
   it("describes recurring and one-time lines in both languages", () => {
-    expect(lineText("premium", "month")).toEqual({
-      ar: "اشتراك شهري في باقة واصل مميزة",
-      en: "Wasil Premium plan, monthly subscription",
+    expect(lineText("starter", "month")).toEqual({
+      ar: "اشتراك شهري في باقة واصل المبتدئة",
+      en: "Wasil Starter plan, monthly subscription",
     });
-    expect(lineText("enterprise", null)).toEqual({
-      ar: "باقة واصل المؤسسات",
-      en: "Wasil Enterprise plan",
+    expect(lineText("growth", null)).toEqual({
+      ar: "باقة واصل النمو",
+      en: "Wasil Growth plan",
     });
     expect(lineText(null, "fortnight")).toEqual({
       ar: "اشتراك واصل",
@@ -38,8 +38,8 @@ describe("invoice line text", () => {
       ar: "رصيد رسائل واصل",
       en: "Wasil message credits",
     });
-    expect(
-      variantLineText("core_premium_recurring_month_flat", "month"),
-    ).toEqual(lineText("premium", "month"));
+    expect(variantLineText("starter-month-sar", "month")).toEqual(
+      lineText("starter", "month"),
+    );
   });
 });

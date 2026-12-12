@@ -18,7 +18,7 @@ import { env } from "../../env";
 import { localize } from "../../middleware";
 import { onError } from "../../utils/on-error";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
-import { deliverPendingTelegramReplies } from "../channels/telegram/outbound";
+import { deliverPendingChannelReplies } from "../channels/push";
 import { STORED_READ_CHANNELS } from "../inbox/guards";
 import { sendWhatsAppMessage } from "../whatsapp/outbox";
 import { safeErrorInfo } from "../whatsapp/service";
@@ -264,16 +264,17 @@ async function applyEvent(
     return "applied";
   });
 
-  // A Telegram reply is a network call, made after the commit (a no-op for
-  // other channels); a failed push is settled on the message, never thrown.
+  // A Telegram, Messenger or Instagram reply is a network call, made after
+  // the commit (a no-op for other channels); a failed push is settled on the
+  // message, never thrown.
   if (outcome === "applied" && event.type === "agent_reply") {
-    await deliverPendingTelegramReplies({
+    await deliverPendingChannelReplies({
       workspaceId: row.workspaceId,
       conversationId: ticket.conversationId,
     }).catch((error: unknown) => {
       logger.error(
         { ...safeErrorInfo(error), conversationId: ticket.conversationId },
-        "Pushing the helpdesk reply to Telegram failed",
+        "Pushing the helpdesk reply failed",
       );
     });
   }

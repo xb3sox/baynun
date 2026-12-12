@@ -27,6 +27,9 @@ export const user = pgTable("user", {
   banned: boolean("banned").default(false),
   banReason: text("ban_reason"),
   banExpires: timestamp("ban_expires"),
+  // When this user's one free trial was granted (#71). Kept on the user so
+  // deleting the trial workspace does not unlock another trial.
+  trialRedeemedAt: timestamp("trial_redeemed_at"),
 });
 
 export const session = pgTable(
@@ -154,6 +157,9 @@ export const organization = pgTable(
     inboxTranslationEnabled: boolean("inbox_translation_enabled")
       .notNull()
       .default(false),
+    // End of the free trial, set once when the workspace is created (#71).
+    // Not a Better Auth field, so no organization API can change it.
+    trialEndsAt: timestamp("trial_ends_at"),
   },
   (t) => [
     check(
@@ -182,6 +188,21 @@ export const member = pgTable(
     // The language this member reads and writes the inbox in (issue #516):
     // an ISO 639-1 code; null leaves their inbox untranslated.
     inboxLanguage: text("inbox_language"),
+    // Weekly email report (issue #512): owners and admins get it unless
+    // they turn it off, in their chosen language (null: the default
+    // locale). `weekly_report_week` is the end of the last week claimed,
+    // set before the email is sent so it goes out once a week. A failed
+    // send of that week counts in `weekly_report_failures` and is retried
+    // from `weekly_report_retry_at` (null: none pending).
+    weeklyReportEnabled: boolean("weekly_report_enabled")
+      .default(true)
+      .notNull(),
+    weeklyReportLocale: text("weekly_report_locale"),
+    weeklyReportWeek: timestamp("weekly_report_week"),
+    weeklyReportRetryAt: timestamp("weekly_report_retry_at"),
+    weeklyReportFailures: integer("weekly_report_failures")
+      .default(0)
+      .notNull(),
   },
   (table) => [
     index("member_organizationId_idx").on(table.organizationId),
@@ -189,6 +210,10 @@ export const member = pgTable(
     check(
       "member_max_open_conversations_check",
       sql`${table.maxOpenConversations} >= 0`,
+    ),
+    check(
+      "member_weekly_report_locale_check",
+      sql`${table.weeklyReportLocale} is null or ${table.weeklyReportLocale} in ('ar', 'en')`,
     ),
   ],
 );

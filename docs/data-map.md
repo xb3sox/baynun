@@ -32,7 +32,9 @@ measured against.
   exported by accident. Sections (cap, newest first): workspace, members
   (name, email, role; 1000), invitations (1000), agents (500), agent versions
   (500), knowledge sources (metadata only, no chunks or vectors; 5000),
-  contacts (5000), conversations (1000), messages of the exported
+  contacts (with custom-field values and `email_trusted`; 5000), contact
+  custom-field definitions (500), contact notes (10000), saved contact
+  segments (1000), conversations (1000), messages of the exported
   conversations (10000), attachment metadata of those conversations (5000),
   message feedback (5000), leads (5000), appointment requests (5000),
   WhatsApp opt-outs (5000), unanswered questions (2000), notifications
@@ -116,9 +118,9 @@ kept for the life of the tenant · `session` = bounded by its own expiry.
 | `KnowledgeSource`             | title, location (object key / URL)            | ingestion input         | tenant                                                    | cascade on org delete + **stored-object purge (D45 fix)**                              | ✅ (with chunks)                                     |
 | `KnowledgeChunk`              | embedded text content                         | RAG retrieval           | tenant                                                    | cascade (via source)                                                                   | ✅ (via source)                                      |
 | `Contact`                     | name, phone, email, visitorId, custom fields  | end-customer identity   | sweep (per-org cutoff)                                    | sweep + cascade on org delete                                                          | ✅                                                   |
-| `contact_note` (#480)         | note text, author link                        | team notes on a contact | sweep (via contact)                                       | cascade (via contact, composite FK)                                                    | ✅ — **#486 must add**                               |
-| `contact_field` (#480)        | field labels and choices                      | custom-field schema     | tenant                                                    | cascade on org delete                                                                  | cascade (business content)                           |
-| `contact_segment` (#480)      | saved filter (may hold a search term)         | saved contact lists     | tenant                                                    | cascade on org delete; contact erase drops segments naming the subject                 | ✅ — **#486 must add**                               |
+| `contact_note` (#480)         | note text, author link                        | team notes on a contact | sweep (via contact)                                       | cascade (via contact, composite FK)                                                    | ✅ (cap 10000, declared)                             |
+| `contact_field` (#480)        | field labels and choices                      | custom-field schema     | tenant                                                    | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
+| `contact_segment` (#480)      | saved filter (may hold a search term)         | saved contact lists     | tenant                                                    | cascade on org delete; contact erase drops segments naming the subject                 | ✅ (cap 1000, declared)                              |
 | `Conversation`                | transcript metadata, visitor linkage          | service record          | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 1000, declared)                              |
 | `Message`                     | message content                               | transcript              | sweep (via conversation)                                  | cascade (via conversation)                                                             | ✅ (500/conv, declared)                              |
 | `CannedResponse`              | team-authored text                            | productivity            | tenant                                                    | cascade on org delete                                                                  | cascade (business content, not customer PII)         |
@@ -156,7 +158,7 @@ kept for the life of the tenant · `session` = bounded by its own expiry.
 - Secrets never ride the export: password hashes, API keys, webhook signing
   secrets, channel provider tokens.
 - Audited: `DATA_EXPORT` event per call; rate-limited (5/hour per org).
-- Contacts (#480): the export (#486) must carry `contact.custom_fields`,
+- Contacts (#480): the export carries `contact.custom_fields`,
   `contact.email_trusted`, every `contact_note` and `contact_segment`, and the
   custom-field definitions (`contact_field`) so the values can be read.
 

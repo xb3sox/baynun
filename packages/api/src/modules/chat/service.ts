@@ -7,6 +7,7 @@ import {
   agentRelease,
   agentVersion,
   aiCostEvent,
+  allowedDomain,
   chatwootMapping,
   conversation,
   dataSource,
@@ -78,6 +79,7 @@ import { publishedSlugOf } from "../knowledge/help-center";
 import { upsertConversationLead } from "../leads/service";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
+  DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
 import {
@@ -108,6 +110,12 @@ import {
   followUpSuggestionsFor,
   wantsFollowUpSuggestions,
 } from "./follow-ups";
+import {
+  detectVisitorInjection,
+  screenRetrievedChunks,
+  screenUntrustedText,
+  screenVisitorHistory,
+} from "./injection-guard";
 import {
   buildInteractiveToolSet,
   interactiveReplyFor,
@@ -141,12 +149,19 @@ import {
   findUnknownPromptVariables,
   interpolatePromptVariables,
 } from "./prompt-builder";
+import { retrieveForQueries, rewriteFirstTurnQuery } from "./query-rewrite";
 import { INTERACTIVE_METADATA_KEY } from "./quick-replies";
 import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
 } from "./refusal-guard";
+import {
+  createReplyContactAllowlist,
+  createReplyScreen,
+  createSystemPromptLeakCheck,
+} from "./reply-guard";
+import { createTurnTaint } from "./tool-call-policy";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
 import type { AuditTx } from "../audit/service";
@@ -158,6 +173,7 @@ import type {
 } from "../core/contracts";
 import type { ChatActionCall } from "./action-tools";
 import type { DirectiveAcknowledgements } from "./directives";
+import type { RewriteUsage } from "./query-rewrite";
 import type { InteractiveReply } from "./quick-replies";
 import type { WebLookupCall, WebTurnSources } from "./web-tools";
 import type { SQL } from "@workspace/db";
@@ -404,6 +420,63 @@ async function createHumanHandledResponse(input: {
   res.headers.set("X-Visitor-Token", input.visitorToken);
   res.headers.set("X-Escalated", "true");
   return res;
+}
+
+/**
+ * Where the reply link allowlist comes from (issue #677): the widget's
+ * allowed domains and the sites the knowledge sources were read from (the
+ * store's hosts), and which of the turn's sources the owner wrote in the
+ * dashboard (text and Q&A: their contacts are configured ones, unlike a
+ * file's or a crawled page's). A failed load allows none: contacts are
+ * removed, the reply still goes out.
+ */
+async function loadReplyAllowlistSources(input: {
+  workspaceId: string;
+  agentId: string;
+  chunkSourceIds: readonly string[];
+}): Promise<{ hosts: string[]; ownerSourceIds: Set<string> }> {
+  try {
+    const [domains, sources] = await Promise.all([
+      db
+        .select({ domain: allowedDomain.domain })
+        .from(allowedDomain)
+        .where(eq(allowedDomain.agentId, input.agentId)),
+      db
+        .select({
+          id: dataSource.id,
+          type: dataSource.type,
+          name: dataSource.name,
+        })
+        .from(dataSource)
+        .where(
+          and(
+            eq(dataSource.workspaceId, input.workspaceId),
+            eq(dataSource.agentId, input.agentId),
+            inArray(dataSource.type, ["url", "text", "qa"]),
+          ),
+        ),
+    ]);
+    const chunkSources = new Set(input.chunkSourceIds);
+    return {
+      hosts: [
+        ...domains.map((row) => row.domain),
+        ...sources
+          .filter((row) => row.type === "url" && /^https?:\/\//i.test(row.name))
+          .map((row) => row.name),
+      ],
+      ownerSourceIds: new Set(
+        sources
+          .filter((row) => row.type !== "url" && chunkSources.has(row.id))
+          .map((row) => row.id),
+      ),
+    };
+  } catch (error) {
+    logger.error(
+      { error, workspaceId: input.workspaceId, agentId: input.agentId },
+      "Loading the reply link allowlist failed",
+    );
+    return { hosts: [], ownerSourceIds: new Set() };
+  }
 }
 
 export function createVisitorToken(
@@ -885,10 +958,16 @@ export async function submitMessageFeedback(input: {
 /**
  * Channels whose customer never reads the stream: every reply a turn stores
  * (notices included) is `pending` and pushed to them by a channel sender
- * (WhatsApp's outbox; Telegram's push after the turn, see #522).
+ * (WhatsApp's outbox; Telegram's push after the turn, see #522; Messenger
+ * and Instagram the same way, see #107).
  */
 function isPushChannel(channel: string): boolean {
-  return channel === "whatsapp" || channel === "telegram";
+  return (
+    channel === "whatsapp" ||
+    channel === "telegram" ||
+    channel === "messenger" ||
+    channel === "instagram"
+  );
 }
 
 /**
@@ -1002,6 +1081,8 @@ interface GroundedChatTurnInput {
     | "whatsapp"
     | "email"
     | "telegram"
+    | "messenger"
+    | "instagram"
     | "chatwoot";
   conversationId?: string;
   /**
@@ -1583,7 +1664,12 @@ async function runGroundedChatTurn(
       return res;
     }
 
-    const quota = await checkWorkspaceChatQuota(input.workspaceId);
+    const quota = await checkWorkspaceChatQuota(
+      input.workspaceId,
+      undefined,
+      undefined,
+      convId,
+    );
     workspacePlan = quota.plan;
     // 80% / 100% owner emails (#414): best effort, never blocks the turn.
     void notifyQuotaThresholds({
@@ -1883,32 +1969,85 @@ async function runGroundedChatTurn(
     return res;
   }
 
-  const retrievalQuery =
-    priorHistory.length > 0
-      ? await rewriteMultiTurnQuery({
-          history: priorHistory,
-          latestQuery: latestUserMessage.content,
-          tokenBudget: isPublicSurface ? PUBLIC_PROMPT_TOKEN_BUDGET : undefined,
-          onUsage: async (usage) => {
-            await db.insert(aiCostEvent).values({
-              workspaceId: input.workspaceId,
-              agentId: input.foundAgent.id,
-              model: usage.model,
-              promptTokens: usage.promptTokens,
-              completionTokens: usage.completionTokens,
-              estimatedCostUsd: usage.estimatedCostUsd.toFixed(6),
-              status: usage.status,
-            });
-          },
+  // An earlier visitor turn that carried an injection was refused then; it
+  // stays out of what the model (and the query rewriter) reads now (#606).
+  const modelHistory = screenVisitorHistory(priorHistory).map((m) =>
+    m.role === "user"
+      ? { ...m, content: neutralizeDirectiveTokens(m.content) }
+      : m,
+  );
+  // A flagged message is refused below; it is not worth a rewrite call.
+  const isFlaggedQuery = detectVisitorInjection(latestUserMessage.content);
+  const rewriteBudget = isPublicSurface
+    ? PUBLIC_PROMPT_TOKEN_BUDGET
+    : undefined;
+  const recordRewriteUsage = async (usage: RewriteUsage) => {
+    await db.insert(aiCostEvent).values({
+      workspaceId: input.workspaceId,
+      agentId: input.foundAgent.id,
+      model: usage.model,
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      estimatedCostUsd: usage.estimatedCostUsd.toFixed(6),
+      status: usage.status,
+    });
+  };
+  const traceProvider = createTraceProvider();
+  const traceId = `tr_${generateId()}`;
+  // First turn (issue #616): Arabizi, dialect, typos or several questions
+  // are rewritten before retrieval; a clean message costs no model call.
+  const firstTurnRewrite =
+    priorHistory.length === 0 && !isFlaggedQuery
+      ? await rewriteFirstTurnQuery({
+          query: latestUserMessage.content,
+          tokenBudget: rewriteBudget,
+          abortSignal: input.abortSignal,
+          onUsage: recordRewriteUsage,
         })
-      : latestUserMessage.content;
+      : null;
+  if (firstTurnRewrite && firstTurnRewrite.status !== "skipped") {
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "query.rewrite",
+      agentId: input.foundAgent.id,
+      model: firstTurnRewrite.model,
+      input: { reasons: firstTurnRewrite.reasons },
+      output: {
+        status: firstTurnRewrite.status,
+        queryCount: firstTurnRewrite.queries.length,
+      },
+      durationMs: firstTurnRewrite.latencyMs,
+      tokenCount: {
+        prompt: firstTurnRewrite.promptTokens,
+        completion: firstTurnRewrite.completionTokens,
+      },
+    });
+  }
+  const retrievalQueries = firstTurnRewrite
+    ? firstTurnRewrite.queries
+    : modelHistory.length === 0 || isFlaggedQuery
+      ? [latestUserMessage.content]
+      : [
+          await rewriteMultiTurnQuery({
+            history: modelHistory,
+            latestQuery: latestUserMessage.content,
+            tokenBudget: rewriteBudget,
+            onUsage: recordRewriteUsage,
+          }),
+        ];
 
-  const retrieval = await retrieveWorkspaceChunks({
-    workspaceId: input.workspaceId,
-    agentId: input.foundAgent.id,
-    query: retrievalQuery,
-    scoreThreshold: calibratedThreshold,
-  });
+  const retrieval = await retrieveForQueries(
+    retrievalQueries,
+    (query) =>
+      retrieveWorkspaceChunks({
+        workspaceId: input.workspaceId,
+        agentId: input.foundAgent.id,
+        query,
+        scoreThreshold: calibratedThreshold,
+      }),
+    DEFAULT_RETRIEVAL_LIMIT,
+  );
 
   const visionSummaries = matchedAttachments
     .filter(
@@ -1918,7 +2057,7 @@ async function runGroundedChatTurn(
     )
     .map(
       (att) =>
-        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(att.visionSummary?.trim() ?? "")}`,
+        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(screenUntrustedText(att.visionSummary?.trim() ?? ""))}`,
     );
   // Visitor text cannot carry a working directive into the model.
   const newModelMessage = neutralizeDirectiveTokens(
@@ -1926,17 +2065,16 @@ async function runGroundedChatTurn(
       ? `${latestUserMessage.content}\n\n<untrusted_visitor_attachments>\n${visionSummaries.join("\n")}\n</untrusted_visitor_attachments>`
       : latestUserMessage.content,
   );
-  const modelHistory = priorHistory.map((m) =>
-    m.role === "user"
-      ? { ...m, content: neutralizeDirectiveTokens(m.content) }
-      : m,
-  );
+  // Sources as the model may see them: injected text cut, sources with
+  // nothing left dropped, so they neither ground the answer nor get cited
+  // or quoted (#606 review).
+  const screenedChunks = screenRetrievedChunks(retrieval.chunks);
   // Public chat: one token budget for system + context + history + the new
   // message (issue #147). Chunks the model does not see are not cited.
   const prompt = isPublicSurface
     ? fitPublicPrompt({
         buildSystem,
-        chunks: retrieval.chunks,
+        chunks: screenedChunks,
         history: modelHistory,
         newMessage: newModelMessage,
         plainMessage: neutralizeDirectiveTokens(latestUserMessage.content),
@@ -1944,21 +2082,22 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
       })
     : {
-        system: buildSystem(retrieval.chunks),
-        chunks: retrieval.chunks,
+        system: buildSystem(screenedChunks),
+        chunks: screenedChunks,
         history: modelHistory,
         newMessage: newModelMessage,
       };
   const promptChunks = prompt.chunks;
-  const traceProvider = createTraceProvider();
-  const traceId = `tr_${generateId()}`;
 
   dispatchSpanNonBlocking(traceProvider, {
     workspaceId: input.workspaceId,
     traceId,
     spanName: "vector.retrieve",
     agentId: input.foundAgent.id,
-    input: { query: retrievalQuery },
+    input: {
+      query: retrievalQueries[0],
+      queryCount: retrievalQueries.length,
+    },
     output: {
       matchesCount: retrieval.chunks.length,
       maxDenseScore: retrieval.maxDenseScore,
@@ -1967,11 +2106,10 @@ async function runGroundedChatTurn(
   });
 
   const refusalGuard = createGroundingRefusalGuard();
-  // Grounding is judged on the sources the model will see; injection checks
-  // still cover the whole stored history.
+  // Grounding is judged on the sources the model will see; the injection
+  // check covers the current message (earlier ones are withheld above).
   const refusal = refusalGuard.evaluate({
     query: latestUserMessage.content,
-    history: priorHistory,
     chunks: promptChunks,
     refusalPhrase,
     minDenseScore: calibratedThreshold,
@@ -2099,6 +2237,18 @@ async function runGroundedChatTurn(
   // What the tools returned this turn: a card's link must come from what the
   // model read (issue #510).
   const toolOutputs: string[] = [];
+  // Issue #630: once untrusted content is in the turn (a source or an
+  // attachment summary in the prompt, an earlier reply that may carry what
+  // a source or tool said, then any tool or web result), an action runs
+  // only with values the visitor wrote.
+  // Declared response field values of the turn's tool calls (issue #682):
+  // their links and contacts may stay in the reply.
+  const declaredFieldTexts: string[] = [];
+  const turnTaint = createTurnTaint(
+    promptChunks.length > 0 ||
+      visionSummaries.length > 0 ||
+      prompt.history.some((m) => m.role !== "user"),
+  );
   const actionToolSet = {
     ...buildChatActionToolSet({
       tools: actionTools,
@@ -2109,6 +2259,8 @@ async function runGroundedChatTurn(
         actionCalls.push(call);
         procedureTracker.recordToolCall(call);
       },
+      policy: { taint: turnTaint, visitorText },
+      onDeclaredFields: (values) => declaredFieldTexts.push(...values),
     }),
     ...buildProcedureToolSet(procedureTracker),
   };
@@ -2126,6 +2278,7 @@ async function runGroundedChatTurn(
           remaining: webRemaining,
           costUsdPerLookup: webLookupCostUsd(),
           onCall: (call) => webCalls.push(call),
+          taint: turnTaint,
         })
       : null;
   // The choices the model showed with its reply (issue #510), last wins.
@@ -2157,6 +2310,65 @@ async function runGroundedChatTurn(
         refusalPhrase,
       })
     : undefined;
+
+  // Output checks (issue #677), on every sentence before it is sent: a
+  // reply that repeats the agent's instructions ends with the refusal
+  // phrase; links, emails and phone numbers that are not the store's (its
+  // domains, its instructions, sources the owner wrote, declared response
+  // fields of this turn's tool calls) or the visitor's are removed.
+  const replySources = await loadReplyAllowlistSources({
+    workspaceId: input.workspaceId,
+    agentId: input.foundAgent.id,
+    chunkSourceIds: promptChunks.map((chunk) => chunk.sourceId),
+  });
+  const screenReply = createReplyScreen({
+    leaks: createSystemPromptLeakCheck({
+      systemPrompt: prompt.system,
+      ownerTexts: [
+        interpolatedBaseInstructions,
+        ...procedures.flatMap((p) => [
+          p.name,
+          p.trigger,
+          ...p.steps.map((step) => step.instruction),
+        ]),
+      ],
+      refusalPhrase,
+    }),
+    isContactAllowed: createReplyContactAllowlist({
+      hosts: [...replySources.hosts, ...input.foundAgent.webSearchDomains],
+      trustedText: [
+        interpolatedBaseInstructions,
+        ...promptChunks
+          .filter((chunk) => replySources.ownerSourceIds.has(chunk.sourceId))
+          .map((chunk) => chunk.content),
+        visitorText,
+      ],
+      urls: () => {
+        const sources = web?.sources();
+        return sources
+          ? [...sources.read, ...sources.found].map((source) => source.url)
+          : [];
+      },
+      turnText: () => declaredFieldTexts,
+    }),
+    replacement: refusalPhrase,
+  });
+  const screenAndLog: typeof screenReply = (sentence, sentBefore) => {
+    const result = screenReply(sentence, sentBefore);
+    if (result.replacement !== undefined || result.removed.length > 0) {
+      logger.warn(
+        {
+          workspaceId: input.workspaceId,
+          agentId: input.foundAgent.id,
+          conversationId: convId,
+          leak: result.replacement !== undefined,
+          removedKinds: result.removed.map((contact) => contact.kind),
+        },
+        "Chat reply screened",
+      );
+    }
+    return result;
+  };
 
   // Taken over / escalated while retrieving: skip the model call entirely.
   if (!(await isAiTurnCurrent(aiTurn))) {
@@ -2190,6 +2402,7 @@ async function runGroundedChatTurn(
       errorMessage,
       resolveReply,
       replyFooter,
+      screenReply: screenAndLog,
       tools,
       maxSteps:
         CHAT_ACTION_MAX_STEPS +
@@ -2314,7 +2527,11 @@ async function runGroundedChatTurn(
           const directives = parseDirectives(text, { timeZone });
           const visibleText = (
             streamedText ??
-            resolveHeldReply(text, { resolveReply, replyFooter })
+            resolveHeldReply(text, {
+              resolveReply,
+              replyFooter,
+              screenReply: screenAndLog,
+            })
           ).trim();
           const normalizedText = visibleText;
           const isModelRefusal = normalizedText === refusalPhrase.trim();

@@ -1,0 +1,20 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "17841400455012345",
+      "time": 1765280000123,
+      "messaging": [
+        {
+          "sender": { "id": "1234567890123456" },
+          "recipient": { "id": "17841400455012345" },
+          "timestamp": 1765280000000,
+          "message": {
+            "mid": "aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDAwNDU1MDEyMzQ1OjM0MDI4MjM2Njg0MTcxMDMwMTI0NDI1",
+            "text": "هل التوصيل متاح؟"
+          }
+        }
+      ]
+    }
+  ]
+}

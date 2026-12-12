@@ -12,6 +12,7 @@ import {
   toPerformanceCsv,
 } from "./export";
 import { getStaffPerformance } from "./performance";
+import { getResolutionReport, RESOLUTION_CHANNELS } from "./resolution";
 import {
   getAgentStats,
   getWorkspaceOverview,
@@ -26,6 +27,11 @@ const overviewQuerySchema = z.object({
   days: z.coerce.number().pipe(z.literal(OVERVIEW_PERIODS)).default(7),
   // Issue #105: one agent's numbers; omitted means the whole workspace.
   agentId: z.string().trim().min(1).max(200).optional(),
+});
+
+/** Issue #607: the overview's period and agent, plus one channel. */
+const resolutionQuerySchema = overviewQuerySchema.extend({
+  channel: z.enum(RESOLUTION_CHANNELS).optional(),
 });
 
 /** Issue #519: days in the workspace's time zone, both inclusive. */
@@ -107,6 +113,24 @@ export const overviewRouter = new Hono<{ Variables: { user: User } }>()
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
         },
+      );
+    },
+  )
+  .get(
+    "/resolution",
+    (c, next) =>
+      enforceMembership({ organizationId: c.req.param("id") ?? "" })(c, next),
+    validate("query", resolutionQuerySchema),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const { days, agentId, channel } = c.req.valid("query");
+      const filter = await resolveAgentFilter(workspaceId, agentId);
+      c.header("cache-control", "private, no-store");
+      return c.json(
+        await getResolutionReport(workspaceId, days, {
+          agentId: filter?.id,
+          channel,
+        }),
       );
     },
   )

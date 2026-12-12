@@ -1,11 +1,12 @@
 import { Icons } from "@workspace/ui-web/icons";
 
-import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
+import { getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { AppSegmentProviders } from "~/lib/providers/app-segment";
 import { AuthChatVignette } from "~/modules/auth/layout/chat-vignette";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { Wordmark } from "~/modules/common/wordmark";
 
 /** Private area: never indexed (also disallowed in robots.txt). */
 export const metadata = noindexMetadata;
@@ -15,6 +16,8 @@ export default async function AuthLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = await getTranslation({ ns: "common" });
+
   return (
     <AppSegmentProviders>
       <main
@@ -26,10 +29,9 @@ export default async function AuthLayout({
             <TurboLink
               href={pathsConfig.index}
               className="flex min-h-10 shrink-0 items-center gap-3"
-              aria-label={appConfig.name}
             >
-              <Icons.Logo className="text-primary h-8" />
-              <Icons.LogoText className="text-foreground h-4" />
+              <Icons.Logo aria-hidden className="text-primary h-8" />
+              <Wordmark name={t("wordmark")} />
             </TurboLink>
           </header>
           <div className="my-auto flex w-full max-w-md flex-col gap-6 py-10 sm:py-14">

@@ -17,7 +17,11 @@ import {
   aiCostEvent,
   appointmentRequest,
   auditEvent,
+  channelOptOut,
   contact,
+  contactField,
+  contactNote,
+  contactSegment,
   conversation,
   dataSource,
   invitation,
@@ -46,6 +50,9 @@ export const WORKSPACE_EXPORT_LIMITS = {
   agentVersions: 500,
   knowledgeSources: 5000,
   contacts: 5000,
+  contactFields: 500,
+  contactNotes: 10_000,
+  contactSegments: 1000,
   conversations: 1000,
   messages: 10_000,
   attachments: 5000,
@@ -53,6 +60,7 @@ export const WORKSPACE_EXPORT_LIMITS = {
   leads: 5000,
   appointments: 5000,
   whatsappOptOuts: 5000,
+  channelOptOuts: 5000,
   unansweredQuestions: 2000,
   notifications: 2000,
   usage: 1000,
@@ -222,6 +230,8 @@ async function readSections(
         email: contact.email,
         visitorId: contact.visitorId,
         channel: contact.channel,
+        emailTrusted: contact.emailTrusted,
+        customFields: contact.customFields,
         createdAt: contact.createdAt,
         updatedAt: contact.updatedAt,
       })
@@ -230,6 +240,60 @@ async function readSections(
       .orderBy(desc(contact.createdAt), desc(contact.id))
       .limit(limits.contacts + 1),
     limits.contacts,
+  );
+
+  // Custom-field definitions (issue #480), so `contacts[].customFields`
+  // can be read by label and type.
+  const contactFields = capped(
+    await tx
+      .select({
+        id: contactField.id,
+        key: contactField.key,
+        label: contactField.label,
+        type: contactField.type,
+        options: contactField.options,
+        position: contactField.position,
+        createdAt: contactField.createdAt,
+        updatedAt: contactField.updatedAt,
+      })
+      .from(contactField)
+      .where(eq(contactField.workspaceId, workspaceId))
+      .orderBy(desc(contactField.createdAt), desc(contactField.id))
+      .limit(limits.contactFields + 1),
+    limits.contactFields,
+  );
+
+  const contactNotes = capped(
+    await tx
+      .select({
+        id: contactNote.id,
+        contactId: contactNote.contactId,
+        authorUserId: contactNote.authorUserId,
+        body: contactNote.body,
+        createdAt: contactNote.createdAt,
+      })
+      .from(contactNote)
+      .where(eq(contactNote.workspaceId, workspaceId))
+      .orderBy(desc(contactNote.createdAt), desc(contactNote.id))
+      .limit(limits.contactNotes + 1),
+    limits.contactNotes,
+  );
+
+  const contactSegments = capped(
+    await tx
+      .select({
+        id: contactSegment.id,
+        name: contactSegment.name,
+        filter: contactSegment.filter,
+        createdByUserId: contactSegment.createdByUserId,
+        createdAt: contactSegment.createdAt,
+        updatedAt: contactSegment.updatedAt,
+      })
+      .from(contactSegment)
+      .where(eq(contactSegment.workspaceId, workspaceId))
+      .orderBy(desc(contactSegment.createdAt), desc(contactSegment.id))
+      .limit(limits.contactSegments + 1),
+    limits.contactSegments,
   );
 
   const conversations = capped(
@@ -411,6 +475,28 @@ async function readSections(
     limits.whatsappOptOuts,
   );
 
+  // Consent on Telegram bots and Pages (missions, #648).
+  const channelOptOuts = capped(
+    await tx
+      .select({
+        id: channelOptOut.id,
+        channel: channelOptOut.channel,
+        telegramChannelId: channelOptOut.telegramChannelId,
+        metaChannelId: channelOptOut.metaChannelId,
+        contactId: channelOptOut.contactId,
+        optedOut: channelOptOut.optedOut,
+        keyword: channelOptOut.keyword,
+        eventAt: channelOptOut.eventAt,
+        createdAt: channelOptOut.createdAt,
+        updatedAt: channelOptOut.updatedAt,
+      })
+      .from(channelOptOut)
+      .where(eq(channelOptOut.workspaceId, workspaceId))
+      .orderBy(desc(channelOptOut.updatedAt), desc(channelOptOut.id))
+      .limit(limits.channelOptOuts + 1),
+    limits.channelOptOuts,
+  );
+
   const unansweredQuestions = capped(
     await tx
       .select({
@@ -498,6 +584,9 @@ async function readSections(
       agentVersions,
       knowledgeSources,
       contacts,
+      contactFields,
+      contactNotes,
+      contactSegments,
       conversations,
       messages,
       attachments,
@@ -505,6 +594,7 @@ async function readSections(
       leads,
       appointments,
       whatsappOptOuts,
+      channelOptOuts,
       unansweredQuestions,
       notifications,
       usage,

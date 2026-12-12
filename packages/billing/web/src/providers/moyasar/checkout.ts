@@ -1,8 +1,10 @@
 import {
   BillingModel,
   BillingType,
+  addVat,
   findTopUpPackById,
   findVariantById,
+  foundingPrice,
 } from "@workspace/billing";
 import { eq } from "@workspace/db";
 import { paymentAttempt } from "@workspace/db/schema";
@@ -13,6 +15,12 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
 import { createInvoice } from "./api";
+import {
+  bindFoundingReservation,
+  releaseFoundingReservation,
+  reserveFoundingCheckout,
+} from "./founding";
+import { addInterval } from "./payment";
 
 import type { CheckoutPayload, GetBillingPortalPayload } from "../../schema";
 import type { BillingUser } from "../types";
@@ -24,8 +32,8 @@ const MIN_AMOUNT = 100;
 export const INVOICE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The price comes from the server-side plan config only. Moyasar charges one
- * flat SAR amount per period, so per-seat, metered and non-SAR variants are
+ * The price comes from the server-side plan config only, before VAT; the
+ * charge is that price plus VAT. Moyasar charges one flat SAR amount per period, so per-seat, metered and non-SAR variants are
  * not purchasable through it.
  */
 export const resolvePrice = (variantId: string) => {
@@ -40,7 +48,12 @@ export const resolvePrice = (variantId: string) => {
         code: "billing:error.priceNotFound",
       });
     }
-    return { variantId: pack.id, amount: pack.cost, interval: null };
+    return {
+      variantId: pack.id,
+      amount: pack.cost,
+      foundingAmount: null,
+      interval: null,
+    };
   }
   const variant = findVariantById(variantId);
   if (!variant) {
@@ -59,11 +72,13 @@ export const resolvePrice = (variantId: string) => {
       code: "billing:error.priceNotFound",
     });
   }
+  const isRecurring = variant.model === BillingModel.RECURRING;
   return {
     variantId: variant.id,
-    amount: variant.cost,
-    interval:
-      variant.model === BillingModel.RECURRING ? variant.interval : null,
+    amount: addVat(variant.cost),
+    /** The Founding-50 charge of a plan period (#689), VAT included. */
+    foundingAmount: isRecurring ? addVat(foundingPrice(variant.cost)) : null,
+    interval: isRecurring ? variant.interval : null,
   };
 };
 
@@ -82,17 +97,40 @@ export const checkout = async ({
 
   const price = resolvePrice(id);
 
-  const [attempt] = await db
-    .insert(paymentAttempt)
-    .values({
-      provider: BillingProvider.MOYASAR,
-      referenceId,
-      variantId: price.variantId,
-      amount: price.amount,
-      currency: MOYASAR_CURRENCY,
-      interval: price.interval,
-    })
-    .returning();
+  // The Founding-50 price (#689) when the workspace holds or reserves a
+  // seat for this plan; the seat and the attempt are written together.
+  const now = new Date();
+  const written = await db.transaction(async (tx) => {
+    const quote =
+      price.foundingAmount !== null &&
+      price.foundingAmount >= MIN_AMOUNT &&
+      price.interval
+        ? await reserveFoundingCheckout(tx, referenceId, price.variantId, {
+            now,
+            periodEndsAt: addInterval(now, price.interval),
+            invoiceTtlMs: INVOICE_TTL_MS,
+          })
+        : null;
+    const isFounding = !!quote?.isFounding && price.foundingAmount !== null;
+    const [row] = await tx
+      .insert(paymentAttempt)
+      .values({
+        provider: BillingProvider.MOYASAR,
+        referenceId,
+        variantId: price.variantId,
+        amount:
+          isFounding && price.foundingAmount !== null
+            ? price.foundingAmount
+            : price.amount,
+        currency: MOYASAR_CURRENCY,
+        interval: price.interval,
+        founding: isFounding,
+      })
+      .returning();
+    if (row?.founding) await bindFoundingReservation(tx, referenceId, row.id);
+    return row ? { row, payableUntil: quote?.payableUntil ?? null } : null;
+  });
+  const attempt = written?.row;
 
   if (!attempt) {
     throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
@@ -109,7 +147,11 @@ export const checkout = async ({
       description: `Wasil ${attempt.variantId}`,
       success_url: redirect.success,
       back_url: redirect.cancel,
-      expired_at: new Date(Date.now() + INVOICE_TTL_MS).toISOString(),
+      // A founding reservation is never extended: its invoice stops when
+      // the reservation's first invoice would have.
+      expired_at: (
+        written?.payableUntil ?? new Date(Date.now() + INVOICE_TTL_MS)
+      ).toISOString(),
       metadata: {
         attemptId: attempt.id,
         referenceId: attempt.referenceId,
@@ -133,10 +175,15 @@ export const checkout = async ({
     logger.info(`[moyasar] checkout ${attempt.id} created`);
     return { url: invoice.url };
   } catch (error) {
-    await db
-      .update(paymentAttempt)
-      .set({ status: "failed", failureReason: "invoice_create_failed" })
-      .where(eq(paymentAttempt.id, attempt.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(paymentAttempt)
+        .set({ status: "failed", failureReason: "invoice_create_failed" })
+        .where(eq(paymentAttempt.id, attempt.id));
+      // No invoice can pay it: its founding reservation moves to another
+      // payable checkout of the workspace, or is free again.
+      await releaseFoundingReservation(tx, attempt, INVOICE_TTL_MS);
+    });
     if (error instanceof HttpException) throw error;
     logger.error(`[moyasar] checkout ${attempt.id} failed: ${String(error)}`);
     throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {

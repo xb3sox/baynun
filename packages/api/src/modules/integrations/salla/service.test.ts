@@ -187,6 +187,27 @@ describe("Salla OAuth", () => {
     ).rejects.toThrow(/HTTP 401/);
   });
 
+  it("calls a refused grant a rejected token, and other failures a failed request", async () => {
+    const refresh = (status: number, body: unknown) =>
+      refreshSallaTokens(
+        {
+          refreshToken: "used",
+          clientId: "client-1",
+          clientSecret: "client-secret-1234567",
+        },
+        mockSalla(() => ({ status, body })).deps,
+      );
+    await expect(
+      refresh(400, { error: "invalid_grant" }),
+    ).rejects.toMatchObject({ code: "salla.token_rejected" });
+    await expect(
+      refresh(401, { error: "invalid_client" }),
+    ).rejects.toMatchObject({ code: "salla.token_rejected" });
+    await expect(refresh(503, {})).rejects.toMatchObject({
+      code: "salla.token_request_failed",
+    });
+  });
+
   it("reads the merchant id from user info", async () => {
     const { deps } = mockSalla(() => ({
       status: 200,

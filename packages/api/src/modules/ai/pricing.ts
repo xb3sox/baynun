@@ -3,6 +3,8 @@
  * production configuration guard reads it before any preset loads.
  */
 
+import { canonicalChatModelId } from "./model-id";
+
 export interface ModelPrice {
   /** USD per 1M input (prompt) tokens. */
   inputUsd: number;
@@ -12,17 +14,26 @@ export interface ModelPrice {
 
 export const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
 
-/** Built-in prices, USD per 1M tokens. */
+/**
+ * Built-in prices, USD per 1M tokens, by canonical model id (model-id.ts).
+ * Self-hosted (`compat:`) models have none: the operator prices them.
+ */
 const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
   "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
   "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
   "gpt-4o": { inputUsd: 2.5, outputUsd: 10.0 },
+  // Issue #534: list prices of the other providers' catalog models.
+  // Claude Haiku 5.5: prompts over 100K tokens cost $0.50 / $2.50.
+  "anthropic:claude-haiku-5-5": { inputUsd: 0.1, outputUsd: 0.5 },
+  "anthropic:claude-sonnet-5-5": { inputUsd: 2, outputUsd: 10 },
+  "google:gemini-3.5-flash-lite": { inputUsd: 0.3, outputUsd: 2.5 },
   "deterministic-test": { inputUsd: 0.15, outputUsd: 0.6 },
 };
 
 export function builtInModelPrice(model: string): ModelPrice | undefined {
-  return Object.hasOwn(BUILT_IN_PRICES_PER_1M, model)
-    ? BUILT_IN_PRICES_PER_1M[model]
+  const id = canonicalChatModelId(model);
+  return Object.hasOwn(BUILT_IN_PRICES_PER_1M, id)
+    ? BUILT_IN_PRICES_PER_1M[id]
     : undefined;
 }
 

@@ -1,0 +1,515 @@
+import { generateText } from "ai";
+
+import { logger } from "@workspace/shared/logger";
+
+import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
+import {
+  calculateModelCostUsd,
+  estimateTokens,
+  REWRITE_TIMEOUT_MS,
+} from "./model-gateway";
+import { estimateChatPromptTokens } from "./prompt-budget";
+
+import type { VectorSearchResult } from "../core/contracts";
+import type { RetrievalOutput } from "../retrieval/retrieval-service";
+
+/**
+ * First-turn query rewrite (issue #616). A first message with Arabizi,
+ * dialect, typos or several questions is restated before retrieval, so the
+ * search sees clean queries (one per question). Cheap checks decide first:
+ * a clean query costs no model call and no latency. The rewrite only feeds
+ * retrieval; the model still answers the visitor's own words.
+ */
+
+export type QueryRewriteReason = "arabizi" | "dialect" | "multi_part" | "typo";
+
+export type QueryRewriteStatus =
+  | "skipped"
+  | "rewritten"
+  | "unchanged"
+  | "aborted"
+  | "errored";
+
+export interface FirstTurnRewrite {
+  /** Queries to retrieve for: the original, then each rewritten part. */
+  queries: string[];
+  status: QueryRewriteStatus;
+  reasons: QueryRewriteReason[];
+  /** Time the rewrite added to the turn (0 when skipped). */
+  latencyMs: number;
+  /** The rewrite model, when one was called. */
+  model?: string;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+export interface RewriteUsage {
+  model: string;
+  status: "completed" | "aborted" | "errored";
+  promptTokens: number;
+  completionTokens: number;
+  estimatedCostUsd: number;
+}
+
+/** Most sources a merged multi-query retrieval keeps. */
+export const MAX_MERGED_SOURCES = 8;
+/** Output cap of the rewrite call: a few short questions. */
+const REWRITE_MAX_OUTPUT_TOKENS = 300;
+
+/** Most questions one message is split into. */
+export const MAX_REWRITE_PARTS = 3;
+const MAX_PART_LENGTH = 300;
+
+const ARABIC_LETTER = /[؀-ۿ]/;
+/** A digit standing for an Arabic letter inside a Latin word (3=ع, 7=ح). */
+const ARABIZI_DIGIT_WORD = /[a-z][235679]|[235679][a-z]|[a-z]8[a-z]/;
+/** Latin tokens with digits that are not Arabizi (units, products). */
+const LATIN_DIGIT_TERMS =
+  /^(?:\d+(?:am|pm|s|k|m|g|gb|mb|tb|kg|ml|l|mm|cm|km|x|h|hrs?|mins?|yrs?|sar|usd|aed)|\d*(?:1st|2nd|3rd|\dth)|[a-z]{1,3}\d{1,4}|b2b|b2c|3d|2d|4g|5g|4k|8k|mp3|mp4|h2o|co2)$/;
+/** Arabizi function words (Latin spellings of common Arabic words). */
+const ARABIZI_WORDS = new Set([
+  "el",
+  "al",
+  "wsh",
+  "wesh",
+  "ish",
+  "eish",
+  "esh",
+  "kam",
+  "kem",
+  "abi",
+  "abgha",
+  "abga",
+  "abgh",
+  "ana",
+  "enta",
+  "inta",
+  "ento",
+  "3nd",
+  "3ndkm",
+  "fe",
+  "fi",
+  "mn",
+  "bl",
+  "bel",
+  "hal",
+  "wain",
+  "wen",
+  "wein",
+  "feen",
+  "fen",
+  "kef",
+  "kaif",
+  "keef",
+  "shlon",
+  "shlonak",
+  "mta",
+  "meta",
+  "emta",
+  "msh",
+  "mish",
+  "lesh",
+  "leish",
+  "ya3ni",
+  "bs",
+  "bas",
+  "wala",
+  "agdar",
+  "a8dar",
+  "ygdar",
+  "mafi",
+  "fih",
+  "feh",
+]);
+/**
+ * Saudi and Gulf dialect words (after normalizeForMatch) that MSA does not
+ * use: Najdi, Hijazi and Gulf question words, "I want", "now", "yours". MSA homographs ("ولا", "حق", "يصير") are left out.
+ */
+const DIALECT_WORDS = new Set([
+  "ايش",
+  "ايه",
+  "وش",
+  "وشو",
+  "وشلون",
+  "شلون",
+  "شنو",
+  "شكثر",
+  "شقد",
+  "شسوي",
+  "فين",
+  "وين",
+  "ليش",
+  "ليه",
+  "ابغي",
+  "ابغا",
+  "ابي",
+  "نبي",
+  "تبي",
+  "بغيت",
+  "ودي",
+  "دحين",
+  "ذحين",
+  "الحين",
+  "للحين",
+  "كدا",
+  "حقكم",
+  "حقتنا",
+  "حقي",
+  "عشان",
+  "علشان",
+  "تسوون",
+  "تسووا",
+  "اسوي",
+  "يسوي",
+  "وايد",
+  "ينفع",
+  "لحد",
+  "زين",
+  "ابا",
+  "ببلاش",
+  "باجر",
+  "مسكر",
+]);
+/** Words that are dialect only as part of a phrase ("ولا لأ" = or not). */
+const DIALECT_PHRASES = [/ولا (?:لا|لأ)/];
+/** Three or more of the same letter, or the Arabic elongation mark. */
+const ELONGATION = /(\p{L})\1{2,}/u;
+const TATWEEL = /ـ/;
+
+function normalizeForMatch(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .toLowerCase();
+}
+
+function wordsOf(text: string): string[] {
+  return text
+    .replace(/[^\p{L}\p{N}'\s]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 0);
+}
+
+/** Whether `word` is a URL, email or handle (repeated letters are normal). */
+function isAddressLike(token: string): boolean {
+  return /[@/]|\.\w/.test(token);
+}
+
+function isArabizi(text: string): boolean {
+  if (ARABIC_LETTER.test(text)) return false;
+  const words = wordsOf(text.toLowerCase());
+  const digitWords = words.filter(
+    (w) => ARABIZI_DIGIT_WORD.test(w) && !LATIN_DIGIT_TERMS.test(w),
+  ).length;
+  const functionWords = words.filter((w) => ARABIZI_WORDS.has(w)).length;
+  // Two signals: a digit-for-letter word counts double.
+  return digitWords * 2 + functionWords >= 3;
+}
+
+function hasDialect(text: string): boolean {
+  if (!ARABIC_LETTER.test(text)) return false;
+  const normalized = normalizeForMatch(text);
+  if (DIALECT_PHRASES.some((p) => p.test(normalized))) return true;
+  return wordsOf(normalized).some((w) => {
+    if (DIALECT_WORDS.has(w)) return true;
+    // A conjunction or preposition prefix: "وإيش", "بكدا".
+    const bare = w.replace(/^[وفب]/, "");
+    return bare !== w && DIALECT_WORDS.has(bare);
+  });
+}
+
+function hasTypo(text: string): boolean {
+  if (TATWEEL.test(text)) return true;
+  return text
+    .split(/\s+/)
+    .some((token) => !isAddressLike(token) && ELONGATION.test(token));
+}
+
+/**
+ * Why a first message needs a rewrite before retrieval; empty when it is
+ * clean and goes to retrieval as typed. Cheap and deterministic: it decides
+ * whether a model is called at all. Subtle typos in an otherwise clean
+ * query are left to the hybrid (lexical + dense) search.
+ */
+export function detectRewriteReasons(query: string): QueryRewriteReason[] {
+  const text = query.trim();
+  if (!text) return [];
+  const reasons: QueryRewriteReason[] = [];
+  if (isArabizi(text)) reasons.push("arabizi");
+  if (hasDialect(text)) reasons.push("dialect");
+  if (splitQuestionParts(text).length > 1) reasons.push("multi_part");
+  if (hasTypo(text)) reasons.push("typo");
+  return reasons;
+}
+
+/**
+ * Splits a message into its questions at question marks (Latin or Arabic).
+ * A fragment of fewer than two words stays with the question before it.
+ */
+export function splitQuestionParts(query: string): string[] {
+  const pieces = query
+    .split(/(?<=[?؟])\s*/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  const parts: string[] = [];
+  for (const piece of pieces) {
+    const isQuestion = /[?؟]$/.test(piece) && wordsOf(piece).length >= 2;
+    const previous = parts.at(-1);
+    if (!isQuestion && previous !== undefined) {
+      parts[parts.length - 1] = `${previous} ${piece}`;
+    } else {
+      parts.push(piece);
+    }
+  }
+  return parts.length > 0 ? parts : [query.trim()];
+}
+
+/** Removes elongation: tatweel, and letters repeated three or more times. */
+function normalizeElongation(text: string): string {
+  return text.replace(/ـ/g, "").replace(/(\p{L})\1{2,}/gu, "$1");
+}
+
+/** The model's answer as queries: one per line, list markers removed. */
+export function parseRewrittenQueries(text: string): string[] {
+  const seen = new Set<string>();
+  const queries: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cleaned = line
+      .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "")
+      .replace(/^["'«“]+|["'»”]+$/g, "")
+      .trim()
+      .slice(0, MAX_PART_LENGTH);
+    const key = cleaned.toLowerCase();
+    if (!cleaned || seen.has(key)) continue;
+    seen.add(key);
+    queries.push(cleaned);
+    if (queries.length === MAX_REWRITE_PARTS) break;
+  }
+  return queries;
+}
+
+/**
+ * The original first, then the rewritten parts; duplicates dropped. The
+ * original keeps its top source, so a rewrite only adds sources and never
+ * displaces what the visitor's own words already found.
+ */
+function withOriginal(parts: string[], query: string): string[] {
+  const original = query.trim();
+  const rest = parts.filter(
+    (p) => p.trim().toLowerCase() !== original.toLowerCase(),
+  );
+  return [query, ...rest];
+}
+
+const REWRITE_SYSTEM = [
+  "You turn a customer's first chat message into search queries for a business's knowledge base.",
+  "Fix typos. Write Arabizi (Arabic in Latin letters and digits, e.g. 3=ع, 7=ح) in Arabic script.",
+  "Restate Arabic dialect as clear Modern Standard Arabic; keep English as English.",
+  "Keep product names, places and numbers as written.",
+  `If the message asks several things, write each as its own standalone question (at most ${MAX_REWRITE_PARTS}).`,
+  "Output only the questions, one per line, with nothing else.",
+].join(" ");
+
+/**
+ * Rewrites a first message before retrieval (issue #616). Skipped (no model
+ * call, no latency) when the query is clean; offline, only the
+ * deterministic steps run (question split, elongation). A live rewrite that
+ * times out (REWRITE_TIMEOUT_MS) or fails falls back to the original query.
+ * The added latency is logged, and usage goes to `onUsage` as for the
+ * multi-turn rewrite.
+ */
+export async function rewriteFirstTurnQuery(input: {
+  query: string;
+  /** Public chat: the prompt token budget; over it, no rewrite. */
+  tokenBudget?: number;
+  timeoutMs?: number;
+  /** The visitor's turn: a disconnect stops the rewrite. */
+  abortSignal?: AbortSignal;
+  onUsage?: (usage: RewriteUsage) => Promise<void>;
+}): Promise<FirstTurnRewrite> {
+  const { query } = input;
+  const reasons = detectRewriteReasons(query);
+  const skipped: FirstTurnRewrite = {
+    queries: [query],
+    status: "skipped",
+    reasons,
+    latencyMs: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+  };
+  if (reasons.length === 0) return skipped;
+
+  const started = Date.now();
+  if (!isChatLive()) {
+    // Offline: deterministic steps only, never a model.
+    const parts = reasons.includes("multi_part")
+      ? splitQuestionParts(query)
+      : [query];
+    const normalized = parts.map((p) =>
+      reasons.includes("typo") ? normalizeElongation(p) : p,
+    );
+    const queries = withOriginal(normalized, query);
+    return report({
+      ...skipped,
+      queries,
+      status: queries.length > 1 ? "rewritten" : "unchanged",
+      latencyMs: Date.now() - started,
+    });
+  }
+
+  const model = aiConfig.utilityModel;
+  const prompt = `Message: ${query}`;
+  if (
+    input.tokenBudget !== undefined &&
+    estimateChatPromptTokens(REWRITE_SYSTEM, [{ content: prompt }]) >
+      input.tokenBudget
+  ) {
+    return skipped;
+  }
+
+  const timeout = input.abortSignal
+    ? AbortSignal.any([
+        input.abortSignal,
+        AbortSignal.timeout(input.timeoutMs ?? REWRITE_TIMEOUT_MS),
+      ])
+    : AbortSignal.timeout(input.timeoutMs ?? REWRITE_TIMEOUT_MS);
+  let result: FirstTurnRewrite;
+  let usageStatus: RewriteUsage["status"];
+  try {
+    const res = await generateText({
+      model: resolveLanguageModel(model),
+      system: REWRITE_SYSTEM,
+      prompt,
+      abortSignal: timeout,
+      maxOutputTokens: REWRITE_MAX_OUTPUT_TOKENS,
+    });
+    const queries = withOriginal(parseRewrittenQueries(res.text), query);
+    usageStatus = "completed";
+    result = {
+      queries,
+      status: queries.length > 1 ? "rewritten" : "unchanged",
+      reasons,
+      latencyMs: Date.now() - started,
+      model,
+      // Not reported (some compatible endpoints): estimated, as for chat.
+      promptTokens:
+        res.usage.inputTokens ?? estimateTokens(`${REWRITE_SYSTEM}\n${prompt}`),
+      completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
+    };
+  } catch {
+    // Timed out or failed: the original query; the prompt may be billed.
+    usageStatus = timeout.aborted ? "aborted" : "errored";
+    result = {
+      queries: [query],
+      status: usageStatus,
+      reasons,
+      latencyMs: Date.now() - started,
+      model,
+      promptTokens: estimateTokens(`${REWRITE_SYSTEM}\n${prompt}`),
+      completionTokens: 0,
+    };
+  }
+
+  if (input.onUsage) {
+    // A failed usage write is logged; it never fails the visitor's turn.
+    await input
+      .onUsage({
+        model,
+        status: usageStatus,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        estimatedCostUsd: calculateModelCostUsd(
+          model,
+          result.promptTokens,
+          result.completionTokens,
+        ),
+      })
+      .catch((error: unknown) => {
+        logger.error({ error }, "Recording query-rewrite usage failed");
+      });
+  }
+  return report(result);
+}
+
+/** Logs the added latency and outcome; never the visitor's text. */
+function report(rewrite: FirstTurnRewrite): FirstTurnRewrite {
+  logger.info(
+    {
+      status: rewrite.status,
+      reasons: rewrite.reasons,
+      parts: rewrite.queries.length - 1,
+      latencyMs: rewrite.latencyMs,
+      model: rewrite.model,
+    },
+    "First-turn query rewrite",
+  );
+  return rewrite;
+}
+
+/**
+ * Merges the retrievals of several queries (the original, then the parts of
+ * a multi-part question). The original's whole ranking comes first, so the
+ * rewrite never displaces a source the visitor's own words found (and the
+ * public prompt budget, which trims from the end, drops them last). Then
+ * each part's ranking in turn, duplicates dropped, up to `limit` plus one
+ * source per part (at most MAX_MERGED_SOURCES).
+ */
+export function mergeRetrievals(
+  outputs: RetrievalOutput[],
+  limit: number,
+): RetrievalOutput {
+  const [original, ...parts] = outputs;
+  if (!original) return { chunks: [], retrievalMs: 0, maxDenseScore: 0 };
+  if (parts.length === 0) return original;
+  const cap = Math.max(
+    limit,
+    Math.min(limit + parts.length, MAX_MERGED_SOURCES),
+  );
+  const seen = new Set<string>();
+  const chunks: VectorSearchResult[] = [];
+  const add = (chunk: VectorSearchResult | undefined) => {
+    if (!chunk || seen.has(chunk.chunkId) || chunks.length >= cap) return;
+    seen.add(chunk.chunkId);
+    chunks.push(chunk);
+  };
+  for (const chunk of original.chunks.slice(0, limit)) add(chunk);
+  const depth = Math.max(0, ...parts.map((o) => o.chunks.length));
+  for (let rank = 0; rank < depth && chunks.length < cap; rank += 1) {
+    for (const out of parts) add(out.chunks[rank]);
+  }
+  return {
+    chunks,
+    retrievalMs: Math.max(0, ...outputs.map((o) => o.retrievalMs)),
+    maxDenseScore: Math.max(0, ...outputs.map((o) => o.maxDenseScore)),
+  };
+}
+
+/**
+ * Retrieves for every query in parallel and merges the results. Only the
+ * original query (the first) must succeed: a failed search for a rewritten
+ * part is dropped and counted in the logs (never its text).
+ */
+export async function retrieveForQueries(
+  queries: string[],
+  retrieve: (query: string) => Promise<RetrievalOutput>,
+  limit: number,
+): Promise<RetrievalOutput> {
+  const started = Date.now();
+  const settled = await Promise.allSettled(queries.map((q) => retrieve(q)));
+  const [first] = settled;
+  if (first?.status === "rejected") throw first.reason;
+  const outputs = settled.flatMap((r) =>
+    r.status === "fulfilled" ? [r.value] : [],
+  );
+  const failedParts = settled.length - outputs.length;
+  if (failedParts > 0) {
+    logger.warn({ failedParts }, "Rewritten-query retrieval failed");
+  }
+  const merged = mergeRetrievals(outputs, limit);
+  return queries.length > 1
+    ? { ...merged, retrievalMs: Date.now() - started }
+    : merged;
+}

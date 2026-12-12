@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
+import { Heading, Link, Preview, Text } from "react-email";
 
 import { getOrigin } from "@workspace/shared/utils";
 
@@ -15,6 +15,8 @@ interface LifecycleEmailProps {
   readonly body: string;
   readonly note?: string;
   readonly cta: string;
+  /** A muted opt-out line under the note (marketing email, issue #582). */
+  readonly unsubscribe?: { readonly url: string; readonly label: string };
 }
 
 /**
@@ -29,6 +31,7 @@ export const LifecycleEmail = ({
   body,
   note,
   cta,
+  unsubscribe,
 }: LifecycleEmailProps) => (
   <Layout origin={getOrigin(url)} locale={locale}>
     <Preview>{preview}</Preview>
@@ -36,5 +39,10 @@ export const LifecycleEmail = ({
     <Text>{body}</Text>
     <Button href={url}>{cta}</Button>
     {note && <Text className="text-muted-foreground">{note}</Text>}
+    {unsubscribe && (
+      <Text className="text-muted-foreground">
+        <Link href={unsubscribe.url}>{unsubscribe.label}</Link>
+      </Text>
+    )}
   </Layout>
 );

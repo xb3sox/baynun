@@ -140,12 +140,13 @@ test("switching the agent's model changes the credits a Playground reply uses", 
         .click();
       const settings = page.getByRole("dialog", { name: "Agent settings" });
       await expect(settings).toContainText("Answering now: gpt-4o-mini");
+      // Each option names its provider (#534): "<model> <provider>".
       const gpt4oMini = settings.getByRole("radio", {
-        name: "gpt-4o-mini",
+        name: "gpt-4o-mini OpenAI",
         exact: true,
       });
       const gpt4o = settings.getByRole("radio", {
-        name: "gpt-4o",
+        name: "gpt-4o OpenAI",
         exact: true,
       });
       await expect(gpt4oMini).toBeChecked();

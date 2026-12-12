@@ -41,7 +41,7 @@ vi.mock("@workspace/billing/server", async (importOriginal) => {
     ...actual,
     getCustomersWithPurchasesByReferenceId: async (workspaceId: string) =>
       premiumWorkspaceIds.has(workspaceId)
-        ? [{ entitlements: [{ id: BillingPlan.PREMIUM, active: true }] }]
+        ? [{ entitlements: [{ id: BillingPlan.STARTER, active: true }] }]
         : actual.getCustomersWithPurchasesByReferenceId(workspaceId),
   };
 });
@@ -108,6 +108,11 @@ describe("Phase 2 Slice 2: Onboarding, Resync, Business Hours, Triage, Leads, Fe
     orgId = org.id;
     premiumWorkspaceIds.add(orgId);
     createdOrgIds.push(orgId);
+    // Dropping the premium mock must leave the free plan: no trial (#71).
+    await db
+      .update(organization)
+      .set({ trialEndsAt: null })
+      .where(eq(organization.id, orgId));
   }, 30_000);
 
   afterAll(async () => {

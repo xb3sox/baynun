@@ -99,12 +99,9 @@ export function classifyOptKeyword(
 
 /**
  * Applies an opt keyword from an inbound message. Consent follows Meta's
- * timestamp of the keyword (`eventAt`), not delivery order: a keyword older
- * than the stored one is ignored, so a late START never undoes a newer STOP
- * (and an opt-in is recorded even with nothing to lift, so a late older STOP
- * cannot win either). Meta's timestamps have second precision: on a tie the
- * opt-out wins, whatever the delivery order. Idempotent, so a redelivered
- * keyword is safe. Returns the transition that happened, or null.
+ * timestamp of the keyword (`eventAt`), not delivery order: see
+ * `recordOptOut`. Idempotent, so a redelivered keyword is safe. Returns the
+ * transition that happened, or null.
  */
 export async function applyOptKeyword(input: {
   workspaceId: string;
@@ -116,12 +113,54 @@ export async function applyOptKeyword(input: {
 }): Promise<"opted_out" | "opted_in" | null> {
   const kind = classifyOptKeyword(input.text);
   if (!kind) return null;
-  const keyword = normalizeKeyword(input.text);
-  const optedOut = kind === "opt_out";
+  return recordOptOut({
+    workspaceId: input.workspaceId,
+    connectionId: input.connectionId,
+    contactId: input.contactId,
+    messageId: input.messageId,
+    eventAt: input.eventAt,
+    optedOut: kind === "opt_out",
+    source: { kind: "keyword", keyword: normalizeKeyword(input.text) },
+  });
+}
+
+/**
+ * What made the consent change: an opt keyword, or a mission reply the
+ * model judged an explicit request to stop all messages (issue #653).
+ */
+export type OptOutSource =
+  | { kind: "keyword"; keyword: string }
+  | { kind: "mission"; missionId: string };
+
+/**
+ * Records an opt-out (or opt-in) of a contact on a number from an inbound
+ * message. Consent follows Meta's timestamp of that message (`eventAt`),
+ * not delivery order: a message older than the stored one is ignored, so a
+ * late START never undoes a newer STOP (and an opt-in is recorded even with
+ * nothing to lift, so a late older STOP cannot win either). Meta's
+ * timestamps have second precision: on a tie a keyword opt-out wins,
+ * whatever the delivery order; a mission opt-out (the model's reading of a
+ * message, stored with no keyword) never wins a tie, and an opt-in wins a
+ * tie against it, so a START at the same second stands in either order.
+ * Idempotent. Returns the transition that happened, or null.
+ */
+export async function recordOptOut(input: {
+  workspaceId: string;
+  connectionId: string;
+  contactId: string;
+  messageId: string;
+  eventAt: Date;
+  optedOut: boolean;
+  source: OptOutSource;
+}): Promise<"opted_out" | "opted_in" | null> {
+  const { optedOut, source } = input;
+  const keyword = source.kind === "keyword" ? source.keyword : null;
+  // A keyword opt-out wins a tie (keyword vs keyword unchanged).
+  const keywordOptOut = optedOut && source.kind === "keyword";
 
   return db.transaction(async (tx) => {
-    // Serialises keywords of one contact on one number, also before the
-    // first row exists, so each transition is read and audited exactly once.
+    // Serialises consent changes of one contact on one number, also before
+    // the first row exists, so each transition is read and audited once.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`wa-consent:${input.connectionId}:${input.contactId}`}))`,
     );
@@ -134,6 +173,7 @@ export async function applyOptKeyword(input: {
       .select({
         optedOut: whatsappOptOut.optedOut,
         eventAt: whatsappOptOut.eventAt,
+        keyword: whatsappOptOut.keyword,
       })
       .from(whatsappOptOut)
       .where(scope)
@@ -142,7 +182,11 @@ export async function applyOptKeyword(input: {
     if (previous) {
       const stored = previous.eventAt.getTime();
       const incoming = input.eventAt.getTime();
-      if (stored > incoming || (stored === incoming && !optedOut)) return null;
+      // An opt-in also wins a tie against a mission opt-out.
+      const winsTie =
+        keywordOptOut ||
+        (!optedOut && previous.optedOut && previous.keyword === null);
+      if (stored > incoming || (stored === incoming && !winsTie)) return null;
     }
 
     const written = await tx
@@ -165,7 +209,7 @@ export async function applyOptKeyword(input: {
           sourceMessageId: input.messageId,
         },
         // Same ordering rule against a concurrent writer.
-        setWhere: sql`(${whatsappOptOut.eventAt} < ${input.eventAt.toISOString()}::timestamp or (${whatsappOptOut.eventAt} = ${input.eventAt.toISOString()}::timestamp and ${optedOut})) and ${whatsappOptOut.workspaceId} = ${input.workspaceId}`,
+        setWhere: sql`(${whatsappOptOut.eventAt} < ${input.eventAt.toISOString()}::timestamp or (${whatsappOptOut.eventAt} = ${input.eventAt.toISOString()}::timestamp and (${keywordOptOut} or (${!optedOut} and ${whatsappOptOut.optedOut} and ${whatsappOptOut.keyword} is null)))) and ${whatsappOptOut.workspaceId} = ${input.workspaceId}`,
       })
       .returning({ id: whatsappOptOut.id });
     const changed = (previous?.optedOut ?? false) !== optedOut;
@@ -174,20 +218,42 @@ export async function applyOptKeyword(input: {
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
-        actorType: "webhook",
+        actorType: source.kind === "keyword" ? "webhook" : "system",
         action: optedOut
           ? "whatsapp.contact_opted_out"
           : "whatsapp.contact_opted_in",
         resourceType: "contact",
         resourceId: input.contactId,
-        diff: {
-          connectionId: input.connectionId,
-          keyword,
-          messageId: input.messageId,
-        },
+        diff:
+          source.kind === "keyword"
+            ? {
+                connectionId: input.connectionId,
+                keyword: source.keyword,
+                messageId: input.messageId,
+              }
+            : {
+                connectionId: input.connectionId,
+                messageId: input.messageId,
+                source: "mission",
+                missionId: source.missionId,
+              },
       },
       tx,
     );
     return optedOut ? "opted_out" : "opted_in";
   });
+}
+
+/**
+ * Consent time of a stored inbound message, decided once when it was first
+ * stored: Meta's timestamp from that delivery (`providerSentAt`), else our
+ * receipt time. Redeliveries never change it.
+ */
+export function consentTimeOf(stored: {
+  metadata: Record<string, unknown> | null;
+  createdAt: Date;
+}): Date {
+  const raw = stored.metadata?.providerSentAt;
+  const at = typeof raw === "string" ? new Date(raw) : null;
+  return at && !Number.isNaN(at.getTime()) ? at : stored.createdAt;
 }

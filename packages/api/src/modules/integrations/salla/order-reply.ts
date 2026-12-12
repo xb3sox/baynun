@@ -5,13 +5,18 @@ import { getTranslation } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
 
 import { hasActionIntent } from "../../chat/directives";
-import { getSallaAccessToken, isSallaConnected } from "./router";
+import { getZidCredentials, isZidConnected } from "../zid/connection";
+import { lookupZidOrder } from "../zid/service";
+import { getSallaAccessToken, isSallaConnected } from "./connection";
 import { lookupSallaOrder } from "./service";
 
+import type { SallaOrderSummary } from "./service";
+
 /**
- * Deterministic order-status replies (#99). When a visitor asks about an
- * order and the workspace has Salla connected, the server answers from
- * Salla itself instead of the model, so a status is never invented.
+ * Deterministic order-status replies (Salla #99, Zid #100). When a visitor
+ * asks about an order and the workspace has a store connected, the server
+ * answers from the store itself instead of the model, so a status is never
+ * invented.
  *
  * The order must match the phone: on WhatsApp the sender's verified number,
  * elsewhere a Saudi mobile the visitor wrote. A mismatch reads exactly like
@@ -49,14 +54,14 @@ export function extractOrderQuery(text: string): OrderQuery | null {
   return { orderNumber: order, phone: phone ? `0${phone}` : null };
 }
 
-/** Salla lookups per conversation per hour (stops phone guessing). */
+/** Store lookups per conversation per hour (stops phone guessing). */
 export const ORDER_LOOKUPS_PER_HOUR = 5;
-/** Marker on the stored reply of a turn that called Salla. */
+/** Marker on the stored reply of a turn that called the store. */
 export const ORDER_LOOKUP_METADATA_KEY = "orderLookup";
 
 export interface OrderStatusReply {
   text: string;
-  /** Salla was called for this reply (counts toward the hourly cap). */
+  /** The store was called for this reply (counts toward the hourly cap). */
   lookedUp: boolean;
 }
 
@@ -71,7 +76,11 @@ export async function answerOrderStatus(input: {
   if (!query) return null;
   // "order 12345 is late, I want a human": the handoff path must run.
   if (hasActionIntent(input.text)) return null;
-  if (!(await isSallaConnected(input.workspaceId))) return null;
+  const lookupOrder = await connectedStoreLookup(
+    input.workspaceId,
+    input.language,
+  );
+  if (!lookupOrder) return null;
 
   // WhatsApp: only the sender's verified number counts, never typed text.
   const phone =
@@ -89,14 +98,12 @@ export async function answerOrderStatus(input: {
   }
   const notFound = { text: t("orderStatus.notFound"), lookedUp: false };
   if ((await recentLookups(input.conversationId)) >= ORDER_LOOKUPS_PER_HOUR) {
-    // Same words as a miss, without calling Salla.
+    // Same words as a miss, without calling the store.
     return notFound;
   }
 
   try {
-    const accessToken = await getSallaAccessToken(input.workspaceId);
-    const order = await lookupSallaOrder({
-      accessToken,
+    const order = await lookupOrder({
       orderNumber: query.orderNumber,
       phone,
     });
@@ -113,16 +120,47 @@ export async function answerOrderStatus(input: {
         : t("orderStatus.found", { order: order.referenceId, status });
     return { text, lookedUp: true };
   } catch (error) {
-    // Salla down or token revoked: let the normal chat turn answer.
+    // Store down or token revoked: let the normal chat turn answer.
     logger.warn(
       {
         workspaceId: input.workspaceId,
         error: error instanceof Error ? error.message : String(error),
       },
-      "Salla order lookup failed; falling back to the model",
+      "Store order lookup failed; falling back to the model",
     );
     return null;
   }
+}
+
+type OrderLookup = (query: {
+  orderNumber: string;
+  phone: string;
+}) => Promise<SallaOrderSummary | null>;
+
+/**
+ * How the workspace's connected store looks up an order: Salla first, then
+ * Zid; null when neither is connected.
+ */
+async function connectedStoreLookup(
+  workspaceId: string,
+  language: string | undefined,
+): Promise<OrderLookup | null> {
+  if (await isSallaConnected(workspaceId)) {
+    return async (query) =>
+      lookupSallaOrder({
+        accessToken: await getSallaAccessToken(workspaceId),
+        ...query,
+      });
+  }
+  if (await isZidConnected(workspaceId)) {
+    return async (query) =>
+      lookupZidOrder({
+        ...(await getZidCredentials(workspaceId)),
+        ...query,
+        language: language?.startsWith("ar") ? "ar" : "en",
+      });
+  }
+  return null;
 }
 
 async function recentLookups(conversationId: string): Promise<number> {

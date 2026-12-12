@@ -1,0 +1,32 @@
+# Copy to staging.tfvars (gitignored) and fill in. No secret belongs here:
+# secret values go to Secret Manager only (README.md, step 4).
+
+project_id           = "your-gcp-project-id"
+domain               = "staging.example.com"
+github_repository    = "your-github-owner/wasil"
+github_repository_id = "123456789" # gh api repos/<owner>/<name> --jq .id
+
+# false on the first apply, true once every required secret has a value.
+services_enabled = false
+
+# Optional secrets that have a value and should reach web and worker.
+# optional_secrets_mounted = ["OPENAI_API_KEY"]
+
+# Non-secret settings for web, worker and the web image build
+# (docs/runbooks/deploy.md, "Environment").
+app_env = {
+  EMAIL_FROM            = "noreply@example.com"
+  NODEMAILER_HOST       = "smtp.example.com"
+  NODEMAILER_PORT       = "587"
+  AI_CHAT_PROVIDER      = "offline"
+  AI_EMBEDDING_PROVIDER = "offline"
+  PRODUCT_NAME          = "Wasil"
+  DEFAULT_LOCALE        = "ar"
+}
+
+# Web only (also passed to the web image build).
+web_env = {
+  CONTACT_EMAIL            = "support@example.com"
+  NEXT_PUBLIC_PRODUCT_NAME = "Wasil"
+  # MOYASAR_PUBLISHABLE_KEY = "pk_test_..."
+}

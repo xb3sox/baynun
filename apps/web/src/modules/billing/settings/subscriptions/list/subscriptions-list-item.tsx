@@ -17,6 +17,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { FeaturesList } from "~/modules/billing/features-list";
 import { billing } from "~/modules/billing/lib/api";
 import { PortalLink } from "~/modules/billing/settings/portal/portal-link";
+import { CancelSubscription } from "~/modules/billing/settings/subscriptions/cancel/cancel-subscription";
 import { BillingPeriodProgress } from "~/modules/billing/subscriptions/billing-period-progress";
 
 import type { BillingReference, Subscription } from "@workspace/billing";
@@ -138,6 +139,13 @@ export const SubscriptionsListItem = ({
         <span>{t("manage")}</span>
         <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
       </PortalLink>
+
+      {isSubscriptionActive(subscription) && (
+        <CancelSubscription
+          referenceId={referenceId}
+          subscriptionId={subscription.id}
+        />
+      )}
 
       {variant?.type === BillingType.METERED && "meterId" in variant && (
         <Usage

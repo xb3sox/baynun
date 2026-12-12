@@ -1,0 +1,3078 @@
+{
+  "version": 1,
+  "description": "Hand-labelled conversation outcomes (issue #607): Arabic (Saudi dialects, MSA) and English support conversations across retail, clinics, restaurants, real estate and services. `label` is the outcome a person assigned from the transcript and what the database knew (`signals`); `refused` marks an AI reply that was a refusal (the unresolved-inquiry signal).",
+  "cases": [
+    {
+      "id": "en-res-01",
+      "language": "en",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Hi, do you ship the black abaya to Jeddah?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, delivery to Jeddah takes 2 to 3 business days and costs 25 SAR."
+        },
+        {
+          "role": "visitor",
+          "content": "Great, thanks a lot!"
+        }
+      ]
+    },
+    {
+      "id": "en-res-02",
+      "language": "en",
+      "domain": "clinic",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "What are your opening hours on Friday?"
+        },
+        {
+          "role": "agent",
+          "content": "We are open on Friday from 4 pm to 10 pm."
+        },
+        {
+          "role": "visitor",
+          "content": "Perfect, thank you"
+        }
+      ]
+    },
+    {
+      "id": "en-res-03",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you have vegan options?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, we have a vegan burger, falafel wrap and three salads marked with a green leaf on the menu."
+        },
+        {
+          "role": "visitor",
+          "content": "Awesome, that's all I needed"
+        }
+      ]
+    },
+    {
+      "id": "en-res-04",
+      "language": "en",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "How do I return a dress that doesn't fit?"
+        },
+        {
+          "role": "agent",
+          "content": "You can return unworn items within 14 days. Go to My Orders, choose the item and tap Return; a courier collects it for free."
+        },
+        {
+          "role": "visitor",
+          "content": "Got it, thanks"
+        }
+      ]
+    },
+    {
+      "id": "en-res-05",
+      "language": "en",
+      "domain": "telecom",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "how do i reset my router password"
+        },
+        {
+          "role": "agent",
+          "content": "Open 192.168.1.1, sign in with the admin password on the sticker under the router, then go to Wireless > Security to set a new password."
+        },
+        {
+          "role": "visitor",
+          "content": "worked, cheers"
+        }
+      ]
+    },
+    {
+      "id": "en-res-06",
+      "language": "en",
+      "domain": "salon",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Is parking available near the salon?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, there is free parking behind the building, entrance from Tahlia Street."
+        },
+        {
+          "role": "visitor",
+          "content": "ok"
+        }
+      ]
+    },
+    {
+      "id": "en-res-07",
+      "language": "en",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you deliver to Abha?"
+        },
+        {
+          "role": "agent",
+          "content": "Sorry, we do not deliver to Abha yet. We currently deliver to Riyadh, Jeddah and Dammam."
+        },
+        {
+          "role": "visitor",
+          "content": "That's disappointing, I really wanted it. Oh well."
+        }
+      ],
+      "note": "answered, customer unhappy with the answer: resolved but negative"
+    },
+    {
+      "id": "en-res-08",
+      "language": "en",
+      "domain": "clinic",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you accept Bupa insurance?"
+        },
+        {
+          "role": "agent",
+          "content": "I could not find that in our information.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "What about Tawuniya?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, we accept Tawuniya and Bupa for all outpatient services. Please bring your insurance card."
+        },
+        {
+          "role": "visitor",
+          "content": "Great thank you"
+        }
+      ],
+      "note": "refusal mid-conversation, later answered"
+    },
+    {
+      "id": "en-res-09",
+      "language": "en",
+      "domain": "realestate",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Is the 2-bedroom apartment in Al Olaya still available?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, it is available from next month at 65,000 SAR per year."
+        },
+        {
+          "role": "visitor",
+          "content": "Thanks for the info"
+        }
+      ]
+    },
+    {
+      "id": "en-res-10",
+      "language": "en",
+      "domain": "car",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "How long does an oil change take?"
+        },
+        {
+          "role": "agent",
+          "content": "About 30 minutes for most cars; no appointment is needed between 8 am and 6 pm."
+        },
+        {
+          "role": "visitor",
+          "content": "Nice, I'll drop by"
+        }
+      ]
+    },
+    {
+      "id": "en-res-11",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can I change the delivery address of my order #5521?"
+        },
+        {
+          "role": "agent",
+          "content": "Done: order #5521 will now go to King Fahd Road, Building 12. The driver has the new address."
+        },
+        {
+          "role": "visitor",
+          "content": "Thank you so much!"
+        }
+      ]
+    },
+    {
+      "id": "en-res-12",
+      "language": "en",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "What's the warranty on the coffee machine?"
+        },
+        {
+          "role": "agent",
+          "content": "The coffee machine has a 2-year manufacturer warranty covering parts and repairs."
+        },
+        {
+          "role": "visitor",
+          "content": "👍"
+        }
+      ]
+    },
+    {
+      "id": "en-res-13",
+      "language": "en",
+      "domain": "education",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "When does the next English course start?"
+        },
+        {
+          "role": "agent",
+          "content": "The next intermediate course starts on 5 January, Sundays and Tuesdays 6 to 8 pm."
+        },
+        {
+          "role": "visitor",
+          "content": "Thanks, that's helpful"
+        }
+      ]
+    },
+    {
+      "id": "en-res-14",
+      "language": "en",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "where is my order"
+        },
+        {
+          "role": "agent",
+          "content": "Your order #8812 left our warehouse today and will arrive tomorrow before 9 pm. Tracking: SMSA 7731."
+        },
+        {
+          "role": "visitor",
+          "content": "cool thx"
+        }
+      ]
+    },
+    {
+      "id": "en-res-15",
+      "language": "en",
+      "domain": "gym",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you have a women's section?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, we have a separate women's floor with its own entrance, open 6 am to 11 pm."
+        },
+        {
+          "role": "visitor",
+          "content": "Perfect"
+        }
+      ]
+    },
+    {
+      "id": "en-res-16",
+      "language": "en",
+      "domain": "hotel",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "What time is check-out?"
+        },
+        {
+          "role": "agent",
+          "content": "Check-out is at 12 pm. Late check-out until 3 pm is free for members."
+        },
+        {
+          "role": "visitor",
+          "content": "Ok great, thanks for the quick answer"
+        }
+      ]
+    },
+    {
+      "id": "en-lead-01",
+      "language": "en",
+      "domain": "realestate",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I'm interested in the villa in Al Malqa, can someone call me?"
+        },
+        {
+          "role": "agent",
+          "content": "Of course! May I have your name and phone number?"
+        },
+        {
+          "role": "visitor",
+          "content": "Fahad, 0551234567"
+        },
+        {
+          "role": "agent",
+          "content": "Thank you Fahad, our sales team will call you today."
+        }
+      ]
+    },
+    {
+      "id": "en-lead-02",
+      "language": "en",
+      "domain": "car",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "What's the price of the 2026 Camry?"
+        },
+        {
+          "role": "agent",
+          "content": "The 2026 Camry starts at 118,000 SAR. Would you like a sales advisor to contact you with offers?"
+        },
+        {
+          "role": "visitor",
+          "content": "yes please, my email is sara.k@example.com"
+        },
+        {
+          "role": "agent",
+          "content": "Thanks Sara, an advisor will email you shortly."
+        },
+        {
+          "role": "visitor",
+          "content": "thanks"
+        }
+      ]
+    },
+    {
+      "id": "en-lead-03",
+      "language": "en",
+      "domain": "b2b",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "We need a chatbot for 12 branches, do you do enterprise pricing?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes. Could you share your name, company and email so our team can prepare a quote?"
+        },
+        {
+          "role": "visitor",
+          "content": "Omar, Nahdi Trading, omar@nahdi.example"
+        },
+        {
+          "role": "agent",
+          "content": "Thank you Omar, you'll receive a quote within one business day."
+        }
+      ]
+    },
+    {
+      "id": "en-lead-04",
+      "language": "en",
+      "domain": "education",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can you send me details about the MBA program?"
+        },
+        {
+          "role": "agent",
+          "content": "Sure, please leave your phone number and an admissions officer will contact you."
+        },
+        {
+          "role": "visitor",
+          "content": "0509988776"
+        },
+        {
+          "role": "agent",
+          "content": "Thanks! Admissions will reach out soon."
+        }
+      ]
+    },
+    {
+      "id": "en-lead-05",
+      "language": "en",
+      "domain": "realestate",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you have offices for rent in KAFD?"
+        },
+        {
+          "role": "agent",
+          "content": "Yes, we have several. Leave your contact details and a leasing agent will share the options."
+        },
+        {
+          "role": "visitor",
+          "content": "Call me on 0533332211, ask for Majed"
+        }
+      ],
+      "note": "lead captured, no closing message"
+    },
+    {
+      "id": "en-lead-06",
+      "language": "en",
+      "domain": "solar",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "how much does a solar system for a villa cost"
+        },
+        {
+          "role": "agent",
+          "content": "It depends on your roof and usage, usually 35,000 to 60,000 SAR. Shall an engineer contact you for a free site survey?"
+        },
+        {
+          "role": "visitor",
+          "content": "Yes. Nora, 0561112233"
+        }
+      ]
+    },
+    {
+      "id": "en-lead-07",
+      "language": "en",
+      "domain": "b2b",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Interested in your catering for a 200 person event"
+        },
+        {
+          "role": "agent",
+          "content": "Wonderful! What's the best number or email to send you a proposal?"
+        },
+        {
+          "role": "visitor",
+          "content": "events@alfa.example, thanks"
+        },
+        {
+          "role": "agent",
+          "content": "Received, our events team will send a proposal."
+        }
+      ]
+    },
+    {
+      "id": "en-lead-08",
+      "language": "en",
+      "domain": "insurance",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want a quote for car insurance"
+        },
+        {
+          "role": "agent",
+          "content": "Happy to help. Please share your name and mobile and an agent will send you a quote."
+        },
+        {
+          "role": "visitor",
+          "content": "Khalid 0544455566"
+        },
+        {
+          "role": "agent",
+          "content": "Thanks Khalid!"
+        },
+        {
+          "role": "visitor",
+          "content": "thank you"
+        }
+      ]
+    },
+    {
+      "id": "en-lead-09",
+      "language": "en",
+      "domain": "furniture",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you make custom kitchens? I'd like someone to visit and measure, my number is 0597766554"
+        },
+        {
+          "role": "agent",
+          "content": "Yes we do custom kitchens. I've passed your number to our design team, they will call you to arrange a visit."
+        }
+      ]
+    },
+    {
+      "id": "en-book-01",
+      "language": "en",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I'd like to book a dental cleaning next Monday"
+        },
+        {
+          "role": "agent",
+          "content": "I've requested a dental cleaning for Monday at 10 am. The clinic will confirm by SMS."
+        },
+        {
+          "role": "visitor",
+          "content": "Thanks!"
+        }
+      ]
+    },
+    {
+      "id": "en-book-02",
+      "language": "en",
+      "domain": "salon",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "can i get a haircut appointment tomorrow evening"
+        },
+        {
+          "role": "agent",
+          "content": "Your request for tomorrow at 7 pm with Lina is sent. You'll get a confirmation shortly."
+        }
+      ]
+    },
+    {
+      "id": "en-book-03",
+      "language": "en",
+      "domain": "car",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I need my car serviced, any slot on Thursday?"
+        },
+        {
+          "role": "agent",
+          "content": "Thursday 9 am is available. Shall I request it?"
+        },
+        {
+          "role": "visitor",
+          "content": "yes please"
+        },
+        {
+          "role": "agent",
+          "content": "Done, your service appointment request for Thursday 9 am is sent."
+        }
+      ]
+    },
+    {
+      "id": "en-book-04",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Table for 4 tonight at 9?"
+        },
+        {
+          "role": "agent",
+          "content": "Your reservation request for 4 people at 9 pm tonight is sent. The restaurant will confirm."
+        },
+        {
+          "role": "visitor",
+          "content": "great see you"
+        }
+      ]
+    },
+    {
+      "id": "en-book-05",
+      "language": "en",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "How do I book with the dermatologist?"
+        },
+        {
+          "role": "agent",
+          "content": "You can book online here: https://clinic.example/book/derm"
+        },
+        {
+          "role": "visitor",
+          "content": "Done, I booked for Sunday 4pm through the link. Thanks"
+        }
+      ],
+      "note": "booked through an external link: no appointment request in the database"
+    },
+    {
+      "id": "en-book-06",
+      "language": "en",
+      "domain": "realestate",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can I visit the apartment on Saturday?"
+        },
+        {
+          "role": "agent",
+          "content": "Sure, I've requested a viewing on Saturday at 11 am. An agent will confirm."
+        },
+        {
+          "role": "visitor",
+          "content": "thanks"
+        }
+      ]
+    },
+    {
+      "id": "en-book-07",
+      "language": "en",
+      "domain": "gym",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want a free trial session"
+        },
+        {
+          "role": "agent",
+          "content": "Your free trial request for Wednesday at 6 pm is sent. Bring sports shoes!"
+        },
+        {
+          "role": "visitor",
+          "content": "👌"
+        }
+      ]
+    },
+    {
+      "id": "en-book-08",
+      "language": "en",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Is Dr. Ahmed available this week?"
+        },
+        {
+          "role": "agent",
+          "content": "Dr. Ahmed has slots on Tuesday 5 pm and Wednesday 6 pm."
+        },
+        {
+          "role": "visitor",
+          "content": "Tuesday please"
+        },
+        {
+          "role": "agent",
+          "content": "Your appointment request with Dr. Ahmed on Tuesday at 5 pm is sent."
+        }
+      ]
+    },
+    {
+      "id": "en-book-09",
+      "language": "en",
+      "domain": "spa",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Book a massage for 2 on Friday"
+        },
+        {
+          "role": "agent",
+          "content": "Requested: couples massage, Friday 3 pm. We'll confirm by WhatsApp."
+        },
+        {
+          "role": "visitor",
+          "content": "Thank you"
+        }
+      ]
+    },
+    {
+      "id": "en-esc-01",
+      "language": "en",
+      "domain": "retail",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I was charged twice for my order!"
+        },
+        {
+          "role": "agent",
+          "content": "I'm sorry about that. A teammate will reply to you here shortly."
+        },
+        {
+          "role": "human",
+          "content": "Hi, this is Reem from billing. I've refunded the duplicate charge, you'll see it in 3 to 5 days."
+        },
+        {
+          "role": "visitor",
+          "content": "Thanks Reem"
+        }
+      ]
+    },
+    {
+      "id": "en-esc-02",
+      "language": "en",
+      "domain": "telecom",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want to talk to a human"
+        },
+        {
+          "role": "agent",
+          "content": "Sure, a teammate will reply to you here shortly."
+        }
+      ],
+      "note": "handoff, no staff reply yet"
+    },
+    {
+      "id": "en-esc-03",
+      "language": "en",
+      "domain": "clinic",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "My test results look wrong, the doctor said something else"
+        },
+        {
+          "role": "agent",
+          "content": "I understand. I'm passing this to our medical team."
+        },
+        {
+          "role": "human",
+          "content": "Hello, Dr. Salem here. Please come tomorrow at 10 so we can repeat the test."
+        }
+      ]
+    },
+    {
+      "id": "en-esc-04",
+      "language": "en",
+      "domain": "retail",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "This is the third time my order is late, absolutely unacceptable"
+        },
+        {
+          "role": "agent",
+          "content": "I'm very sorry. A teammate will reply to you here shortly."
+        }
+      ]
+    },
+    {
+      "id": "en-esc-05",
+      "language": "en",
+      "domain": "hotel",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can I get a refund for my cancelled booking?"
+        },
+        {
+          "role": "agent",
+          "content": "Refunds are reviewed by our team. I've passed your request on."
+        },
+        {
+          "role": "human",
+          "content": "Hi, refund approved for booking 7781."
+        },
+        {
+          "role": "visitor",
+          "content": "great"
+        }
+      ]
+    },
+    {
+      "id": "en-esc-06",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "There was a hair in my food"
+        },
+        {
+          "role": "human",
+          "content": "We're so sorry. I've issued a full refund and a voucher for your next order."
+        }
+      ],
+      "note": "staff took over directly"
+    },
+    {
+      "id": "en-esc-07",
+      "language": "en",
+      "domain": "b2b",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "We need to change the contract terms"
+        },
+        {
+          "role": "agent",
+          "content": "Contract changes are handled by our account managers. A teammate will reply to you here shortly."
+        },
+        {
+          "role": "visitor",
+          "content": "ok waiting"
+        }
+      ]
+    },
+    {
+      "id": "en-esc-08",
+      "language": "en",
+      "domain": "car",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "My car has been at your workshop for 2 weeks, nobody tells me anything"
+        },
+        {
+          "role": "agent",
+          "content": "I'm sorry for the wait. A teammate will reply to you here shortly."
+        },
+        {
+          "role": "human",
+          "content": "Hi, it's Faisal. The part arrives Thursday, your car will be ready Saturday."
+        },
+        {
+          "role": "visitor",
+          "content": "finally, thanks"
+        }
+      ]
+    },
+    {
+      "id": "en-esc-09",
+      "language": "en",
+      "domain": "insurance",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want to file a claim for an accident"
+        },
+        {
+          "role": "agent",
+          "content": "I'll connect you with our claims team."
+        },
+        {
+          "role": "human",
+          "content": "Hi, please send the Najm report and photos of the damage here."
+        }
+      ]
+    },
+    {
+      "id": "en-unr-01",
+      "language": "en",
+      "domain": "clinic",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you do laser eye surgery?"
+        },
+        {
+          "role": "agent",
+          "content": "I'm sorry, I don't have information about that.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "en-unr-02",
+      "language": "en",
+      "domain": "retail",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can I pay with Tabby?"
+        },
+        {
+          "role": "agent",
+          "content": "I couldn't find that in our information. Please contact our support team.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "ok"
+        }
+      ]
+    },
+    {
+      "id": "en-unr-03",
+      "language": "en",
+      "domain": "telecom",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "My internet keeps dropping every evening"
+        },
+        {
+          "role": "agent",
+          "content": "Please restart the router and check the cables."
+        },
+        {
+          "role": "visitor",
+          "content": "I did that already, still dropping, this didn't help at all"
+        }
+      ]
+    },
+    {
+      "id": "en-unr-04",
+      "language": "en",
+      "domain": "realestate",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "What's the service charge for building 4?"
+        },
+        {
+          "role": "agent",
+          "content": "For exact service charges please call our office on 920001234."
+        },
+        {
+          "role": "visitor",
+          "content": "fine"
+        }
+      ],
+      "note": "referred elsewhere, no handoff"
+    },
+    {
+      "id": "en-unr-05",
+      "language": "en",
+      "domain": "retail",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Where is my refund? It's been 3 weeks"
+        },
+        {
+          "role": "agent",
+          "content": "Refunds take 5 to 10 business days."
+        },
+        {
+          "role": "visitor",
+          "content": "It's been way more than that. Still nothing."
+        }
+      ]
+    },
+    {
+      "id": "en-unr-06",
+      "language": "en",
+      "domain": "education",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Is the course certificate accredited by the ministry?"
+        },
+        {
+          "role": "agent",
+          "content": "I'm not sure about that, I don't have that information.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "hmm ok"
+        }
+      ]
+    },
+    {
+      "id": "en-unr-07",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Do you have gluten free pizza?"
+        },
+        {
+          "role": "agent",
+          "content": "Sorry, I can't find that in the menu information.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "Is there anyone who knows?"
+        },
+        {
+          "role": "agent",
+          "content": "I'm sorry, I don't have that information.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "en-unr-08",
+      "language": "en",
+      "domain": "car",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Is the 2019 Tahoe covered by the recall?"
+        },
+        {
+          "role": "agent",
+          "content": "Please contact the dealership service center to check your VIN."
+        },
+        {
+          "role": "visitor",
+          "content": "I am contacting the dealership, that's you"
+        }
+      ]
+    },
+    {
+      "id": "en-unr-09",
+      "language": "en",
+      "domain": "b2b",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Does your API support webhooks?"
+        },
+        {
+          "role": "agent",
+          "content": "I don't have information about that.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "en-unr-10",
+      "language": "en",
+      "domain": "hotel",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Can I bring my cat?"
+        },
+        {
+          "role": "agent",
+          "content": "I'm not able to answer that. Please email reservations@hotel.example."
+        },
+        {
+          "role": "visitor",
+          "content": "that's annoying"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-01",
+      "language": "en",
+      "domain": "retail",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want to order the blue sneakers"
+        },
+        {
+          "role": "agent",
+          "content": "Sure! What size do you need?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-02",
+      "language": "en",
+      "domain": "clinic",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I need an appointment"
+        },
+        {
+          "role": "agent",
+          "content": "Which doctor or specialty would you like to see?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-03",
+      "language": "en",
+      "domain": "restaurant",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want to order delivery"
+        },
+        {
+          "role": "agent",
+          "content": "Great, what's your delivery address?"
+        },
+        {
+          "role": "visitor",
+          "content": "Al Nakheel, street 15"
+        },
+        {
+          "role": "agent",
+          "content": "Thanks. What would you like to order?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-04",
+      "language": "en",
+      "domain": "telecom",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "I want to upgrade my plan"
+        },
+        {
+          "role": "agent",
+          "content": "We have 3 plans: 100 GB, 200 GB and unlimited. Which one interests you?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-05",
+      "language": "en",
+      "domain": "realestate",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Looking for a 3 bedroom in north Riyadh"
+        },
+        {
+          "role": "agent",
+          "content": "What's your budget per year?"
+        },
+        {
+          "role": "visitor",
+          "content": "around 80k"
+        },
+        {
+          "role": "agent",
+          "content": "Do you prefer an apartment or a villa?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-06",
+      "language": "en",
+      "domain": "salon",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "how much is a keratin treatment"
+        },
+        {
+          "role": "agent",
+          "content": "It's 450 SAR for medium hair. Would you like to book?"
+        }
+      ]
+    },
+    {
+      "id": "en-ong-07",
+      "language": "en",
+      "domain": "retail",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "Hello"
+        },
+        {
+          "role": "agent",
+          "content": "Hello! How can I help you today?"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-01",
+      "language": "ar",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "عندكم توصيل لجدة؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم، التوصيل لجدة خلال ٢ إلى ٣ أيام عمل ورسومه ٢٥ ريال."
+        },
+        {
+          "role": "visitor",
+          "content": "تمام شكرا"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-02",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "متى تفتحون يوم الجمعة؟"
+        },
+        {
+          "role": "agent",
+          "content": "نفتح يوم الجمعة من الساعة ٤ عصرا إلى ١٠ مساء."
+        },
+        {
+          "role": "visitor",
+          "content": "مشكور"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-03",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "فيه عندكم جلسات عائلية؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم، لدينا قسم عائلات بجلسات خاصة في الدور الأول."
+        },
+        {
+          "role": "visitor",
+          "content": "الله يعطيك العافية"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-04",
+      "language": "ar",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كيف أرجع فستان مقاسه ما ضبط؟"
+        },
+        {
+          "role": "agent",
+          "content": "تقدرين ترجعين المنتج خلال ١٤ يوم من صفحة طلباتي، والمندوب يستلمه مجانا."
+        },
+        {
+          "role": "visitor",
+          "content": "تمام فهمت"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-05",
+      "language": "ar",
+      "domain": "telecom",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كيف اغير باسورد الراوتر"
+        },
+        {
+          "role": "agent",
+          "content": "ادخل على 192.168.1.1 بكلمة المرور الموجودة تحت الراوتر، ثم من إعدادات الشبكة اللاسلكية غيّر كلمة المرور."
+        },
+        {
+          "role": "visitor",
+          "content": "زبطت يعطيك العافية"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-06",
+      "language": "ar",
+      "domain": "salon",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "فيه مواقف قريبة من الصالون؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم، فيه مواقف مجانية خلف المبنى من شارع التحلية."
+        },
+        {
+          "role": "visitor",
+          "content": "اوكي"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-07",
+      "language": "ar",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "توصلون أبها؟"
+        },
+        {
+          "role": "agent",
+          "content": "للأسف ما نوصل أبها حاليا، التوصيل متاح للرياض وجدة والدمام فقط."
+        },
+        {
+          "role": "visitor",
+          "content": "خسارة والله كنت أبيه، طيب"
+        }
+      ],
+      "note": "answered, customer unhappy with the answer"
+    },
+    {
+      "id": "ar-res-08",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "تقبلون تأمين بوبا؟"
+        },
+        {
+          "role": "agent",
+          "content": "عذرا، لم أجد هذه المعلومة.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "طيب والتعاونية؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم نقبل التعاونية وبوبا لجميع العيادات الخارجية، أحضر بطاقة التأمين معك."
+        },
+        {
+          "role": "visitor",
+          "content": "ممتاز شكرا"
+        }
+      ],
+      "note": "refusal mid-conversation, later answered"
+    },
+    {
+      "id": "ar-res-09",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "الشقة اللي في العليا غرفتين لسا متاحة؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم متاحة من الشهر الجاي بإيجار ٦٥ ألف سنويا."
+        },
+        {
+          "role": "visitor",
+          "content": "شكرا على المعلومة"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-10",
+      "language": "ar",
+      "domain": "car",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم ياخذ وقت تغيير الزيت؟"
+        },
+        {
+          "role": "agent",
+          "content": "حوالي ٣٠ دقيقة لأغلب السيارات وبدون موعد من ٨ الصبح إلى ٦ المغرب."
+        },
+        {
+          "role": "visitor",
+          "content": "حلو بمر عليكم"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-11",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي اغير عنوان التوصيل لطلبي رقم ٥٥٢١"
+        },
+        {
+          "role": "agent",
+          "content": "تم، طلبك ٥٥٢١ بيوصل لطريق الملك فهد مبنى ١٢ والمندوب عنده العنوان الجديد."
+        },
+        {
+          "role": "visitor",
+          "content": "تسلم"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-12",
+      "language": "ar",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم ضمان مكينة القهوة؟"
+        },
+        {
+          "role": "agent",
+          "content": "ضمان المكينة سنتين من الوكيل ويشمل القطع والصيانة."
+        },
+        {
+          "role": "visitor",
+          "content": "👍"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-13",
+      "language": "ar",
+      "domain": "education",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "متى تبدأ دورة الانجليزي الجاية؟"
+        },
+        {
+          "role": "agent",
+          "content": "المستوى المتوسط يبدأ ٥ يناير، الأحد والثلاثاء من ٦ إلى ٨ مساء."
+        },
+        {
+          "role": "visitor",
+          "content": "جزاك الله خير"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-14",
+      "language": "ar",
+      "domain": "retail",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "وين طلبي"
+        },
+        {
+          "role": "agent",
+          "content": "طلبك ٨٨١٢ طلع من المستودع اليوم ويوصلك بكرة قبل ٩ بالليل. رقم التتبع سمسا ٧٧٣١."
+        },
+        {
+          "role": "visitor",
+          "content": "تمام"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-15",
+      "language": "ar",
+      "domain": "gym",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "فيه قسم نسائي؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم، عندنا دور خاص للنساء بمدخل مستقل من ٦ الصبح إلى ١١ بالليل."
+        },
+        {
+          "role": "visitor",
+          "content": "ممتاز"
+        }
+      ]
+    },
+    {
+      "id": "ar-res-16",
+      "language": "ar",
+      "domain": "hotel",
+      "label": "resolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "متى وقت تسجيل الخروج؟"
+        },
+        {
+          "role": "agent",
+          "content": "تسجيل الخروج الساعة ١٢ الظهر، والتأخير إلى ٣ العصر مجاني للأعضاء."
+        },
+        {
+          "role": "visitor",
+          "content": "تمام شكرا على سرعة الرد"
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-01",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "مهتم بالفيلا اللي في الملقا، ممكن أحد يتصل علي؟"
+        },
+        {
+          "role": "agent",
+          "content": "أكيد! ممكن اسمك ورقم جوالك؟"
+        },
+        {
+          "role": "visitor",
+          "content": "فهد ٠٥٥١٢٣٤٥٦٧"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا فهد، فريق المبيعات بيتواصل معك اليوم."
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-02",
+      "language": "ar",
+      "domain": "car",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم سعر كامري ٢٠٢٦؟"
+        },
+        {
+          "role": "agent",
+          "content": "تبدأ من ١١٨ ألف ريال. تحب مستشار مبيعات يتواصل معك بالعروض؟"
+        },
+        {
+          "role": "visitor",
+          "content": "ايه ياليت، ايميلي sara.k@example.com"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا سارة، بيوصلك ايميل قريب."
+        },
+        {
+          "role": "visitor",
+          "content": "شكرا"
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-03",
+      "language": "ar",
+      "domain": "b2b",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "نحتاج شات بوت لـ١٢ فرع، عندكم أسعار للشركات؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم. ممكن الاسم والشركة والإيميل عشان نجهز لكم عرض سعر؟"
+        },
+        {
+          "role": "visitor",
+          "content": "عمر، تجارة النهدي، omar@nahdi.example"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا عمر، بيوصلك العرض خلال يوم عمل."
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-04",
+      "language": "ar",
+      "domain": "education",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ممكن ترسلون لي تفاصيل الماجستير؟"
+        },
+        {
+          "role": "agent",
+          "content": "أكيد، اترك رقم جوالك وموظف القبول بيتواصل معك."
+        },
+        {
+          "role": "visitor",
+          "content": "٠٥٠٩٩٨٨٧٧٦"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا! بيتواصلون معك قريب."
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-05",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "عندكم مكاتب للإيجار في كافد؟"
+        },
+        {
+          "role": "agent",
+          "content": "نعم عندنا عدة خيارات. اترك بياناتك ويرسل لك موظف التأجير التفاصيل."
+        },
+        {
+          "role": "visitor",
+          "content": "كلمني على ٠٥٣٣٣٣٢٢١١ واسأل عن ماجد"
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-06",
+      "language": "ar",
+      "domain": "solar",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم تكلفة الطاقة الشمسية لفيلا"
+        },
+        {
+          "role": "agent",
+          "content": "تعتمد على السطح والاستهلاك، عادة من ٣٥ إلى ٦٠ ألف. تبي مهندس يتواصل معك لمعاينة مجانية؟"
+        },
+        {
+          "role": "visitor",
+          "content": "ايه. نورة ٠٥٦١١١٢٢٣٣"
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-07",
+      "language": "ar",
+      "domain": "b2b",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "مهتمين بخدمة الضيافة لحفل ٢٠٠ شخص"
+        },
+        {
+          "role": "agent",
+          "content": "حياكم! وش أفضل رقم أو إيميل نرسل عليه العرض؟"
+        },
+        {
+          "role": "visitor",
+          "content": "events@alfa.example وشكرا"
+        },
+        {
+          "role": "agent",
+          "content": "وصلنا، فريق المناسبات بيرسل لكم العرض."
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-08",
+      "language": "ar",
+      "domain": "insurance",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي عرض سعر تأمين سيارة"
+        },
+        {
+          "role": "agent",
+          "content": "حياك، ممكن اسمك وجوالك ويرسل لك المندوب العرض."
+        },
+        {
+          "role": "visitor",
+          "content": "خالد ٠٥٤٤٤٥٥٥٦٦"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا خالد!"
+        },
+        {
+          "role": "visitor",
+          "content": "العفو"
+        }
+      ]
+    },
+    {
+      "id": "ar-lead-09",
+      "language": "ar",
+      "domain": "furniture",
+      "label": "lead",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": true
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "تسوون مطابخ تفصيل؟ ابي أحد يجي يقيس، رقمي ٠٥٩٧٧٦٦٥٥٤"
+        },
+        {
+          "role": "agent",
+          "content": "نعم نسوي مطابخ تفصيل. أرسلت رقمك لفريق التصميم وبيتصلون عليك يرتبون الزيارة."
+        }
+      ]
+    },
+    {
+      "id": "ar-book-01",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي احجز تنظيف اسنان الاثنين الجاي"
+        },
+        {
+          "role": "agent",
+          "content": "طلبت لك موعد تنظيف أسنان يوم الاثنين الساعة ١٠ الصبح، والعيادة بتأكد لك برسالة."
+        },
+        {
+          "role": "visitor",
+          "content": "شكرا"
+        }
+      ]
+    },
+    {
+      "id": "ar-book-02",
+      "language": "ar",
+      "domain": "salon",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ممكن موعد قص شعر بكرة المغرب"
+        },
+        {
+          "role": "agent",
+          "content": "تم إرسال طلبك بكرة الساعة ٧ مساء مع لينا، بيوصلك تأكيد قريب."
+        }
+      ]
+    },
+    {
+      "id": "ar-book-03",
+      "language": "ar",
+      "domain": "car",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي صيانة للسيارة، فيه موعد الخميس؟"
+        },
+        {
+          "role": "agent",
+          "content": "الخميس الساعة ٩ الصبح متاح، أطلبه لك؟"
+        },
+        {
+          "role": "visitor",
+          "content": "ايه"
+        },
+        {
+          "role": "agent",
+          "content": "تم، أرسلت طلب موعد الصيانة الخميس ٩ الصبح."
+        }
+      ]
+    },
+    {
+      "id": "ar-book-04",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "طاولة لأربعة الليلة الساعة ٩؟"
+        },
+        {
+          "role": "agent",
+          "content": "تم إرسال طلب حجز طاولة لأربعة أشخاص الساعة ٩ الليلة والمطعم بيأكد لك."
+        },
+        {
+          "role": "visitor",
+          "content": "تمام نشوفكم"
+        }
+      ]
+    },
+    {
+      "id": "ar-book-05",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كيف احجز عند دكتور الجلدية؟"
+        },
+        {
+          "role": "agent",
+          "content": "تقدر تحجز من الرابط: https://clinic.example/book/derm"
+        },
+        {
+          "role": "visitor",
+          "content": "حجزت من الرابط يوم الأحد الساعة ٤، شكرا"
+        }
+      ],
+      "note": "booked through an external link"
+    },
+    {
+      "id": "ar-book-06",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "أقدر أشوف الشقة يوم السبت؟"
+        },
+        {
+          "role": "agent",
+          "content": "أكيد، طلبت لك معاينة السبت الساعة ١١ الصبح والوسيط بيأكد."
+        },
+        {
+          "role": "visitor",
+          "content": "مشكور"
+        }
+      ]
+    },
+    {
+      "id": "ar-book-07",
+      "language": "ar",
+      "domain": "gym",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي حصة تجريبية مجانية"
+        },
+        {
+          "role": "agent",
+          "content": "تم إرسال طلب الحصة التجريبية يوم الأربعاء ٦ مساء، لا تنسى الحذاء الرياضي!"
+        },
+        {
+          "role": "visitor",
+          "content": "👌"
+        }
+      ]
+    },
+    {
+      "id": "ar-book-08",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "دكتور أحمد موجود هالأسبوع؟"
+        },
+        {
+          "role": "agent",
+          "content": "عنده مواعيد الثلاثاء ٥ مساء والأربعاء ٦ مساء."
+        },
+        {
+          "role": "visitor",
+          "content": "الثلاثاء الله يخليك"
+        },
+        {
+          "role": "agent",
+          "content": "تم إرسال طلب موعدك مع د. أحمد الثلاثاء الساعة ٥."
+        }
+      ]
+    },
+    {
+      "id": "ar-book-09",
+      "language": "ar",
+      "domain": "spa",
+      "label": "booked",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": true,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "احجز مساج لشخصين يوم الجمعة"
+        },
+        {
+          "role": "agent",
+          "content": "تم طلب جلسة مساج لشخصين الجمعة ٣ العصر، بنأكد لك على الواتساب."
+        },
+        {
+          "role": "visitor",
+          "content": "شكرا"
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-01",
+      "language": "ar",
+      "domain": "retail",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "انسحب مني المبلغ مرتين!"
+        },
+        {
+          "role": "agent",
+          "content": "نعتذر عن ذلك. سيرد عليك أحد أعضاء فريقنا هنا قريبا."
+        },
+        {
+          "role": "human",
+          "content": "هلا، معك ريم من قسم المدفوعات. رجعنا المبلغ المكرر ويوصلك خلال ٣ إلى ٥ أيام."
+        },
+        {
+          "role": "visitor",
+          "content": "مشكورة ريم"
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-02",
+      "language": "ar",
+      "domain": "telecom",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي اكلم موظف"
+        },
+        {
+          "role": "agent",
+          "content": "أكيد، سيرد عليك أحد أعضاء فريقنا هنا قريبا."
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-03",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "نتيجة التحليل غلط، الدكتور قال شي ثاني"
+        },
+        {
+          "role": "agent",
+          "content": "أتفهم ذلك، بحوّل طلبك للفريق الطبي."
+        },
+        {
+          "role": "human",
+          "content": "مرحبا، معك د. سالم. تعال بكرة الساعة ١٠ نعيد التحليل."
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-04",
+      "language": "ar",
+      "domain": "retail",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ثالث مرة الطلب يتأخر، ما يصير كذا"
+        },
+        {
+          "role": "agent",
+          "content": "نعتذر جدا. سيرد عليك أحد أعضاء فريقنا هنا قريبا."
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-05",
+      "language": "ar",
+      "domain": "hotel",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "أبي استرجاع مبلغ الحجز الملغي"
+        },
+        {
+          "role": "agent",
+          "content": "طلبات الاسترجاع يراجعها الفريق، حولت طلبك لهم."
+        },
+        {
+          "role": "human",
+          "content": "هلا، تمت الموافقة على استرجاع الحجز ٧٧٨١."
+        },
+        {
+          "role": "visitor",
+          "content": "زين"
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-06",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "لقيت شعرة في الأكل"
+        },
+        {
+          "role": "human",
+          "content": "نعتذر منك جدا، رجعنا لك المبلغ كامل مع قسيمة للطلب الجاي."
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-07",
+      "language": "ar",
+      "domain": "b2b",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "نبي نعدل شروط العقد"
+        },
+        {
+          "role": "agent",
+          "content": "تعديل العقود عند مدراء الحسابات. سيرد عليك أحد أعضاء فريقنا هنا قريبا."
+        },
+        {
+          "role": "visitor",
+          "content": "طيب بانتظاركم"
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-08",
+      "language": "ar",
+      "domain": "car",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "سيارتي لها أسبوعين عندكم بالورشة ومحد يرد"
+        },
+        {
+          "role": "agent",
+          "content": "نعتذر عن التأخير. سيرد عليك أحد أعضاء فريقنا هنا قريبا."
+        },
+        {
+          "role": "human",
+          "content": "هلا، معك فيصل. القطعة توصل الخميس وسيارتك جاهزة السبت."
+        },
+        {
+          "role": "visitor",
+          "content": "أخيرا، شكرا"
+        }
+      ]
+    },
+    {
+      "id": "ar-esc-09",
+      "language": "ar",
+      "domain": "insurance",
+      "label": "escalated",
+      "signals": {
+        "humanInvolved": true,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي ارفع مطالبة حادث"
+        },
+        {
+          "role": "agent",
+          "content": "بوصلك بفريق المطالبات."
+        },
+        {
+          "role": "human",
+          "content": "هلا، أرسل تقرير نجم وصور الضرر هنا."
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-01",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "تسوون عمليات ليزك؟"
+        },
+        {
+          "role": "agent",
+          "content": "عذرا، لا تتوفر لدي معلومات عن ذلك.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-02",
+      "language": "ar",
+      "domain": "retail",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "اقدر ادفع بتابي؟"
+        },
+        {
+          "role": "agent",
+          "content": "لم أجد هذه المعلومة، فضلا تواصل مع خدمة العملاء.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "اوك"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-03",
+      "language": "ar",
+      "domain": "telecom",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "النت يفصل كل يوم بالليل"
+        },
+        {
+          "role": "agent",
+          "content": "فضلا أعد تشغيل الراوتر وتأكد من الكيابل."
+        },
+        {
+          "role": "visitor",
+          "content": "سويت كذا من قبل وللحين يفصل، ما استفدت شي"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-04",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم رسوم الخدمات لعمارة ٤؟"
+        },
+        {
+          "role": "agent",
+          "content": "لمعرفة الرسوم بالضبط اتصل على المكتب ٩٢٠٠٠١٢٣٤."
+        },
+        {
+          "role": "visitor",
+          "content": "طيب"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-05",
+      "language": "ar",
+      "domain": "retail",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "وين فلوسي؟ لها ٣ أسابيع"
+        },
+        {
+          "role": "agent",
+          "content": "الاسترجاع ياخذ من ٥ إلى ١٠ أيام عمل."
+        },
+        {
+          "role": "visitor",
+          "content": "صار لها أكثر من كذا بكثير ولا وصلني شي"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-06",
+      "language": "ar",
+      "domain": "education",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "الشهادة معتمدة من الوزارة؟"
+        },
+        {
+          "role": "agent",
+          "content": "لست متأكدا، لا تتوفر لدي هذه المعلومة.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "امم طيب"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-07",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "عندكم بيتزا خالية من الجلوتين؟"
+        },
+        {
+          "role": "agent",
+          "content": "عذرا، ما لقيت هالمعلومة في المنيو.",
+          "refused": true
+        },
+        {
+          "role": "visitor",
+          "content": "فيه أحد يعرف؟"
+        },
+        {
+          "role": "agent",
+          "content": "عذرا، لا تتوفر لدي هذه المعلومة.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-08",
+      "language": "ar",
+      "domain": "car",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "تاهو ٢٠١٩ مشمولة بالاستدعاء؟"
+        },
+        {
+          "role": "agent",
+          "content": "فضلا تواصل مع مركز الخدمة في الوكالة للتأكد من رقم الهيكل."
+        },
+        {
+          "role": "visitor",
+          "content": "أنا أكلم الوكالة، اللي هو أنتم"
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-09",
+      "language": "ar",
+      "domain": "b2b",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "الـ API حقكم يدعم webhooks؟"
+        },
+        {
+          "role": "agent",
+          "content": "لا تتوفر لدي معلومات عن ذلك.",
+          "refused": true
+        }
+      ]
+    },
+    {
+      "id": "ar-unr-10",
+      "language": "ar",
+      "domain": "hotel",
+      "label": "unresolved",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "أقدر أجيب قطوتي معي؟"
+        },
+        {
+          "role": "agent",
+          "content": "ما أقدر أجاوب على هذا، راسل الحجوزات على reservations@hotel.example."
+        },
+        {
+          "role": "visitor",
+          "content": "مزعج"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-01",
+      "language": "ar",
+      "domain": "retail",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي اطلب الجزمة الزرقاء"
+        },
+        {
+          "role": "agent",
+          "content": "أكيد! وش المقاس؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-02",
+      "language": "ar",
+      "domain": "clinic",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي موعد"
+        },
+        {
+          "role": "agent",
+          "content": "أي دكتور أو تخصص تبي؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-03",
+      "language": "ar",
+      "domain": "restaurant",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي اطلب توصيل"
+        },
+        {
+          "role": "agent",
+          "content": "حياك، وش عنوان التوصيل؟"
+        },
+        {
+          "role": "visitor",
+          "content": "النخيل شارع ١٥"
+        },
+        {
+          "role": "agent",
+          "content": "شكرا. وش تحب تطلب؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-04",
+      "language": "ar",
+      "domain": "telecom",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "ابي ارقي باقتي"
+        },
+        {
+          "role": "agent",
+          "content": "عندنا ٣ باقات: ١٠٠ جيجا و٢٠٠ جيجا ولا محدود. أي وحدة تناسبك؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-05",
+      "language": "ar",
+      "domain": "realestate",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "أدور ٣ غرف شمال الرياض"
+        },
+        {
+          "role": "agent",
+          "content": "كم ميزانيتك بالسنة؟"
+        },
+        {
+          "role": "visitor",
+          "content": "حول ٨٠ ألف"
+        },
+        {
+          "role": "agent",
+          "content": "تفضل شقة ولا فيلا؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-06",
+      "language": "ar",
+      "domain": "salon",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "كم سعر الكيراتين"
+        },
+        {
+          "role": "agent",
+          "content": "٤٥٠ ريال للشعر المتوسط. تبين أحجز لك؟"
+        }
+      ]
+    },
+    {
+      "id": "ar-ong-07",
+      "language": "ar",
+      "domain": "retail",
+      "label": "ongoing",
+      "signals": {
+        "humanInvolved": false,
+        "appointmentRequested": false,
+        "leadCaptured": false
+      },
+      "transcript": [
+        {
+          "role": "visitor",
+          "content": "السلام عليكم"
+        },
+        {
+          "role": "agent",
+          "content": "وعليكم السلام! كيف أقدر أخدمك؟"
+        }
+      ]
+    }
+  ]
+}

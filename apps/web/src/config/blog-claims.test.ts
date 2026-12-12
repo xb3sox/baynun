@@ -200,3 +200,51 @@ describe.each(comparisons)(
     );
   },
 );
+
+/** Changelog entries (#587) follow the same honesty rules as blog posts. */
+describe("changelog entries", () => {
+  const entries = content[CollectionType.CHANGELOG];
+
+  it("has at least the three beta entries, each in Arabic and English", () => {
+    const slugs = [...new Set(entries.map(({ slug }) => slug))];
+    expect(slugs.length).toBeGreaterThanOrEqual(3);
+    for (const slug of slugs) {
+      expect(
+        entries
+          .filter((entry) => entry.slug === slug)
+          .map(({ locale }) => locale ?? "")
+          .sort((a, b) => a.localeCompare(b)),
+      ).toEqual([...LOCALES]);
+    }
+  });
+
+  // Every sentence of an entry speaks about Wasil.
+  describe.each(
+    entries.map((entry) => [`${entry.slug}/${entry.locale}`, entry]),
+  )("%s", (_, entry) => {
+    const all = sentences(
+      `${entry.title}\n${entry.description}\n${entry.content}`,
+    );
+
+    it.each(OFF_FLAGS)("states no %s claim", (flag) => {
+      expect(all.filter((line) => CLAIM_PATTERNS[flag].test(line))).toEqual([]);
+    });
+
+    it.runIf(!claims.whatsappLive)(
+      "says WhatsApp hasn't launched wherever it names it",
+      () => {
+        expect(
+          all.filter(
+            (line) => NAMES_WHATSAPP.test(line) && !WHATSAPP_PENDING.test(line),
+          ),
+        ).toEqual([]);
+      },
+    );
+
+    it("makes no hosting or residency claim", () => {
+      expect(
+        all.filter((line) => RESIDENCY.some((pattern) => pattern.test(line))),
+      ).toEqual([]);
+    });
+  });
+});

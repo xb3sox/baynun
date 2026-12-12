@@ -305,7 +305,9 @@ async function assertBudget(workspaceId: string, agentId: string) {
     channel: "inbox_translation",
   });
   const quota = await checkWorkspaceChatQuota(workspaceId);
-  if (!quota.allowed) {
+  // Translating opens no conversation, so only the credit ceiling applies,
+  // not the plan's monthly conversation quota (#71).
+  if (!quota.isWithinMessageLimit) {
     throw new HttpException(HttpStatusCode.PAYMENT_REQUIRED, {
       code: "billing.message_quota_exceeded",
       message: quota.notice,

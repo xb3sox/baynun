@@ -9,6 +9,7 @@ import { EditLogo } from "~/modules/organization/settings/edit-logo";
 import { EditName } from "~/modules/organization/settings/edit-name";
 import { EditTimeZone } from "~/modules/organization/settings/edit-time-zone";
 import { EditTwoFactorPolicy } from "~/modules/organization/settings/edit-two-factor-policy";
+import { EditWeeklyReport } from "~/modules/organization/settings/edit-weekly-report";
 import { LeaveOrganization } from "~/modules/organization/settings/leave-organization";
 
 export const generateMetadata = getMetadata({
@@ -39,6 +40,7 @@ export default async function SettingsPage({
       <EditName organizationId={activeOrganization.id} />
       <EditTimeZone organizationId={activeOrganization.id} />
       <EditTwoFactorPolicy organizationId={activeOrganization.id} />
+      <EditWeeklyReport organizationId={activeOrganization.id} />
       <LeaveOrganization organizationId={activeOrganization.id} />
       <DeleteOrganization organizationId={activeOrganization.id} />
     </>

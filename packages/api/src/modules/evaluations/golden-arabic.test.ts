@@ -12,6 +12,7 @@ import {
   loadArabicDialectSet,
   responsesFromExternalAnswers,
   scoreArabicDialectRun,
+  summarizeQueryRewrites,
 } from "./golden-arabic";
 
 import type { ArabicCaseResponse } from "./golden-arabic";
@@ -169,5 +170,93 @@ describe("scoreArabicDialectRun", () => {
     });
     expect(report.overall.grounding).toBe(1);
     expect(report.overall.refusal).toBe(1);
+  });
+
+  it("scores retrieval hits per slice when a run reports its sources (#616)", () => {
+    const responses = idealResponses().map((r) => {
+      const item = dataset.cases.find((c) => c.id === r.caseId);
+      // Arabizi retrieval finds nothing; every other slice finds its source.
+      return {
+        ...r,
+        retrievedChunkIds:
+          item?.dialect === "arabizi" ? [] : (item?.expected ?? []),
+      };
+    });
+    const report = scoreArabicDialectRun({
+      system: "wasil",
+      generationMode: "fixture",
+      dataset,
+      chunks,
+      responses,
+      timestamp: "2026-12-09T00:00:00.000Z",
+    });
+    const slice = (name: string) =>
+      report.byDialect.find((d) => d.slice === name);
+    expect(slice("arabizi")?.retrievalHit).toBe(0);
+    expect(slice("hijazi")?.retrievalHit).toBe(1);
+    expect(report.overall.retrievalHit).toBe(0.8);
+    expect(report.cases.find((c) => !c.answerable)?.retrievalHit).toBeNull();
+    const table = formatArabicScoreTable({
+      ...report,
+      queryRewrite: summarizeQueryRewrites([
+        { status: "skipped", latencyMs: 0 },
+        { status: "rewritten", latencyMs: 300 },
+        { status: "aborted", latencyMs: 2000 },
+      ]),
+    });
+    expect(table).toContain("## Retrieval");
+    expect(table).toContain("| arabizi | 18 | 0.0% |");
+    expect(table).toContain("## First-turn query rewrite");
+    expect(table).toContain("mean 1150 ms, p95 2000 ms, max 2000 ms");
+  });
+
+  it("leaves retrieval out of runs that do not report sources", () => {
+    const report = scoreArabicDialectRun({
+      system: "chatbase",
+      generationMode: "manual",
+      dataset,
+      chunks,
+      responses: idealResponses(),
+    });
+    expect(report.overall.retrievalHit).toBeUndefined();
+    expect(report.cases[0]).not.toHaveProperty("retrievalHit");
+    expect(formatArabicScoreTable(report)).not.toContain("## Retrieval");
+  });
+
+  it("summarizes the rewrites: attempted, fallbacks and added latency", () => {
+    expect(
+      summarizeQueryRewrites([
+        { status: "skipped", latencyMs: 0 },
+        { status: "unchanged", latencyMs: 100 },
+        { status: "rewritten", latencyMs: 200 },
+        { status: "errored", latencyMs: 50 },
+      ]),
+    ).toEqual({
+      enabled: true,
+      attempted: 3,
+      rewritten: 1,
+      fallbacks: 1,
+      skipped: 1,
+      meanLatencyMs: 117,
+      p95LatencyMs: 200,
+      maxLatencyMs: 200,
+    });
+    expect(summarizeQueryRewrites([], false)).toMatchObject({
+      enabled: false,
+      attempted: 0,
+      meanLatencyMs: 0,
+      p95LatencyMs: 0,
+    });
+    const disabled = formatArabicScoreTable({
+      ...scoreArabicDialectRun({
+        system: "wasil",
+        generationMode: "fixture",
+        dataset,
+        chunks,
+        responses: idealResponses(),
+      }),
+      queryRewrite: summarizeQueryRewrites([], false),
+    });
+    expect(disabled).toContain("Disabled (`--no-query-rewrite`)");
   });
 });

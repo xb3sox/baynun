@@ -77,6 +77,7 @@ export function Composer({
   channel,
   whatsapp,
   telegram = false,
+  replyWindowClosed = false,
   isSending,
   canTranslate = false,
   onSend,
@@ -97,6 +98,11 @@ export function Composer({
   whatsapp?: WhatsAppThreadInfo | null;
   /** Telegram threads can add an image link and buttons to a reply. */
   telegram?: boolean;
+  /**
+   * Messenger and Instagram (issue #107): Meta's 24h window has closed, so
+   * no reply can reach the customer until they message again.
+   */
+  replyWindowClosed?: boolean;
   isSending: boolean;
   /** Auto-translate is on for this member (issue #516): offer it on replies. */
   canTranslate?: boolean;
@@ -143,7 +149,8 @@ export function Composer({
     access === "blocked_external" ||
     access === "blocked_child" ||
     access === "blocked_chatwoot";
-  const disabled = !note && blocked;
+  const windowClosed = replyWindowClosed && !blocked;
+  const disabled = !note && (blocked || windowClosed);
   // Outside the WhatsApp 24h window only an approved template can be sent.
   const templateOnly =
     !note && !blocked && composerModeFor(whatsapp) === "template";
@@ -230,7 +237,13 @@ export function Composer({
     () => ({
       focusReply: () => {
         // Judged on the thread, not on the mode the box is in right now.
-        if (blocked || composerModeFor(whatsapp) === "template") return false;
+        if (
+          blocked ||
+          windowClosed ||
+          composerModeFor(whatsapp) === "template"
+        ) {
+          return false;
+        }
         setNote(false);
         setFocusTick((n) => n + 1);
         return true;
@@ -241,7 +254,7 @@ export function Composer({
         return true;
       },
     }),
-    [blocked, whatsapp],
+    [blocked, windowClosed, whatsapp],
   );
 
   // For people without a `/` key at hand (touch keyboards, other layouts).
@@ -258,11 +271,13 @@ export function Composer({
     ? t("inbox.composer.noteHint")
     : blocked
       ? `${t(`inbox.composer.${BLOCKED_KEY[access]}`)} ${t("inbox.composer.blockedNoteOnly")}`
-      : access === "takeover"
-        ? t("inbox.composer.takeoverHint")
-        : translate
-          ? t("inbox.translation.replyHint")
-          : null;
+      : windowClosed
+        ? `${t("inbox.composer.metaWindowClosed")} ${t("inbox.composer.blockedNoteOnly")}`
+        : access === "takeover"
+          ? t("inbox.composer.takeoverHint")
+          : translate
+            ? t("inbox.translation.replyHint")
+            : null;
 
   const withExtras = telegram && !note && extrasOpen;
   const submit = async ({ acceptCollision = false } = {}) => {
@@ -474,7 +489,7 @@ export function Composer({
                 id={hintId}
                 className={cn(
                   "min-w-0 text-xs",
-                  blocked && !note
+                  (blocked || windowClosed) && !note
                     ? "text-foreground"
                     : "text-muted-foreground",
                 )}
