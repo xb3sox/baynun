@@ -21,6 +21,7 @@ export type NavId =
   | "contacts"
   | "leads"
   | "appointments"
+  | "missions"
   | "channels"
   | "integrations"
   | "automation"
@@ -120,6 +121,15 @@ export const NAV: readonly NavEntry[] = [
         icon: "Calendar",
         minRole: "member",
         href: (p) => p.appointments,
+      },
+      {
+        id: "missions",
+        label: "missions",
+        icon: "Send",
+        // Missions message customers for the workspace: admins only
+        // (missions router `adminOnly`).
+        minRole: "admin",
+        href: (p) => p.missions,
       },
     ],
   },

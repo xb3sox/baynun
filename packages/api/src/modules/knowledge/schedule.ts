@@ -5,9 +5,14 @@ import {
   isNull,
   notExists,
   notInArray,
+  or,
   sql,
 } from "@workspace/db";
-import { dataSource, ingestionJob } from "@workspace/db/schema";
+import {
+  dataSource,
+  ingestionJob,
+  sallaResyncRequest,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
@@ -18,13 +23,19 @@ import {
   getWorkspaceQuotaUsage,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
-import { isCrawlSource } from "./indexer";
+import {
+  SALLA_PRODUCT_RESYNC_DELAY_MS,
+  SALLA_SOURCE_INTEGRATION,
+} from "../integrations/salla/service";
+import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
+import { isRemoteSource } from "./indexer";
 
 /**
- * Scheduled re-sync of website sources (issue #46). A source with an hourly,
- * daily or weekly `syncSchedule` is read again one interval after its last
- * sync or its last attempt (a failed run counts, so a broken site is not
- * retried every tick). Only websites are re-read: a stored file never changes.
+ * Scheduled re-sync of website sources (issue #46) and synced Salla stores
+ * (issue #99). A source with an hourly, daily or weekly `syncSchedule` is
+ * read again one interval after its last sync or its last attempt (a failed
+ * run counts, so a broken site is not retried every tick). Only remote
+ * sources are re-read: a stored file never changes.
  */
 export const SYNC_INTERVAL_MS = {
   hourly: 60 * 60 * 1000,
@@ -58,7 +69,7 @@ export function nextSyncAt(
   source: ScheduledSourceFields,
   lastAttemptAt?: Date | null,
 ): Date | null {
-  if (!isScheduledSync(source.syncSchedule) || !isCrawlSource(source)) {
+  if (!isScheduledSync(source.syncSchedule) || !isRemoteSource(source)) {
     return null;
   }
   const from = Math.max(
@@ -97,6 +108,8 @@ export interface ActiveSourceJobValues {
   idempotencyKey: string;
   type?: (typeof ingestionJob.$inferInsert)["type"];
   payload?: Record<string, unknown> | null;
+  /** Not claimed before this (a debounced run). */
+  nextAttemptAt?: Date | null;
 }
 
 /**
@@ -132,6 +145,17 @@ export async function isWorkspaceAllowedToResync(
 ): Promise<boolean> {
   const { limits } = await resolveWorkspaceEntitlements(workspaceId);
   if (!limits.allowScheduledResync) return false;
+  return hasRoomForSourceRun(workspaceId, limits);
+}
+
+/**
+ * What any run nobody started by hand needs: the spend cap (only while
+ * embeddings are billed) and storage below the plan's.
+ */
+export async function hasRoomForSourceRun(
+  workspaceId: string,
+  limits: { maxStorageBytes: number },
+): Promise<boolean> {
   if (isEmbeddingLive()) {
     const spend = await checkWorkspaceSpendCap(workspaceId);
     if (!spend.allowed) return false;
@@ -154,7 +178,11 @@ function dueSourceCondition(now: Date) {
     inArray(dataSource.status, ["ready", "failed"]),
     eq(dataSource.type, "url"),
     isNull(dataSource.storagePath),
-    sql`${dataSource.metadata}->>'seedUrl' is not null`,
+    // isRemoteSource: a website, or a store synced from Salla or Zid.
+    or(
+      sql`${dataSource.metadata}->>'seedUrl' is not null`,
+      sql`${dataSource.metadata}->>'integration' in (${SALLA_SOURCE_INTEGRATION}, ${ZID_SOURCE_INTEGRATION})`,
+    ),
     notExists(
       db
         .select({ id: ingestionJob.id })
@@ -234,7 +262,7 @@ async function queueDueSource(sourceId: string, now: Date): Promise<boolean> {
 }
 
 /**
- * One scheduler tick: queues an ingestion job for each due website source.
+ * One scheduler tick: queues an ingestion job for each due remote source.
  * Due sources are read without locks; each is then queued in its own short
  * transaction (see queueDueSource), so replicas and manual re-syncs queue a
  * source once and user actions never wait on a whole tick. Workspace checks
@@ -300,4 +328,193 @@ export async function enqueueDueSourceResyncs(
   }
 
   return { enqueued, skipped };
+}
+
+/** At most this many Salla re-sync requests are looked at per call. */
+const SALLA_RESYNC_BATCH_SIZE = 50;
+
+/**
+ * What a re-read after a Salla product change needs, on every plan (a
+ * hidden product must not stay in the agent's answers): the spend cap and
+ * storage, as a manual sync.
+ */
+export async function hasRoomForProductResync(
+  workspaceId: string,
+): Promise<boolean> {
+  const { limits } = await resolveWorkspaceEntitlements(workspaceId);
+  return hasRoomForSourceRun(workspaceId, limits);
+}
+
+export interface SallaResyncDrainOptions {
+  /** Only this source's request: right after one of its runs ended. */
+  sourceId?: string;
+  workspaceId?: string;
+  now?: Date;
+  /** Whether the workspace may start the run now. */
+  isWorkspaceAllowed?: (workspaceId: string) => Promise<boolean>;
+}
+
+export interface SallaResyncDrainResult {
+  queued: number;
+  /** Over the workspace's spend cap or storage, as a webhook drops them. */
+  dropped: number;
+}
+
+type SallaResyncOutcome = "queued" | "dropped" | "left";
+
+/**
+ * Turns store re-sync requests (`salla_resync_request`, written by Salla
+ * and Zid product webhooks) into runs. A request whose source has a queued or running run
+ * is left for after it: a run deletes the request right before it reads
+ * the store, so one still here after the run was asked for during it. Any
+ * other request becomes a run, 2 minutes after the first change not read
+ * yet (a bulk edit is read once), or is dropped over the spend cap or
+ * storage; either way it is deleted in the same transaction. Called on
+ * every scheduler tick and when a run of the source ended, so a request
+ * outlives a worker crash or a reaped run. Workspace checks run outside
+ * any transaction.
+ */
+export async function drainSallaResyncRequests(
+  options: SallaResyncDrainOptions = {},
+): Promise<SallaResyncDrainResult> {
+  const now = options.now ?? new Date();
+  const isAllowed = options.isWorkspaceAllowed ?? hasRoomForProductResync;
+  const pending = await db
+    .select({
+      sourceId: sallaResyncRequest.sourceId,
+      workspaceId: sallaResyncRequest.workspaceId,
+    })
+    .from(sallaResyncRequest)
+    .where(
+      and(
+        options.sourceId
+          ? eq(sallaResyncRequest.sourceId, options.sourceId)
+          : undefined,
+        options.workspaceId
+          ? eq(sallaResyncRequest.workspaceId, options.workspaceId)
+          : undefined,
+        notExists(
+          db
+            .select({ id: ingestionJob.id })
+            .from(ingestionJob)
+            .where(
+              and(
+                eq(ingestionJob.sourceId, sallaResyncRequest.sourceId),
+                inArray(ingestionJob.status, ["queued", "processing"]),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(sallaResyncRequest.requestedAt)
+    .limit(SALLA_RESYNC_BATCH_SIZE);
+
+  const allowed = new Map<string, boolean>();
+  const result: SallaResyncDrainResult = { queued: 0, dropped: 0 };
+  for (const request of pending) {
+    let isAllowedNow = allowed.get(request.workspaceId);
+    if (isAllowedNow === undefined) {
+      try {
+        isAllowedNow = await isAllowed(request.workspaceId);
+      } catch (error) {
+        // Left for the next tick.
+        logger.error(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "Salla re-sync check failed",
+        );
+        continue;
+      }
+      allowed.set(request.workspaceId, isAllowedNow);
+    }
+    const outcome = await queueSallaResync(request.sourceId, isAllowedNow, now);
+    if (outcome !== "left") result[outcome] += 1;
+  }
+  return result;
+}
+
+/**
+ * One request, in its own short transaction: the request row is taken with
+ * SKIP LOCKED, then the active-run check runs again as a new statement (it
+ * sees a run queued since the scan). The request is deleted last, so a
+ * webhook asking again meanwhile waits only for this transaction's end.
+ */
+async function queueSallaResync(
+  sourceId: string,
+  isAllowed: boolean,
+  now: Date,
+): Promise<SallaResyncOutcome> {
+  return db.transaction(async (tx) => {
+    const [request] = await tx
+      .select({
+        workspaceId: sallaResyncRequest.workspaceId,
+        requestedAt: sallaResyncRequest.requestedAt,
+      })
+      .from(sallaResyncRequest)
+      .where(eq(sallaResyncRequest.sourceId, sourceId))
+      .for("update", { skipLocked: true });
+    if (!request) return "left";
+    const [activeJob] = await tx
+      .select({ id: ingestionJob.id })
+      .from(ingestionJob)
+      .where(
+        and(
+          eq(ingestionJob.sourceId, sourceId),
+          inArray(ingestionJob.status, ["queued", "processing"]),
+        ),
+      )
+      .limit(1);
+    if (activeJob) return "left";
+
+    const outcome = isAllowed
+      ? await queueProductResyncRun(tx, sourceId, request, now)
+      : "dropped";
+    await tx
+      .delete(sallaResyncRequest)
+      .where(eq(sallaResyncRequest.sourceId, sourceId));
+    return outcome;
+  });
+}
+
+async function queueProductResyncRun(
+  tx: Transaction,
+  sourceId: string,
+  request: { workspaceId: string; requestedAt: Date },
+  now: Date,
+): Promise<SallaResyncOutcome> {
+  const [source] = await tx
+    .select({ status: dataSource.status, contentHash: dataSource.contentHash })
+    .from(dataSource)
+    .where(eq(dataSource.id, sourceId));
+  if (!source) return "dropped";
+  const due = new Date(
+    request.requestedAt.getTime() + SALLA_PRODUCT_RESYNC_DELAY_MS,
+  );
+  const job = await insertActiveSourceJob(tx, {
+    workspaceId: request.workspaceId,
+    sourceId,
+    type: "crawl",
+    idempotencyKey: `${sourceId}:${source.contentHash}`,
+    nextAttemptAt: due > now ? due : null,
+  });
+  // A run was queued since the check above: it reads the change.
+  if (!job) return "left";
+  // A ready source keeps serving its chunks until the new run replaces them.
+  if (source.status !== "ready") {
+    await tx
+      .update(dataSource)
+      .set({ status: "pending" })
+      .where(eq(dataSource.id, sourceId));
+  }
+  await recordAuditEvent(
+    {
+      workspaceId: request.workspaceId,
+      actorType: "system",
+      action: "knowledge.job_enqueued",
+      resourceType: "data_source",
+      resourceId: sourceId,
+      diff: { jobId: job.id, trigger: "salla_product" },
+    },
+    tx,
+  );
+  return "queued";
 }

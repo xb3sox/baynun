@@ -25,7 +25,9 @@ import {
 import { formatClock } from "../lib/format";
 import {
   deliveryErrorCode,
+  deliveryProviderOf,
   failureReasonKey,
+  metaFailureReasonKey,
   retryActionFor,
   systemEventKey,
   telegramFailureReasonKey,
@@ -203,7 +205,7 @@ export function MessageItem({
           <FailureDetails
             message={message}
             delivery={delivery}
-            isTelegram={isTelegram}
+            provider={deliveryProviderOf(channel)}
             retrying={retrying}
             onRetry={onRetry}
           />
@@ -442,25 +444,31 @@ function SourceChips({
   );
 }
 
-/** Why a WhatsApp or Telegram reply was not delivered, and a retry. */
+/**
+ * Why a WhatsApp, Telegram, Messenger or Instagram reply was not delivered,
+ * and a retry.
+ */
 function FailureDetails({
   message,
   delivery,
-  isTelegram,
+  provider,
   retrying,
   onRetry,
 }: {
   message: InboxMessage;
   delivery: DeliveryThreadInfo;
-  isTelegram: boolean;
+  provider: "whatsapp" | "telegram" | "meta";
   retrying: boolean;
   onRetry?: (acceptDuplicateRisk: boolean) => void;
 }) {
   const { t } = useTranslation("dashboard");
   const code = deliveryErrorCode(message.metadata);
-  const reason = isTelegram
-    ? t(`inbox.failure.telegram.reasons.${telegramFailureReasonKey(code)}`)
-    : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
+  const reason =
+    provider === "telegram"
+      ? t(`inbox.failure.telegram.reasons.${telegramFailureReasonKey(code)}`)
+      : provider === "meta"
+        ? t(`inbox.failure.meta.reasons.${metaFailureReasonKey(code)}`)
+        : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
   const retry = onRetry ? retryActionFor(message, delivery) : "none";
   const retryButton = (
     <Button type="button" size="xs" variant="outline" disabled={retrying}>
@@ -490,9 +498,9 @@ function FailureDetails({
           trigger={retryButton}
           title={t("inbox.failure.confirmTitle")}
           description={t(
-            isTelegram
-              ? "inbox.failure.telegram.confirmDescription"
-              : "inbox.failure.confirmDescription",
+            provider === "whatsapp"
+              ? "inbox.failure.confirmDescription"
+              : `inbox.failure.${provider}.confirmDescription`,
           )}
           confirmLabel={t("inbox.failure.confirmRetry")}
           pending={retrying}

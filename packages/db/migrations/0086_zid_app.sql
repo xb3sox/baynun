@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "workspace_secret_zid_store_idx" ON "workspace_secret" USING btree ("name") WHERE "workspace_secret"."name" like 'integration:zid:store:%';

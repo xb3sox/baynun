@@ -58,3 +58,9 @@ Adopt **Option C**: Use Vercel AI SDK unified behind an internal Model Gateway a
 ## Required Approval
 
 Human review required prior to Phase 1 implementation.
+
+## Implementation note: more chat providers (issue #534)
+
+- Per-agent chat models are provider-qualified: `anthropic:…` (`@ai-sdk/anthropic`), `google:…` (`@ai-sdk/google`) and `compat:…` (`@ai-sdk/openai-compatible`, a self-hosted server such as vLLM with Jais or ALLaM). A bare name is OpenAI's, so stored agent models stay valid without a migration. `packages/api/src/modules/ai/provider.ts` stays the only place that builds provider clients.
+- A provider is used only when its key or base URL is set (`ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `AI_COMPAT_BASE_URL`); the picker hides the others. The platform model stays the fallback when another provider's call fails.
+- Proposed for owner approval: a non-OpenAI model enters the picker only with a recorded passing run on the Saudi dialect golden set (`packages/api/src/modules/ai/golden-gate.ts`: a live run of that provider, overall grounding ≥ 85%, refusal ≥ 90%, language match ≥ 95%).

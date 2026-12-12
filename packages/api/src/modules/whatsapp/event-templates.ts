@@ -22,7 +22,7 @@
  */
 import * as z from "zod";
 
-import { and, desc, eq, inArray, like, ne, sql } from "@workspace/db";
+import { and, desc, eq, inArray, like, ne, or, sql } from "@workspace/db";
 import {
   channelConnection,
   contact,
@@ -280,10 +280,22 @@ export async function listEventSends(workspaceId: string) {
 // Data requests from an event's source (e.g. a Shopify store's redact)
 // ---------------------------------------------------------------------------
 
-/** Which logged events a request is about: exact keys, or a key prefix. */
+/**
+ * What a source still uses: one workspace's events logged since `since`
+ * (e.g. a store installed again in that workspace since).
+ */
+export interface EventSendKeep {
+  workspaceId: string;
+  since: Date;
+}
+
+/**
+ * Which logged events a request is about: exact keys, or a key prefix (but
+ * not those `keep` names).
+ */
 export type EventSendSelector =
   | { eventKeys: readonly string[] }
-  | { eventKeyPrefix: string };
+  | { eventKeyPrefix: string; keep?: EventSendKeep };
 
 /** The audit event each workspace gets; counts are added to `diff`. */
 export interface EventSendAudit {
@@ -305,7 +317,16 @@ function eventKeyMatch(selector: EventSendSelector) {
     return inArray(whatsappEventSend.eventKey, [...selector.eventKeys]);
   }
   const escaped = selector.eventKeyPrefix.replace(/[\\%_]/g, "\\$&");
-  return like(whatsappEventSend.eventKey, `${escaped}%`);
+  const prefixed = like(whatsappEventSend.eventKey, `${escaped}%`);
+  if (!selector.keep) return prefixed;
+  // `created_at` is the session's local time: compared as an instant.
+  return and(
+    prefixed,
+    or(
+      ne(whatsappEventSend.workspaceId, selector.keep.workspaceId),
+      sql`${whatsappEventSend.createdAt}::timestamptz < ${selector.keep.since.toISOString()}::timestamptz`,
+    ),
+  );
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   neutralizeDirectiveTokens,
   zoneOffsetLabel,
 } from "./directives";
+import { screenUntrustedText } from "./injection-guard";
 import {
   CHOICE_BUTTONS_MAX,
   CHOICE_ITEMS_MAX,
@@ -179,7 +180,7 @@ export function buildGroundedSystemPrompt(input: {
         .filter(Boolean)
         .join(" ");
 
-      return `<source index="${n}" ${metaParts}>\n${escapeXmlText(neutralizeDirectiveTokens(chunk.content))}\n</source>`;
+      return `<source index="${n}" ${metaParts}>\n${escapeXmlText(neutralizeDirectiveTokens(screenUntrustedText(chunk.content)))}\n</source>`;
     })
     .join("\n\n");
 

@@ -30,7 +30,11 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { evaluateBusinessHours } from "../chat/business-hours";
-import { runActions, runStatus } from "./automation-actions";
+import {
+  pushAppliedReplies,
+  runActions,
+  runStatus,
+} from "./automation-actions";
 import { matchesConditions, neededFacts } from "./automation-conditions";
 
 import type { AuditTx } from "../audit/service";
@@ -205,7 +209,7 @@ async function runRule(
   event: SelectAutomationEvent,
 ): Promise<boolean> {
   const rootEventId = event.rootEventId ?? event.id;
-  return db.transaction(async (tx) => {
+  const results = await db.transaction(async (tx) => {
     // Events this rule's actions cause name it (and the chain so far) and
     // the root change.
     await tx.execute(
@@ -228,7 +232,7 @@ async function runRule(
       )
       .limit(1)
       .for("no key update");
-    if (!row) return false;
+    if (!row) return null;
 
     // Read again under a lock: an edit or delete since the pass started
     // waits for this run, and a disabled rule does not run.
@@ -247,10 +251,10 @@ async function runRule(
       )
       .limit(1)
       .for("key share");
-    if (!rule) return false;
+    if (!rule) return null;
 
     const facts = await loadFacts(tx, event, row, neededFacts(rule.conditions));
-    if (!matchesConditions(rule.conditions, facts)) return false;
+    if (!matchesConditions(rule.conditions, facts)) return null;
 
     const [run] = await tx
       .insert(automationRuleRun)
@@ -268,7 +272,7 @@ async function runRule(
       // caused): do not act on the same change twice.
       .onConflictDoNothing()
       .returning({ id: automationRuleRun.id });
-    if (!run) return false;
+    if (!run) return null;
 
     const results = await runActions(
       {
@@ -283,8 +287,11 @@ async function runRule(
       .update(automationRuleRun)
       .set({ status: runStatus(results), results })
       .where(eq(automationRuleRun.id, run.id));
-    return true;
+    return results;
   });
+  if (!results) return false;
+  await pushAppliedReplies(event.workspaceId, event.conversationId, results);
+  return true;
 }
 
 /** The workspace's enabled rules for the event, oldest first. */

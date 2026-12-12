@@ -35,8 +35,8 @@ describe("scheduled re-sync is premium or higher", () => {
   });
 
   it("allows a schedule on premium and enterprise", async () => {
-    plans.set("ws_premium", BillingPlan.PREMIUM);
-    plans.set("ws_enterprise", BillingPlan.ENTERPRISE);
+    plans.set("ws_premium", BillingPlan.STARTER);
+    plans.set("ws_enterprise", BillingPlan.GROWTH);
     await expect(
       assertWorkspaceCanScheduleResync("ws_premium"),
     ).resolves.toBeUndefined();

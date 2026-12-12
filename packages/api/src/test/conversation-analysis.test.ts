@@ -111,6 +111,7 @@ const FIXTURES = {
     intent: "طلب استرجاع",
     topic: "تأخير الشحن",
     needsFollowUp: true,
+    outcome: "unresolved",
     fields: { order_number: "12345", product: "Abaya" },
   },
   englishShipping: {
@@ -118,12 +119,14 @@ const FIXTURES = {
     intent: "shipping question",
     topic: "Delivery",
     needsFollowUp: false,
+    outcome: "resolved",
   },
   englishRefund: {
     sentiment: "negative",
     intent: "refund request",
     topic: "refund",
     needsFollowUp: true,
+    outcome: "unresolved",
   },
   invalid: { sentiment: "furious" },
   /** For the English agent once it has a custom field (`plan`). */
@@ -132,6 +135,7 @@ const FIXTURES = {
     intent: "refund request",
     topic: "refund",
     needsFollowUp: true,
+    outcome: "unresolved",
     fields: { plan: null },
   },
   /** After a teammate's answer: nothing left to follow up. */
@@ -140,6 +144,7 @@ const FIXTURES = {
     intent: "refund request",
     topic: "refund",
     needsFollowUp: false,
+    outcome: "resolved",
     fields: { plan: null },
   },
 } as const;
@@ -328,6 +333,8 @@ describe("Issue #477: conversation analysis job", () => {
       intent: "طلب استرجاع",
       topic: "تأخير الشحن",
       needsFollowUp: true,
+      // Issue #607: this result hands it to a teammate.
+      outcome: "escalated",
       model: MODEL,
       attempts: 0,
       nextAttemptAt: null,
@@ -341,6 +348,7 @@ describe("Issue #477: conversation analysis job", () => {
       sentiment: "positive",
       topic: "delivery",
       needsFollowUp: false,
+      outcome: "resolved",
       fields: {},
     });
     // Never analysed: the playground and a conversation without a visitor.

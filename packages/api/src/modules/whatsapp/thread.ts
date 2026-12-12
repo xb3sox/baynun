@@ -3,7 +3,9 @@
  * of one workspace never share history or handoff state. Shared by inbound
  * delivery (`service.ts`) and campaign sends (`campaigns.ts`), so a reply to
  * a campaign lands in the thread that holds the campaign message: within the
- * campaign reply window, not only the 24h thread continuity.
+ * campaign reply window, not only the 24h thread continuity. Likewise a
+ * thread that holds a mission's follow-up (#533) is kept while that
+ * contact's mission is still open.
  */
 import {
   and,
@@ -21,6 +23,7 @@ import {
   conversation,
   dbClockUtc,
   message,
+  missionContact,
   whatsappCampaignRecipient,
 } from "@workspace/db/schema";
 
@@ -88,6 +91,19 @@ export async function findOrCreateWhatsAppThread(
         ),
       ),
   );
+  const openMissionThread = exists(
+    tx
+      .select({ one: sql`1` })
+      .from(missionContact)
+      .where(
+        and(
+          eq(missionContact.workspaceId, conn.workspaceId),
+          eq(missionContact.contactId, contactId),
+          eq(missionContact.conversationId, conversation.id),
+          inArray(missionContact.status, ["active", "awaiting_approval"]),
+        ),
+      ),
+  );
   const [open] = await tx
     .select({ id: conversation.id })
     .from(conversation)
@@ -102,6 +118,7 @@ export async function findOrCreateWhatsAppThread(
           ne(conversation.status, "closed"),
           gt(conversation.lastMessageAt, continuityStart),
           unansweredCampaignMessage,
+          openMissionThread,
         ),
       ),
     )

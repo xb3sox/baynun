@@ -2,20 +2,25 @@
  * Conversation analysis extraction (issue #477): one structured-output call
  * (AI SDK `Output.object` with a Zod schema) reads the transcript and
  * returns sentiment, intent, topic, whether the customer still needs a
- * follow-up, and the owner's custom fields. Arabic (any dialect) and
+ * follow-up, how the conversation ended (issue #607; `outcome.ts` checks it
+ * against what the database knows) and the owner's custom fields. Arabic (any dialect) and
  * English conversations; labels come back in the agent's language so the
  * same topic groups together in analytics.
  */
 import { generateText, Output } from "ai";
 import * as z from "zod";
 
-import { CONVERSATION_SENTIMENTS } from "@workspace/db/schema";
+import {
+  CONVERSATION_OUTCOMES,
+  CONVERSATION_SENTIMENTS,
+} from "@workspace/db/schema";
 
 import { estimateTokens } from "../chat/model-gateway";
 
 import type {
   AgentAnalysisField,
   ConversationAnalysisFieldValue,
+  ConversationOutcome,
   ConversationSentiment,
 } from "@workspace/db/schema";
 import type { LanguageModel } from "ai";
@@ -24,6 +29,8 @@ import type { LanguageModel } from "ai";
 export interface TranscriptLine {
   role: "visitor" | "agent" | "human";
   content: string;
+  /** An AI reply that was a refusal (not sent to the model). */
+  refused?: boolean;
 }
 
 export interface ExtractedAnalysis {
@@ -31,6 +38,8 @@ export interface ExtractedAnalysis {
   intent: string;
   topic: string;
   needsFollowUp: boolean;
+  /** The model's proposal; `deriveConversationOutcome` settles it. */
+  outcome: ConversationOutcome;
   fields: Record<string, ConversationAnalysisFieldValue>;
 }
 
@@ -89,6 +98,9 @@ export function buildAnalysisOutputSchema(fields: AgentAnalysisField[]) {
     intent: z.string(),
     topic: z.string(),
     needsFollowUp: z.boolean(),
+    // A missing or unknown outcome must not lose the rest of the analysis:
+    // `ongoing` (claims nothing), which `deriveConversationOutcome` settles.
+    outcome: z.enum(CONVERSATION_OUTCOMES).catch("ongoing"),
   };
   if (fields.length === 0) return z.object(base);
   return z.object({
@@ -127,6 +139,7 @@ export function buildAnalysisPrompt(input: {
     "- intent: what the customer wants, as a short label of 1 to 4 words.",
     "- topic: what the conversation is about, as a short label of 1 to 3 words.",
     "- needsFollowUp: true when the customer still waits for an answer, a call back or an action from the business.",
+    "- outcome: how the conversation ended, one of: resolved (the business answered the customer's question or did what they asked, and nothing is left open; a clear no is an answer too), lead (the customer left their contact details or asked to be contacted about buying), booked (the customer asked for or made an appointment, reservation or visit), escalated (a staff member took part, or the customer was handed to the team in this chat), unresolved (the assistant could not answer, sent the customer elsewhere, or the customer says the answer did not help), ongoing (the conversation stopped half-way: the assistant asked a question the customer has not answered yet).",
     ...(input.fields.length > 0
       ? [
           "- fields: the custom values listed below; null when the conversation does not say.",
@@ -201,6 +214,7 @@ function normalizeAnalysis(
     intent: string;
     topic: string;
     needsFollowUp: boolean;
+    outcome: ConversationOutcome;
     fields?: Record<string, unknown>;
   },
   fields: AgentAnalysisField[],
@@ -210,6 +224,7 @@ function normalizeAnalysis(
     intent: normalizeAnalysisLabel(output.intent, LABEL_MAX.intent),
     topic: normalizeAnalysisLabel(output.topic, LABEL_MAX.topic),
     needsFollowUp: output.needsFollowUp,
+    outcome: output.outcome,
     fields: Object.fromEntries(
       fields.map((field) => [
         field.key,

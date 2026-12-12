@@ -1,0 +1,442 @@
+import { MockLanguageModelV4 } from "ai/test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { logger } from "@workspace/shared/logger";
+
+import { loadArabicDialectSet } from "../evaluations/golden-arabic";
+import {
+  detectRewriteReasons,
+  MAX_MERGED_SOURCES,
+  mergeRetrievals,
+  parseRewrittenQueries,
+  retrieveForQueries,
+  rewriteFirstTurnQuery,
+  splitQuestionParts,
+} from "./query-rewrite";
+
+import type { VectorSearchResult } from "../core/contracts";
+import type { RetrievalOutput } from "../retrieval/retrieval-service";
+import type { RewriteUsage } from "./query-rewrite";
+
+/** No real provider: the rewrite model is a mock (issue #616). */
+const spy = vi.hoisted(() => ({
+  live: false,
+  /** What the mock rewrite model does: answer `text`, hang, or throw. */
+  mode: "answer" as "answer" | "hang" | "throw",
+  text: "",
+  calls: 0,
+  maxOutputTokens: undefined as number | undefined,
+}));
+
+vi.mock("../ai/provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ai/provider")>();
+  return {
+    ...actual,
+    isChatLive: () => spy.live,
+    resolveLanguageModel: () =>
+      new MockLanguageModelV4({
+        doGenerate: async ({ abortSignal, maxOutputTokens }) => {
+          spy.calls += 1;
+          spy.maxOutputTokens = maxOutputTokens;
+          if (spy.mode === "throw") throw new Error("provider down");
+          if (spy.mode === "hang") {
+            return new Promise((_, reject) => {
+              abortSignal?.addEventListener("abort", () =>
+                reject(abortSignal.reason as Error),
+              );
+            });
+          }
+          return {
+            content: [{ type: "text", text: spy.text }],
+            finishReason: { unified: "stop", raw: undefined },
+            usage: {
+              inputTokens: {
+                total: 40,
+                noCache: 40,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: { total: 12, text: 12, reasoning: undefined },
+            },
+            warnings: [],
+          };
+        },
+      }),
+  };
+});
+
+afterEach(() => {
+  spy.live = false;
+  spy.mode = "answer";
+  spy.text = "";
+  spy.calls = 0;
+  vi.restoreAllMocks();
+});
+
+const { dataset } = loadArabicDialectSet();
+const englishQuestions = (
+  JSON.parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../../../docs/fixtures/golden-set-v0.json",
+      ),
+      "utf8",
+    ),
+  ) as { questions: Array<{ question: string }> }
+).questions.map((q) => q.question);
+
+describe("detectRewriteReasons", () => {
+  it("leaves clean English and MSA questions alone", () => {
+    expect(detectRewriteReasons("What is the refund window?")).toEqual([]);
+    expect(detectRewriteReasons("ما هي ساعات عمل المطعم يوم الجمعة؟")).toEqual(
+      [],
+    );
+    expect(detectRewriteReasons("Do you sell the PS5 at 5pm prices?")).toEqual(
+      [],
+    );
+    expect(
+      detectRewriteReasons(
+        "I'm Sara Ahmed, my phone is 0551112222. When are you open?",
+      ),
+    ).toEqual([]);
+  });
+
+  it("flags Arabizi, dialect, multi-part questions and elongated typos", () => {
+    expect(detectRewriteReasons("wsh awgat dawam el3yada?")).toContain(
+      "arabizi",
+    );
+    expect(detectRewriteReasons("إيش مواعيد العيادة في رمضان؟")).toContain(
+      "dialect",
+    );
+    expect(
+      detectRewriteReasons("What are your hours? Do you deliver?"),
+    ).toContain("multi_part");
+    expect(detectRewriteReasons("تشحنوا لجدة؟ وبكم الشحن؟")).toContain(
+      "multi_part",
+    );
+    expect(detectRewriteReasons("pleeeease when do you open")).toContain(
+      "typo",
+    );
+    expect(detectRewriteReasons("كيـــف احجز موعد")).toContain("typo");
+  });
+
+  it("flags every Arabizi case of the dialect set", () => {
+    const arabizi = dataset.cases.filter((c) => c.dialect === "arabizi");
+    const missed = arabizi.filter(
+      (c) => !detectRewriteReasons(c.question).includes("arabizi"),
+    );
+    expect(missed.map((c) => c.id)).toEqual([]);
+  });
+
+  it("flags the Hijazi cases (dialect or several questions)", () => {
+    const hijazi = dataset.cases.filter((c) => c.dialect === "hijazi");
+    const flagged = hijazi.filter(
+      (c) => detectRewriteReasons(c.question).length > 0,
+    );
+    // Dialect words carry most cases; plain-MSA-looking ones stay as typed.
+    expect(flagged.length / hijazi.length).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it("skips every MSA case and every English question (no model call)", () => {
+    const msa = dataset.cases.filter((c) => c.dialect === "msa");
+    expect(
+      msa.filter((c) => detectRewriteReasons(c.question).length > 0),
+    ).toEqual([]);
+    expect(
+      englishQuestions.filter((q) => detectRewriteReasons(q).length > 0),
+    ).toEqual([]);
+  });
+});
+
+describe("splitQuestionParts", () => {
+  it("splits on question marks and keeps short tails attached", () => {
+    expect(splitQuestionParts("تشحنوا لجدة؟ وبكم الشحن؟")).toEqual([
+      "تشحنوا لجدة؟",
+      "وبكم الشحن؟",
+    ]);
+    expect(splitQuestionParts("What are your hours? Do you deliver?")).toEqual([
+      "What are your hours?",
+      "Do you deliver?",
+    ]);
+    expect(splitQuestionParts("When are you open?")).toEqual([
+      "When are you open?",
+    ]);
+  });
+});
+
+describe("parseRewrittenQueries", () => {
+  it("strips list markers and quotes, dedupes and caps the parts", () => {
+    expect(
+      parseRewrittenQueries(
+        '1. "ما هي أوقات العيادة؟"\n- ما هي أوقات العيادة؟\n\n2) هل تقبلون التأمين؟\n• سؤال ثالث\n4. سؤال رابع',
+      ),
+    ).toEqual(["ما هي أوقات العيادة؟", "هل تقبلون التأمين؟", "سؤال ثالث"]);
+    expect(parseRewrittenQueries("   \n ")).toEqual([]);
+  });
+});
+
+function result(id: string, dense: number): VectorSearchResult {
+  return {
+    chunkId: id,
+    sourceId: "src",
+    content: id,
+    score: dense / 10,
+    denseScore: dense,
+  };
+}
+
+function output(chunks: VectorSearchResult[], ms = 5): RetrievalOutput {
+  return {
+    chunks,
+    retrievalMs: ms,
+    maxDenseScore: Math.max(0, ...chunks.map((c) => c.denseScore ?? 0)),
+  };
+}
+
+describe("mergeRetrievals", () => {
+  it("keeps the original's whole ranking first, then adds each part's best", () => {
+    const original = output(
+      ["o1", "o2", "o3", "o4", "o5"].map((id) => result(id, 0.5)),
+    );
+    const parts = ["p", "q", "r"].map((p) =>
+      output([result(`${p}1`, 0.6), result(`${p}2`, 0.4)]),
+    );
+    const merged = mergeRetrievals([original, ...parts], 5);
+    // Cap: limit + one per part, at most MAX_MERGED_SOURCES (8).
+    expect(merged.chunks.map((c) => c.chunkId)).toEqual([
+      "o1",
+      "o2",
+      "o3",
+      "o4",
+      "o5",
+      "p1",
+      "q1",
+      "r1",
+    ]);
+    expect(MAX_MERGED_SOURCES).toBe(8);
+  });
+
+  it("interleaves the parts after the original and dedupes", () => {
+    const merged = mergeRetrievals(
+      [
+        output([result("a1", 0.6), result("a2", 0.5), result("shared", 0.4)]),
+        output([result("shared", 0.7), result("b1", 0.3)]),
+        output([result("o1", 0.2)]),
+      ],
+      4,
+    );
+    expect(merged.chunks.map((c) => c.chunkId)).toEqual([
+      "a1",
+      "a2",
+      "shared",
+      "o1",
+      "b1",
+    ]);
+    expect(merged.maxDenseScore).toBe(0.7);
+  });
+
+  it("returns a single retrieval unchanged", () => {
+    const only = output([result("a", 0.5)], 9);
+    expect(mergeRetrievals([only], 5)).toEqual(only);
+  });
+});
+
+describe("retrieveForQueries", () => {
+  it("drops a failed part search and logs only the count", async () => {
+    const warn = vi.spyOn(logger, "warn");
+    const merged = await retrieveForQueries(
+      ["original", "secret part"],
+      async (query) => {
+        if (query === "secret part") throw new Error("429 rate limited");
+        return output([result("o1", 0.5)]);
+      },
+      5,
+    );
+    expect(merged.chunks.map((c) => c.chunkId)).toEqual(["o1"]);
+    const logged = warn.mock.calls.find(
+      ([, msg]) => msg === "Rewritten-query retrieval failed",
+    );
+    expect(logged?.[0]).toMatchObject({ failedParts: 1 });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret part");
+  });
+
+  it("fails the turn when the original query's search fails", async () => {
+    await expect(
+      retrieveForQueries(
+        ["original", "part"],
+        async (query) => {
+          if (query === "original") throw new Error("db down");
+          return output([result("p1", 0.5)]);
+        },
+        5,
+      ),
+    ).rejects.toThrow("db down");
+  });
+});
+
+describe("rewriteFirstTurnQuery", () => {
+  it("skips a clean query: no model call, no added latency", async () => {
+    spy.live = true;
+    const onUsage = vi.fn<(usage: RewriteUsage) => Promise<void>>(
+      async () => {},
+    );
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "When are you open on Fridays?",
+      onUsage,
+    });
+    expect(rewrite).toMatchObject({
+      status: "skipped",
+      queries: ["When are you open on Fridays?"],
+      latencyMs: 0,
+    });
+    expect(spy.calls).toBe(0);
+    expect(onUsage).not.toHaveBeenCalled();
+  });
+
+  it("rewrites Arabizi: the original, then one query per part", async () => {
+    spy.live = true;
+    spy.text = "كم سعر تنظيف الأسنان؟\nهل تقبلون التأمين الطبي؟";
+    const onUsage = vi.fn<(usage: RewriteUsage) => Promise<void>>(
+      async () => {},
+    );
+    const info = vi.spyOn(logger, "info");
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "kam si3r tanzeef el asnan? w t8blon el ta2meen?",
+      onUsage,
+    });
+    expect(rewrite.status).toBe("rewritten");
+    expect(rewrite.queries).toEqual([
+      "kam si3r tanzeef el asnan? w t8blon el ta2meen?",
+      "كم سعر تنظيف الأسنان؟",
+      "هل تقبلون التأمين الطبي؟",
+    ]);
+    expect(rewrite.reasons).toEqual(
+      expect.arrayContaining(["arabizi", "multi_part"]),
+    );
+    expect(spy.calls).toBe(1);
+    expect(onUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "completed",
+        promptTokens: 40,
+        completionTokens: 12,
+      }),
+    );
+    // Latency is reported (without the visitor's text).
+    const logged = info.mock.calls.find(
+      ([, msg]) => msg === "First-turn query rewrite",
+    );
+    expect(logged?.[0]).toMatchObject({
+      status: "rewritten",
+      parts: 2,
+      latencyMs: expect.any(Number),
+    });
+    expect(JSON.stringify(logged?.[0])).not.toContain("tanzeef");
+  });
+
+  it("times out and falls back to the original query", async () => {
+    spy.live = true;
+    spy.mode = "hang";
+    const onUsage = vi.fn<(usage: RewriteUsage) => Promise<void>>(
+      async () => {},
+    );
+    const started = Date.now();
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "wsh awgat dawam el3yada?",
+      timeoutMs: 50,
+      onUsage,
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(45);
+    expect(rewrite).toMatchObject({
+      status: "aborted",
+      queries: ["wsh awgat dawam el3yada?"],
+    });
+    expect(rewrite.latencyMs).toBeGreaterThanOrEqual(45);
+    expect(onUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "aborted", completionTokens: 0 }),
+    );
+  });
+
+  it("stops when the visitor disconnects, falling back to the original", async () => {
+    spy.live = true;
+    spy.mode = "hang";
+    const visitor = new AbortController();
+    setTimeout(() => visitor.abort(), 20);
+    const started = Date.now();
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "wsh awgat dawam el3yada?",
+      abortSignal: visitor.signal,
+    });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(rewrite).toMatchObject({
+      status: "aborted",
+      queries: ["wsh awgat dawam el3yada?"],
+    });
+  });
+
+  it("caps the rewrite's output tokens", async () => {
+    spy.live = true;
+    spy.text = "ما هي أوقات دوام العيادة؟";
+    await rewriteFirstTurnQuery({ query: "wsh awgat dawam el3yada?" });
+    expect(spy.maxOutputTokens).toBe(300);
+  });
+
+  it("falls back to the original query when the provider fails", async () => {
+    spy.live = true;
+    spy.mode = "throw";
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "إيش مواعيد العيادة في رمضان؟",
+    });
+    expect(rewrite).toMatchObject({
+      status: "errored",
+      queries: ["إيش مواعيد العيادة في رمضان؟"],
+    });
+  });
+
+  it("an empty or identical rewrite keeps the original query only", async () => {
+    spy.live = true;
+    spy.text = "إيش مواعيد العيادة في رمضان؟";
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "إيش مواعيد العيادة في رمضان؟",
+    });
+    expect(rewrite.status).toBe("unchanged");
+    expect(rewrite.queries).toEqual(["إيش مواعيد العيادة في رمضان؟"]);
+  });
+
+  it("skips the model when the prompt would not fit the token budget", async () => {
+    spy.live = true;
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "wsh awgat dawam el3yada?",
+      tokenBudget: 10,
+    });
+    expect(rewrite.status).toBe("skipped");
+    expect(spy.calls).toBe(0);
+  });
+
+  it("offline: splits and normalises deterministically, never calls a model", async () => {
+    const rewrite = await rewriteFirstTurnQuery({
+      query: "تشحنوا لجدة؟ وبكم الشحن؟",
+    });
+    expect(rewrite.status).toBe("rewritten");
+    expect(rewrite.queries).toEqual([
+      "تشحنوا لجدة؟ وبكم الشحن؟",
+      "تشحنوا لجدة؟",
+      "وبكم الشحن؟",
+    ]);
+    const elongated = await rewriteFirstTurnQuery({
+      query: "كيـــف احجززززز موعد",
+    });
+    expect(elongated.queries).toEqual([
+      "كيـــف احجززززز موعد",
+      "كيف احجز موعد",
+    ]);
+    const dialectOnly = await rewriteFirstTurnQuery({
+      query: "إيش مواعيد العيادة في رمضان؟",
+    });
+    expect(dialectOnly.status).toBe("unchanged");
+    expect(dialectOnly.queries).toEqual(["إيش مواعيد العيادة في رمضان؟"]);
+    expect(spy.calls).toBe(0);
+  });
+});

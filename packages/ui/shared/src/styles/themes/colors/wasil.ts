@@ -5,8 +5,8 @@ import type { ThemeColors } from "../../../types";
 /**
  * Wasil palette (brand B, owner decision 2026-12-01, #60/#271): warm paper,
  * charcoal-navy ink, one indigo-ink accent (hue 268). Neutrals and status
- * colours are ported from the wasil v1 app; the saffron night highlight and
- * the landing stage colours live in `../brand.css`. The computed contrast
+ * colours are ported from the wasil v1 app; the night glow and the landing
+ * stage colours live in `../brand.css`. The computed contrast
  * ratios live in `docs/DESIGN.md`.
  */
 export const wasil = {

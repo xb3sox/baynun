@@ -15,6 +15,7 @@ import {
   formatRagasMarkdownReport,
   ragasTrendFileSchema,
   runGoldenSetBenchmark,
+  selectRagasBaseline,
 } from "./benchmark-runner";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
@@ -90,17 +91,24 @@ async function main(): Promise<void> {
     : undefined;
 
   const existingTrend = loadExistingTrend(trendFilePath);
-  const previousEntry =
-    existingTrend.length > 0
-      ? (existingTrend[existingTrend.length - 1] ?? null)
-      : null;
 
   const report = await runGoldenSetBenchmark({
     datasetPath: datasetResolved,
     commitSha: resolveCommitSha(),
   });
 
-  const regression = evaluateBenchmarkRegression(report.summary, previousEntry);
+  // Compare like with like (#624): a live run only against a live baseline.
+  const baseline = selectRagasBaseline(
+    existingTrend,
+    report.generationMode,
+    report.datasetVersion,
+  );
+  const regression = evaluateBenchmarkRegression(
+    report.summary,
+    baseline,
+    undefined,
+    report.generationMode,
+  );
   const currentEntry = buildTrendEntry(report);
   const trendForReport = appendTrendHistory(existingTrend, currentEntry);
   const markdown = formatRagasMarkdownReport(report, existingTrend, regression);
@@ -125,6 +133,10 @@ async function main(): Promise<void> {
   process.stdout.write(
     `Ragas benchmark ${regression.passed ? "PASSED" : "FAILED"}: faithfulness=${report.summary.faithfulness.toFixed(4)} answerRelevance=${report.summary.answerRelevance.toFixed(4)} contextRelevance=${report.summary.contextRelevance.toFixed(4)} citationValidity=${report.summary.citationValidity.toFixed(4)} refusalPrecision=${report.summary.refusalPrecision.toFixed(4)} answerableRate=${report.summary.answerableRate.toFixed(4)}\n`,
   );
+
+  for (const warning of regression.warnings) {
+    process.stderr.write(`Warning: ${warning}\n`);
+  }
 
   if (!regression.passed) {
     for (const failure of regression.failures) {

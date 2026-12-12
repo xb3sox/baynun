@@ -1,8 +1,8 @@
 import {
+  Alexandria,
   IBM_Plex_Mono,
   IBM_Plex_Sans_Arabic,
   Inter,
-  Readex_Pro,
 } from "next/font/google";
 
 import { getLanguageDirection } from "@workspace/i18n";
@@ -37,11 +37,13 @@ const mono = IBM_Plex_Mono({
   preload: false,
 });
 
-// Display face for headings (brand, #60): Readex Pro. `optional`, not
+// Display face for headings (brand, #60; Mirsal, #271): Alexandria, a heavy
+// geometric Arabic and Latin face (SIL OFL 1.1), self-hosted by next/font.
+// Variable, so one file covers the 700-800 headings. `optional`, not
 // `swap`: a late swap re-wraps the large hero heading and shifts the page
 // (CLS 0.18 on a throttled phone). If the face is not there within the block
 // period, the heading stays in Plex/Inter for that view.
-const display = Readex_Pro({
+const display = Alexandria({
   subsets: ["arabic", "latin"],
   variable: "--font-display",
   display: "optional",

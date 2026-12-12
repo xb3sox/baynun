@@ -21,7 +21,11 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
-import { runActions, runStatus } from "./automation-actions";
+import {
+  pushAppliedReplies,
+  runActions,
+  runStatus,
+} from "./automation-actions";
 import { getConversation } from "./service";
 
 import type { AuditTx } from "../audit/service";
@@ -529,6 +533,7 @@ export async function runMacro(
       macro.actions,
     );
   });
+  await pushAppliedReplies(actor.workspaceId, conversationId, results);
   return {
     status: runStatus(results),
     results,

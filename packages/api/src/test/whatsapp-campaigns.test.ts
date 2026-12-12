@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { and, eq, inArray, sql } from "@workspace/db";
+import { and, asc, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   auditEvent,
@@ -675,7 +675,8 @@ describe("sending", () => {
           eq(message.conversationId, thread!.id),
           eq(message.senderType, "visitor"),
         ),
-      );
+      )
+      .orderBy(asc(message.createdAt));
     expect(inbound.map((m) => m.content)).toEqual([
       "نعم، أرغب بالحجز",
       "متى تفتحون؟",

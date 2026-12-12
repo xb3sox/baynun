@@ -186,6 +186,7 @@ export type InboxErrorKey =
   | "errorNotFound"
   | "errorInvalidAssignee"
   | "errorWindowClosed"
+  | "errorMetaWindowClosed"
   | "errorOptedOut"
   | "errorTemplate"
   | "errorLabelConflict"
@@ -263,6 +264,9 @@ export function errorKeyFor(error: {
   }
   if (error.code === "whatsapp.outside_service_window") {
     return "errorWindowClosed";
+  }
+  if (error.code === "meta.outside_service_window") {
+    return "errorMetaWindowClosed";
   }
   if (error.code === "whatsapp.contact_opted_out") return "errorOptedOut";
   if (error.code === "label.name_conflict") return "errorLabelConflict";
@@ -345,13 +349,36 @@ export const TELEGRAM_THREAD: DeliveryThreadInfo = {
   optedOut: false,
 };
 
+/**
+ * The Messenger or Instagram part of a thread (issue #107): Meta's 24h
+ * window, and no opt-out.
+ */
+export interface MetaThreadInfo {
+  platform: "messenger" | "instagram";
+  windowOpen: boolean;
+}
+
 /** The delivery rules of a thread, or null when its replies are not pushed. */
 export function deliveryThreadOf(conversation: {
   channel: string;
   whatsapp: WhatsAppThreadInfo | null;
+  meta?: MetaThreadInfo | null;
 }): DeliveryThreadInfo | null {
   if (conversation.whatsapp) return conversation.whatsapp;
+  if (conversation.meta) {
+    return { windowOpen: conversation.meta.windowOpen, optedOut: false };
+  }
   return conversation.channel === "telegram" ? TELEGRAM_THREAD : null;
+}
+
+/** Whose failure reasons a thread's failed reply is explained with. */
+export function deliveryProviderOf(
+  channel: string | undefined,
+): "whatsapp" | "telegram" | "meta" {
+  if (channel === "telegram") return "telegram";
+  return channel === "messenger" || channel === "instagram"
+    ? "meta"
+    : "whatsapp";
 }
 
 /**
@@ -416,6 +443,35 @@ export function telegramFailureReasonKey(
     : "generic";
 }
 
+const META_FAILURE_REASONS = {
+  outside_service_window: "outsideWindow",
+  recipient_unavailable: "unavailable",
+  unauthorized: "credentials",
+  permission_denied: "credentials",
+  channel_disconnected: "connection",
+  simulator_not_allowed: "connection",
+  rate_limited: "rateLimited",
+  delivery_unconfirmed: "unconfirmed",
+  bad_request: "rejected",
+  empty_message: "rejected",
+} as const;
+
+export type MetaFailureReasonKey =
+  | (typeof META_FAILURE_REASONS)[keyof typeof META_FAILURE_REASONS]
+  | "generic";
+
+/**
+ * Translation key (under `inbox.failure.meta.reasons`) for a Messenger or
+ * Instagram send.
+ */
+export function metaFailureReasonKey(
+  code: string | null | undefined,
+): MetaFailureReasonKey {
+  return code && Object.hasOwn(META_FAILURE_REASONS, code)
+    ? META_FAILURE_REASONS[code as keyof typeof META_FAILURE_REASONS]
+    : "generic";
+}
+
 /** `metadata.deliveryError.code` of a stored message, if any. */
 export function deliveryErrorCode(metadata: unknown): string | null {
   const error = (metadata as { deliveryError?: { code?: unknown } } | null)
@@ -424,7 +480,8 @@ export function deliveryErrorCode(metadata: unknown): string | null {
 }
 
 /**
- * Retry for a failed WhatsApp or Telegram reply: `confirm` when the provider
+ * Retry for a failed WhatsApp, Telegram, Messenger or Instagram reply:
+ * `confirm` when the provider
  * never confirmed the first send (it may have arrived: the API demands
  * `acceptDuplicateRisk`), none while the API would refuse it now (free-form
  * text with the window closed, a template to an opted-out contact).

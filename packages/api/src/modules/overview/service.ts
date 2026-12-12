@@ -39,8 +39,13 @@ import { db } from "@workspace/db/server";
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { getSlaReport } from "../inbox/sla";
 
-/** Stored quota-exceeded notices are not AI replies (see countMonthlyAgentCredits). */
-const notQuotaNotice = sql`(${message.metadata}->>'quotaExceeded') is distinct from 'true'`;
+/**
+ * Stored quota-exceeded notices are not AI replies (see
+ * countMonthlyAgentCredits). The literal comes first: the worker bundles
+ * this module (issue #512), and its build check reads `from '...'` as an
+ * import.
+ */
+const notQuotaNotice = sql`'true' is distinct from (${message.metadata}->>'quotaExceeded')`;
 
 export const OVERVIEW_PERIODS = [7, 30, 90] as const;
 export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
@@ -231,7 +236,7 @@ async function getSetup(workspaceId: string) {
  * later handoff never rewrites a past window), leads, appointment requests
  * and AI replies.
  */
-async function getPeriodNumbers(
+export async function getPeriodNumbers(
   workspaceId: string,
   from: Date,
   until: Date,
@@ -377,7 +382,7 @@ const analysisJoin = and(
  * started in the window (as the conversation count), and the conversations
  * still needing a follow-up that were active in it and are not resolved.
  */
-async function getInsights(
+export async function getInsights(
   workspaceId: string,
   from: Date,
   until: Date,

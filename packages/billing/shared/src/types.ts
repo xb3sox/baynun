@@ -24,8 +24,8 @@ export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus];
 
 export const BillingPlan = {
   FREE: "free",
-  PREMIUM: "premium",
-  ENTERPRISE: "enterprise",
+  STARTER: "starter",
+  GROWTH: "growth",
 } as const;
 export type BillingPlan = (typeof BillingPlan)[keyof typeof BillingPlan];
 
@@ -64,6 +64,20 @@ export const MobileStore = {
   APP_STORE: "app_store",
   PLAY_STORE: "play_store",
 } as const;
+
+/** The cancel flow's exit survey reasons (issue #585); `other` takes text. */
+export const CancelReason = {
+  PRICE: "price",
+  NOT_ENOUGH_VALUE: "not_enough_value",
+  MISSING_FEATURE: "missing_feature",
+  SWITCHING_TOOL: "switching_tool",
+  OTHER: "other",
+} as const;
+
+export type CancelReason = (typeof CancelReason)[keyof typeof CancelReason];
+
+/** Longest free-text answer for `other`. */
+export const CANCEL_DETAILS_MAX_LENGTH = 500;
 
 export type MobileStore = (typeof MobileStore)[keyof typeof MobileStore];
 export type BillingModel = (typeof BillingModel)[keyof typeof BillingModel];

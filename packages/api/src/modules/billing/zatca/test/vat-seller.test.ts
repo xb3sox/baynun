@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { addVat, config } from "@workspace/billing";
+
 import { formatInvoiceNumber, qrTimestamp } from "../invoice";
 import { DEFAULT_INVOICE_PREFIX, sellerProfileFrom } from "../seller";
 import {
@@ -8,9 +10,21 @@ import {
   STANDARD_VAT_RATE_BASIS_POINTS,
 } from "../vat";
 
-describe("splitVatInclusive (configured prices include 15% VAT)", () => {
+describe("splitVatInclusive (the charged amount includes 15% VAT)", () => {
   it("uses the 15% standard rate", () => {
     expect(STANDARD_VAT_RATE_BASIS_POINTS).toBe(1500);
+  });
+
+  it("invoices every catalog price as its net once checkout adds VAT", () => {
+    const paid = config.plans.flatMap((plan) =>
+      plan.variants.flatMap((v) =>
+        !v.custom && "cost" in v && v.cost > 0 ? [v.cost] : [],
+      ),
+    );
+    expect(paid.length).toBeGreaterThan(0);
+    for (const cost of paid) {
+      expect(splitVatInclusive(addVat(cost)).net).toBe(cost);
+    }
   });
 
   it("splits exact amounts", () => {

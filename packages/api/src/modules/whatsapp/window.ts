@@ -26,8 +26,10 @@ export const SERVICE_WINDOW_MS = 24 * 60 * 60_000;
 export const SERVICE_WINDOW_SAFETY_MS = 60_000;
 
 // `providerSentAt` is written by `toInboundMessage` as an ISO instant (UTC);
-// timestamps here are UTC `timestamp without time zone`.
-const inboundAt = sql<Date | null>`max(least(${message.createdAt}, coalesce(
+// timestamps here are UTC `timestamp without time zone`. Messenger and
+// Instagram (issue #107) store theirs the same way and reuse it.
+export const inboundAt =
+  sql<Date | null>`max(least(${message.createdAt}, coalesce(
   case when ${message.metadata} ->> 'providerSentAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$'
     then (${message.metadata} ->> 'providerSentAt')::timestamptz at time zone 'UTC' end,
   ${message.createdAt})))`.mapWith(message.createdAt);

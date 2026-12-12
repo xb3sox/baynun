@@ -25,8 +25,13 @@ import {
   agent,
   appointmentRequest,
   auditEvent,
+  automationEvent,
+  automationRule,
+  automationRuleRun,
+  cannedResponse,
   contact,
   conversation,
+  inboxMacro,
   message,
   organization,
   telegramChannel,
@@ -45,6 +50,10 @@ import {
   sweepTelegramOutbox,
 } from "../modules/channels/telegram/outbound";
 import { createTelegramWebhookRouter } from "../modules/channels/telegram/router";
+import {
+  processAutomationEvent,
+  processDueAutomationEvents,
+} from "../modules/inbox/automation-worker";
 import { decryptWorkspaceSecret } from "../modules/tools/secrets-vault";
 import { onError } from "../utils/on-error";
 
@@ -969,6 +978,112 @@ describe("Issue #522: Telegram channel", () => {
         .from(message)
         .where(eq(message.id, failed.message.id));
       expect(after!.metadata?.deliveryError).toBeUndefined();
+    });
+
+    it("delivers a macro's and a rule's canned reply to the chat once (issue #567)", async () => {
+      const chatId = nextChatId();
+      await postUpdate(
+        botA.id,
+        recordedUpdate("update-text", { chatId }),
+        botA.secret,
+      );
+      const conv = (await telegramThread(orgA, chatId))!.conversation;
+      await json(
+        call(memberA, "POST", `${inboxPath(orgA, conv.id)}/takeover`),
+        200,
+      );
+      const [canned] = await db
+        .insert(cannedResponse)
+        .values({
+          workspaceId: orgA,
+          title: `Ack ${chatId}`,
+          body: `On it (${chatId}).`,
+        })
+        .returning();
+      const actions = [
+        { type: "send_canned_reply" as const, cannedResponseId: canned!.id },
+      ];
+      const [macro] = await db
+        .insert(inboxMacro)
+        .values({ workspaceId: orgA, name: `Ack ${chatId}`, actions })
+        .returning();
+      const sentText = () =>
+        requestsOf("sendMessage").filter(
+          (r) =>
+            r.body.text === canned!.body && r.body.chat_id === String(chatId),
+        );
+
+      // Staff run the macro: the reply goes out once the run commits.
+      const run = await json<{ status: string }>(
+        call(
+          memberA,
+          "POST",
+          `/api/organizations/${orgA}/automation/macros/${macro!.id}/run`,
+          { conversationId: conv.id },
+        ),
+        200,
+      );
+      expect(run.status).toBe("succeeded");
+      expect(sentText()).toHaveLength(1);
+
+      // A rule the worker runs on the customer's next message does too.
+      await db
+        .delete(automationEvent)
+        .where(eq(automationEvent.workspaceId, orgA));
+      const [rule] = await db
+        .insert(automationRule)
+        .values({
+          workspaceId: orgA,
+          name: `Ack rule ${chatId}`,
+          event: "message_received",
+          actions,
+        })
+        .returning();
+      try {
+        await postUpdate(
+          botA.id,
+          recordedUpdate("update-text", { chatId }),
+          botA.secret,
+        );
+        const [queued] = await db
+          .select()
+          .from(automationEvent)
+          .where(
+            and(
+              eq(automationEvent.workspaceId, orgA),
+              eq(automationEvent.conversationId, conv.id),
+              eq(automationEvent.event, "message_received"),
+            ),
+          );
+        await processDueAutomationEvents({ workspaceId: orgA });
+        // A retried event (lease lost) does not reply again.
+        expect(await processAutomationEvent(queued!)).toBe(0);
+        const runs = await db
+          .select({ id: automationRuleRun.id })
+          .from(automationRuleRun)
+          .where(eq(automationRuleRun.ruleId, rule!.id));
+        expect(runs).toHaveLength(1);
+      } finally {
+        await db.delete(automationRule).where(eq(automationRule.id, rule!.id));
+      }
+      expect(sentText()).toHaveLength(2);
+      const replies = await db
+        .select({
+          senderType: message.senderType,
+          status: message.deliveryStatus,
+        })
+        .from(message)
+        .where(
+          and(
+            eq(message.conversationId, conv.id),
+            eq(message.content, canned!.body),
+          ),
+        )
+        .orderBy(asc(message.createdAt));
+      expect(replies).toEqual([
+        { senderType: "human", status: "sent" },
+        { senderType: "agent", status: "sent" },
+      ]);
     });
 
     it("sends a flow reply's quick replies as inline buttons (issue #494)", async () => {

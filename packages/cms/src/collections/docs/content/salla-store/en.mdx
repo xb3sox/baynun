@@ -1,23 +1,36 @@
 ---
 title: Add Wasil to your Salla store
-description: Put the chat button on your Salla storefront, and let your agent answer order status questions from Salla itself.
+description: Connect your Salla store so your agent knows your products and answers order status questions from Salla itself, then put the chat button on your storefront.
 category: channels
 order: 3
-tags: [salla, store, ecommerce, orders, widget]
+tags: [salla, store, ecommerce, orders, products, widget]
 status: published
 faq:
   - q: Can the agent tell customers where their order is?
     a: Yes, once your workspace is connected to Salla. The reply comes from Salla, not from the AI, so a status is never made up.
   - q: Can a customer look up someone else's order?
     a: No. The order number must match the customer's phone number. A mismatch gets the same reply as an order that does not exist.
+  - q: Does the agent mention products I have hidden?
+    a: No. Hidden and deleted products are left out when your store is read.
+  - q: Who can connect Salla?
+    a: The workspace owner.
 ---
 
-## Add the chat button
+## Connect your store
 
-1. In Wasil, open your agent and go to **Deploy**. Copy the embed code.
-2. In your Salla dashboard, open the store settings and find the custom code or footer scripts option.
-3. Paste the embed code in the footer section and save.
-4. Refresh your store and look for the chat button.
+1. In Wasil, open **Settings → Integrations**.
+2. On the **Salla store** card, choose **Connect Salla**.
+3. Approve access in Salla. You come back to Wasil and the card shows **Connected**.
+
+If the card says Salla is not available yet, [contact us](/contact) and we will set it up with you.
+
+## Add your products to an agent
+
+On the same card, choose an agent and select **Sync now**. Your store details and every product customers can see appear in the agent's **Knowledge** within a few minutes. Hidden and deleted products are left out.
+
+When you change a product in Salla, Wasil reads the store again within a few minutes. You can also select **Sync now** at any time.
+
+Pages such as your about page or return policy are not part of the product sync. Add their links as a website source on the agent's **Knowledge** page.
 
 ## Order status replies
 
@@ -26,4 +39,21 @@ When your workspace is connected to Salla, a customer can ask about an order in 
 - On WhatsApp, the order must belong to the number the customer writes from.
 - On your website, the customer also gives the Saudi mobile number used for the order.
 
-To connect your Salla store, [contact us](/contact) and we will set it up with you.
+## Orders and abandoned carts
+
+New orders and abandoned carts from your store are kept in Wasil. Only a summary is stored: the order or cart, its total, its item count and how to reach the customer. Addresses and payment details are never stored.
+
+## Automatic WhatsApp messages
+
+With WhatsApp connected, you can send an approved template message on its own when an order is placed or when a shipment is created for it. Open **Settings → Channels**, choose **Manage** on your WhatsApp number and set it up under **Automatic messages**. Only customers who have already messaged that number receive it, and customers who opted out are skipped.
+
+## Add the chat button
+
+1. In Wasil, open your agent and go to **Deploy**. Copy the embed code.
+2. In your Salla dashboard, open the store settings and find the custom code or footer scripts option.
+3. Paste the embed code in the footer section and save.
+4. Refresh your store and look for the chat button.
+
+## Disconnect
+
+Choose **Disconnect** on the **Salla store** card. We remove the store's access, its products from your agents' knowledge, and the stored orders and abandoned carts. This cannot be undone.

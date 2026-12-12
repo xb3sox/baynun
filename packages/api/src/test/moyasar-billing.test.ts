@@ -19,7 +19,11 @@ import { logger } from "@workspace/shared/logger";
 
 import { createMoyasarSimulator } from "./moyasar-simulator";
 
-import type { RenewalDowngradeNotice } from "@workspace/billing-web/moyasar";
+import type {
+  RenewalDowngradeNotice,
+  RenewalDunningNotice,
+  RenewalNotice,
+} from "@workspace/billing-web/moyasar";
 
 const SECRET = vi.hoisted(() => {
   const secret = "whsec_test_moyasar_0123456789";
@@ -28,14 +32,20 @@ const SECRET = vi.hoisted(() => {
   return secret;
 });
 
-// The SAR catalog is a later issue: give the suite its own server-side prices.
+/**
+ * Suite switches: paid checkout on (it ships off), and the suite's prices are
+ * charged as-is unless a test turns on the real VAT addition.
+ */
+const pricing = vi.hoisted(() => ({ checkoutEnabled: true, vat: false }));
+
+// Give the suite its own server-side prices.
 vi.mock("@workspace/billing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/billing")>();
   const base = { type: "flat", custom: false, hidden: false } as const;
   // A real premium variant id, priced in SAR here, so entitlements resolve
   // the premium plan from it (plan lookup reads the real catalog).
   const premium = actual.config.plans
-    .find((plan) => plan.id === "premium")!
+    .find((plan) => plan.id === "starter")!
     .variants.find((v) => v.model === "recurring" && v.interval === "month")!;
   const variants: Record<string, unknown> = {
     [premium.id]: {
@@ -72,6 +82,12 @@ vi.mock("@workspace/billing", async (importOriginal) => {
   };
   return {
     ...actual,
+    // Founding-50 seats are global; founding-checkout.test.ts owns them.
+    FOUNDING_OFFER: { ...actual.FOUNDING_OFFER, stores: 0 },
+    get PAID_CHECKOUT_ENABLED() {
+      return pricing.checkoutEnabled;
+    },
+    addVat: (cost: number) => (pricing.vat ? actual.addVat(cost) : cost),
     findVariantById: (id: string) =>
       (variants[id] as ReturnType<typeof actual.findVariantById>) ??
       actual.findVariantById(id),
@@ -93,7 +109,7 @@ const { runBillingReconciliation } =
 const { config: billingConfig } = await import("@workspace/billing");
 /** The real premium monthly variant (priced in SAR by the mock above). */
 const PREMIUM = billingConfig.plans
-  .find((plan) => plan.id === "premium")!
+  .find((plan) => plan.id === "starter")!
   .variants.find((v) => v.model === "recurring" && v.interval === "month")!.id;
 const { preset } = await import("@workspace/billing-web/moyasar/env");
 
@@ -343,6 +359,33 @@ describe("moyasar checkout", () => {
     expect(await auditsOf(orgA, "billing.checkout.created")).not.toHaveLength(
       0,
     );
+  });
+
+  it("charges the pre-VAT catalog price plus 15% VAT", async () => {
+    pricing.vat = true;
+    try {
+      const before = sim.requests.length;
+      expect((await checkout(owner, orgA)).status).toBe(200);
+      const [req] = sim.requests.slice(before);
+      expect(req!.body).toMatchObject({ amount: 11_385, currency: "SAR" });
+    } finally {
+      pricing.vat = false;
+    }
+  });
+
+  it("refuses paid checkout while payments are switched off", async () => {
+    pricing.checkoutEnabled = false;
+    try {
+      const before = sim.requests.length;
+      const res = await checkout(owner, orgA);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({
+        code: "billing:error.checkoutDisabled",
+      });
+      expect(sim.requests.length).toBe(before);
+    } finally {
+      pricing.checkoutEnabled = true;
+    }
   });
 
   it("refuses variants it cannot price in SAR, and discount codes", async () => {
@@ -764,7 +807,7 @@ describe("moyasar refund lifecycle", () => {
     const referenceId = await createOrg(owner, "pfull");
     const { attempt, payment } = await paidPeriod(referenceId, PREMIUM);
     expect(await entitlementsOf(owner, referenceId)).toMatchObject({
-      plan: "premium",
+      plan: "starter",
       billing: { status: "active" },
     });
 
@@ -776,7 +819,7 @@ describe("moyasar refund lifecycle", () => {
       refundedAmount: 3_000,
     });
     expect((await subscriptionsOf(referenceId))[0]!.status).toBe("active");
-    expect((await entitlementsOf(owner, referenceId)).plan).toBe("premium");
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
 
     sim.refund(payment.id, 16_900);
     await webhook(payment.id, "payment_refunded");
@@ -860,7 +903,7 @@ describe("moyasar refund lifecycle", () => {
     const current = subs.find((s) => s.externalId === second.attempt.id);
     expect(current!.status).toBe("active");
     expect(await entitlementsOf(owner, referenceId)).toMatchObject({
-      plan: "premium",
+      plan: "starter",
       billing: { status: "active" },
     });
   });
@@ -2225,7 +2268,7 @@ describe("moyasar renewal", () => {
   describe("unpaid renewal downgrade (#378)", () => {
     /** A pass at `at` that records every notice it sends. */
     const passAt = async (referenceId: string, at: Date) => {
-      const warnings: RenewalDowngradeNotice[] = [];
+      const warnings: RenewalDunningNotice[] = [];
       const downgrades: RenewalDowngradeNotice[] = [];
       const result = await renewMoyasarSubscriptions({
         returnUrl: RETURN_URL,
@@ -2250,9 +2293,13 @@ describe("moyasar renewal", () => {
       const { subscriptionId } = await periodEndingAt(referenceId, endsAt);
       await renew(referenceId);
       const [renewal] = await renewalOf(subscriptionId);
-      await renew(referenceId, new Date(endsAt.getTime() + 60_000));
+      // Day 0: the pass that moves it to past_due sends the first notice.
+      const lapse = await passAt(
+        referenceId,
+        new Date(endsAt.getTime() + 60_000),
+      );
       expect(await statusOf(referenceId, subscriptionId)).toBe("past_due");
-      return { referenceId, endsAt, subscriptionId, renewal: renewal! };
+      return { referenceId, endsAt, subscriptionId, renewal: renewal!, lapse };
     }
 
     it("keeps the renewal invoice payable for the whole 7-day grace", async () => {
@@ -2263,42 +2310,96 @@ describe("moyasar renewal", () => {
       );
     });
 
-    it("warns the owner once on day 5, before the downgrade", async () => {
-      const { referenceId, endsAt, subscriptionId, renewal } =
+    it("sends dunning notices on days 0, 3 and 6, once each, before the downgrade", async () => {
+      const { referenceId, endsAt, subscriptionId, renewal, lapse } =
         await lapsedRenewal("lapse-warn");
-
-      const day4 = await passAt(
+      const at = (days: number, ms = 0) =>
+        new Date(endsAt.getTime() + days * DAY + ms);
+      const notice = (stage: string) => ({
         referenceId,
-        new Date(endsAt.getTime() + 4 * DAY),
-      );
-      expect(day4.warnings).toHaveLength(0);
+        variantId: "sar-month",
+        amount: 9_900,
+        currency: "SAR",
+        periodEndsAt: endsAt,
+        downgradesAt: at(7),
+        invoiceUrl: renewal.providerInvoiceUrl,
+        stage,
+      });
 
-      const day5 = await passAt(
-        referenceId,
-        new Date(endsAt.getTime() + 5 * DAY + 60_000),
-      );
-      expect(day5.result).toMatchObject({ warned: 1, downgraded: 0 });
-      expect(day5.warnings).toEqual([
-        {
-          referenceId,
-          variantId: "sar-month",
-          amount: 9_900,
-          currency: "SAR",
-          periodEndsAt: endsAt,
-          downgradesAt: new Date(endsAt.getTime() + 7 * DAY),
-          invoiceUrl: renewal.providerInvoiceUrl,
-        },
-      ]);
-      expect(day5.downgrades).toHaveLength(0);
+      // Day 0: the pass that moved it to past_due; then its re-runs.
+      expect(lapse.result).toMatchObject({ pastDue: 1, warned: 1 });
+      expect(lapse.warnings).toEqual([notice("first")]);
+      expect(lapse.downgrades).toHaveLength(0);
+      const day2 = await passAt(referenceId, at(2));
+      expect(day2.warnings).toHaveLength(0);
+
+      const day3 = await passAt(referenceId, at(3));
+      expect(day3.result).toMatchObject({ warned: 1, downgraded: 0 });
+      expect(day3.warnings).toEqual([notice("reminder")]);
+      expect((await passAt(referenceId, at(5))).warnings).toHaveLength(0);
+
+      const day6 = await passAt(referenceId, at(6, 60_000));
+      expect(day6.result).toMatchObject({ warned: 1, downgraded: 0 });
+      expect(day6.warnings).toEqual([notice("final")]);
+      expect(day6.downgrades).toHaveLength(0);
       expect(await statusOf(referenceId, subscriptionId)).toBe("past_due");
 
-      // Re-run (another worker, the next pass): no second warning.
-      const again = await passAt(
-        referenceId,
-        new Date(endsAt.getTime() + 6 * DAY),
-      );
+      // Re-run (another worker, the next pass): no further notice.
+      const again = await passAt(referenceId, at(7, -60_000));
       expect(again.result).toMatchObject({ warned: 0, downgraded: 0 });
       expect(again.warnings).toHaveLength(0);
+    });
+
+    it("sends only the latest due notice after a missed pass", async () => {
+      const { referenceId, endsAt } = await lapsedRenewal("lapse-late");
+      // Day 0 ran in `lapsedRenewal`; no pass ran on days 1 to 5.
+      const day6 = await passAt(
+        referenceId,
+        new Date(endsAt.getTime() + 6 * DAY + 60_000),
+      );
+      expect(day6.warnings.map((n) => n.stage)).toEqual(["final"]);
+    });
+
+    it("sends no dunning notice once the renewal is paid", async () => {
+      const { referenceId, endsAt, subscriptionId, renewal, lapse } =
+        await lapsedRenewal("lapse-dun-paid");
+      expect(lapse.warnings).toHaveLength(1);
+
+      const paid = sim.pay(renewal.providerInvoiceId!);
+      expect((await webhook(paid.id)).status).toBe(200);
+      expect(await statusOf(referenceId, subscriptionId)).toBe("active");
+
+      for (const days of [3, 6]) {
+        const pass = await passAt(
+          referenceId,
+          new Date(endsAt.getTime() + days * DAY + 60_000),
+        );
+        expect(pass.result).toMatchObject({ warned: 0, downgraded: 0 });
+        expect(pass.warnings).toHaveLength(0);
+      }
+    });
+
+    it("sends no dunning notice for a renewal paid during the pass", async () => {
+      const a = await lapsedRenewal("lapse-race-a");
+      const b = await lapsedRenewal("lapse-race-b");
+      const [first, second] = [a, b].sort(
+        (x, y) => x.endsAt.getTime() - y.endsAt.getTime(),
+      );
+      const warned: string[] = [];
+      const result = await renewMoyasarSubscriptions({
+        returnUrl: RETURN_URL,
+        referenceIds: [first!.referenceId, second!.referenceId],
+        now: () => new Date(second!.endsAt.getTime() + 3 * DAY),
+        // The first notice's send: the other renewal is paid meanwhile.
+        onDowngradeWarning: async (notice) => {
+          warned.push(notice.referenceId);
+          if (warned.length > 1) return;
+          const paid = sim.pay(second!.renewal.providerInvoiceId!);
+          expect((await webhook(paid.id)).status).toBe(200);
+        },
+      });
+      expect(warned).toEqual([first!.referenceId]);
+      expect(result).toMatchObject({ warned: 1 });
     });
 
     it("downgrades to Free 7 days after the period end and cancels the open invoice", async () => {
@@ -2451,8 +2552,11 @@ describe("moyasar renewal", () => {
       expect(await renewalLinkOf(referenceId)).toBeNull();
     });
 
-    it("the worker emails the owner the warning and the downgrade", async () => {
-      const { referenceId, endsAt } = await lapsedRenewal("lapse-mail");
+    it("the worker emails the owner each dunning notice and the downgrade", async () => {
+      const referenceId = await createOrg(owner, "lapse-mail");
+      const endsAt = new Date(Date.now() + DAY);
+      await periodEndingAt(referenceId, endsAt);
+      await renew(referenceId);
       const { notifyDowngradeWarning, notifyDowngrade } =
         await import("../modules/billing/renewal-downgrade");
       const sent: { to: string; template: string; variables: object }[] = [];
@@ -2471,8 +2575,9 @@ describe("moyasar renewal", () => {
           onDowngradeWarning: (notice) => notifyDowngradeWarning(notice, deps),
           onDowngrade: (notice) => notifyDowngrade(notice, deps),
         });
-      await pass(new Date(endsAt.getTime() + 5 * DAY + 60_000));
-      await pass(new Date(endsAt.getTime() + 7 * DAY));
+      for (const days of [0, 3, 6, 7]) {
+        await pass(new Date(endsAt.getTime() + days * DAY + 60_000));
+      }
 
       const [ownerRow] = await db
         .select({ email: user.email })
@@ -2484,13 +2589,18 @@ describe("moyasar renewal", () => {
       ).toString();
       expect(sent.map((e) => [e.to, e.template])).toEqual([
         [ownerRow!.email, "renewal-overdue"],
+        [ownerRow!.email, "renewal-overdue"],
+        [ownerRow!.email, "renewal-overdue"],
         [ownerRow!.email, "plan-downgraded"],
       ]);
+      expect(
+        sent.slice(0, 3).map((e) => (e.variables as { stage: string }).stage),
+      ).toEqual(["first", "reminder", "final"]);
       expect(sent[0]!.variables).toMatchObject({ url: billingUrl });
       expect((sent[0]!.variables as Record<string, string>).amount).toContain(
         "99.00",
       );
-      expect(sent[1]!.variables).toMatchObject({ url: billingUrl });
+      expect(sent[3]!.variables).toMatchObject({ url: billingUrl });
     });
   });
 
@@ -2578,7 +2688,7 @@ describe("moyasar renewal", () => {
     const [renewal] = await renewalOf(current!.id);
     const paid = sim.pay(renewal!.providerInvoiceId!);
     expect((await webhook(paid.id)).status).toBe(200);
-    expect((await entitlementsOf(owner, referenceId)).plan).toBe("premium");
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
 
     // Refunding the running period ends it; the renewal has not started.
     sim.refund(payment.id, 19_900);
@@ -2705,7 +2815,7 @@ describe("moyasar renewal", () => {
 
     sim.failNext(`/invoices/${renewal!.providerInvoiceId!}/cancel`, 500);
     await paidPeriod(referenceId, PREMIUM);
-    expect((await entitlementsOf(owner, referenceId)).plan).toBe("premium");
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
   });
 
   it("reports a price change on the renewal it applies to, before it is paid", async () => {
@@ -2852,5 +2962,218 @@ describe("moyasar renewal", () => {
     );
     await runBillingReconciliation({ referenceIds: [referenceId] });
     expect(await renewalOf(subscriptionId)).toHaveLength(1);
+  });
+});
+
+describe("annual plans (#590)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const RETURN_URL = `${ORIGIN}/dashboard`;
+  /** The real Starter annual variant: 10 x the monthly price. */
+  const STARTER_YEAR = billingConfig.plans
+    .find((plan) => plan.id === "starter")!
+    .variants.find((v) => v.model === "recurring" && v.interval === "year")!;
+  const STARTER_MONTH = billingConfig.plans
+    .find((plan) => plan.id === "starter")!
+    .variants.find((v) => v.model === "recurring" && v.interval === "month")!;
+
+  /** A paid annual period whose end is moved to `endsAt`. */
+  async function yearEndingAt(referenceId: string, endsAt: Date) {
+    const paid = await paidPeriod(referenceId, STARTER_YEAR.id);
+    const [sub] = await subscriptionsOf(referenceId);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: endsAt })
+      .where(eq(subscription.id, sub!.id));
+    return { ...paid, subscriptionId: sub!.id };
+  }
+
+  const passAt = async (referenceId: string, now = new Date()) => {
+    const notices: RenewalNotice[] = [];
+    const result = await renewMoyasarSubscriptions({
+      returnUrl: RETURN_URL,
+      referenceIds: [referenceId],
+      now: () => now,
+      onRenewalNotice: (notice) => {
+        notices.push(notice);
+        return Promise.resolve();
+      },
+    });
+    return { result, notices };
+  };
+
+  it("charges the annual price (10 x monthly) plus VAT for one year", async () => {
+    expect(STARTER_YEAR).toMatchObject({ cost: 149_000 });
+    expect(STARTER_MONTH).toMatchObject({ cost: 14_900 });
+    pricing.vat = true;
+    try {
+      const referenceId = await createOrg(owner, "year-vat");
+      const before = sim.requests.length;
+      const { attempt } = await paidPeriod(referenceId, STARTER_YEAR.id);
+      const req = sim.requests
+        .slice(before)
+        .find((r) => r.method === "POST" && r.path === "/invoices");
+      // 1,490.00 SAR + 15% VAT = 1,713.50 SAR.
+      expect(req!.body).toMatchObject({ amount: 171_350, currency: "SAR" });
+      expect(attempt).toMatchObject({ amount: 171_350, interval: "year" });
+      const [sub] = await subscriptionsOf(referenceId);
+      expect(sub!.periodEndsAt.toISOString()).toBe(
+        addInterval(sub!.periodStartsAt, "year").toISOString(),
+      );
+      expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
+    } finally {
+      pricing.vat = false;
+    }
+  });
+
+  it("issues the annual renewal 7 days ahead and tells the payer once", async () => {
+    const referenceId = await createOrg(owner, "year-notice");
+    const endsAt = new Date(Date.now() + 6 * DAY);
+    const { subscriptionId } = await yearEndingAt(referenceId, endsAt);
+
+    const first = await passAt(referenceId);
+    expect(first.result).toMatchObject({ invoiced: 1, errors: 0 });
+    const [renewal] = await renewalOf(subscriptionId);
+    expect(renewal).toMatchObject({
+      interval: "year",
+      variantId: STARTER_YEAR.id,
+      amount: 149_000,
+    });
+    expect(first.notices).toEqual([
+      {
+        referenceId,
+        variantId: STARTER_YEAR.id,
+        amount: 149_000,
+        currency: "SAR",
+        periodEndsAt: endsAt,
+        invoiceUrl: renewal!.providerInvoiceUrl,
+      },
+    ]);
+    // Idempotent: a second pass issues and announces nothing more.
+    const second = await passAt(referenceId);
+    expect(second.result).toMatchObject({ invoiced: 0 });
+    expect(second.notices).toHaveLength(0);
+  });
+
+  it("keeps the 3-day lead for monthly periods, and a year 8 days out waits", async () => {
+    const monthly = await createOrg(owner, "year-monthly");
+    const paid = await paidPeriod(monthly);
+    const [sub] = await subscriptionsOf(monthly);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: new Date(Date.now() + 6 * DAY) })
+      .where(eq(subscription.id, sub!.id));
+    expect(paid.attempt.interval).toBe("month");
+    const month = await passAt(monthly);
+    expect(month.result).toMatchObject({ invoiced: 0 });
+
+    const early = await createOrg(owner, "year-early");
+    await yearEndingAt(early, new Date(Date.now() + 8 * DAY));
+    expect((await passAt(early)).result).toMatchObject({ invoiced: 0 });
+    // A day later it is inside the 7-day lead.
+    expect(
+      (await passAt(early, new Date(Date.now() + 1.5 * DAY))).result,
+    ).toMatchObject({ invoiced: 1 });
+  });
+
+  it("a monthly renewal sends no renewal notice", async () => {
+    const referenceId = await createOrg(owner, "year-none");
+    await paidPeriod(referenceId);
+    const [sub] = await subscriptionsOf(referenceId);
+    await db
+      .update(subscription)
+      .set({ periodEndsAt: new Date(Date.now() + DAY) })
+      .where(eq(subscription.id, sub!.id));
+    const { result, notices } = await passAt(referenceId);
+    expect(result).toMatchObject({ invoiced: 1 });
+    expect(notices).toHaveLength(0);
+  });
+
+  it("a year renewed late, after it ended, gets no advance notice", async () => {
+    const referenceId = await createOrg(owner, "year-late");
+    await yearEndingAt(referenceId, new Date(Date.now() - DAY));
+    const { result, notices } = await passAt(referenceId);
+    expect(result).toMatchObject({ invoiced: 1 });
+    expect(notices).toHaveLength(0);
+  });
+
+  it("a failed notice is logged and keeps the invoice", async () => {
+    const referenceId = await createOrg(owner, "year-fail");
+    const { subscriptionId } = await yearEndingAt(
+      referenceId,
+      new Date(Date.now() + 5 * DAY),
+    );
+    const onRenewalNotice = vi.fn<() => Promise<void>>(() =>
+      Promise.reject(new Error("smtp down")),
+    );
+    expect(
+      await renewMoyasarSubscriptions({
+        returnUrl: RETURN_URL,
+        referenceIds: [referenceId],
+        onRenewalNotice,
+      }),
+    ).toMatchObject({ invoiced: 1, errors: 0 });
+    expect(onRenewalNotice).toHaveBeenCalledTimes(1);
+    expect(await renewalOf(subscriptionId)).toHaveLength(1);
+  });
+
+  it("the worker emails the billing owner the renewal date and amount", async () => {
+    const referenceId = await createOrg(owner, "year-mail");
+    await yearEndingAt(referenceId, new Date(Date.now() + 6 * DAY));
+    const sent: { to: string; variables: Record<string, string> }[] = [];
+    const { notifyRenewalNotice } =
+      await import("../modules/billing/renewal-notice");
+    await renewMoyasarSubscriptions({
+      returnUrl: RETURN_URL,
+      referenceIds: [referenceId],
+      onRenewalNotice: (notice) =>
+        notifyRenewalNotice(notice, {
+          isConfigured: () => true,
+          send: (email) => {
+            sent.push(email);
+            return Promise.resolve();
+          },
+        }),
+    });
+    const [ownerRow] = await db
+      .select({ email: user.email })
+      .from(user)
+      .where(eq(user.id, owner.id));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe(ownerRow!.email);
+    expect(sent[0]!.variables.url).toBe(
+      new URL(
+        `/dashboard/moy-year-mail-${RUN_ID}/settings/billing`,
+        process.env.URL,
+      ).toString(),
+    );
+    expect(sent[0]!.variables.amount).toBe("1,490.00 SAR");
+    expect(sent[0]!.variables.renewsOn).toBeTruthy();
+  });
+
+  it("follows the #141 refund rules: a partial refund keeps the year, a full one ends it", async () => {
+    const referenceId = await createOrg(owner, "year-refund");
+    const { attempt, payment } = await paidPeriod(referenceId, STARTER_YEAR.id);
+
+    sim.refund(payment.id, 50_000);
+    await webhook(payment.id, "payment_refunded");
+    expect(await attemptById(attempt.id)).toMatchObject({
+      status: "partially_refunded",
+      refundedAmount: 50_000,
+    });
+    expect((await subscriptionsOf(referenceId))[0]!.status).toBe("active");
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("starter");
+
+    sim.refund(payment.id, 99_000);
+    await webhook(payment.id, "payment_refunded");
+    expect(await attemptById(attempt.id)).toMatchObject({
+      status: "refunded",
+      refundedAmount: 149_000,
+    });
+    const [sub] = await subscriptionsOf(referenceId);
+    expect(sub!.status).toBe("canceled");
+    expect(sub!.periodEndsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect((await entitlementsOf(owner, referenceId)).plan).toBe("free");
+    // A refunded year is never renewed.
+    expect((await passAt(referenceId)).result).toMatchObject({ invoiced: 0 });
   });
 });

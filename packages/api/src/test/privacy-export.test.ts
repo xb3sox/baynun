@@ -15,7 +15,11 @@ import {
   appointmentRequest,
   auditEvent,
   channelConnection,
+  channelOptOut,
   contact,
+  contactField,
+  contactNote,
+  contactSegment,
   conversation,
   dataSource,
   emailChannel,
@@ -26,6 +30,7 @@ import {
   messageAttachment,
   notification,
   organization,
+  telegramChannel,
   user,
   webhookEndpoint,
   workspaceSecret,
@@ -113,6 +118,12 @@ interface ExportFile {
   leads: { id: string }[];
   appointments: { id: string }[];
   notifications: { id: string }[];
+  channelOptOuts: {
+    channel: string;
+    contactId: string;
+    optedOut: boolean;
+    keyword: string | null;
+  }[];
   invitations: { email: string }[];
   auditEvents: { action: string }[];
 }
@@ -305,6 +316,25 @@ beforeAll(async () => {
     address: `support-${RUN_ID}@example.com`,
     inboundTokenHash: `${SECRET}-inbound`,
   });
+  const [bot] = await db
+    .insert(telegramChannel)
+    .values({
+      workspaceId: orgId,
+      agentId,
+      botId: `bot-${RUN_ID}`,
+      botTokenEncrypted: `${SECRET}-bot`,
+      webhookSecretHash: `${SECRET}-hook`,
+    })
+    .returning({ id: telegramChannel.id });
+  // A STOP on the Telegram bot (missions, #648).
+  await db.insert(channelOptOut).values({
+    workspaceId: orgId,
+    channel: "telegram",
+    telegramChannelId: bot!.id,
+    contactId,
+    eventAt: new Date(),
+    keyword: "stop",
+  });
 
   await seedOtherWorkspace();
 }, 60_000);
@@ -370,6 +400,14 @@ describe("Issue #76: workspace data export", () => {
     expect(file.leads).toHaveLength(1);
     expect(file.appointments).toHaveLength(1);
     expect(file.notifications).toHaveLength(1);
+    expect(file.channelOptOuts).toEqual([
+      expect.objectContaining({
+        channel: "telegram",
+        contactId,
+        optedOut: true,
+        keyword: "stop",
+      }),
+    ]);
     expect(file.invitations.map((i) => i.email)).toEqual([
       `invitee-${RUN_ID}@example.com`,
     ]);
@@ -425,6 +463,114 @@ describe("Issue #76: workspace data export", () => {
     expect(result.file.truncated.messages).toBe(true);
     expect(result.file.truncated.conversations).toBe(false);
     expect(result.truncated).toEqual(["messages"]);
+  });
+
+  it("carries the contact profile data: custom fields, notes, segments (#480)", async () => {
+    const [field] = await db
+      .insert(contactField)
+      .values({
+        workspaceId: orgId,
+        key: "tier",
+        label: "Tier",
+        type: "select",
+        options: ["gold", "silver"],
+      })
+      .returning();
+    await db
+      .update(contact)
+      .set({ customFields: { tier: "gold" }, emailTrusted: true })
+      .where(eq(contact.id, contactId));
+    const [note] = await db
+      .insert(contactNote)
+      .values({
+        workspaceId: orgId,
+        contactId,
+        authorUserId: owner.id,
+        body: `note-${RUN_ID}`,
+      })
+      .returning();
+    const [segment] = await db
+      .insert(contactSegment)
+      .values({
+        workspaceId: orgId,
+        name: `VIP ${RUN_ID}`,
+        filter: {
+          q: "sara",
+          fields: [{ key: "tier", op: "eq", value: "gold" }],
+        },
+        createdByUserId: owner.id,
+      })
+      .returning();
+    // Another workspace's notes, fields and segments never leak in.
+    const [otherContact] = await db
+      .select({ id: contact.id })
+      .from(contact)
+      .where(eq(contact.workspaceId, OTHER_ORG));
+    await db.insert(contactField).values({
+      workspaceId: OTHER_ORG,
+      key: `other-field-${RUN_ID}`,
+      label: "Other",
+    });
+    await db.insert(contactNote).values({
+      workspaceId: OTHER_ORG,
+      contactId: otherContact!.id,
+      body: `other-note-${RUN_ID}`,
+    });
+    await db.insert(contactSegment).values({
+      workspaceId: OTHER_ORG,
+      name: `other-segment-${RUN_ID}`,
+      filter: {},
+    });
+
+    const result = await buildWorkspaceExport(orgId);
+    const raw = JSON.stringify(result.file);
+    expect(raw).not.toContain(`other-field-${RUN_ID}`);
+    expect(raw).not.toContain(`other-note-${RUN_ID}`);
+    expect(raw).not.toContain(`other-segment-${RUN_ID}`);
+
+    expect(result.file.contacts).toEqual([
+      expect.objectContaining({
+        id: contactId,
+        customFields: { tier: "gold" },
+        emailTrusted: true,
+      }),
+    ]);
+    expect(result.file.contactFields).toEqual([
+      expect.objectContaining({
+        id: field!.id,
+        key: "tier",
+        label: "Tier",
+        type: "select",
+        options: ["gold", "silver"],
+      }),
+    ]);
+    expect(result.file.contactNotes).toEqual([
+      expect.objectContaining({
+        id: note!.id,
+        contactId,
+        authorUserId: owner.id,
+        body: `note-${RUN_ID}`,
+      }),
+    ]);
+    expect(result.file.contactSegments).toEqual([
+      expect.objectContaining({
+        id: segment!.id,
+        name: `VIP ${RUN_ID}`,
+        filter: segment!.filter,
+        createdByUserId: owner.id,
+      }),
+    ]);
+    expect(result.counts).toMatchObject({
+      contactFields: 1,
+      contactNotes: 1,
+      contactSegments: 1,
+    });
+
+    const cut = await buildWorkspaceExport(orgId, {
+      limits: { contactNotes: 0 },
+    });
+    expect(cut.file.contactNotes).toEqual([]);
+    expect(cut.truncated).toEqual(["contactNotes"]);
   });
 
   it("is rate-limited per workspace", async () => {

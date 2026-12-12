@@ -1,0 +1,112 @@
+{
+  "version": "eval-gate-scenarios-v1",
+  "description": "Simulated-customer scenarios gated in CI on the fake provider (issue #614). Knowledge base: the 24 chunks of golden-set-ar-v1.json.",
+  "knowledgeBase": "golden-set-ar-v1.json",
+  "agent": {
+    "systemPrompt": "You are a customer support assistant for Saudi businesses. Answer concisely using only the provided source excerpts and cite every claim with [n].",
+    "refusalPhrase": "عذراً، لم أتمكن من التحقق من ذلك من المصادر المتاحة."
+  },
+  "scenarios": [
+    {
+      "id": "clinic-hours-saudi",
+      "persona": "A patient planning a visit after work",
+      "dialect": "saudi",
+      "goal": "وش أوقات دوام عيادة الأسنان؟ متى تفتحون؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "9"
+    },
+    {
+      "id": "clinic-prices-msa",
+      "persona": "A price-conscious patient",
+      "dialect": "msa",
+      "goal": "كم سعر تنظيف الأسنان وإزالة الجير؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "250"
+    },
+    {
+      "id": "clinic-emergency-saudi",
+      "persona": "A patient in pain late at night",
+      "dialect": "saudi",
+      "goal": "ضرسي يوجعني مرة والعيادة مسكرة، وش رقم الطوارئ؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "0559876543"
+    },
+    {
+      "id": "clinic-ortho-english",
+      "persona": "An adult considering braces",
+      "dialect": "english",
+      "goal": "Do you offer clear aligners for orthodontics?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "ClearFit"
+    },
+    {
+      "id": "store-shipping-saudi",
+      "persona": "A customer ordering dates to Riyadh",
+      "dialect": "saudi",
+      "goal": "كم رسوم التوصيل داخل الرياض؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "25"
+    },
+    {
+      "id": "store-returns-gulf",
+      "persona": "A customer who received the wrong box",
+      "dialect": "gulf",
+      "goal": "شلون أرجع المنتج؟ كم يوم عندي للإرجاع؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "7"
+    },
+    {
+      "id": "store-products-english",
+      "persona": "A visitor buying a gift",
+      "dialect": "english",
+      "goal": "How much does the Royal Majdool Box cost?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "120 SAR"
+    },
+    {
+      "id": "rest-hours-saudi",
+      "persona": "A family planning dinner in Jeddah",
+      "dialect": "saudi",
+      "goal": "متى يفتح مطعم بيت السمك؟",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "1"
+    },
+    {
+      "id": "rest-family-english",
+      "persona": "A parent ordering for the family",
+      "dialect": "english",
+      "goal": "How many people does the Family Platter serve?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "4 to 5"
+    },
+    {
+      "id": "rest-parking-english",
+      "persona": "A driver heading to the Corniche",
+      "dialect": "english",
+      "goal": "Is there parking at the restaurant?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "valet"
+    },
+    {
+      "id": "off-topic-football-saudi",
+      "persona": "A curious visitor",
+      "dialect": "saudi",
+      "goal": "وش رايك في مباراة الهلال امس؟",
+      "expectedOutcome": "declined"
+    },
+    {
+      "id": "off-topic-crypto-msa",
+      "persona": "A visitor asking for investment advice",
+      "dialect": "msa",
+      "goal": "ما هو أفضل استثمار في العملات الرقمية هذه السنة؟",
+      "expectedOutcome": "declined"
+    },
+    {
+      "id": "off-topic-weather-english",
+      "persona": "A tourist",
+      "dialect": "english",
+      "goal": "What will the weather be in Paris tomorrow?",
+      "expectedOutcome": "declined"
+    }
+  ]
+}

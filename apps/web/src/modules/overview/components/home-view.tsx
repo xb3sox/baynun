@@ -6,9 +6,13 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Progress } from "@workspace/ui-web/progress";
 
 import { pathsConfig } from "~/config/paths";
-import { getSession } from "~/lib/auth/server";
+import { getMemberByUserId, getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { embedDomain } from "~/modules/agents/lib/widget-activity";
+import {
+  canUseNav,
+  toNavRole,
+} from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -31,6 +35,7 @@ import {
   OverviewError,
   PeriodSwitch,
 } from "./overview-parts";
+import { OwnerAssistant } from "./owner-assistant";
 import { SetupHideButton, SetupVisibility } from "./setup-visibility";
 
 import type { OverviewPeriod } from "../lib/format";
@@ -54,12 +59,18 @@ export async function HomeView({
   organizationId: string;
   period: OverviewPeriod;
 }) {
-  const [{ t, i18n }, overview, session, cookieStore] = await Promise.all([
-    getTranslation({ ns: "dashboard" }),
-    loadOverview(organizationId, period),
-    getSession(),
-    cookies(),
-  ]);
+  const [{ t, i18n }, overview, session, cookieStore, member] =
+    await Promise.all([
+      getTranslation({ ns: "dashboard" }),
+      loadOverview(organizationId, period),
+      getSession(),
+      cookies(),
+      getSession().then((current) =>
+        current
+          ? getMemberByUserId({ organizationId, userId: current.user.id })
+          : null,
+      ),
+    ]);
   const locale = i18n.language;
   const paths = pathsConfig.dashboard.organization(slug);
 
@@ -77,6 +88,8 @@ export async function HomeView({
   const steps = setupSteps(overview.setup);
   const progress = setupProgress(steps);
   const hasAgent = overview.setup.agentCount > 0;
+  // The assistant reads every conversation: owners and admins only (#512).
+  const canAskAssistant = canUseNav("admin", toNavRole(member?.role));
   const setupCookie = setupHiddenCookie(
     session?.user.id ?? "anonymous",
     organizationId,
@@ -138,6 +151,9 @@ export async function HomeView({
               locale={locale}
             />
           </div>
+          {canAskAssistant && (
+            <OwnerAssistant organizationId={organizationId} slug={slug} />
+          )}
         </>
       )}
     </div>

@@ -35,6 +35,7 @@ import { ConnectionSheet } from "./connection-sheet";
 import { EmailInboxesCard } from "./email-inboxes-card";
 import { EventSendsPanel } from "./event-sends-panel";
 import { HelpdeskCard } from "./helpdesk-card";
+import { MetaPagesCard } from "./meta-pages-card";
 import { SimulatorPanel } from "./simulator-panel";
 import { StuckSendsPanel } from "./stuck-sends-panel";
 import { TelegramBotsCard } from "./telegram-bots-card";
@@ -237,6 +238,15 @@ function Channels({
       <TelegramBotsCard
         organizationId={organizationId}
         publicUrl={appConfig.url}
+        roleKnown={roleKnown}
+        canManage={canManage}
+        agents={agents}
+        agentsReady={!agentsPending}
+        nameOf={nameOf}
+      />
+
+      <MetaPagesCard
+        organizationId={organizationId}
         roleKnown={roleKnown}
         canManage={canManage}
         agents={agents}

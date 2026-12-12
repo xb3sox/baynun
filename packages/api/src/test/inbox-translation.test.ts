@@ -1128,6 +1128,64 @@ describe("Issue #516: two-way auto-translate", () => {
     }
   });
 
+  it("keeps translating once the monthly conversation quota is used (issue #71)", async () => {
+    const thread = await seedThread(orgA, [
+      { senderType: "visitor", content: "شكرا جزيلا" },
+    ]);
+    const path = `${inbox(orgA)}/conversations/${thread.conversationId}`;
+    // Free limits (no trial): 50 AI-answered conversations this month, each
+    // one credit, which stays under the 100-credit ceiling.
+    const [workspace] = await db
+      .select({ trialEndsAt: organization.trialEndsAt })
+      .from(organization)
+      .where(eq(organization.id, orgA));
+    const trialEndsAt = workspace?.trialEndsAt ?? null;
+    await db
+      .update(organization)
+      .set({ trialEndsAt: null })
+      .where(eq(organization.id, orgA));
+    const answered = await db
+      .insert(conversation)
+      .values(
+        Array.from({ length: 50 }, (_, i) => ({
+          workspaceId: orgA,
+          agentId: agentA,
+          visitorId: `quota-${i}-${RUN_ID}`,
+          channel: "widget" as const,
+        })),
+      )
+      .returning({ id: conversation.id });
+    await db.insert(message).values(
+      answered.map(({ id }) => ({
+        conversationId: id,
+        senderType: "agent" as const,
+        content: "AI answer",
+        metadata: { creditMultiplier: 1 },
+      })),
+    );
+    fake.calls.length = 0;
+    try {
+      await json(
+        call(staff, "POST", `${path}/translations`, {
+          messageIds: thread.messageIds,
+        }),
+        200,
+      );
+      expect(fake.calls).toHaveLength(1);
+    } finally {
+      await db.delete(conversation).where(
+        inArray(
+          conversation.id,
+          answered.map(({ id }) => id),
+        ),
+      );
+      await db
+        .update(organization)
+        .set({ trialEndsAt })
+        .where(eq(organization.id, orgA));
+    }
+  });
+
   it("is unavailable without a live model provider", async () => {
     fake.offline = true;
     try {

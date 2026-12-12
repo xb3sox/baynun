@@ -408,6 +408,53 @@ export async function revokeShopifyAccess(
   );
 }
 
+/**
+ * A 503 for a Shopify webhook that cannot be handled right now (the shop is
+ * locked, or Shopify cannot tell us what we need): Shopify sends it again.
+ */
+export function shopifyRetryLater(message: string): HttpException {
+  return new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+    code: "shopify.retry_later",
+    message,
+  });
+}
+
+/**
+ * Whether the app is still installed on the shop for this token, asked with
+ * `shop.json` (only the shop's id). Only 401 and 404 mean it is not. A 429,
+ * a 5xx or no answer throws `shopifyRetryLater` (503): it does not tell.
+ */
+export async function isShopifyAppInstalled(
+  input: { shop: string; accessToken: string },
+  deps: { safeHttpDeps?: SafeHttpDeps } = {},
+): Promise<boolean> {
+  const shop = normalizeShopDomain(input.shop);
+  const response = await safeHttpRequest(
+    {
+      url: `https://${shop}/admin/api/${SHOPIFY_API_VERSION}/shop.json?fields=id`,
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "x-shopify-access-token": input.accessToken,
+      },
+      requireHttps: true,
+      allowedHosts: [shop],
+      maxRedirects: 0,
+      sameOriginOnly: true,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      maxBytes: MAX_RESPONSE_BYTES,
+    },
+    deps.safeHttpDeps,
+  ).catch(() => {
+    throw shopifyRetryLater("Shopify could not be reached");
+  });
+  if (response.status === 401 || response.status === 404) return false;
+  if (response.status === 429 || response.status >= 500) {
+    throw shopifyRetryLater(`Shopify answered HTTP ${response.status}`);
+  }
+  return true;
+}
+
 function parseJson<T extends z.ZodType>(
   body: Buffer,
   schema: T,

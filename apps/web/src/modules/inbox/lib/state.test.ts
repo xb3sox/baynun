@@ -5,10 +5,12 @@ import {
   composerModeFor,
   contactLabel,
   deliveryErrorCode,
+  deliveryProviderOf,
   deliveryThreadOf,
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
+  metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
@@ -297,6 +299,37 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(telegramFailureReasonKey(null)).toBe("generic");
   });
 
+  it("re-sends failed Messenger and Instagram replies only inside Meta's window", () => {
+    const open = deliveryThreadOf({
+      channel: "messenger",
+      whatsapp: null,
+      meta: { platform: "messenger", windowOpen: true },
+    });
+    const closed = deliveryThreadOf({
+      channel: "instagram",
+      whatsapp: null,
+      meta: { platform: "instagram", windowOpen: false },
+    });
+    expect(open).toEqual({ windowOpen: true, optedOut: false });
+    expect(retryActionFor(failed("unauthorized"), open)).toBe("retry");
+    expect(retryActionFor(failed("delivery_unconfirmed"), open)).toBe(
+      "confirm",
+    );
+    expect(retryActionFor(failed("unauthorized"), closed)).toBe("none");
+    expect(deliveryProviderOf("messenger")).toBe("meta");
+    expect(deliveryProviderOf("instagram")).toBe("meta");
+    expect(deliveryProviderOf("telegram")).toBe("telegram");
+    expect(deliveryProviderOf("whatsapp")).toBe("whatsapp");
+    expect(metaFailureReasonKey("outside_service_window")).toBe(
+      "outsideWindow",
+    );
+    expect(metaFailureReasonKey("recipient_unavailable")).toBe("unavailable");
+    expect(metaFailureReasonKey("unauthorized")).toBe("credentials");
+    expect(metaFailureReasonKey("channel_disconnected")).toBe("connection");
+    expect(metaFailureReasonKey("provider_error")).toBe("generic");
+    expect(metaFailureReasonKey("constructor")).toBe("generic");
+  });
+
   it("previews a template with the values typed so far", () => {
     expect(renderTemplatePreview("Hi {{1}}, order {{2}}", ["Sara", ""])).toBe(
       "Hi Sara, order {{2}}",
@@ -310,6 +343,9 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(
       errorKeyFor({ status: 409, code: "whatsapp.outside_service_window" }),
     ).toBe("errorWindowClosed");
+    expect(
+      errorKeyFor({ status: 409, code: "meta.outside_service_window" }),
+    ).toBe("errorMetaWindowClosed");
     expect(
       errorKeyFor({ status: 409, code: "whatsapp.contact_opted_out" }),
     ).toBe("errorOptedOut");

@@ -4,6 +4,7 @@ import { checkPgvectorVersion } from "@workspace/db/pgvector";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { drainTimeoutFromEnv } from "./drain";
 import { runWorker } from "./index";
 
 setOtelServiceName("wasil-worker");
@@ -43,6 +44,7 @@ async function main() {
   logger.info("Starting Wasil background ingestion worker");
   const exitCode = await runWorker({
     signal: controller.signal,
+    drainTimeoutMs: drainTimeoutFromEnv(),
     closePool: () => db.$client.end({ timeout: 5 }),
   });
   logger.info({ exitCode }, "Wasil ingestion worker stopped");

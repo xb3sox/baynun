@@ -652,6 +652,15 @@ describe("validateProductionConfig", () => {
       ).toEqual([]);
     });
 
+    it("rejects the Messenger and Instagram simulator being on", () => {
+      expect(names(withValue({ META_SIMULATOR_ENABLED: "true" }))).toEqual([
+        "META_SIMULATOR_ENABLED",
+      ]);
+      expect(
+        validateProductionConfig(withValue({ META_SIMULATOR_ENABLED: "off" })),
+      ).toEqual([]);
+    });
+
     it("allows the billing sandbox only for a local run", () => {
       expect(names(withValue({ BILLING_PROVIDER: "sandbox" }))).toEqual([
         "BILLING_PROVIDER",
@@ -820,6 +829,7 @@ describe("parity with the env presets", () => {
       "AI_MODEL_PRICES",
       ...billingKeys,
       "WHATSAPP_SIMULATOR_ENABLED",
+      "META_SIMULATOR_ENABLED",
       "AUTH_RATE_LIMIT_MULTIPLIER",
       "IP_RATE_LIMIT_MULTIPLIER",
       "ZATCA_SELLER_NAME_AR",

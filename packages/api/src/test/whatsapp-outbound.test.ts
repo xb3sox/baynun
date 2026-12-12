@@ -72,6 +72,14 @@ const AI_TEXT = "We open at 9.";
 const CUSTOMER_QUOTA_NOTICE =
   "عذرًا، لا يمكننا الرد تلقائيًا الآن. يُرجى المحاولة لاحقًا.";
 
+// The number check on connect (#669) never reaches Meta: unproven numbers.
+vi.mock("../modules/whatsapp/graph-provider", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../modules/whatsapp/graph-provider")
+  >()),
+  verifyWhatsAppNumber: async () => null,
+}));
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();

@@ -1,7 +1,10 @@
 import * as z from "zod";
 
 const modelOptionSchema = z.object({
+  /** Provider-qualified id (`anthropic:…`); OpenAI's are bare (issue #534). */
   model: z.string(),
+  /** openai, anthropic, google or compat (self-hosted). */
+  provider: z.string().optional(),
   creditMultiplier: z.number(),
 });
 
@@ -34,4 +37,15 @@ export function answeringModel(
     model: defaultModel ?? models[0]?.model ?? stored ?? "",
     replaced: !!stored,
   };
+}
+
+/** The model's name without its provider prefix (`anthropic:` etc.). */
+export function modelDisplayName({
+  model,
+  provider,
+}: AgentModelOption): string {
+  const prefix = `${provider}:`;
+  return provider && model.startsWith(prefix)
+    ? model.slice(prefix.length)
+    : model;
 }

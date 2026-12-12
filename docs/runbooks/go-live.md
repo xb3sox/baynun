@@ -247,7 +247,7 @@ gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
 - **Status page:** use a hosted status page fed by the same external monitor as G9, so there is no extra infrastructure. Hosting it apart from the app's host keeps it up during an outage. Add components for Web app, Widget and hosted chat, WhatsApp, and Billing.
 - **Incident updates:** post within 15 min of a confirmed customer-facing outage, then every 30 min until resolved, in Arabic and English.
 - **On-call:** one named person and one backup for launch week. G8, G9 and G10 alerts go to both by phone. Escalate to the backup after 15 min without an acknowledgement.
-- **Support:** the Wasil-run support inbox (#353) is watched in KSA business hours. First reply within 4 h. Outages are linked to the status page instead of being answered one by one.
+- **Support:** the Wasil-run support inbox (#353) is watched in KSA business hours. First reply within 4 h. Outages are linked to the status page instead of being answered one by one. Macros, refund rules and escalation: [support playbook](support-playbook.md).
 
 ### Rollback plan
 

@@ -6,7 +6,7 @@ import { FieldDescription, FieldLabel } from "@workspace/ui-web/field";
 import { RadioGroup, RadioGroupItem } from "@workspace/ui-web/radio-group";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
-import { answeringModel } from "../lib/agent-models";
+import { answeringModel, modelDisplayName } from "../lib/agent-models";
 
 import type { AgentModelOption, AgentModels } from "../lib/agent-models";
 
@@ -14,7 +14,8 @@ import type { AgentModelOption, AgentModels } from "../lib/agent-models";
  * The AI model the agent answers with (issue #416): the plan's models with
  * their credit multiplier; models above the plan are shown but locked.
  * `liveModel` is the model of the version chat answers with; on a published
- * agent a different pick answers only after the next release.
+ * agent a different pick answers only after the next release. Each model
+ * names its provider (issue #534).
  */
 export function ModelField({
   idPrefix,
@@ -77,6 +78,8 @@ export function ModelField({
           const nameId = `${idPrefix}-model-${option.model}-name`;
           const creditsId = `${idPrefix}-model-${option.model}-credits`;
           const lockedId = `${idPrefix}-model-${option.model}-locked`;
+          const providerId = `${idPrefix}-model-${option.model}-provider`;
+          const providerKey = providerLabelKey(option.provider);
           return (
             // Same pattern as LanguageField: the wrapping label forwards clicks.
             <FieldLabel
@@ -90,7 +93,9 @@ export function ModelField({
               <RadioGroupItem
                 value={option.model}
                 disabled={option.isLocked}
-                aria-labelledby={nameId}
+                aria-labelledby={
+                  providerKey ? `${nameId} ${providerId}` : nameId
+                }
                 aria-describedby={
                   option.isLocked ? `${lockedId} ${creditsId}` : creditsId
                 }
@@ -100,8 +105,13 @@ export function ModelField({
                 dir="ltr"
                 className="font-mono text-xs whitespace-nowrap"
               >
-                {option.model}
+                {modelDisplayName(option)}
               </span>
+              {providerKey && (
+                <span id={providerId} className="text-muted-foreground text-xs">
+                  {t(providerKey)}
+                </span>
+              )}
               {option.isLocked && (
                 <Badge id={lockedId} variant="outline">
                   {t("agents.create.settings.model.locked")}
@@ -140,4 +150,20 @@ export function ModelField({
       </p>
     </div>
   );
+}
+
+/** The provider's label key; null for one this app does not know. */
+function providerLabelKey(provider: string | undefined) {
+  switch (provider) {
+    case "openai":
+      return "agents.create.settings.model.provider.openai";
+    case "anthropic":
+      return "agents.create.settings.model.provider.anthropic";
+    case "google":
+      return "agents.create.settings.model.provider.google";
+    case "compat":
+      return "agents.create.settings.model.provider.compat";
+    default:
+      return null;
+  }
 }
