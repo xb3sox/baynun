@@ -1,7 +1,11 @@
 import { createHmac, hkdfSync } from "node:crypto";
 
 import { eq } from "@workspace/db";
-import { organization, trialRedemption } from "@workspace/db/schema";
+import {
+  organization,
+  storeIdentity,
+  trialRedemption,
+} from "@workspace/db/schema";
 
 import { env } from "../../env";
 
@@ -42,6 +46,45 @@ export const hashTrialIdentity = ({ kind, id }: TrialIdentity) =>
   createHmac("sha256", getIdentityKey()).update(`${kind}:${id}`).digest("hex");
 
 /**
+ * The kinds that prove a store for a Founding-50 seat (#689): a store or
+ * shop the workspace connected by OAuth (Salla, Zid, Shopify) or a live
+ * WhatsApp Business number Meta confirmed. A Facebook Page or Instagram
+ * account keys trials (#686) but is not a store and costs nothing to
+ * create, so it does not let a business claim another seat.
+ */
+const SEAT_IDENTITY_KINDS: ReadonlySet<TrialIdentity["kind"]> = new Set<
+  TrialIdentity["kind"]
+>(["salla", "zid", "shopify", "whatsapp", "whatsapp_phone"]);
+
+/**
+ * Records the store identities the workspace proved it controls (#689).
+ * Every caller of `claimTrialIdentities` passes only verified ones; those
+ * of a `SEAT_IDENTITY_KINDS` kind are kept, and a Founding-50 seat is
+ * claimed with one of them.
+ */
+export const recordStoreIdentities = async (
+  tx: AuditTx,
+  workspaceId: string,
+  identities: TrialIdentity[],
+  now = new Date(),
+) => {
+  const stores = identities.filter((identity) =>
+    SEAT_IDENTITY_KINDS.has(identity.kind),
+  );
+  if (stores.length === 0) return;
+  await tx
+    .insert(storeIdentity)
+    .values(
+      stores.map((identity) => ({
+        workspaceId,
+        identityHash: hashTrialIdentity(identity),
+        verifiedAt: now,
+      })),
+    )
+    .onConflictDoNothing();
+};
+
+/**
  * Keys the workspace's trial on the stores it connects: the first workspace
  * with a trial to connect one redeems it for good; any other workspace
  * connecting it ends its running trial now, so a new email does not get a
@@ -56,6 +99,7 @@ export const claimTrialIdentities = async (
   now = new Date(),
 ): Promise<boolean> => {
   if (identities.length === 0) return false;
+  await recordStoreIdentities(tx, workspaceId, identities, now);
   const [workspace] = await tx
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
