@@ -341,6 +341,61 @@ function numberedText(
     : cutChoiceText(list(false), WHATSAPP_TEXT_MAX, CUT_MARK);
 }
 
+/** A phone number Meta confirmed the token controls (#669). */
+export interface VerifiedWhatsAppNumber {
+  phoneNumberId: string;
+  /** E.164 (`+<digits>`), or null when Meta gave none usable. */
+  e164: string | null;
+}
+
+/** Meta's display number (e.g. `+966 55 123 4567`) as E.164. */
+export function toE164(displayPhoneNumber: unknown): string | null {
+  if (typeof displayPhoneNumber !== "string") return null;
+  const digits = displayPhoneNumber
+    .replace(/[\s\-().]/g, "")
+    .replace(/^\+/, "");
+  return /^[1-9]\d{6,14}$/.test(digits) ? `+${digits}` : null;
+}
+
+/**
+ * Proves the access token controls the number: `GET /{phone-number-id}`
+ * with `fields=display_phone_number` must answer 2xx with the same id.
+ * Null on any failure (never throws); the token is never logged.
+ */
+export async function verifyWhatsAppNumber(
+  input: { phoneNumberId: string; accessToken: string },
+  deps: SafeHttpDeps = {},
+): Promise<VerifiedWhatsAppNumber | null> {
+  const url = `https://${GRAPH_HOST}/${META_GRAPH_API_VERSION}/${encodeURIComponent(input.phoneNumberId)}?fields=display_phone_number`;
+  try {
+    const response = await safeHttpRequest(
+      {
+        url,
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${input.accessToken}`,
+          accept: "application/json",
+        },
+        timeoutMs: SEND_TIMEOUT_MS,
+        maxBytes: MAX_RESPONSE_BYTES,
+        maxRedirects: 0,
+        requireHttps: true,
+        allowedHosts: [GRAPH_HOST],
+      },
+      deps,
+    );
+    if (response.status < 200 || response.status >= 300) return null;
+    const body = asRecord(JSON.parse(response.bodyBuffer.toString("utf8")));
+    if (body?.id !== input.phoneNumberId) return null;
+    return {
+      phoneNumberId: input.phoneNumberId,
+      e164: toE164(body?.display_phone_number),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function createGraphProvider(deps: SafeHttpDeps = {}): WhatsAppProvider {
   const post = async (
     input: Pick<

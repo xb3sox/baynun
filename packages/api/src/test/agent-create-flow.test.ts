@@ -123,7 +123,8 @@ vi.mock("../modules/knowledge/crawler", async (importOriginal) => {
 });
 
 const ORIGIN = "http://localhost:3000";
-const PREMIUM_MONTHLY_VARIANT = "price_1SnNneF6GIkBZmgVdX4GP7O8";
+const STARTER_MONTHLY_VARIANT = "starter-month-sar";
+const GROWTH_MONTHLY_VARIANT = "growth-month-sar";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const createdOrgIds: string[] = [];
@@ -1300,7 +1301,7 @@ describe("URL-first agent creation API", () => {
     expect(source.status).toBe(403);
   });
 
-  it("lets only premium and higher plans hide the Powered by badge", async () => {
+  it("lets only the Growth plan hide the Powered by badge", async () => {
     const { agent } = await create({ name: "Badge", language: "en" });
     const hide = { branding: { showPoweredBy: false } };
     const publicBadge = async () => {
@@ -1346,13 +1347,26 @@ describe("URL-first agent creation API", () => {
     await db.insert(subscription).values({
       customerId,
       externalId: `sub_badge_${RUN_ID}`,
-      variantId: PREMIUM_MONTHLY_VARIANT,
+      variantId: STARTER_MONTHLY_VARIANT,
       status: "active",
       store: "stripe",
       periodStartsAt: new Date(Date.now() - 86_400_000),
       periodEndsAt: new Date(Date.now() + 29 * 86_400_000),
     });
     try {
+      // Starter keeps the badge (#350).
+      const onStarter = await call(
+        owner.cookie,
+        `/${orgId}/agents/${agent.id}`,
+        { method: "PATCH", body: hide },
+      );
+      expect(onStarter.status).toBe(403);
+      expect(await publicBadge()).toBe(true);
+
+      await db
+        .update(subscription)
+        .set({ variantId: GROWTH_MONTHLY_VARIANT })
+        .where(eq(subscription.customerId, customerId));
       const allowed = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
         method: "PATCH",
         body: hide,

@@ -40,8 +40,8 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     defaultMonthlySpendCapUsd: 5,
     workspaceRequestsPerMinute: 120,
   },
-  [BillingPlan.PREMIUM]: {
-    plan: BillingPlan.PREMIUM,
+  [BillingPlan.STARTER]: {
+    plan: BillingPlan.STARTER,
     maxAgents: 10,
     maxSourcesPerAgent: 50,
     maxMembers: 5,
@@ -51,13 +51,14 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     maxCrawlPages: 50,
     allowTools: true,
     allowScheduledResync: true,
-    allowHidePoweredBy: true,
+    // The "Powered by" badge stays on Starter; hiding it is Growth (#350).
+    allowHidePoweredBy: false,
     maxMonthlyWebLookups: 2_000,
     defaultMonthlySpendCapUsd: 100,
     workspaceRequestsPerMinute: 300,
   },
-  [BillingPlan.ENTERPRISE]: {
-    plan: BillingPlan.ENTERPRISE,
+  [BillingPlan.GROWTH]: {
+    plan: BillingPlan.GROWTH,
     maxAgents: 50,
     maxSourcesPerAgent: 250,
     maxMembers: 15,
@@ -75,11 +76,11 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
 };
 
 export function getPlanEntitlements(planId?: string | null): PlanEntitlements {
-  if (planId === BillingPlan.ENTERPRISE) {
-    return PLAN_ENTITLEMENTS[BillingPlan.ENTERPRISE];
+  if (planId === BillingPlan.GROWTH) {
+    return PLAN_ENTITLEMENTS[BillingPlan.GROWTH];
   }
-  if (planId === BillingPlan.PREMIUM) {
-    return PLAN_ENTITLEMENTS[BillingPlan.PREMIUM];
+  if (planId === BillingPlan.STARTER) {
+    return PLAN_ENTITLEMENTS[BillingPlan.STARTER];
   }
   return PLAN_ENTITLEMENTS[BillingPlan.FREE];
 }
@@ -88,7 +89,7 @@ export function getPlanEntitlements(planId?: string | null): PlanEntitlements {
 export const TRIAL_DAYS = 14;
 
 /** The plan whose limits a trial grants. */
-export const TRIAL_PLAN: BillingPlan = BillingPlan.ENTERPRISE;
+export const TRIAL_PLAN: BillingPlan = BillingPlan.GROWTH;
 
 /** When a trial started at `start` ends. */
 export const trialEndsAtFrom = (start: Date) =>

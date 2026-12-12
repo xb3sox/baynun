@@ -38,7 +38,7 @@ import type { LookupAddress } from "node:dns";
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
-const PREMIUM_MONTHLY_VARIANT = "price_1SnNneF6GIkBZmgVdX4GP7O8";
+const PREMIUM_MONTHLY_VARIANT = "starter-month-sar";
 
 const createdOrgIds: string[] = [];
 const createdUserIds: string[] = [];

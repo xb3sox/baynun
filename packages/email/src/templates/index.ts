@@ -20,6 +20,7 @@ import { PlanDowngraded } from "./lifecycle/plan-downgraded";
 import { PriceChange } from "./lifecycle/price-change";
 import { QuotaReached } from "./lifecycle/quota-reached";
 import { QuotaWarning } from "./lifecycle/quota-warning";
+import { RenewalNotice } from "./lifecycle/renewal-notice";
 import { RenewalOverdue } from "./lifecycle/renewal-overdue";
 import { SecurityAlert } from "./lifecycle/security-alert";
 import { TrialEnding } from "./lifecycle/trial-ending";
@@ -34,7 +35,11 @@ interface EmailTemplateComponent<T extends EmailTemplate> {
   (
     props: EmailVariables[T] & CommonEmailProps,
   ): Promise<React.ReactElement> | React.ReactElement;
-  subject: ((props: CommonEmailProps) => Promise<string> | string) | string;
+  subject:
+    | ((
+        props: EmailVariables[T] & CommonEmailProps,
+      ) => Promise<string> | string)
+    | string;
 }
 
 export const templates: {
@@ -62,6 +67,7 @@ export const templates: {
   [EmailTemplate.PAYMENT_FAILED]: PaymentFailed,
   [EmailTemplate.PAYMENT_RECEIPT]: PaymentReceipt,
   [EmailTemplate.PRICE_CHANGE]: PriceChange,
+  [EmailTemplate.RENEWAL_NOTICE]: RenewalNotice,
   [EmailTemplate.RENEWAL_OVERDUE]: RenewalOverdue,
   [EmailTemplate.PLAN_DOWNGRADED]: PlanDowngraded,
   [EmailTemplate.EXPORT_READY]: ExportReady,
@@ -82,7 +88,7 @@ export const getTemplate = async <T extends EmailTemplate>({
   const template = templates[id];
   const subject =
     typeof template.subject === "function"
-      ? await template.subject({ locale })
+      ? await template.subject({ ...variables, locale })
       : template.subject;
   const email = await template({ ...variables, locale });
 

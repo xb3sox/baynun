@@ -1,7 +1,6 @@
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
-import { claimKey, claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
 import { getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
@@ -11,47 +10,7 @@ import { CtaButton } from "~/modules/marketing/layout/cta-button";
 import { Container, SectionTitle, Stage } from "./primitives";
 
 /**
- * Pricing placeholder (#271, section 10): prices are an open decision (#70),
- * so one plain row says so and offers a contact, instead of plan cards.
- */
-export const PricingNote = async () => {
-  const { t } = await getTranslation({ ns: "marketing" });
-
-  return (
-    <section
-      id="pricing"
-      aria-labelledby="pricing-title"
-      className="scroll-mt-20 border-y"
-    >
-      <Container className="reveal flex flex-col gap-5 py-10 sm:py-12 md:flex-row md:items-center md:justify-between md:gap-10">
-        <div className="flex max-w-2xl flex-col gap-2">
-          <SectionTitle
-            id="pricing-title"
-            text={t(claimKey("landing.pricing.title", claims.paymentsLive))}
-            size="md"
-            tone={false}
-          />
-          <p className="text-muted-foreground text-pretty">
-            {t(claimKey("landing.pricing.body", claims.paymentsLive))}
-          </p>
-        </div>
-        <TurboLink
-          href={pathsConfig.marketing.contact}
-          className={buttonVariants({
-            variant: "outline",
-            size: "lg",
-            className: "shrink-0",
-          })}
-        >
-          {t("landing.pricing.cta")}
-        </TurboLink>
-      </Container>
-    </section>
-  );
-};
-
-/**
- * Final call to action (#271, section 12) on the indigo stage. Buttons swap
+ * Final call to action (#271) on the indigo stage. Buttons swap
  * to paper on indigo (8.41:1) with a paper focus ring.
  */
 export const FinalCta = async () => {

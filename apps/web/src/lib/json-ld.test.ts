@@ -6,6 +6,7 @@ import { FAQ_ITEMS, toPlainAnswer } from "~/modules/marketing/home/faq-items";
 import {
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  buildPricingJsonLd,
   buildLandingJsonLd,
 } from "./json-ld";
 
@@ -184,6 +185,32 @@ describe("article JSON-LD", () => {
         name: "Wasil",
         logo: { "@type": "ImageObject", url: "https://wasil.example/icon.svg" },
       },
+    });
+  });
+});
+
+describe("buildPricingJsonLd", () => {
+  it("emits SAR offers per billing period, VAT excluded", () => {
+    const data = buildPricingJsonLd({
+      url: "https://example.com/en/pricing",
+      name: "Wasil",
+      description: "d",
+      offers: [
+        { name: "Free", price: 0, currency: "SAR", unitCode: "MON" },
+        { name: "Starter", price: 149, currency: "SAR", unitCode: "MON" },
+        { name: "Starter", price: 1490, currency: "SAR", unitCode: "ANN" },
+      ],
+    });
+    expect(data.offers).toHaveLength(3);
+    expect(data.offers[1]).toMatchObject({
+      "@type": "Offer",
+      price: "149.00",
+      priceCurrency: "SAR",
+      priceSpecification: { unitCode: "MON", valueAddedTaxIncluded: false },
+    });
+    expect(data.offers[2]).toMatchObject({
+      price: "1490.00",
+      priceSpecification: { unitCode: "ANN", valueAddedTaxIncluded: false },
     });
   });
 });

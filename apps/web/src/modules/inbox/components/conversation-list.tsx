@@ -181,7 +181,7 @@ export function ConversationList({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b p-3">
-        <h1 className="font-heading px-1 text-lg font-semibold">
+        <h1 className="font-heading px-1 text-2xl font-semibold">
           {t("common:inbox")}
         </h1>
         <div className="flex items-center gap-2">
@@ -238,11 +238,12 @@ export function ConversationList({
         </div>
         {/* Views (#288, the #287 filter-bar pattern): a scrollable chip row
             with counts — nothing is clipped, RTL scrolls inline-first, and
-            overflow hides its scrollbar. */}
+            overflow hides its scrollbar. The inline end fades so a clipped
+            chip reads as "scroll for more" (#271). */}
         <div
           role="toolbar"
           aria-label={t("inbox.viewsLabel")}
-          className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5"
+          className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto ps-1 pe-8 pb-0.5 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
         >
           {INBOX_VIEWS.map((id) => {
             const count = counts?.[id];

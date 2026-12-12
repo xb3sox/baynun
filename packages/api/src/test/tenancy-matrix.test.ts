@@ -1085,7 +1085,8 @@ async function callBillingAs(actor: Actor, route: string): Promise<number> {
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify({
       referenceId: workspaceId,
-      variant: { id: "tenancy-matrix-variant" },
+      // A top-up pack: plan checkout is shut until payments open (#368).
+      variant: { id: "topup-1000" },
       redirect: {
         success: `${ORIGIN}/dashboard`,
         cancel: `${ORIGIN}/dashboard`,

@@ -151,10 +151,10 @@ light primary button to about 3.9:1, so do not use one on filled buttons.
 | Arabic and UI                  | IBM Plex Sans Arabic | 400, 500, 600, 700 (`arabic` + `latin` subsets) | `--font-arabic`                   |
 | Latin                          | Inter (variable)     | variable                                        | `--font-inter`                    |
 | Mono (IDs, code, token counts) | IBM Plex Mono        | 400, 500                                        | `--font-mono` (not preloaded)     |
-| Display (h1, h2, landing)      | Readex Pro           | variable (`arabic` + `latin` subsets)           | `--font-display` → `font-heading` |
+| Display (h1, h2, landing)      | Alexandria           | variable (`arabic` + `latin` subsets)           | `--font-display` → `font-heading` |
 
 Plex, Inter and Plex Mono load through `next/font/google` with `display: swap`.
-Readex Pro (SIL OFL 1.1) loads with `display: optional` and no preload
+Alexandria (SIL OFL 1.1, Mirsal #271; it replaced Readex Pro) loads with `display: optional` and no preload
 (a hero-only preload would download a second font file; not taken until
 measured). A late swap re-wraps the large hero heading (CLS 0.18 on a throttled phone), so on a slow first visit
 headings stay in Plex/Inter for that view.
@@ -178,7 +178,7 @@ Rules:
 - Display headings: weight 600, tracking -0.03em at most on Latin, none on
   Arabic; Arabic display line-height 1.3 to 1.35.
 - Two-tone headline: the lead clause in ink and the continuation in
-  `--brand-highlight` (indigo; saffron inside the night band). The split is
+  `--brand-highlight` (indigo; the glow inside the night band). The split is
   at the first comma or full stop of the real sentence.
 - No eyebrow or kicker label above a heading; the heading carries itself.
 - Micro type: `text-2xs` (0.6875 rem) and `text-3xs` (0.625 rem) for
@@ -211,9 +211,16 @@ Rules:
 
 Defined in `packages/ui/shared/src/styles/themes/brand.css`.
 
-- **Night band** (`.night dark`): a constant ink-navy band in both themes,
-  for the handoff and security beats. Text 16.57:1, muted 7.75:1, saffron
-  highlight 10.80:1, primary on its cards 7.52:1.
+- **Night band** (`.night dark`): a constant ink-navy band in both themes
+  (Mirsal values, #271), for the landing hero and the security beat. Text
+  17.48:1, muted 8.97:1. Its primary, ring and highlight are the glow.
+- **Glow** (`--glow`, `bg-glow`, `text-glow`; ink `--glow-foreground`): the
+  brighter indigo for dark surfaces only, the same in both themes. Glow on
+  night 6.48:1, on the night card 5.95:1; ink on glow 6.48:1. It is the
+  only accent on the night; status colours (warning, success) keep their
+  meaning there.
+- **Paper** (`.paper`): pins the light tokens on a product surface placed on
+  the night (the hero chat widget), so it reads as on a customer's site.
 - **Stages** (`.stage`, `.stage stage-saffron`): saturated panels behind
   product scenes only; page chrome stays neutral. A fine 8-fold lattice (a
   hairline grid plus a 45° grid, meeting as eight-point stars) and a dot

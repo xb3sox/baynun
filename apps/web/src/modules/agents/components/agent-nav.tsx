@@ -124,11 +124,15 @@ export function AgentNav({ agentId }: { agentId: string }) {
         </Button>
       }
     >
-      <nav aria-label={t("agents.navLabel")} className="overflow-x-auto">
+      {/* The inline end fades so a clipped tab reads as "scroll for more". */}
+      <nav
+        aria-label={t("agents.navLabel")}
+        className="overflow-x-auto ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
+      >
         <div
           className={cn(
             tabsListVariants({ variant: "line" }),
-            "min-w-full justify-start px-1 pt-1",
+            "min-w-full justify-start ps-1 pe-8 pt-1",
           )}
         >
           {links.map((item) => {

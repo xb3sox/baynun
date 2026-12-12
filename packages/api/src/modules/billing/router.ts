@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 
 import { Permissions, User } from "@workspace/auth";
+import { PAID_CHECKOUT_ENABLED, findTopUpPackById } from "@workspace/billing";
 import {
   cancelSubscriptionSchema,
   checkoutSchema,
@@ -216,6 +217,13 @@ export const billingRouter = new Hono()
     enforceAccessToReference(["create"]),
     async (c) => {
       const input = c.req.valid("json");
+      // Plan checkout stays shut until the owner opens payments; top-up packs
+      // (#412) are sold already and stay open.
+      if (!PAID_CHECKOUT_ENABLED && !findTopUpPackById(input.variant.id)) {
+        throw new HttpException(HttpStatusCode.FORBIDDEN, {
+          code: "billing:error.checkoutDisabled",
+        });
+      }
       const result = await web.checkout({ user: c.var.user, ...input });
       await recordBillingAudit({
         referenceId: input.referenceId,

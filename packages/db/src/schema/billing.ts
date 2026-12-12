@@ -1,11 +1,13 @@
 import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -18,7 +20,7 @@ import {
   createSelectSchema,
   createUpdateSchema,
 } from "../lib/zod";
-import { user } from "./auth";
+import { organization, user } from "./auth";
 
 import type * as z from "zod";
 
@@ -174,6 +176,12 @@ export const paymentAttempt = pgTable(
      * downgrades to Free; set once, so the warning is sent at most once.
      */
     downgradeWarnedAt: timestamp(),
+    /**
+     * Priced at the Founding-50 price (#689): a checkout that holds or
+     * reserves the workspace's `founding_seat`, or a renewal inside its
+     * 24 months.
+     */
+    founding: boolean().notNull().default(false),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -375,6 +383,96 @@ export const billingEmailOptOut = pgTable(
   (t) => [unique().on(t.userId, t.topic)],
 );
 
+/**
+ * Store identities that already had a free trial (#669): a Salla merchant,
+ * a Zid store or a WhatsApp number (id and E.164), so a new email cannot get
+ * a second trial for the same store. Only an HMAC of `<kind>:<id>` under a server
+ * key is kept (`api` module `billing/trial-identity`), and it outlives the
+ * workspace (`workspaceId` goes null), like the user's `trialRedeemedAt`.
+ */
+export const trialRedemption = pgTable(
+  "trial_redemption",
+  {
+    identityHash: text().primaryKey(),
+    /** The workspace whose trial redeemed it; it may reconnect the store. */
+    workspaceId: text().references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    redeemedAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [index("trial_redemption_workspace_idx").on(t.workspaceId)],
+);
+
+/**
+ * Founding-50 seats (#689): the first `FOUNDING_OFFER.stores` paying
+ * stores pay the founding price for 24 months on the plan they bought.
+ * The seat number is the key and the check bounds it, so two checkouts
+ * racing for the last seat cannot both hold it. One seat per workspace and
+ * per store identity (both unique), so one business cannot hold several by
+ * opening workspaces. A checkout reserves a seat (`startsAt` null) once,
+ * until its invoice expires (never extended); the first paid founding
+ * checkout starts it. A started seat outlives the workspace (`workspaceId`
+ * goes null, `identityHash` stays): it was one of the 50.
+ */
+export const foundingSeat = pgTable(
+  "founding_seat",
+  {
+    seat: integer().primaryKey(),
+    workspaceId: text()
+      .unique()
+      .references(() => organization.id, { onDelete: "set null" }),
+    /**
+     * The `store_identity` hash the seat was claimed with: a store holds
+     * one seat, whatever workspace it is connected to.
+     */
+    identityHash: text().unique(),
+    /** The plan the founding price is locked to. */
+    planId: text().notNull(),
+    /**
+     * The checkout that reserved it, then the founding payment it rests on
+     * (rebound to another kept one when that payment is refunded).
+     */
+    attemptId: text(),
+    reservedAt: timestamp().notNull().defaultNow(),
+    /** When the first founding payment was made; null while reserved. */
+    startsAt: timestamp(),
+    /**
+     * `startsAt` + 24 months: a period ending after this (plus a 7-day
+     * margin for month-end clamping) pays list price.
+     */
+    endsAt: timestamp(),
+  },
+  (t) => [
+    check("founding_seat_number", sql`${t.seat} between 1 and 50`),
+    check(
+      "founding_seat_window",
+      sql`(${t.startsAt} is null) = (${t.endsAt} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Store identities a workspace has proven it controls (#689): a Salla
+ * merchant or Zid store connected by OAuth, or a live WhatsApp number whose
+ * token Meta confirmed. Recorded where the connect flows key trials
+ * (`claimTrialIdentities`), with the same HMAC as `trial_redemption`. A
+ * Founding-50 seat needs one; deleted with the workspace.
+ */
+export const storeIdentity = pgTable(
+  "store_identity",
+  {
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    identityHash: text().notNull(),
+    verifiedAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.identityHash] }),
+    index("store_identity_hash_idx").on(t.identityHash),
+  ],
+);
+
 export const customerRelations = relations(customer, ({ many }) => ({
   subscriptions: many(subscription),
   orders: many(order),
@@ -431,3 +529,6 @@ export type InsertSubscriptionCancellation =
 export type SelectOrder = z.infer<typeof selectOrderSchema>;
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type UpdateOrder = z.infer<typeof updateOrderSchema>;
+
+export type SelectFoundingSeat = typeof foundingSeat.$inferSelect;
+export type SelectStoreIdentity = typeof storeIdentity.$inferSelect;

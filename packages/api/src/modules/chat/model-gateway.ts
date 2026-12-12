@@ -398,6 +398,10 @@ function pumpStream<T>(
  *   - An aborted stream (no step end) gets nothing more, nor does a failed
  *     one (`generationOutcome` not completed): no acknowledgement, no held
  *     text, since its directives are never applied.
+ * - `screenReply` (issue #677) checks each sentence at the same gate, and a
+ *   held reply as a whole unless the resolver replaced it: it may remove
+ *   parts of it, or stop the reply there and give the text sent instead of
+ *   the rest (which then wins over the resolver's).
  * - `replyFooter` (issue #509: the web sources line) is added after the
  *   whole reply as resolved, the gate's last sentence included, unless the
  *   resolver replaced a held reply.
@@ -411,6 +415,7 @@ export function createDirectiveStreamTransform(
   options: {
     resolveReply?: (rawModelText: string, streamed: boolean) => string | null;
     replyFooter?: (rawModelText: string, replyText: string) => string | null;
+    screenReply?: StreamGenerationInput["screenReply"];
     holdUntilEnd?: boolean;
     onVisibleText?: (text: string) => void;
     failure?: { failed: boolean };
@@ -420,6 +425,7 @@ export function createDirectiveStreamTransform(
   const {
     resolveReply,
     replyFooter,
+    screenReply,
     holdUntilEnd = false,
     onVisibleText,
     failure = { failed: false },
@@ -432,15 +438,26 @@ export function createDirectiveStreamTransform(
     let lastId: string | undefined;
     // Visible text held back; `released` once readable text has streamed.
     let held = "";
-    let released = !resolveReply;
-    let settled = !resolveReply && !replyFooter;
+    let released = !resolveReply && !screenReply;
+    let settled = !resolveReply && !replyFooter && !screenReply;
     // Time-promise gate (issue #208): released text goes out one complete
     // sentence at a time, each checked first. `pending` is the sentence
     // still being written; once one promises a booked slot the gate shuts
     // and the resolver's correction replaces everything after it.
-    const gated = Boolean(resolveReply);
+    const gated = Boolean(resolveReply || screenReply);
     let pending = "";
     let blocked = false;
+    // Set once `screenReply` stopped the reply: sent instead of the rest.
+    let replacement: string | null = null;
+    const screen = (text: string): string => {
+      if (!screenReply || !text) return text;
+      const result = screenReply(text, shown);
+      if (result.replacement === undefined) return result.text;
+      blocked = true;
+      pending = "";
+      replacement = result.replacement;
+      return "";
+    };
     // Visible text came before a tool round: the next step's text is
     // separated from it, not run on.
     let stepBreak = false;
@@ -451,12 +468,12 @@ export function createDirectiveStreamTransform(
       const cut = final ? pending.length : completeSentencesLength(pending);
       const ready = pending.slice(0, cut);
       pending = pending.slice(cut);
-      if (promisesBookedSlot(ready)) {
+      if (resolveReply && promisesBookedSlot(ready)) {
         blocked = true;
         pending = "";
         return "";
       }
-      return ready;
+      return screen(ready);
     };
     const visible = (text: string, final = false): string => {
       if (!released) {
@@ -533,18 +550,25 @@ export function createDirectiveStreamTransform(
             controller.enqueue(part);
             return;
           }
-          // The last sentence is complete now: checked like the others.
+          // The last sentence is complete now: checked like the others. A
+          // held reply never reached the gate: screened as a whole.
           const tail = gate("", true);
-          const decided = resolveReply?.(raw, streamed) ?? null;
+          // The resolver's text replaces a held reply: only what is sent
+          // is screened. A sentence already stopped keeps its replacement.
+          const resolved = replacement ?? resolveReply?.(raw, streamed) ?? null;
+          const body =
+            streamed || resolved !== null ? tail : held ? screen(held) : tail;
+          const decided = replacement ?? resolved;
           let text = streamed
             ? decided
               ? `${shown.endsWith("\n") ? "\n" : "\n\n"}${decided}`
               : tail
-            : (decided ?? held + tail);
+            : (decided ?? body);
           // After the whole reply, its last sentence included (PR #546
           // review); an acknowledgement that replaced held text gets none.
+          // Nor does a reply the screen stopped (its sources were cut).
           const footer =
-            streamed || decided === null
+            replacement === null && (streamed || decided === null)
               ? (replyFooter?.(raw, shown + text) ?? null)
               : null;
           if (footer) {
@@ -583,16 +607,25 @@ function paragraphBreak(text: string): string {
 /**
  * A reply that never streamed (the deterministic gateway, a gateway that
  * reports no visible text), as the stream transform would send it: the
- * resolver's text, else the model's without directives, then the footer
- * unless the resolver replaced the reply.
+ * resolver's text, else the model's without directives as screened (issue
+ * #677: or the screen's replacement), then the footer unless the resolver
+ * replaced the reply.
  */
 export function resolveHeldReply(
   rawModelText: string,
-  options: Pick<StreamGenerationInput, "resolveReply" | "replyFooter">,
+  options: Pick<
+    StreamGenerationInput,
+    "resolveReply" | "replyFooter" | "screenReply"
+  >,
 ): string {
   const decided = options.resolveReply?.(rawModelText, false) ?? null;
   if (decided !== null) return decided;
-  const reply = scrubDirectives(rawModelText).trimEnd();
+  const screened = options.screenReply?.(
+    scrubDirectives(rawModelText).trimEnd(),
+    "",
+  );
+  if (screened?.replacement !== undefined) return screened.replacement;
+  const reply = (screened?.text ?? scrubDirectives(rawModelText)).trimEnd();
   const footer = options.replyFooter?.(rawModelText, reply) ?? null;
   return footer ? `${reply}${paragraphBreak(reply)}${footer}` : reply;
 }
@@ -892,6 +925,7 @@ export function createVercelModelGateway(
           {
             resolveReply: input.resolveReply,
             replyFooter: input.replyFooter,
+            screenReply: input.screenReply,
             holdUntilEnd: input.holdReplyUntilEnd,
             onVisibleText: (text) => {
               visibleText = text;

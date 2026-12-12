@@ -16,7 +16,7 @@ vi.mock("@workspace/i18n", () => ({
 }));
 
 const catalog = agentModelsSchema.parse({
-  plan: "premium",
+  plan: "starter",
   models: [
     {
       model: "gpt-4o-mini",

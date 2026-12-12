@@ -56,7 +56,7 @@ describe("agentModelsSchema", () => {
 
 describe("provider-qualified models (issue #534)", () => {
   const premium = agentModelsSchema.parse({
-    plan: "premium",
+    plan: "starter",
     models: [
       { model: "gpt-4o-mini", provider: "openai", creditMultiplier: 1 },
       {

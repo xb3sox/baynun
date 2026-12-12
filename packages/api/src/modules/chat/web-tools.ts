@@ -10,8 +10,10 @@ import { WEB_LOOKUP_MODEL_PREFIX } from "../billing/entitlements";
 import { parseAllowedWebUrl } from "../tools/web-search";
 import { neutralizeDirectiveTokens } from "./directives";
 import { screenUntrustedResult } from "./injection-guard";
+import { UNTRUSTED_DATA_KEY, UNTRUSTED_DATA_NOTICE } from "./untrusted-data";
 
 import type { IWebSearchProvider } from "../core/contracts";
+import type { TurnTaint } from "./tool-call-policy";
 
 /**
  * Issue #509: when the knowledge base has no answer, the agent may search
@@ -79,7 +81,9 @@ async function insertWebLookupUsage(usage: WebLookupUsage): Promise<void> {
  * search results, is refused before any request. Each lookup
  * that reaches the backend is metered; lookups past the turn limit or the
  * workspace's monthly quota (`remaining`) are denied without running.
- * Failures are returned to the model as results, never thrown.
+ * Failures are returned to the model as results, never thrown. Results
+ * reach the model as data (issue #630): the page schema's fields only, its
+ * free text under `untrusted_data`; each one taints the rest of the turn.
  */
 export function buildWebToolSet(input: {
   provider: IWebSearchProvider;
@@ -90,6 +94,8 @@ export function buildWebToolSet(input: {
   remaining: number;
   costUsdPerLookup: number;
   onCall: (call: WebLookupCall) => void;
+  /** Marked once a result reaches the model (issue #630). */
+  taint?: TurnTaint;
   recordUsage?: (usage: WebLookupUsage) => Promise<void>;
   signal?: AbortSignal;
 }) {
@@ -183,9 +189,14 @@ export function buildWebToolSet(input: {
               found.set(hit.url, { url: hit.url, title: hit.title });
             }
           }
+          input.taint?.mark();
           return report(
             { ...base, status: "executed" },
-            { status: "executed", results },
+            {
+              status: "executed",
+              notice: UNTRUSTED_DATA_NOTICE,
+              [UNTRUSTED_DATA_KEY]: { results },
+            },
           );
         } catch (error) {
           await meter("search", "errored");
@@ -245,13 +256,17 @@ export function buildWebToolSet(input: {
           await meter("read", "completed");
           const title = clip(page.title, MAX_TITLE_CHARS) || allowed.hostname;
           read.set(allowed.href, { url: allowed.href, title });
+          input.taint?.mark();
           return report(
             { ...base, status: "executed" },
             {
               status: "executed",
               url: allowed.href,
-              title,
-              text: clipText(page.text, MAX_PAGE_CHARS),
+              notice: UNTRUSTED_DATA_NOTICE,
+              [UNTRUSTED_DATA_KEY]: {
+                title,
+                text: clipText(page.text, MAX_PAGE_CHARS),
+              },
             },
           );
         } catch (error) {

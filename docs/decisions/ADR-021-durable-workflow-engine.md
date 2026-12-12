@@ -1,8 +1,8 @@
-# ADR-013: Durable Workflow Engine for Multi-Day Follow-Ups
+# ADR-021: Durable Workflow Engine for Multi-Day Follow-Ups
 
 ## Status
 
-Accepted (2026-12-11). The owner chose DBOS Transact TS (#536).
+Deferred (2026-12-11). The owner deferred DBOS Transact TS (#536) and keeps the DB-polling `SKIP LOCKED` workers (ADR-008). Multi-day workflows cannot be drained before a deploy, and `main` auto-deploys on every push, so each deploy would leave waiting runs stranded or replayed against changed code. If DBOS is revisited, it needs pinned app versions (`applicationVersion` per release line) and versioned workflows (`DBOS.patch()`) before any production flow. The spike and comparison below still stand.
 
 ## Context & Purpose
 

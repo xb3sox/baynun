@@ -13,8 +13,8 @@ import { BillingPlan } from "../../types";
 describe("Billing Plan Entitlements", () => {
   it("defines monotonic entitlements across free, premium, and enterprise plans", () => {
     const free = PLAN_ENTITLEMENTS[BillingPlan.FREE];
-    const premium = PLAN_ENTITLEMENTS[BillingPlan.PREMIUM];
-    const enterprise = PLAN_ENTITLEMENTS[BillingPlan.ENTERPRISE];
+    const premium = PLAN_ENTITLEMENTS[BillingPlan.STARTER];
+    const enterprise = PLAN_ENTITLEMENTS[BillingPlan.GROWTH];
 
     expect(free.maxAgents).toBe(3);
     expect(free.maxMonthlyMessages).toBe(100);
@@ -30,7 +30,8 @@ describe("Billing Plan Entitlements", () => {
     expect(premium.maxStorageBytes).toBeGreaterThan(free.maxStorageBytes);
     expect(premium.allowTools).toBe(true);
     expect(premium.allowScheduledResync).toBe(true);
-    expect(premium.allowHidePoweredBy).toBe(true);
+    // #350: the badge comes off on Growth only.
+    expect(premium.allowHidePoweredBy).toBe(false);
     expect(premium.defaultMonthlySpendCapUsd).toBeGreaterThan(
       free.defaultMonthlySpendCapUsd,
     );
@@ -61,18 +62,18 @@ describe("Billing Plan Entitlements", () => {
     expect(PLAN_ENTITLEMENTS[BillingPlan.FREE].maxMonthlyConversations).toBe(
       50,
     );
-    expect(PLAN_ENTITLEMENTS[BillingPlan.PREMIUM].maxMonthlyConversations).toBe(
+    expect(PLAN_ENTITLEMENTS[BillingPlan.STARTER].maxMonthlyConversations).toBe(
       500,
     );
-    expect(
-      PLAN_ENTITLEMENTS[BillingPlan.ENTERPRISE].maxMonthlyConversations,
-    ).toBe(2_000);
-    expect(PLAN_ENTITLEMENTS[BillingPlan.PREMIUM].maxMembers).toBeGreaterThan(
+    expect(PLAN_ENTITLEMENTS[BillingPlan.GROWTH].maxMonthlyConversations).toBe(
+      2_000,
+    );
+    expect(PLAN_ENTITLEMENTS[BillingPlan.STARTER].maxMembers).toBeGreaterThan(
       PLAN_ENTITLEMENTS[BillingPlan.FREE].maxMembers,
     );
-    expect(
-      PLAN_ENTITLEMENTS[BillingPlan.ENTERPRISE].maxMembers,
-    ).toBeGreaterThan(PLAN_ENTITLEMENTS[BillingPlan.PREMIUM].maxMembers);
+    expect(PLAN_ENTITLEMENTS[BillingPlan.GROWTH].maxMembers).toBeGreaterThan(
+      PLAN_ENTITLEMENTS[BillingPlan.STARTER].maxMembers,
+    );
   });
 
   it("gives a free workspace the trial plan's limits until its trial ends", () => {
@@ -103,22 +104,22 @@ describe("Billing Plan Entitlements", () => {
     // A paid plan wins over the trial; no trial means plain plan limits.
     expect(
       resolveEntitlements({
-        plan: BillingPlan.PREMIUM,
+        plan: BillingPlan.STARTER,
         trialEndsAt: ends,
         now,
       }).limits,
-    ).toEqual(PLAN_ENTITLEMENTS[BillingPlan.PREMIUM]);
+    ).toEqual(PLAN_ENTITLEMENTS[BillingPlan.STARTER]);
     expect(
       resolveEntitlements({ plan: BillingPlan.FREE, trialEndsAt: null, now }),
     ).toEqual({ limits: PLAN_ENTITLEMENTS[BillingPlan.FREE], trial: null });
   });
 
   it("resolves known plans and defaults unknown or missing plans to free", () => {
-    expect(getPlanEntitlements(BillingPlan.PREMIUM)).toEqual(
-      PLAN_ENTITLEMENTS[BillingPlan.PREMIUM],
+    expect(getPlanEntitlements(BillingPlan.STARTER)).toEqual(
+      PLAN_ENTITLEMENTS[BillingPlan.STARTER],
     );
-    expect(getPlanEntitlements(BillingPlan.ENTERPRISE)).toEqual(
-      PLAN_ENTITLEMENTS[BillingPlan.ENTERPRISE],
+    expect(getPlanEntitlements(BillingPlan.GROWTH)).toEqual(
+      PLAN_ENTITLEMENTS[BillingPlan.GROWTH],
     );
     expect(getPlanEntitlements(BillingPlan.FREE)).toEqual(
       PLAN_ENTITLEMENTS[BillingPlan.FREE],

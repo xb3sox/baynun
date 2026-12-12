@@ -15,6 +15,7 @@ import {
   validate,
 } from "../../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
+import { claimTrialIdentity } from "../../billing/trial-identity";
 import { upsertSecret } from "../salla/connection";
 import {
   deleteZidSecrets,
@@ -167,6 +168,11 @@ export const zidPublicRouter = new Hono()
           value: storeId,
           userId,
         });
+        // A store that already had a trial does not get another (#669).
+        const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
+          kind: "zid",
+          id: storeId,
+        });
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,
@@ -176,7 +182,11 @@ export const zidPublicRouter = new Hono()
             resourceType: "integration",
             resourceId: storeId,
             ...extractRequestAuditMeta(c),
-            diff: replaced ? { storeId, replaced } : { storeId },
+            diff: {
+              storeId,
+              ...(replaced ? { replaced } : {}),
+              ...(trialEnded ? { trialEnded } : {}),
+            },
           },
           tx,
         );

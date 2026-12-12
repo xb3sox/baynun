@@ -1,3 +1,4 @@
+import { FOUNDING_OFFER } from "@workspace/billing";
 import {
   aliasedTable,
   and,
@@ -29,6 +30,7 @@ import {
   fetchPayment,
   MoyasarNotFoundError,
 } from "./api";
+import { releaseRefundedFoundingSeat, startFoundingSeat } from "./founding";
 import {
   classifyPayment,
   ledgerEventsFor,
@@ -208,6 +210,16 @@ const activate = async (
         .set({ status: "active" })
         .where(eq(subscription.id, attempt.renewsSubscriptionId));
     }
+  }
+
+  // A paid founding checkout starts the workspace's Founding-50 window.
+  if (!attempt.renewsSubscriptionId) {
+    await startFoundingSeat(
+      tx,
+      attempt,
+      startsAt,
+      addMonths(startsAt, FOUNDING_OFFER.months),
+    );
   }
 
   const [row] = await tx
@@ -487,13 +499,17 @@ const applyTransition = async (
   attempt: SelectPaymentAttempt,
   decision: Transition,
   paymentId: string,
-) => {
+): Promise<{ releasedSeat: boolean }> => {
   const now = new Date();
+  let releasedSeat = false;
   const links =
     decision.effect === "grant"
       ? await activate(tx, attempt, paymentId, now)
       : {};
-  if (decision.effect === "end") await endPeriod(tx, attempt, now);
+  if (decision.effect === "end") {
+    await endPeriod(tx, attempt, now);
+    releasedSeat = await releaseRefundedFoundingSeat(tx, attempt);
+  }
   if (decision.next === "failed") await markRenewedPastDue(tx, attempt, now);
 
   await tx
@@ -508,6 +524,7 @@ const applyTransition = async (
     })
     .where(eq(paymentAttempt.id, attempt.id));
   logger.info(`[moyasar] attempt ${attempt.id} -> ${decision.next}`);
+  return { releasedSeat };
 };
 
 export interface ProcessPaymentOptions {
@@ -612,6 +629,46 @@ const renewedPeriod = aliasedTable(subscription, "renewed_period");
  * it anyway). Best effort: a failure is logged, and the reconciliation job
  * still expires the invoice locally at its deadline.
  */
+/**
+ * A refund released the workspace's Founding-50 seat (#689): its open
+ * renewal invoices priced at the founding price are canceled at Moyasar,
+ * so none can still be paid at 50% off. Best effort, after the commit
+ * (a provider call never holds a lock): a failure is logged, and the
+ * reconciliation job expires the invoice at its deadline.
+ */
+const cancelFoundingRenewals = async (referenceId: string) => {
+  const open = await db
+    .select({
+      id: paymentAttempt.id,
+      invoiceId: paymentAttempt.providerInvoiceId,
+    })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.provider, BillingProvider.MOYASAR),
+        eq(paymentAttempt.referenceId, referenceId),
+        eq(paymentAttempt.founding, true),
+        isNotNull(paymentAttempt.renewsSubscriptionId),
+        isNotNull(paymentAttempt.providerInvoiceId),
+        inArray(paymentAttempt.status, ["pending", "failed", "rejected"]),
+        isNull(paymentAttempt.expiredAt),
+      ),
+    );
+  for (const renewal of open) {
+    if (!renewal.invoiceId) continue;
+    try {
+      await cancelInvoice(renewal.invoiceId);
+      logger.info(
+        `[moyasar] founding renewal ${renewal.id} canceled: founding seat released`,
+      );
+    } catch (error) {
+      logger.error(
+        `[moyasar] founding renewal ${renewal.id}: cancel failed (${String(error)}); it can still be paid at the founding price until it expires`,
+      );
+    }
+  }
+};
+
 const cancelSupersededRenewals = async (checkoutAttemptId: string) => {
   const stale = await db
     .select({
@@ -689,6 +746,8 @@ export const processPayment = async (
 
   /** A paid checkout (not a renewal) that granted a recurring period. */
   const granted: { checkoutId: string | null } = { checkoutId: null };
+  /** A refund released the workspace's Founding-50 seat (#689). */
+  const released: { referenceId: string | null } = { referenceId: null };
   const result = await db.transaction(async (tx): Promise<SettleResult> => {
     const attempt = await lockAttempt(tx, targetId);
     if (!attempt?.providerInvoiceId) return "ignored";
@@ -766,7 +825,10 @@ export const processPayment = async (
     }
 
     const decision = transition(attempt, facts, payment.id, mismatch);
-    if (decision) await applyTransition(tx, attempt, decision, payment.id);
+    if (decision) {
+      const applied = await applyTransition(tx, attempt, decision, payment.id);
+      if (applied.releasedSeat) released.referenceId = attempt.referenceId;
+    }
     if (
       decision?.effect === "grant" &&
       attempt.interval &&
@@ -798,5 +860,6 @@ export const processPayment = async (
   // After commit: a provider call never holds the attempt lock, and its
   // failure never undoes the period just granted.
   if (granted.checkoutId) await cancelSupersededRenewals(granted.checkoutId);
+  if (released.referenceId) await cancelFoundingRenewals(released.referenceId);
   return result;
 };

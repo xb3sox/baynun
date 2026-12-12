@@ -53,13 +53,17 @@ vi.mock("@workspace/billing", async (importOriginal) => {
   };
   return {
     ...actual,
+    // Founding-50 seats are global; founding-checkout.test.ts owns them.
+    FOUNDING_OFFER: { ...actual.FOUNDING_OFFER, stores: 0 },
+    // Plan checkout ships off (`PAID_CHECKOUT_ENABLED`); this suite buys plans.
+    PAID_CHECKOUT_ENABLED: true,
     findVariantById: (id: string) =>
       (variants[id] as ReturnType<typeof actual.findVariantById>) ??
       actual.findVariantById(id),
     findDowngradeVariant: (id: string) =>
       id === "sar-ent"
         ? {
-            plan: { id: "premium" },
+            plan: { id: "starter" },
             variant: variants["sar-pro"],
             cost: 9_900,
           }
@@ -354,8 +358,8 @@ describe("cancel flow (#585)", () => {
         pause: false,
         downgrade: {
           variantId: "sar-pro",
-          planId: "premium",
-          amount: 9_900,
+          planId: "starter",
+          amount: 11_385, // 99 SAR + 15% VAT
           currency: "SAR",
           interval: "month",
         },
@@ -550,7 +554,7 @@ describe("cancel flow (#585)", () => {
       .slice(sent)
       .find((req) => req.method === "POST" && req.path === "/invoices");
     expect(invoice?.body).toMatchObject({
-      amount: 9_900,
+      amount: 11_385, // 99 SAR + 15% VAT
       metadata: { variantId: "sar-pro" },
     });
     // A downgrade the store chose is not a catalog price change.
@@ -858,7 +862,7 @@ describe("review fixes (#585)", () => {
       .slice(sent)
       .find((req) => req.method === "POST" && req.path === "/invoices");
     expect(invoice?.body).toMatchObject({
-      amount: 9_900,
+      amount: 11_385, // 99 SAR + 15% VAT
       metadata: { variantId: "sar-pro" },
     });
   });
