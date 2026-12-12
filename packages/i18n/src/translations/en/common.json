@@ -426,6 +426,13 @@
       "body": "Your plan renews on {{date}} at {{amount}} instead of {{previousAmount}}. The new price applies only if you pay the renewal invoice; your current period is not affected.",
       "cta": "Review renewal"
     },
+    "renewalNotice": {
+      "subject": "Your Wasil annual plan renews soon",
+      "preview": "Your yearly renewal invoice is ready.",
+      "heading": "Your annual plan renews soon",
+      "body": "Your annual plan ends on {{date}}. Its renewal invoice of {{amount}}, VAT included, is ready on your billing page: pay it to keep your plan. Nothing is charged until you pay it.",
+      "cta": "Review renewal"
+    },
     "renewalOverdue": {
       "subject": "Your Wasil renewal is unpaid",
       "reminderSubject": "Reminder: your Wasil renewal is still unpaid",

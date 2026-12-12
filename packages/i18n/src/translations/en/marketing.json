@@ -178,6 +178,8 @@
       "perMonth": "/ month",
       "vatNote": "Prices exclude {{rate}}% VAT, which is added at checkout.",
       "perYear": "/ year",
+      "withVat": "{{amount}} with VAT",
+      "foundingPrice": "Founding 50: {{amount}}",
       "period": {
         "label": "Billing period",
         "monthly": "Monthly",
@@ -192,7 +194,7 @@
       "members_other": "Up to {{formatted}} team members",
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
-      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, with the plan's limits locked as they are today.",
+      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly, with the plan's limits locked as they are today.",
       "metaFees": "Meta's WhatsApp messaging fees are passed through at cost."
     },
     "faq": {

@@ -6,8 +6,14 @@ import {
 } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { toMemberRole } from "@workspace/auth";
-import { BillingReference, config as billingConfig } from "@workspace/billing";
+import {
+  BillingReference,
+  PAID_CHECKOUT_ENABLED,
+  config as billingConfig,
+  isFoundingOfferOpen,
+} from "@workspace/billing";
 
+import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { authClient } from "~/lib/auth/client";
@@ -19,8 +25,10 @@ import {
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { InvoicesList } from "~/modules/billing/invoices/invoices-list";
+import { getPricingPlans } from "~/modules/billing/pricing/plans";
 import { BillingEmpty } from "~/modules/billing/settings/billing-empty";
 import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
+import { PlanPicker } from "~/modules/billing/settings/plan-picker";
 import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { RenewalNotice } from "~/modules/billing/settings/renewal-notice";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
@@ -111,6 +119,21 @@ export default async function BillingPage({
         referenceId={activeOrganization.id}
       />
     ) : null;
+  // Plans with a monthly / yearly switch (#590): owners and admins choose
+  // one (checkout needs `create`); sales takes it while checkout is off. Not
+  // offered beside an active paid period: checkout would sell a second one.
+  const hasActivePeriod = summary.some((customer) =>
+    customer.subscriptions.some((sub) => sub.status === "active"),
+  );
+  const planPicker =
+    canManage && !hasActivePeriod ? (
+      <PlanPicker
+        plans={getPricingPlans()}
+        referenceId={activeOrganization.id}
+        canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
+        isFoundingOpen={isFoundingOfferOpen()}
+      />
+    ) : null;
   const invoicesList = invoices ? (
     <InvoicesList invoices={invoices} organizationSlug={organization} />
   ) : null;
@@ -127,6 +150,7 @@ export default async function BillingPage({
           description={t("billing.description")}
         />
         <BillingEmpty />
+        {planPicker}
         {usageMeters}
         {topUpPacks}
         {invoicesList}
@@ -145,6 +169,7 @@ export default async function BillingPage({
         referenceId={activeOrganization.id}
         referenceType={BillingReference.ORGANIZATION}
       />
+      {planPicker}
       {usageMeters}
       {topUpPacks}
       <OrdersList

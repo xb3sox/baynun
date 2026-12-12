@@ -12,13 +12,21 @@ import { env } from "../../env";
 import type { AuditTx } from "../audit/service";
 
 /**
- * One free trial per store (#669): a Salla merchant, a Zid store, a
- * WhatsApp phone number id or its verified E.164 number. Kept as an HMAC
+ * One free trial per store (#669, #686): a Salla merchant, a Zid store, a
+ * WhatsApp phone number id or its verified E.164 number, a Shopify shop
+ * domain, a Meta Page id or its Instagram account id. Kept as an HMAC
  * under a key of its own (HKDF from BETTER_AUTH_SECRET), so the table does
  * not reveal the ids; rotating that secret forgets earlier redemptions.
  */
 export interface TrialIdentity {
-  kind: "salla" | "zid" | "whatsapp" | "whatsapp_phone";
+  kind:
+    | "salla"
+    | "zid"
+    | "whatsapp"
+    | "whatsapp_phone"
+    | "shopify"
+    | "meta_page"
+    | "meta_instagram";
   id: string;
 }
 
@@ -38,10 +46,21 @@ export const hashTrialIdentity = ({ kind, id }: TrialIdentity) =>
   createHmac("sha256", getIdentityKey()).update(`${kind}:${id}`).digest("hex");
 
 /**
- * Records the store identities the workspace proved it controls (#689):
- * every caller of `claimTrialIdentities` passes only verified ones (an
- * OAuth-connected Salla or Zid store, a live WhatsApp number Meta
- * confirmed). A Founding-50 seat is claimed with one of them.
+ * The kinds that prove a store for a Founding-50 seat (#689): a store or
+ * shop the workspace connected by OAuth (Salla, Zid, Shopify) or a live
+ * WhatsApp Business number Meta confirmed. A Facebook Page or Instagram
+ * account keys trials (#686) but is not a store and costs nothing to
+ * create, so it does not let a business claim another seat.
+ */
+const SEAT_IDENTITY_KINDS: ReadonlySet<TrialIdentity["kind"]> = new Set<
+  TrialIdentity["kind"]
+>(["salla", "zid", "shopify", "whatsapp", "whatsapp_phone"]);
+
+/**
+ * Records the store identities the workspace proved it controls (#689).
+ * Every caller of `claimTrialIdentities` passes only verified ones; those
+ * of a `SEAT_IDENTITY_KINDS` kind are kept, and a Founding-50 seat is
+ * claimed with one of them.
  */
 export const recordStoreIdentities = async (
   tx: AuditTx,
@@ -49,11 +68,14 @@ export const recordStoreIdentities = async (
   identities: TrialIdentity[],
   now = new Date(),
 ) => {
-  if (identities.length === 0) return;
+  const stores = identities.filter((identity) =>
+    SEAT_IDENTITY_KINDS.has(identity.kind),
+  );
+  if (stores.length === 0) return;
   await tx
     .insert(storeIdentity)
     .values(
-      identities.map((identity) => ({
+      stores.map((identity) => ({
         workspaceId,
         identityHash: hashTrialIdentity(identity),
         verifiedAt: now,
@@ -82,7 +104,9 @@ export const claimTrialIdentities = async (
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
     .where(eq(organization.id, workspaceId))
-    .for("update")
+    // Not FOR UPDATE: a takeover's audit event in another workspace holds
+    // that workspace's row FOR KEY SHARE, which this must not wait on.
+    .for("no key update")
     .limit(1);
   if (!workspace?.trialEndsAt) return false;
 

@@ -44,6 +44,23 @@
       "description": "Your next paid period is invoiced. Pay {{amount}} {{currency}} to keep your plan after {{date}}.",
       "pay": "Pay renewal"
     },
+    "plans": {
+      "title": "Plans",
+      "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
+      "descriptionLive": "Pay monthly or yearly. Prices are in SAR; VAT is added at checkout.",
+      "periodLabel": "Billing period",
+      "monthly": "Monthly",
+      "yearly_zero": "Yearly",
+      "yearly_one": "Yearly ({{count}} month free)",
+      "yearly_other": "Yearly ({{count}} months free)",
+      "pricePerMonth": "{{amount}} SAR / month",
+      "pricePerYear": "{{amount}} SAR / year",
+      "withVat": "{{amount}} SAR with VAT",
+      "foundingPrice": "Founding 50: {{amount}} SAR",
+      "choose": "Choose plan",
+      "chooseLabel": "Choose the {{plan}} plan",
+      "talkToUs": "Talk to us"
+    },
     "topUp": {
       "title": "Buy more AI credits",
       "description": "Add AI credits to this workspace's monthly allowance. Credits you buy last until the end of the calendar month (UTC) and appear in Usage once the payment is confirmed.",

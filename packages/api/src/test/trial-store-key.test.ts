@@ -3,22 +3,26 @@
  * that already redeemed a trial ends the running trial of any other
  * workspace that connects it, so a new email does not get a second trial
  * for the same store. The Salla and Zid OAuth connects are covered in
- * `salla-catalog-sync.test.ts` and `zid-integration.test.ts`. Meta's Graph
- * API is a fake behind the safe HTTP client (never the network).
+ * `salla-catalog-sync.test.ts` and `zid-integration.test.ts`, Meta Pages
+ * (#686) in `meta-channel.test.ts`. Meta's Graph API is a fake behind the
+ * safe HTTP client (never the network); Shopify is never called.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { eq, inArray } from "@workspace/db";
+import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
+  auditEvent,
   organization,
+  shopifyConnection,
   storeIdentity,
   trialRedemption,
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import type { TrialIdentity } from "../modules/billing/trial-identity";
 import type { SafeHttpDeps } from "../modules/core/safe-http";
 
 const { graph } = vi.hoisted(() => ({
@@ -70,6 +74,8 @@ const { appRouter } = await import("../index");
 const { claimTrialIdentity, hashTrialIdentity } =
   await import("../modules/billing/trial-identity");
 const { toE164 } = await import("../modules/whatsapp/graph-provider");
+const { connectShopifyShop } =
+  await import("../modules/integrations/shopify/connection");
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -160,11 +166,8 @@ const trialOf = async (workspaceId: string) =>
 const isTrialRunning = async (workspaceId: string) =>
   ((await trialOf(workspaceId))?.getTime() ?? 0) > Date.now();
 
-const claim = (
-  workspaceId: string,
-  kind: "salla" | "zid" | "whatsapp",
-  id: string,
-) => db.transaction((tx) => claimTrialIdentity(tx, workspaceId, { kind, id }));
+const claim = (workspaceId: string, kind: TrialIdentity["kind"], id: string) =>
+  db.transaction((tx) => claimTrialIdentity(tx, workspaceId, { kind, id }));
 
 afterAll(async () => {
   if (orgIds.length) {
@@ -238,6 +241,22 @@ describe("claimTrialIdentity", () => {
       hashTrialIdentity({ kind: "salla", id }),
     );
     expect(rows[0]!.identityHash).not.toContain(id);
+
+    // A Shopify shop proves a store; a Page or Instagram account does not.
+    const shop = `${freshId()}.myshopify.com`;
+    await claim(noTrial, "shopify", shop);
+    await claim(noTrial, "meta_page", freshId());
+    await claim(noTrial, "meta_instagram", freshId());
+    const kept = await db
+      .select({ hash: storeIdentity.identityHash })
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, noTrial));
+    expect(kept.map((row) => row.hash).sort()).toEqual(
+      [
+        hashTrialIdentity({ kind: "salla", id }),
+        hashTrialIdentity({ kind: "shopify", id: shop }),
+      ].sort(),
+    );
   });
 
   it("only records a store connected after the trial ended", async () => {
@@ -428,6 +447,142 @@ describe("WhatsApp number trial", () => {
     ).toBe(201);
     expect(await isTrialRunning(second.orgId)).toBe(false);
     expect(await isTrialRunning(first.orgId)).toBe(true);
+  });
+});
+
+describe("Shopify shop trial (issue #686)", () => {
+  /** What the verified OAuth callback hands over once Shopify approved. */
+  const connectShop = (ws: { owner: Actor; orgId: string }, shop: string) =>
+    connectShopifyShop({
+      workspaceId: ws.orgId,
+      userId: ws.owner.id,
+      shop,
+      accessToken: `shpat_${freshId()}`,
+      authorizedAt: new Date(),
+    });
+
+  const shopDomain = () => `trial-key-${freshId()}.myshopify.com`;
+
+  it("ends a new email's trial on a shop another trial connected", async () => {
+    const shop = shopDomain();
+    const first = await trialWorkspace("s3");
+    expect(await connectShop(first, shop)).toEqual({ disconnected: 0 });
+    const firstTrial = await trialOf(first.orgId);
+    // Reconnecting the shop from the same workspace changes nothing.
+    expect(await connectShop(first, shop)).toEqual({ disconnected: 0 });
+    expect(await trialOf(first.orgId)).toEqual(firstTrial);
+    expect(await isTrialRunning(first.orgId)).toBe(true);
+
+    // The newest authorization takes the shop over, but not a new trial.
+    const second = await trialWorkspace("s4");
+    expect(await connectShop(second, shop)).toEqual({ disconnected: 1 });
+    expect(await isTrialRunning(second.orgId)).toBe(false);
+    expect(await isTrialRunning(first.orgId)).toBe(true);
+    const [connected] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, second.orgId),
+          eq(auditEvent.action, "integration.shopify_connected"),
+        ),
+      );
+    expect(connected?.diff).toEqual({ shop, trialEnded: true });
+  });
+
+  it("lets two workspaces take over each other's shops at once", async () => {
+    const shopX = shopDomain();
+    const shopY = shopDomain();
+    const x = await trialWorkspace("x1");
+    const y = await trialWorkspace("y1");
+    await connectShop(x, shopX);
+    await connectShop(y, shopY);
+
+    // Holds both workspaces' audit chains, so a swap stops at its first
+    // audit event (in the other workspace, as it disconnects it): without
+    // one lock order, both swaps get that far, each having deleted the
+    // other's connection row, and then wait on each other.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: (pid: number) => void;
+    const atLock = new Promise<number>((resolve) => {
+      locked = resolve;
+    });
+    const blocker = db.transaction(async (tx) => {
+      const [self] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      for (const id of [x.orgId, y.orgId]) {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`audit_chain:${id}`}, 0))`,
+        );
+      }
+      locked(self?.pid ?? 0);
+      await held;
+    });
+    const blockerPid = await atLock;
+    /** Backends waiting on the blocker, directly or behind one that is. */
+    const waiting = async () => {
+      const [row] = await db.execute<{ n: number }>(
+        sql`with direct as (select pid from pg_stat_activity where ${blockerPid}::int = any(pg_blocking_pids(pid)))
+          select count(*)::int as n from pg_stat_activity
+          where pg_blocking_pids(pid) && (array[${blockerPid}::int] || array(select pid from direct))`,
+      );
+      return row?.n ?? 0;
+    };
+    const waitFor = async (count: number) => {
+      for (let i = 0; i < 200 && (await waiting()) < count; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(await waiting()).toBeGreaterThanOrEqual(count);
+    };
+
+    try {
+      const xTakesY = connectShop(x, shopY);
+      await waitFor(1);
+      const yTakesX = connectShop(y, shopX);
+      await waitFor(2);
+      release();
+      await blocker;
+      const results = await Promise.allSettled([xTakesY, yTakesX]);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+    } finally {
+      release();
+      await blocker.catch(() => undefined);
+    }
+
+    const owners = await db
+      .select({
+        shop: shopifyConnection.shop,
+        workspaceId: shopifyConnection.workspaceId,
+      })
+      .from(shopifyConnection)
+      .where(inArray(shopifyConnection.shop, [shopX, shopY]));
+    expect(new Map(owners.map((row) => [row.shop, row.workspaceId]))).toEqual(
+      new Map([
+        [shopX, y.orgId],
+        [shopY, x.orgId],
+      ]),
+    );
+    // Each took a shop the other's trial redeemed.
+    expect(await isTrialRunning(x.orgId)).toBe(false);
+    expect(await isTrialRunning(y.orgId)).toBe(false);
+  });
+
+  it("still refuses the shop after the redeeming workspace is deleted", async () => {
+    const shop = shopDomain();
+    const first = await trialWorkspace("s5");
+    await connectShop(first, shop);
+    await db.delete(organization).where(eq(organization.id, first.orgId));
+
+    const next = await trialWorkspace("s6");
+    await connectShop(next, shop);
+    expect(await isTrialRunning(next.orgId)).toBe(false);
   });
 });
 
