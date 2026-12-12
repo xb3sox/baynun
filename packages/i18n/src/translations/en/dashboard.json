@@ -3692,7 +3692,14 @@
       "revokeTitle": "Revoke “{{name}}”?",
       "revokeBody": "Requests using this key will be refused straight away. This cannot be undone.",
       "revoked": "Key revoked",
-      "revokedBadge": "Revoked"
+      "revokedBadge": "Revoked",
+      "scopes": {
+        "label": "What this key can do",
+        "messagesSend": "Send messages to agents",
+        "agentsRead": "List agents (MCP)",
+        "knowledgeWrite": "Add knowledge sources (MCP)",
+        "statsRead": "Read conversation stats (MCP)"
+      }
     },
     "webhooks": {
       "title": "Webhooks",

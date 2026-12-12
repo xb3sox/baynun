@@ -88,8 +88,11 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
   }
 }
 
-/** Per-IP limit first (so bad keys are throttled too), then the key. */
-const enforceApiKey = createMiddleware<{
+/**
+ * Per-IP limit first (so bad keys are throttled too), then the key. Shared
+ * by `/messages` and the MCP server: one budget per key and per IP.
+ */
+export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
   const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
