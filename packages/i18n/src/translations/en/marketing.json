@@ -254,7 +254,7 @@
         },
         "export": {
           "q": "Am I locked in? Can I take my data with me?",
-          "a": "You can leave whenever you like. The workspace owner can download all the workspace's data, or export single conversations as CSV or JSON from the inbox, and your sources are your own pages and files. If you want your data deleted when you leave, <contact>contact us</contact>."
+          "a": "You can leave whenever you like. The workspace owner can download the workspace's data as one file, or export single conversations as CSV or JSON from the inbox, and your sources are your own pages and files. If you want your data deleted when you leave, <contact>contact us</contact>."
         }
       }
     },
