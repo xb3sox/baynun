@@ -36,13 +36,16 @@ import { matchButton, matchTappedChoice } from "../chat/flows";
 import { quickRepliesOf } from "../chat/quick-replies";
 import { executeGroundedChatTurn } from "../chat/service";
 import { recordVisitorMessage } from "../escalation/handoff";
+import { recordMissionReply } from "../missions/service";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../tools/secrets-vault";
 import { recordCampaignReply } from "./campaigns";
 import { CHOICES_SENT_AS_KEY } from "./graph-provider";
-import { applyOptKeyword, classifyOptKeyword } from "./opt-out";
+import { applyOptKeyword, classifyOptKeyword, consentTimeOf } from "./opt-out";
+
+export { consentTimeOf };
 import { applyWhatsAppStatus } from "./outbox";
 import { whatsappSecretAad } from "./provider";
 import { findOrCreateWhatsAppThread } from "./thread";
@@ -484,20 +487,6 @@ async function findOrCreateConversation(
 }
 
 /**
- * Consent time of a stored inbound message, decided once when it was first
- * stored: Meta's timestamp from that delivery (`providerSentAt`), else our
- * receipt time. Redeliveries never change it.
- */
-export function consentTimeOf(stored: {
-  metadata: Record<string, unknown> | null;
-  createdAt: Date;
-}): Date {
-  const raw = stored.metadata?.providerSentAt;
-  const at = typeof raw === "string" ? new Date(raw) : null;
-  return at && !Number.isNaN(at.getTime()) ? at : stored.createdAt;
-}
-
-/**
  * Applies the opt-out / opt-in keyword of a STORED message (its stored text
  * and consent time, never the delivery payload); true when it is one.
  * Idempotent, so every delivery of the same provider message may call it.
@@ -679,6 +668,13 @@ export async function storeInboundMessage(
     await recordCampaignReply({
       workspaceId: conn.workspaceId,
       connectionId: conn.id,
+      contactId,
+    });
+    // Makes the contact's open missions on this number judge the reply.
+    await recordMissionReply({
+      workspaceId: conn.workspaceId,
+      channel: "whatsapp",
+      targetId: conn.id,
       contactId,
     });
     return {

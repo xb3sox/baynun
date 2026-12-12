@@ -6,7 +6,6 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 import {
   getDeleteUrl,
-  getPublicUrl,
   getUploadUrl,
   getObjectUrlSchema,
 } from "@workspace/storage/server";
@@ -17,6 +16,7 @@ import {
   uploadAvatarSchema,
 } from "../../lib/avatar";
 import { enforceAuth, enforceVerifiedUser, validate } from "../../middleware";
+import { getAvatarUrl } from "../avatars/url";
 import { getSession, getSessions } from "./queries";
 
 export const userRouter = new Hono()
@@ -58,7 +58,7 @@ export const userRouter = new Hono()
 
       const [{ url: uploadUrl }, { url: publicUrl }] = await Promise.all([
         getUploadUrl({ path, contentType, contentLength }),
-        getPublicUrl({ path }),
+        getAvatarUrl({ path }),
       ]);
 
       return c.json({ uploadUrl, publicUrl, path });

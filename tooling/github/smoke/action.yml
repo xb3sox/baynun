@@ -1,0 +1,42 @@
+name: "CD / Smoke test"
+description: "Check a deployed web app: /api/health (liveness), /api/ready (database) and one public page"
+
+inputs:
+  base-url:
+    description: "Origin to test, e.g. https://staging.example.com (no trailing slash)"
+    required: true
+  attempts:
+    description: "Tries per path, 6 seconds apart (a new revision may still be starting)"
+    required: false
+    default: "20"
+
+runs:
+  using: "composite"
+  steps:
+    - name: 🩺 Smoke test
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        base="${BASE_URL%/}"
+        body="$RUNNER_TEMP/smoke-body.txt"
+        check() {
+          local path="$1" expect="$2" code="" _
+          for _ in $(seq 1 "$ATTEMPTS"); do
+            code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 15 "$base$path" || true)
+            if [ "$code" = 200 ] && { [ -z "$expect" ] || grep -qF -- "$expect" "$body"; }; then
+              echo "✅ $path $code"
+              return 0
+            fi
+            sleep 6
+          done
+          echo "::error::$path answered ${code:-no response} (expected 200${expect:+ with $expect})"
+          return 1
+        }
+        failed=0
+        check /api/health '"status":"ok"' || failed=1
+        check /api/ready '"status":"ok"' || failed=1
+        check /ar '' || failed=1
+        rm -f "$body"
+        exit "$failed"

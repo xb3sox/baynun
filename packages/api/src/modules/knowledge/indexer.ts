@@ -46,7 +46,11 @@ import {
 import { assertWorkspaceId } from "../core/contracts";
 import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
 import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
-import { crawlWebsite } from "./crawler";
+import {
+  crawlWebsite,
+  isStorePolicyUrl,
+  STORE_POLICIES_FOCUS,
+} from "./crawler";
 import { migrateAgentEmbeddings } from "./embedding-migration";
 
 export { deleteFinishedMigrationStage } from "./embedding-migration";
@@ -411,6 +415,11 @@ async function crawlSourceContent(
         (await livePlanLimits(source.workspaceId)).maxCrawlPages,
       ),
       signal,
+      // A demo bot (#580) reads the store's FAQ, shipping and returns first.
+      prioritize:
+        source.metadata?.focus === STORE_POLICIES_FOCUS
+          ? isStorePolicyUrl
+          : undefined,
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -611,6 +620,7 @@ async function assertLease(
   tx: Transaction,
   jobId: string | undefined,
   leaseAttempt: number | undefined,
+  workspaceId: string | undefined,
 ): Promise<void> {
   if (!jobId || leaseAttempt === undefined) return;
   const [held] = await tx
@@ -621,6 +631,9 @@ async function assertLease(
         eq(ingestionJob.id, jobId),
         eq(ingestionJob.status, "processing"),
         eq(ingestionJob.attempts, leaseAttempt),
+        // The job must still belong to the workspace this run read it in
+        // (a demo claim moves jobs between workspaces).
+        workspaceId ? eq(ingestionJob.workspaceId, workspaceId) : undefined,
       ),
     )
     .for("update");
@@ -638,6 +651,8 @@ function assertNotAbandoned(signal: AbortSignal | undefined): void {
 
 interface AttemptLease {
   jobId?: string;
+  /** The workspace the job was claimed in; the lease holds only there. */
+  workspaceId?: string;
   leaseAttempt?: number;
   signal?: AbortSignal;
 }
@@ -653,7 +668,7 @@ function leasedTransaction<T>(
   writes: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await assertLease(tx, lease.jobId, lease.leaseAttempt);
+    await assertLease(tx, lease.jobId, lease.leaseAttempt, lease.workspaceId);
     const result = await writes(tx);
     assertNotAbandoned(lease.signal);
     return result;
@@ -663,6 +678,7 @@ function leasedTransaction<T>(
 /** Cheap unlocked lease check before more billable work. */
 async function assertLeaseLive(input: {
   jobId?: string;
+  workspaceId?: string;
   leaseAttempt?: number;
   signal?: AbortSignal;
 }): Promise<void> {
@@ -676,6 +692,9 @@ async function assertLeaseLive(input: {
         eq(ingestionJob.id, input.jobId),
         eq(ingestionJob.status, "processing"),
         eq(ingestionJob.attempts, input.leaseAttempt),
+        input.workspaceId
+          ? eq(ingestionJob.workspaceId, input.workspaceId)
+          : undefined,
       ),
     );
   if (!held) throw new LeaseLostError("Ingestion job lease lost");
@@ -1531,7 +1550,12 @@ async function runClaimedJob(
   if (claimed.type === "migrate") {
     return runMigrateJob(claimed, leaseAttempt, signal, deps);
   }
-  const lease = { jobId: claimed.id, leaseAttempt, signal };
+  const lease = {
+    jobId: claimed.id,
+    workspaceId: claimed.workspace_id,
+    leaseAttempt,
+    signal,
+  };
   const inline =
     claimed.type === "inline"
       ? inlineJobPayloadSchema.safeParse(claimed.payload)
@@ -1554,7 +1578,6 @@ async function runClaimedJob(
     : undefined;
   return processSourceIngestion(
     {
-      workspaceId: claimed.workspace_id,
       sourceId: claimed.source_id,
       ...lease,
       retryOnFailure: true,
@@ -1611,7 +1634,12 @@ async function runMigrateJob(
   signal: AbortSignal,
   deps: IndexerDependencies,
 ): Promise<IngestionOutcome> {
-  const lease = { jobId: claimed.id, leaseAttempt, signal };
+  const lease = {
+    jobId: claimed.id,
+    workspaceId: claimed.workspace_id,
+    leaseAttempt,
+    signal,
+  };
   const payload = migrateJobPayloadSchema.safeParse(claimed.payload);
   const agentId = claimed.agent_id;
   if (!payload.success || !agentId) {

@@ -31,6 +31,7 @@ import {
   agentVersion,
   agentWidgetEmbed,
   aiCostEvent,
+  aiMarginAlert,
   allowedDomain,
   apiKey,
   appointmentRequest,
@@ -66,9 +67,11 @@ import {
   message,
   messageAttachment,
   messageCredit,
+  challengeReview,
   messageFeedback,
   messageSource,
   messageTranslation,
+  channelOptOut,
   metaChannel,
   metaOAuthSelection,
   notification,
@@ -86,6 +89,7 @@ import {
   slaEvent,
   slaPolicy,
   subscription,
+  subscriptionCancellation,
   taxCreditNote,
   taxInvoice,
   taxInvoiceLine,
@@ -106,6 +110,8 @@ import {
   whatsappTemplate,
   workspaceAbuseConfig,
   workspaceSecret,
+  mission,
+  missionContact,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -187,6 +193,7 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   message_source: ERASED,
   message_attachment: ERASED,
   message_feedback: ERASED,
+  challenge_review: ERASED,
   // Inbox auto-translate (issue #516): a message in another language, so
   // contact data; cascades with its message, conversation and workspace.
   message_translation: ERASED,
@@ -221,8 +228,15 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   whatsapp_send_job: ERASED,
   whatsapp_template: ERASED,
   whatsapp_opt_out: ERASED,
+  // Consent on a Telegram bot or a Page (missions, #648), as WhatsApp's.
+  channel_opt_out: ERASED,
   whatsapp_campaign: ERASED,
   whatsapp_campaign_recipient: ERASED,
+  // Missions (issue #533): the goal and settings cascade from the workspace;
+  // a contact's row (status, drafts the AI wrote for them) cascades from the
+  // workspace and from the contact, so a contact erase takes it.
+  mission: ERASED,
+  mission_contact: ERASED,
   whatsapp_event_template: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
@@ -242,6 +256,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   embedding_migration_stage: ERASED,
   workspace_abuse_config: ERASED,
   ai_cost_event: ERASED,
+  // A margin alert already sent for the workspace (#588), ids and a month
+  // only: cascades from the workspace.
+  ai_margin_alert: ERASED,
   workspace_secret: ERASED,
   // Which workspace a Shopify shop is connected to (#577): the shop domain,
   // no contact data. Cascades from the workspace.
@@ -261,6 +278,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   // (migration 0015); subscriptions and orders cascade from the customer.
   customer: ERASED,
   subscription: ERASED,
+  // Cancel flow exit survey (#585): the reason and the store's own text for
+  // `other`; cascades from its period (so from the customer).
+  subscription_cancellation: ERASED,
   order: ERASED,
   // Compliance record: outlives the workspace (its own retention purge).
   audit_event: RETAINED,
@@ -285,6 +305,25 @@ const GLOBAL_TABLES = [
   "rate_limit_bucket",
   "tax_invoice_counter",
   "tax_credit_note_counter",
+  // Pre-launch waitlist (#582): an email and store URL, no workspace. The row
+  // is deleted by its unsubscribe link, by deleting the account with the same
+  // email, and by the worker 30 days after signup if never confirmed.
+  "waitlist_entry",
+  // Demo bots from a store URL (#580): a store URL, times and the admin or
+  // claimer's user id (set null when they are deleted), no visitor data. The
+  // agent sits in the shared demo workspace (its chats are deleted on claim
+  // and with the agent after 14 days unclaimed); a claimed agent belongs to
+  // the claimer's workspace, whose erase deletes it and nulls the link here.
+  "demo_bot",
+  // Win-back email opt-outs (#585): a user id and a topic, no workspace;
+  // cascades with the account.
+  "billing_email_opt_out",
+  // The weekly customer health digest's claim per ISO week (#586):
+  // platform-wide, no workspace or personal data.
+  "health_digest",
+  // Store identities that had a trial (#669): a keyed HMAC of the store or
+  // number id and the redeeming workspace, set null when it is deleted.
+  "trial_redemption",
 ];
 
 type Ws = "a" | "b";
@@ -426,7 +465,9 @@ interface BaseFixture {
   endpointId: string;
   connectionId: string;
   campaignId: string;
+  missionId: string;
   helpdeskConnectionId: string;
+  telegramChannelId: string;
   labelId: string;
   chunkId: string;
   toolId: string;
@@ -723,6 +764,11 @@ async function seedWorkspace(
     .values({ workspaceId, agentId, conversationId, messageId, rating: "up" })
     .returning();
   t(messageFeedback, feedback!.id);
+
+  await db
+    .insert(challengeReview)
+    .values({ messageId, dialect: "najdi", hasConsent: true });
+  t(challengeReview, messageId, "message_id");
 
   const [translationRow] = await db
     .insert(messageTranslation)
@@ -1037,6 +1083,38 @@ async function seedWorkspace(
     .returning();
   t(whatsappCampaignRecipient, campaignRecipient!.id);
 
+  const [missionRow] = await db
+    .insert(mission)
+    .values({
+      workspaceId,
+      name: `Visits ${tag}`,
+      goal: "Books a visit",
+      connectionId: connection!.id,
+      templateId: template!.id,
+      templateName: template!.name,
+      templateLanguage: template!.languageCode,
+      parameters: ["10%"],
+      segmentId: segment!.id,
+      maxAttempts: 3,
+      followUpAfterHours: 48,
+      createdBy: ownerId,
+    })
+    .returning();
+  t(mission, missionRow!.id);
+  const [missionContactRow] = await db
+    .insert(missionContact)
+    .values({
+      workspaceId,
+      missionId: missionRow!.id,
+      contactId: baseContact!.id,
+      nextActionAt: new Date(),
+      draftKind: "text",
+      draftText: `Hello ${tag}`,
+      lastMessageId: messageId,
+    })
+    .returning();
+  t(missionContact, missionContactRow!.id);
+
   const [inbox] = await db
     .insert(emailChannel)
     .values({
@@ -1071,6 +1149,19 @@ async function seedWorkspace(
     })
     .returning();
   t(metaChannel, metaPage!.id);
+
+  const [channelOptOutRow] = await db
+    .insert(channelOptOut)
+    .values({
+      workspaceId,
+      channel: "telegram",
+      telegramChannelId: telegramBot!.id,
+      contactId: baseContact!.id,
+      eventAt: new Date(),
+      keyword: "stop",
+    })
+    .returning();
+  t(channelOptOut, channelOptOutRow!.id);
 
   const [selection] = await db
     .insert(metaOAuthSelection)
@@ -1151,6 +1242,12 @@ async function seedWorkspace(
     })
     .returning();
   t(aiCostEvent, cost!.id);
+
+  const [marginAlert] = await db
+    .insert(aiMarginAlert)
+    .values({ workspaceId, period: "2026-12", kind: "workspace_margin" })
+    .returning();
+  t(aiMarginAlert, marginAlert!.id);
 
   const [secret] = await db
     .insert(workspaceSecret)
@@ -1247,6 +1344,20 @@ async function seedWorkspace(
     })
     .returning();
   t(subscription, sub!.id);
+  const [cancellation] = await db
+    .insert(subscriptionCancellation)
+    .values({
+      workspaceId,
+      subscriptionId: sub!.id,
+      variantId: "pro",
+      reason: "other",
+      details: `closing ${tag}`,
+      outcome: "canceled",
+      locale: "ar",
+      periodEndsAt: new Date("2026-02-01"),
+    })
+    .returning();
+  t(subscriptionCancellation, cancellation!.id);
   const [paidOrder] = await db
     .insert(order)
     .values({
@@ -1386,7 +1497,9 @@ async function seedWorkspace(
     endpointId: endpoint!.id,
     connectionId: connection!.id,
     campaignId: campaign!.id,
+    missionId: missionRow!.id,
     helpdeskConnectionId: helpdesk!.id,
+    telegramChannelId: telegramBot!.id,
     labelId: labelRow!.id,
     chunkId: chunk!.id,
     toolId: tool!.id,
@@ -1678,6 +1791,11 @@ async function seedTargetContact(
     .returning();
   t(messageFeedback, feedback!.id);
 
+  await db
+    .insert(challengeReview)
+    .values({ messageId: reply!.id, dialect: "hijazi", hasConsent: true });
+  t(challengeReview, reply!.id, "message_id");
+
   const [mapping] = await db
     .insert(chatwootMapping)
     .values({
@@ -1888,6 +2006,20 @@ async function seedTargetContact(
     .returning();
   t(whatsappOptOut, optOut!.id);
 
+  // The target's STOP on the workspace's Telegram bot goes with them.
+  const [channelConsent] = await db
+    .insert(channelOptOut)
+    .values({
+      workspaceId,
+      channel: "telegram",
+      telegramChannelId: fixture.telegramChannelId,
+      contactId,
+      eventAt: new Date(),
+      keyword: "stop",
+    })
+    .returning();
+  t(channelOptOut, channelConsent!.id);
+
   // A campaign sent to the target: their recipient row goes with them, the
   // campaign itself stays.
   const [campaignRecipient] = await db
@@ -1900,6 +2032,21 @@ async function seedTargetContact(
     })
     .returning();
   t(whatsappCampaignRecipient, campaignRecipient!.id);
+
+  // A mission following up with the target: their row goes with them, the
+  // mission itself stays.
+  const [missionContactRow] = await db
+    .insert(missionContact)
+    .values({
+      workspaceId,
+      missionId: fixture.missionId,
+      contactId,
+      nextActionAt: new Date(),
+      draftKind: "text",
+      draftText: `Hello ${TARGET.name}`,
+    })
+    .returning();
+  t(missionContact, missionContactRow!.id);
 
   const [eventSend] = await db
     .insert(whatsappEventSend)

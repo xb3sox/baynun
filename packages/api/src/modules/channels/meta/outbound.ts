@@ -40,6 +40,10 @@ import { recordAuditEvent } from "../../audit/service";
 // Not from ./parse: that pulls the WhatsApp service (and its HTTP
 // middleware) into the worker bundle, which only needs the push.
 import { quickRepliesOf } from "../../chat/quick-replies";
+import {
+  MISSION_BLOCK_MESSAGES,
+  missionReplyBlock,
+} from "../../missions/send-guard";
 import { getMetaClient, metaFailure } from "./client";
 import { decryptPageToken, isMetaChannel, parseMetaThreadKey } from "./secrets";
 import { getMetaThreadState } from "./window";
@@ -492,6 +496,29 @@ export async function deliverPendingMetaReplies(input: {
       eq(message.id, reply.id),
       eq(message.deliveryStatus, "pending"),
     );
+    // A mission message whose mission or contact ended, or that would land
+    // in quiet hours or late, is never sent (issue #648).
+    const blocked = await missionReplyBlock(reply);
+    if (blocked) {
+      await db
+        .update(message)
+        .set({
+          deliveryStatus: "failed",
+          metadata: failWith(
+            deliveryError(
+              {
+                kind: "permanent",
+                code: blocked,
+                message: MISSION_BLOCK_MESSAGES[blocked],
+                providerCode: null,
+              },
+              "system",
+            ),
+          ),
+        })
+        .where(settled);
+      continue;
+    }
     let result: MetaResult<{ messageId: string }>;
     try {
       result = await sendReply(client, token, target, reply);

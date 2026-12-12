@@ -663,6 +663,31 @@ export const messageFeedback = pgTable(
   ],
 );
 
+export const challengeDialectEnum = pgEnum("challenge_dialect", [
+  "najdi",
+  "hijazi",
+  "arabizi",
+  "other",
+]);
+
+/**
+ * Dialect challenge scoreboard (issue #583): the platform owner's review of
+ * one reply of the challenge agent. The dialect is tagged by hand; a reply
+ * marked wrong counts as wrong instead of answered; the asker's words and
+ * the reply are shown on the public page only with `hasConsent`. A reply
+ * with no row counts under `other`, not wrong, not shown.
+ */
+export const challengeReview = pgTable("challenge_review", {
+  messageId: text()
+    .primaryKey()
+    .references(() => message.id, { onDelete: "cascade" }),
+  dialect: challengeDialectEnum().notNull().default("other"),
+  isWrong: boolean().notNull().default(false),
+  hasConsent: boolean().notNull().default(false),
+  reviewedBy: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp().notNull().defaultNow(),
+});
+
 export const unresolvedInquiry = pgTable(
   "unresolved_inquiry",
   {

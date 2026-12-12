@@ -46,7 +46,6 @@ import {
   asc,
   desc,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -73,6 +72,7 @@ import { HttpException } from "@workspace/shared/utils";
 import { recordAuditEvent } from "../audit/service";
 import { contactFilterSql } from "../contacts/filters";
 import { sendWhatsAppMessage } from "./outbox";
+import { lockWhatsAppSends, whatsAppSendAllowance } from "./send-allowance";
 import {
   findTemplate,
   renderTemplateBody,
@@ -81,6 +81,7 @@ import {
 import { awaitingCampaignReply, findOrCreateWhatsAppThread } from "./thread";
 
 import type { AuditTx } from "../audit/service";
+import type { SendWaitReason } from "./send-allowance";
 import type { SQL } from "@workspace/db";
 
 type CampaignRow = typeof whatsappCampaign.$inferSelect;
@@ -91,9 +92,6 @@ export const MESSAGING_LIMITS = [250, 2000, 10_000, 100_000] as const;
 export const messagingLimitSchema = z.literal(MESSAGING_LIMITS).nullable();
 
 export { CAMPAIGN_REPLY_WINDOW_MS } from "./thread";
-const MESSAGING_LIMIT_WINDOW_SECS = 24 * 60 * 60;
-/** Recipients queued longer ago than this no longer count as in flight. */
-const IN_FLIGHT_WINDOW_SECS = 60 * 60;
 const MAX_SCHEDULE_AHEAD_MS = 90 * 24 * 60 * 60_000;
 /** A send time this far in the past (a slow form) still means "now". */
 const PAST_TOLERANCE_MS = 5 * 60_000;
@@ -516,10 +514,7 @@ export interface CampaignPassResult {
   waiting: number;
 }
 
-export type CampaignWaitReason = "messaging_limit" | "throttled";
-
-const secondsAgo = (secs: number) =>
-  sql`${dbClockUtc()} - make_interval(secs => ${secs})`;
+export type CampaignWaitReason = SendWaitReason;
 
 /**
  * One worker pass: starts the campaigns that are due, then queues one batch
@@ -704,59 +699,6 @@ async function startNextDueCampaign(
   });
 }
 
-/**
- * How many recipients this campaign may queue now: the per-number throttle
- * (last minute, in flight) and Meta's messaging limit (unique contacts in
- * 24h across the workspace). Exact because dispatch holds the workspace's
- * dispatch lock.
- */
-async function campaignAllowance(
-  tx: AuditTx,
-  campaign: CampaignRow,
-  conn: LiveConnection,
-  limits: CampaignLimits,
-): Promise<{ count: number; limitedBy: CampaignWaitReason }> {
-  const [perNumber] = await tx
-    .select({
-      lastMinute: countWhere(sql`${r.queuedAt} > ${secondsAgo(60)}`),
-      inFlight: countWhere(sql`${message.deliveryStatus} = 'pending'`),
-    })
-    .from(r)
-    .innerJoin(whatsappCampaign, eq(whatsappCampaign.id, r.campaignId))
-    .leftJoin(message, eq(message.id, r.messageId))
-    .where(
-      and(
-        eq(r.workspaceId, campaign.workspaceId),
-        eq(whatsappCampaign.connectionId, conn.id),
-        eq(r.status, "queued"),
-        gt(r.queuedAt, secondsAgo(IN_FLIGHT_WINDOW_SECS)),
-      ),
-    );
-  const throttle = Math.min(
-    limits.perConnectionPerMinute - (perNumber?.lastMinute ?? 0),
-    limits.inFlightPerConnection - (perNumber?.inFlight ?? 0),
-  );
-  if (conn.messagingLimit !== null) {
-    const [usage] = await tx
-      .select({
-        contacts: sql<number>`count(distinct ${r.contactId})`.mapWith(Number),
-      })
-      .from(r)
-      .where(
-        and(
-          eq(r.workspaceId, campaign.workspaceId),
-          eq(r.status, "queued"),
-          gt(r.queuedAt, secondsAgo(MESSAGING_LIMIT_WINDOW_SECS)),
-        ),
-      );
-    const room = conn.messagingLimit - (usage?.contacts ?? 0);
-    if (room <= throttle) {
-      return { count: Math.max(room, 0), limitedBy: "messaging_limit" };
-    }
-  }
-  return { count: Math.max(throttle, 0), limitedBy: "throttled" };
-}
-
 interface BatchResult {
   queued: number;
   skipped: number;
@@ -792,10 +734,10 @@ async function dispatchCampaignBatch(
     if (!campaign) return result;
     // One dispatcher per workspace at a time: the throttle and the
     // messaging limit below are counted exactly, across workers.
-    const [lock] = await tx.execute<{ locked: boolean }>(
-      sql`select pg_try_advisory_xact_lock(hashtext(${`wa-campaign:${campaign.workspaceId}`})) as locked`,
-    );
-    if (!lock?.locked) return result;
+    const locked = await lockWhatsAppSends(tx, campaign.workspaceId, {
+      wait: false,
+    });
+    if (!locked) return result;
 
     const conn = await findLiveConnection(tx, campaign);
     if (!conn) {
@@ -827,7 +769,15 @@ async function dispatchCampaignBatch(
       return { ...result, failed: 1 };
     }
 
-    const allowance = await campaignAllowance(tx, campaign, conn, limits);
+    const allowance = await whatsAppSendAllowance(
+      tx,
+      {
+        workspaceId: campaign.workspaceId,
+        connectionId: conn.id,
+        messagingLimit: conn.messagingLimit,
+      },
+      limits,
+    );
     const recipients =
       allowance.count > 0
         ? await tx

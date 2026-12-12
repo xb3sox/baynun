@@ -1329,8 +1329,8 @@ describe("Issue #416: switching the model changes the credits per reply", () => 
     await db.insert(subscription).values({
       customerId,
       externalId: `sub_i416_${RUN_ID}`,
-      // Premium monthly: the plan that may pick gpt-4o.
-      variantId: "price_1SnNneF6GIkBZmgVdX4GP7O8",
+      // Starter monthly: the plan that may pick gpt-4o.
+      variantId: "starter-month-sar",
       status: "active",
       store: "stripe",
       periodStartsAt: new Date(Date.now() - 86_400_000),

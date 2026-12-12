@@ -9,6 +9,7 @@ import {
   documentChunk,
   organization,
   sallaResyncRequest,
+  trialRedemption,
   user,
   workspaceSecret,
 } from "@workspace/db/schema";
@@ -55,7 +56,20 @@ interface FakeStore {
   orders: Record<string, unknown>[];
 }
 
+/** A store no earlier run connected, so no trial redeemed it yet (#669). */
+const TRIAL_STORE_ID = 100_000_000 + Math.floor(Math.random() * 800_000_000);
+
 const STORES: Record<string, FakeStore> = {
+  "manager-t": {
+    id: TRIAL_STORE_ID,
+    profile: {
+      id: TRIAL_STORE_ID,
+      title: "Trial",
+      url: "https://t.zid.store/",
+    },
+    products: [],
+    orders: [],
+  },
   "manager-a": {
     id: 3001,
     profile: { id: 3001, title: "Ward", url: "https://ward.zid.store/" },
@@ -321,6 +335,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (orgIds.length) {
+    await db
+      .delete(trialRedemption)
+      .where(inArray(trialRedemption.workspaceId, orgIds));
     await db.delete(organization).where(inArray(organization.id, orgIds));
   }
   if (userIds.length) {
@@ -783,5 +800,54 @@ describe("Zid disconnect and one workspace per store", () => {
     const names = await secretNamesOf(ws.orgId);
     expect(names).toContain(service.zidStoreMarker("3001"));
     expect(names).not.toContain(service.zidStoreMarker("3002"));
+  });
+});
+
+const trialOf = async (workspaceId: string) =>
+  (
+    await db
+      .select({ trialEndsAt: organization.trialEndsAt })
+      .from(organization)
+      .where(eq(organization.id, workspaceId))
+  )[0]?.trialEndsAt;
+
+describe("Zid store trial (#669)", () => {
+  it("ends a new email's trial when its store already had one", async () => {
+    // New emails: Better Auth starts each one's own 14-day trial.
+    const firstOwner = await signIn("trial-1");
+    const newEmail = await signIn("trial-2");
+    const first = await createWorkspace(firstOwner, "t1");
+    const second = await createWorkspace(newEmail, "t2");
+    const firstTrial = await trialOf(first.orgId);
+    expect(firstTrial!.getTime()).toBeGreaterThan(Date.now() + 13 * DAY_MS);
+    expect((await trialOf(second.orgId))!.getTime()).toBeGreaterThan(
+      Date.now() + 13 * DAY_MS,
+    );
+
+    expect((await connect(firstOwner, first.orgId, "manager-t")).status).toBe(
+      302,
+    );
+    expect(await trialOf(first.orgId)).toEqual(firstTrial);
+
+    const before = Date.now();
+    expect((await connect(newEmail, second.orgId, "manager-t")).status).toBe(
+      302,
+    );
+    const ended = await trialOf(second.orgId);
+    expect(ended!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(ended!.getTime()).toBeLessThanOrEqual(Date.now());
+    const [audit] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, second.orgId),
+          eq(auditEvent.action, "integration.zid_connected"),
+        ),
+      );
+    expect(audit?.diff).toEqual({
+      storeId: String(TRIAL_STORE_ID),
+      trialEnded: true,
+    });
   });
 });

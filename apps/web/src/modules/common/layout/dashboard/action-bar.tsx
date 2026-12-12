@@ -68,10 +68,13 @@ export const DashboardActionBar = ({
   user,
   organization,
   switcher = true,
+  latestChangelogAt = null,
 }: {
   menu: Menu;
   user: User;
   organization?: AccountSwitcherOrganization;
+  /** ISO date of the newest changelog entry (the user menu's unread dot). */
+  latestChangelogAt?: string | null;
   /** Workspace switcher before the breadcrumb (off in the admin area). */
   switcher?: boolean;
 }) => {
@@ -157,7 +160,11 @@ export const DashboardActionBar = ({
             organizationSlug={organization.slug}
           />
         ) : null}
-        <UserNavigation user={user} variant="topbar" />
+        <UserNavigation
+          user={user}
+          variant="topbar"
+          latestChangelogAt={latestChangelogAt}
+        />
       </div>
     </header>
   );

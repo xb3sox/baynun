@@ -15,6 +15,7 @@ import {
   validate,
 } from "../../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
+import { claimTrialIdentity } from "../../billing/trial-identity";
 import {
   findSallaMerchantOwners,
   getSallaAccessToken,
@@ -36,6 +37,7 @@ import {
   parseSallaStoreEvent,
   storeSallaStoreEvent,
 } from "./events";
+import { dispatchSallaOrderEvent, parseSallaOrderEvent } from "./order-events";
 import {
   buildSallaInstallUrl,
   createSallaState,
@@ -163,6 +165,11 @@ export const sallaPublicRouter = new Hono()
           value: merchantId,
           userId,
         });
+        // A store that already had a trial does not get another (#669).
+        const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
+          kind: "salla",
+          id: merchantId,
+        });
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,
@@ -172,7 +179,11 @@ export const sallaPublicRouter = new Hono()
             resourceType: "integration",
             resourceId: merchantId,
             ...extractRequestAuditMeta(c),
-            diff: replaced ? { merchantId, replaced } : { merchantId },
+            diff: {
+              merchantId,
+              ...(replaced ? { replaced } : {}),
+              ...(trialEnded ? { trialEnded } : {}),
+            },
           },
           tx,
         );
@@ -227,30 +238,44 @@ export const sallaPublicRouter = new Hono()
 
     const { event } = parsed.data;
     const isStoreEvent = isSallaStoreEventName(event);
+    const orderEvent = parseSallaOrderEvent(payload);
     const isProductEvent = isSallaProductEventName(event);
     // Other events are acknowledged so Salla does not retry them.
-    if (!isStoreEvent && !isProductEvent && event !== "app.uninstalled") {
+    if (
+      !isStoreEvent &&
+      !orderEvent &&
+      !isProductEvent &&
+      event !== "app.uninstalled"
+    ) {
       return c.json({ ok: true });
     }
 
     const merchantId = String(parsed.data.merchant);
     try {
-      if (isStoreEvent) {
+      if (isStoreEvent || orderEvent) {
         // New orders and abandoned carts: kept for the workspace connected
         // to the store, one row per order or cart (a retry updates it).
-        const record = parseSallaStoreEvent(payload);
+        // New and shipped orders also send the WhatsApp template the
+        // workspace mapped to them (#532), once per event.
+        const record = isStoreEvent ? parseSallaStoreEvent(payload) : null;
         const workspaces = await db.transaction(async (tx) => {
-          // The marker stays share-locked until the row is written: a
+          // The marker stays share-locked until the rows are written: a
           // removal in flight is waited for, and then there is no owner.
           const owners = await findSallaMerchantOwners(tx, merchantId, {
             share: true,
           });
-          if (!record) return 0;
-          await storeSallaStoreEvent(
-            tx,
-            owners.map((owner) => owner.workspaceId),
-            record,
-          );
+          if (record) {
+            await storeSallaStoreEvent(
+              tx,
+              owners.map((owner) => owner.workspaceId),
+              record,
+            );
+          }
+          if (orderEvent) {
+            for (const { workspaceId } of owners) {
+              await dispatchSallaOrderEvent(tx, workspaceId, orderEvent);
+            }
+          }
           return owners.length;
         });
         logger.info({ event, workspaces }, "Salla store webhook handled");

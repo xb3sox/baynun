@@ -1,0 +1,278 @@
+name: CD / Deploy staging
+
+# Deploys web + worker to the staging environment on GCP me-central2 (issue
+# #134, infra/gcp/). Order: build and push the images, migrate (Cloud Run
+# job), start the new web revision without traffic (Cloud Run only marks it
+# ready once its /api/health startup probe passes), deploy the worker, move
+# traffic, smoke-test through the load balancer. The service's run.app URL is
+# closed (ingress internal + load balancer), so the public URL is the only
+# test point. A failure or cancellation once the web deploy has started
+# restores the previous web revision and worker image.
+#
+# Does nothing until the repository variables from `terraform output
+# github_variables` exist (infra/gcp/README.md): the `check` job then skips
+# the deploy with a notice, so CI stays green.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits instead of cancelling a deploy
+# half way.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 🔎 Staging configured?
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.vars.outputs.ready }}
+
+    steps:
+      - name: 🔎 Check repository variables
+        id: vars
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          missing=()
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT STAGING_URL; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice::Staging deploy skipped: repository variables not set: ${missing[*]} (see infra/gcp/README.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: 🚀 Deploy staging
+    needs: [check]
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation (no service account key)
+    env:
+      REGION: ${{ vars.GCP_REGION || 'me-central2' }}
+      REGISTRY: ${{ vars.GCP_REGION || 'me-central2' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/wasil
+      # Resource names from infra/gcp (wasil-<environment>-*).
+      WEB_SERVICE: wasil-staging-web
+      WORKER_POOL: wasil-staging-worker
+      MIGRATE_JOB: wasil-staging-migrate
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@v7
+
+      - name: 🔐 Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: 🔨 Setup gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: 🔨 Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 🔑 Docker login to Artifact Registry
+        run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+
+      # The web image build takes its non-secret settings (public URL,
+      # provider choices, NEXT_PUBLIC_*) from the web service's plain env,
+      # which Terraform manages: one source of truth. Also records what is
+      # live now, for the rollback.
+      - name: 📋 Read live config and previous release
+        id: previous
+        run: |
+          cd "$RUNNER_TEMP"
+          gcloud run services describe "$WEB_SERVICE" --region "$REGION" --format=json > web.json
+          gcloud run worker-pools describe "$WORKER_POOL" --region "$REGION" --format=json > worker.json
+
+          prev_web=$(jq -r '[.status.traffic[]? | select((.percent // 0) == 100) | .revisionName][0] // .status.latestReadyRevisionName // empty' web.json)
+          prev_worker=$(jq -r '[.. | objects | .image? | strings][0] // empty' worker.json)
+          echo "Previous web revision: ${prev_web:-none}"
+          echo "Previous worker image: ${prev_worker:-none}"
+          echo "web_revision=$prev_web" >> "$GITHUB_OUTPUT"
+          echo "worker_image=$prev_worker" >> "$GITHUB_OUTPUT"
+
+          # Plain values only; secret refs (valueFrom) are skipped.
+          jq -r '.spec.template.spec.containers[0].env[]? | select(.value != null) | "\(.name)=\(.value)"' web.json > build-args.txt
+          if grep -q '^ALLOW_LOCAL_PRODUCTION=' build-args.txt; then
+            echo "::error::ALLOW_LOCAL_PRODUCTION is set on the web service; remove it (test knob only)."
+            exit 1
+          fi
+          echo "Web build args: $(cut -d= -f1 build-args.txt | paste -sd, -)"
+          {
+            echo "build_args<<BUILD_ARGS_EOF"
+            cat build-args.txt
+            echo "BUILD_ARGS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # `next build` runs the production-config guard, which needs every
+      # secret to be present and well-formed, but the build output never
+      # depends on their values (docs/runbooks/deploy.md). So the build gets
+      # throwaway random values and CI never reads a real secret; the
+      # running services get the real ones from Secret Manager.
+      - name: 🎲 Throwaway build secrets
+        run: |
+          rand() { openssl rand -hex 24; }
+          {
+            echo "BUILD_DATABASE_URL=postgresql://build:$(rand)@build.invalid:5432/build"
+            echo "BUILD_BETTER_AUTH_SECRET=$(rand)"
+            echo "BUILD_SECRETS_ENCRYPTION_KEY=$(rand)"
+            echo "BUILD_S3_ACCESS_KEY_ID=$(rand)"
+            echo "BUILD_S3_SECRET_ACCESS_KEY=$(rand)"
+            echo "BUILD_NODEMAILER_USER=$(rand)"
+            echo "BUILD_NODEMAILER_PASSWORD=$(rand)"
+            echo "BUILD_MOYASAR_SECRET_KEY=sk_test_$(rand)"
+            echo "BUILD_MOYASAR_WEBHOOK_SECRET=$(rand)"
+            echo "BUILD_OPENAI_API_KEY=sk-$(rand)"
+          } > "$RUNNER_TEMP/build-secrets.env"
+          while IFS='=' read -r _ value; do echo "::add-mask::$value"; done < "$RUNNER_TEMP/build-secrets.env"
+          cat "$RUNNER_TEMP/build-secrets.env" >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/build-secrets.env"
+
+      - name: 🏗️ Build and push web
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/web:staging-${{ github.sha }}
+          cache-from: type=gha,scope=web-staging
+          cache-to: type=gha,scope=web-staging,mode=max
+          build-args: ${{ steps.previous.outputs.build_args }}
+          secrets: |
+            DATABASE_URL=${{ env.BUILD_DATABASE_URL }}
+            BETTER_AUTH_SECRET=${{ env.BUILD_BETTER_AUTH_SECRET }}
+            SECRETS_ENCRYPTION_KEY=${{ env.BUILD_SECRETS_ENCRYPTION_KEY }}
+            S3_ACCESS_KEY_ID=${{ env.BUILD_S3_ACCESS_KEY_ID }}
+            S3_SECRET_ACCESS_KEY=${{ env.BUILD_S3_SECRET_ACCESS_KEY }}
+            NODEMAILER_USER=${{ env.BUILD_NODEMAILER_USER }}
+            NODEMAILER_PASSWORD=${{ env.BUILD_NODEMAILER_PASSWORD }}
+            MOYASAR_SECRET_KEY=${{ env.BUILD_MOYASAR_SECRET_KEY }}
+            MOYASAR_WEBHOOK_SECRET=${{ env.BUILD_MOYASAR_WEBHOOK_SECRET }}
+            OPENAI_API_KEY=${{ env.BUILD_OPENAI_API_KEY }}
+
+      - name: 🏗️ Build and push worker
+        id: worker_image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/worker:${{ github.sha }}
+          cache-from: type=gha,scope=worker-staging
+          cache-to: type=gha,scope=worker-staging,mode=max
+
+      - name: 🏗️ Build and push migrate
+        id: migrate_image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          target: migrate
+          push: true
+          tags: ${{ env.REGISTRY }}/worker-migrate:${{ github.sha }}
+          cache-from: type=gha,scope=worker-staging
+
+      # Before any new code runs. Forward only: never rolled back by this
+      # workflow. A release whose migration is not compatible with the
+      # previous images is deployed by hand (docs/runbooks/deploy.md).
+      - name: 🗄️ Migrate
+        env:
+          IMAGE: ${{ env.REGISTRY }}/worker-migrate@${{ steps.migrate_image.outputs.digest }}
+        run: |
+          gcloud run jobs update "$MIGRATE_JOB" --region "$REGION" --image "$IMAGE" --quiet
+          gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --wait
+
+      - name: 🌐 Deploy web revision (no traffic)
+        id: web_revision
+        env:
+          IMAGE: ${{ env.REGISTRY }}/web@${{ steps.web.outputs.digest }}
+        run: |
+          # Fails here, before any traffic moves, when the revision never
+          # passes its startup probe (/api/health).
+          gcloud run deploy "$WEB_SERVICE" --region "$REGION" --image "$IMAGE" \
+            --no-traffic --quiet
+          gcloud run services describe "$WEB_SERVICE" --region "$REGION" --format=json > "$RUNNER_TEMP/web-new.json"
+          revision=$(jq -r '.status.latestReadyRevisionName // empty' "$RUNNER_TEMP/web-new.json")
+          created=$(jq -r '.status.latestCreatedRevisionName // empty' "$RUNNER_TEMP/web-new.json")
+          [ -n "$revision" ] && [ "$revision" = "$created" ] || { echo "::error::New web revision $created is not ready"; exit 1; }
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: ⚙️ Deploy worker
+        id: worker
+        env:
+          IMAGE: ${{ env.REGISTRY }}/worker@${{ steps.worker_image.outputs.digest }}
+        run: gcloud run worker-pools deploy "$WORKER_POOL" --region "$REGION" --image "$IMAGE" --quiet
+
+      - name: 🔀 Move traffic to the new revision
+        id: traffic
+        env:
+          REVISION: ${{ steps.web_revision.outputs.revision }}
+        run: gcloud run services update-traffic "$WEB_SERVICE" --region "$REGION" --to-revisions "$REVISION=100" --quiet
+
+      - name: 🩺 Smoke-test through the load balancer
+        uses: ./tooling/github/smoke
+        with:
+          base-url: ${{ vars.STAGING_URL }}
+
+      - name: ⏪ Roll back
+        # Only once the web deploy started: earlier failures changed nothing
+        # live (a failed migration is not undone, see above).
+        # A cancelled run (timeout, manual cancel) rolls back too.
+        if: (failure() || cancelled()) && steps.previous.outcome == 'success' && (steps.web_revision.outcome == 'success' || steps.web_revision.outcome == 'failure' || steps.web_revision.outcome == 'cancelled')
+        env:
+          PREV_WEB: ${{ steps.previous.outputs.web_revision }}
+          PREV_WORKER: ${{ steps.previous.outputs.worker_image }}
+          WORKER_OUTCOME: ${{ steps.worker.outcome }}
+        run: |
+          status=0
+          if [ -n "$PREV_WEB" ]; then
+            echo "Web: traffic back to $PREV_WEB"
+            gcloud run services update-traffic "$WEB_SERVICE" --region "$REGION" \
+              --to-revisions "$PREV_WEB=100" --quiet || status=1
+          fi
+          if [ -n "$PREV_WORKER" ] && { [ "$WORKER_OUTCOME" = success ] || [ "$WORKER_OUTCOME" = failure ]; }; then
+            echo "Worker: back to $PREV_WORKER"
+            gcloud run worker-pools deploy "$WORKER_POOL" --region "$REGION" \
+              --image "$PREV_WORKER" --quiet || status=1
+          fi
+          echo "::error::Deploy failed and was rolled back (migrations are not rolled back; see docs/runbooks/deploy.md)."
+          exit "$status"
+
+      - name: 📝 Summary
+        if: always()
+        env:
+          WEB_REVISION: ${{ steps.web_revision.outputs.revision }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+          WORKER_DIGEST: ${{ steps.worker_image.outputs.digest }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### Staging deploy: $JOB_STATUS"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Web revision: \`${WEB_REVISION:-none}\` (\`${WEB_DIGEST:-not built}\`)"
+            echo "- Worker image: \`${WORKER_DIGEST:-not built}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

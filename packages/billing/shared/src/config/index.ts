@@ -2,7 +2,6 @@ import {
   BillingModel,
   BillingPlan,
   RecurringInterval,
-  BillingDiscountType,
   SubscriptionStatus,
   MobileStore,
   BillingType,
@@ -11,6 +10,65 @@ import { FEATURES } from "./features";
 import { billingConfigSchema } from "./schema";
 
 import type { BillingConfig } from "./schema";
+
+/**
+ * Standard KSA VAT rate, 15% since 1 July 2020, in basis points so all math
+ * stays in integers. The ZATCA invoice split reads the same constant.
+ */
+export const VAT_RATE_BASIS_POINTS = 1500;
+
+/**
+ * Server-side switch for paid checkout. Off until the owner turns payments
+ * on (with `claims.paymentsLive` on the web), so a SAR price in the catalog
+ * is not by itself a way to take real money.
+ */
+export const PAID_CHECKOUT_ENABLED: boolean = false;
+
+/**
+ * Wasil's SAR catalog (#350, #115). Costs are in halalas, BEFORE 15% VAT;
+ * checkout charges `addVat(cost)`. Annual = 10 x monthly ("2 months free");
+ * never a separately invented price. Monthly quotas come from
+ * `PLAN_ENTITLEMENTS`, the limits the product enforces.
+ */
+const SAR = "sar";
+const ANNUAL_MONTHS_CHARGED = 10;
+
+/**
+ * Founding-50 (#350, revised 2026-12-11): the first 50 stores that sign
+ * before 1 February 2027 (Riyadh time) pay 50% off their plan for 24 months,
+ * at the plan's quota as it is when they sign. Checkout does not apply it
+ * yet: paid plans start through sales while `PAID_CHECKOUT_ENABLED` is off.
+ */
+export const FOUNDING_OFFER = {
+  percentOff: 50,
+  stores: 50,
+  months: 24,
+  signBefore: new Date("2027-02-01T00:00:00+03:00"),
+} as const;
+
+/** Whether the Founding-50 offer still takes new stores at `now`. */
+export const isFoundingOfferOpen = (now: Date = new Date()) =>
+  now.getTime() < FOUNDING_OFFER.signBefore.getTime();
+
+const sarPlanVariants = (plan: string, monthlyHalalas: number) =>
+  [
+    {
+      id: `${plan}-month-sar`,
+      cost: monthlyHalalas,
+      currency: SAR,
+      type: BillingType.FLAT,
+      interval: RecurringInterval.MONTH,
+      model: BillingModel.RECURRING,
+    },
+    {
+      id: `${plan}-year-sar`,
+      cost: monthlyHalalas * ANNUAL_MONTHS_CHARGED,
+      currency: SAR,
+      type: BillingType.FLAT,
+      interval: RecurringInterval.YEAR,
+      model: BillingModel.RECURRING,
+    },
+  ] as const;
 
 export const config = billingConfigSchema.parse({
   plans: [
@@ -21,435 +79,33 @@ export const config = billingConfigSchema.parse({
       features: Object.values(FEATURES[BillingPlan.FREE]),
       variants: [
         {
-          id: "free-onetime-flat",
+          id: "free-month-sar",
           cost: 0,
+          currency: SAR,
           type: BillingType.FLAT,
-          model: BillingModel.ONE_TIME,
-        },
-        {
-          id: "free-recurring-flat-day",
-          cost: 0,
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-        },
-        {
-          id: "free-recurring-flat-week",
-          cost: 0,
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-        },
-        {
-          id: "free-recurring-flat-month",
-          cost: 0,
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
           interval: RecurringInterval.MONTH,
-        },
-        {
-          id: "free-recurring-flat-year",
-          cost: 0,
-          type: BillingType.FLAT,
           model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-        },
-        {
-          id: "free-onetime-per-seat",
-          cost: 0,
-          type: BillingType.PER_SEAT,
-          model: BillingModel.ONE_TIME,
-        },
-        {
-          id: "free-recurring-per-seat-day",
-          cost: 0,
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-        },
-        {
-          id: "free-recurring-per-seat-week",
-          cost: 0,
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-        },
-        {
-          id: "free-recurring-per-seat-month",
-          cost: 0,
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-        },
-        {
-          id: "free-recurring-per-seat-year",
-          cost: 0,
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
         },
       ],
     },
     {
-      id: BillingPlan.PREMIUM,
-      name: "plan.premium.name",
-      description: "plan.premium.description",
-      badge: "plan.premium.badge",
-      features: Object.values(FEATURES[BillingPlan.PREMIUM]),
-      variants: [
-        /* WEB */
-        {
-          id: "price_1SnNokF6GIkBZmgVxQiOXZwS",
-          cost: 19_900,
-          type: BillingType.FLAT,
-          model: BillingModel.ONE_TIME,
-        },
-        {
-          id: "price_1TTPEkF6GIkBZmgVHZlDmRLg",
-          cost: 99,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.DAY,
-          model: BillingModel.RECURRING,
-        },
-        {
-          id: "price_1TTPF1F6GIkBZmgVEiWETNNg",
-          cost: 599,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.WEEK,
-          model: BillingModel.RECURRING,
-        },
-        {
-          id: "price_1SnNneF6GIkBZmgVdX4GP7O8",
-          cost: 1_900,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.MONTH,
-          trialDays: 7,
-          model: BillingModel.RECURRING,
-        },
-        {
-          id: "price_1SnNoVF6GIkBZmgViiuMqIv0",
-          cost: 8_900,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.YEAR,
-          trialDays: 14,
-          model: BillingModel.RECURRING,
-        },
-        {
-          id: "price_1TUNa4F6GIkBZmgVwr2FWbeV",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.ONE_TIME,
-          cost: 22_000,
-        },
-        {
-          id: "price_1TUNPLF6GIkBZmgVtDvCs2yM",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-          tiers: [
-            { cost: 20, upTo: 2_000 },
-            { cost: 15, upTo: 12_000 },
-            { cost: 10 },
-          ],
-        },
-        {
-          id: "price_1TTPRpF6GIkBZmgV6lG07SVD",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-          tiers: [{ cost: 99, upTo: 5 }, { cost: 79, upTo: 20 }, { cost: 59 }],
-        },
-        {
-          id: "price_1TUNOMF6GIkBZmgVmzTCvhRl",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-          tiers: [
-            { cost: 12, upTo: 15_000 },
-            { cost: 9, upTo: 90_000 },
-            { cost: 6 },
-          ],
-        },
-        {
-          id: "price_1TTPShF6GIkBZmgVivP4R7kH",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-          tiers: [
-            { cost: 579, upTo: 5 },
-            { cost: 479, upTo: 20 },
-            { cost: 379 },
-          ],
-        },
-        {
-          id: "price_1TUNL1F6GIkBZmgVNvs8b932",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-          trialDays: 7,
-          tiers: [
-            { cost: 8, upTo: 25_000 },
-            { cost: 6, upTo: 125_000 },
-            { cost: 4 },
-          ],
-        },
-        {
-          id: "price_1TTPTSF6GIkBZmgVIv8rk8pO",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-          trialDays: 7,
-          tiers: [
-            { cost: 2_000, upTo: 5 },
-            { cost: 1_700, upTo: 25 },
-            { cost: 1_300 },
-          ],
-        },
-        {
-          id: "price_1TUNNDF6GIkBZmgVdceUjj9h",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-          trialDays: 14,
-          tiers: [
-            { cost: 4, upTo: 300_000 },
-            { cost: 3, upTo: 1_500_000 },
-            { cost: 2 },
-          ],
-        },
-        {
-          id: "price_1TTPUWF6GIkBZmgVS9Hcmt2M",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-          trialDays: 14,
-          tiers: [
-            { cost: 19_900, upTo: 5 },
-            { cost: 15_900, upTo: 25 },
-            { cost: 11_900 },
-          ],
-        },
-
-        /* MOBILE */
-        {
-          id: "core_premium_one_time_flat",
-          cost: 19_900,
-          type: BillingType.FLAT,
-          model: BillingModel.ONE_TIME,
-          hidden: true,
-        },
-        {
-          id: "core_premium_recurring_month_flat",
-          cost: 1_900,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.MONTH,
-          trialDays: 7,
-          model: BillingModel.RECURRING,
-          hidden: true,
-        },
-        {
-          id: "core_premium_recurring_year_flat",
-          cost: 8_900,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.YEAR,
-          trialDays: 14,
-          model: BillingModel.RECURRING,
-          hidden: true,
-        },
-      ],
+      id: BillingPlan.STARTER,
+      name: "plan.starter.name",
+      description: "plan.starter.description",
+      badge: "plan.starter.badge",
+      features: Object.values(FEATURES[BillingPlan.STARTER]),
+      variants: sarPlanVariants(BillingPlan.STARTER, 14_900),
     },
     {
-      id: BillingPlan.ENTERPRISE,
-      name: "plan.enterprise.name",
-      description: "plan.enterprise.description",
-      features: Object.values(FEATURES[BillingPlan.ENTERPRISE]),
-      variants: [
-        {
-          id: "enterprise-onetime-flat",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.FLAT,
-          model: BillingModel.ONE_TIME,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-flat-day",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-flat-week",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-flat-month",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-flat-year",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.FLAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-          custom: true,
-        },
-        {
-          id: "enterprise-onetime-per-seat",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.ONE_TIME,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-per-seat-day",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-per-seat-week",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-per-seat-month",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-          custom: true,
-        },
-        {
-          id: "enterprise-recurring-per-seat-year",
-          label: "common:contactUs",
-          href: "/contact",
-          type: BillingType.PER_SEAT,
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-          custom: true,
-        },
-        {
-          id: "price_1TUNREF6GIkBZmgVAdvTSQFW",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.DAY,
-          tiers: [
-            { cost: 30, upTo: 2_000 },
-            { cost: 24, upTo: 12_000 },
-            { cost: 18 },
-          ],
-        },
-        {
-          id: "price_1TUNUuF6GIkBZmgVkctT17gb",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.WEEK,
-          tiers: [
-            { cost: 20, upTo: 15_000 },
-            { cost: 15, upTo: 90_000 },
-            { cost: 11 },
-          ],
-        },
-        {
-          id: "price_1TUNVbF6GIkBZmgVWfB13mOf",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.MONTH,
-          trialDays: 7,
-          tiers: [
-            { cost: 14, upTo: 25_000 },
-            { cost: 10, upTo: 125_000 },
-            { cost: 7 },
-          ],
-        },
-        {
-          id: "price_1TUNWKF6GIkBZmgVuWfsC5vV",
-          meterId: "mtr_test_61UdlHxtAk8SUiZEz41F6GIkBZmgV95M",
-          type: BillingType.METERED,
-          unit: "credit",
-          model: BillingModel.RECURRING,
-          interval: RecurringInterval.YEAR,
-          trialDays: 14,
-          tiers: [
-            { cost: 6, upTo: 300_000 },
-            { cost: 5, upTo: 1_500_000 },
-            { cost: 3 },
-          ],
-        },
-      ],
+      id: BillingPlan.GROWTH,
+      name: "plan.growth.name",
+      description: "plan.growth.description",
+      features: Object.values(FEATURES[BillingPlan.GROWTH]),
+      variants: sarPlanVariants(BillingPlan.GROWTH, 44_900),
     },
   ],
-  discounts: [
-    {
-      code: "50OFF",
-      type: BillingDiscountType.PERCENT,
-      off: 50,
-      appliesTo: [
-        "price_1SnNokF6GIkBZmgVxQiOXZwS",
-        "price_1TTPEkF6GIkBZmgVHZlDmRLg",
-        "price_1TTPF1F6GIkBZmgVEiWETNNg",
-        "price_1SnNneF6GIkBZmgVdX4GP7O8",
-        "price_1SnNoVF6GIkBZmgViiuMqIv0",
-        "price_1TUNa4F6GIkBZmgVwr2FWbeV",
-        "price_1TUNPLF6GIkBZmgVtDvCs2yM",
-        "price_1TTPRpF6GIkBZmgV6lG07SVD",
-        "price_1TUNOMF6GIkBZmgVmzTCvhRl",
-        "price_1TTPShF6GIkBZmgVivP4R7kH",
-        "price_1TUNL1F6GIkBZmgVNvs8b932",
-        "price_1TTPTSF6GIkBZmgVIv8rk8pO",
-        "price_1TUNNDF6GIkBZmgVdceUjj9h",
-        "price_1TTPUWF6GIkBZmgVS9Hcmt2M",
-
-        "core_premium_one_time_flat",
-        "core_premium_recurring_month_flat",
-        "core_premium_recurring_year_flat",
-
-        "price_1TUNREF6GIkBZmgVAdvTSQFW",
-        "price_1TUNUuF6GIkBZmgVkctT17gb",
-        "price_1TUNVbF6GIkBZmgVWfB13mOf",
-        "price_1TUNWKF6GIkBZmgVuWfsC5vV",
-      ],
-    },
-  ],
-  // Owner-set top-up packs (#412). Halalas, charged as is: like plan prices,
-  // the configured amount is what the hosted invoice charges.
+  // Owner-set top-up packs (#412). Halalas, VAT included and charged as is,
+  // unlike plan prices, which are pre-VAT and get VAT added at checkout.
   topUpPacks: [
     { id: "topup-1000", credits: 1_000, cost: 4_900, currency: "sar" },
     { id: "topup-5000", credits: 5_000, cost: 19_900, currency: "sar" },

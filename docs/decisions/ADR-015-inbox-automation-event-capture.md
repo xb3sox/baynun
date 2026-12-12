@@ -28,4 +28,4 @@ Inbox automation rules run on three events: conversation created, visitor messag
 
 - Any new write path gets automation for free; a new event type needs a trigger change in a migration.
 - The trigger function is hand-written SQL appended to the drizzle migration (drizzle cannot express it).
-- Durable multi-day flows remain out of scope (ADR-013 proposal, #483).
+- Durable multi-day flows remain out of scope (ADR-020 proposal, #483).

@@ -1,6 +1,7 @@
 import { render } from "@react-email/render";
 
 import { EmailTemplate } from "../types";
+import { AiMarginAlert } from "./ai-margin-alert";
 import { AppointmentNotice } from "./appointment-notice";
 import { ChangeEmail } from "./auth/change-email";
 import { ConfirmEmail } from "./auth/confirm-email";
@@ -10,6 +11,7 @@ import { OrganizationInvitation } from "./auth/organization-invitation";
 import { ResetPassword } from "./auth/reset-password";
 import { SignInOtp } from "./auth/sign-in-otp";
 import { ContactForm } from "./contact-form";
+import { HealthDigest } from "./health-digest";
 import { ExportReady } from "./lifecycle/export-ready";
 import { HandoffWaiting } from "./lifecycle/handoff-waiting";
 import { PaymentFailed } from "./lifecycle/payment-failed";
@@ -23,6 +25,8 @@ import { SecurityAlert } from "./lifecycle/security-alert";
 import { TrialEnding } from "./lifecycle/trial-ending";
 import { WeeklyReport } from "./lifecycle/weekly-report";
 import { Welcome } from "./lifecycle/welcome";
+import { WinBack } from "./lifecycle/win-back";
+import { WaitlistConfirm, WaitlistInvite, WaitlistLaunch } from "./waitlist";
 
 import type { CommonEmailProps, EmailVariables } from "../types";
 
@@ -30,7 +34,11 @@ interface EmailTemplateComponent<T extends EmailTemplate> {
   (
     props: EmailVariables[T] & CommonEmailProps,
   ): Promise<React.ReactElement> | React.ReactElement;
-  subject: ((props: CommonEmailProps) => Promise<string> | string) | string;
+  subject:
+    | ((
+        props: EmailVariables[T] & CommonEmailProps,
+      ) => Promise<string> | string)
+    | string;
 }
 
 export const templates: {
@@ -45,6 +53,11 @@ export const templates: {
   [EmailTemplate.ORGANIZATION_INVITATION]: OrganizationInvitation,
   [EmailTemplate.CONTACT_FORM]: ContactForm,
   [EmailTemplate.APPOINTMENT_NOTICE]: AppointmentNotice,
+  [EmailTemplate.AI_MARGIN_ALERT]: AiMarginAlert,
+  [EmailTemplate.WAITLIST_CONFIRM]: WaitlistConfirm,
+  [EmailTemplate.WAITLIST_INVITE]: WaitlistInvite,
+  [EmailTemplate.WAITLIST_LAUNCH]: WaitlistLaunch,
+  [EmailTemplate.HEALTH_DIGEST]: HealthDigest,
   [EmailTemplate.WELCOME]: Welcome,
   [EmailTemplate.TRIAL_ENDING]: TrialEnding,
   [EmailTemplate.QUOTA_WARNING]: QuotaWarning,
@@ -58,6 +71,7 @@ export const templates: {
   [EmailTemplate.EXPORT_READY]: ExportReady,
   [EmailTemplate.SECURITY_ALERT]: SecurityAlert,
   [EmailTemplate.WEEKLY_REPORT]: WeeklyReport,
+  [EmailTemplate.WIN_BACK]: WinBack,
 } as const;
 
 export const getTemplate = async <T extends EmailTemplate>({
@@ -72,7 +86,7 @@ export const getTemplate = async <T extends EmailTemplate>({
   const template = templates[id];
   const subject =
     typeof template.subject === "function"
-      ? await template.subject({ locale })
+      ? await template.subject({ ...variables, locale })
       : template.subject;
   const email = await template({ ...variables, locale });
 

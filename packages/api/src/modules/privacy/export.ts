@@ -17,6 +17,7 @@ import {
   aiCostEvent,
   appointmentRequest,
   auditEvent,
+  channelOptOut,
   contact,
   contactField,
   contactNote,
@@ -59,6 +60,7 @@ export const WORKSPACE_EXPORT_LIMITS = {
   leads: 5000,
   appointments: 5000,
   whatsappOptOuts: 5000,
+  channelOptOuts: 5000,
   unansweredQuestions: 2000,
   notifications: 2000,
   usage: 1000,
@@ -473,6 +475,28 @@ async function readSections(
     limits.whatsappOptOuts,
   );
 
+  // Consent on Telegram bots and Pages (missions, #648).
+  const channelOptOuts = capped(
+    await tx
+      .select({
+        id: channelOptOut.id,
+        channel: channelOptOut.channel,
+        telegramChannelId: channelOptOut.telegramChannelId,
+        metaChannelId: channelOptOut.metaChannelId,
+        contactId: channelOptOut.contactId,
+        optedOut: channelOptOut.optedOut,
+        keyword: channelOptOut.keyword,
+        eventAt: channelOptOut.eventAt,
+        createdAt: channelOptOut.createdAt,
+        updatedAt: channelOptOut.updatedAt,
+      })
+      .from(channelOptOut)
+      .where(eq(channelOptOut.workspaceId, workspaceId))
+      .orderBy(desc(channelOptOut.updatedAt), desc(channelOptOut.id))
+      .limit(limits.channelOptOuts + 1),
+    limits.channelOptOuts,
+  );
+
   const unansweredQuestions = capped(
     await tx
       .select({
@@ -570,6 +594,7 @@ async function readSections(
       leads,
       appointments,
       whatsappOptOuts,
+      channelOptOuts,
       unansweredQuestions,
       notifications,
       usage,

@@ -18,6 +18,7 @@ import {
   createSelectSchema,
   createUpdateSchema,
 } from "../lib/zod";
+import { organization, user } from "./auth";
 
 import type * as z from "zod";
 
@@ -285,6 +286,115 @@ export const quotaNotice = pgTable(
   (t) => [unique().on(t.workspaceId, t.period, t.threshold)],
 );
 
+/** Why a store cancels (issue #585): one reason, asked once per cancel. */
+export const cancelReasonEnum = pgEnum("cancel_reason", [
+  "price",
+  "not_enough_value",
+  "missing_feature",
+  "switching_tool",
+  "other",
+]);
+
+/**
+ * What the cancel flow ended in: the renewal stopped, a cheaper plan, or
+ * (portal providers) the payer was sent to finish the cancel there.
+ */
+export const cancelOutcomeEnum = pgEnum("cancel_outcome", [
+  "canceled",
+  "downgraded",
+  // Reason stored; the payer still has to cancel in the provider's portal.
+  "portal_pending",
+]);
+
+/**
+ * The cancel flow's exit survey and outcome (issue #585), one row per paid
+ * period (unique): a downgrade can still become a cancel. `canceled` stops
+ * the period's renewal; `downgraded` renews it at `downgradeVariantId`.
+ * `winBackAt` claims the win-back email once (`winBackResult` says whether
+ * it went out). Tenant-scoped by `workspaceId`; cascades with the period.
+ */
+export const subscriptionCancellation = pgTable(
+  "subscription_cancellation",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text().notNull(),
+    subscriptionId: text()
+      .references(() => subscription.id, { onDelete: "cascade" })
+      .notNull(),
+    /** The plan variant of the period when the store left. */
+    variantId: text().notNull(),
+    reason: cancelReasonEnum().notNull(),
+    /** Free text, only for `other`. */
+    details: text(),
+    outcome: cancelOutcomeEnum().notNull(),
+    /** The cheaper variant the next period renews at (`downgraded`). */
+    downgradeVariantId: text(),
+    /** The language of the win-back email (the canceller's UI locale). */
+    locale: text().notNull(),
+    /** When the canceled period ends (access stays until then). */
+    periodEndsAt: timestamp().notNull(),
+    /** Set once when the win-back pass claims the row. */
+    winBackAt: timestamp(),
+    /** `sent`, or why not: `resubscribed`, `unsubscribed`. */
+    winBackResult: text(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    unique().on(t.subscriptionId),
+    index("subscription_cancellation_workspace_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    index("subscription_cancellation_win_back_idx").on(t.outcome, t.createdAt),
+    check(
+      "subscription_cancellation_details_length",
+      sql`${t.details} is null or char_length(${t.details}) <= 500`,
+    ),
+  ],
+);
+
+/**
+ * Billing marketing emails a user opted out of (issue #585), by topic
+ * (`win_back`). Written by the List-Unsubscribe one-click link; cascades
+ * with the account.
+ */
+export const billingEmailOptOut = pgTable(
+  "billing_email_opt_out",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    userId: text()
+      .references(() => user.id, { onDelete: "cascade" })
+      .notNull(),
+    topic: text().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.userId, t.topic)],
+);
+
+/**
+ * Store identities that already had a free trial (#669): a Salla merchant,
+ * a Zid store or a WhatsApp number (id and E.164), so a new email cannot get
+ * a second trial for the same store. Only an HMAC of `<kind>:<id>` under a server
+ * key is kept (`api` module `billing/trial-identity`), and it outlives the
+ * workspace (`workspaceId` goes null), like the user's `trialRedeemedAt`.
+ */
+export const trialRedemption = pgTable(
+  "trial_redemption",
+  {
+    identityHash: text().primaryKey(),
+    /** The workspace whose trial redeemed it; it may reconnect the store. */
+    workspaceId: text().references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    redeemedAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [index("trial_redemption_workspace_idx").on(t.workspaceId)],
+);
+
 export const customerRelations = relations(customer, ({ many }) => ({
   subscriptions: many(subscription),
   orders: many(order),
@@ -332,6 +442,11 @@ export type InsertPaymentEvent = typeof paymentEvent.$inferInsert;
 
 export type SelectMessageCredit = typeof messageCredit.$inferSelect;
 export type InsertMessageCredit = typeof messageCredit.$inferInsert;
+
+export type SelectSubscriptionCancellation =
+  typeof subscriptionCancellation.$inferSelect;
+export type InsertSubscriptionCancellation =
+  typeof subscriptionCancellation.$inferInsert;
 
 export type SelectOrder = z.infer<typeof selectOrderSchema>;
 export type InsertOrder = z.infer<typeof insertOrderSchema>;

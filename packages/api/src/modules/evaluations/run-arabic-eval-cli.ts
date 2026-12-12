@@ -6,6 +6,7 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { goldenRunFromReport, goldenSetFailures } from "../ai/golden-gate";
 import {
   checkDialectGate,
   DEFAULT_GATE_TOLERANCE,
@@ -32,6 +33,8 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
  *   eval:ar                                   Wasil pipeline (needs Postgres)
  *   eval:ar -- --answers-template <file>      write an empty answers file
  *   eval:ar -- --answers <file>               score answers from another product
+ *   eval:ar -- --model <id>                   pipeline with that catalog model
+ *                                             (issue #534: the golden-set gate)
  *
  * Options: --dataset <file>, --report-out <file> (default
  * reports/arabic-dialect-report.md), --baseline <file> (default
@@ -48,6 +51,7 @@ interface CliOptions {
   datasetPath?: string;
   answersPath?: string;
   templatePath?: string;
+  model?: string;
   baselinePath?: string;
   recordBaseline: boolean;
   system: string;
@@ -72,6 +76,7 @@ function parseCliArgs(argv: string[]): CliOptions {
     else if (arg === "--answers") options.answersPath = value;
     else if (arg === "--answers-template") options.templatePath = value;
     else if (arg === "--system") options.system = value;
+    else if (arg === "--model") options.model = value;
     else if (arg === "--baseline") options.baselinePath = value;
     else continue;
     i += 1;
@@ -128,14 +133,19 @@ async function main(): Promise<number> {
     // (issue #616), to compare a run with and without it.
     report = await runArabicDialectBenchmark({
       datasetPath,
+      model: options.model,
       queryRewrite: !process.argv.includes("--no-query-rewrite"),
     });
   }
 
   let markdown = formatArabicScoreTable(report);
   let exitCode = 0;
-  // Only a Wasil pipeline run is gated: hand-collected answers are not.
-  if (!options.answersPath) {
+  if (options.model && !options.answersPath) {
+    // Issue #534: a catalog model is judged by the golden-set gate, not
+    // against the platform model's baseline.
+    markdown += goldenGateVerdict(options.model, report);
+  } else if (!options.answersPath) {
+    // Only a Wasil pipeline run is gated: hand-collected answers are not.
     const baselinePath = options.baselinePath
       ? resolve(repoRoot, options.baselinePath)
       : undefined;
@@ -160,6 +170,27 @@ async function main(): Promise<number> {
   if (stepSummaryPath) appendFileSync(stepSummaryPath, `${markdown}\n`, "utf8");
   process.stdout.write(markdown);
   return exitCode;
+}
+
+/**
+ * Issue #534: whether the run lets the model join the catalog, and the
+ * record to paste on its entry in modules/ai/model-catalog.ts.
+ */
+function goldenGateVerdict(
+  model: string,
+  report: ArabicBenchmarkReport,
+): string {
+  const run = goldenRunFromReport(report);
+  const failures = goldenSetFailures(model, run);
+  if (failures.length > 0) {
+    return `\nGolden-set gate for ${model}: FAIL (${failures.join("; ")})\n`;
+  }
+  return [
+    "",
+    `Golden-set gate for ${model}: PASS. Add to its entry in packages/api/src/modules/ai/model-catalog.ts:`,
+    `goldenRun: ${JSON.stringify(run, null, 2)},`,
+    "",
+  ].join("\n");
 }
 
 main()

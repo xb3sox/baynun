@@ -36,10 +36,14 @@ import {
   reapStaleIngestionJobs,
   runBillingReconcileLoop,
   runCampaignLoop,
+  runMissionLoop,
   runConversationAnalysisLoop,
   runWeeklyReportLoop,
   runTelegramOutboxLoop,
   runMetaOutboxLoop,
+  runAiMarginAlertLoop,
+  runHealthDigestLoop,
+  runWinBackLoop,
   runWhatsAppOutboxTick,
   startWorkerLoop,
 } from "../index";
@@ -172,6 +176,8 @@ describe("@workspace/worker Background Ingestion Worker", () => {
 
     const controller = new AbortController();
     let metaPasses = 0;
+    let marginPasses = 0;
+    let healthPasses = 0;
     const loopResult = await startWorkerLoop({
       workspaceId: ORG_ID,
       pollIntervalMs: 10,
@@ -190,9 +196,22 @@ describe("@workspace/worker Background Ingestion Worker", () => {
         metaPasses += 1;
         return { conversations: 3 };
       },
+      aiMarginAlertIntervalMs: 1,
+      aiMarginAlerts: async () => {
+        marginPasses += 1;
+        return { alerts: 4, sent: 1 };
+      },
+      healthDigestIntervalMs: 1,
+      healthDigest: async () => {
+        healthPasses += 1;
+        return { digests: 5, sent: 1 };
+      },
     });
-    // The Meta outbox runs with the others and never shifts their counts.
+    // The Meta outbox, margin alerts and the health digest run with the
+    // others and never shift their counts.
     expect(metaPasses).toBe(2);
+    expect(marginPasses).toBe(2);
+    expect(healthPasses).toBe(2);
     expect(loopResult.processedCount).toBe(1);
 
     const [completedJob] = await db
@@ -828,6 +847,38 @@ describe("WhatsApp campaign loop (issue #531)", () => {
   });
 });
 
+describe("mission loop (issue #533)", () => {
+  it("is off without a live model (tests run offline) or when null", async () => {
+    expect(await runMissionLoop({ maxIterations: 2 })).toBe(0);
+    expect(await runMissionLoop({ missions: null, maxIterations: 2 })).toBe(0);
+  });
+
+  it("counts sent follow-ups and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const sent = await runMissionLoop({
+      maxIterations: 3,
+      missionIntervalMs: 1,
+      missions: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("db down");
+        return {
+          started: 0,
+          claimed: calls === 1 ? 3 : 0,
+          sent: calls === 1 ? 2 : 0,
+          drafted: calls === 1 ? 1 : 0,
+          judged: 0,
+          finished: 0,
+          deferred: 0,
+          failed: 0,
+          completed: 0,
+        };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(sent).toBe(2);
+  });
+});
+
 describe("conversation analysis loop (issue #477)", () => {
   it("is off without a live model (tests run offline)", async () => {
     expect(await runConversationAnalysisLoop({ maxIterations: 2 })).toBe(0);
@@ -921,5 +972,95 @@ describe("Meta outbox loop (issue #107)", () => {
     });
     expect(calls).toBe(3);
     expect(swept).toBe(2);
+  });
+});
+
+describe("AI margin alert loop (issue #588)", () => {
+  it("is off when turned off, and by default in a workspace-scoped worker", async () => {
+    expect(
+      await runAiMarginAlertLoop({ aiMarginAlerts: null, maxIterations: 2 }),
+    ).toBe(0);
+    // Platform-wide: a worker scoped to one workspace never runs it.
+    expect(
+      await runAiMarginAlertLoop({
+        workspaceId: `wrk_margin_${generateId()}`,
+        maxIterations: 2,
+        aiMarginAlertIntervalMs: 1,
+      }),
+    ).toBe(0);
+  });
+
+  it("counts alerts and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const alerts = await runAiMarginAlertLoop({
+      maxIterations: 3,
+      aiMarginAlertIntervalMs: 1,
+      aiMarginAlerts: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("smtp down");
+        return { alerts: calls === 1 ? 2 : 0, sent: 1 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(alerts).toBe(2);
+  });
+});
+
+describe("Customer health digest loop (issue #586)", () => {
+  it("is off when turned off, and by default in a workspace-scoped worker", async () => {
+    expect(
+      await runHealthDigestLoop({ healthDigest: null, maxIterations: 2 }),
+    ).toBe(0);
+    // Platform-wide: a worker scoped to one workspace never runs it.
+    expect(
+      await runHealthDigestLoop({
+        workspaceId: `wrk_health_${generateId()}`,
+        maxIterations: 2,
+        healthDigestIntervalMs: 1,
+      }),
+    ).toBe(0);
+  });
+
+  it("counts digests and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const digests = await runHealthDigestLoop({
+      maxIterations: 3,
+      healthDigestIntervalMs: 1,
+      healthDigest: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("smtp down");
+        return { digests: calls === 1 ? 1 : 0, sent: 2 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(digests).toBe(1);
+  });
+});
+
+describe("Win-back email loop (issue #585)", () => {
+  it("is off when turned off, and by default in a workspace-scoped worker", async () => {
+    expect(await runWinBackLoop({ winBack: null, maxIterations: 2 })).toBe(0);
+    expect(
+      await runWinBackLoop({
+        workspaceId: `wrk_winback_${generateId()}`,
+        maxIterations: 2,
+        winBackIntervalMs: 1,
+      }),
+    ).toBe(0);
+  });
+
+  it("counts sent emails and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const sent = await runWinBackLoop({
+      maxIterations: 3,
+      winBackIntervalMs: 1,
+      winBack: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("smtp down");
+        return { sent: calls === 1 ? 2 : 0, skipped: 1, failed: 0 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(sent).toBe(2);
   });
 });

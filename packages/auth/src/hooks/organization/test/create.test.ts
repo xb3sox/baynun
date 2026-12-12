@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { afterCreateOrganization } from "../create";
+import { organization } from "../index";
 
-const { seed, logError } = vi.hoisted(() => ({
+const { seed, logError, startTrial } = vi.hoisted(() => ({
   seed: vi.fn<(workspaceId: string) => Promise<unknown[]>>(),
   logError: vi.fn<(...args: unknown[]) => void>(),
+  startTrial:
+    vi.fn<
+      (organizationId: string, createdAt: Date, userId: string) => Promise<void>
+    >(),
 }));
 
 vi.mock("../../../lib/canned-defaults", () => ({
@@ -12,6 +17,9 @@ vi.mock("../../../lib/canned-defaults", () => ({
 }));
 vi.mock("../../../lib/signup-attribution", () => ({
   linkSignupAttribution: vi.fn<() => Promise<void>>(),
+}));
+vi.mock("../../../lib/server", () => ({
+  startWorkspaceTrial: startTrial,
 }));
 vi.mock("@workspace/shared/logger", () => ({
   logger: { error: logError },
@@ -46,6 +54,8 @@ describe("afterCreateOrganization (issue #64)", () => {
   beforeEach(() => {
     seed.mockReset();
     logError.mockReset();
+    startTrial.mockReset();
+    startTrial.mockResolvedValue(undefined);
   });
 
   it("seeds the default canned responses into the new workspace", async () => {
@@ -66,5 +76,22 @@ describe("afterCreateOrganization (issue #64)", () => {
       expect.stringContaining("org_1"),
       error,
     );
+  });
+
+  it("starts the owner's trial for the new workspace (issue #71)", async () => {
+    seed.mockResolvedValue([]);
+
+    await afterCreateOrganization(data);
+
+    expect(startTrial).toHaveBeenCalledWith("org_1", createdAt, "user_1");
+  });
+
+  it("exports one create hook that seeds and starts the trial", async () => {
+    seed.mockResolvedValue([]);
+
+    await organization.afterCreateOrganization?.(data);
+
+    expect(seed).toHaveBeenCalledWith("org_1");
+    expect(startTrial).toHaveBeenCalledWith("org_1", createdAt, "user_1");
   });
 });

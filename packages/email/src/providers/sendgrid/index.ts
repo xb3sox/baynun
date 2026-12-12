@@ -1,5 +1,6 @@
 import { logger } from "@workspace/shared/logger";
 
+import { hasEmailHeaders } from "../../utils/headers";
 import { env } from "./env";
 
 import type { EmailProviderStrategy } from "../types";
@@ -7,7 +8,7 @@ import type { EmailProviderStrategy } from "../types";
 const from = env.EMAIL_FROM;
 
 export const strategy = {
-  send: async ({ to, subject, html, text }) => {
+  send: async ({ to, subject, html, text, headers }) => {
     const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
       method: "POST",
       headers: {
@@ -22,6 +23,7 @@ export const strategy = {
           },
         ],
         subject,
+        ...(hasEmailHeaders(headers) && { headers }),
         content: [
           {
             type: "text/plain",

@@ -102,6 +102,8 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       "Contacts",
       "Leads",
       "Appointments",
+      // Admin-only (#647); the e2e owner sees it.
+      "Missions",
       "Settings",
     ]);
     // Empty inbox: no queue badge, and the link reads just "Inbox".

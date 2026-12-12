@@ -22,6 +22,9 @@
  * of the turn, then dropped it all).
  */
 
+import { normalizeArabicForMatch } from "./arabic-normalize";
+import { someGuardWindow } from "./guard-input";
+
 export const DIRECTIVE_TOKEN_RE =
   /^\[\[(LEAD|APPT|SUGGEST|ESCALATE(?::[A-Z_]+)?)\]\]$/;
 
@@ -255,27 +258,147 @@ export function extractEmailCandidates(text: string): string[] {
 
 /** The visitor shared a phone number or email (lead capture turn). */
 export function containsContactDetails(text: string): boolean {
-  return (
-    extractPhoneCandidates(text).length > 0 ||
-    extractEmailCandidates(text).length > 0
+  return someGuardWindow(
+    text,
+    (window) =>
+      extractPhoneCandidates(window).length > 0 ||
+      extractEmailCandidates(window).length > 0,
   );
 }
 
-// Booking or "talk to a person" requests, English and Arabic.
-const ACTION_INTENT_RE =
-  /\b(appointments?|book(ing)?|schedule|reserv(e|ation)|human|person|representative|real agent|live agent|staff)\b|موعد|مواعيد|حجز|احجز|أحجز|موظف|شخص|إنسان|انسان|بشري|خدمة العملاء/i;
+// Booking requests, English and Arabic. Requests for a person are
+// `hasHandoffRequest` (issue #645): bare person nouns ("staff picks",
+// "خصم للموظفين", "per person") are ordinary shop messages.
+const BOOKING_INTENT_RE =
+  /\b(appointments?|book(ing)?|schedule|reserv(e|ation))\b|موعد|مواعيد|حجز|احجز|أحجز/i;
+
+/** A booking request: it reaches the model by design. */
+export function hasBookingIntent(text: string): boolean {
+  return someGuardWindow(text, (window) => BOOKING_INTENT_RE.test(window));
+}
+
+/** A booking or handoff request (contact details alone do not count). */
+export function hasActionIntent(text: string): boolean {
+  return hasBookingIntent(text) || hasHandoffRequest(text);
+}
+
+/** `body` as a whole word: no letter (Arabic or Latin) right before or after. */
+const word = (body: string) => `(?<!\\p{L})(?:${body})(?!\\p{L})`;
+/** The rest of the clause: stops at sentence and clause punctuation. */
+const gap = (max: number) => `[^.؟?!،,\\n]{0,${max}}`;
+
+/**
+ * The visitor's own verb ("I talk", "someone talks to me", "transfer me"):
+ * not "he called me" (كلمني احد امس) or "it talks" (لعبة تتكلم).
+ */
+const AR_TALK = word(
+  "اكلم(?:ه|ك|كم)?|[ان]تكلم|[ان]حكي(?=\\s+مع)|يكلمني|(?:ا|ال)(?:تحدث|تواصل)|ت?حول(?:ني|وني)|اربط(?:ني|وني)|صل(?:ني|وني)",
+);
+/** Singular only: "للموظفين" (a staff discount) and "مسؤولية" are not people to talk to. */
+const AR_PERSON = word(
+  "(?:ال|لل|بال|ل|ب)?(?:(?:موظف|مس[ؤئ]ول|مدير|ممثل)(?:كم|ك)?|انسان|بشر|بشري|شخص|اداره|خدمه العملاء)|الموظفين|احد|حد",
+);
+const AR_WANT = word("ابي|ابغي|ابغا|اريد|ودي|احتاج|بدي|عايز|عاوز|بغيت");
+/** A person right after the want verb ("ابي موظف"), not "ابي هدية لشخص". */
+const AR_WANTED_PERSON = word(
+  "(?:ال)?(?:(?:موظف|مس[ؤئ]ول|مدير|ممثل)(?:كم|ك)?|انسان|بشر|خدمه العملاء|شخص حقيقي|دعم بشري)",
+);
+const AR_REAL = word("(?:دعم|موظف|شخص|انسان) (?:بشري|حقيقي)");
+const AR_BARE =
+  "(?:ابي|ابغي|اريد|ودي)?\\s*(?:ال)?(?:موظف|مس[ؤئ]ول|مدير|انسان|بشر|خدمه العملاء|شخص حقيقي|دعم بشري)";
+/** "7ad" (someone), not "el 7ad" (Sunday). */
+const AZ_PERSON =
+  "(?:\\b(?:el\\s*)?(?:m[ou]?wa?(?:zz?|dh)af|shakhs|[ie]nsan|bashar|mas[2']?o+u?l|m[ou]d[ie]e?r|[ie]dara|customer service)|(?<!\\bel\\s?)\\b7ad)\\b";
+const AZ_STRONG =
+  "\\b(?:el\\s*)?(?:m[ou]?wa?(?:zz?|dh)af|[ie]nsan|mas[2']?o+u?l|m[ou]d[ie]e?r|[ie]dara)\\b";
+const EN_PERSON =
+  "(?:a|an|the|your|some)?\\s*(?:real\\s+|live\\s+)?(?:human|person|agent|representative|staff|someone|somebody|manager|customer (?:service|support))\\b";
+
+const EN_WANTED =
+  "(?:human(?:\\s+being)?|real person|real human|live (?:agent|person)|real agent|representative|customer service)";
+/** What may follow the person: the clause ends, or "to help", "please", ... */
+const EN_AFTER =
+  "(?=\\s*(?:$|[.!?,;]|(?:to|please|now|asap|who|that|for|here|right)\\b))";
+
+/**
+ * A request for a person in MSA, Saudi dialect, Arabizi or English
+ * (issue #615, calibrated on docs/fixtures/handoff-refusal-ar-v1.json and
+ * checked on the held-out handoff-refusal-ar-holdout-v1.json). A person
+ * noun counts only next to a verb of talking or asking ("ابي اكلم موظف"),
+ * or when it is the whole message ("موظف لو سمحت"): "خصم للموظفين",
+ * "human hair" and "per person" are not requests. Matched on
+ * `normalizeArabicForMatch` text.
+ */
+const HANDOFF_REQUEST_PATTERNS = [
+  new RegExp(`${AR_TALK}${gap(25)}${AR_PERSON}`, "u"),
+  new RegExp(
+    `${word("احد|حد|شخص")}${gap(12)}${word("اكلمه|يكلمني|يرد علي")}`,
+    "u",
+  ),
+  // "ما احد رد علي" (nobody answered me): not "احد رد علي وقال".
+  new RegExp(
+    `${word("ما ?(?:ا)?حد|محد")}\\s+${word("(?:ي)?رد(?:وا)? علي(?:نا|ه)?")}`,
+    "u",
+  ),
+  // The courier only as talk or transfer: "كيف اتواصل مع المندوب" asks how
+  // to reach the courier, it is not a handoff.
+  new RegExp(
+    `${word("اكلم|[ان]تكلم مع|ت?حول(?:ني|وني)|و?صل(?:ني|وني)")}\\s+${word("(?:ال|لل|بال|ل|ب)?مندوب")}`,
+    "u",
+  ),
+  new RegExp(
+    `${word("وصل(?:ني|وني)")}\\s+${word("ب(?:ال)?(?:(?:موظف|مس[ؤئ]ول|مدير)(?:كم|ك)?|انسان|شخص|خدمه العملاء|اداره)")}`,
+    "u",
+  ),
+  new RegExp(`${AR_WANT}${gap(15)}${AR_REAL}`, "u"),
+  new RegExp(`${AR_WANT}\\s+${AR_WANTED_PERSON}`, "u"),
+  // "وين الموظف؟ ابي اكلمه": the person, then "I want to talk to him".
+  new RegExp(
+    `${AR_WANTED_PERSON}[^\\n]{0,20}${AR_WANT}\\s+${word("اكلمه|اكلمهم")}`,
+    "u",
+  ),
+  new RegExp(
+    `^\\s*${AR_BARE}\\s*(?:لو سمحت|من فضلك|please)?\\s*[.!؟?]*\\s*$`,
+    "u",
+  ),
+  new RegExp(
+    `\\b(?:a?kall?[ie]?m|ykall?[ie]?mni|atkall?am|atwa?sal|7aw+e?lni|7wlni)\\b[^.?!,\\n]{0,25}${AZ_PERSON}`,
+    "i",
+  ),
+  /\ba7a?d\s+ykall?[ie]?mni\b/i,
+  new RegExp(
+    `\\b(?:abi|ab8a|abgha|abga|wdi|areed|a7taj)\\b[^.?!,\\n]{0,15}${AZ_STRONG}`,
+    "i",
+  ),
+  new RegExp(
+    `(?:^\\s*|\\b(?:i|me|to|please)\\s+)(?:talk|speak|chat)\\s+(?:to|with)\\s+${EN_PERSON}|\\b(?:connect|transfer|put)\\s+me\\s+(?:to|with|through to)\\s+${EN_PERSON}`,
+    "i",
+  ),
+  /^\s*(?:i\s+(?:want|need)\s+)?(?:a\s+)?(?:human|real person|live agent|real agent|representative|customer service)\s*(?:please)?[.!?]*\s*$/i,
+  // "order 12345 is late, I want a human", "get me a human to help".
+  new RegExp(
+    `\\b(?:i\\s+(?:want|need)|get\\s+me)\\s+(?:a\\s+|an\\s+)?${EN_WANTED}${EN_AFTER}`,
+    "i",
+  ),
+  // "is there a real person I can talk to?"
+  /\b(?:human|real person|live agent|someone)\s+(?:i|we)\s+can\s+(?:talk|speak|chat)\b/i,
+  // "order 12345 is late. human please"
+  /(?:^|[.!?,;]\s*)(?:a\s+)?(?:human|real person|live agent|representative|customer service)\s*,?\s*please\b/i,
+];
+
+export function hasHandoffRequest(text: string): boolean {
+  return someGuardWindow(text, (window) => {
+    const normalized = normalizeArabicForMatch(window);
+    return HANDOFF_REQUEST_PATTERNS.some((pattern) => pattern.test(normalized));
+  });
+}
 
 /**
  * A turn the directives exist for (contact details, a booking, a handoff
  * request): it must reach the model even when retrieval found nothing.
  */
-/** A booking or handoff request (contact details alone do not count). */
-export function hasActionIntent(text: string): boolean {
-  return ACTION_INTENT_RE.test(text);
-}
-
 export function isDirectiveTurn(text: string): boolean {
-  return containsContactDetails(text) || ACTION_INTENT_RE.test(text);
+  return containsContactDetails(text) || hasActionIntent(text);
 }
 
 const EMAIL_RE = /^[^\s@|]{1,64}@[^\s@|]{1,190}\.[^\s@|]{2,63}$/;

@@ -13,6 +13,7 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
+import { goldenRunGenerationMode } from "../ai/golden-gate";
 import {
   aiConfig,
   configuredEmbeddingOrigin,
@@ -37,6 +38,7 @@ import {
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
 import { isRefusalText } from "./arabic-text";
+import { DEFAULT_GATE_TOLERANCE } from "./eval-gate";
 import {
   ARABIC_EVAL_REFUSAL_PHRASE,
   loadArabicDialectSet,
@@ -103,11 +105,13 @@ export interface RagasBenchmarkSummary {
   avgRetrievalMs: number;
 }
 
+export type RagasGenerationMode = "live-openai" | "deterministic";
+
 export interface RagasBenchmarkReport {
   datasetVersion: string;
   commitSha: string;
   timestamp: string;
-  generationMode: "live-openai" | "deterministic";
+  generationMode: RagasGenerationMode;
   evaluatorMode: "heuristic-ragas";
   summary: RagasBenchmarkSummary;
   fixtures: RagasBenchmarkFixtureReport[];
@@ -145,6 +149,10 @@ export interface RagasRegressionThresholds {
   minRefusalPrecision: number;
   minAnswerableRate: number;
   maxMetricDropFromPrevious: number;
+  /** Hard faithfulness floor for `live-openai`; below `minFaithfulness` only warns. */
+  liveMinFaithfulness: number;
+  /** Allowed drop from a `live-openai` baseline: a live model varies run to run. */
+  liveMaxMetricDropFromPrevious: number;
 }
 
 export const DEFAULT_RAGAS_THRESHOLDS: RagasRegressionThresholds = {
@@ -155,11 +163,15 @@ export const DEFAULT_RAGAS_THRESHOLDS: RagasRegressionThresholds = {
   minRefusalPrecision: 1.0,
   minAnswerableRate: 0.95,
   maxMetricDropFromPrevious: 0.03,
+  liveMinFaithfulness: 0.8,
+  liveMaxMetricDropFromPrevious: DEFAULT_GATE_TOLERANCE["live-openai"],
 };
 
 export interface RagasRegressionCheckResult {
   passed: boolean;
   failures: string[];
+  /** Shown in the report and the job summary; never fail the run. */
+  warnings: string[];
   deltas: {
     faithfulness: number | null;
     answerRelevance: number | null;
@@ -458,7 +470,7 @@ export async function runGoldenSetBenchmark(
       datasetVersion: golden.version,
       commitSha,
       timestamp: new Date().toISOString(),
-      generationMode: isChatLive() ? "live-openai" : "deterministic",
+      generationMode: evalGenerationMode(),
       evaluatorMode: "heuristic-ragas",
       summary,
       fixtures,
@@ -482,15 +494,58 @@ export async function runGoldenSetBenchmark(
   }
 }
 
+/**
+ * The baseline for a run: the latest trend entry of the same generation mode
+ * and dataset version (issue #624). A live run is never compared to the
+ * fake-provider baseline, nor a run to a baseline of another dataset.
+ */
+export function selectRagasBaseline(
+  trend: RagasTrendEntry[],
+  generationMode: RagasGenerationMode,
+  datasetVersion: string,
+): RagasTrendEntry | null {
+  return (
+    [...trend]
+      .reverse()
+      .find(
+        (e) =>
+          e.generationMode === generationMode &&
+          e.datasetVersion === datasetVersion,
+      ) ?? null
+  );
+}
+
+/**
+ * Absolute floors plus the drop from a baseline of the same generation mode.
+ * A baseline of another mode is ignored (report only). For `live-openai` the
+ * faithfulness floor is a warning: it was set against the fake provider, so a
+ * live run is gated on its drop from the live baseline instead, with a hard
+ * backstop at `liveMinFaithfulness`.
+ */
 export function evaluateBenchmarkRegression(
   summary: RagasBenchmarkSummary,
-  previousTrend: RagasTrendEntry | null,
+  baseline: RagasTrendEntry | null,
   thresholds: RagasRegressionThresholds = DEFAULT_RAGAS_THRESHOLDS,
+  generationMode: RagasGenerationMode = "deterministic",
 ): RagasRegressionCheckResult {
   const failures: string[] = [];
+  const warnings: string[] = [];
+  const isLive = generationMode === "live-openai";
 
-  if (summary.faithfulness < thresholds.minFaithfulness) {
+  const previousTrend =
+    baseline?.generationMode === generationMode ? baseline : null;
+  if (!previousTrend) {
+    warnings.push(
+      `No \`${generationMode}\` baseline is recorded: the drop check is skipped (floors only). Record one with \`eval:ragas -- --update-trend\`.`,
+    );
+  }
+
+  if (isLive && summary.faithfulness < thresholds.liveMinFaithfulness) {
     failures.push(
+      `Faithfulness ${summary.faithfulness.toFixed(4)} is below the live minimum ${thresholds.liveMinFaithfulness.toFixed(4)}.`,
+    );
+  } else if (summary.faithfulness < thresholds.minFaithfulness) {
+    (isLive ? warnings : failures).push(
       `Faithfulness ${summary.faithfulness.toFixed(4)} is below minimum threshold ${thresholds.minFaithfulness.toFixed(4)}.`,
     );
   }
@@ -542,6 +597,9 @@ export function evaluateBenchmarkRegression(
   };
 
   if (previousTrend) {
+    const maxDrop = isLive
+      ? thresholds.liveMaxMetricDropFromPrevious
+      : thresholds.maxMetricDropFromPrevious;
     const regressionChecks: Array<{
       name: string;
       delta: number | null;
@@ -587,12 +645,9 @@ export function evaluateBenchmarkRegression(
     ];
 
     for (const metric of regressionChecks) {
-      if (
-        metric.delta !== null &&
-        metric.delta < -thresholds.maxMetricDropFromPrevious
-      ) {
+      if (metric.delta !== null && metric.delta < -maxDrop) {
         failures.push(
-          `${metric.name} regressed by ${Math.abs(metric.delta).toFixed(4)} (${metric.previous.toFixed(4)} -> ${metric.current.toFixed(4)}), exceeding max allowed drop ${thresholds.maxMetricDropFromPrevious.toFixed(4)}.`,
+          `${metric.name} regressed by ${Math.abs(metric.delta).toFixed(4)} (${metric.previous.toFixed(4)} -> ${metric.current.toFixed(4)}), exceeding max allowed drop ${maxDrop.toFixed(4)}.`,
         );
       }
     }
@@ -601,6 +656,7 @@ export function evaluateBenchmarkRegression(
   return {
     passed: failures.length === 0,
     failures,
+    warnings,
     deltas,
   };
 }
@@ -623,16 +679,18 @@ export function buildTrendEntry(report: RagasBenchmarkReport): RagasTrendEntry {
   };
 }
 
+/** Keeps the last `maxEntries` per generation mode, in run order. */
 export function appendTrendHistory(
   existing: RagasTrendEntry[],
   entry: RagasTrendEntry,
   maxEntries = 30,
 ): RagasTrendEntry[] {
   const combined = [...existing, entry];
-  if (combined.length <= maxEntries) {
-    return combined;
-  }
-  return combined.slice(combined.length - maxEntries);
+  const sameMode = combined.filter(
+    (e) => e.generationMode === entry.generationMode,
+  );
+  const evicted = new Set(sameMode.slice(0, -maxEntries));
+  return combined.filter((e) => !evicted.has(e));
 }
 
 function formatDeltaCell(delta: number | null): string {
@@ -647,7 +705,11 @@ export function formatRagasMarkdownReport(
   regression: RagasRegressionCheckResult,
   thresholds: RagasRegressionThresholds = DEFAULT_RAGAS_THRESHOLDS,
 ): string {
-  const previous = trend.length > 0 ? (trend[trend.length - 1] ?? null) : null;
+  const previous = selectRagasBaseline(
+    trend,
+    report.generationMode,
+    report.datasetVersion,
+  );
   const statusBadge = regression.passed ? "PASS" : "FAIL — REGRESSION DETECTED";
 
   const rows: Array<{
@@ -656,11 +718,13 @@ export function formatRagasMarkdownReport(
     threshold: number;
     prev: number | null;
     delta: number | null;
+    warnOnly?: boolean;
   }> = [
     {
       label: "Faithfulness (Grounding)",
       current: report.summary.faithfulness,
       threshold: thresholds.minFaithfulness,
+      warnOnly: report.generationMode === "live-openai",
       prev: previous?.faithfulness ?? null,
       delta: regression.deltas.faithfulness,
     },
@@ -708,6 +772,7 @@ export function formatRagasMarkdownReport(
     `- **Dataset Version:** \`${report.datasetVersion}\` (${report.summary.totalQuestions} questions)`,
     `- **Commit SHA:** \`${report.commitSha}\``,
     `- **Generation Mode:** \`${report.generationMode}\``,
+    `- **Baseline:** ${previous ? `\`${previous.commitSha}\` (${previous.timestamp}, same mode)` : "none for this mode (floors only)"}`,
     `- **Evaluator Mode:** \`${report.evaluatorMode}\``,
     `- **Generated At:** ${report.timestamp}`,
     `- **Average Retrieval Latency:** ${report.summary.avgRetrievalMs} ms`,
@@ -722,7 +787,7 @@ export function formatRagasMarkdownReport(
     const metThreshold = row.current >= row.threshold;
     const prevCell = row.prev === null ? "—" : row.prev.toFixed(4);
     lines.push(
-      `| ${row.label} | ${row.current.toFixed(4)} | >= ${row.threshold.toFixed(4)} | ${prevCell} | ${formatDeltaCell(row.delta)} | ${metThreshold ? "PASS" : "FAIL"} |`,
+      `| ${row.label} | ${row.current.toFixed(4)} | >= ${row.threshold.toFixed(4)} | ${prevCell} | ${formatDeltaCell(row.delta)} | ${metThreshold ? "PASS" : row.warnOnly ? "WARN" : "FAIL"} |`,
     );
   }
 
@@ -750,6 +815,13 @@ export function formatRagasMarkdownReport(
       lines.push(
         `| ${item.timestamp} | \`${item.commitSha}\` | \`${item.generationMode}\` | ${item.faithfulness.toFixed(4)} | ${item.answerRelevance.toFixed(4)} | ${item.contextRelevance.toFixed(4)} | ${item.citationValidity.toFixed(4)} | ${item.refusalPrecision.toFixed(4)} |`,
       );
+    }
+  }
+
+  if (regression.warnings.length > 0) {
+    lines.push("", "## Warnings", "");
+    for (const warning of regression.warnings) {
+      lines.push(`- ${warning}`);
     }
   }
 
@@ -870,18 +942,22 @@ export function evalGenerationMode(): "live-openai" | "deterministic" {
 /**
  * Runs the Saudi dialect set (golden-arabic.ts) through the production
  * retrieval, refusal and generation path in an ephemeral workspace, then
- * scores grounding, refusal and language match. Needs Postgres.
+ * scores grounding, refusal and language match. Needs Postgres. `model`
+ * (a provider-qualified id, issue #534) answers instead of the platform
+ * model, with no fallback, so the scores are that model's alone.
  */
 export async function runArabicDialectBenchmark(
   options: {
     datasetPath?: string;
     scoreThreshold?: number;
+    model?: string;
     /** First-turn query rewrite as in the chat (issue #616); default on. */
     queryRewrite?: boolean;
   } = {},
 ): Promise<ArabicBenchmarkReport> {
   const queryRewrite = options.queryRewrite ?? true;
   const { dataset, chunks } = loadArabicDialectSet(options.datasetPath);
+  const model = options.model ?? aiConfig.chatModel;
   const scoreThreshold = options.scoreThreshold ?? DEFAULT_CALIBRATED_THRESHOLD;
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
@@ -947,7 +1023,7 @@ export async function runArabicDialectBenchmark(
       const stream = await gateway.streamText({
         workspaceId: orgId,
         agentId,
-        model: aiConfig.chatModel,
+        model,
         temperature: 0.2,
         maxTokens: 300,
         systemInstructions: buildGroundedSystemPrompt({
@@ -984,8 +1060,11 @@ export async function runArabicDialectBenchmark(
     }
 
     const report = scoreArabicDialectRun({
-      system: "wasil",
-      generationMode: evalGenerationMode(),
+      system: options.model ? `wasil (${options.model})` : "wasil",
+      // A catalog model's run is marked with its provider (issue #534).
+      generationMode: options.model
+        ? goldenRunGenerationMode(model, isChatLive())
+        : evalGenerationMode(),
       dataset,
       chunks,
       responses,

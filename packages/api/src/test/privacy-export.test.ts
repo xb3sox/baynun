@@ -15,6 +15,7 @@ import {
   appointmentRequest,
   auditEvent,
   channelConnection,
+  channelOptOut,
   contact,
   contactField,
   contactNote,
@@ -29,6 +30,7 @@ import {
   messageAttachment,
   notification,
   organization,
+  telegramChannel,
   user,
   webhookEndpoint,
   workspaceSecret,
@@ -116,6 +118,12 @@ interface ExportFile {
   leads: { id: string }[];
   appointments: { id: string }[];
   notifications: { id: string }[];
+  channelOptOuts: {
+    channel: string;
+    contactId: string;
+    optedOut: boolean;
+    keyword: string | null;
+  }[];
   invitations: { email: string }[];
   auditEvents: { action: string }[];
 }
@@ -308,6 +316,25 @@ beforeAll(async () => {
     address: `support-${RUN_ID}@example.com`,
     inboundTokenHash: `${SECRET}-inbound`,
   });
+  const [bot] = await db
+    .insert(telegramChannel)
+    .values({
+      workspaceId: orgId,
+      agentId,
+      botId: `bot-${RUN_ID}`,
+      botTokenEncrypted: `${SECRET}-bot`,
+      webhookSecretHash: `${SECRET}-hook`,
+    })
+    .returning({ id: telegramChannel.id });
+  // A STOP on the Telegram bot (missions, #648).
+  await db.insert(channelOptOut).values({
+    workspaceId: orgId,
+    channel: "telegram",
+    telegramChannelId: bot!.id,
+    contactId,
+    eventAt: new Date(),
+    keyword: "stop",
+  });
 
   await seedOtherWorkspace();
 }, 60_000);
@@ -373,6 +400,14 @@ describe("Issue #76: workspace data export", () => {
     expect(file.leads).toHaveLength(1);
     expect(file.appointments).toHaveLength(1);
     expect(file.notifications).toHaveLength(1);
+    expect(file.channelOptOuts).toEqual([
+      expect.objectContaining({
+        channel: "telegram",
+        contactId,
+        optedOut: true,
+        keyword: "stop",
+      }),
+    ]);
     expect(file.invitations.map((i) => i.email)).toEqual([
       `invitee-${RUN_ID}@example.com`,
     ]);

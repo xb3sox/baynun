@@ -37,6 +37,28 @@ export interface RobotsRules {
   allow: string[];
 }
 
+/** Source metadata `focus` of a demo bot's website reading (#580). */
+export const STORE_POLICIES_FOCUS = "store_policies";
+
+// FAQ, shipping, delivery, returns and policy pages, in English and Arabic.
+const STORE_POLICY_PATH =
+  /faq|question|help|support|shipping|delivery|return|refund|exchange|polic|terms|warranty|about|contact|سؤال|أسئلة|اسئلة|الأسئلة|مساعدة|شحن|الشحن|توصيل|التوصيل|استرجاع|الاسترجاع|استبدال|الاستبدال|سياسة|الشروط|ضمان|من-نحن|تواصل/;
+
+/**
+ * A store page a demo bot (issue #580) answers from: its URL path names a
+ * FAQ, shipping, returns or policy page.
+ */
+export function isStorePolicyUrl(rawUrl: string): boolean {
+  let path: string;
+  try {
+    const parsed = new URL(rawUrl);
+    path = decodeURIComponent(parsed.pathname + parsed.search);
+  } catch {
+    return false;
+  }
+  return STORE_POLICY_PATH.test(path.toLowerCase());
+}
+
 export function canonicalizeUrl(rawUrl: string): string {
   const parsed = new URL(rawUrl);
   parsed.hash = "";
@@ -314,6 +336,8 @@ export async function crawlWebsite(
     maxPages?: number;
     /** Aborted when the attempt is abandoned: no further pages are fetched. */
     signal?: AbortSignal;
+    /** Queued pages it matches are read first (a demo's policy pages, #580). */
+    prioritize?: (url: string) => boolean;
   },
   deps: SafeHttpDeps = {},
 ): Promise<CrawlWebsiteResult> {
@@ -340,7 +364,10 @@ export async function crawlWebsite(
 
   while (queue.length > 0 && pages.length < maxPages) {
     input.signal?.throwIfAborted();
-    const next = queue.shift();
+    const preferred = input.prioritize
+      ? queue.findIndex((entry) => input.prioritize?.(entry.url))
+      : -1;
+    const next = preferred > 0 ? queue.splice(preferred, 1)[0] : queue.shift();
     if (!next) break;
 
     const parsedNext = new URL(next.url);
@@ -426,11 +453,15 @@ export async function crawlWebsite(
     }
 
     if (isHtml && next.depth < maxDepth) {
-      const discovered = extractSameOriginLinks(
-        rawBody,
-        response.url,
-        seedOrigin,
-      );
+      const links = extractSameOriginLinks(rawBody, response.url, seedOrigin);
+      // Preferred links first, so the cap below never drops them for the
+      // many product links a store page lists before its footer.
+      const discovered = input.prioritize
+        ? [
+            ...links.filter((link) => input.prioritize?.(link)),
+            ...links.filter((link) => !input.prioritize?.(link)),
+          ]
+        : links;
       for (const link of discovered) {
         if (!visited.has(link) && visited.size < maxPages * 3) {
           visited.add(link);

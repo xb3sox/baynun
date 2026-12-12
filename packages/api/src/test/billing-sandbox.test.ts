@@ -28,7 +28,7 @@ const SAVED_ENV = vi.hoisted(() => {
   return saved;
 });
 
-// The SAR catalog is a later issue: give the suite its own server-side price.
+// Give the suite its own server-side price (pre-VAT, like the catalog).
 vi.mock("@workspace/billing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/billing")>();
   const sarMonth = {
@@ -43,6 +43,8 @@ vi.mock("@workspace/billing", async (importOriginal) => {
   };
   return {
     ...actual,
+    // Plan checkout ships off (`PAID_CHECKOUT_ENABLED`); this suite buys plans.
+    PAID_CHECKOUT_ENABLED: true,
     findVariantById: (id: string) =>
       id === sarMonth.id
         ? (sarMonth as unknown as ReturnType<typeof actual.findVariantById>)
@@ -223,7 +225,7 @@ describe("billing sandbox (BILLING_PROVIDER=sandbox)", () => {
     expect(attempt).toMatchObject({
       provider: "moyasar",
       status: "pending",
-      amount: 9_900,
+      amount: 11_385, // 99 SAR + 15% VAT
       currency: "SAR",
       providerInvoiceId: `sbx_inv_${attempt.id}`,
     });
@@ -231,7 +233,7 @@ describe("billing sandbox (BILLING_PROVIDER=sandbox)", () => {
     const view = await page(url);
     expect(view.status).toBe(200);
     const body = await view.text();
-    expect(body).toContain("99.00 SAR");
+    expect(body).toContain("113.85 SAR");
     expect(body).toContain('value="paid"');
     expect(body).toContain('value="failed"');
 

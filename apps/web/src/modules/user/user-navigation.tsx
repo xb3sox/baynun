@@ -6,6 +6,7 @@ import { memo } from "react";
 
 import { hasAdminPermission } from "@workspace/auth";
 import { Locale, LocaleLabel, config, useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -29,6 +30,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { auth } from "~/modules/auth/lib/api";
+import { useChangelogUnread } from "~/modules/changelog/use-changelog-unread";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 import { useLocaleSwitch } from "~/modules/common/i18n/controls";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -48,16 +50,29 @@ interface UserNavigationProps {
   readonly user: User;
   /** `topbar`: an avatar button at the end of the dashboard top bar. */
   readonly variant?: "sidebar" | "topbar";
+  /** ISO date of the newest changelog entry; drives the "What's new" dot. */
+  readonly latestChangelogAt?: string | null;
 }
 
+const UnreadDot = ({ className }: { className?: string }) => (
+  <span
+    aria-hidden
+    className={cn(
+      "bg-primary ring-background size-2 rounded-full ring-2",
+      className,
+    )}
+  />
+);
+
 export const UserNavigation = memo<UserNavigationProps>(
-  ({ user, variant = "sidebar" }) => {
+  ({ user, variant = "sidebar", latestChangelogAt = null }) => {
     const { t, i18n } = useTranslation(["common", "auth"]);
     const router = useLocaleRouter();
     const { theme, setTheme } = useTheme();
     const switchLocale = useLocaleSwitch();
     const { isMobile, setOpenMobile } = useSidebar();
     const { refetch } = authClient.useListOrganizations();
+    const whatsNew = useChangelogUnread(user.id, latestChangelogAt);
 
     const signOut = useMutation({
       ...auth.mutations.signOut,
@@ -76,12 +91,20 @@ export const UserNavigation = memo<UserNavigationProps>(
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t("common:shell.userMenu", {
-                  name: user.name,
-                  email: user.email,
-                })}
-                className="data-popup-open:bg-accent rounded-full pointer-coarse:size-11"
+                aria-label={[
+                  t("common:shell.userMenu", {
+                    name: user.name,
+                    email: user.email,
+                  }),
+                  ...(whatsNew.isUnread
+                    ? [t("common:shell.unreadUpdates")]
+                    : []),
+                ].join(", ")}
+                className="data-popup-open:bg-accent relative rounded-full pointer-coarse:size-11"
               >
+                {whatsNew.isUnread ? (
+                  <UnreadDot className="absolute end-1 top-1 z-10" />
+                ) : null}
                 <Avatar className="size-7">
                   <AvatarImage src={user.image ?? undefined} alt="" />
                   <AvatarFallback>
@@ -92,8 +115,16 @@ export const UserNavigation = memo<UserNavigationProps>(
             ) : (
               <SidebarMenuButton
                 size="lg"
-                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground relative"
               >
+                {whatsNew.isUnread ? (
+                  <>
+                    <UnreadDot className="absolute start-1 top-1 z-10" />
+                    <span className="sr-only">
+                      {t("common:shell.unreadUpdates")}
+                    </span>
+                  </>
+                ) : null}
                 <Avatar className="size-8">
                   <AvatarImage src={user.image ?? undefined} alt="" />
                   <AvatarFallback>
@@ -226,6 +257,28 @@ export const UserNavigation = memo<UserNavigationProps>(
           <DropdownMenuSeparator />
 
           <DropdownMenuGroup>
+            <DropdownMenuItem
+              className="min-h-11 md:min-h-8"
+              render={
+                <TurboLink
+                  href={pathsConfig.marketing.changelog.index}
+                  className="flex w-full cursor-pointer items-center gap-1.5"
+                  aria-label={
+                    whatsNew.isUnread
+                      ? t("shell.whatsNewUnread")
+                      : t("shell.whatsNew")
+                  }
+                  onClick={() => {
+                    whatsNew.markRead();
+                    setOpenMobile(false);
+                  }}
+                >
+                  <Icons.Gift className="size-4" />
+                  {t("shell.whatsNew")}
+                  {whatsNew.isUnread ? <UnreadDot className="ms-auto" /> : null}
+                </TurboLink>
+              }
+            />
             <DropdownMenuItem
               className="min-h-11 md:min-h-8"
               render={

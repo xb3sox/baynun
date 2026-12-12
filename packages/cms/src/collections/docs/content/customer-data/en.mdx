@@ -1,0 +1,63 @@
+---
+title: Export, erase and keep customer data
+description: Download your workspace data, erase one customer, choose how long conversations are kept, and honour customers who ask you to stop messaging them.
+category: security
+order: 2
+tags: [privacy, data, export, deletion, erase, retention, opt-out, stop]
+status: published
+faq:
+  - q: A customer asked us to delete their data. What do I do?
+    a: Open one of their conversations in the inbox and choose Erase contact under the contact details. It deletes the contact with all of their conversations, messages, attachments, leads and appointment requests. It cannot be undone.
+  - q: Does a customer who sends STOP still get replies?
+    a: Yes, when they write to you. STOP only stops messages your business starts, such as WhatsApp templates and missions. Your agent and your team can still answer them when they message you.
+  - q: Are deleted conversations kept in the export?
+    a: No. The export holds what is in your workspace when you download it.
+---
+
+Open **Settings → Data & privacy** in your workspace. Every action on this page is recorded in the audit log.
+
+## Export your workspace data
+
+The workspace owner can choose **Download export** to get one JSON file with your workspace data: members, invitations, agents, knowledge source details, contacts, conversations and messages, leads, appointment requests, opt-outs, unanswered questions, AI usage and audit events.
+
+- Passwords, API keys, channel tokens and other secrets are never in the file.
+- Files you uploaded and message attachments are not in the file, only their details.
+- Very large sections keep their newest rows, and the file says which sections were cut.
+- You can export up to 5 times an hour.
+
+The file holds your customers' personal data, so store it securely.
+
+To share one conversation, open it in the inbox and choose **Export conversation**, as CSV or JSON. Internal notes are left out unless you include them.
+
+## Erase one customer
+
+When a customer asks you to delete their data:
+
+1. Open one of their conversations in the **Inbox**.
+2. Under the contact details, choose **Erase contact**.
+3. Confirm.
+
+This deletes the contact with all of their conversations, messages, attachments, leads and appointment requests, and their opt-outs. The audit log keeps a record of the erase, without personal data. Owners and admins can do this.
+
+## Choose how long conversations are kept
+
+By default, conversations are kept while your workspace is active. The workspace owner can choose a window instead: 90, 180 or 365 days without activity.
+
+With a window, conversations with no activity for that long are deleted automatically, with their messages, attachments and appointment requests. The first deletion runs within about an hour of saving, then the check repeats every hour. Leads stay, without the conversation. This cannot be undone.
+
+## Delete the whole workspace
+
+The workspace owner can delete the workspace from the workspace settings. It erases all of its data and stored files and removes everyone's access. The audit log and billing and tax records are kept.
+
+## Customers who ask you to stop
+
+A customer can stop messages your business starts by sending one word, in Arabic or English: **STOP**, **UNSUBSCRIBE**, **إيقاف**, **توقف**, **الغاء** or **إلغاء الاشتراك**.
+
+- On WhatsApp, template messages to that customer stop on that number.
+- On Telegram, Messenger and Instagram, missions to that customer stop on that bot or Page.
+- The customer can still write to you, and your agent and team can still reply.
+- On WhatsApp, your agent does not answer the STOP message itself.
+
+To opt back in, the customer sends **START**, **SUBSCRIBE**, **ابدأ**, **اشترك** or **اشتراك**. Asking a new question does not opt them back in. The contact details in the inbox show when a customer has opted out of WhatsApp.
+
+Read more in [Privacy and your data](/docs/privacy-and-data) and the [privacy policy](/legal/privacy-policy).

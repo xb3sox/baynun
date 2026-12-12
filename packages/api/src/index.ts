@@ -14,6 +14,7 @@ import { createGlobalIpRateLimitMiddleware } from "./modules/abuse/rate-limiter"
 import { adminRouter } from "./modules/admin/router";
 import { aiRouter } from "./modules/ai/router";
 import { authRouter } from "./modules/auth/router";
+import { avatarsRouter } from "./modules/avatars/router";
 import { billingRouter } from "./modules/billing/router";
 import {
   emailInboundRouter,
@@ -24,6 +25,7 @@ import {
   redactMetaOAuthCode,
 } from "./modules/channels/meta/router";
 import { telegramWebhookRouter } from "./modules/channels/telegram/router";
+import { demoPublicRouter } from "./modules/demo/router";
 import {
   chatwootBotWebhookRouter,
   redactChatwootBotToken,
@@ -38,6 +40,7 @@ import { organizationRouter } from "./modules/organization/router";
 import { eraseWorkspaceForOwner } from "./modules/privacy/service";
 import { publicV1Router } from "./modules/public-api/v1";
 import { userRouter } from "./modules/user/router";
+import { waitlistPublicRouter } from "./modules/waitlist/router";
 import {
   redactWebhookSecrets,
   whatsappWebhookRouter,
@@ -64,6 +67,9 @@ const appRouter = new Hono()
         c.req.path.startsWith("/api/escalation/webhooks/") ||
         c.req.path === "/api/integrations/shopify/webhooks" ||
         c.req.path.startsWith("/api/escalation/unsubscribe/") ||
+        // RFC 8058 one-click: mail clients post it without cookies or Origin.
+        c.req.path === "/api/waitlist/unsubscribe" ||
+        c.req.path === "/api/billing/email/unsubscribe" ||
         c.req.path === "/api/integrations/salla/webhook" ||
         c.req.path === "/api/integrations/zid/webhook" ||
         c.req.path.startsWith("/api/widget/") ||
@@ -133,11 +139,13 @@ const appRouter = new Hono()
   .route("/admin", adminRouter)
   .route("/ai", aiRouter)
   .route("/auth", authRouter)
+  .route("/avatars", avatarsRouter)
   .route("/billing", billingRouter)
   .route("/channels/email", emailInboundRouter)
   .route("/channels/chatwoot", chatwootBotWebhookRouter)
   .route("/channels/telegram", telegramWebhookRouter)
   .route("/channels/meta", metaWebhookRouter)
+  .route("/demo", demoPublicRouter)
   .route("/escalation", escalationRouter)
   .route("/help", helpCenterRouter)
   .route("/integrations/salla", sallaPublicRouter)
@@ -147,6 +155,7 @@ const appRouter = new Hono()
   .route("/organizations", organizationRouter)
   .route("/user", userRouter)
   .route("/v1", publicV1Router)
+  .route("/waitlist", waitlistPublicRouter)
   .route("/whatsapp", whatsappWebhookRouter)
   .route("/widget", widgetRouter)
   .onError(onError);

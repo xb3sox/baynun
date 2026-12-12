@@ -59,6 +59,8 @@ export interface McpToolConfig {
   timeoutMs?: number;
   maxResponseBytes?: number;
   secretId?: string;
+  /** The response fields the model may read (issue #630); none: all. */
+  responseSchema?: ToolParameterSchema;
 }
 
 export interface HttpActionToolConfig {
@@ -71,6 +73,8 @@ export interface HttpActionToolConfig {
   timeoutMs?: number;
   maxResponseBytes?: number;
   secretId?: string;
+  /** The response fields the model may read (issue #630); none: all. */
+  responseSchema?: ToolParameterSchema;
 }
 
 export type AgentToolConfig = McpToolConfig | HttpActionToolConfig;

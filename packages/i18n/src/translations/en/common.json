@@ -75,6 +75,9 @@
   "getStarted": "Get started",
   "goToDashboard": "Go to dashboard",
   "shell": {
+    "whatsNew": "What's new",
+    "unreadUpdates": "unread updates",
+    "whatsNewUnread": "What's new (unread updates)",
     "help": "Help and contact",
     "userMenu": "Account menu: {{name}} ({{email}})",
     "switchWorkspace": "Switch workspace",
@@ -206,6 +209,12 @@
   "other": "Other",
   "users": "Users",
   "customers": "Customers",
+  "margins": "AI margins",
+  "waitlist": "Waitlist",
+  "demoAgents": "Demo agents",
+  "health": "Customer health",
+  "cancellations": "Cancellations",
+  "challenge": "Dialect challenge",
   "contacts": "Contacts",
   "seeRoadmap": "See roadmap",
   "general": "General",
@@ -339,6 +348,7 @@
   },
   "leads": "Leads",
   "appointments": "Appointments",
+  "missions": "Missions",
   "channels": "Channels",
   "integrations": "Integrations",
   "automation": "Automation",
@@ -418,8 +428,12 @@
     },
     "renewalOverdue": {
       "subject": "Your Wasil renewal is unpaid",
+      "reminderSubject": "Reminder: your Wasil renewal is still unpaid",
+      "finalSubject": "Your Wasil plan moves to Free tomorrow",
       "preview": "Pay your renewal to keep your plan.",
+      "finalPreview": "Pay today to keep your plan.",
       "heading": "Your renewal is still unpaid",
+      "finalHeading": "Last day to pay your renewal",
       "body": "Your renewal invoice of {{amount}} is unpaid. Pay it before {{date}} to keep your plan; after that, your workspace moves to the Free plan.",
       "cta": "Pay renewal"
     },
@@ -467,9 +481,68 @@
       "cta": "Open analytics",
       "optOut": "You get this email because you are an owner or admin of {{workspace}}.",
       "optOutLink": "Turn off the weekly report"
+    },
+    "aiMarginAlert": {
+      "subject": "AI margin alert",
+      "preview": "AI costs are eating into revenue in {{period}}.",
+      "heading": "AI margin alert: {{period}}",
+      "intro": "These workspaces are below the {{threshold}} gross margin this month (UTC), after AI and WhatsApp costs:",
+      "workspace": "{{name}}: margin {{margin}}, revenue {{revenue}}, costs {{cost}}",
+      "workspaceNoRevenue": "{{name}}: no revenue, costs {{cost}}",
+      "totalSpend": "Total AI spend this month is {{total}}, past the {{cap}} monthly cap.",
+      "cta": "Open the margin report",
+      "note": "You get this email because you are a platform admin. Each alert is sent once a month."
+    },
+    "healthDigest": {
+      "subject": "Weekly customer health: stores at risk",
+      "preview": "The stores that need help this week ({{week}}).",
+      "heading": "Customer health: {{week}}",
+      "intro": "{{needHelp}} of {{total}} stores score below healthy. The riskiest:",
+      "allHealthy": "Every store scores healthy this week.",
+      "workspace": "{{rank}}. {{name}}: score {{score}}/100",
+      "reason": "{{reason}} (−{{points}})",
+      "cta": "Open the health list",
+      "note": "You get this email because you are a platform admin. It is sent once a week."
+    },
+    "waitlist": {
+      "unsubscribe": "Leave the waitlist",
+      "confirm": {
+        "subject": "Confirm your place on the Wasil waitlist",
+        "preview": "One click and you are on the list.",
+        "heading": "Confirm your email",
+        "body": "You asked to join the Wasil waitlist. Confirm your email so we can tell you when your beta invite is ready.",
+        "note": "If you did not ask for this, ignore this email and you will not hear from us again.",
+        "cta": "Confirm my email"
+      },
+      "invite": {
+        "subject": "Your Wasil beta invite is ready",
+        "preview": "Create your account and connect your store.",
+        "heading": "Your beta invite is here",
+        "body": "You are one of the first stores we are inviting to Wasil. Create your account and connect your store to get started.",
+        "note": "The link opens signup with your email already filled in.",
+        "cta": "Create my account"
+      },
+      "launch": {
+        "subject": "Wasil is now open to every store",
+        "preview": "Create your account and connect your store.",
+        "heading": "Wasil is live",
+        "body": "Thank you for waiting with us. Wasil is now open: create your account and let your agent answer your customers in Arabic.",
+        "note": "You get this email because you joined the Wasil waitlist.",
+        "cta": "Create my account"
+      }
+    },
+    "winBack": {
+      "subject": "Your Wasil assistant is ready when you are",
+      "preview": "Your workspace and knowledge are still here.",
+      "heading": "Come back to Wasil",
+      "body": "You canceled your Wasil plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
+      "note": "This is the only email we send about your cancellation.",
+      "cta": "See plans",
+      "unsubscribe": "Stop these emails"
     }
   },
   "brand": "Wasil AI",
+  "wordmark": "Wasil",
   "common": {
     "loading": "Loading…",
     "jumpToEnd": "Jump to latest message",
@@ -661,6 +734,40 @@
     "pg": {
       "briefTitle": "Test brief",
       "briefEmpty": "No instructions yet — add them in the Instructions tab, then test here."
+    }
+  },
+  "healthReasons": {
+    "activation": {
+      "activated": "Gave a cited answer",
+      "notActivated": "No cited answer yet"
+    },
+    "conversations": {
+      "ok": "{{count}} customer conversations in 7 days",
+      "none": "No customer conversations in 7 days",
+      "low": "Few customer conversations: {{count}} in 7 days",
+      "dropped": "Conversations fell from {{previous}} to {{count}} this week"
+    },
+    "handover": {
+      "tooFew": "Too few conversations to rate handovers",
+      "ok": "{{percent}}% of conversations handed to a person",
+      "elevated": "{{percent}}% of conversations handed to a person",
+      "high": "{{percent}}% of conversations handed to a person"
+    },
+    "quota": {
+      "noLimit": "No monthly AI quota",
+      "ok": "{{percent}}% of the monthly AI quota used",
+      "near": "{{percent}}% of the monthly AI quota used",
+      "reached": "Monthly AI quota used up ({{percent}}%)"
+    },
+    "ownerLogin": {
+      "recent": "An owner signed in {{days}} days ago",
+      "idle": "No owner sign-in for {{days}} days",
+      "idleLong": "No owner sign-in for {{days}} days",
+      "unknown": "No owner session on record (signed out): not scored"
+    },
+    "payments": {
+      "ok": "No failed payments",
+      "failed": "Failed payments or past-due subscriptions: {{count}}"
     }
   }
 }

@@ -37,8 +37,10 @@ import {
   executeGroundedChatTurn,
 } from "../../chat/service";
 import { recordVisitorMessage } from "../../escalation/handoff";
+import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { safeErrorInfo, THREAD_CONTINUITY_MS } from "../../whatsapp/service";
+import { applyChannelOptKeyword } from "../opt-out";
 import { getTelegramClient } from "./client";
 import { deliverPendingTelegramReplies } from "./outbound";
 import { TELEGRAM_ALLOWED_UPDATES, TELEGRAM_IMAGE_TYPES } from "./parse";
@@ -465,6 +467,24 @@ export async function storeTelegramUpdate(
           username: update.username,
         },
       },
+    });
+    // A STOP or START keyword sets the chat's consent on this bot (#648).
+    await applyChannelOptKeyword({
+      workspaceId: channel.workspaceId,
+      channel: "telegram",
+      channelId: channel.id,
+      contactId,
+      messageId: recorded.messageId,
+      type: update.type,
+      text: update.content,
+      eventAt: update.sentAt ?? new Date(),
+    });
+    // Makes the chat's open missions on this bot judge the reply (#648).
+    await recordMissionReply({
+      workspaceId: channel.workspaceId,
+      channel: "telegram",
+      targetId: channel.id,
+      contactId,
     });
     return { conversationId, recorded, update };
   } catch (error) {

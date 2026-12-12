@@ -12,8 +12,8 @@
   "settings": {
     "title": "Settings",
     "header": {
-      "title": "Organization settings",
-      "description": "Manage your organization settings and preferences."
+      "title": "Workspace settings",
+      "description": "Your workspace name, logo, time zone and security."
     }
   },
   "invitations": {
@@ -106,10 +106,10 @@
   },
   "name": {
     "edit": {
-      "description": "Please enter your organization name, or a display name you are comfortable with.",
-      "success": "Organization name updated successfully!",
-      "info": "Please use 32 characters at maximum.",
-      "missingPermission": "You need additional permissions to manage your organization's name."
+      "description": "The name your team and your customers see.",
+      "success": "Workspace name updated.",
+      "info": "Up to 32 characters.",
+      "missingPermission": "Only owners and admins can change the workspace name."
     }
   },
   "twoFactorPolicy": {
@@ -137,37 +137,37 @@
     }
   },
   "logo": {
-    "description": "This is your organization logo.\nClick on the logo to upload a custom one from your files.",
-    "info": "While not required, adding a logo is highly recommended.",
-    "missingPermission": "You need additional permissions to manage your organization's logo.",
+    "description": "Shown next to the workspace name in the dashboard.\nClick the logo to upload an image.",
+    "info": "Optional. A square image works best.",
+    "missingPermission": "Only owners and admins can change the logo.",
     "update": {
-      "success": "Organization logo updated successfully!"
+      "success": "Logo updated."
     },
     "remove": {
-      "success": "Organization logo removed successfully!"
+      "success": "Logo removed."
     }
   },
   "leave": {
-    "title": "Leave organization",
-    "description": "Revoke your access to this organization. Any resources you've added to the organization will remain.",
-    "cta": "Leave organization",
-    "disclaimer": "Are you sure you want to leave this organization?\n\nYou will no longer have access to its resources and will need to be invited again to join.\n\nDo you want to continue?",
-    "success": "You have left the organization successfully!",
-    "cannotLeaveAsOnlyOwner": "To leave this organization, ensure at least one more member has the Owner role."
+    "title": "Leave workspace",
+    "description": "You lose access to this workspace. Agents, sources and conversations you added stay.",
+    "cta": "Leave workspace",
+    "disclaimer": "Leave this workspace?\n\nYou lose access to it right away. To come back, someone must invite you again.",
+    "success": "You left the workspace.",
+    "cannotLeaveAsOnlyOwner": "Make another member an owner before you leave."
   },
   "delete": {
-    "title": "Delete organization",
-    "description": "Permanently remove this organization and all of its contents from the Wasil platform. This action is not reversible, so please continue with caution.",
-    "cta": "Delete organization",
-    "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
-    "success": "Organization deleted successfully!",
+    "title": "Delete workspace",
+    "description": "Deletes this workspace with its agents, knowledge, conversations and members. This can't be undone.",
+    "cta": "Delete workspace",
+    "disclaimer": "Delete this workspace?\n\nIts agents, knowledge, conversations and members will be deleted. This can't be undone.",
+    "success": "Workspace deleted.",
     "blocker": {
-      "missingPermission": "You need additional permissions to delete this organization.",
+      "missingPermission": "Only the workspace owner can delete it.",
       "subscriptions": {
         "title_one": "Active subscription",
         "title_other": "Active subscriptions",
-        "description_one": "This organization has 1 active subscription. Please cancel all subscriptions before deleting.",
-        "description_other": "This organization has {{count}} active subscriptions. Please cancel all subscriptions before deleting."
+        "description_one": "This workspace has 1 active subscription. Cancel it before you delete the workspace.",
+        "description_other": "This workspace has {{count}} active subscriptions. Cancel them before you delete the workspace."
       }
     }
   },
