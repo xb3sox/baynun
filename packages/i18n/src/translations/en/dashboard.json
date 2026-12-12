@@ -1780,6 +1780,7 @@
     "title": "Inbox",
     "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
+    "settingsMenu": "Inbox settings",
     "searchPlaceholder": "Search name, phone, message",
     "viewsLabel": "Conversation views",
     "views": {
