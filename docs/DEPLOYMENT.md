@@ -1,93 +1,45 @@
-# Wasil — Deployment & Environment Specification
+# Wasil — Deployment
 
-**Version:** 1.0.0-draft  
-**Date:** 2026-11-05  
-**Target Environments:** Local Development, Staging (Docker / Cloud), Production  
-**Status:** Approved for Phase 0 Review
+**Version:** 2.0.0  
+**Date:** 2026-12-12  
+**Status:** Pointer. The deploy procedure, topology and environment list live in [`runbooks/deploy.md`](runbooks/deploy.md); this page only summarizes them.
 
 ---
 
-## 1. Environment Topology & Infrastructure Architecture
+## 1. Topology
+
+ADR-011: two containers (web = Next.js + Hono API, worker) with Postgres + pgvector and S3-compatible storage. Staging is on Google Cloud **me-central2 (Dammam)**, created by [`infra/gcp/`](../infra/gcp/README.md) (not applied to a real project yet); see [Google Cloud staging](runbooks/deploy.md#google-cloud-staging-me-central2) for the full resource table.
 
 ```mermaid
 flowchart LR
-    subgraph StagingEnv ["Staging Environment (AWS / Docker / Cloud)"]
-        ALB["Application Load Balancer"] --> Web["Next.js Web / Hono API Service"]
-        Web --> Postgres[("PostgreSQL 18 DB")]
-        Web --> Qdrant[("Qdrant Vector DB")]
-        Web --> S3[("S3 Storage / Cloudflare R2")]
-        Web --> Docling["Docling Parsing Container"]
-        Web --> Chatwoot["Chatwoot CE Instance"]
+    subgraph Staging ["Staging (Google Cloud me-central2)"]
+        LB["Regional HTTPS load balancer"] --> Web["Cloud Run: web (Next.js + Hono API)"]
+        Migrate["Cloud Run job: migrate"] --> Postgres
+        Web --> Postgres[("Cloud SQL Postgres + pgvector")]
+        Worker["Cloud Run worker pool: worker"] --> Postgres
+        Web --> GCS[("GCS bucket (S3 XML API)")]
+        Worker --> GCS
+        Secrets["Secret Manager"] -.-> Web
+        Secrets -.-> Worker
     end
 ```
 
----
-
-## 2. Environment Variables & Secret Configuration
-
-The repository requires the following variables defined in `.env` (derived from `.env.example` and module env schemas):
-
-### 2.1 Core Foundations
-
-```env
-NODE_ENV="production" # or "development"
-PRODUCT_NAME="Wasil"
-URL="https://app.staging.wasil.ai"
-DEFAULT_LOCALE="en"
-
-# Database & Cache
-DATABASE_URL="postgresql://user:password@db-host:5432/wasil"
-
-# Better Auth
-BETTER_AUTH_SECRET="<32-byte-random-secret>"
-BETTER_AUTH_URL="https://app.staging.wasil.ai"
-```
-
-### 2.2 Storage & S3
-
-```env
-STORAGE_PROVIDER="s3"
-S3_ACCESS_KEY_ID="<key>"
-S3_SECRET_ACCESS_KEY="<secret>"
-S3_BUCKET="wasil-staging-assets"
-S3_REGION="us-east-1"
-S3_ENDPOINT="" # blank for AWS, or Cloudflare R2 / MinIO endpoint
-```
-
-### 2.3 AI & Vector Storage
-
-```env
-# Vector Engine
-VECTOR_STORE_PROVIDER="qdrant" # "qdrant" or "pgvector"
-QDRANT_URL="http://qdrant:6333"
-QDRANT_API_KEY="<secret>"
-
-# Model Gateway Providers
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_GENERATIVE_AI_API_KEY="AIza..."
-
-# Document Parsing Service
-DOCLING_SERVICE_URL="http://docling:5001"
-```
-
-### 2.4 External Helpdesk (Chatwoot)
-
-```env
-CHATWOOT_BASE_URL="https://support.staging.wasil.ai"
-CHATWOOT_API_ACCESS_TOKEN="<token>"
-CHATWOOT_ACCOUNT_ID="1"
-CHATWOOT_WEBHOOK_SECRET="<secret>"
-```
+There is no separate vector database: embeddings are stored in Postgres with pgvector (a dedicated vector store is deferred, see `ARCHITECTURE.md`).
 
 ---
 
-## 3. Staging Deployment Procedure
+## 2. Environment variables
 
-Superseded by [`docs/runbooks/deploy.md`](runbooks/deploy.md) (ADR-011: one Docker host running `apps/web/Dockerfile` and `apps/worker/Dockerfile`): build, migrate from the worker Dockerfile's `migrate` target (`wasil-worker-migrate:<sha>`; the worker image has production dependencies only), start web and worker, check `/api/health` and the worker health. There is no `docker-compose.staging.yml`; the root `docker-compose.yml` is the local development stack only. The `CI / Publish / Web` workflow (`.github/workflows/publish-web.yml`) still deploys to Vercel and is not the deploy path under ADR-011; `CI / Docker images` builds both images on pull requests without pushing them (no registry chosen yet, #135).
+The authoritative list (web build, web runtime, worker runtime, secrets, required) is [Environment](runbooks/deploy.md#environment) in the deploy runbook, generated from the env presets and the production-config guard. Formats and rules: `docs/OPERATIONS.md` section 4.
+
+---
+
+## 3. Deploy procedure
+
+[`runbooks/deploy.md`](runbooks/deploy.md): build, migrate from the worker Dockerfile's `migrate` target, start web and worker, check `/api/health` and the worker health, roll back. On GCP the `CD / Deploy staging` workflow (`.github/workflows/deploy-staging.yml`) runs the same steps. The root `docker-compose.yml` is the local development stack only.
 
 ---
 
 ## 4. Go-live gate
 
-Before the public launch, every item in [`docs/runbooks/go-live.md`](runbooks/go-live.md) must pass with an evidence link: backups and a timed restore drill, error tracking, uptime alerts on `/api/health` and `/api/ready`, load test, security and accessibility passes, the production-config guard, migrations, the worker, Moyasar (sandbox run with test keys and production webhook verification), ZATCA, legal sign-off, WhatsApp acceptance and the rollback plan. For launch purposes the runbook supersedes this document's Qdrant stack description (vectors live in Postgres with pgvector).
+Before the public launch, every item in [`runbooks/go-live.md`](runbooks/go-live.md) must pass with an evidence link: backups and a timed restore drill, error tracking, uptime alerts on `/api/health` and `/api/ready`, load test, security and accessibility passes, the production-config guard, migrations, the worker, Moyasar (sandbox run with test keys and production webhook verification), ZATCA, legal sign-off, WhatsApp acceptance and the rollback plan. Backups: [`BACKUP_AND_RESTORE.md`](BACKUP_AND_RESTORE.md).
