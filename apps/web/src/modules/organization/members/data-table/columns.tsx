@@ -305,6 +305,8 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
     },
     {
       id: "actions",
+      // Named for screen readers (axe empty-table-header, #292).
+      header: () => <span className="sr-only">{t("actions")}</span>,
       cell: ({ row }) => (
         <div className="ms-auto w-fit">
           <Actions member={row.original} />

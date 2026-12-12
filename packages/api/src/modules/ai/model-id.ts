@@ -15,6 +15,22 @@ export const CHAT_MODEL_PROVIDERS = [
 
 export type ChatModelProvider = (typeof CHAT_MODEL_PROVIDERS)[number];
 
+/**
+ * Where a provider processes chat data (issue #671, PDPL): `us` (United
+ * States), `global` (any region the provider runs in) or `self_hosted`
+ * (the operator's own server). Keep in step with the sub-processors page.
+ */
+export type ChatModelDataLocation = "us" | "global" | "self_hosted";
+
+export const CHAT_MODEL_PROVIDER_DATA_LOCATION: Readonly<
+  Record<ChatModelProvider, ChatModelDataLocation>
+> = {
+  openai: "us",
+  anthropic: "us",
+  google: "global",
+  compat: "self_hosted",
+};
+
 export interface ChatModelId {
   provider: ChatModelProvider;
   /** The model name the provider knows. */

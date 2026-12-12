@@ -17,7 +17,7 @@
     },
     "notEnabled": {
       "title": "Billing is not enabled yet",
-      "description": "Paid plans are not available in this workspace yet, so there is nothing to subscribe to or pay for. Your workspace works within these limits.",
+      "description": "This workspace has no paid plan yet. It works within these limits.",
       "limitsTitle": "Current limits",
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",

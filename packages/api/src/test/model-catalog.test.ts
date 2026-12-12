@@ -18,7 +18,10 @@ import {
   lockedChatModelsForPlan,
   planDefaultChatModel,
 } from "../modules/ai/model-catalog";
-import { parseChatModelId } from "../modules/ai/model-id";
+import {
+  CHAT_MODEL_PROVIDER_DATA_LOCATION,
+  parseChatModelId,
+} from "../modules/ai/model-id";
 import { modelPrice, resolveAiConfig } from "../modules/ai/provider";
 
 import type { GoldenSetRun } from "../modules/ai/golden-gate";
@@ -99,7 +102,12 @@ describe("picker extras (issue #416)", () => {
   it("lists the catalog models above the plan, which the picker locks", () => {
     const locked = lockedChatModelsForPlan(BillingPlan.FREE, openai);
     expect(locked).toEqual([
-      { model: "gpt-4o", provider: "openai", creditMultiplier: 17 },
+      {
+        model: "gpt-4o",
+        provider: "openai",
+        dataLocation: "us",
+        creditMultiplier: 17,
+      },
     ]);
     expect(lockedChatModelsForPlan(BillingPlan.STARTER, openai)).toEqual([]);
   });
@@ -295,6 +303,7 @@ describe("provider-qualified catalog (issue #534)", () => {
     ).toEqual({
       model: "google:gemini-3.5-flash-lite",
       provider: "google",
+      dataLocation: "global",
       // (0.3 + 2.5) / 0.75 = 3.73, rounded up.
       creditMultiplier: 4,
     });
@@ -371,5 +380,40 @@ describe("provider-qualified catalog (issue #534)", () => {
       ),
     ).toBe("anthropic:claude-haiku-5-5");
     warn.mockRestore();
+  });
+});
+
+/** Issue #671: where each provider processes chat data (PDPL). */
+describe("provider data location (issue #671)", () => {
+  it("names where each provider processes chat data", () => {
+    expect(CHAT_MODEL_PROVIDER_DATA_LOCATION).toEqual({
+      openai: "us",
+      anthropic: "us",
+      google: "global",
+      compat: "self_hosted",
+    });
+  });
+
+  it("gives each picker option its provider's data location", () => {
+    const options = [
+      ...chatModelsForPlan(BillingPlan.FREE, openai),
+      ...lockedChatModelsForPlan(BillingPlan.FREE, openai),
+    ];
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options) {
+      expect(option.dataLocation).toBe(
+        CHAT_MODEL_PROVIDER_DATA_LOCATION[option.provider],
+      );
+    }
+  });
+
+  it("claims no location for a custom AI_BASE_URL endpoint", () => {
+    const local = resolveAiConfig({
+      AI_BASE_URL: "http://localhost:11434/v1",
+      AI_CHAT_MODEL: "qwen3:4b",
+    });
+    const [option] = chatModelsForPlan(BillingPlan.FREE, local);
+    expect(option?.model).toBe("qwen3:4b");
+    expect(option?.dataLocation).toBeUndefined();
   });
 });

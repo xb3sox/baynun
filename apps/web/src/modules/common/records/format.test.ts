@@ -31,10 +31,25 @@ describe("formatDateTime", () => {
 });
 
 describe("timeZoneLabel", () => {
-  it("shows the zone id with a readable name", () => {
+  it("shows the city and the zone's name, not the raw id", () => {
     const label = timeZoneLabel("Asia/Riyadh", "en");
-    expect(label).toContain("(Asia/Riyadh)");
-    expect(label.length).toBeGreaterThan("(Asia/Riyadh)".length);
+    expect(label).toMatch(/^Riyadh \(.+\)$/);
+    expect(label).not.toContain("Asia/");
+  });
+
+  it("names the city in Arabic for the ar locale", () => {
+    const label = timeZoneLabel("Asia/Riyadh", "ar");
+    expect(label.startsWith("الرياض (")).toBe(true);
+    expect(label).not.toContain("Asia/");
+  });
+
+  it("falls back to the id's city, spaced and isolated in Arabic", () => {
+    expect(timeZoneLabel("America/Port_of_Spain", "en")).toMatch(
+      /^Port of Spain \(/,
+    );
+    expect(timeZoneLabel("America/Port_of_Spain", "ar")).toContain(
+      "\u2068Port of Spain\u2069",
+    );
   });
 
   it("falls back to the id for an unknown zone", () => {
