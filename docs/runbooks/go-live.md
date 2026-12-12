@@ -31,7 +31,7 @@ For launch purposes this runbook supersedes the Qdrant parts of `docs/BACKUP_AND
 | #   | Item                                  | Who           | Pass criterion                                                                                                                                                                                                                                                         | Status             | Evidence |
 | --- | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- |
 | G1  | Hosting, region, domain chosen        | Owner         | #135 closed: host + region recorded, DNS access, secrets in the host's secret manager; its Postgres offers **pgvector 0.8.0 or later** (#463)                                                                                                                          | blocked-on-owner   |          |
-| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied (README steps 1 to 8) and a `CD / Deploy staging` run that **deployed** (not skipped) and passed its smoke test on `STAGING_URL`                                                                                                                   | blocked-on-owner   |          |
+| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied for staging and production (README) and a `CD / Deploy staging` run plus an owner-approved `CD / Deploy production` run that **deployed** (not skipped) and passed the smoke test                                                                  | blocked-on-owner   |          |
 | G3  | Production-config guard passes        | Owner → Agent | Web build, web start and worker start succeed with `NODE_ENV=production` and the real secrets (guard: `packages/api/src/production-config.ts`); no `Invalid production configuration` line; the worker start's **pgvector 0.8.0** minimum check passes (#463)          | blocked-on-staging |          |
 | G4  | Migrations applied                    | Owner → Agent | The migrate job's log shows `(none)` under `Pending migrations:` and `pgvector: <version> (minimum 0.8.0)` ([recipe](#migrations))                                                                                                                                     | blocked-on-staging |          |
 | G5  | Postgres backup + timed restore drill | Owner → Agent | Backups and PITR are on (RPO < 1 h); a timed restore to a recent point finishes inside the RTO (30 min) and the [restore checks](#postgres-backup-and-restore-drill) pass                                                                                              | blocked-on-staging |          |
@@ -67,13 +67,13 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Owner):** close #135 with the production project, region and domain. Confirm Cloud Run services, **worker pools** and jobs, Cloud SQL and Certificate Manager are offered in me-central2 (`infra/gcp/README.md`, "Before you start").
 - **Evidence:** the #135 closing comment.
 - **Repo covers:** region default `me-central2` and per-environment naming in [`infra/gcp/variables.tf`](../../infra/gcp/variables.tf); pgvector minimum enforced by the migrate job ([`infra/gcp/run.tf`](../../infra/gcp/run.tf)) and `db:status` (`packages/db/src/pgvector.ts`).
-- **Missing:** production is not as code yet: no production tfvars or deploy workflow (#706). Worker-pool availability in me-central2: **owner to confirm**.
+- **Missing:** worker-pool availability in me-central2: **owner to confirm**. Production is as code (`infra/gcp/production.tfvars.example`, `deploy-production.yml`) but not applied.
 
 ### G2 Staging + deploy pipeline
 
-- **Do (Owner):** `infra/gcp/README.md` "First-time apply", steps 1 to 8 (state bucket, two applies, DB user, HMAC key, secret values, DNS, GitHub `staging` environment and variables). **Do (Agent):** after the owner says it is done, open the latest `CD / Deploy staging` run and check that the `🚀 Deploy staging` job ran (not `skipped`) and its smoke step passed.
-- **Evidence:** run link with the job summary (web revision, digests); `gcloud certificate-manager certificates describe wasil-staging-web --location me-central2` showing `ACTIVE`.
-- **Repo covers:** [`infra/gcp/`](../../infra/gcp/README.md), [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml), smoke action [`tooling/github/smoke`](../../tooling/github/smoke), [`deploy.md`](deploy.md).
+- **Do (Owner):** `infra/gcp/README.md` "First-time apply", steps 1 to 8 (state bucket, two applies, DB user, HMAC key, secret values, DNS, GitHub `staging` environment and variables). Then `infra/gcp/README.md` "Production" in the production project (`Production` environment with the owner as required reviewer, `PRODUCTION_*` variables). **Do (Agent):** after the owner says it is done, open the latest `CD / Deploy staging` run and check that the `🚀 Deploy staging` job ran (not `skipped`) and its smoke step passed; then the owner runs `CD / Deploy production` with that run's commit SHA and approves it, and the agent checks the same for `🚀 Deploy production`.
+- **Evidence:** both run links with their job summaries (web revision, digests); `gcloud certificate-manager certificates describe wasil-<env>-web --location me-central2` showing `ACTIVE` in each project.
+- **Repo covers:** [`infra/gcp/`](../../infra/gcp/README.md), [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml), [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (manual, `Production` approval, staging-deployed SHA only), smoke action [`tooling/github/smoke`](../../tooling/github/smoke), [`deploy.md`](deploy.md#production-on-gcp).
 - **Missing:** not applied (owner). `.terraform.lock.hcl` to commit from the first real `terraform init` (Agent, after the owner shares it).
 
 ### G3 Production-config guard
@@ -100,7 +100,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
   5. Delete the clone: `gcloud sql instances delete wasil-staging-drill-<date>`.
 - **Evidence:** outputs of 1 and 2, the `time` line of 3 (RTO < 30 min, plus the time to a working app), the check outputs of 4, the delete of 5.
 - **Repo covers:** daily backups (7 kept), PITR (7 days of logs), backups in me-central2: [`infra/gcp/main.tf`](../../infra/gcp/main.tf) (`backup_configuration`); checks in the recipe below.
-- **Missing:** the checks as one read-only command, including the full referenced-object check (#703). Production retention: **owner to confirm** (#706 proposes 14 backups).
+- **Missing:** the checks as one read-only command, including the full referenced-object check (#703). Production retention: 14 daily backups and 7 days of PITR in `infra/gcp/production.tfvars.example`; **owner to confirm**.
 
 ### G6 Bucket backup + restore drill
 
@@ -183,8 +183,8 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 - **Do (Owner):** see [Rollback plan](#rollback-plan): on staging, time `gcloud run services update-traffic wasil-staging-web --region me-central2 --to-revisions <previous-revision>=100` plus `gcloud run worker-pools deploy wasil-staging-worker --region me-central2 --image <previous-worker-image>`, then the smoke checks.
 - **Evidence:** commands, timings and `curl -fsS https://<domain>/api/ready` after the rollback.
-- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) (`⏪ Roll back`); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)).
-- **Missing:** a production rollback path (#706).
+- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) and [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (`⏪ Roll back`, the same step); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)). Production rollback by hand: the same commands on `wasil-production-*` ([`deploy.md`](deploy.md#production-on-gcp)).
+- **Missing:** nothing in code; the rehearsal on staging (owner).
 
 ### G23, G24 Status page and on-call
 
@@ -486,7 +486,7 @@ G27 evidence for the scan path: the run link, the artifact, and the register com
 
 ### Rollback plan
 
-Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-central2)); production has no deploy path yet (#706), and `CI / Publish / Web` still targets Vercel and is not the deploy path under ADR-011. The plan to rehearse on staging (G21):
+Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-central2)); production deploys only through `CD / Deploy production` ([`deploy-production.yml`](../../.github/workflows/deploy-production.yml), [`deploy.md`](deploy.md#production-on-gcp)), whose automatic rollback is the same step as staging's. The plan to rehearse on staging (G21):
 
 1. **Keep the previous release deployable:** tag every image with the commit SHA; keep at least the last 3 (Artifact Registry keeps the last 10, `infra/gcp/main.tf`). Cloud Run keeps old web revisions, so the web rollback is a traffic switch.
 2. **Code rollback:** redeploy the previous web and worker images together. On Google Cloud: `gcloud run services update-traffic wasil-<env>-web --region me-central2 --to-revisions <previous-revision>=100` and `gcloud run worker-pools deploy wasil-<env>-worker --region me-central2 --image <previous-worker-image>` (the same commands the deploy workflow's `⏪ Roll back` step runs on a failed deploy; it prints both values as `Previous web revision` and `Previous worker image`). When the release's migrations were checked as compatible with the previous image (see [Migrations](#migrations)), the database is **not** rolled back.
@@ -501,7 +501,7 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 - Restore checks are copy-paste SQL; no single read-only command, and the referenced-object check is manual (#703).
 - No staging security scan yet (#704).
 - Sentry is not wired; PostHog is the only error tracker (owner to confirm, see the scope note).
-- Staging deploy is automated but not applied (#134 owner steps); production has no deploy workflow or tfvars (#706).
+- Staging deploy is automated but not applied (#134 owner steps); production has its tfvars example and deploy workflow (`deploy-production.yml`) but is not applied.
 - `docs/BACKUP_AND_RESTORE.md` and `docs/DEPLOYMENT.md` still describe Qdrant (#707).
 - `db:status` exits 0 even with pending migrations, so it cannot gate a deploy script by itself (the Cloud Run migrate job works around it with `grep`).
 - No severity labels yet; the `security` label exists (proposal in [Security findings process](#security-findings-process)).

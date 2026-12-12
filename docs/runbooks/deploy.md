@@ -1,6 +1,6 @@
 # Deploy runbook (web + worker)
 
-ADR-011 runs Wasil as two containers: a web container (Next.js + Hono API) and a worker container, with Postgres and **pgvector 0.8.0 or later** and S3-compatible storage. The owner chose **Google Cloud me-central2 (Dammam)** for staging (#134, #135): its infrastructure is in [`infra/gcp/`](../../infra/gcp/README.md) and its deploy is automated, see [Google Cloud staging (me-central2)](#google-cloud-staging-me-central2). That setup **has not been applied to a real project yet**. The rest of this page is the host-agnostic procedure (a single Docker host), which the GCP pipeline follows step by step. What has been run: both images build in CI (`CI / Docker images`, `.github/workflows/docker-images.yml`), and the same images were started locally against the local Postgres and S3 (see [Local dry run](#local-dry-run)).
+ADR-011 runs Wasil as two containers: a web container (Next.js + Hono API) and a worker container, with Postgres and **pgvector 0.8.0 or later** and S3-compatible storage. The owner chose **Google Cloud me-central2 (Dammam)** for staging and production (#134, #135): the infrastructure is in [`infra/gcp/`](../../infra/gcp/README.md), staging deploys on every push to `main` (see [Google Cloud staging (me-central2)](#google-cloud-staging-me-central2)) and **production deploys only through `CD / Deploy production`** (`.github/workflows/deploy-production.yml`, manual, owner approval; see [Production](#production-on-gcp)). The old `CI / Publish / Web` Vercel workflow is removed. That setup **has not been applied to a real project yet**. The rest of this page is the host-agnostic procedure (a single Docker host), which the GCP pipeline follows step by step. What has been run: both images build in CI (`CI / Docker images`, `.github/workflows/docker-images.yml`), and the same images were started locally against the local Postgres and S3 (see [Local dry run](#local-dry-run)).
 
 The launch gate (backups, alerts, load test, rollback drill) is [`go-live.md`](go-live.md); this page is only how to build, migrate, start and check a release.
 
@@ -173,6 +173,8 @@ Staging runs on Google Cloud in **me-central2 (Dammam)**. Terraform in [`infra/g
 | images      | Artifact Registry `me-central2-docker.pkg.dev/<project>/wasil/{web,worker,worker-migrate}`                                    |
 | CI identity | Workload Identity Federation: only `deploy-staging.yml` from `main`, in the `staging` environment, of this repository (by id) |
 
+Production is the same set in its own project, named `wasil-production-*`, `production-<NAME>` secrets, see [Production on GCP](#production-on-gcp).
+
 ### First-time setup
 
 Follow [`infra/gcp/README.md`](../../infra/gcp/README.md#first-time-apply): state bucket, first `terraform apply` (no Cloud Run yet), database user and HMAC key, secret values, second apply with `services_enabled = true`, DNS records, GitHub environment and variables, first deploy.
@@ -209,6 +211,19 @@ gcloud run worker-pools deploy wasil-staging-worker --region $REGION --image <pr
 ```
 
 Artifact Registry keeps the 10 most recent versions of each image. Database: migrations are forward only. When the previous images do not work on the new schema, restore with Cloud SQL point-in-time recovery to a clone (`gcloud sql instances clone <instance> <new-instance> --point-in-time <RFC 3339 time>`), check it, then point `DATABASE_URL` at it (new secret version and a redeploy); see `go-live.md` [Rollback plan](go-live.md#rollback-plan).
+
+### Production on GCP
+
+**`CD / Deploy production`** ([`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml)) is the only workflow that deploys production. Nothing deploys it automatically.
+
+- **Start:** Actions, `CD / Deploy production`, **Run workflow** from `main`, with the full commit SHA of a release that `CD / Deploy staging` deployed successfully.
+- **Check job:** skips with a notice until the `PRODUCTION_*` repository variables exist ([`infra/gcp/README.md`](../../infra/gcp/README.md#production)); otherwise refuses a run not from `main`, a commit not on `main`, or a commit with no successful `staging` deployment.
+- **Approval:** the deploy job runs in the `Production` GitHub environment; the owner (required reviewer) approves each run. WIF for the production project accepts only this workflow file, from `main`, in `Production`.
+- **Deploy:** the same steps as [What the workflow does](#what-the-workflow-does), on `wasil-production-*` and `PRODUCTION_URL`: the release's images are built again for production (the web image inlines production's public settings), then migrate, no-traffic web revision, worker, traffic shift, smoke test through the load balancer, and automatic rollback on failure or cancellation.
+- **Before you run it:** read the release's migrations (step 1); a release that is not safe for the pipeline is deployed by hand, as on staging.
+- **Rollback by hand:** the [Rollback on GCP](#rollback-on-gcp) commands with `wasil-production-web` / `wasil-production-worker` and the production project; the run summary lists the previous web revision and worker image.
+
+`CI / Publish db` (`publish-db.yml`) is not part of this path: production migrations run in the `wasil-production-migrate` job.
 
 ### PDPL: data stays in me-central2
 
