@@ -26,6 +26,7 @@ import {
   mergeRateLimitHeaders,
 } from "../abuse/service";
 import { publicBranding, resolveAllowHidePoweredBy } from "../agents/branding";
+import { isAiOffline } from "../ai/provider";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
 import {
@@ -694,6 +695,8 @@ export const widgetRouter = new Hono()
       for (const [header, value] of Object.entries(rateLimitHeaders)) {
         response.headers.set(header, value);
       }
+      // Lets the staging load test prove no turn reaches a paid model.
+      if (isAiOffline()) response.headers.set("X-Ai-Offline", "true");
       reissueVisitorTokenHeader(response, found);
       const turnConversationId = response.headers.get("X-Conversation-Id");
       if (preChat && turnConversationId) {
