@@ -13,12 +13,15 @@ import {
   organization,
   sallaResyncRequest,
   sallaStoreEvent,
+  shopifyConnection,
   trialRedemption,
   user,
   workspaceSecret,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
+
+import { holdAuditChains } from "./audit-chain-hold";
 
 import type { SafeHttpDeps } from "../modules/core/safe-http";
 
@@ -207,6 +210,8 @@ const { drainSallaResyncRequests, enqueueDueSourceResyncs, nextSyncAt } =
 const { publicFailureReason } =
   await import("../modules/knowledge/failure-reason");
 const { drainIngestionJobs } = await import("./knowledge-worker");
+const { connectShopifyShop } =
+  await import("../modules/integrations/shopify/connection");
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -1498,5 +1503,116 @@ describe("reconnecting Salla", () => {
         ),
       );
     expect(audit?.diff).toEqual({ merchantId: merchant, trialEnded: true });
+  });
+
+  /** Which workspace holds each store, by its marker. */
+  const storeOwners = async (merchants: string[]) =>
+    new Map(
+      (
+        await db
+          .select({
+            name: workspaceSecret.name,
+            workspaceId: workspaceSecret.workspaceId,
+          })
+          .from(workspaceSecret)
+          .where(
+            inArray(
+              workspaceSecret.name,
+              merchants.map((m) => service.sallaMerchantMarker(m)),
+            ),
+          )
+      ).map((row) => [row.name, row.workspaceId]),
+    );
+
+  it("lets two workspaces take over each other's stores at once", async () => {
+    const storeX = `35${Date.now()}`;
+    const storeY = `36${Date.now()}`;
+    const x = await createWorkspace(ownerA, "sx");
+    const y = await createWorkspace(ownerB, "sy");
+    await seedConnection(x.orgId, storeX, "access-a");
+    await seedConnection(y.orgId, storeY, "access-b");
+
+    // A sanity check, not a regression test for #692 (it passes without
+    // the fix): the sorted token locks already run the two swaps one at a
+    // time, so only the first reaches its audit event while the hold is
+    // on; the second waits behind it on a token lock (waitFor counts it).
+    // The cross-provider test below is the one that proves the fix.
+    const hold = await holdAuditChains([x.orgId, y.orgId]);
+    try {
+      salla.install = { accessToken: "access-b", merchantId: storeY };
+      const xTakesY = connect(ownerA, x.orgId);
+      await hold.waitFor(1);
+      salla.install = { accessToken: "access-a", merchantId: storeX };
+      const yTakesX = connect(ownerB, y.orgId);
+      await hold.waitFor(2);
+      hold.release();
+      await hold.done;
+      const results = await Promise.all([xTakesY, yTakesX]);
+      expect(results.map((res) => res.status)).toEqual([302, 302]);
+    } finally {
+      hold.release();
+      await hold.done.catch(() => undefined);
+    }
+
+    expect(await storeOwners([storeX, storeY])).toEqual(
+      new Map([
+        [service.sallaMerchantMarker(storeX), y.orgId],
+        [service.sallaMerchantMarker(storeY), x.orgId],
+      ]),
+    );
+  });
+
+  it("takes a store while the other workspace takes a Shopify shop back (#692)", async () => {
+    const store = `37${Date.now()}`;
+    const shop = `salla-cross-${RUN_ID}.myshopify.com`;
+    const w1 = await createWorkspace(ownerA, "c1");
+    const w2 = await createWorkspace(ownerB, "c2");
+    await seedConnection(w2.orgId, store, "access-a");
+    await connectShopifyShop({
+      workspaceId: w1.orgId,
+      userId: ownerA.id,
+      shop,
+      accessToken: `shpat_${RUN_ID}`,
+      authorizedAt: new Date(),
+    });
+
+    // W1 takes W2's store while W2 takes W1's shop: each disconnects the
+    // other workspace first, then audits its own connect.
+    const hold = await holdAuditChains([w1.orgId, w2.orgId]);
+    try {
+      salla.install = { accessToken: "access-a", merchantId: store };
+      const sallaMove = connect(ownerA, w1.orgId);
+      await hold.waitFor(1);
+      const shopifyMove = connectShopifyShop({
+        workspaceId: w2.orgId,
+        userId: ownerB.id,
+        shop,
+        accessToken: `shpat_${RUN_ID}_2`,
+        authorizedAt: new Date(),
+      });
+      await hold.waitFor(2);
+      hold.release();
+      await hold.done;
+      const results = await Promise.allSettled([sallaMove, shopifyMove]);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      expect(
+        results[0]?.status === "fulfilled" ? results[0].value.status : null,
+      ).toBe(302);
+    } finally {
+      hold.release();
+      await hold.done.catch(() => undefined);
+    }
+
+    expect(await storeOwners([store])).toEqual(
+      new Map([[service.sallaMerchantMarker(store), w1.orgId]]),
+    );
+    const [shopOwner] = await db
+      .select({ workspaceId: shopifyConnection.workspaceId })
+      .from(shopifyConnection)
+      .where(eq(shopifyConnection.shop, shop));
+    expect(shopOwner?.workspaceId).toBe(w2.orgId);
   });
 });

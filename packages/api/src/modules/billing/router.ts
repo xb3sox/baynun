@@ -40,6 +40,7 @@ import {
 } from "./entitlements";
 import { onPaymentEvent } from "./payment-events";
 import { billingSandboxRouter } from "./sandbox";
+import { getWorkspaceWhatsAppFees } from "./whatsapp-fees";
 import {
   billingEmailUnsubscribePath,
   unsubscribeBillingEmail,
@@ -112,12 +113,14 @@ export const billingRouter = new Hono()
         activeCredits,
         renewal,
         conversations,
+        whatsappFees,
       ] = await Promise.all([
         resolveWorkspaceEntitlements(workspaceId),
         getWorkspaceQuotaUsage(workspaceId),
         countActiveCredits(workspaceId),
         getOpenRenewal(workspaceId),
         countMonthlyConversations(workspaceId),
+        getWorkspaceWhatsAppFees(workspaceId),
       ]);
       const billing = await resolveBillingStatus(customers, plan);
       // Purchased credits (#412) extend the monthly AI allowance as enforced;
@@ -131,6 +134,8 @@ export const billingRouter = new Hono()
           planLimit: limits.maxMonthlyMessages,
           credits: activeCredits,
         }),
+        // Null (line hidden) until the owner passes WhatsApp fees through.
+        whatsappFees,
       };
       // The 14-day trial (#71): ISO end and whether it still runs.
       const trialStatus = trial

@@ -27,6 +27,7 @@ import {
   removeSallaConnection,
   sallaConnectedAt,
   storeTokens,
+  recordSallaMerchantTakeovers,
   takeOverSallaMerchant,
   upsertSecret,
   deleteSallaSecrets,
@@ -141,7 +142,11 @@ export const sallaPublicRouter = new Hono()
         // loses it first, under the store's lock, so two connects of one
         // store never both keep it. This also takes our token lock.
         await lockSallaMerchant(tx, merchantId);
-        await takeOverSallaMerchant(tx, state.workspaceId, merchantId);
+        const takeovers = await takeOverSallaMerchant(
+          tx,
+          state.workspaceId,
+          merchantId,
+        );
         // A reconnect to another store must not leave the old marker, nor
         // the old store's products and customers, behind.
         const replaced = (await isConnectedToOtherStore(
@@ -170,6 +175,7 @@ export const sallaPublicRouter = new Hono()
           kind: "salla",
           id: merchantId,
         });
+        await recordSallaMerchantTakeovers(tx, state.workspaceId, takeovers);
         await recordAuditEvent(
           {
             workspaceId: state.workspaceId,
