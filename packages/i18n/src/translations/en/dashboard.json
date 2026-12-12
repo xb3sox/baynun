@@ -1240,6 +1240,7 @@
         "tabsLabel": "How to add knowledge",
         "websiteTab": "Website",
         "textTab": "Paste text",
+        "packTab": "Ramadan & Eid",
         "urlLabel": "Website address",
         "urlPlaceholder": "example.com",
         "urlHint": "We read up to 50 public pages from this site. https:// is added for you.",
@@ -1260,6 +1261,18 @@
           "loadError": "Couldn't check the agent's knowledge.",
           "retry": "Check again"
         }
+      },
+      "pack": {
+        "description": "Ready answers for Ramadan hours, Eid shipping cutoffs, returns, gift wrapping and delivery delays. Fill in your details, then add the pack. Answers from it cite the pack as their source.",
+        "previewLabel": "What your agent will answer (source: {{name}})",
+        "fieldRequired": "Fill this in before adding the pack.",
+        "missing": "Fill in every detail first, so the agent never answers with a blank.",
+        "submit": "Add the pack",
+        "adding": "Adding the pack...",
+        "added": "Pack added",
+        "addedBody": "Added as \"{{name}}\". Edit it any time from Knowledge.",
+        "failed": "Couldn't add the pack",
+        "tooLong": "These details are too long for the pack. Shorten them and try again."
       }
     },
     "sources": {
