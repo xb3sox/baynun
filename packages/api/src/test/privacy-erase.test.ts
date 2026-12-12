@@ -324,6 +324,9 @@ const GLOBAL_TABLES = [
   // Store identities that had a trial (#669): a keyed HMAC of the store or
   // number id and the redeeming workspace, set null when it is deleted.
   "trial_redemption",
+  // Founding-50 seats (#689): a seat number, the plan and dates, and the
+  // holding workspace, set null when it is deleted (the seat stays taken).
+  "founding_seat",
 ];
 
 type Ws = "a" | "b";
