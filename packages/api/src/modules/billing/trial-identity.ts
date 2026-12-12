@@ -8,6 +8,7 @@ import {
 } from "@workspace/db/schema";
 
 import { env } from "../../env";
+import { acquireWorkspaceAuditLock } from "../audit/service";
 
 import type { AuditTx } from "../audit/service";
 
@@ -102,6 +103,9 @@ export const claimTrialIdentities = async (
 ): Promise<boolean> => {
   if (identities.length === 0) return false;
   await recordStoreIdentities(tx, workspaceId, identities, now);
+  // The caller audits this workspace next: its audit chain before its row,
+  // the audit lock order (#736).
+  await acquireWorkspaceAuditLock(tx, workspaceId);
   const [workspace] = await tx
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
