@@ -6,6 +6,7 @@ import { NodeEnv } from "@workspace/shared/constants";
 import {
   configuredEmbeddingOrigin,
   expectedSourceEmbeddingModel,
+  isAiOffline,
   isSourceEmbeddingCompatible,
   OFFLINE_EMBEDDING_MODEL,
   OPENAI_DEFAULT_BASE_URL,
@@ -69,6 +70,40 @@ async function loadWithEnv<T>(
   });
   return (await import(path)) as T;
 }
+
+describe("isAiOffline (#708)", () => {
+  it("is true only when chat and embeddings are both offline", () => {
+    expect(
+      isAiOffline(
+        resolveAiConfig({
+          NODE_ENV: NodeEnv.PRODUCTION,
+          AI_CHAT_PROVIDER: "offline",
+          AI_EMBEDDING_PROVIDER: "offline",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isAiOffline(resolveAiConfig({ NODE_ENV: NodeEnv.DEVELOPMENT })),
+    ).toBe(true);
+    expect(
+      isAiOffline(
+        resolveAiConfig({ NODE_ENV: NodeEnv.TEST, OPENAI_API_KEY: "sk-test" }),
+      ),
+    ).toBe(false);
+    expect(
+      isAiOffline(
+        resolveAiConfig({
+          NODE_ENV: NodeEnv.TEST,
+          OPENAI_API_KEY: "sk-test",
+          AI_EMBEDDING_PROVIDER: "offline",
+        }),
+      ),
+    ).toBe(false);
+    expect(isAiOffline(resolveAiConfig({ NODE_ENV: NodeEnv.PRODUCTION }))).toBe(
+      false,
+    );
+  });
+});
 
 describe("resolveAiConfig", () => {
   it("defaults to OpenAI names and the offline path without a key outside production", () => {

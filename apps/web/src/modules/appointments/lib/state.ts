@@ -7,30 +7,23 @@ import type {
   AppointmentAction,
   AppointmentStatus,
 } from "@workspace/shared/constants";
+import type { StatusTone } from "~/modules/common/records/status-badge";
 
 export { APPOINTMENT_STATUSES };
 export type { AppointmentAction, AppointmentStatus };
 
-type BadgeVariant =
-  | "default"
-  | "secondary"
-  | "outline"
-  | "success"
-  | "destructive";
-
-const STATUS_VARIANT = {
-  requested: "default",
+/** Open requests read as "info", a moved slot as "warning" (#289). */
+const STATUS_TONE = {
+  requested: "info",
   confirmed: "success",
-  rescheduled: "secondary",
-  rejected: "destructive",
-  cancelled: "outline",
-  completed: "secondary",
-} satisfies Record<AppointmentStatus, BadgeVariant>;
+  rescheduled: "warning",
+  rejected: "danger",
+  cancelled: "neutral",
+  completed: "neutral",
+} satisfies Record<AppointmentStatus, StatusTone>;
 
-export function appointmentStatusVariant(
-  status: AppointmentStatus,
-): BadgeVariant {
-  return STATUS_VARIANT[status];
+export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
+  return STATUS_TONE[status];
 }
 
 /** The order buttons appear in. */
@@ -53,6 +46,34 @@ export function allowedActions(
     ).includes(status);
   }
   return result;
+}
+
+/** The row's inline primary action per status (the forward move): confirm a
+ * request, complete a confirmed slot. Everything else folds into the
+ * overflow menu (#289). */
+const PRIMARY_BY_STATUS: Partial<Record<AppointmentStatus, AppointmentAction>> =
+  {
+    requested: "confirm",
+    rescheduled: "confirm",
+    confirmed: "complete",
+  };
+
+export function primaryAction(
+  status: AppointmentStatus,
+): AppointmentAction | undefined {
+  const action = PRIMARY_BY_STATUS[status];
+  return action && allowedActions(status)[action] ? action : undefined;
+}
+
+/** The allowed staff actions that are not the primary, in display order. */
+export function overflowActions(
+  status: AppointmentStatus,
+): AppointmentAction[] {
+  const allowed = allowedActions(status);
+  const primary = primaryAction(status);
+  return APPOINTMENT_ACTIONS.filter(
+    (action) => allowed[action] && action !== primary,
+  );
 }
 
 /**
