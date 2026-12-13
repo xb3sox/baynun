@@ -273,8 +273,11 @@ reference page.
   (`apps/web/src/modules/common/layout/dashboard/page-header.tsx`) on every
   page: one `h1`, an optional description and status, actions at the inline
   end (primary last), tabs or a sub-nav below. Settings pages use it through
-  `SettingsHeading`. Exceptions: the inbox list pane (its `h1` sits in the
+  `SettingsHeading`, which shows the settings layout's section tabs below the
+  title (`SettingsTabsProvider`; a select on phones). Exceptions: the inbox list pane (its `h1` sits in the
   pane), the hosted chat, and admin pages, which keep `DashboardHeader`.
+  `page-header.test.ts` fails when a dashboard route renders no
+  `PageHeader` (redirect-only pages and the listed exceptions are skipped).
 - **Surfaces:** two card weights only.
   - `raised` (default `Card`): `bg-card` plus a border, for a section.
   - `flat` (`<Card variant="flat">`): `bg-muted/60`, no border, for a tile
@@ -287,6 +290,21 @@ reference page.
   = `ghost`, one primary per view. A primary action is never a text link;
   `link` is for inline prose only. The same action keeps the same style on
   every page.
+- **Settings (#292):** labelled sections (`SettingsCard`), each with one
+  save bar (`SettingsCardFooter`) kept near its fields. One `DangerZone` per
+  page, last: a quiet bordered list, each action a `destructive-outline`
+  button behind a confirm dialog; never a tinted box. A blocked action shows
+  why, with a link, instead of a disabled red button. Settings tables under
+  10 rows drop their filters and pager. Time zones show the localized city
+  and zone name, never the raw IANA id.
+- **Customer-facing (#293):** the hosted chat is full height: a slim bar
+  (the business's logo or brand colour, its name, the "وكيل ذكي" chip),
+  then the chat, with the empty state pinned just above the composer.
+  Suggested prompts, follow-ups and sources are pills; a source pill is a
+  book, `[n]` and the name (the landing's Source pill). The widget (vanilla,
+  ≤ 20 KB gz) mirrors this in its own CSS: AI chip in the header, the same
+  greeting, source pills. Auth is `login-04`: the form, and the landing's
+  promise plus the chat on paper on the night stage (lg+).
 - **Empty states:** `EmptyState` (`@workspace/ui-web/empty-state`): an icon,
   one sentence, and one action (create for a fresh list, "clear filters" for
   a filtered one). Errors use the same shape with a retry action.

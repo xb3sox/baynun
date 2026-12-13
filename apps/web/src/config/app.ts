@@ -1,6 +1,6 @@
 import { ThemeFont, ThemeRadius } from "@workspace/ui";
 
-import env from "../../env.config";
+import env from "../../env.client";
 import { version } from "../../package.json";
 
 export const appConfig = {

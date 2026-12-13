@@ -1,7 +1,10 @@
 "use client";
 
-import { useRouter, useSelectedLayoutSegment } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useId } from "react";
+
+import { cn } from "@workspace/ui";
+import { tabsListVariants } from "@workspace/ui-web/tabs";
 
 import { TurboLink } from "~/modules/common/turbo-link";
 
@@ -10,13 +13,14 @@ export interface SettingsSection {
   readonly label: string;
   /** Localized href. */
   readonly href: string;
-  /** The route segment below `settings/` (null for the Workspace page). */
-  readonly segment: string | null;
 }
 
 /**
- * The one settings sub-nav: links on desktop, a native select on phones.
- * Sections come from the nav config, already filtered by role on the server.
+ * The one settings sub-nav, below the page title (#292): line tabs on
+ * desktop (the agent pages' style), a native select on phones. Sections come
+ * from the nav config, already filtered by role on the server. The section
+ * whose href is the longest prefix of the path is the current one, so a
+ * sub-page keeps its section selected.
  */
 export function SettingsNav({
   label,
@@ -29,32 +33,36 @@ export function SettingsNav({
   sections: readonly SettingsSection[];
 }) {
   const router = useRouter();
-  const segment = useSelectedLayoutSegment();
+  const pathname = usePathname();
   const selectId = useId();
   const hintId = useId();
-  const active =
-    sections.find((section) => section.segment === segment) ?? sections[0];
+  const active = activeSection(sections, pathname);
 
   return (
-    <nav aria-label={label} className="w-full border-b">
-      <ul className="-mb-px hidden gap-1 overflow-x-auto md:flex">
-        {sections.map((section) => {
-          const isActive = section.id === active?.id;
-          return (
+    <nav aria-label={label} className="w-full min-w-0">
+      {/* The inline end fades so a clipped tab reads as "scroll for more". */}
+      <div className="hidden overflow-x-auto md:block ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]">
+        <ul
+          className={cn(
+            tabsListVariants({ variant: "line" }),
+            "min-w-full justify-start ps-1 pe-8 pt-1",
+          )}
+        >
+          {sections.map((section) => (
             <li key={section.id}>
               <TurboLink
                 href={section.href}
-                aria-current={isActive ? "page" : undefined}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground block rounded-t-md border-be-2 border-transparent px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors"
+                aria-current={section.id === active?.id ? "page" : undefined}
+                className="text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary focus-visible:outline-ring flex min-h-10 items-center border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-solid"
               >
                 {section.label}
               </TurboLink>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      </div>
 
-      <div className="pb-4 md:hidden">
+      <div className="md:hidden">
         <label htmlFor={selectId} className="sr-only">
           {label}
         </label>
@@ -76,5 +84,18 @@ export function SettingsNav({
         </select>
       </div>
     </nav>
+  );
+}
+
+export function activeSection(
+  sections: readonly SettingsSection[],
+  pathname: string,
+): SettingsSection | undefined {
+  const path = pathname.replace(/\/$/, "");
+  const matches = sections.filter(
+    (section) => path === section.href || path.startsWith(`${section.href}/`),
+  );
+  return (
+    matches.sort((a, b) => b.href.length - a.href.length)[0] ?? sections[0]
   );
 }

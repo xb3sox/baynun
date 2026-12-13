@@ -37,6 +37,7 @@ export function shapeActionResult(
   },
 ): unknown {
   const { responseSchema } = options;
+  // A declared schema, even an empty one, is the whole allowlist (#697).
   if (!responseSchema) return body;
   const source = options.kind === "mcp" ? mcpFields(body) : asRecord(body);
   const shaped: Record<string, unknown> = {};

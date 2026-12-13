@@ -17,7 +17,7 @@
     },
     "notEnabled": {
       "title": "Billing is not enabled yet",
-      "description": "Paid plans are not available in this workspace yet, so there is nothing to subscribe to or pay for. Your workspace works within these limits.",
+      "description": "This workspace has no paid plan yet. It works within these limits.",
       "limitsTitle": "Current limits",
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",
@@ -37,7 +37,10 @@
       "agents": "Agents",
       "storage": "Storage",
       "creditsRemaining": "Top-up credits remaining",
-      "value": "{{used}} of {{limit}}"
+      "value": "{{used}} of {{limit}}",
+      "whatsappFees": "WhatsApp template fees this month",
+      "whatsappFeesValue_one": "{{amount}} SAR · {{messages}} message",
+      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages"
     },
     "renewal": {
       "title": "Renewal invoice",
@@ -48,6 +51,8 @@
       "title": "Plans",
       "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
       "descriptionLive": "Pay monthly or yearly. Prices are in SAR; VAT is added at checkout.",
+      "upgradeTitle": "Upgrade your plan",
+      "upgradeDescription": "You are on {{plan}}. To move to a bigger plan, talk to us and we will change it for you.",
       "periodLabel": "Billing period",
       "monthly": "Monthly",
       "yearly_zero": "Yearly",

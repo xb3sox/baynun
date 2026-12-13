@@ -32,6 +32,7 @@ const ARABIC_LATIN_ALLOWED = [
   "CSV",
   "JSON",
   "API",
+  "MCP",
   "URL",
   "UTC",
   "English",

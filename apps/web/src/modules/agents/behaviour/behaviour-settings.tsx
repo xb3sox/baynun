@@ -14,6 +14,7 @@ import { organization } from "~/modules/organization/lib/api";
 import { AnalysisSettingsEditor } from "../analysis/analysis-settings-editor";
 import { agentBehaviourQuery, toBusinessHoursDraft } from "./behaviour";
 import { BusinessHoursEditor } from "./business-hours-editor";
+import { ClarifyEditor } from "./clarify-editor";
 import { FollowUpsEditor } from "./follow-ups-editor";
 import { ProceduresEditor } from "./procedures-editor";
 import { PromptVariablesEditor } from "./prompt-variables-editor";
@@ -60,34 +61,42 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
   );
   const variables = agent.promptVariables ?? null;
   const followUps = agent.followUpSuggestions ?? false;
+  const clarify = agent.clarifyingQuestions ?? true;
   const procedures = latestVersion?.procedures ?? [];
   const analysis = agent.analysisSettings ?? null;
 
   return (
     <div className="flex flex-col gap-6">
       <StarterPromptsEditor
-        key={JSON.stringify(prompts)}
+        key={`prompts-${JSON.stringify(prompts)}`}
         orgId={orgId}
         agentId={agentId}
         saved={prompts}
         canEdit={canEdit}
       />
       <FollowUpsEditor
-        key={String(followUps)}
+        key={`follow-ups-${String(followUps)}`}
         orgId={orgId}
         agentId={agentId}
         saved={followUps}
         canEdit={canEdit}
       />
+      <ClarifyEditor
+        key={`clarify-${String(clarify)}`}
+        orgId={orgId}
+        agentId={agentId}
+        saved={clarify}
+        canEdit={canEdit}
+      />
       <BusinessHoursEditor
-        key={JSON.stringify(hours)}
+        key={`hours-${JSON.stringify(hours)}`}
         orgId={orgId}
         agentId={agentId}
         saved={hours}
         canEdit={canEdit}
       />
       <PromptVariablesEditor
-        key={JSON.stringify(variables)}
+        key={`variables-${JSON.stringify(variables)}`}
         orgId={orgId}
         agentId={agentId}
         saved={variables}
@@ -101,7 +110,7 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
         canEdit={canEdit}
       />
       <AnalysisSettingsEditor
-        key={JSON.stringify(analysis)}
+        key={`analysis-${JSON.stringify(analysis)}`}
         orgId={orgId}
         agentId={agentId}
         saved={analysis}

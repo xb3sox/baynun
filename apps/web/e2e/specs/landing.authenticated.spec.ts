@@ -7,7 +7,7 @@ import { watchPageHealth } from "../helpers/page-health";
 
 const cases = [
   { locale: "ar", h1: "عملاؤك يسألون، وواصل يجيب بالعربية" },
-  { locale: "en", h1: "Your customers ask. Wasil answers in Arabic." },
+  { locale: "en", h1: "Customers ask. Wasil answers in Arabic." },
 ] as const;
 
 for (const { locale, h1 } of cases) {

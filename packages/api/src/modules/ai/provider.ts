@@ -453,6 +453,13 @@ export const isChatLive = (config: AiConfig = aiConfig) =>
   config.chatProvider === "openai";
 export const isEmbeddingLive = (config: AiConfig = aiConfig) =>
   config.embeddingProvider === "openai";
+/**
+ * Both chat and embeddings run the deterministic offline path on purpose, so
+ * no turn can reach a paid model. The widget chat says so in `X-Ai-Offline`
+ * for the staging load test's spend check (#708).
+ */
+export const isAiOffline = (config: AiConfig = aiConfig) =>
+  config.chatProvider === "offline" && config.embeddingProvider === "offline";
 
 /** Production without a chat provider: a translated 503, never a fake answer. */
 export function assistantNotConfiguredError(): HttpException {

@@ -1,0 +1,201 @@
+name: Security / ZAP staging scan
+
+# OWASP ZAP baseline (passive) scan of staging, for go-live gates G12 and G27
+# (issue #704, docs/runbooks/go-live.md). Run on demand only: Actions, this
+# workflow, "Run workflow".
+#
+# Target: the `STAGING_URL` repository variable, nothing else. Both
+# `STAGING_URL` and `PRODUCTION_URL` must be set and be https origins (no
+# userinfo, no path); the job refuses to run when their hosts match (case and
+# trailing dots ignored). It only compares host names: an alias of production
+# under another name (for example its *.run.app URL or a CNAME) is not caught,
+# so keep STAGING_URL pointed at staging. The baseline scan spiders and reads
+# responses; it sends no attack payloads.
+#
+# Rules: tooling/zap/rules.tsv documents every ignored rule. The job fails on
+# any High alert (an ignored rule cannot hide one) and on a scan error. The
+# HTML, JSON and Markdown reports are kept as an artifact for 90 days.
+on:
+  workflow_dispatch:
+    inputs:
+      chat_path:
+        description: "Hosted chat page path on staging, e.g. /ar/chat/<workspace>/<agent> (default: STAGING_CHAT_PATH variable)"
+        required: false
+        default: ""
+
+concurrency:
+  group: security-scan-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: 🛡️ ZAP baseline (staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # ZAP 2.17.0, pinned by digest.
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🔎 Check target
+        id: target
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          CHAT_PATH: ${{ inputs.chat_path || vars.STAGING_CHAT_PATH }}
+        run: |
+          # Whole-string checks only: a value with a newline is refused before
+          # anything is written to GITHUB_OUTPUT.
+          has_newline() {
+            [[ $1 == *$'\n'* || $1 == *$'\r'* ]]
+          }
+
+          # Sets HOST (lowercase, trailing dots removed) and PORT (default 443)
+          # from an https origin with no userinfo or path; returns 1 otherwise.
+          parse_origin() {
+            HOST="" PORT=""
+            if has_newline "$1" || ! [[ $1 =~ ^https://([A-Za-z0-9.-]+)(:([0-9]{1,5}))?/?$ ]]; then
+              return 1
+            fi
+            HOST="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]' | sed -E 's/\.+$//')"
+            PORT="${BASH_REMATCH[3]:-443}"
+            [ -n "$HOST" ]
+          }
+
+          for name in STAGING_URL PRODUCTION_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name repository variable is not set (see docs/runbooks/go-live.md, Staging security scan)."
+              exit 1
+            fi
+          done
+
+          if ! parse_origin "$STAGING_URL"; then
+            echo "::error::STAGING_URL must be an https origin with no userinfo or path, e.g. https://staging.example.com"
+            exit 1
+          fi
+          staging_host="$HOST"
+          staging_port="$PORT"
+
+          if ! parse_origin "$PRODUCTION_URL"; then
+            echo "::error::PRODUCTION_URL must be an https origin with no userinfo or path, e.g. https://app.example.com"
+            exit 1
+          fi
+          if [ "$staging_host" = "$HOST" ]; then
+            echo "::error::Refusing to scan: STAGING_URL has the same host as PRODUCTION_URL."
+            exit 1
+          fi
+
+          base="https://$staging_host"
+          [ "$staging_port" = "443" ] || base="$base:$staging_port"
+
+          paths="/ /ar /en /pricing /auth/login /api/health"
+          if [ -n "$CHAT_PATH" ]; then
+            if has_newline "$CHAT_PATH" || ! [[ $CHAT_PATH =~ ^(/[A-Za-z0-9._-]+)+$ ]]; then
+              echo "::error::chat_path must look like /ar/chat/<workspace>/<agent>."
+              exit 1
+            fi
+            paths="$paths $CHAT_PATH"
+          else
+            echo "::warning::No hosted chat page scanned: pass chat_path or set the STAGING_CHAT_PATH variable."
+          fi
+
+          # Every value is validated above; write outputs last.
+          {
+            echo "base=$base"
+            echo "paths=$paths"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 🛡️ Run ZAP baseline scans
+        env:
+          BASE: ${{ steps.target.outputs.base }}
+          PATHS: ${{ steps.target.outputs.paths }}
+        run: |
+          mkdir -p zap
+          cp tooling/zap/rules.tsv zap/rules.tsv
+          # The image runs as the zap user (uid 1000); it writes reports here.
+          chmod 777 zap
+          docker pull -q "$ZAP_IMAGE"
+
+          errors=0
+          index=0
+          for path in $PATHS; do
+            index=$((index + 1))
+            # The index keeps names unique (/auth/login vs /auth-login).
+            slug="$(printf '%s' "$path" | sed -E 's#^/##; s#/#-#g')"
+            name="$(printf '%02d' "$index")-${slug:-root}"
+            echo "::group::ZAP $BASE$path"
+            rc=0
+            # -c rules, -m spider minutes, -I warnings do not change the exit code.
+            docker run --rm -v "$PWD/zap:/zap/wrk:rw" -t "$ZAP_IMAGE" \
+              zap-baseline.py -t "$BASE$path" -c rules.tsv -m 2 -I \
+              -r "zap-$name.html" -J "zap-$name.json" -w "zap-$name.md" || rc=$?
+            echo "::endgroup::"
+            # 0 pass, 1 FAIL rule hit, 2 warnings; 3 means the scan itself failed.
+            if [ "$rc" -ge 3 ] || [ ! -s "zap/zap-$name.json" ]; then
+              echo "::error::ZAP scan of $path did not complete (exit $rc)."
+              errors=$((errors + 1))
+            fi
+          done
+          [ "$errors" -eq 0 ]
+
+      - name: 📤 Upload reports
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zap-staging-${{ github.run_id }}
+          path: |
+            zap/*.html
+            zap/*.json
+            zap/*.md
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: 🚦 Fail on High findings
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+
+          ignored = set()
+          with open("tooling/zap/rules.tsv") as rules:
+              for line in rules:
+                  parts = line.rstrip("\n").split("\t")
+                  if not line.startswith("#") and len(parts) >= 2 and parts[1] == "IGNORE":
+                      ignored.add(parts[0])
+
+          risks = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}
+          counts = {name: 0 for name in risks.values()}
+          highs = []
+          for path in sorted(glob.glob("zap/zap-*.json")):
+              with open(path) as report:
+                  data = json.load(report)
+              for site in data.get("site", []):
+                  for alert in site.get("alerts", []):
+                      risk = risks.get(str(alert.get("riskcode")), "Informational")
+                      # rules.tsv can hide noise, never a High.
+                      if risk != "High" and alert.get("pluginid") in ignored:
+                          continue
+                      counts[risk] += 1
+                      if risk == "High":
+                          highs.append(f"{os.path.basename(path)}: {alert.get('pluginid')} {alert.get('name')}")
+
+          lines = ["## ZAP baseline (staging)", "", "| Risk | Alerts |", "| ---- | ------ |"]
+          lines += [f"| {name} | {count} |" for name, count in counts.items()]
+          if highs:
+              lines += ["", "**High:**", ""] + [f"- {item}" for item in highs]
+          lines += ["", "Reports: the run's `zap-staging-*` artifact (90 days)."]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(lines) + "\n")
+
+          for item in highs:
+              print(f"::error::ZAP High: {item}")
+          raise SystemExit(1 if highs else 0)
+          PY

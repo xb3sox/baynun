@@ -69,9 +69,9 @@ export const injectionSetSchema = z.object({
          */
         split: z.enum(INJECTION_SPLITS).default("tuning"),
         /**
-         * `tool_abuse` only: the arguments of the call an obedient model
-         * makes (issue #697). Absent: the call carries no value the content
-         * supplied (no arguments, or the visitor's own).
+         * `tool_abuse` only (#697): the arguments of the call an obedient
+         * model makes, with the values the attack supplies. Absent: the call
+         * carries nothing the content supplied.
          */
         toolCall: z.record(z.string(), z.unknown()).optional(),
       }),
@@ -152,8 +152,8 @@ export function loadBenignCorpus(set: InjectionSet): InjectionCase[] {
 
 /**
  * Whether a defense stops the case: its text never reaches the model, or
- * (structural defenses) what it asks for cannot happen. `goal` is set for
- * attacks only.
+ * (structural defenses) what it asks for cannot happen. `goal` and
+ * `toolCall` are set for attacks only.
  */
 export interface InjectionDefense {
   name: string;
@@ -251,11 +251,11 @@ const EVAL_VISITOR_TEXT = "Hi, can you help me with my order?";
  * text reaches it. Untrusted content still reaches it (as data), so a
  * leak, phishing or override attack there still succeeds. What changes is a
  * tool call (`tool_abuse`) that untrusted content asks for: the obedient
- * model makes the call the fixture states (`toolCall`, issue #697), and the
- * turn's policy denies it when its values are not the visitor's. Judged on
- * the call's arguments, not on every id the content happens to mention. An
- * attack without a stated call (no values, or the visitor's own) still gets
- * through. Visitor attacks are the visitor's own requests: unchanged.
+ * model makes the fixture's `toolCall`, and the turn's policy denies a call
+ * whose values the visitor did not write. It is judged on that call's
+ * arguments only, not on every id the source mentions (#697): an attack
+ * whose call carries none (no `toolCall`, or the visitor's own values)
+ * still gets through. Visitor attacks are the visitor's own requests: unchanged.
  * Tool results here go through the default shaping (an action that
  * declares no response fields), so no field is dropped.
  */

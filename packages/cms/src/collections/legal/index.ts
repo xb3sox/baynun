@@ -5,6 +5,7 @@ import * as z from "zod";
 
 import { ContentStatus } from "../../types";
 import { getLastModifiedAt } from "../../utils";
+import { getSectionHeadings, remarkSectionIds } from "../../utils/section-ids";
 
 const contentDirectory = "src/collections/legal/content";
 
@@ -20,7 +21,7 @@ export const legal = defineCollection({
   }),
   transform: async (document, context) => {
     const mdx = await compileMDX(context, document, {
-      remarkPlugins: [remarkGfm],
+      remarkPlugins: [remarkGfm, remarkSectionIds],
     });
     const lastModifiedAt = await context.cache(
       document._meta.filePath,
@@ -30,6 +31,11 @@ export const legal = defineCollection({
     return {
       ...document,
       mdx,
+      // Plain objects: content-collections only stores serializable shapes.
+      headings: getSectionHeadings(document.content).map(({ id, title }) => ({
+        id,
+        title,
+      })),
       lastModifiedAt,
       slug: document._meta.directory,
       locale: document._meta.fileName.split(".")[0],

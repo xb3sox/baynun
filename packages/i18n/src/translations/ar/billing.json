@@ -17,7 +17,7 @@
     },
     "notEnabled": {
       "title": "الفوترة غير مفعّلة بعد",
-      "description": "الخطط المدفوعة غير متاحة في مساحة العمل هذه حاليًا، فلا يوجد ما تشترك فيه أو تدفعه. تعمل مساحتك ضمن الحدود التالية.",
+      "description": "لا توجد خطة مدفوعة لمساحة العمل هذه بعد، وهي تعمل ضمن هذه الحدود.",
       "limitsTitle": "الحدود الحالية",
       "agents": "حتى {{count}} وكلاء",
       "messages": "حتى {{count}} رصيد ذكاء اصطناعي شهريًا",
@@ -37,7 +37,14 @@
       "agents": "الوكلاء",
       "storage": "مساحة التخزين",
       "creditsRemaining": "رصيد الشحن المتبقي",
-      "value": "{{used}} من {{limit}}"
+      "value": "{{used}} من {{limit}}",
+      "whatsappFees": "رسوم قوالب واتساب هذا الشهر",
+      "whatsappFeesValue_zero": "{{amount}} ر.س · لا رسائل",
+      "whatsappFeesValue_one": "{{amount}} ر.س · رسالة واحدة",
+      "whatsappFeesValue_two": "{{amount}} ر.س · رسالتان",
+      "whatsappFeesValue_few": "{{amount}} ر.س · {{messages}} رسائل",
+      "whatsappFeesValue_many": "{{amount}} ر.س · {{messages}} رسالة",
+      "whatsappFeesValue_other": "{{amount}} ر.س · {{messages}} رسالة"
     },
     "renewal": {
       "title": "فاتورة التجديد",
@@ -48,6 +55,8 @@
       "title": "الخطط",
       "description": "شهريًا أو سنويًا. الأسعار بالريال قبل ضريبة القيمة المضافة. الدفع الإلكتروني غير متاح بعد، فتواصل معنا لبدء خطة مدفوعة.",
       "descriptionLive": "ادفع شهريًا أو سنويًا. الأسعار بالريال، وتُضاف ضريبة القيمة المضافة عند الدفع.",
+      "upgradeTitle": "ترقية الخطة",
+      "upgradeDescription": "أنت على خطة {{plan}}. للانتقال إلى خطة أكبر، تواصل معنا ونغيّرها لك.",
       "periodLabel": "فترة الفوترة",
       "monthly": "شهري",
       "yearly_zero": "سنوي",

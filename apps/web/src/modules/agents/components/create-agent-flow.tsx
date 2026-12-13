@@ -96,6 +96,7 @@ import { FlowStepNav } from "./flow-step-nav";
 import { addTextSourceKey, KnowledgeTextTab } from "./knowledge-text-tab";
 import { LanguageField } from "./language-field";
 import { PlaygroundView } from "./playground-view";
+import { SeasonPackTab } from "./season-pack-tab";
 
 import type {
   AgentLanguage,
@@ -437,6 +438,7 @@ export function CreateAgentFlow() {
           headingRef={headingRef}
           orgId={orgId}
           agentId={agentId}
+          language={agent?.language ?? params.language}
           site={params.site}
           reading={crawl.status === "queued" || crawl.status === "reading"}
           busy={busy}
@@ -824,6 +826,7 @@ function KnowledgeStep({
   headingRef,
   orgId,
   agentId,
+  language,
   site,
   reading,
   busy,
@@ -836,6 +839,8 @@ function KnowledgeStep({
   headingRef: StepHeadingProps["headingRef"];
   orgId: string;
   agentId: string;
+  /** The agent's language (the season pack is added in it). */
+  language: AgentLanguage;
   site: string | null;
   /** A reading started from this tab is still running. */
   reading: boolean;
@@ -848,6 +853,7 @@ function KnowledgeStep({
   onNext: () => void;
 }) {
   const { t } = useTranslation("dashboard");
+  const uiLanguage = useUiLanguage();
   const sources = useAgentSources(orgId, agentId);
   const summary = summarizeKnowledge(sources.data ?? []);
   const hasKnowledge = summary.ready + summary.processing > 0;
@@ -880,6 +886,10 @@ function KnowledgeStep({
                 <Icons.StickyNote aria-hidden />
                 {t("agents.create.knowledge.textTab")}
               </TabsTrigger>
+              <TabsTrigger value="pack">
+                <Icons.Moon aria-hidden />
+                {t("agents.create.knowledge.packTab")}
+              </TabsTrigger>
             </TabsList>
             <TabsContent
               value="website"
@@ -898,6 +908,15 @@ function KnowledgeStep({
                 orgId={orgId}
                 agentId={agentId}
                 onAdded={() => undefined}
+              />
+            </TabsContent>
+            <TabsContent value="pack" keepMounted className="pt-3">
+              <SeasonPackTab
+                orgId={orgId}
+                agentId={agentId}
+                language={language}
+                uiLanguage={uiLanguage}
+                sources={sources.data}
               />
             </TabsContent>
           </Tabs>

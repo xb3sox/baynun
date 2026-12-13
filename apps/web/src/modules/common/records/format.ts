@@ -29,6 +29,34 @@ export function formatDateTime(
   }).format(new Date(value));
 }
 
+export interface DateTileParts {
+  day: string;
+  month: string;
+  weekday: string;
+  time: string;
+}
+
+/**
+ * The pieces of a slot for a compact row (#289): the day and month for the
+ * date tile, the weekday and time for the line beside it, all in `timeZone`.
+ */
+export function dateTileParts(
+  value: string | Date,
+  locale: string,
+  timeZone?: string,
+): DateTileParts {
+  const date = new Date(value);
+  const zone = timeZone && isValidTimeZone(timeZone) ? { timeZone } : {};
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, ...zone }).format(date);
+  return {
+    day: part({ day: "numeric" }),
+    month: part({ month: "short" }),
+    weekday: part({ weekday: "short" }),
+    time: part({ hour: "numeric", minute: "2-digit" }),
+  };
+}
+
 /** "3 Dec 2026" in the UI language. */
 export function formatDate(value: string | Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
@@ -42,7 +70,76 @@ export function timeZoneIds(current: string): string[] {
   return zones.includes(current) ? zones : [current, ...zones];
 }
 
-/** "Arabia Standard Time (Asia/Riyadh)", localized; the id when unknown. */
+/**
+ * Arabic names of the cities that IANA zone ids are named after (CLDR
+ * exemplar cities), for the Arab world and the zones Gulf businesses use most.
+ * Other zones fall back to the city in the id, in Latin script.
+ */
+const AR_ZONE_CITIES: Readonly<Record<string, string>> = {
+  "Africa/Algiers": "الجزائر",
+  "Africa/Cairo": "القاهرة",
+  "Africa/Casablanca": "الدار البيضاء",
+  "Africa/Djibouti": "جيبوتي",
+  "Africa/Khartoum": "الخرطوم",
+  "Africa/Mogadishu": "مقديشو",
+  "Africa/Nouakchott": "نواكشوط",
+  "Africa/Tripoli": "طرابلس",
+  "Africa/Tunis": "تونس",
+  "America/Chicago": "شيكاغو",
+  "America/Los_Angeles": "لوس أنجلوس",
+  "America/New_York": "نيويورك",
+  "America/Toronto": "تورونتو",
+  "Asia/Aden": "عدن",
+  "Asia/Amman": "عمّان",
+  "Asia/Baghdad": "بغداد",
+  "Asia/Bahrain": "البحرين",
+  "Asia/Beirut": "بيروت",
+  "Asia/Damascus": "دمشق",
+  "Asia/Dhaka": "دكا",
+  "Asia/Dubai": "دبي",
+  "Asia/Gaza": "غزة",
+  "Asia/Hebron": "الخليل",
+  "Asia/Istanbul": "إسطنبول",
+  "Asia/Jakarta": "جاكرتا",
+  "Asia/Jerusalem": "القدس",
+  "Asia/Karachi": "كراتشي",
+  "Asia/Kolkata": "كولكاتا",
+  "Asia/Kuala_Lumpur": "كوالا لمبور",
+  "Asia/Kuwait": "الكويت",
+  "Asia/Manila": "مانيلا",
+  "Asia/Muscat": "مسقط",
+  "Asia/Qatar": "قطر",
+  "Asia/Riyadh": "الرياض",
+  "Asia/Shanghai": "شنغهاي",
+  "Asia/Singapore": "سنغافورة",
+  "Asia/Tehran": "طهران",
+  "Asia/Tokyo": "طوكيو",
+  "Australia/Sydney": "سيدني",
+  "Europe/Berlin": "برلين",
+  "Europe/Istanbul": "إسطنبول",
+  "Europe/London": "لندن",
+  "Europe/Madrid": "مدريد",
+  "Europe/Moscow": "موسكو",
+  "Europe/Paris": "باريس",
+  "Europe/Rome": "روما",
+  "Indian/Comoro": "جزر القمر",
+};
+
+/** "Riyadh" / "الرياض": the city a zone id names, in the UI language. */
+export function timeZoneCity(timeZone: string, locale: string): string {
+  const localized = locale.startsWith("ar")
+    ? AR_ZONE_CITIES[timeZone]
+    : undefined;
+  if (localized) return localized;
+  const city = timeZone.split("/").pop() ?? timeZone;
+  return city.replaceAll("_", " ");
+}
+
+/**
+ * "Riyadh (Arabia Standard Time)" / "الرياض (التوقيت العربي الرسمي)": the
+ * localized city, then the zone's localized name; the id when unknown. The
+ * raw id is not shown (#292).
+ */
 export function timeZoneLabel(
   timeZone: string,
   locale: string,
@@ -55,8 +152,12 @@ export function timeZoneLabel(
   })
     .formatToParts(at)
     .find((part) => part.type === "timeZoneName")?.value;
-  // The id is Latin in every UI language: isolate it so Arabic text keeps its order.
-  return name ? `${name} ${isolate(`(${timeZone})`)}` : timeZone;
+  const city = timeZoneCity(timeZone, locale);
+  // A Latin city inside Arabic text is isolated so the line keeps its order.
+  const cityText =
+    locale.startsWith("ar") && /[A-Za-z]/.test(city) ? isolate(city) : city;
+  if (!name || timeZone === "UTC") return name ?? cityText;
+  return `${cityText} (${name})`;
 }
 
 interface WallTime {

@@ -29,7 +29,7 @@ export const FinalCta = async () => {
           <SectionTitle
             id="final-title"
             text={t("landing.final.title")}
-            size="xl"
+            size="lg"
             tone={false}
             className="max-w-3xl text-(--stage-indigo-ink)"
           />
