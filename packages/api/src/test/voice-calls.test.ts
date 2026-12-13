@@ -548,6 +548,22 @@ describe("inbound AI phone calls (issue #526)", () => {
       ]);
     });
 
+    it("connects the workspace's own pending claim once the number is provisioned for it", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
+      verifier.provision(phone, orgA);
+      const proven = await json<Claim>(claim(orgA, agentA, phone), 201);
+      expect(proven.number).toMatchObject({
+        id: pending.number.id,
+        status: "connected",
+        verifiedAt: expect.any(String),
+      });
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgA)}/${pending.number.id}`),
+        200,
+      );
+    });
+
     it("locks a claim after too many wrong codes and throttles resends", async () => {
       const phone = saudiNumber();
       const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
@@ -577,6 +593,53 @@ describe("inbound AI phone calls (issue #526)", () => {
         kind: "reject",
         reason: "unknown_number",
       });
+
+      // Disconnecting and claiming again resets neither lock nor throttle.
+      const numberUrl = `${numbersPath(orgA)}/${pending.number.id}`;
+      await json(call(owner, "DELETE", numberUrl), 200);
+      expect((await call(owner, "DELETE", numberUrl)).status).toBe(404);
+      const listed = await json<{ numbers: Array<{ id: string }> }>(
+        call(owner, "GET", numbersPath(orgA)),
+        200,
+      );
+      expect(listed.numbers.map((n) => n.id)).not.toContain(pending.number.id);
+      expect(
+        (
+          await call(owner, "POST", verifyPath(orgA, pending.number.id), {
+            code,
+          })
+        ).status,
+      ).toBe(404);
+      const again = await json<{ code: string }>(
+        claim(orgA, agentA, phone),
+        429,
+      );
+      expect(again.code).toBe("voice.too_many_attempts");
+      // The number stays held for A until the claim expires.
+      expect((await claim(orgB, agentB, phone)).status).toBe(409);
+    });
+
+    it("throttles a resend after disconnecting a fresh claim", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgB, agentB, phone), 201);
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgB)}/${pending.number.id}`),
+        200,
+      );
+      const resend = await json<{ code: string }>(
+        claim(orgB, agentB, phone),
+        429,
+      );
+      expect(resend.code).toBe("voice.code_recently_sent");
+    });
+
+    it("caps the unproven claims a workspace may hold at once", async () => {
+      // B holds 3 open claims by now (pending or disconnected, unexpired).
+      const res = await json<{ code: string }>(
+        claim(orgB, agentB, saudiNumber()),
+        429,
+      );
+      expect(res.code).toBe("voice.too_many_claims");
     });
 
     it("keeps a claim pending while no verifier is configured", async () => {

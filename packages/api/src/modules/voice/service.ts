@@ -25,6 +25,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  gt,
   lte,
   ne,
   or,
@@ -73,6 +74,8 @@ export const MAX_CALL_MINUTES = 30;
 export const VOICE_CLAIM_TTL_MS = 15 * 60_000;
 /** Shortest gap between two codes sent to the same number. */
 export const VOICE_CODE_RESEND_MS = 60_000;
+/** Unexpired, unproven claims a workspace may hold at once. */
+export const MAX_OPEN_VOICE_CLAIMS = 3;
 /** Wrong codes allowed per claim before it locks until it expires. */
 export const MAX_VOICE_CODE_ATTEMPTS = 5;
 
@@ -181,6 +184,13 @@ function codeMatches(row: VoiceNumberRow, code: string): boolean {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+function tooManyAttempts(): HttpException {
+  return new HttpException(HttpStatusCode.TOO_MANY_REQUESTS, {
+    code: "voice.too_many_attempts",
+    message: "Too many wrong codes; connect the number again later",
+  });
+}
+
 function numberTaken(): HttpException {
   return new HttpException(HttpStatusCode.CONFLICT, {
     code: "voice.number_taken",
@@ -255,12 +265,38 @@ export async function connectVoiceNumber(
         .for("update")
         .limit(1);
       if (existing) {
-        if (
-          existing.workspaceId !== actor.workspaceId ||
-          existing.verifiedAt ||
-          !code
-        ) {
+        if (existing.workspaceId !== actor.workspaceId || existing.verifiedAt) {
           throw numberTaken();
+        }
+        // The workspace's own unproven claim (pending, or disconnected but
+        // kept until it expires so its lock, throttle and expiry hold).
+        if (isProvisioned) {
+          const [proven] = await tx
+            .update(voiceNumber)
+            .set({
+              agentId: input.agentId,
+              status: "connected",
+              verifiedAt: now,
+              verificationMethod: "provisioned",
+              verificationCodeHash: null,
+              verificationExpiresAt: null,
+            })
+            .where(eq(voiceNumber.id, existing.id))
+            .returning();
+          if (!proven) throw new Error("Voice number could not be updated");
+          await recordAuditEvent(
+            {
+              ...auditMeta(actor),
+              action: "voice.number_connected",
+              resourceId: proven.id,
+              diff: { agentId: proven.agentId, provider: proven.provider },
+            },
+            tx,
+          );
+          return proven;
+        }
+        if (existing.verificationAttempts >= MAX_VOICE_CODE_ATTEMPTS) {
+          throw tooManyAttempts();
         }
         const sentAt = existing.verificationSentAt?.getTime() ?? 0;
         if (now.getTime() - sentAt < VOICE_CODE_RESEND_MS) {
@@ -272,11 +308,29 @@ export async function connectVoiceNumber(
         // Resend: a new code, same expiry and attempt count.
         const [updated] = await tx
           .update(voiceNumber)
-          .set({ agentId: input.agentId, ...codeFields })
+          .set({ agentId: input.agentId, status: "pending", ...codeFields })
           .where(eq(voiceNumber.id, existing.id))
           .returning();
         if (!updated) throw new Error("Voice number could not be updated");
         return updated;
+      }
+      if (!isProvisioned) {
+        const [open] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(voiceNumber)
+          .where(
+            and(
+              eq(voiceNumber.workspaceId, actor.workspaceId),
+              isNull(voiceNumber.verifiedAt),
+              gt(voiceNumber.verificationExpiresAt, now),
+            ),
+          );
+        if ((open?.count ?? 0) >= MAX_OPEN_VOICE_CLAIMS) {
+          throw new HttpException(HttpStatusCode.TOO_MANY_REQUESTS, {
+            code: "voice.too_many_claims",
+            message: "Finish verifying your other numbers first",
+          });
+        }
       }
       const [inserted] = await tx
         .insert(voiceNumber)
@@ -320,7 +374,11 @@ export async function connectVoiceNumber(
       await verifier.sendCode(phoneNumber, code);
       codeSent = true;
     } catch {
-      // The claim stays pending; the owner can ask for a new code.
+      // Not delivered: the owner may ask for a new code at once.
+      await db
+        .update(voiceNumber)
+        .set({ verificationSentAt: null })
+        .where(eq(voiceNumber.id, row.id));
     }
   }
   return {
@@ -356,7 +414,10 @@ export async function verifyVoiceNumber(
       )
       .for("update")
       .limit(1);
-    if (!row) return { kind: "not_found" as const };
+    // A disconnected claim is kept only to hold its limits.
+    if (!row || (!row.verifiedAt && row.status === "disabled")) {
+      return { kind: "not_found" as const };
+    }
     if (row.verifiedAt) return { kind: "verified" as const, row };
     if (
       !row.verificationExpiresAt ||
@@ -414,10 +475,7 @@ export async function verifyVoiceNumber(
         message: "The code expired; connect the number again",
       });
     case "locked":
-      throw new HttpException(HttpStatusCode.TOO_MANY_REQUESTS, {
-        code: "voice.too_many_attempts",
-        message: "Too many wrong codes; connect the number again later",
-      });
+      throw tooManyAttempts();
     case "wrong":
       throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
         code: "voice.wrong_code",
