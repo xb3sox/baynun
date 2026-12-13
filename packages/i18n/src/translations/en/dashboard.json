@@ -3239,7 +3239,25 @@
       "noMinutesTitle": "No call minutes left",
       "noMinutesBody": "Calls are not answered until next month or until you upgrade your plan.",
       "unconfiguredTitle": "Calls are not answered yet",
-      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is."
+      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is.",
+      "awaitingCode": "Waiting for code",
+      "expired": "Code expired",
+      "enterCode": "Enter code",
+      "newCode": "Send a new code",
+      "codeSent": "Verification code sent",
+      "verify": {
+        "title": "Verify the phone number",
+        "body": "We sent a 6-digit code to this number by call or text. Enter it to prove the number is yours. Calls are not answered until you do.",
+        "notSent": "We could not send a code to this number yet. Ask for a new one in a moment.",
+        "expiredBody": "The last code expired. Send a new one to this number.",
+        "codeLabel": "Verification code",
+        "codeRequired": "Enter the 6-digit code.",
+        "submit": "Verify number",
+        "resend": "Send a new code",
+        "resendIn": "Send a new code in {{seconds}} s",
+        "close": "Later",
+        "verified": "Phone number verified and connected"
+      }
     },
     "metaPages": {
       "title": "Facebook Messenger and Instagram",
@@ -3742,7 +3760,12 @@
       "rateLimited": "Too many attempts. Wait a minute and try again.",
       "generic": "Something went wrong. Please try again.",
       "voiceInvalidNumber": "Enter the number in international format, e.g. +966112345678.",
-      "voiceNumberTaken": "This phone number is already connected."
+      "voiceNumberTaken": "This phone number is already connected.",
+      "voiceWrongCode": "That code is not right. Check it and try again.",
+      "voiceCodeExpired": "This code expired. Ask for a new one.",
+      "voiceTooManyAttempts": "Too many wrong codes. Connect the number again later.",
+      "voiceCodeRecentlySent": "A code was just sent. Wait a minute before asking for another.",
+      "voiceTooManyClaims": "Finish verifying your other numbers first."
     }
   },
   "integrations": {

@@ -190,6 +190,24 @@ describe("error mapping", () => {
     ).toBe("helpdeskUnreachable");
   });
 
+  it("names each phone code failure (#760)", () => {
+    expect(channelsErrorKey({ status: 422, code: "voice.wrong_code" })).toBe(
+      "voiceWrongCode",
+    );
+    expect(channelsErrorKey({ status: 410, code: "voice.code_expired" })).toBe(
+      "voiceCodeExpired",
+    );
+    expect(
+      channelsErrorKey({ status: 429, code: "voice.too_many_attempts" }),
+    ).toBe("voiceTooManyAttempts");
+    expect(
+      channelsErrorKey({ status: 429, code: "voice.code_recently_sent" }),
+    ).toBe("voiceCodeRecentlySent");
+    expect(
+      channelsErrorKey({ status: 429, code: "voice.too_many_claims" }),
+    ).toBe("voiceTooManyClaims");
+  });
+
   it("maps statuses", () => {
     expect(channelsErrorKey({ status: 403 }, false)).toBe("verifyEmail");
     expect(channelsErrorKey({ status: 403 }, true)).toBe("forbidden");
