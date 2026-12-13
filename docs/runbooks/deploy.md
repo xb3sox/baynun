@@ -1,6 +1,6 @@
 # Deploy runbook (web + worker)
 
-ADR-011 runs Wasil as two containers: a web container (Next.js + Hono API) and a worker container, with Postgres and **pgvector 0.8.0 or later** and S3-compatible storage. The owner chose **Google Cloud me-central2 (Dammam)** for staging (#134, #135): its infrastructure is in [`infra/gcp/`](../../infra/gcp/README.md) and its deploy is automated, see [Google Cloud staging (me-central2)](#google-cloud-staging-me-central2). That setup **has not been applied to a real project yet**. The rest of this page is the host-agnostic procedure (a single Docker host), which the GCP pipeline follows step by step. What has been run: both images build in CI (`CI / Docker images`, `.github/workflows/docker-images.yml`), and the same images were started locally against the local Postgres and S3 (see [Local dry run](#local-dry-run)).
+ADR-011 runs Wasil as two containers: a web container (Next.js + Hono API) and a worker container, with Postgres and **pgvector 0.8.0 or later** and S3-compatible storage. The owner chose **Google Cloud me-central2 (Dammam)** for staging and production (#134, #135): the infrastructure is in [`infra/gcp/`](../../infra/gcp/README.md), staging deploys on every push to `main` (see [Google Cloud staging (me-central2)](#google-cloud-staging-me-central2)) and **production deploys only through `CD / Deploy production`** (`.github/workflows/deploy-production.yml`, manual, owner approval; see [Production](#production-on-gcp)). The old `CI / Publish / Web` Vercel workflow is removed. That setup **has not been applied to a real project yet**. The rest of this page is the host-agnostic procedure (a single Docker host), which the GCP pipeline follows step by step. What has been run: both images build in CI (`CI / Docker images`, `.github/workflows/docker-images.yml`), and the same images were started locally against the local Postgres and S3 (see [Local dry run](#local-dry-run)).
 
 The launch gate (backups, alerts, load test, rollback drill) is [`go-live.md`](go-live.md); this page is only how to build, migrate, start and check a release.
 
@@ -150,7 +150,7 @@ docker run -d --name wasil-worker --restart unless-stopped --stop-timeout 45 \
 ### 4. Post-deploy checks
 
 1. **Production-config guard:** a missing or unsafe setting shows up as `Invalid production configuration (N problems)` with the variable names (never values) in `docker logs`. The **worker** exits at start. The **web** server keeps running, but the guard runs on every request (from `env.config.ts` in the proxy), so every route, `/api/health` included, answers 500 and the container turns `unhealthy`. Fix the env and restart.
-2. **Web health:** `docker inspect --format '{{.State.Health.Status}}' <live web container>` is `healthy`, and from outside `curl -fsS https://<domain>/api/health` returns `{"status":"ok"}`. This is liveness only (it does not touch the database), so also check that `curl -fsS https://<domain>/api/ready` returns `{"status":"ok"}` (database readiness), load `https://<domain>/ar` and sign in once with a test account.
+2. **Web health:** `docker inspect --format '{{.State.Health.Status}}' <live web container>` is `healthy`, and from outside `curl -fsS https://<domain>/api/health` returns `{"status":"ok"}`. This is liveness only (it does not touch the database), so also check that `curl -fsS https://<domain>/api/ready` returns `{"status":"ok"}` (database readiness), load `https://<domain>/ar` and sign in once with a test account. `tooling/github/smoke/smoke.sh https://<domain>` runs the three URL checks (the same script the deploy workflows run); it retries each path for about 2 minutes (`SMOKE_ATTEMPTS`, `SMOKE_INTERVAL`) and exits 1 when one fails.
 3. **Worker:** `docker inspect --format '{{.State.Health.Status}}' wasil-worker` is `healthy` (heartbeat file, about 1 min after start), and `docker logs wasil-worker` shows `Starting Wasil background ingestion worker` (a pgvector older than 0.8.0 stops it before that line with `pgvector <version> is too old`) with none of the alert lines from `go-live.md` [Worker](go-live.md#worker).
 4. **Migrations:** the step 2 status output shows no pending migrations (G4 evidence).
 
@@ -173,6 +173,8 @@ Staging runs on Google Cloud in **me-central2 (Dammam)**. Terraform in [`infra/g
 | images      | Artifact Registry `me-central2-docker.pkg.dev/<project>/wasil/{web,worker,worker-migrate}`                                    |
 | CI identity | Workload Identity Federation: only `deploy-staging.yml` from `main`, in the `staging` environment, of this repository (by id) |
 
+Production is the same set in its own project, named `wasil-production-*`, `production-<NAME>` secrets, see [Production on GCP](#production-on-gcp).
+
 ### First-time setup
 
 Follow [`infra/gcp/README.md`](../../infra/gcp/README.md#first-time-apply): state bucket, first `terraform apply` (no Cloud Run yet), database user and HMAC key, secret values, second apply with `services_enabled = true`, DNS records, GitHub environment and variables, first deploy.
@@ -184,7 +186,7 @@ Follow [`infra/gcp/README.md`](../../infra/gcp/README.md#first-time-apply): stat
 ### What the workflow does
 
 1. Reads the live web service config (its plain env becomes the web image's build args) and records the live web revision and worker image.
-2. Builds and pushes `web:staging-<sha>`, `worker:<sha>` and `worker-migrate:<sha>`. The web build gets **throwaway random secrets**: the build only checks their format and its output does not depend on them, so CI never reads a real secret.
+2. Builds and pushes `web:staging-<sha>`, `worker:<sha>` and `worker-migrate:<sha>` from a checkout in `src/` (the build context; the Google auth credentials file stays outside it, `.dockerignore` excludes it too, and a step fails the build if one is in the context). The web build gets **throwaway random secrets**: the build only checks their format and its output does not depend on them, so CI never reads a real secret.
 3. Points the migration job at the new image and runs it (step 2 above): `drizzle-kit migrate`, then `db:status`; the job fails on pending migrations or a pgvector older than 0.8.0.
 4. Deploys the new web revision **without traffic**; Cloud Run marks it ready only once its `/api/health` startup probe passes (the `run.app` URL is closed: ingress internal + load balancer, so there is no pre-traffic URL to test).
 5. Deploys the worker, moves 100% of web traffic to the new revision and checks `/api/health`, `/api/ready` and `/ar` on `STAGING_URL` (through the load balancer).
@@ -210,6 +212,19 @@ gcloud run worker-pools deploy wasil-staging-worker --region $REGION --image <pr
 
 Artifact Registry keeps the 10 most recent versions of each image. Database: migrations are forward only. When the previous images do not work on the new schema, restore with Cloud SQL point-in-time recovery to a clone (`gcloud sql instances clone <instance> <new-instance> --point-in-time <RFC 3339 time>`), check it, then point `DATABASE_URL` at it (new secret version and a redeploy); see `go-live.md` [Rollback plan](go-live.md#rollback-plan).
 
+### Production on GCP
+
+**`CD / Deploy production`** ([`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml)) is the only workflow that deploys production. Nothing deploys it automatically.
+
+- **Start:** Actions, `CD / Deploy production`, **Run workflow** from `main`, with the full commit SHA of a release that `CD / Deploy staging` deployed successfully.
+- **Check job:** skips with a notice until the `PRODUCTION_*` repository variables exist ([`infra/gcp/README.md`](../../infra/gcp/README.md#production)); otherwise fails closed unless the `Production` environment requires the owner's review and allows `main` only (set both **before** the variables), and refuses a run not from `main`, a commit not on `main`, or a commit without a successful `CD / Deploy staging` run on `main` whose deploy job ran (not skipped).
+- **Approval:** the deploy job runs in the `Production` GitHub environment; the owner (required reviewer) approves each run. WIF for the production project accepts only this workflow file, from `main`, in `Production`.
+- **Deploy:** the same steps as [What the workflow does](#what-the-workflow-does), on `wasil-production-*` and `PRODUCTION_URL`: the release's images are built again for production (the web image inlines production's public settings), then migrate, no-traffic web revision, worker, traffic shift, smoke test through the load balancer, and automatic rollback on failure or cancellation.
+- **Before you run it:** read the release's migrations (step 1); a release that is not safe for the pipeline is deployed by hand, as on staging.
+- **Rollback by hand:** the [Rollback on GCP](#rollback-on-gcp) commands with `wasil-production-web` / `wasil-production-worker` and the production project; the run summary lists the previous web revision and worker image.
+
+`CI / Publish db` (`publish-db.yml`) is not part of this path: production migrations run in the `wasil-production-migrate` job.
+
 ### PDPL: data stays in me-central2
 
 - Every resource that stores customer data is created in me-central2 only, and Terraform refuses any other region: Cloud SQL and its backups (`backup_configuration.location`), the bucket (single region), Secret Manager (user-managed replication in me-central2 only), Artifact Registry, Cloud Run, the load balancer (regional, so TLS terminates in me-central2) and Cloud Logging (logs can carry personal data: the project's `_Default` sink is pointed at the me-central2 log bucket Terraform creates, README step 2; do it before any data arrives).
@@ -220,7 +235,7 @@ Artifact Registry keeps the 10 most recent versions of each image. Database: mig
 
 ## Local dry run
 
-Run on a developer machine against the local compose stack (Postgres on host port 54329, RustFS S3 on 19000), with the images on their own network and port so the shared compose containers are not touched. Test-format values only, with `URL=http://localhost:<port>` and `ALLOW_LOCAL_PRODUCTION=true` (both containers reach the host through `host.docker.internal`).
+Run on a developer machine against the local compose stack (Postgres on host port 54329, RustFS S3 on 19000), with the images on their own network and port so the shared compose containers are not touched. Test-format values only, with `URL=http://localhost:<port>` and `ALLOW_LOCAL_PRODUCTION=true` (both containers reach the host through `host.docker.internal`). After both containers start, `tooling/github/smoke/smoke.sh http://localhost:<port>` must pass.
 
 Recorded result (2026-12-01, this PR, Docker Desktop on Windows):
 

@@ -1,0 +1,2 @@
+store_name,platform,store_url,public_contact,contact_source_url,touch_1_date,touch_2_date,demo_link,status,opted_out,opt_out_date,owner,notes
+Example Store,salla,https://example-store.sa,info@example-store.sa,https://example-store.sa/contact,2027-01-05,2027-01-08,https://wasil.example/demo/abc123,follow_up_sent,no,,agency-a,Asked about returns policy

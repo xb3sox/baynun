@@ -29,6 +29,7 @@ import { getPricingPlans } from "~/modules/billing/pricing/plans";
 import { BillingEmpty } from "~/modules/billing/settings/billing-empty";
 import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
 import { PlanPicker } from "~/modules/billing/settings/plan-picker";
+import { getPlanPickerState } from "~/modules/billing/settings/plan-picker-state";
 import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { RenewalNotice } from "~/modules/billing/settings/renewal-notice";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
@@ -120,18 +121,24 @@ export default async function BillingPage({
       />
     ) : null;
   // Plans with a monthly / yearly switch (#590): owners and admins choose
-  // one (checkout needs `create`); sales takes it while checkout is off. Not
-  // offered beside an active paid period: checkout would sell a second one.
-  const hasActivePeriod = summary.some((customer) =>
-    customer.subscriptions.some((sub) => sub.status === "active"),
+  // one (checkout needs `create`); sales takes it while checkout is off.
+  // Beside a live period only higher plans, through sales; none while a
+  // renewal is past due (#95). See `getPlanPickerState`.
+  const plans = getPricingPlans();
+  const pickerState = getPlanPickerState(
+    summary.flatMap((customer) => customer.subscriptions),
+    plans,
   );
   const planPicker =
-    canManage && !hasActivePeriod ? (
+    canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
-        plans={getPricingPlans()}
+        plans={plans}
         referenceId={activeOrganization.id}
         canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
         isFoundingOpen={isFoundingOfferOpen()}
+        currentPlanId={
+          pickerState.kind === "upgrade" ? pickerState.currentPlanId : undefined
+        }
       />
     ) : null;
   const invoicesList = invoices ? (

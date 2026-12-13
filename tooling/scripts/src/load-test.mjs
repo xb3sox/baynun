@@ -8,7 +8,13 @@
 //
 //   node tooling/scripts/src/load-test.mjs --base-url <url> --agent-id <id> \
 //     --origin <allowed origin> [--rps 50] [--duration 600] [--model offline]
-//   node tooling/scripts/src/load-test.mjs merge <report.json>...
+//   node tooling/scripts/src/load-test.mjs merge <report.json>... \
+//     [--out merged.json] [--expect-runners <n>] [--expect-rps <total>]
+//   node tooling/scripts/src/load-test.mjs probe --base-url <url> \
+//     --agent-id <id> --origin <origin> [--model offline]
+//
+// A run below 50 RPS (or shorter than the minimum) is a smoke run, not G11
+// evidence, and says so in its verdict line.
 //
 // Exit code: 0 when the G11 gate passes, 1 when it fails, 2 on bad usage.
 import { randomUUID } from "node:crypto";
@@ -23,6 +29,8 @@ const ROUTES = /** @type {const} */ (["chat", "config", "messages", "health"]);
 
 /** G11 pass criteria (docs/runbooks/go-live.md). */
 export const GATE = {
+  /** Total RPS of a G11 run; below it a run is a smoke run. */
+  targetRps: 50,
   minOkShareOfTarget: 0.98,
   max429Share: 0.01,
   maxErrorShare: 0.001,
@@ -772,6 +780,109 @@ export function mergeReports(reports) {
   return { ...merged, gate, samples };
 }
 
+/** Per-runner rates are rounded: a total this close to a target meets it. */
+const RPS_TOLERANCE = 0.01;
+
+/**
+ * Whether a report is G11 evidence: the full rate for at least the minimum
+ * duration. Anything else is a smoke run, whatever its verdict.
+ * @param {{ rps: number, durationS: number, model: string }} report
+ */
+export function isG11Run(report) {
+  const minDuration =
+    GATE.minDurationS[/** @type {"offline" | "real"} */ (report.model)];
+  return (
+    report.rps >= GATE.targetRps - RPS_TOLERANCE &&
+    minDuration !== undefined &&
+    report.durationS >= minDuration
+  );
+}
+
+/**
+ * Checks a merged report against what the run was asked for, so a run where
+ * some runners never reported cannot pass on the others' share.
+ * @param {{ mergedFrom: number, rps: number }} report
+ * @param {{ runners?: number, rps?: number }} expected
+ */
+export function expectationFailures(report, expected) {
+  const failures = [];
+  if (
+    expected.runners !== undefined &&
+    report.mergedFrom !== expected.runners
+  ) {
+    failures.push(
+      `${report.mergedFrom} of ${expected.runners} runner reports merged: every runner must report`,
+    );
+  }
+  if (
+    expected.rps !== undefined &&
+    Math.abs(report.rps - expected.rps) > RPS_TOLERANCE
+  ) {
+    failures.push(
+      `merged target ${report.rps} RPS is not the requested ${expected.rps} RPS`,
+    );
+  }
+  return failures;
+}
+
+/**
+ * Sends one first chat turn and reads `X-Ai-Offline`, which staging sets only
+ * while chat and embeddings both run offline. An offline run must see it (no
+ * turn can reach a paid model); a real run must not (it would measure the
+ * offline path).
+ * @param {ReturnType<typeof parseOptions>} options
+ * @param {{ fetchImpl?: typeof fetch }} [deps]
+ */
+export async function probeModel(options, deps = {}) {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const url = `${options.baseUrl}/api/widget/${encodeURIComponent(options.agentId)}/chat/stream`;
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: {
+      origin: options.origin,
+      "content-type": "application/json",
+      accept: "text/event-stream",
+    },
+    body: JSON.stringify({
+      messages: [{ role: "user", content: options.messages[0] }],
+      visitorId: `lt-probe-${randomUUID()}`,
+      channel: "widget",
+      ...(options.prechat ? { visitor: options.prechat } : {}),
+    }),
+    signal: AbortSignal.timeout(options.timeoutMs),
+  });
+  await res.arrayBuffer().catch(() => undefined);
+  const offline = res.headers.get("x-ai-offline") === "true";
+  if (!res.ok) {
+    return {
+      pass: false,
+      offline,
+      message: `probe turn answered ${res.status}: fix the test agent before loading it`,
+    };
+  }
+  if (options.model === "offline" && !offline) {
+    return {
+      pass: false,
+      offline,
+      message:
+        "staging did not answer X-Ai-Offline: true: set AI_CHAT_PROVIDER=offline and AI_EMBEDDING_PROVIDER=offline on staging (or deploy a build that sends the header) before an offline run",
+    };
+  }
+  if (options.model === "real" && offline) {
+    return {
+      pass: false,
+      offline,
+      message:
+        "staging runs the offline model: a real-model run would not measure the model",
+    };
+  }
+  return {
+    pass: true,
+    offline,
+    message: `probe turn ${res.status}, staging model ${offline ? "offline" : "live"}`,
+  };
+}
+
 /** @param {any} report */
 function printReport(report) {
   const rows = Object.entries(report.routes).map(([name, r]) => {
@@ -794,11 +905,15 @@ function printReport(report) {
       ...rows,
       `dropped ${report.dropped}, message reads skipped before a conversation existed ${report.skipped}`,
       report.gate.pass
-        ? "G11 gate: PASS"
-        : `G11 gate: FAIL\n- ${report.gate.failures.join("\n- ")}`,
+        ? `${verdictLabel(report)}: PASS`
+        : `${verdictLabel(report)}: FAIL\n- ${report.gate.failures.join("\n- ")}`,
     ].join("\n"),
   );
 }
+
+/** @param {any} report */
+const verdictLabel = (report) =>
+  isG11Run(report) ? "G11 gate" : "Smoke run, not G11 evidence";
 
 /** Bad flags, an unreadable report or a bad URL: print it and exit 2. */
 function failUsage(/** @type {unknown} */ error) {
@@ -812,17 +927,54 @@ async function main() {
   const argv = process.argv.slice(2);
   let report;
   let out;
-  if (argv[0] === "merge") {
-    const outIndex = argv.indexOf("--out");
-    out = outIndex === -1 ? undefined : argv[outIndex + 1];
-    // argv[i] is the argument before slice(1)[i]: skip the --out value.
-    const files = argv
-      .slice(1)
-      .filter((arg, i) => !arg.startsWith("--") && argv[i] !== "--out");
+  if (argv[0] === "probe") {
+    /** @type {ReturnType<typeof parseOptions>} */
+    let options;
     try {
+      options = parseOptions(argv.slice(1));
+    } catch (error) {
+      return failUsage(error);
+    }
+    const result = await probeModel(options).catch((error) => ({
+      pass: false,
+      offline: false,
+      message: `probe turn failed: ${error instanceof Error ? error.message : String(error)}`,
+    }));
+    console.log(
+      `Model probe: ${result.pass ? "PASS" : "FAIL"}, ${result.message}`,
+    );
+    process.exit(result.pass ? 0 : 1);
+  }
+  if (argv[0] === "merge") {
+    try {
+      const { values, positionals } = parseArgs({
+        args: argv.slice(1),
+        options: {
+          out: { type: "string" },
+          "expect-runners": { type: "string" },
+          "expect-rps": { type: "string" },
+        },
+        allowPositionals: true,
+        strict: true,
+      });
+      out = values.out;
       report = mergeReports(
-        files.map((file) => JSON.parse(readFileSync(file, "utf8"))),
+        positionals.map((file) => JSON.parse(readFileSync(file, "utf8"))),
       );
+      const blockers = expectationFailures(report, {
+        runners:
+          values["expect-runners"] === undefined
+            ? undefined
+            : positiveNumber(values["expect-runners"], "--expect-runners", 1),
+        rps:
+          values["expect-rps"] === undefined
+            ? undefined
+            : positiveNumber(values["expect-rps"], "--expect-rps", 1),
+      });
+      if (blockers.length > 0) {
+        report.gate.failures.unshift(...blockers);
+        report.gate.pass = false;
+      }
     } catch (error) {
       failUsage(error);
     }
@@ -843,6 +995,8 @@ async function main() {
     });
   }
   if (!report) return;
+  // Labels the file too, so a smoke report is never filed as G11 evidence.
+  report.evidence = isG11Run(report) ? "g11" : "smoke";
   if (out) writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
   printReport(report);
   process.exit(report.gate.pass ? 0 : 1);

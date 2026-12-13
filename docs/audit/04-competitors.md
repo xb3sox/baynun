@@ -15,6 +15,7 @@ Research date: 2026-11-29. Public pages only (WebFetch/WebSearch). Prices are as
 ### COMP-G1 Chatbase (primary target)
 
 - Positioning: "AI agents for customer support" style product; pricing page title is just "Pricing." https://www.chatbase.co/pricing (seen 2026-11-29). Landing: https://www.chatbase.co (pricing/landing pages fetched via summarizer; exact hero wording unverified).
+- **Superseded (re-read 2026-12-13, #124):** chatbase.co/pricing now shows Hobby US$40, Basic US$150, Business US$500 a month billed monthly, or US$32, US$120, US$400 a month billed yearly (20% off); the promo below has ended. The public compare page uses only the 2026-12-13 reading (`packages/cms/src/collections/compare/index.ts`).
 - Pricing (page shows "$", presumed USD, monthly rate billed yearly; promo 30% off for 12 months): Hobby $22 (list $28), 700 credits/mo, 1 agent, 2 seats; Basic $84 (list $105), 4,000 credits, unlimited seats; Business $280 (list $350), 15,000 credits; Enterprise custom. The comparison table on the same page shows different figures (Hobby $32, Basic $120, Business $400) - inconsistent, unexplained.
 - Free plan: none. 7-day trial; test credits 200/500/1,000 per month by tier.
 - Add-ons: auto-recharge $40 per 1,000 credits; remove branding $99/mo; extra agent $25/mo; extra storage $25 per 10 MB/mo. Storage is only 40 MB per agent (very small).

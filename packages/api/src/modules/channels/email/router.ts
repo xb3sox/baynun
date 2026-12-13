@@ -24,7 +24,11 @@ import {
   rateLimitIpKey,
   throwRateLimitExceeded,
 } from "../../abuse/rate-limiter";
-import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
+import {
+  extractRequestAuditMeta,
+  recordAuditEvent,
+  recordCommittedAuditEvent,
+} from "../../audit/service";
 import { assertAgentInWorkspace } from "../../chat/service";
 import { replyCollisionShape } from "../../inbox/collision";
 import { isInboundAuthConfigured, verifyInboundDelivery } from "./inbound-auth";
@@ -441,7 +445,7 @@ export function createEmailChannelRouter(
           },
           { send: options.send },
         );
-        await recordAuditEvent({
+        await recordCommittedAuditEvent({
           workspaceId,
           actorType: "user",
           actorId: userId,

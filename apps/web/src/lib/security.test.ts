@@ -80,6 +80,18 @@ describe("buildCsp", () => {
     expect(csp.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(csp.get("connect-src")).toEqual(["'self'"]);
     expect(csp.get("frame-src")).toEqual(["'self'"]);
+    expect(csp.get("media-src")).toEqual(["'self'"]);
+  });
+
+  it("lets call recordings play from object storage only (#529)", () => {
+    const csp = build({
+      env: { S3_ENDPOINT: "https://s3.example.com", S3_BUCKET: "uploads" },
+    });
+    expect(csp.get("media-src")).toEqual([
+      "'self'",
+      "https://s3.example.com",
+      "https://uploads.s3.example.com",
+    ]);
   });
 
   it("adds each optional origin only when its env var is set", () => {

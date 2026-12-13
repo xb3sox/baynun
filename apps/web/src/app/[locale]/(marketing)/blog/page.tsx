@@ -3,6 +3,7 @@ import duration from "dayjs/plugin/duration";
 import Image from "next/image";
 
 import { CollectionType, ContentStatus, getContentItems } from "@workspace/cms";
+import { formatDate } from "@workspace/i18n";
 import { SortOrder } from "@workspace/shared/constants";
 import { Badge } from "@workspace/ui-web/badge";
 import {
@@ -20,7 +21,6 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import { TagsPicker } from "~/modules/marketing/blog/tags-picker";
 import {
   Section,
-  SectionBadge,
   SectionDescription,
   SectionHeader,
   SectionTitle,
@@ -74,9 +74,10 @@ export default async function BlogPage({
 
   return (
     <Section>
-      <SectionHeader className="flex flex-col items-center justify-center gap-3">
-        <SectionBadge>{t("blog.label")}</SectionBadge>
-        <SectionTitle as="h1">{t("blog.title")}</SectionTitle>
+      <SectionHeader>
+        <SectionTitle as="h1" className="mt-0">
+          {t("blog.title")}
+        </SectionTitle>
         <SectionDescription>{t("blog.description")}</SectionDescription>
       </SectionHeader>
 
@@ -117,12 +118,14 @@ export default async function BlogPage({
                     </Badge>
                   ))}
                 </div>
-                <CardTitle className="leading-tight">{post.title}</CardTitle>
+                <CardTitle className="font-heading text-lg leading-snug">
+                  {post.title}
+                </CardTitle>
                 <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm">
                   <time dateTime={post.publishedAt.toISOString()}>
-                    {dayjs(post.publishedAt).format("MMMM D, YYYY")}
+                    {formatDate(post.publishedAt, locale)}
                   </time>
-                  <span>·</span>
+                  <span aria-hidden>·</span>
                   <span>
                     {t("blog.timeToRead", {
                       time: Math.ceil(

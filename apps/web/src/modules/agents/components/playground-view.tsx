@@ -376,11 +376,15 @@ export function PlaygroundView({
           <MessageScrollerViewport>
             <MessageScrollerContent className="gap-4 py-2">
               {messagesToDisplay.length === 0 && !isLoading ? (
-                <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center py-12 text-center text-sm">
-                  <Icons.MessageCircle className="mb-2 size-8 opacity-60" />
-                  <p>{t("agents.playgroundEmpty")}</p>
+                <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center text-sm">
+                  <span className="bg-accent text-accent-foreground grid size-11 place-items-center rounded-xl">
+                    <Icons.MessageCircle aria-hidden className="size-5" />
+                  </span>
+                  <p className="max-w-md text-pretty">
+                    {t("agents.playgroundEmpty")}
+                  </p>
                   {suggestions.length > 0 && (
-                    <div className="mt-4 flex flex-col items-center gap-2">
+                    <div className="mt-2 flex flex-col items-center gap-2">
                       <p className="text-foreground text-xs font-medium">
                         {t("agents.suggestionsLabel")}
                       </p>
@@ -392,7 +396,7 @@ export function PlaygroundView({
                               variant="outline"
                               size="sm"
                               dir="auto"
-                              className="h-auto min-h-9 text-start whitespace-normal"
+                              className="h-auto min-h-9 rounded-full px-4 text-start whitespace-normal"
                               onClick={() => submit(question)}
                             >
                               {question}
@@ -513,7 +517,7 @@ export function PlaygroundView({
             disabled={!input.trim() || isLoading}
             onClick={() => submit(input)}
           >
-            <Icons.SendHorizontal className="size-4" />
+            <Icons.SendHorizontal className="size-4 rtl:-scale-x-100" />
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
@@ -584,7 +588,7 @@ export function PlaygroundView({
 
       <aside
         aria-label={t("agents.playgroundPanel")}
-        className="bg-card hidden rounded-lg border p-4 lg:block"
+        className="bg-muted/60 hidden rounded-xl p-4 lg:block"
       >
         {panel("playground-aside")}
       </aside>

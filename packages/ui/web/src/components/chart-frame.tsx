@@ -64,6 +64,8 @@ export interface ChartFrameProps<TDatum extends Record<string, unknown>> {
   dir?: "ltr" | "rtl";
   className?: string;
   chartClassName?: string;
+  /** Whole-number values (counts): no fractional ticks on the value axis. */
+  integer?: boolean;
 }
 
 /**
@@ -88,6 +90,7 @@ export function ChartFrame<TDatum extends Record<string, unknown>>({
   dir,
   className,
   chartClassName,
+  integer = false,
 }: ChartFrameProps<TDatum>) {
   const contextDir = useDirection();
   const { xReversed, yOrientation } = chartAxisLayout(dir ?? contextDir);
@@ -130,6 +133,7 @@ export function ChartFrame<TDatum extends Record<string, unknown>>({
             formatValue,
             formatCategory,
             hasLegend: series.length > 1,
+            integer,
           })}
         </ChartContainer>
       ) : (
@@ -184,6 +188,7 @@ interface RenderChartOptions {
   formatValue: (value: number) => string;
   formatCategory: (value: unknown) => string;
   hasLegend: boolean;
+  integer: boolean;
 }
 
 function renderChart({
@@ -196,6 +201,7 @@ function renderChart({
   formatValue,
   formatCategory,
   hasLegend,
+  integer,
 }: RenderChartOptions) {
   const shared = (
     <>
@@ -214,6 +220,7 @@ function renderChart({
         tickLine={false}
         axisLine={false}
         width="auto"
+        allowDecimals={!integer}
         tickFormatter={formatValue}
       />
       <ChartTooltip

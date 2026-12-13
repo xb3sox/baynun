@@ -53,14 +53,11 @@ describe("sitemap", () => {
     }
   });
 
-  it("lists the Chatbase comparison and alternatives pages in both languages", () => {
-    for (const locale of ["ar", "en"]) {
-      for (const path of ["compare/chatbase", "alternatives/chatbase"]) {
-        expect(urls.some((url) => url.endsWith(`/${locale}/${path}`))).toBe(
-          true,
-        );
-      }
-    }
+  it("leaves the competitor pages out until #124 approves them", () => {
+    // IS_COMPARISONS_PUBLISHED is off until competitor naming is approved.
+    expect(urls.some((url) => /\/(compare|alternatives)\//.test(url))).toBe(
+      false,
+    );
   });
 
   it("leaves the pricing page out until it is published", () => {

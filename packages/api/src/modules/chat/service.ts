@@ -996,7 +996,9 @@ function isPushChannel(channel: string): boolean {
     channel === "whatsapp" ||
     channel === "telegram" ||
     channel === "messenger" ||
-    channel === "instagram"
+    channel === "instagram" ||
+    // Voice replies are spoken by the call after the turn (issue #526).
+    channel === "voice"
   );
 }
 
@@ -1098,6 +1100,11 @@ export async function executeGroundedChatTurn(
 }
 
 interface GroundedChatTurnInput {
+  /**
+   * The goal of an outbound call campaign (#530): the owner's words, added
+   * to the agent's instructions for this call so it pursues them.
+   */
+  outboundGoal?: string;
   foundAgent: AgentRow;
   workspaceId: string;
   visitorId: string;
@@ -1113,7 +1120,8 @@ interface GroundedChatTurnInput {
     | "telegram"
     | "messenger"
     | "instagram"
-    | "chatwoot";
+    | "chatwoot"
+    | "voice";
   conversationId?: string;
   /**
    * Channel webhooks (WhatsApp) store the visitor message themselves, with
@@ -1415,11 +1423,16 @@ async function runGroundedChatTurn(
     company_name: orgRow?.name ?? "our company",
   };
 
-  const interpolatedBaseInstructions = interpolatePromptVariables(
+  const agentInstructions = interpolatePromptVariables(
     activeVersion?.systemPrompt ??
       "You are a helpful customer support assistant.",
     mergedVariables,
   );
+  // An outbound campaign call (#530): the agent placed the call for the
+  // owner's goal. Angle brackets are escaped so it cannot close the tag.
+  const interpolatedBaseInstructions = input.outboundGoal
+    ? `${agentInstructions}\n\nYou placed this phone call on behalf of the business. Politely work toward this goal, never pressure the customer, and stop at once if they ask not to be called:\n<call_goal>${input.outboundGoal.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</call_goal>`
+    : agentInstructions;
 
   const timeZone = resolveWorkspaceTimeZone(
     input.foundAgent.businessHours,
@@ -1525,6 +1538,7 @@ async function runGroundedChatTurn(
       followUpSuggestions: followUpsOn,
       procedures: procedureTracker.view(),
       interactiveChoices: interactiveOn,
+      spokenReplies: input.channel === "voice",
       clarify:
         clarifyMode === "off"
           ? undefined

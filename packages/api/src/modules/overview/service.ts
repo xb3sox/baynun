@@ -32,12 +32,15 @@ import {
   dataSource,
   lead,
   message,
+  organization,
   unresolvedInquiry,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { resolveTimeZone } from "@workspace/shared/utils";
 
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { getSlaReport } from "../inbox/sla";
+import { zonedDay } from "./performance";
 
 /**
  * Stored quota-exceeded notices are not AI replies (see
@@ -566,7 +569,18 @@ function withTotal<T extends { total: number }>(rows: T[]) {
 
 async function getAttention(workspaceId: string, now: Date) {
   const total = sql<number>`(count(*) over ())::int`;
-  const [waiting, failedSends, failedSources, unanswered] = await Promise.all([
+  // Appointments are "today" in their own zone (as the Appointments page
+  // shows them): read the few days around now, then keep the local today.
+  const nearFrom = new Date(now.getTime() - 2 * DAY_MS);
+  const nearUntil = new Date(now.getTime() + 2 * DAY_MS);
+  const [
+    waiting,
+    failedSends,
+    failedSources,
+    unanswered,
+    newLeads,
+    todayAppointments,
+  ] = await Promise.all([
     db
       .select({
         id: conversation.id,
@@ -677,13 +691,100 @@ async function getAttention(workspaceId: string, now: Date) {
         desc(unresolvedInquiry.id),
       )
       .limit(ATTENTION_LIMIT),
+    // Issue #291: leads nobody has contacted yet, newest first.
+    db
+      .select({
+        id: lead.id,
+        conversationId: lead.conversationId,
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        createdAt: lead.createdAt,
+        total,
+      })
+      .from(lead)
+      .where(and(eq(lead.workspaceId, workspaceId), eq(lead.status, "new")))
+      .orderBy(desc(lead.createdAt), desc(lead.id))
+      .limit(ATTENTION_LIMIT),
+    // Issue #291: appointments still on around today (filtered below).
+    db
+      .select({
+        id: appointmentRequest.id,
+        conversationId: appointmentRequest.conversationId,
+        service: appointmentRequest.service,
+        startsAt: sql<Date>`${appointmentTime}`.mapWith(
+          appointmentRequest.requestedAt,
+        ),
+        timezone: appointmentRequest.timezone,
+        workspaceTimeZone: organization.timeZone,
+        status: appointmentRequest.status,
+        contactName: contact.name,
+      })
+      .from(appointmentRequest)
+      .leftJoin(
+        organization,
+        eq(organization.id, appointmentRequest.workspaceId),
+      )
+      .leftJoin(
+        contact,
+        and(
+          eq(contact.id, appointmentRequest.contactId),
+          eq(contact.workspaceId, workspaceId),
+        ),
+      )
+      .where(
+        and(
+          eq(appointmentRequest.workspaceId, workspaceId),
+          inArray(appointmentRequest.status, [
+            "requested",
+            "confirmed",
+            "rescheduled",
+          ]),
+          sql`${appointmentTime} >= ${nearFrom.toISOString()}::timestamptz`,
+          sql`${appointmentTime} < ${nearUntil.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(appointmentTime, appointmentRequest.id)
+      .limit(NEAR_APPOINTMENTS_LIMIT),
   ]);
   return {
     waiting: withTotal(waiting),
     failedWhatsApp: withTotal(failedSends),
     failedSources: withTotal(failedSources),
     unanswered: withTotal(unanswered),
+    newLeads: withTotal(newLeads),
+    todayAppointments: appointmentsToday(todayAppointments, now),
   };
+}
+
+/** Enough rows to cover any workspace's appointments in four days. */
+const NEAR_APPOINTMENTS_LIMIT = 500;
+
+/** The appointment's effective time: confirmed, else requested. */
+const appointmentTime = sql<string>`coalesce(${appointmentRequest.confirmedAt}, ${appointmentRequest.requestedAt})`;
+
+/**
+ * Today's appointments, each judged in its own display zone (the stored
+ * zone when valid, else the workspace's, as on the Appointments page).
+ */
+export function appointmentsToday<
+  T extends {
+    startsAt: Date | string;
+    timezone: string;
+    workspaceTimeZone: string | null;
+  },
+>(rows: readonly T[], now: Date) {
+  const today = rows
+    .map(({ workspaceTimeZone, ...row }) => ({
+      ...row,
+      startsAt: new Date(row.startsAt),
+      timezone: resolveTimeZone(row.timezone, workspaceTimeZone),
+    }))
+    .filter(
+      (row) =>
+        zonedDay(row.startsAt, row.timezone) === zonedDay(now, row.timezone),
+    );
+  return { count: today.length, items: today.slice(0, ATTENTION_LIMIT) };
 }
 
 /**

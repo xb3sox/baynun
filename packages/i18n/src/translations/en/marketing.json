@@ -30,7 +30,8 @@
     "email": {
       "subject": "You've received a new contact form submission",
       "body": "New contact form submission"
-    }
+    },
+    "emailUs": "Or email us at"
   },
   "changelog": {
     "label": "Changelog",
@@ -74,15 +75,16 @@
     },
     "hero": {
       "eyebrow": "AI customer service, Arabic first",
-      "title": "Your customers ask. Wasil answers in Arabic.",
+      "title": "Customers ask. Wasil answers in Arabic.",
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
         "free": "Free to start",
         "noCard": "No card needed",
-        "languages": "Arabic and English"
+        "languages": "Arabic and English",
+        "noCode": "No coding"
       },
-      "lede": "Answers your website visitors from your own content, shows its sources, and lets your team take over any conversation."
+      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation."
     },
     "demo": {
       "label": "Example conversation with a store's website agent",
@@ -100,28 +102,15 @@
       "handoff": "In your team's inbox: waiting for a team member, automatic replies paused.",
       "caption": "Illustrative example with sample data, not a real customer conversation.",
       "thinking": "Checking the store's content",
-      "replay": "Replay the example"
-    },
-    "how": {
-      "stepLabel": "Step {{step}}",
-      "steps": {
-        "paste": {
-          "title": "Paste your website link",
-          "description": "Wasil reads your site's pages and builds the agent's knowledge from them. You can add PDF files as well.",
-          "field": "Your website"
-        },
-        "preview": {
-          "title": "Preview it before you publish",
-          "description": "Ask it what your customers ask, and check the sources behind its answers before anyone else sees them.",
-          "q": "Do you deliver on Fridays?",
-          "a": "Yes, deliveries run every day including Friday, from 4 to 10 pm."
-        },
-        "embed": {
-          "title": "Embed it on your site",
-          "description": "Publish the agent, add your site's domain to its allowed list, then add one script tag to your site. The chat widget supports Arabic, right-to-left layout and dark mode.",
-          "codeLabel": "The one line you paste"
-        }
-      }
+      "replay": "Replay the example",
+      "try": "Try a question",
+      "presets": {
+        "delivery": "Delivery time",
+        "gift": "Gift wrapping",
+        "person": "Talk to a person"
+      },
+      "pause": "Pause the example",
+      "play": "Play the example"
     },
     "grounded": {
       "panel": "Knowledge sources",
@@ -169,7 +158,6 @@
       "customerName": "Noura"
     },
     "pricing": {
-      "eyebrow": "Pricing",
       "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
       "body": "Start free with no card. Paid plans are in SAR, monthly or yearly; talk to us to start one today.",
@@ -195,7 +183,19 @@
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
       "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly, with the plan's limits locked as they are today.",
-      "metaFees": "Meta's WhatsApp messaging fees are passed through at cost."
+      "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
+      "compare": {
+        "title": "What each plan includes",
+        "feature": "Feature",
+        "conversations": "Conversations a month",
+        "members": "Team members",
+        "included": "Included",
+        "notIncluded": "Not included"
+      },
+      "questions": {
+        "title": "Questions about a plan?",
+        "body": "Tell us about your store and we'll help you pick the right plan."
+      }
     },
     "faq": {
       "title": "Before you start",
@@ -297,11 +297,67 @@
         }
       }
     },
-    "trained": {
-      "title": "It learns from your site and files. Its answers can show their source.",
-      "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. When your sources don't cover a question, it is set up to say so instead of guessing.",
-      "previewLabel": "Example preview: an answer with its source, and a question the sources don't cover",
-      "unsureQ": "Do you deliver to Bahrain?"
+    "features": {
+      "title": "Train it once. It answers, hands over and keeps your leads.",
+      "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
+      "tabsLabel": "What Wasil does",
+      "tabs": {
+        "train": {
+          "label": "Train",
+          "title": "It learns from your site and files",
+          "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. Publish it with one line of code.",
+          "windowLabel": "Example: knowledge sources being read and the embed code",
+          "field": "Your website",
+          "codeLabel": "The one line you paste"
+        },
+        "answer": {
+          "label": "Answer",
+          "title": "It understands your customers' dialect and answers with its source",
+          "body": "Customers write in their own dialect. The agent answers in clear Arabic from your sources, and when they don't cover a question, it is set up to say so instead of guessing.",
+          "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
+          "dialect": "Gulf dialect",
+          "q": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
+          "a": "التوصيل داخل الرياض خلال 1-2 يوم، والرسوم 20 ر.س، ومجاني للطلبات فوق 300 ر.س.",
+          "gloss": "In English: “How long does delivery to Riyadh take, and is there a fee?”",
+          "unsureQ": "Do you deliver to Bahrain?"
+        },
+        "handoff": {
+          "label": "Hand off",
+          "title": "Your team takes over when a customer asks for a person",
+          "body": "When a customer asks for a person, the conversation waits in your team's inbox and automatic replies pause until someone takes it over.",
+          "windowLabel": "Example: a customer asks for a person and the conversation waits in your team's inbox",
+          "a": "Sure. I've passed your conversation to the team, and someone will reply here."
+        },
+        "leads": {
+          "label": "Leads",
+          "title": "From a question in chat to a lead your team follows up",
+          "body": "When a visitor leaves a phone number or email in chat, the agent can save them as a lead. When they ask for an appointment and give the service and a time that suits them, it can record an appointment request, and your team decides whether to confirm it.",
+          "windowLabel": "Example lead and appointment request captured from chat",
+          "lead": {
+            "title": "New lead",
+            "name": "Khalid",
+            "phone": "+966 5• ••• 1234",
+            "interest": "Teeth whitening",
+            "from": "From the website chat"
+          },
+          "appointment": {
+            "title": "Appointment request",
+            "when": "Tomorrow at 5:30 pm",
+            "service": "Dental check-up"
+          },
+          "chat": {
+            "q": "Do you do teeth whitening? I'd also like a dental check-up tomorrow at 5:30 pm. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
+            "a": "Thanks, Khalid. Your request for a dental check-up tomorrow at 5:30 pm is received, and the clinic team will contact you to confirm the time."
+          }
+        }
+      },
+      "channels": {
+        "label": "Channels",
+        "website": "Website chat",
+        "whatsapp": "WhatsApp",
+        "available": "Available now",
+        "soon": "Coming soon"
+      }
     },
     "security": {
       "title": "Each business's data stays its own, and you decide what the agent sees.",
@@ -394,7 +450,7 @@
     "faqTitle": "Questions",
     "toCompare": "See the full comparison",
     "toAlternatives": "Moving from {{name}}? See the steps",
-    "disclaimer": "{{name}} is a trademark of its owner. We read these facts on its public pages on the dates shown; they may have changed since."
+    "disclaimer": "{{name}} is a trademark of its owner. Wasil is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since."
   },
   "helpCenter": {
     "title": "{{name}} Help Center",
