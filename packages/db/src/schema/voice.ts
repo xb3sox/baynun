@@ -22,6 +22,10 @@ import { contact, conversation } from "./conversations";
  * number reaches the app through a SIP trunk or telephony provider
  * (`provider`, chosen in #481); calls to it are routed ONLY by the dialled
  * number, which is unique platform-wide. No provider secret is stored here.
+ *
+ * Ownership (#751): a number is `pending` until proven (provisioned on our
+ * provider account, or a one-time code sent to it). Routing ignores pending
+ * numbers, and an unproven claim expires so it cannot squat the number.
  */
 export const voiceNumber = pgTable(
   "voice_number",
@@ -38,7 +42,17 @@ export const voiceNumber = pgTable(
     phoneNumber: text().notNull(),
     // Telephony route the number arrives through, e.g. "sip".
     provider: text().notNull(),
-    status: channelConnectionStatusEnum().notNull().default("connected"),
+    status: channelConnectionStatusEnum().notNull().default("pending"),
+    // Set once ownership is proven; routing requires it.
+    verifiedAt: timestamp(),
+    // "provisioned" (our provider account) or "code" (sent to the number).
+    verificationMethod: text(),
+    // SHA-256 of the pending one-time code; cleared once proven.
+    verificationCodeHash: text(),
+    verificationSentAt: timestamp(),
+    // An unproven claim frees the number after this.
+    verificationExpiresAt: timestamp(),
+    verificationAttempts: integer().notNull().default(0),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
