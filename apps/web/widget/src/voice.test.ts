@@ -10,11 +10,12 @@ import {
 
 function FakeRecorder() {}
 
-const win = (secure: boolean, mic: boolean, recorder: boolean) =>
+const win = (secure: boolean, mic: boolean, recorder: boolean, audio = true) =>
   ({
     isSecureContext: secure,
     navigator: { mediaDevices: mic ? { getUserMedia: () => null } : {} },
     MediaRecorder: recorder ? FakeRecorder : undefined,
+    AudioContext: audio ? FakeRecorder : undefined,
   }) as unknown as Window;
 
 describe("widget web call (issue #527)", () => {
@@ -26,11 +27,12 @@ describe("widget web call (issue #527)", () => {
     expect(micErrorOf(null)).toBe("unavailable");
   });
 
-  it("offers a call only over HTTPS with a microphone and a recorder", () => {
+  it("offers a call only over HTTPS with a microphone, recorder and Web Audio", () => {
     expect(canCall(win(true, true, true))).toBe(true);
     expect(canCall(win(false, true, true))).toBe(false);
     expect(canCall(win(true, false, true))).toBe(false);
     expect(canCall(win(true, true, false))).toBe(false);
+    expect(canCall(win(true, true, true, false))).toBe(false);
   });
 
   it("records Opus where supported, else AAC (iOS Safari)", () => {

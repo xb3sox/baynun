@@ -10,7 +10,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { eq, inArray } from "@workspace/db";
-import { agent, allowedDomain, organization, user } from "@workspace/db/schema";
+import {
+  agent,
+  allowedDomain,
+  organization,
+  user,
+  voiceCall,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
@@ -109,11 +115,17 @@ const fakeProviders = () => ({
 
 describe("web call from the widget (issue #527)", () => {
   let agentId = "";
+  let workspaceId = "";
   const api = () => `${ORIGIN}/api/widget/${agentId}`;
 
   function transcribe(
     audio: Uint8Array,
-    opts: { lang?: string; conversationId?: string; token?: string } = {},
+    opts: {
+      lang?: string;
+      conversationId?: string;
+      token?: string;
+      type?: string;
+    } = {},
   ) {
     const query = new URLSearchParams({ lang: opts.lang ?? "ar" });
     if (opts.conversationId) query.set("conversationId", opts.conversationId);
@@ -121,7 +133,7 @@ describe("web call from the widget (issue #527)", () => {
       method: "POST",
       headers: {
         origin: SITE,
-        "content-type": "audio/webm",
+        "content-type": opts.type ?? "audio/webm;codecs=opus",
         ...(opts.token ? { "x-visitor-token": opts.token } : {}),
       },
       body: audio.slice(),
@@ -201,6 +213,7 @@ describe("web call from the widget (issue #527)", () => {
     });
     if (!org) throw new Error("Failed to create test organization");
     orgIds.push(org.id);
+    workspaceId = org.id;
     const [created] = await db
       .insert(agent)
       .values({
@@ -298,10 +311,29 @@ describe("web call from the widget (issue #527)", () => {
     expect(badToken.status).toBe(401);
   });
 
-  it("refuses empty and oversized recordings", async () => {
+  it("refuses empty, oversized and non-audio recordings", async () => {
     setVoiceProviders(fakeProviders());
     expect((await transcribe(new Uint8Array(0))).status).toBe(422);
-    const big = await transcribe(new Uint8Array(1024 * 1024 + 1));
+    const big = await transcribe(new Uint8Array(512 * 1024 + 1));
     expect(big.status).toBe(413);
+    const text = await transcribe(fakeAudio("hi"), { type: "text/plain" });
+    expect(text.status).toBe(415);
+  });
+
+  it("stops offering calls once the plan's call minutes are used up", async () => {
+    setVoiceProviders(fakeProviders());
+    // Phone calls this month used every minute (one shared budget).
+    await db.insert(voiceCall).values({
+      workspaceId,
+      provider: "sip",
+      providerCallId: `used-${RUN_ID}`,
+      fromNumber: "+966500000001",
+      toNumber: "+966110000001",
+      status: "completed",
+      billedMinutes: 1_000,
+    });
+    expect((await config()).voice).toBe(false);
+    const res = await transcribe(fakeAudio("hello"));
+    expect(res.status).toBe(503);
   });
 });

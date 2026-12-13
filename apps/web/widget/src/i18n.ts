@@ -58,6 +58,8 @@ export const STRINGS = {
     micDenied: "اسمح باستخدام الميكروفون من إعدادات المتصفح لبدء المكالمة.",
     micUnavailable: "لم نجد ميكروفونًا يعمل على جهازك.",
     callFailed: "انقطعت المكالمة. حاول مرة أخرى.",
+    callIdle: "أنهينا المكالمة لأننا لم نسمع صوتك.",
+    callLimit: "انتهت المكالمة لبلوغها الحد الأقصى للمدة.",
   },
   en: {
     open: "Open chat",
@@ -117,6 +119,8 @@ export const STRINGS = {
       "Allow microphone access in your browser settings to start the call.",
     micUnavailable: "No working microphone was found on your device.",
     callFailed: "The call dropped. Please try again.",
+    callIdle: "We ended the call because we could not hear you.",
+    callLimit: "The call reached its time limit.",
   },
 } satisfies Record<Lang, Record<string, string>>;
 

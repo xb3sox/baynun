@@ -59,6 +59,7 @@ import {
   synthesizeWebReply,
   transcribeWebUtterance,
   WEB_VOICE_AUDIO_TYPE,
+  webUtteranceType,
   webVoiceLanguage,
 } from "../voice/web";
 import { matchesAllowedDomain } from "./allowed-origin";
@@ -814,9 +815,17 @@ export const widgetRouter = new Hono()
       );
     }
     const providers = await requireWebVoice(found);
+    const mimeType = webUtteranceType(c.req.header("content-type"));
+    if (!mimeType) {
+      throw new HttpException(HttpStatusCode.UNSUPPORTED_MEDIA_TYPE, {
+        code: "voice.audio_unsupported",
+        message: "Record as WebM, Ogg or MP4 audio",
+      });
+    }
     const audio = await readUtterance(c.req.raw);
     const text = await transcribeWebUtterance(providers, audio, {
       language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
+      mimeType,
       signal: c.req.raw.signal,
     });
     for (const [header, value] of Object.entries(rateLimitHeaders)) {

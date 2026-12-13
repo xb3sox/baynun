@@ -9,14 +9,21 @@
  * Speech runs through the shared providers (#526); none is configured until
  * #481, and then the widget hides its call button.
  */
-import { resolveWorkspaceEntitlements } from "../billing/entitlements";
+import { WIDGET_BODY_LIMIT_BYTES } from "../abuse/body-limit";
+import { getVoiceMinuteQuota } from "./metering";
 import { getVoiceProviders } from "./providers";
 import { toSpeakableText } from "./speakable";
 
 import type { AudioChunk, VoiceProviders } from "./providers";
 
-/** Largest recorded utterance accepted (about a minute of compressed audio). */
-export const MAX_WEB_UTTERANCE_BYTES = 1024 * 1024;
+/**
+ * Largest recorded utterance: the widget body cap, enforced on the stream by
+ * `requestBodyLimit` (about two minutes at the widget's 32 kbps).
+ */
+export const MAX_WEB_UTTERANCE_BYTES = WIDGET_BODY_LIMIT_BYTES;
+
+/** Recording containers browsers produce (MediaRecorder): Opus or AAC. */
+export const WEB_UTTERANCE_TYPES = ["audio/webm", "audio/ogg", "audio/mp4"];
 
 /** Longest reply spoken, in characters, so one turn cannot run up the bill. */
 const MAX_SPOKEN_CHARS = 1_500;
@@ -36,14 +43,19 @@ export function webVoiceLanguage(
 
 /**
  * Whether the widget offers a call: speech providers are configured and the
- * workspace's plan includes call minutes.
+ * workspace has plan call minutes left this month (shared with phone calls).
  */
 export async function isWebVoiceAvailable(
   workspaceId: string,
 ): Promise<boolean> {
   if (!getVoiceProviders()) return false;
-  const { limits } = await resolveWorkspaceEntitlements(workspaceId);
-  return limits.maxMonthlyVoiceMinutes > 0;
+  return (await getVoiceMinuteQuota(workspaceId)).remaining > 0;
+}
+
+/** The recording's container from its Content-Type; null when unsupported. */
+export function webUtteranceType(contentType: string | undefined) {
+  const base = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+  return WEB_UTTERANCE_TYPES.includes(base) ? base : null;
 }
 
 async function* once(chunk: AudioChunk): AsyncIterable<AudioChunk> {
@@ -54,7 +66,7 @@ async function* once(chunk: AudioChunk): AsyncIterable<AudioChunk> {
 export async function transcribeWebUtterance(
   providers: VoiceProviders,
   audio: AudioChunk,
-  options: { language: string; signal?: AbortSignal },
+  options: { language: string; mimeType: string; signal?: AbortSignal },
 ): Promise<string> {
   const finals: string[] = [];
   for await (const event of providers.stt.transcribe(once(audio), options)) {
@@ -73,7 +85,10 @@ export function synthesizeWebReply(
 ): ReadableStream<AudioChunk> | null {
   const speakable = toSpeakableText(text).slice(0, MAX_SPOKEN_CHARS);
   if (!speakable) return null;
-  const chunks = providers.tts.synthesize(speakable, options);
+  const chunks = providers.tts.synthesize(speakable, {
+    ...options,
+    mimeType: WEB_VOICE_AUDIO_TYPE,
+  });
   const iterator = chunks[Symbol.asyncIterator]();
   return new ReadableStream<AudioChunk>({
     async pull(controller) {

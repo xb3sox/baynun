@@ -7,7 +7,7 @@
  */
 
 export type CallState = "starting" | "listening" | "thinking" | "speaking";
-export type CallError = "denied" | "unavailable" | "failed";
+export type CallError = "denied" | "unavailable" | "failed" | "idle" | "limit";
 
 /** Microphone failures, as the visitor can act on them. */
 export function micErrorOf(error: unknown): CallError {
@@ -17,13 +17,25 @@ export function micErrorOf(error: unknown): CallError {
     : "unavailable";
 }
 
-/** Whether this browser can record and play a call (HTTPS, mic, recorder). */
+type AudioWindow = Window & {
+  MediaRecorder?: unknown;
+  AudioContext?: typeof AudioContext;
+  webkitAudioContext?: typeof AudioContext;
+};
+
+const audioContextOf = (win: Window) =>
+  (win as AudioWindow).AudioContext ?? (win as AudioWindow).webkitAudioContext;
+
+/**
+ * Whether this browser can hold a call: HTTPS, a microphone, a recorder and
+ * Web Audio (to hear when the visitor stops talking).
+ */
 export function canCall(win: Window = window): boolean {
   return (
     win.isSecureContext &&
     typeof win.navigator.mediaDevices?.getUserMedia === "function" &&
-    typeof (win as Window & { MediaRecorder?: unknown }).MediaRecorder ===
-      "function"
+    typeof (win as AudioWindow).MediaRecorder === "function" &&
+    typeof audioContextOf(win) === "function"
   );
 }
 
@@ -88,6 +100,14 @@ export interface VoiceCallDeps {
 }
 
 const TICK_MS = 100;
+/** Recording bitrate: speech stays clear and a turn stays small. */
+const BITS_PER_SECOND = 32_000;
+/** Silence before the visitor speaks: that recording is dropped, unsent. */
+const PRE_SPEECH_MS = 15_000;
+/** Dropped silent recordings, or unheard turns, in a row that end the call. */
+const MAX_IDLE_TURNS = 4;
+/** Longest call (the server's per-call cap is 30 minutes too). */
+const MAX_CALL_MS = 30 * 60_000;
 
 /**
  * Starts a call; call it from the click handler, so mobile browsers allow
@@ -102,19 +122,20 @@ export function startVoiceCall(deps: VoiceCallDeps): { end: () => void } {
   // Created during the click: iOS then lets it play later replies.
   const player = new Audio();
   player.setAttribute("playsinline", "");
-  const AudioCtx =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
+  const AudioCtx = audioContextOf(window);
   context = AudioCtx ? new AudioCtx() : null;
+  const limit = setTimeout(() => fail("limit"), MAX_CALL_MS);
 
   const end = () => {
     if (ended) return;
     ended = true;
     clearInterval(timer);
+    clearTimeout(limit);
     if (recorder?.state === "recording") recorder.stop();
     player.pause();
     player.removeAttribute("src");
+    // Fires `emptied`, so a reply being played stops waiting.
+    player.load();
     for (const track of stream?.getTracks() ?? []) track.stop();
     void context?.close().catch(() => undefined);
   };
@@ -125,36 +146,41 @@ export function startVoiceCall(deps: VoiceCallDeps): { end: () => void } {
     deps.onError(error);
   };
 
-  /** Records one utterance; resolves with it once the visitor pauses. */
-  const listen = (analyser: AnalyserNode | null): Promise<Blob> =>
+  /**
+   * Records one utterance; resolves with it once the visitor pauses, or
+   * with null after `PRE_SPEECH_MS` of silence (nothing is sent then).
+   */
+  const listen = (analyser: AnalyserNode): Promise<Blob | null> =>
     new Promise((resolve, reject) => {
       if (!stream) return reject(new Error("no stream"));
       const type = recorderType((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(stream, type ? { mimeType: type } : {});
+      const rec = new MediaRecorder(stream, {
+        audioBitsPerSecond: BITS_PER_SECOND,
+        ...(type ? { mimeType: type } : {}),
+      });
       recorder = rec;
       const parts: Blob[] = [];
+      let heard = false;
       rec.addEventListener("dataavailable", (e) => {
         if (e.data.size) parts.push(e.data);
       });
       rec.addEventListener("stop", () =>
-        resolve(new Blob(parts, { type: rec.mimeType || type || "" })),
+        resolve(
+          heard ? new Blob(parts, { type: rec.mimeType || type || "" }) : null,
+        ),
       );
       rec.addEventListener("error", () => reject(new Error("recorder")));
       rec.start();
       deps.onState("listening");
       const endpoint = createEndpointer();
-      const samples = new Uint8Array(analyser?.fftSize ?? 0);
+      const samples = new Uint8Array(analyser.fftSize);
       const begun = Date.now();
       timer = setInterval(() => {
-        // No analyser (old browser): a fixed 6-second turn.
-        let state: "wait" | "speaking" | "done";
-        if (analyser) {
-          analyser.getByteTimeDomainData(samples);
-          state = endpoint(levelOf(samples), Date.now());
-        } else {
-          state = Date.now() - begun >= 6000 ? "done" : "wait";
-        }
-        if (state === "done") {
+        analyser.getByteTimeDomainData(samples);
+        const now = Date.now();
+        const state = endpoint(levelOf(samples), now);
+        if (state !== "wait") heard = true;
+        if (state === "done" || (!heard && now - begun >= PRE_SPEECH_MS)) {
           clearInterval(timer);
           rec.stop();
         }
@@ -194,20 +220,36 @@ export function startVoiceCall(deps: VoiceCallDeps): { end: () => void } {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
-    let analyser: AnalyserNode | null = null;
-    if (context) {
-      void context.resume().catch(() => undefined);
-      analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      context.createMediaStreamSource(stream).connect(analyser);
+    if (!context) {
+      fail("unavailable");
+      return;
     }
+    // A suspended context reads silence: the idle limit then ends the call.
+    await context.resume().catch(() => undefined);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    context.createMediaStreamSource(stream).connect(analyser);
+    let idle = 0;
     for (;;) {
       if (ended) return;
+      if (idle >= MAX_IDLE_TURNS) {
+        fail("idle");
+        return;
+      }
       const audio = await listen(analyser);
       if (ended) return;
+      if (!audio) {
+        idle += 1;
+        continue;
+      }
       deps.onState("thinking");
       const text = (await deps.transcribe(audio)).trim();
-      if (ended || !text) continue;
+      if (ended) return;
+      if (!text) {
+        idle += 1;
+        continue;
+      }
+      idle = 0;
       const reply = await deps.respond(text);
       if (ended || !reply) continue;
       deps.onState("speaking");

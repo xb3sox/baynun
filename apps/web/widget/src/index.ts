@@ -1043,6 +1043,8 @@ function boot() {
       denied: t.micDenied,
       unavailable: t.micUnavailable,
       failed: t.callFailed,
+      idle: t.callIdle,
+      limit: t.callLimit,
     };
 
     function setCallUi(active: boolean, text = "") {
@@ -1100,6 +1102,11 @@ function boot() {
     }
 
     async function speakTurn(text: string): Promise<Blob | null> {
+      // A typed turn still streaming: let it finish, then send the words.
+      for (let waited = 0; waited < 30_000; waited += 250) {
+        if (!busy) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
       const answer = await send(text.slice(0, MAX_CHARS));
       const current = liveSession();
       if (!answer?.id || !current) return null;
