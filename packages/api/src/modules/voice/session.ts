@@ -28,10 +28,26 @@ export interface VoiceSessionOptions {
   /** Spoken once the call is answered, before the caller speaks. */
   greeting?: string;
   /** The agent's reply to one finished caller utterance; null says nothing. */
-  respond: (utterance: string, signal: AbortSignal) => Promise<string | null>;
+  respond: (
+    utterance: string,
+    signal: AbortSignal,
+    controls: VoiceSessionControls,
+  ) => Promise<string | null>;
   onEvent?: (event: VoiceSessionEvent) => void;
   /** Ends the session (e.g. the plan's minutes ran out). */
   signal?: AbortSignal;
+}
+
+/** What `respond` may do besides replying (issue #528: call transfer). */
+export interface VoiceSessionControls {
+  /** Speaks `text` now (barge-in still applies), before the reply. */
+  say(text: string): Promise<void>;
+  /**
+   * Ends the session after this turn. With `hangup` the call is ended;
+   * without it the line stays up (a transfer took it), and the session
+   * ends when the transport's audio does.
+   */
+  end(options?: { hangup?: boolean }): void;
 }
 
 export interface VoiceSessionResult {
@@ -90,15 +106,38 @@ export async function runVoiceSession(
     await transport.clearPlayback();
   };
 
+  // Set by `controls.end` (a holder: closures reassign it).
+  const stop: { ending: { hangup: boolean } | null } = { ending: null };
+  const controls: VoiceSessionControls = {
+    say: (text) => speak(text),
+    end: (opts) => {
+      stop.ending = { hangup: opts?.hangup ?? false };
+    },
+  };
+
+  // Read through a function: `respond` may set it while a turn awaits.
+  const endingOf = () => stop.ending;
+
   const runTurn = async (utterance: string, turn: number): Promise<void> => {
+    if (endingOf()) return;
     try {
-      const reply = await options.respond(utterance, session.signal);
-      // A newer utterance overtook this one: answer that instead.
-      if (reply && turn === latestTurn && !session.signal.aborted) {
+      const reply = await options.respond(utterance, session.signal, controls);
+      // A newer utterance overtook this one: answer that instead (a
+      // closing reply is always spoken).
+      if (
+        reply &&
+        (turn === latestTurn || endingOf()) &&
+        !session.signal.aborted
+      ) {
         await speak(reply);
       }
     } catch (error) {
       emit({ type: "error", error });
+    }
+    const ending = endingOf();
+    if (ending) {
+      session.abort();
+      if (ending.hangup) await transport.hangup();
     }
   };
 

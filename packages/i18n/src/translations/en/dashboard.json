@@ -2392,6 +2392,11 @@
     "voiceCall": {
       "completed": "Call ended · {{duration}}",
       "failed": "Call dropped · {{duration}}"
+    },
+    "voiceTransfer": {
+      "connected": "Call transferred to a team member",
+      "callback": "No one answered the transfer · call back {{number}}",
+      "noAnswer": "No one answered the transfer · callback requested"
     }
   },
   "records": {

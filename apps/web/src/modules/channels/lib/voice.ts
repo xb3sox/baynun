@@ -54,3 +54,32 @@ export function voiceCallEventOf(
   if (typeof durationSeconds !== "number") return null;
   return { status, durationSeconds };
 }
+
+export interface VoiceTransferEvent {
+  status: "connected" | "no_answer";
+  /** Who called and what they said, as handed to the staff member. */
+  summary: string;
+  /** The number to call back when no one answered (null if withheld). */
+  callbackNumber: string | null;
+}
+
+/** The call transfer event (issue #528) a `system` message carries. */
+export function voiceTransferEventOf(
+  metadata: unknown,
+): VoiceTransferEvent | null {
+  if (!metadata || typeof metadata !== "object") return null;
+  const event = (metadata as { voiceTransfer?: unknown }).voiceTransfer;
+  if (!event || typeof event !== "object") return null;
+  const { status, summary, callback } = event as {
+    status?: unknown;
+    summary?: unknown;
+    callback?: { number?: unknown } | null;
+  };
+  if (status !== "connected" && status !== "no_answer") return null;
+  const number = callback?.number;
+  return {
+    status,
+    summary: typeof summary === "string" ? summary : "",
+    callbackNumber: typeof number === "string" ? number : null,
+  };
+}
