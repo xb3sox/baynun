@@ -30,7 +30,8 @@
     "email": {
       "subject": "You've received a new contact form submission",
       "body": "New contact form submission"
-    }
+    },
+    "emailUs": "Or email us at"
   },
   "changelog": {
     "label": "Changelog",
@@ -157,7 +158,6 @@
       "customerName": "Noura"
     },
     "pricing": {
-      "eyebrow": "Pricing",
       "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
       "body": "Start free with no card. Paid plans are in SAR, monthly or yearly; talk to us to start one today.",
@@ -183,7 +183,19 @@
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
       "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly, with the plan's limits locked as they are today.",
-      "metaFees": "Meta's WhatsApp messaging fees are passed through at cost."
+      "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
+      "compare": {
+        "title": "What each plan includes",
+        "feature": "Feature",
+        "conversations": "Conversations a month",
+        "members": "Team members",
+        "included": "Included",
+        "notIncluded": "Not included"
+      },
+      "questions": {
+        "title": "Questions about a plan?",
+        "body": "Tell us about your store and we'll help you pick the right plan."
+      }
     },
     "faq": {
       "title": "Before you start",
