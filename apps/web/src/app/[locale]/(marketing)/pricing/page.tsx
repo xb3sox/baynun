@@ -260,17 +260,24 @@ const PlanComparison = ({ plans, locale, t, tb }: PlanComparisonProps) => {
       >
         {t("landing.pricing.compare.title")}
       </h2>
-      <Table>
+      <Table className="table-fixed [&_th]:wrap-anywhere">
         <TableCaption className="sr-only">
           {t("landing.pricing.compare.title")}
         </TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className="w-2/5">
+            <TableHead
+              scope="col"
+              className="w-2/5 px-2 whitespace-normal sm:px-4"
+            >
               {t("landing.pricing.compare.feature")}
             </TableHead>
             {plans.map((plan) => (
-              <TableHead key={plan.id} scope="col" className="text-center">
+              <TableHead
+                key={plan.id}
+                scope="col"
+                className="px-2 text-center whitespace-normal sm:px-4"
+              >
                 {tb(plan.name)}
               </TableHead>
             ))}
@@ -278,32 +285,47 @@ const PlanComparison = ({ plans, locale, t, tb }: PlanComparisonProps) => {
         </TableHeader>
         <TableBody>
           <TableRow>
-            <TableHead scope="row" className="font-normal whitespace-normal">
+            <TableHead
+              scope="row"
+              className="px-2 font-normal whitespace-normal sm:px-4"
+            >
               {t("landing.pricing.compare.conversations")}
             </TableHead>
             {plans.map((plan) => (
-              <TableCell key={plan.id} className="text-center tabular-nums">
+              <TableCell
+                key={plan.id}
+                className="px-2 text-center tabular-nums sm:px-4"
+              >
                 {number(plan.monthlyConversations)}
               </TableCell>
             ))}
           </TableRow>
           <TableRow>
-            <TableHead scope="row" className="font-normal whitespace-normal">
+            <TableHead
+              scope="row"
+              className="px-2 font-normal whitespace-normal sm:px-4"
+            >
               {t("landing.pricing.compare.members")}
             </TableHead>
             {plans.map((plan) => (
-              <TableCell key={plan.id} className="text-center tabular-nums">
+              <TableCell
+                key={plan.id}
+                className="px-2 text-center tabular-nums sm:px-4"
+              >
                 {number(plan.members)}
               </TableCell>
             ))}
           </TableRow>
           {features.map((feature) => (
             <TableRow key={feature}>
-              <TableHead scope="row" className="font-normal whitespace-normal">
+              <TableHead
+                scope="row"
+                className="px-2 font-normal whitespace-normal sm:px-4"
+              >
                 {tb(`feature.${toFeatureKey(feature)}`)}
               </TableHead>
               {plans.map((plan) => (
-                <TableCell key={plan.id} className="text-center">
+                <TableCell key={plan.id} className="px-2 text-center sm:px-4">
                   {plan.features.includes(feature) ? (
                     <>
                       <Icons.Check
