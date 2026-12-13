@@ -30,6 +30,47 @@ export function validateVoiceNumberDraft(
   return errors;
 }
 
+/** Matches the API's wait between two codes for the same number (#751). */
+export const VOICE_CODE_RESEND_MS = 60_000;
+
+export type VoiceNumberState =
+  | "connected"
+  | "awaitingCode"
+  | "expired"
+  | "disabled";
+
+/**
+ * Where a number stands (#760): it counts as connected only once ownership
+ * is proven (`verifiedAt`); an unproven claim waits for its code until it
+ * expires.
+ */
+export function voiceNumberState(
+  number: {
+    status: string;
+    verifiedAt: string | null;
+    verificationExpiresAt: string | null;
+  },
+  now: number,
+): VoiceNumberState {
+  if (number.verifiedAt) {
+    return number.status === "connected" ? "connected" : "disabled";
+  }
+  const expiresAt = number.verificationExpiresAt
+    ? Date.parse(number.verificationExpiresAt)
+    : Number.NaN;
+  return expiresAt > now ? "awaitingCode" : "expired";
+}
+
+/** The code sent to the number: exactly six digits. */
+export function isVoiceCode(code: string): boolean {
+  return /^\d{6}$/.test(code);
+}
+
+/** Whole seconds until another code may be asked for. */
+export function resendSecondsLeft(until: number, now: number): number {
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
+
 /** `m:ss` (or `h:mm:ss`) for a call's duration. */
 export function formatCallDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));

@@ -358,10 +358,33 @@ const mutations = {
       body,
     }: {
       organizationId: string;
-      body: { agentId: string; phoneNumber: string; provider: "sip" };
+      body: {
+        agentId: string;
+        phoneNumber: string;
+        provider: "sip";
+      };
     }) =>
       unwrap(
         voiceNumbers().$post({ param: { id: organizationId }, json: body }),
+      ),
+  }),
+  // The code sent to a pending number proves the workspace owns it (#760).
+  verifyVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "verify-voice-number"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+      code,
+    }: {
+      organizationId: string;
+      numberId: string;
+      code: string;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].verify.$post({
+          param: { id: organizationId, numberId },
+          json: { code },
+        }),
       ),
   }),
   setVoiceRecording: mutationOptions({
