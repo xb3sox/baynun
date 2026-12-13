@@ -16,6 +16,19 @@ import type { AuditTx } from "../audit/service";
 
 type Executor = AuditTx | typeof db;
 
+/** Telephony-free route marker on `voice_call` rows from the widget (#755). */
+export const WEB_CALL_PROVIDER = "web";
+
+/**
+ * A web call with no turn for this long was abandoned (tab closed, beacon
+ * lost): it bills to its last turn plus `WEB_CALL_TAIL_MS`. The widget ends
+ * an idle call well before this (about a minute of silence).
+ */
+export const WEB_CALL_STALE_MS = 5 * 60_000;
+
+/** Reply playback and listening after a web call's last turn, billed too. */
+export const WEB_CALL_TAIL_MS = 60_000;
+
 /** Whole minutes a call of `durationSeconds` bills (any started minute). */
 export function billedVoiceMinutes(durationSeconds: number): number {
   return durationSeconds > 0 ? Math.ceil(durationSeconds / 60) : 0;
@@ -35,11 +48,24 @@ export async function countMonthlyVoiceMinutes(
   executor: Executor = db,
 ): Promise<number> {
   const { start, end } = utcMonthBounds(now);
+  const staleBefore = new Date(now.getTime() - WEB_CALL_STALE_MS);
   const [row] = await executor
     .select({
       minutes: sql<number>`COALESCE(SUM(
-        CASE WHEN ${voiceCall.status} IN ('in_progress', 'ringing')
-          THEN ${voiceCall.allowedMinutes}
+        CASE
+          -- An abandoned web call (#755) holds only what it used: to its
+          -- last turn plus the tail, until a later turn closes it.
+          WHEN ${voiceCall.status} = 'in_progress'
+            AND ${voiceCall.provider} = ${WEB_CALL_PROVIDER}
+            AND ${lt(voiceCall.updatedAt, staleBefore)}
+          THEN LEAST(
+            ${voiceCall.allowedMinutes},
+            CEIL(EXTRACT(EPOCH FROM (${voiceCall.updatedAt} - COALESCE(${voiceCall.answeredAt}, ${voiceCall.startedAt}))) / 60.0)::int
+              + ${WEB_CALL_TAIL_MS / 60_000}
+          )
+          -- A placed outbound call (#530) reserves while it rings too.
+          WHEN ${voiceCall.status} IN ('in_progress', 'ringing')
+            THEN ${voiceCall.allowedMinutes}
           ELSE ${voiceCall.billedMinutes}
         END
       ), 0)::int`,
