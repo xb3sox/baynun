@@ -3,6 +3,8 @@
  * rounded up, from answer to hang-up. A call in progress counts the minutes
  * it reserved when answered (`allowedMinutes`), so concurrent calls share
  * one budget and a call never closed cannot hold more than its reservation.
+ * An outbound call (#530) reserves when it is placed, so it counts while
+ * `ringing` too.
  */
 import { and, eq, gte, lt, sql } from "@workspace/db";
 import { voiceCall } from "@workspace/db/schema";
@@ -36,7 +38,7 @@ export async function countMonthlyVoiceMinutes(
   const [row] = await executor
     .select({
       minutes: sql<number>`COALESCE(SUM(
-        CASE WHEN ${voiceCall.status} = 'in_progress'
+        CASE WHEN ${voiceCall.status} IN ('in_progress', 'ringing')
           THEN ${voiceCall.allowedMinutes}
           ELSE ${voiceCall.billedMinutes}
         END

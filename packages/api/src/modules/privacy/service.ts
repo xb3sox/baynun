@@ -292,11 +292,17 @@ export async function eraseContact(input: {
           inArray(conversation.id, lockedConversationIds),
         ),
       );
-    // Phone calls (issue #526) keep their minutes for billing; the caller's
-    // number and the link to the contact and its conversations go.
+    // Phone calls (issue #526) keep their minutes for billing; the
+    // contact's number (the caller's, or the callee's of an outbound call,
+    // #530) and the link to the contact and its conversations go.
     await tx
       .update(voiceCall)
-      .set({ fromNumber: "erased", contactId: null, conversationId: null })
+      .set({
+        fromNumber: sql`case when ${voiceCall.direction} = 'outbound' then ${voiceCall.fromNumber} else 'erased' end`,
+        toNumber: sql`case when ${voiceCall.direction} = 'outbound' then 'erased' else ${voiceCall.toNumber} end`,
+        contactId: null,
+        conversationId: null,
+      })
       .where(
         and(
           eq(voiceCall.workspaceId, workspaceId),

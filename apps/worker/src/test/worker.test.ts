@@ -37,6 +37,7 @@ import {
   runBillingReconcileLoop,
   runCampaignLoop,
   runMissionLoop,
+  runVoiceCampaignLoop,
   runConversationAnalysisLoop,
   runWeeklyReportLoop,
   runTelegramOutboxLoop,
@@ -844,6 +845,43 @@ describe("WhatsApp campaign loop (issue #531)", () => {
     });
     expect(calls).toBe(3);
     expect(queued).toBe(4);
+  });
+});
+
+describe("voice campaign loop (issue #530)", () => {
+  it("is off without a telephony dialer (#481) or when null", async () => {
+    expect(
+      await runVoiceCampaignLoop({
+        maxIterations: 2,
+        voiceCampaignIntervalMs: 1,
+      }),
+    ).toBe(0);
+    expect(
+      await runVoiceCampaignLoop({ voiceCampaigns: null, maxIterations: 2 }),
+    ).toBe(0);
+  });
+
+  it("counts placed calls and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const dialed = await runVoiceCampaignLoop({
+      maxIterations: 3,
+      voiceCampaignIntervalMs: 1,
+      voiceCampaigns: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("db down");
+        return {
+          started: 0,
+          claimed: calls === 1 ? 3 : 0,
+          dialed: calls === 1 ? 2 : 0,
+          deferred: calls === 1 ? 1 : 0,
+          finished: 0,
+          failed: 0,
+          completed: 0,
+        };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(dialed).toBe(2);
   });
 });
 
