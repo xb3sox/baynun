@@ -132,6 +132,18 @@ export const planSchema = z.object({
   variants: z.array(variantSchema),
 });
 
+/**
+ * A one-off pack of extra monthly AI credits (#412). Bought with a single
+ * payment; its credits raise the workspace's allowance until the end of the
+ * UTC month it was paid in. `cost` is in minor units, charged as is.
+ */
+export const topUpPackSchema = z.object({
+  id: z.string(),
+  credits: z.number().int().positive(),
+  cost: z.number().int().positive(),
+  currency: z.string(),
+});
+
 export const billingConfigSchema = z.object({
   plans: z.array(planSchema).refine(
     (plans) => {
@@ -143,6 +155,13 @@ export const billingConfigSchema = z.object({
     },
   ),
   discounts: z.array(discountSchema).optional().default([]),
+  topUpPacks: z
+    .array(topUpPackSchema)
+    .optional()
+    .default([])
+    .refine((packs) => new Set(packs.map((p) => p.id)).size === packs.length, {
+      message: "You can't have two top-up packs with the same id!",
+    }),
 });
 
 export type BillingConfig = z.infer<typeof billingConfigSchema>;
@@ -150,3 +169,4 @@ export type BillingConfigPlan = z.infer<typeof planSchema>;
 export type BillingConfigVariant = z.infer<typeof variantSchema>;
 export type BillingConfigDiscount = z.infer<typeof discountSchema>;
 export type BillingConfigTier = z.infer<typeof tierSchema>;
+export type BillingConfigTopUpPack = z.infer<typeof topUpPackSchema>;

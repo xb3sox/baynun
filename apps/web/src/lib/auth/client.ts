@@ -14,7 +14,7 @@ import {
 } from "@workspace/auth/client/web";
 import { ExecutionSide, Platform } from "@workspace/shared/constants";
 
-import envConfig from "../../../env.config";
+import envConfig from "../../../env.client";
 
 import type { auth } from "@workspace/auth/server";
 
@@ -34,6 +34,7 @@ export const authClient = createAuthClient({
     organizationClient({
       ac,
       roles,
+      teams: { enabled: true },
     }),
     passkeyClient(),
     lastLoginMethodClient(),

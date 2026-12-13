@@ -1,11 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
-import { Button } from "@workspace/ui-web/button";
+import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Sheet,
@@ -16,12 +16,21 @@ import {
 } from "@workspace/ui-web/sheet";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
+import { pathsConfig } from "~/config/paths";
 import { CopyValue } from "~/modules/common/records/copy-value";
+import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { inbox } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { contactLabel } from "../lib/state";
 import { ContactLeadStatus } from "./contact-lead-status";
+import { ContactInitial } from "./conversation-row";
+import { ConversationTeam } from "./conversation-team";
+import {
+  ConversationCustomStatus,
+  ConversationTickets,
+} from "./conversation-tickets";
+import { EraseContact } from "./erase-contact";
 import { ExportDialog } from "./export-dialog";
 import { Notice } from "./notice";
 
@@ -37,6 +46,9 @@ function ContactDetails({
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const [exportOpen, setExportOpen] = useState(false);
+  const { organization: organizationSlug } = useParams<{
+    organization: string;
+  }>();
   const query = useQuery(
     inbox.queries.conversation(organizationId, conversationId),
   );
@@ -49,7 +61,7 @@ function ContactDetails({
         aria-label={t("inbox.contact.title")}
         className="flex flex-col gap-3 p-4"
       >
-        <Skeleton className="size-10 rounded-full" />
+        <Skeleton className="size-10 rounded-lg" />
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-4 w-1/2" />
         <Skeleton className="h-4 w-3/4" />
@@ -60,6 +72,7 @@ function ContactDetails({
     return (
       <Notice
         title={t("inbox.contact.loadError")}
+        description={t("loadError.fix")}
         action={
           <Button variant="outline" onClick={() => void query.refetch()}>
             {t("inbox.retry")}
@@ -85,12 +98,10 @@ function ContactDetails({
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-3">
-        <Avatar>
-          <AvatarFallback>{Array.from(name)[0]?.toUpperCase()}</AvatarFallback>
-        </Avatar>
+        <ContactInitial name={name} className="size-10" />
         <p
           dir="auto"
-          className="min-w-0 flex-1 text-base font-semibold break-words"
+          className="font-heading min-w-0 flex-1 text-base leading-normal font-bold break-words"
         >
           {name}
         </p>
@@ -162,6 +173,20 @@ function ContactDetails({
             t("inbox.unassigned")
           )}
         </Field>
+        <Field label={t("inbox.teams.field")}>
+          <ConversationTeam
+            organizationId={organizationId}
+            conversationId={conversationId}
+            team={conversation.team}
+          />
+        </Field>
+        <Field label={t("inbox.tickets.status")}>
+          <ConversationCustomStatus
+            organizationId={organizationId}
+            conversationId={conversationId}
+            status={conversation.customStatus}
+          />
+        </Field>
         <Field label={t("inbox.contact.started")}>
           <time dateTime={conversation.createdAt}>
             {formatDateTime(conversation.createdAt, i18n.language)}
@@ -174,6 +199,23 @@ function ContactDetails({
         </Field>
       </dl>
 
+      <ConversationTickets
+        organizationId={organizationId}
+        organizationSlug={organizationSlug}
+        conversation={conversation}
+      />
+
+      {contact?.id ? (
+        <Link
+          href={pathsConfig.dashboard
+            .organization(organizationSlug)
+            .contacts.contact(contact.id)}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          <Icons.UserRound aria-hidden />
+          {t("contacts.detail.open")}
+        </Link>
+      ) : null}
       <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
         <Icons.Download aria-hidden />
         {t("inbox.export.open")}
@@ -184,6 +226,17 @@ function ContactDetails({
         open={exportOpen}
         onOpenChange={setExportOpen}
       />
+      {contact?.id ? (
+        <EraseContact
+          organizationId={organizationId}
+          contact={{
+            id: contact.id,
+            name: contact.name,
+            phone: contact.phone,
+            email: contact.email,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

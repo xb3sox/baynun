@@ -5,6 +5,7 @@ import {
   NOTIFICATION_PAGE,
   notificationHref,
   notificationKind,
+  notificationShowsBody,
   unreadCount,
 } from "./notifications";
 
@@ -25,6 +26,28 @@ describe("notificationKind", () => {
     expect(notificationKind({ type: "system", title: "Other" })).toBe("system");
     expect(notificationKind({ type: "lead", title: "New lead captured" })).toBe(
       "lead",
+    );
+  });
+});
+
+describe("SLA alerts (issue #521)", () => {
+  it("are told apart by their stored titles and show the policy name", () => {
+    const atRisk = notificationKind({ type: "system", title: "SLA at risk" });
+    const breached = notificationKind({
+      type: "system",
+      title: "SLA breached",
+    });
+    expect(atRisk).toBe("slaAtRisk");
+    expect(breached).toBe("slaBreached");
+    expect(notificationShowsBody(atRisk)).toBe(true);
+    expect(notificationShowsBody(breached)).toBe(true);
+    expect(notificationShowsBody("sendFailed")).toBe(false);
+    expect(notificationShowsBody("system")).toBe(false);
+  });
+
+  it("never match a title inherited from Object", () => {
+    expect(notificationKind({ type: "system", title: "constructor" })).toBe(
+      "system",
     );
   });
 });

@@ -6,8 +6,10 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   vector,
 } from "drizzle-orm/pg-core";
 
@@ -52,6 +54,17 @@ export const ingestionJobStatusEnum = pgEnum("ingestion_job_status", [
 ]);
 
 /**
+ * What a job does: crawl a website, read a stored file, index text kept in
+ * the job's payload, or move an agent's vectors to another embedding model.
+ */
+export const ingestionJobTypeEnum = pgEnum("ingestion_job_type", [
+  "crawl",
+  "file",
+  "inline",
+  "migrate",
+]);
+
+/**
  * The database clock (UTC, like the timestamps written from JS). A source's
  * updatedAt and a failed job's completedAt are compared to tell whether a
  * failed refresh is still the source's latest outcome, so both come from this
@@ -61,6 +74,12 @@ export const ingestionJobStatusEnum = pgEnum("ingestion_job_status", [
  */
 export const dbClockUtc = (): SQL =>
   sql`(clock_timestamp() AT TIME ZONE 'utc')`;
+
+/**
+ * Size of the stored vectors. Changing it is a data migration first
+ * (docs/runbooks/embedding-dimension-migration.md), then this constant.
+ */
+export const EMBEDDING_VECTOR_DIMENSIONS = 1536;
 
 export const dataSource = pgTable(
   "data_source",
@@ -78,18 +97,41 @@ export const dataSource = pgTable(
     storagePath: text(),
     contentHash: text().notNull(),
     embeddingModel: text().notNull().default("text-embedding-3-small"),
-    embeddingDimensions: integer().notNull().default(1536),
+    embeddingDimensions: integer()
+      .notNull()
+      .default(EMBEDDING_VECTOR_DIMENSIONS),
+    /**
+     * Where the stored vectors were embedded (issue #199): "openai" (any
+     * OpenAI-compatible API) or "offline", and the API host (null offline).
+     * Null provider: unknown, so never reused or queried.
+     */
+    embeddingProvider: text(),
+    embeddingEndpoint: text(),
     totalTokens: integer().notNull().default(0),
     totalChunks: integer().notNull().default(0),
     lastSyncedAt: timestamp(),
     syncSchedule: text(),
     metadata: jsonb().$type<Record<string, unknown>>(),
+    /**
+     * The text of a pasted article (`text` source), kept as written so the
+     * help center can show it: chunks overlap and are not the article (#520).
+     */
+    articleBody: text(),
+    /** The item's address in the workspace help center (#520). */
+    publicSlug: text(),
+    /** Set while the item is published in the help center; null is hidden. */
+    publishedAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp().notNull().$onUpdate(dbClockUtc),
   },
   (t) => [
     index("data_source_workspace_agent_idx").on(t.workspaceId, t.agentId),
     index("data_source_content_hash_idx").on(t.workspaceId, t.contentHash),
+    // One help center address per item within a workspace; kept while
+    // unpublished so publishing again keeps the link.
+    uniqueIndex("data_source_workspace_public_slug_idx")
+      .on(t.workspaceId, t.publicSlug)
+      .where(sql`${t.publicSlug} is not null`),
   ],
 );
 
@@ -111,7 +153,7 @@ export const documentChunk = pgTable(
     tokenCount: integer().notNull(),
     pageNumber: integer(),
     heading: text(),
-    embedding: vector({ dimensions: 1536 }).notNull(),
+    embedding: vector({ dimensions: EMBEDDING_VECTOR_DIMENSIONS }).notNull(),
     // Arabic-normalised `simple` vector plus English stems of the Latin
     // text. kb_search_document() is defined in migration 0033 and must stay
     // in step with kb_search_query(), which builds the query side.
@@ -138,9 +180,13 @@ export const ingestionJob = pgTable(
     workspaceId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    sourceId: text()
-      .notNull()
-      .references(() => dataSource.id, { onDelete: "cascade" }),
+    /** Null only for an agent-wide job (embedding migration). */
+    sourceId: text().references(() => dataSource.id, { onDelete: "cascade" }),
+    /** Set for an agent-wide job (embedding migration). */
+    agentId: text().references(() => agent.id, { onDelete: "cascade" }),
+    type: ingestionJobTypeEnum().notNull().default("file"),
+    /** Inline text to index, or the migration target; read by the worker. */
+    payload: jsonb().$type<Record<string, unknown>>(),
     idempotencyKey: text().notNull(),
     status: ingestionJobStatusEnum().notNull().default("queued"),
     attempts: integer().notNull().default(0),
@@ -156,7 +202,35 @@ export const ingestionJob = pgTable(
   (t) => [
     index("ingestion_job_source_idx").on(t.sourceId),
     index("ingestion_job_status_idx").on(t.status),
+    // One queued or running job per source, and one migration per agent.
+    uniqueIndex("ingestion_job_one_active_per_source_idx")
+      .on(t.sourceId)
+      .where(sql`${t.status} in ('queued', 'processing')`),
+    uniqueIndex("ingestion_job_one_active_migrate_per_agent_idx")
+      .on(t.agentId)
+      .where(
+        sql`${t.type} = 'migrate' and ${t.status} in ('queued', 'processing')`,
+      ),
   ],
+);
+
+/**
+ * New vectors of an embedding migration, written batch by batch so the
+ * worker never holds an agent's chunks in memory. The finished migration
+ * swaps them in with one statement; a retried attempt resumes from them.
+ */
+export const embeddingMigrationStage = pgTable(
+  "embedding_migration_stage",
+  {
+    jobId: text()
+      .notNull()
+      .references(() => ingestionJob.id, { onDelete: "cascade" }),
+    chunkId: text()
+      .notNull()
+      .references(() => documentChunk.id, { onDelete: "cascade" }),
+    embedding: vector({ dimensions: EMBEDDING_VECTOR_DIMENSIONS }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.jobId, t.chunkId] })],
 );
 
 export const dataSourceRelations = relations(dataSource, ({ many, one }) => ({

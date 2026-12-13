@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import * as z from "zod";
 
 import { MemberRole } from "@workspace/auth";
@@ -16,7 +17,19 @@ import {
   validate,
 } from "../../middleware";
 import { extractRequestAuditMeta } from "../audit/service";
+import {
+  MAX_TELEGRAM_BUTTON_CHARS,
+  MAX_TELEGRAM_BUTTONS,
+} from "../channels/telegram/outbound";
+import { MAX_TELEGRAM_CAPTION_CHARS } from "../channels/telegram/parse";
 import { templateParameterSchema } from "../whatsapp/templates";
+import { applyBulkAction, BULK_MAX_CONVERSATIONS } from "./bulk";
+import { replyCollisionShape } from "./collision";
+import {
+  announcePresence,
+  PRESENCE_STATES,
+  subscribePresence,
+} from "./presence";
 import {
   addConversationLabel,
   addInternalNote,
@@ -28,6 +41,7 @@ import {
   deleteLabel,
   exportConversation,
   getConversation,
+  getInboxTeams,
   getQueueCounts,
   listConversationMessages,
   listCannedResponses,
@@ -36,14 +50,37 @@ import {
   listNotifications,
   markConversationRead,
   markNotificationsRead,
+  pushChannelReply,
   removeConversationLabel,
   retryMessageSend,
   sendStaffReply,
   sendTemplateMessage,
+  setAgentDefaultTeam,
+  setConversationTeam,
+  setInboxAvailability,
+  setMemberCapacity,
   updateCannedResponse,
   updateConversationFlags,
   updateLabel,
 } from "./service";
+import {
+  createChildTicket,
+  createCustomStatus,
+  deleteCustomStatus,
+  listCustomStatuses,
+  listMergeCandidates,
+  mergeConversations,
+  setConversationCustomStatus,
+  updateCustomStatus,
+} from "./tickets";
+import {
+  getTranslationSettings,
+  MAX_TRANSLATION_BATCH,
+  setStaffLanguage,
+  setWorkspaceTranslation,
+  translateMessages,
+  translationLanguageSchema,
+} from "./translation";
 
 import type { InboxActor } from "./service";
 import type { User } from "@workspace/auth";
@@ -56,6 +93,8 @@ const listConversationsQuerySchema = z.object({
   handlingMode: z.enum(conversationHandlingModeEnum.enumValues).optional(),
   assignee: z.union([z.enum(["me", "unassigned"]), id]).optional(),
   labelId: id.optional(),
+  teamId: id.optional(),
+  customStatusId: id.optional(),
   channel: z.enum(conversationChannelEnum.enumValues).optional(),
   agentId: id.optional(),
   unread: z.stringbool().optional(),
@@ -71,8 +110,76 @@ const listMessagesQuerySchema = z.object({
 
 const readBodySchema = z.object({ throughMessageId: id });
 
-const messageBodySchema = z.object({
-  content: z.string().trim().min(1).max(4000),
+const messageBodySchema = z
+  .object({
+    content: z.string().trim().min(1).max(4000),
+    // Telegram extras (refused on other channels): a photo Telegram fetches
+    // itself, captioned with the content, and inline keyboard buttons.
+    imageUrl: z
+      .url({ protocol: /^https$/ })
+      .max(2048)
+      .optional(),
+    buttons: z
+      .array(z.string().trim().min(1).max(MAX_TELEGRAM_BUTTON_CHARS))
+      .min(1)
+      .max(MAX_TELEGRAM_BUTTONS)
+      .optional(),
+  })
+  .refine(
+    (v) => !v.imageUrl || v.content.length <= MAX_TELEGRAM_CAPTION_CHARS,
+    {
+      message: `A photo caption is at most ${MAX_TELEGRAM_CAPTION_CHARS} characters`,
+      path: ["content"],
+    },
+  );
+
+/**
+ * Issue #517: what the sender had seen, for the reply collision check.
+ * `translate`: send it in the customer's language (issue #516).
+ */
+const replyBodySchema = messageBodySchema.extend({
+  ...replyCollisionShape,
+  translate: z.boolean().optional(),
+});
+
+const presenceBodySchema = z.object({
+  conversationId: id,
+  state: z.enum(PRESENCE_STATES),
+});
+
+const bulkBodySchema = z.object({
+  conversationIds: z.array(id).min(1).max(BULK_MAX_CONVERSATIONS),
+  action: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("assign"), userId: id.nullable() }),
+    z.object({ type: z.literal("team"), teamId: id.nullable() }),
+    z.object({
+      type: z.enum(["label_add", "label_remove"]),
+      labelId: id,
+    }),
+    z.object({ type: z.enum(["resolve", "reopen"]) }),
+  ]),
+});
+
+/** Keeps proxies from closing an idle presence stream. */
+const PRESENCE_PING_MS = 20_000;
+/**
+ * A presence stream ends after this long and the browser reconnects, so the
+ * session and membership are checked again (EventSource retries by itself).
+ */
+const PRESENCE_STREAM_MAX_MS = 5 * 60_000;
+const STREAM_HEADERS = [
+  ["cache-control", "no-cache, no-transform"],
+  ["x-accel-buffering", "no"],
+] as const;
+
+const translateBodySchema = z.object({
+  messageIds: z.array(id).min(1).max(MAX_TRANSLATION_BATCH),
+});
+
+const translationToggleSchema = z.object({ enabled: z.boolean() });
+
+const languageBodySchema = z.object({
+  language: translationLanguageSchema.nullable(),
 });
 
 const retryBodySchema = z.object({
@@ -82,9 +189,20 @@ const retryBodySchema = z.object({
 const templateMessageSchema = z.object({
   templateId: id,
   parameters: z.array(templateParameterSchema).max(50).default([]),
+  // A template is a reply too: same collision check (issue #517).
+  ...replyCollisionShape,
 });
 
 const assignBodySchema = z.object({ userId: id.nullable() });
+
+const teamBodySchema = z.object({ teamId: id.nullable() });
+
+const availabilityBodySchema = z.object({ online: z.boolean() });
+
+/** Null: no cap. Zero keeps auto-assignment from picking the member. */
+const capacityBodySchema = z.object({
+  maxOpenConversations: z.number().int().min(0).max(500).nullable(),
+});
 
 const flagsBodySchema = z
   .object({
@@ -120,6 +238,28 @@ const updateCannedSchema = createCannedSchema
   .refine((v) => v.title !== undefined || v.body !== undefined, {
     message: "Nothing to update",
   });
+
+const createStatusSchema = z.object({
+  name: z.string().trim().min(1).max(50),
+  color: labelColor.optional(),
+});
+
+const updateStatusSchema = createStatusSchema
+  .partial()
+  .refine((v) => v.name !== undefined || v.color !== undefined, {
+    message: "Nothing to update",
+  });
+
+const customStatusBodySchema = z.object({ customStatusId: id.nullable() });
+
+const childTicketSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  note: z.string().trim().min(1).max(4000).optional(),
+  assigneeId: id.nullable().optional(),
+  teamId: id.nullable().optional(),
+});
+
+const mergeBodySchema = z.object({ sourceConversationId: id });
 
 const exportQuerySchema = z.object({
   format: z.enum(["json", "csv"]).default("json"),
@@ -213,6 +353,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
         await listConversationMessages({
           workspaceId: c.req.param("id") ?? "",
           conversationId: c.req.param("conversationId"),
+          viewerId: c.var.user.id,
           ...c.req.valid("query"),
         }),
       ),
@@ -220,48 +361,66 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
   .post(
     `${conversationPath}/messages`,
     member(),
-    validate("json", messageBodySchema),
+    validate("json", replyBodySchema),
+    async (c) => {
+      const actor = actorOf(c);
+      // Collision fields (issue #517) and `translate` (issue #516).
+      const { content, imageUrl, buttons, ...options } = c.req.valid("json");
+      const saved = await sendStaffReply(
+        actor,
+        c.req.param("conversationId"),
+        { content, imageUrl, buttons },
+        options,
+      );
+      return c.json({ message: await pushChannelReply(actor, saved) }, 201);
+    },
+  )
+  .post(
+    `${conversationPath}/translations`,
+    member(),
+    validate("json", translateBodySchema),
     async (c) =>
       c.json(
-        {
-          message: await sendStaffReply(
-            actorOf(c),
-            c.req.param("conversationId"),
-            c.req.valid("json").content,
-          ),
-        },
-        201,
+        await translateMessages(
+          actorOf(c),
+          c.req.param("conversationId"),
+          c.req.valid("json").messageIds,
+        ),
       ),
   )
   .post(
     `${conversationPath}/messages/:messageId/retry`,
     member(),
     validate("json", retryBodySchema),
-    async (c) =>
-      c.json({
-        message: await retryMessageSend(
-          actorOf(c),
-          c.req.param("conversationId"),
-          c.req.param("messageId"),
-          c.req.valid("json"),
-        ),
-      }),
+    async (c) => {
+      const actor = actorOf(c);
+      const updated = await retryMessageSend(
+        actor,
+        c.req.param("conversationId"),
+        c.req.param("messageId"),
+        c.req.valid("json"),
+      );
+      return c.json({ message: await pushChannelReply(actor, updated) });
+    },
   )
   .post(
     `${conversationPath}/template-messages`,
     member(),
     validate("json", templateMessageSchema),
-    async (c) =>
-      c.json(
+    async (c) => {
+      const { templateId, parameters, ...collision } = c.req.valid("json");
+      return c.json(
         {
           message: await sendTemplateMessage(
             actorOf(c),
             c.req.param("conversationId"),
-            c.req.valid("json"),
+            { templateId, parameters },
+            collision,
           ),
         },
         201,
-      ),
+      );
+    },
   )
   .post(
     `${conversationPath}/notes`,
@@ -341,6 +500,152 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
         ),
       }),
   )
+  .post(
+    `${conversationPath}/team`,
+    member(),
+    validate("json", teamBodySchema),
+    async (c) =>
+      c.json({
+        conversation: await setConversationTeam(
+          actorOf(c),
+          c.req.param("conversationId"),
+          c.req.valid("json").teamId,
+        ),
+      }),
+  )
+  .get("/translation", member(), async (c) =>
+    c.json(
+      await getTranslationSettings(c.req.param("id") ?? "", c.var.user.id),
+    ),
+  )
+  .put(
+    "/translation",
+    member(MemberRole.ADMIN),
+    validate("json", translationToggleSchema),
+    async (c) =>
+      c.json(
+        await setWorkspaceTranslation(actorOf(c), c.req.valid("json").enabled),
+      ),
+  )
+  .put(
+    "/translation/language",
+    member(),
+    validate("json", languageBodySchema),
+    async (c) =>
+      c.json(await setStaffLanguage(actorOf(c), c.req.valid("json").language)),
+  )
+  .post(
+    "/conversations/bulk",
+    member(),
+    validate("json", bulkBodySchema),
+    async (c) => {
+      const { conversationIds, action } = c.req.valid("json");
+      return c.json(await applyBulkAction(actorOf(c), conversationIds, action));
+    },
+  )
+  // Presence (issue #517): who views or types where, live over SSE.
+  .get("/presence", member(), (c) => {
+    const res = streamSSE(c, async (stream) => {
+      let end: ReturnType<typeof setTimeout> | undefined;
+      let ping: ReturnType<typeof setInterval> | undefined;
+      let subscription:
+        | Awaited<ReturnType<typeof subscribePresence>>
+        | undefined;
+      try {
+        // Ends when the browser leaves or the stream reaches its lifetime.
+        const finished = new Promise<void>((resolve) => {
+          stream.onAbort(resolve);
+          c.req.raw.signal.addEventListener("abort", () => resolve());
+          end = setTimeout(resolve, PRESENCE_STREAM_MAX_MS);
+        });
+        subscription = await subscribePresence(
+          c.req.param("id") ?? "",
+          (event) =>
+            void stream.writeSSE({
+              event: "presence",
+              data: JSON.stringify(event),
+            }),
+        );
+        ping = setInterval(
+          () => void stream.write(": ping\n\n"),
+          PRESENCE_PING_MS,
+        );
+        await stream.writeSSE({
+          event: "snapshot",
+          data: JSON.stringify({ entries: subscription.snapshot }),
+          retry: 3_000,
+        });
+        await finished;
+      } finally {
+        clearInterval(ping);
+        clearTimeout(end);
+        await subscription?.close();
+      }
+    });
+    // No compression or proxy buffering may hold events back. Set on both:
+    // Hono merges headers set through `c` into the returned response.
+    for (const [name, value] of STREAM_HEADERS) {
+      c.header(name, value);
+      res.headers.set(name, value);
+    }
+    return res;
+  })
+  .post(
+    "/presence",
+    member(),
+    validate("json", presenceBodySchema),
+    async (c) => {
+      const { conversationId, state } = c.req.valid("json");
+      await announcePresence(
+        {
+          workspaceId: c.req.param("id") ?? "",
+          userId: c.var.user.id,
+          name: c.var.user.name,
+        },
+        conversationId,
+        state,
+      );
+      return c.json({ success: true });
+    },
+  )
+  .get("/teams", member(), async (c) =>
+    c.json(await getInboxTeams(c.req.param("id") ?? "")),
+  )
+  .put(
+    "/availability",
+    member(),
+    validate("json", availabilityBodySchema),
+    async (c) =>
+      c.json(
+        await setInboxAvailability(actorOf(c), c.req.valid("json").online),
+      ),
+  )
+  .patch(
+    "/staff/:userId",
+    member(MemberRole.ADMIN),
+    validate("json", capacityBodySchema),
+    async (c) =>
+      c.json(
+        await setMemberCapacity(
+          actorOf(c),
+          c.req.param("userId"),
+          c.req.valid("json").maxOpenConversations,
+        ),
+      ),
+  )
+  .put(
+    "/agents/:agentId/default-team",
+    member(MemberRole.ADMIN),
+    validate("json", teamBodySchema),
+    async (c) =>
+      c.json(
+        await setAgentDefaultTeam(
+          actorOf(c),
+          c.req.param("agentId"),
+          c.req.valid("json").teamId,
+        ),
+      ),
+  )
   .patch(
     conversationPath,
     member(),
@@ -354,6 +659,105 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
         ),
       }),
   )
+  .put(
+    `${conversationPath}/custom-status`,
+    member(),
+    validate("json", customStatusBodySchema),
+    async (c) => {
+      await setConversationCustomStatus(
+        actorOf(c),
+        c.req.param("conversationId"),
+        c.req.valid("json").customStatusId,
+      );
+      return c.json({
+        conversation: await getConversation(
+          c.req.param("id") ?? "",
+          c.req.param("conversationId"),
+        ),
+      });
+    },
+  )
+  .post(
+    `${conversationPath}/children`,
+    member(),
+    validate("json", childTicketSchema),
+    async (c) => {
+      const childId = await createChildTicket(
+        actorOf(c),
+        c.req.param("conversationId"),
+        c.req.valid("json"),
+      );
+      return c.json(
+        {
+          conversation: await getConversation(c.req.param("id") ?? "", childId),
+        },
+        201,
+      );
+    },
+  )
+  .get(`${conversationPath}/merge-candidates`, member(), async (c) =>
+    c.json({
+      conversations: await listMergeCandidates(
+        c.req.param("id") ?? "",
+        c.req.param("conversationId"),
+      ),
+    }),
+  )
+  .post(
+    `${conversationPath}/merge`,
+    member(),
+    validate("json", mergeBodySchema),
+    async (c) => {
+      await mergeConversations(
+        actorOf(c),
+        c.req.param("conversationId"),
+        c.req.valid("json").sourceConversationId,
+      );
+      return c.json({
+        conversation: await getConversation(
+          c.req.param("id") ?? "",
+          c.req.param("conversationId"),
+        ),
+      });
+    },
+  )
+  .get("/custom-statuses", member(), async (c) =>
+    c.json({
+      customStatuses: await listCustomStatuses(c.req.param("id") ?? ""),
+    }),
+  )
+  .post(
+    "/custom-statuses",
+    member(MemberRole.ADMIN),
+    validate("json", createStatusSchema),
+    async (c) =>
+      c.json(
+        {
+          customStatus: await createCustomStatus(
+            actorOf(c),
+            c.req.valid("json"),
+          ),
+        },
+        201,
+      ),
+  )
+  .patch(
+    "/custom-statuses/:statusId",
+    member(MemberRole.ADMIN),
+    validate("json", updateStatusSchema),
+    async (c) =>
+      c.json({
+        customStatus: await updateCustomStatus(
+          actorOf(c),
+          c.req.param("statusId"),
+          c.req.valid("json"),
+        ),
+      }),
+  )
+  .delete("/custom-statuses/:statusId", member(MemberRole.ADMIN), async (c) => {
+    await deleteCustomStatus(actorOf(c), c.req.param("statusId"));
+    return c.json({ success: true });
+  })
   .post(
     `${conversationPath}/labels`,
     member(),

@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 
 import { useTranslation } from "@workspace/i18n";
@@ -19,9 +20,18 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { inbox, InboxApiError } from "../lib/api";
+import {
+  collisionFields,
+  isBaselineReady,
+  replyBaselineOf,
+  threadMessagesQuery,
+} from "../lib/collision";
 import { dayKey, formatDayLabel } from "../lib/format";
-import { actionsFor } from "../lib/state";
+import { actionsFor, deliveryThreadOf, isReplyCollision } from "../lib/state";
+import { isTranslating } from "../lib/translation";
+import { useAutoTranslate } from "../lib/use-auto-translate";
 import { useConversationActions } from "../lib/use-conversation-actions";
+import { usePresenceAnnouncer } from "../lib/use-presence";
 import { Composer } from "./composer";
 import { MessageItem } from "./message-item";
 import { Notice } from "./notice";
@@ -29,8 +39,11 @@ import { useAnnounce, useInboxShortcuts } from "./shortcuts";
 import { TemplateComposer } from "./template-composer";
 import { ThreadHeader } from "./thread-header";
 
+import type { CollisionCheck } from "../lib/api";
+import type { ReplyBaseline } from "../lib/collision";
 import type { InboxMessage } from "../lib/types";
 import type { ComposerHandle } from "./composer";
+import type { TelegramExtras } from "~/modules/channels/lib/telegram";
 
 const STICK_TO_BOTTOM_PX = 96;
 
@@ -58,9 +71,9 @@ export function Thread({
     inbox.queries.conversation(organizationId, conversationId),
   );
   const messagesQuery = useInfiniteQuery(
-    inbox.queries.messages(organizationId, conversationId),
+    threadMessagesQuery(organizationId, conversationId),
   );
-  const { action, assign, markRead, send, retry, sendTemplate } =
+  const { action, assign, markRead, send, retry, approveDraft, sendTemplate } =
     useConversationActions({
       organizationId,
       conversationId,
@@ -111,6 +124,144 @@ export function Thread({
   }, [messagesQuery.data]);
 
   const conversation = conversationQuery.data?.conversation;
+
+  // Auto-translate (issue #516): customer messages arrive in the reader's
+  // language; replies can go out in the customer's.
+  const translationQuery = useQuery(inbox.queries.translation(organizationId));
+  const translating = isTranslating(translationQuery.data);
+  useAutoTranslate({
+    organizationId,
+    conversationId,
+    messages,
+    language: translating ? (translationQuery.data?.language ?? null) : null,
+  });
+
+  // Issue #517: teammates see this user here, and every reply, template and
+  // email draft approval is checked against what this user had seen: the
+  // thread as first fetched after it opened (never pages cached from an
+  // earlier visit), moved on by each own send and by reviewing a collision.
+  const announceTyping = usePresenceAnnouncer(organizationId, conversationId);
+  const baseline = useRef<ReplyBaseline | null>(null);
+  const baselineReady = isBaselineReady(messagesQuery);
+  useEffect(() => {
+    if (!baseline.current && baselineReady) {
+      baseline.current = replyBaselineOf(messages);
+    }
+  }, [baselineReady, messages]);
+  const [collision, setCollision] = useState<Collision | null>(null);
+  const reviewCollision = () => {
+    // The refreshed thread shows the other reply: what is on screen is seen.
+    baseline.current = replyBaselineOf(messages) ?? baseline.current;
+    setCollision(null);
+    stickToBottom.current = true;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+  /**
+   * After an own send its message is the newest seen (an approval adds none);
+   * drafts that still await approval stay watched. "Send anyway" means what
+   * is on screen was seen.
+   */
+  const advanceBaseline = (accepted: boolean, sentId?: string) => {
+    const onScreen = replyBaselineOf(messages);
+    const before = accepted ? onScreen : baseline.current;
+    const seenThroughMessageId = sentId ?? before?.seenThroughMessageId;
+    if (!seenThroughMessageId) return;
+    const watched = accepted ? [] : (baseline.current?.pendingDraftIds ?? []);
+    baseline.current = {
+      seenThroughMessageId,
+      pendingDraftIds: [
+        ...new Set([...watched, ...(onScreen?.pendingDraftIds ?? [])]),
+      ],
+    };
+  };
+  /** Sends with what this user had seen; a collision waits for their call. */
+  const sendChecked = async <T,>(
+    kind: Collision,
+    accepted: boolean,
+    run: (check: CollisionCheck) => Promise<T>,
+  ): Promise<T> => {
+    try {
+      const result = await run(collisionFields(baseline.current, accepted));
+      setCollision(null);
+      return result;
+    } catch (error) {
+      if (error instanceof InboxApiError && isReplyCollision(error)) {
+        setCollision(kind);
+      }
+      throw error;
+    }
+  };
+  const sendMessage = async ({
+    acceptCollision = false,
+    ...input
+  }: {
+    content: string;
+    internal: boolean;
+    /** Send in the customer's language (issue #516); still checked. */
+    translate: boolean;
+    /** Telegram only: an image link and buttons sent with the reply. */
+    extras?: TelegramExtras;
+    acceptCollision?: boolean;
+  }) => {
+    if (input.internal) {
+      return send.mutateAsync({ organizationId, conversationId, ...input });
+    }
+    const saved = await sendChecked(
+      { kind: "reply" },
+      acceptCollision,
+      (check) =>
+        send.mutateAsync({
+          organizationId,
+          conversationId,
+          ...input,
+          ...check,
+        }),
+    );
+    advanceBaseline(acceptCollision, saved.message.id);
+    return saved;
+  };
+  const sendTemplateMessage = async ({
+    acceptCollision = false,
+    ...input
+  }: {
+    templateId: string;
+    parameters: string[];
+    acceptCollision?: boolean;
+  }) => {
+    const saved = await sendChecked(
+      { kind: "template" },
+      acceptCollision,
+      (check) =>
+        sendTemplate.mutateAsync({
+          organizationId,
+          conversationId,
+          ...input,
+          ...check,
+        }),
+    );
+    advanceBaseline(acceptCollision, saved.message.id);
+    return saved;
+  };
+  const approveEmailDraft = async (
+    messageId: string,
+    content: string | undefined,
+    acceptCollision = false,
+  ) => {
+    const sent = await sendChecked(
+      { kind: "draft", messageId },
+      acceptCollision,
+      (check) =>
+        approveDraft.mutateAsync({
+          organizationId,
+          messageId,
+          content,
+          ...check,
+        }),
+    );
+    advanceBaseline(acceptCollision);
+    return sent;
+  };
 
   // Keyboard shortcuts for the open conversation. Each one says what it did
   // (or why it did nothing) through the polite live region.
@@ -200,7 +351,9 @@ export function Thread({
             notFound ? t("inbox.thread.notFoundTitle") : t("inbox.thread.error")
           }
           description={
-            notFound ? t("inbox.thread.notFoundDescription") : undefined
+            notFound
+              ? t("inbox.thread.notFoundDescription")
+              : t("loadError.fix")
           }
           action={
             notFound ? (
@@ -229,6 +382,7 @@ export function Thread({
   }
 
   const busy = action.isPending || assign.isPending;
+  const delivery = deliveryThreadOf(conversation);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -239,6 +393,7 @@ export function Thread({
         onTogglePanel={onTogglePanel}
         onOpenSheet={onOpenSheet}
         conversation={conversation}
+        procedure={conversation.procedure}
         currentUserId={currentUserId}
         backHref={backHref}
         busy={busy}
@@ -277,6 +432,7 @@ export function Thread({
         {messagesQuery.isError ? (
           <Notice
             title={t("inbox.thread.error")}
+            description={t("loadError.fix")}
             action={
               <Button
                 variant="outline"
@@ -328,10 +484,12 @@ export function Thread({
                   ) : null}
                   <MessageItem
                     message={message}
+                    organizationId={organizationId}
+                    channel={conversation.channel}
                     currentUserId={currentUserId}
                     assigneeId={conversation.assignee?.id}
                     assigneeName={conversation.assignee?.name}
-                    whatsapp={conversation.whatsapp}
+                    delivery={delivery}
                     retrying={
                       retry.isPending &&
                       retry.variables?.messageId === message.id
@@ -339,11 +497,25 @@ export function Thread({
                     onRetry={(acceptDuplicateRisk) =>
                       retry.mutate({
                         organizationId,
-                        conversationId,
+                        // A merged conversation's message is retried on its
+                        // own conversation (issue #518).
+                        conversationId: message.conversationId,
                         messageId: message.id,
                         acceptDuplicateRisk,
                       })
                     }
+                    approving={
+                      approveDraft.isPending &&
+                      approveDraft.variables?.messageId === message.id
+                    }
+                    onApprove={(content, acceptCollision) =>
+                      approveEmailDraft(message.id, content, acceptCollision)
+                    }
+                    collision={
+                      collision?.kind === "draft" &&
+                      collision.messageId === message.id
+                    }
+                    onReviewCollision={reviewCollision}
                   />
                 </Fragment>
               );
@@ -359,8 +531,13 @@ export function Thread({
         canManage={canManage}
         handleRef={composerRef}
         status={conversation.status}
+        childTicket={conversation.parentConversationId !== null}
+        channel={conversation.channel}
         whatsapp={conversation.whatsapp}
+        telegram={conversation.channel === "telegram"}
+        replyWindowClosed={conversation.meta?.windowOpen === false}
         isSending={send.isPending}
+        canTranslate={translating}
         templateComposer={
           conversation.whatsapp ? (
             <TemplateComposer
@@ -368,24 +545,16 @@ export function Thread({
               connectionId={conversation.whatsapp.connectionId}
               optedOut={conversation.whatsapp.optedOut}
               isSending={sendTemplate.isPending}
-              onSend={(input) =>
-                sendTemplate.mutateAsync({
-                  organizationId,
-                  conversationId,
-                  ...input,
-                })
-              }
+              onSend={sendTemplateMessage}
+              collision={collision?.kind === "template"}
+              onReviewCollision={reviewCollision}
             />
           ) : null
         }
-        onSend={({ content, internal }) =>
-          send.mutateAsync({
-            organizationId,
-            conversationId,
-            content,
-            internal,
-          })
-        }
+        onSend={sendMessage}
+        onTyping={announceTyping}
+        collision={collision?.kind === "reply"}
+        onReviewCollision={reviewCollision}
       />
     </div>
   );
@@ -435,3 +604,9 @@ function AcknowledgeRead({
   }, [unread, newestId, acknowledge]);
   return null;
 }
+
+/** Which held send a reply collision belongs to (issue #517). */
+type Collision =
+  | { kind: "reply" }
+  | { kind: "template" }
+  | { kind: "draft"; messageId: string };

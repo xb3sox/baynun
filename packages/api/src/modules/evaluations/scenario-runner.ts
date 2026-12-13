@@ -1,0 +1,497 @@
+import { and, asc, desc, eq, gte, lt, ne, or } from "@workspace/db";
+import {
+  agent,
+  agentEvalRun,
+  agentEvalScenario,
+  agentVersion,
+  aiCostEvent,
+  organization,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { logger } from "@workspace/shared/logger";
+
+import { checkWorkspaceSpendCap } from "../abuse/service";
+import { agentChatModel, fallbackChatModel } from "../ai/model-catalog";
+import { aiConfig } from "../ai/provider";
+import { resolveWorkspaceEntitlements } from "../billing/entitlements";
+import { isDirectiveTurn } from "../chat/directives";
+import {
+  screenRetrievedChunks,
+  screenVisitorHistory,
+} from "../chat/injection-guard";
+import {
+  createDefaultModelGateway,
+  rewriteMultiTurnQuery,
+} from "../chat/model-gateway";
+import {
+  buildGroundedSystemPrompt,
+  interpolatePromptVariables,
+} from "../chat/prompt-builder";
+import {
+  retrieveForQueries,
+  rewriteFirstTurnQuery,
+} from "../chat/query-rewrite";
+import {
+  createGroundingRefusalGuard,
+  DEFAULT_REFUSAL_PHRASE,
+} from "../chat/refusal-guard";
+import { resolveWorkspaceTimeZone } from "../chat/service";
+import {
+  DEFAULT_CALIBRATED_THRESHOLD,
+  DEFAULT_RETRIEVAL_LIMIT,
+  retrieveWorkspaceChunks,
+} from "../retrieval/retrieval-service";
+import {
+  analyzeAgentReply,
+  createModelCustomerSimulator,
+  createScriptedCustomerSimulator,
+  runScenario,
+  toAgentMessage,
+} from "./scenario-play";
+
+import type { IModelGateway } from "../core/contracts";
+import type { AgentResponder, CustomerSimulator } from "./scenario-play";
+import type {
+  EvalRunStatus,
+  EvalScenarioResult,
+  IAgentEvalRun,
+} from "@workspace/db/schema";
+
+/**
+ * Simulated-customer runs (issue #511): every scenario of an agent is played
+ * against one agent version (the draft: the latest version when the run
+ * started) and scored; the run is stored for that version. A run plays the
+ * same grounded pipeline as the chat (retrieval, refusal guard, prompt,
+ * model), but stores no conversation and acts on no directive: a handoff,
+ * lead or booking in a simulated chat is only scored.
+ */
+
+/**
+ * A `running` run whose heartbeat is this old was cut off (restart, crash):
+ * it reads as `errored`, and a new run may start. The heartbeat is bumped
+ * before every scenario and after every agent reply, so a long run stays
+ * fresh while it plays.
+ */
+export const EVAL_RUN_STALE_MS = 5 * 60_000;
+
+/** The run was closed (stale) while it still played: stop, store nothing. */
+const RUN_CLOSED = "The run is no longer running";
+
+type AgentRow = typeof agent.$inferSelect;
+type VersionRow = typeof agentVersion.$inferSelect;
+
+interface UsageRecorder {
+  (usage: {
+    model: string;
+    promptTokens: number;
+    completionTokens: number;
+    estimatedCostUsd: number;
+    status?: "completed" | "aborted" | "errored";
+  }): Promise<void>;
+}
+
+/** Live runs are metered like chat turns; offline runs cost nothing. */
+function createUsageRecorder(
+  workspaceId: string,
+  agentId: string,
+  isLive: boolean,
+): UsageRecorder {
+  return async (usage) => {
+    if (!isLive) return;
+    await db.insert(aiCostEvent).values({
+      workspaceId,
+      agentId,
+      model: usage.model,
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      estimatedCostUsd: usage.estimatedCostUsd.toFixed(6),
+      status: usage.status ?? "completed",
+    });
+  };
+}
+
+/**
+ * The agent version's side of a simulated chat: the chat pipeline without
+ * storage, attachments or HTTP actions (a test never calls the business's
+ * endpoints).
+ */
+export async function createAgentResponder(input: {
+  workspaceId: string;
+  agent: AgentRow;
+  version: VersionRow;
+  gateway: IModelGateway;
+  recordUsage: UsageRecorder;
+  now?: Date;
+}): Promise<AgentResponder> {
+  const { workspaceId, version } = input;
+  const agentId = input.agent.id;
+  const [orgRow] = await db
+    .select({ name: organization.name, timeZone: organization.timeZone })
+    .from(organization)
+    .where(eq(organization.id, workspaceId))
+    .limit(1);
+  const variables = Object.fromEntries(
+    Object.entries(input.agent.promptVariables ?? {}).filter(
+      ([, value]) => typeof value === "string" && value.trim().length > 0,
+    ),
+  );
+  const baseInstructions = interpolatePromptVariables(version.systemPrompt, {
+    ...variables,
+    company_name: orgRow?.name ?? "our company",
+  });
+  const refusalPhrase = version.refusalPhrase || DEFAULT_REFUSAL_PHRASE;
+  const timeZone = resolveWorkspaceTimeZone(
+    input.agent.businessHours,
+    orgRow?.timeZone,
+  );
+  const { plan } = await resolveWorkspaceEntitlements(workspaceId);
+  const model = agentChatModel(version.modelName, plan);
+  const refusalGuard = createGroundingRefusalGuard();
+
+  return async ({ history, message }) => {
+    // As the chat (#606): earlier flagged turns and injected source lines are
+    // withheld from the model.
+    const priorHistory = screenVisitorHistory(
+      history.map((turn) => ({
+        role:
+          turn.role === "customer" ? ("user" as const) : ("assistant" as const),
+        content: turn.content,
+      })),
+    );
+    // As the chat: the first turn gets the first-turn rewrite (#616).
+    const queries =
+      priorHistory.length === 0
+        ? (
+            await rewriteFirstTurnQuery({
+              query: message,
+              onUsage: input.recordUsage,
+            })
+          ).queries
+        : [
+            await rewriteMultiTurnQuery({
+              history: priorHistory,
+              latestQuery: message,
+              onUsage: input.recordUsage,
+            }),
+          ];
+    const retrieved = await retrieveForQueries(
+      queries,
+      (query) =>
+        retrieveWorkspaceChunks({
+          workspaceId,
+          agentId,
+          query,
+          scoreThreshold: DEFAULT_CALIBRATED_THRESHOLD,
+        }),
+      DEFAULT_RETRIEVAL_LIMIT,
+    );
+    const retrieval = {
+      ...retrieved,
+      chunks: screenRetrievedChunks(retrieved.chunks),
+    };
+    const refusal = refusalGuard.evaluate({
+      query: message,
+      chunks: retrieval.chunks,
+      refusalPhrase,
+      minDenseScore: DEFAULT_CALIBRATED_THRESHOLD,
+    });
+    // As the chat: a handoff, booking or contact turn reaches the model
+    // without sources, so it can emit its directive.
+    const directiveIntent = [
+      ...priorHistory
+        .filter((turn) => turn.role === "user")
+        .slice(-2)
+        .map((turn) => turn.content),
+      message,
+    ].some((text) => isDirectiveTurn(text));
+    if (
+      refusal.shouldRefuse &&
+      !(refusal.reason === "no_grounded_chunks" && directiveIntent)
+    ) {
+      return {
+        content: refusal.refusalText,
+        refused: true,
+        handedOff: false,
+        citedSources: 0,
+        phantomCitation: false,
+      };
+    }
+
+    // The text stream has the directives removed: the raw text (read for
+    // the handoff directive) comes from onFinish, where the gateway has one.
+    let rawText: string | undefined;
+    let answeredModel = model;
+    let incomplete: "aborted" | "errored" | undefined;
+    const stream = await input.gateway.streamText({
+      workspaceId,
+      agentId,
+      model,
+      fallbackModel: fallbackChatModel(model),
+      onFinish: async (finish) => {
+        rawText = finish.text;
+        answeredModel = finish.model;
+      },
+      onIncomplete: async (usage) => {
+        incomplete = usage.status;
+        answeredModel = usage.model;
+      },
+      temperature: version.temperature,
+      maxTokens: version.maxTokens,
+      systemInstructions: buildGroundedSystemPrompt({
+        baseInstructions,
+        refusalPhrase,
+        chunks: retrieval.chunks,
+        directives: { timeZone, now: input.now ?? new Date() },
+        replyStyle: version.replyStyle,
+      }),
+      messages: [
+        ...priorHistory.map((turn) =>
+          turn.role === "user"
+            ? { ...turn, content: toAgentMessage(turn.content) }
+            : turn,
+        ),
+        { role: "user", content: toAgentMessage(message) },
+      ],
+    });
+    let visibleText = "";
+    for await (const delta of stream.textStream) visibleText += delta;
+    const metrics = await stream.getMetrics();
+    await input.recordUsage({
+      model: answeredModel,
+      ...metrics,
+      status: incomplete ?? "completed",
+    });
+    // A cut-off reply is never scored: the scenario is stored as failed.
+    if (incomplete) throw new Error(`The agent's reply was ${incomplete}`);
+    return analyzeAgentReply({
+      rawText: rawText ?? visibleText,
+      sourceCount: retrieval.chunks.length,
+      refusalPhrase,
+      timeZone,
+    });
+  };
+}
+
+/**
+ * Plays every scenario of the run's agent against the run's version and
+ * stores the results. Never throws: a run that cannot be played is stored as
+ * `errored`. `gateway` and `simulator` are for tests; by default a live
+ * provider plays both sides, and offline (tests, CI) the deterministic
+ * gateway answers a scripted customer.
+ */
+export async function executeEvalRun(input: {
+  runId: string;
+  gateway?: IModelGateway;
+  simulator?: CustomerSimulator;
+  now?: Date;
+}): Promise<void> {
+  const [run] = await db
+    .select()
+    .from(agentEvalRun)
+    .where(eq(agentEvalRun.id, input.runId))
+    .limit(1);
+  if (!run || run.status !== "running") return;
+
+  try {
+    const [foundAgent] = await db
+      .select()
+      .from(agent)
+      .where(
+        and(eq(agent.id, run.agentId), eq(agent.workspaceId, run.workspaceId)),
+      )
+      .limit(1);
+    const [version] = await db
+      .select()
+      .from(agentVersion)
+      .where(
+        and(
+          eq(agentVersion.id, run.versionId),
+          eq(agentVersion.agentId, run.agentId),
+        ),
+      )
+      .limit(1);
+    if (!foundAgent || !version) {
+      throw new Error("The run's agent or version no longer exists");
+    }
+    const scenarios = await db
+      .select()
+      .from(agentEvalScenario)
+      .where(
+        and(
+          eq(agentEvalScenario.workspaceId, run.workspaceId),
+          eq(agentEvalScenario.agentId, run.agentId),
+        ),
+      )
+      .orderBy(asc(agentEvalScenario.createdAt), asc(agentEvalScenario.id));
+
+    const isLive = run.simulator === "live";
+    const recordUsage = createUsageRecorder(
+      run.workspaceId,
+      run.agentId,
+      isLive,
+    );
+    const gateway = input.gateway ?? createDefaultModelGateway();
+    const simulator =
+      input.simulator ??
+      (isLive
+        ? createModelCustomerSimulator({
+            gateway,
+            workspaceId: run.workspaceId,
+            agentId: run.agentId,
+            model: aiConfig.utilityModel,
+            onUsage: recordUsage,
+          })
+        : createScriptedCustomerSimulator());
+    const respond = await createAgentResponder({
+      workspaceId: run.workspaceId,
+      agent: foundAgent,
+      version,
+      gateway,
+      recordUsage,
+      now: input.now,
+    });
+
+    // Keeps the run fresh while a long chat plays (see EVAL_RUN_STALE_MS).
+    const respondAndBeat: AgentResponder = async (turn) => {
+      const reply = await respond(turn);
+      await touchRun(run.id);
+      return reply;
+    };
+
+    const results: EvalScenarioResult[] = [];
+    for (const scenario of scenarios) {
+      if (!(await touchRun(run.id))) throw new Error(RUN_CLOSED);
+      // A live run is metered: it stops at the workspace's spend cap, as a
+      // chat does, instead of spending past it.
+      if (isLive && !(await checkWorkspaceSpendCap(run.workspaceId)).allowed) {
+        throw new Error("The workspace reached its monthly AI spend cap");
+      }
+      results.push(
+        await runScenario({
+          scenario,
+          simulator,
+          respond: respondAndBeat,
+          onError: (error) =>
+            logger.warn(
+              { error, runId: run.id, scenarioId: scenario.id },
+              "A simulated-customer chat could not be played",
+            ),
+        }),
+      );
+    }
+    const passedCount = results.filter((result) => result.passed).length;
+    await finishRun(run.id, {
+      status:
+        results.length > 0 && passedCount === results.length
+          ? "passed"
+          : "failed",
+      scenarioCount: results.length,
+      passedCount,
+      results,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === RUN_CLOSED) {
+      logger.warn({ runId: run.id }, "A closed simulated-customer run stopped");
+      return;
+    }
+    logger.error({ error, runId: run.id }, "Simulated-customer run failed");
+    await finishRun(run.id, { status: "errored" }).catch((finishError) =>
+      logger.error(
+        { error: finishError, runId: run.id },
+        "Storing a failed simulated-customer run failed",
+      ),
+    );
+  }
+}
+
+/** Bumps the heartbeat; false once the run is no longer `running`. */
+async function touchRun(runId: string): Promise<boolean> {
+  const touched = await db
+    .update(agentEvalRun)
+    .set({ heartbeatAt: new Date() })
+    .where(and(eq(agentEvalRun.id, runId), eq(agentEvalRun.status, "running")))
+    .returning({ id: agentEvalRun.id });
+  return touched.length > 0;
+}
+
+async function finishRun(
+  runId: string,
+  outcome: {
+    status: Exclude<EvalRunStatus, "running">;
+    scenarioCount?: number;
+    passedCount?: number;
+    results?: EvalScenarioResult[];
+  },
+): Promise<void> {
+  const finished = await db
+    .update(agentEvalRun)
+    .set({ ...outcome, completedAt: new Date() })
+    .where(and(eq(agentEvalRun.id, runId), eq(agentEvalRun.status, "running")))
+    .returning({ id: agentEvalRun.id });
+  if (finished.length === 0) {
+    logger.warn(
+      { runId, status: outcome.status },
+      "A simulated-customer run was closed before it finished: its results were not stored",
+    );
+  }
+}
+
+/** Runs with no heartbeat since this time were cut off. */
+export function staleRunCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - EVAL_RUN_STALE_MS);
+}
+
+/** A run cut off while `running` (restart, crash) reads as `errored`. */
+export function effectiveRunStatus(
+  run: Pick<IAgentEvalRun, "status" | "heartbeatAt">,
+  now: Date = new Date(),
+): EvalRunStatus {
+  return run.status === "running" && run.heartbeatAt < staleRunCutoff(now)
+    ? "errored"
+    : run.status;
+}
+
+/**
+ * The publish gate (owner setting `blockPublishOnFailedEval`): the version's
+ * most recent finished run must have passed, and must have started after the
+ * last scenario was added or changed. A version never run, whose last run
+ * failed, errored or was cut off, or whose scenarios changed since, is
+ * blocked. A run still playing is skipped.
+ */
+export async function hasPassingEvalRun(
+  agentId: string,
+  versionId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const [latest] = await db
+    .select({
+      status: agentEvalRun.status,
+      heartbeatAt: agentEvalRun.heartbeatAt,
+      createdAt: agentEvalRun.createdAt,
+    })
+    .from(agentEvalRun)
+    .where(
+      and(
+        eq(agentEvalRun.agentId, agentId),
+        eq(agentEvalRun.versionId, versionId),
+        or(
+          ne(agentEvalRun.status, "running"),
+          lt(agentEvalRun.heartbeatAt, staleRunCutoff(now)),
+        ),
+      ),
+    )
+    .orderBy(desc(agentEvalRun.createdAt), desc(agentEvalRun.id))
+    .limit(1);
+  if (!latest || effectiveRunStatus(latest, now) !== "passed") return false;
+  const [changed] = await db
+    .select({ id: agentEvalScenario.id })
+    .from(agentEvalScenario)
+    .where(
+      and(
+        eq(agentEvalScenario.agentId, agentId),
+        gte(agentEvalScenario.updatedAt, latest.createdAt),
+      ),
+    )
+    .limit(1);
+  return !changed;
+}

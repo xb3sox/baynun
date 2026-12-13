@@ -131,7 +131,84 @@ export const taxInvoiceLine = pgTable(
   ],
 );
 
+/**
+ * One row per seller: the last credit note number issued. Credit notes have
+ * their own gapless series, kept exactly like `tax_invoice_counter`.
+ */
+export const taxCreditNoteCounter = pgTable(
+  "tax_credit_note_counter",
+  {
+    sellerVatNumber: text().primaryKey(),
+    lastNumber: integer().notNull().default(0),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("tax_credit_note_counter_nonnegative", sql`${t.lastNumber} >= 0`),
+  ],
+);
+
+/**
+ * A credit note (#144) for one refund or void of an invoiced payment: its
+ * own document with its own number, pointing at the invoice it credits,
+ * which is never edited. Append-only like the invoice (a database trigger
+ * rejects UPDATE and DELETE). Amounts are the positive sums credited, split
+ * like the invoice, and all credit notes of an invoice together never exceed
+ * it. Like the invoice, no foreign keys to tenant or ledger rows.
+ */
+export const taxCreditNote = pgTable(
+  "tax_credit_note",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    /** The buyer's billing reference (organization id, or user id). */
+    referenceId: text().notNull(),
+    /** The invoice this credit note corrects. */
+    invoiceId: text()
+      .notNull()
+      .references(() => taxInvoice.id, { onDelete: "restrict" }),
+    /** That invoice's number, as printed on the credit note. */
+    invoiceNumber: text().notNull(),
+    sellerVatNumber: text().notNull(),
+    /** Gapless, strictly increasing per seller; separate from invoices. */
+    sequenceNumber: integer().notNull(),
+    /** Display number: config prefix + `-CN-` + zero-padded sequence number. */
+    creditNoteNumber: text().notNull(),
+    /** `refund` or `void`: why the amount is credited. */
+    reason: text().notNull(),
+    seller: jsonb().$type<TaxInvoiceSellerSnapshot>().notNull(),
+    buyerName: text().notNull(),
+    /** UTC issue time (whole seconds, the value encoded in the QR). */
+    issuedAt: timestamp({ withTimezone: true }).notNull(),
+    currency: text().notNull().default("SAR"),
+    subtotal: integer().notNull(),
+    vatAmount: integer().notNull(),
+    total: integer().notNull(),
+    /** VAT rate in basis points (1500 = 15%), the credited invoice's rate. */
+    vatRateBasisPoints: integer().notNull(),
+    /** Base64 of the 5-tag TLV payload, the QR code's content. */
+    qrBase64: text().notNull(),
+    /** The `payment_event` (type refunded or voided) row it is for. */
+    sourcePaymentEventId: text().notNull(),
+    provider: text().notNull(),
+    providerPaymentId: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.sellerVatNumber, t.sequenceNumber),
+    unique().on(t.sourcePaymentEventId),
+    index("tax_credit_note_reference_idx").on(t.referenceId, t.issuedAt),
+    index("tax_credit_note_invoice_idx").on(t.invoiceId),
+    check("tax_credit_note_sequence_positive", sql`${t.sequenceNumber} > 0`),
+    check("tax_credit_note_reason", sql`${t.reason} IN ('refund', 'void')`),
+    check(
+      "tax_credit_note_amounts",
+      sql`${t.subtotal} >= 0 AND ${t.vatAmount} >= 0 AND ${t.total} > 0 AND ${t.subtotal} + ${t.vatAmount} = ${t.total}`,
+    ),
+  ],
+);
+
 export type SelectTaxInvoice = typeof taxInvoice.$inferSelect;
 export type InsertTaxInvoice = typeof taxInvoice.$inferInsert;
 export type SelectTaxInvoiceLine = typeof taxInvoiceLine.$inferSelect;
 export type InsertTaxInvoiceLine = typeof taxInvoiceLine.$inferInsert;
+export type SelectTaxCreditNote = typeof taxCreditNote.$inferSelect;
+export type InsertTaxCreditNote = typeof taxCreditNote.$inferInsert;

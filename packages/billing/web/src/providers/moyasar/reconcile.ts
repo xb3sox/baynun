@@ -14,12 +14,7 @@ import {
   or,
   sql,
 } from "@workspace/db";
-import {
-  order,
-  paymentAttempt,
-  paymentEvent,
-  subscription,
-} from "@workspace/db/schema";
+import { order, paymentAttempt, subscription } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
@@ -32,7 +27,9 @@ import {
   lockAttempt,
   processPayment,
   rejectSnapshot,
+  settledPaymentIds,
 } from "./payment";
+import { RENEWAL_DEFAULTS } from "./renewal";
 
 import type { PaymentEventCallback } from "../types";
 import type { MoyasarInvoice } from "./api";
@@ -96,51 +93,6 @@ export interface ReconcileResult {
  * `partial`: more listed payments than the per-pass budget; continued soon.
  */
 type RowOutcome = "checked" | "expired" | "mismatch" | "partial";
-
-/** Content checks that ran after the identity check passed. */
-const CONTENT_REJECTIONS = new Set(["amount", "currency", "metadata"]);
-
-/**
- * Payments whose OWN final outcome was verified for this attempt, so they
- * need no re-fetch. Every ledger row we write, and whether it qualifies:
- *
- * | type      | reason                         | skip? | why                                         |
- * | --------- | ------------------------------ | ----- | ------------------------------------------- |
- * | failed    | null                           | yes   | the payment failed; Moyasar failures are final |
- * | voided    | null                           | yes   | voided is final                             |
- * | refunded  | null, refunded_total >= amount | yes   | fully refunded is final                     |
- * | refunded  | null, partial total            | no    | can still grow (and would have granted)     |
- * | confirmed | null                           | no    | a capture pays the attempt; never "settled" here |
- * | rejected  | amount / currency / metadata   | yes   | identity matched; the content is fixed      |
- * | rejected  | refund_amount                  | no    | an unusable total may be corrected later    |
- * | rejected  | payment / invoice              | no    | identity failed: the payment's own outcome  |
- * |           |                                |       | was never verified (stays in backoff)       |
- * | rejected  | other_payment / double_payment | no    | written only on a paid attempt, never here  |
- * | rejected  | invoice:<id> key (expiry path) | no    | not a payment id at all                     |
- */
-const settledPaymentIds = async (attempt: SelectPaymentAttempt) => {
-  const rows = await db
-    .select({
-      id: paymentEvent.providerPaymentId,
-      type: paymentEvent.type,
-      reason: paymentEvent.reason,
-      refundedTotal: paymentEvent.refundedTotal,
-    })
-    .from(paymentEvent)
-    .where(eq(paymentEvent.attemptId, attempt.id));
-  const settled = new Set<string>();
-  for (const row of rows) {
-    const final =
-      (row.type === "failed" && row.reason === null) ||
-      (row.type === "voided" && row.reason === null) ||
-      (row.type === "refunded" &&
-        row.reason === null &&
-        row.refundedTotal >= attempt.amount) ||
-      (row.type === "rejected" && CONTENT_REJECTIONS.has(row.reason ?? ""));
-    if (final) settled.add(row.id);
-  }
-  return settled;
-};
 
 const UNPAID_RECHECK = ["pending", "failed", "rejected"] as const;
 
@@ -266,12 +218,34 @@ const schedule = async (
   }
 };
 
+/**
+ * Our own deadline when the invoice does not state one: a checkout's TTL,
+ * or for a renewal the end of the period it renews plus the renewal grace
+ * (what `renewMoyasarSubscriptions` asks Moyasar for), never the 24h TTL.
+ */
+const ownDeadline = async (
+  attempt: SelectPaymentAttempt,
+  reader: Pick<typeof db, "select"> = db,
+) => {
+  if (!attempt.renewsSubscriptionId) {
+    return attempt.createdAt.getTime() + INVOICE_TTL_MS;
+  }
+  const [renewed] = await reader
+    .select({ periodEndsAt: subscription.periodEndsAt })
+    .from(subscription)
+    .where(eq(subscription.id, attempt.renewsSubscriptionId));
+  // The invoice is payable until the downgrade, however late it was issued.
+  const from = renewed?.periodEndsAt.getTime() ?? attempt.createdAt.getTime();
+  return from + RENEWAL_DEFAULTS.graceMs;
+};
+
 /** Moyasar's word first; our own deadline (+ grace) if it never flips. */
-const invoiceHasExpired = (
+const invoiceHasExpired = async (
   invoice: MoyasarInvoice,
   attempt: SelectPaymentAttempt,
   now: Date,
   graceMs: number,
+  reader?: Pick<typeof db, "select">,
 ) => {
   if (invoice.status === "expired" || invoice.status === "canceled") {
     return true;
@@ -283,7 +257,7 @@ const invoiceHasExpired = (
   const deadline =
     stated && !Number.isNaN(stated.getTime())
       ? stated.getTime()
-      : attempt.createdAt.getTime() + INVOICE_TTL_MS;
+      : await ownDeadline(attempt, reader);
   return now.getTime() > deadline + graceMs;
 };
 
@@ -318,7 +292,9 @@ const expireAttempt = async (
       );
       return "mismatch";
     }
-    if (!invoiceHasExpired(invoice, attempt, now, opts.expiryGraceMs)) {
+    if (
+      !(await invoiceHasExpired(invoice, attempt, now, opts.expiryGraceMs, tx))
+    ) {
       return "checked";
     }
     const reason = invoice.status === "canceled" ? "canceled" : "expired";
@@ -421,7 +397,7 @@ const reconcileAttempt = async (
   // Every listed payment is verified (this pass or an earlier one). Expiry
   // is decided from the verified invoice status (re-checked under the lock)
   // and the attempt state those verified settlements left behind.
-  if (invoiceHasExpired(invoice, attempt, now, opts.expiryGraceMs)) {
+  if (await invoiceHasExpired(invoice, attempt, now, opts.expiryGraceMs)) {
     return expireAttempt(attempt.id, now, opts, onPaymentEvent);
   }
   return "checked";

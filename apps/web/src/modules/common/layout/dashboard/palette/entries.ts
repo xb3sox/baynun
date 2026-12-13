@@ -4,7 +4,8 @@ export interface PaletteEntry {
   readonly id: string;
   readonly label: string;
   readonly href: string;
-  readonly group: "navigate" | "agents";
+  /** `macros` run on the open inbox conversation instead of navigating. */
+  readonly group: "navigate" | "agents" | "macros";
   /** Parent name shown beside nested destinations ("Customers" for Leads). */
   readonly hint?: string;
 }

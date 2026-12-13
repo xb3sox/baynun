@@ -9,10 +9,13 @@ const MAX_REASON_CHARS = 300;
 const SAFE_REASONS: readonly RegExp[] = [
   /^Unsupported content type: Invalid JSON document$/,
   /^Unsupported content type: Invalid Q&A JSON format; each item must include question and answer$/,
+  /^Unsupported content type: Invalid Q&A JSON format; a question and its answer may hold at most \d+ characters$/,
   /^Unsupported content type: Invalid PDF signature$/,
+  /^Unsupported content type: Invalid XLSX workbook$/,
   /^Unsupported content type: [\w.+-]+\/[\w.+-]+$/,
   /^No extractable text found in document$/,
   /^File exceeds \d+MB limit$/,
+  /^File exceeds \d+ row limit$/,
   /^Document exceeds safe uncompressed size limit$/,
   /^Document parsing timed out$/,
   // Website readings (CRAWL_FAILURE in indexer.ts).
@@ -22,6 +25,14 @@ const SAFE_REASONS: readonly RegExp[] = [
   /^Website address is not allowed$/,
   /^Website could not be read$/,
   /^Workspace storage quota exceeded$/,
+  // Synced Salla stores (SALLA_CATALOG_FAILURE in integrations/salla).
+  /^Salla store is not connected$/,
+  /^Salla store did not allow reading its products$/,
+  /^Salla store could not be read$/,
+  // Synced Zid stores (ZID_CATALOG_FAILURE in integrations/zid).
+  /^Zid store is not connected$/,
+  /^Zid store did not allow reading its products$/,
+  /^Zid store could not be read$/,
   // Refusals by the worker's workspace gates (INGEST_REFUSED in indexer.ts).
   /^Workspace monthly AI spend limit reached$/,
 ];

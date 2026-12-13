@@ -1,0 +1,1 @@
+ALTER TABLE "agent" ADD COLUMN "follow_up_suggestions" boolean DEFAULT false NOT NULL;

@@ -18,6 +18,8 @@ import { Label } from "@workspace/ui-web/label";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Textarea } from "@workspace/ui-web/textarea";
 
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
+
 import { inbox } from "../lib/api";
 import { useErrorMessage, useInboxMutations } from "../lib/use-inbox-mutations";
 
@@ -66,9 +68,11 @@ export function ManageCannedDialog({
         {query.isPending ? (
           <Skeleton className="h-12 w-full" />
         ) : query.isError ? (
-          <p role="alert" className="text-destructive text-sm">
-            {t("inbox.canned.loadError")}
-          </p>
+          <LoadErrorRow
+            title={t("inbox.canned.loadError")}
+            retryLabel={t("inbox.retry")}
+            onRetry={() => void query.refetch()}
+          />
         ) : (
           <ul className="flex flex-col divide-y">
             {replies.map((reply) => (

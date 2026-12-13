@@ -1,0 +1,19 @@
+{
+  "id": 502,
+  "content": "Yes, we deliver to Jeddah in 2 days.",
+  "inbox_id": 7,
+  "conversation_id": 12,
+  "message_type": 1,
+  "content_type": "text",
+  "status": "sent",
+  "content_attributes": {},
+  "created_at": 1796637603,
+  "private": false,
+  "source_id": null,
+  "sender": {
+    "id": 3,
+    "name": "Wasil",
+    "avatar_url": "",
+    "type": "agent_bot"
+  }
+}

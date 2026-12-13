@@ -9,6 +9,7 @@ export type AllowedDomains = z.infer<typeof domainsSchema>;
 
 export type DomainErrorKey =
   | "domainExists"
+  | "domainLimit"
   | "domainForbidden"
   | "domainInvalid"
   | "domainError";
@@ -55,10 +56,12 @@ export async function addAgentDomain(
   throw new DomainRequestError(
     res.status === 409
       ? "domainExists"
-      : res.status === 403
-        ? "domainForbidden"
-        : res.status === 422
-          ? "domainInvalid"
-          : "domainError",
+      : res.status === 400
+        ? "domainLimit"
+        : res.status === 403
+          ? "domainForbidden"
+          : res.status === 422
+            ? "domainInvalid"
+            : "domainError",
   );
 }

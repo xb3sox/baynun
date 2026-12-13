@@ -1,0 +1,30 @@
+[
+  {
+    "eventId": 1830044182,
+    "subscriptionId": 3923621,
+    "portalId": 48807704,
+    "appId": 16111050,
+    "occurredAt": 1736922648105,
+    "subscriptionType": "ticket.propertyChange",
+    "attemptNumber": 0,
+    "objectId": 9901234,
+    "propertyName": "hs_pipeline_stage",
+    "propertyValue": "4",
+    "changeSource": "CRM_UI",
+    "sourceId": "userId:76023669"
+  },
+  {
+    "eventId": 1830044183,
+    "subscriptionId": 3923622,
+    "portalId": 48807704,
+    "appId": 16111050,
+    "occurredAt": 1736922648105,
+    "subscriptionType": "ticket.propertyChange",
+    "attemptNumber": 0,
+    "objectId": 9901234,
+    "propertyName": "hs_ticket_priority",
+    "propertyValue": "HIGH",
+    "changeSource": "CRM_UI",
+    "sourceId": "userId:76023669"
+  }
+]

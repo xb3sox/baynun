@@ -5,7 +5,7 @@ import { NodeEnv } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 
 import { env } from "../env";
-import { generateName } from "../lib/utils";
+import { generateName, getPlaceholderAvatar } from "../lib/utils";
 import { auth } from "../server";
 import { MemberRole, UserRole } from "../types";
 
@@ -32,8 +32,6 @@ const getEmail = (suffix: string | string[]) => {
   return `${name}+${Array.isArray(suffix) ? suffix.join("-") : suffix}@${domain}`;
 };
 
-const getImage = (name: string) => `https://avatar.vercel.sh/${name}`;
-
 const seedUser = async ({
   email,
   role = UserRole.USER,
@@ -49,7 +47,7 @@ const seedUser = async ({
       name,
       email,
       role,
-      image: getImage(name),
+      image: getPlaceholderAvatar(name),
       emailVerified: true,
       isAnonymous: false,
     };
@@ -195,7 +193,7 @@ const seedOrganization = async () => {
   const organizationToInsert = {
     name: organizationSlug,
     slug: organizationSlug,
-    logo: getImage(organizationSlug),
+    logo: getPlaceholderAvatar(organizationSlug),
     createdAt: new Date(),
   };
 

@@ -98,9 +98,12 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       "Inbox",
       "Agents",
       "Customers",
-      // Listed under Customers (#287): the main nav never swaps for a sub-nav.
+      // Listed under Customers (#287, #480): the main nav never swaps for a sub-nav.
+      "Contacts",
       "Leads",
       "Appointments",
+      // Admin-only (#647); the e2e owner sees it.
+      "Missions",
       "Settings",
     ]);
     // Empty inbox: no queue badge, and the link reads just "Inbox".
@@ -334,6 +337,9 @@ test("user menu holds account, language, theme, help and sign out", async ({
     await page.locator(USER_MENU).last().click();
     const menu = page.getByRole("menu");
     await expect(menu.getByRole("menuitem", { name: "Account" })).toBeVisible();
+    await expect(
+      menu.getByRole("menuitem", { name: "Help centre" }),
+    ).toHaveAttribute("href", /\/docs$/);
     await expect(
       menu.getByRole("menuitem", { name: "Help and contact" }),
     ).toHaveAttribute("href", /\/contact$/);

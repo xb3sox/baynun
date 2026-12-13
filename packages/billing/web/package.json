@@ -9,6 +9,7 @@
     "./schema": "./src/schema/index.ts",
     "./moyasar": "./src/providers/moyasar/index.ts",
     "./moyasar/env": "./src/providers/moyasar/env.ts",
+    "./moyasar/sandbox-guard": "./src/providers/moyasar/sandbox-guard.ts",
     "./provider": "./src/providers/selected.ts"
   },
   "scripts": {

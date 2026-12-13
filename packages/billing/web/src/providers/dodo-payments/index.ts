@@ -1,4 +1,4 @@
-import { BillingProvider } from "../types";
+import { BillingProvider, PORTAL_RETENTION } from "../types";
 import { checkout } from "./checkout";
 import { getBillingPortal } from "./customer";
 import { updateSubscription } from "./subscription";
@@ -14,5 +14,9 @@ export const strategy = {
   updateSubscription,
   recordUsage,
   getUsage,
+  ...PORTAL_RETENTION,
+  // Cancel (and pause, where offered) finish in the provider's portal.
+  cancelSubscription: ({ redirectUrl, referenceId, user }) =>
+    getBillingPortal({ redirectUrl, referenceId, user }),
   provider: BillingProvider.DODO_PAYMENTS,
 } satisfies BillingProviderStrategy;

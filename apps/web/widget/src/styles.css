@@ -228,9 +228,17 @@
   white-space: nowrap;
 }
 
+/* The AI chip (BRAND §7.1.7), outlined in the header's own text colour so
+   it keeps that colour's contrast on any brand. */
 .sub {
-  margin: 0;
-  font-size: 12px;
+  display: inline-block;
+  margin: 2px 0 0;
+  padding-inline: 8px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
 }
 
 .close {
@@ -353,11 +361,33 @@
   unicode-bidi: isolate;
 }
 
+/* Source pills under a reply, as on the hosted page (#293). */
 .src {
-  display: block;
-  margin-block-start: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+
+.msg .sc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 2px;
+  padding-inline: 8px;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
   font-size: 12px;
-  color: var(--mfg);
+  text-decoration: none;
+}
+
+.sc svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--aifg);
 }
 
 .typing {
@@ -381,15 +411,102 @@
   padding-inline: 16px;
 }
 
+/* A flow reply's quick replies (issue #494): inside the log, under it. */
+.quick {
+  padding: 0;
+}
+
 .chip {
   min-height: 44px;
   padding-block: 8px;
   padding-inline: 14px;
-  border: 1px solid var(--p);
+  border: 1px solid var(--bd);
   border-radius: 999px;
   background: var(--card);
   font-size: 14px;
   text-align: start;
+}
+
+/* An AI reply's list or product cards (issue #510): under it in the log. */
+.picks {
+  display: flex;
+  gap: 8px;
+}
+
+.picks.list {
+  flex-direction: column;
+}
+
+.picks.cards {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline mandatory;
+  padding-block-end: 4px;
+}
+
+.row,
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding-block: 8px;
+  padding-inline: 14px;
+  border: 1px solid var(--p);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 14px;
+  text-align: start;
+}
+
+.pick {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+
+.card {
+  flex: 0 0 180px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--card);
+  scroll-snap-align: start;
+}
+
+.card img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  background: var(--bd);
+}
+
+.picks .t {
+  font-weight: 600;
+}
+
+.picks .p {
+  color: var(--p);
+}
+
+.picks .d {
+  font-size: 13px;
+  color: var(--mfg);
+}
+
+.view {
+  padding-block: 8px;
+  padding-inline: 14px;
+  border-block-start: 1px solid var(--bd);
+  font-size: 13px;
+  color: var(--p);
+}
+
+/* Inside the card's rounded clip. */
+.card :focus-visible {
+  outline-offset: -2px;
 }
 
 .csat {
@@ -677,7 +794,30 @@
   .launcher,
   .send,
   .chip,
+  .row,
+  .card,
   .rate {
     border: 1px solid CanvasText;
   }
+}
+
+/* Web call (issue #527): status and hang-up above the composer. */
+.call {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 16px;
+  font-size: 13px;
+  background: var(--card);
+  border-block-start: 1px solid var(--bd);
+}
+
+.call span {
+  flex: 1;
+}
+
+.call-btn[aria-pressed="true"] {
+  background: var(--op);
+  color: var(--p);
 }

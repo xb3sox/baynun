@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "result": {
+    "message_id": 58,
+    "from": {
+      "id": 7123456789,
+      "is_bot": true,
+      "first_name": "Wasil Support",
+      "username": "wasil_support_bot"
+    },
+    "chat": {
+      "id": 512345678,
+      "first_name": "Sara",
+      "username": "sara_k",
+      "type": "private"
+    },
+    "date": 1765270800,
+    "text": "We open at 9.",
+    "reply_markup": {
+      "inline_keyboard": [[{ "text": "Yes", "callback_data": "Yes" }]]
+    }
+  }
+}

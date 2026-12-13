@@ -1,0 +1,121 @@
+name: CI / Lighthouse
+
+# Mobile lab performance of the public pages (#97): /, /ar, /pricing and the
+# seeded hosted chat, against a local production build. Thresholds live in
+# apps/web/lighthouserc.json, baselines in docs/QUALITY_GATES.md.
+# Lighthouse CI (@lhci/cli, Apache-2.0) runs through `pnpm dlx` at a pinned
+# version: a CI-only tool, not a dependency of the repo.
+on:
+  pull_request:
+    branches: ["*"]
+  push:
+    branches: ["main"]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "1"
+  LHCI_VERSION: 0.16.1
+  # The app refuses to run in production mode without an explicit proxy policy.
+  TRUSTED_PROXY_PROVIDER: none
+  # Same NON-SECRET, test-only values as the tests.yml build: the production
+  # build is served on localhost (ALLOW_LOCAL_PRODUCTION only relaxes the
+  # https/non-localhost rules while URL is localhost). No provider is called.
+  ALLOW_LOCAL_PRODUCTION: "true"
+  BETTER_AUTH_SECRET: ci-only-not-a-real-auth-secret-0123456789
+  SECRETS_ENCRYPTION_KEY: ci-only-not-a-real-vault-key-0123456789
+  AI_CHAT_PROVIDER: offline
+  AI_EMBEDDING_PROVIDER: offline
+  MOYASAR_SECRET_KEY: sk_test_ci_not_a_real_key
+  MOYASAR_WEBHOOK_SECRET: ci_only_not_a_real_moyasar_webhook_secret
+  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+
+jobs:
+  lighthouse:
+    name: 🔦 Lighthouse (mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@v7
+
+      - name: 🔨 Setup
+        uses: ./tooling/github/setup
+
+      - name: 📋 Setup environment
+        run: |
+          cp .env.example .env
+          cp apps/web/.env.example apps/web/.env.local
+
+      - name: 🐘 Start services
+        uses: ./tooling/github/docker
+
+      # The hosted chat page needs the seeded workspace and agent
+      # (wasil-demo / support-guide, packages/db/src/scripts/seed.ts).
+      - name: 🗄️ Migrate and seed DB
+        run: |
+          pnpm with-env pnpm --filter @workspace/db db:migrate
+          pnpm with-env pnpm --filter @workspace/db db:seed
+
+      - name: 🏗️ Build
+        run: pnpm with-env pnpm turbo build --filter=web
+
+      - name: 🚀 Start app
+        run: |
+          pnpm with-env pnpm --filter web start -H localhost -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
+          curl --silent --show-error --fail --retry 60 --retry-delay 2 --retry-all-errors \
+            --output /dev/null http://localhost:3000/api/health
+
+      - name: 🔦 Lighthouse CI
+        working-directory: apps/web
+        run: pnpm dlx "@lhci/cli@$LHCI_VERSION" autorun
+
+      # Median per page, the numbers the assertions use.
+      - name: 📊 Summary
+        if: ${{ !cancelled() }}
+        working-directory: apps/web
+        run: |
+          shopt -s nullglob
+          reports=(.lighthouseci/lhr-*.json)
+          [ ${#reports[@]} -gt 0 ] || exit 0
+          jq -rs '
+            def med(f): map(f) | sort | .[(length - 1) / 2 | floor];
+            "### Lighthouse (mobile, median of runs)",
+            "",
+            "| Page | LCP (ms) | CLS | TBT (ms) | Runs |",
+            "| :--- | ---: | ---: | ---: | ---: |",
+            (group_by(.requestedUrl)[] |
+              "| \(.[0].requestedUrl | sub("^https?://[^/]+"; "")) | \(med(.audits["largest-contentful-paint"].numericValue) | round) | \(med(.audits["cumulative-layout-shift"].numericValue) * 1000 | round / 1000) | \(med(.audits["total-blocking-time"].numericValue) | round) | \(length) |"),
+            "",
+            "Largest layout shift per page:",
+            "",
+            (group_by(.requestedUrl)[] |
+              ([.[].audits["layout-shifts"].details.items[]?] | max_by(.score)) as $shift |
+              "- \(.[0].requestedUrl | sub("^https?://[^/]+"; "")): " +
+              if $shift == null then "none"
+              else ([$shift.subItems.items[]?.cause] | unique | join(", ")) as $causes |
+                "\($shift.score * 1000 | round / 1000) `\($shift.node.selector)`" +
+                if $causes == "" then "" else " (\($causes))" end
+              end)
+          ' "${reports[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 📎 Upload Lighthouse reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse-reports
+          path: |
+            apps/web/.lighthouseci/
+            ${{ runner.temp }}/web.log
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true

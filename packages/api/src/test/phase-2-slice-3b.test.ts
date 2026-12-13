@@ -46,6 +46,8 @@ import {
   redactSecretValuesDeep,
 } from "../modules/tools/secrets-vault";
 import { verifyIssuedVisitorToken } from "../modules/widget/visitor-token";
+import { createFakeMcpServer } from "./fake-mcp-server";
+import { drainIngestionJobs } from "./knowledge-worker";
 
 import type { SafeHttpRequestDispatchInput } from "../modules/core/safe-http";
 
@@ -227,12 +229,16 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         }),
       },
     );
-    if (inlineRes.status !== 201) {
-      throw new Error(`Source ingestion failed: ${inlineRes.status}`);
+    if (inlineRes.status !== 202) {
+      throw new Error(`Source queueing failed: ${inlineRes.status}`);
     }
     seededSourceAId = z
       .object({ sourceId: z.string() })
       .parse(await inlineRes.json()).sourceId;
+    const [seeded] = await drainIngestionJobs(orgAId);
+    if (seeded?.status !== "ready") {
+      throw new Error("Source ingestion failed");
+    }
 
     const domainRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/domains`,
@@ -821,6 +827,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         body: JSON.stringify({
           name: "MCP_API_KEY",
           value: mcpSecretPlaintext,
+          allowedHosts: ["mcp.partner.example"],
         }),
       },
     );
@@ -907,6 +914,31 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
     );
     expect(memberListTools.status).toBe(200);
 
+    // Issue #45: invoking a tool requires agent:tools (Admin / Member: 403,
+    // nothing recorded)
+    for (const cookie of [adminACookie, memberACookie, outsiderCookie]) {
+      const deniedInvokeRes = await appRouter.request(
+        `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${createdTool.id}/invoke`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: ORIGIN,
+            cookie,
+          },
+          body: JSON.stringify({
+            args: { ticketId: "TCK-100", action: "approve" },
+          }),
+        },
+      );
+      expect(deniedInvokeRes.status).toBe(403);
+    }
+    const deniedInvocations = await db
+      .select({ id: toolInvocation.id })
+      .from(toolInvocation)
+      .where(eq(toolInvocation.toolId, createdTool.id));
+    expect(deniedInvocations).toHaveLength(0);
+
     // 3. Disabled/unapproved tool call is blocked (403) + recorded + audit-logged
     const blockedRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${createdTool.id}/invoke`,
@@ -915,7 +947,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         headers: {
           "content-type": "application/json",
           origin: ORIGIN,
-          cookie: memberACookie,
+          cookie: ownerACookie,
         },
         body: JSON.stringify({
           args: { ticketId: "TCK-101", action: "approve" },
@@ -960,7 +992,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         headers: {
           "content-type": "application/json",
           origin: ORIGIN,
-          cookie: memberACookie,
+          cookie: ownerACookie,
         },
         body: JSON.stringify({
           args: { ticketId: "T", action: "delete_all", unknownField: 1 },
@@ -969,7 +1001,8 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
     );
     expect(badArgsRes.status).toBe(422);
 
-    // 5. Enabled mutation tool pauses in pending_approval (202); Admin cannot approve (403); Owner rejects #1
+    // 5. Enabled mutation tool pauses in pending_approval (202); Admin cannot
+    // approve (403); the requester cannot approve their own (403); Owner rejects #1
     const pendingRes1 = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${createdTool.id}/invoke`,
       {
@@ -977,7 +1010,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         headers: {
           "content-type": "application/json",
           origin: ORIGIN,
-          cookie: memberACookie,
+          cookie: ownerACookie,
         },
         body: JSON.stringify({
           args: { ticketId: "TCK-200", action: "escalate" },
@@ -1007,6 +1040,28 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
     );
     expect(adminApproveRes.status).toBe(403);
 
+    const selfApproveRes = await appRouter.request(
+      `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/invocations/${inv1Id}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: ORIGIN,
+          cookie: ownerACookie,
+        },
+        body: JSON.stringify({ reason: "Approving my own request" }),
+      },
+    );
+    expect(selfApproveRes.status).toBe(403);
+    expect(
+      z.object({ code: z.string() }).parse(await selfApproveRes.json()).code,
+    ).toBe("tool.self_approval_forbidden");
+    const [stillPending] = await db
+      .select({ status: toolInvocation.status })
+      .from(toolInvocation)
+      .where(eq(toolInvocation.id, inv1Id));
+    expect(stillPending?.status).toBe("pending_approval");
+
     const rejectRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/invocations/${inv1Id}/reject`,
       {
@@ -1025,27 +1080,27 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
       .parse(await rejectRes.json()).invocation.status;
     expect(rejectedStatus).toBe("rejected");
 
-    // 6. Pending invocation #2: Owner approves and sandbox executes JSON-RPC 2.0 with redacted output
-    const pendingRes2 = await appRouter.request(
-      `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${createdTool.id}/invoke`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: ORIGIN,
-          cookie: memberACookie,
-        },
-        body: JSON.stringify({
-          args: { ticketId: "TCK-300", action: "approve" },
-        }),
-      },
-    );
-    expect(pendingRes2.status).toBe(202);
-    const inv2Id = z
-      .object({ invocation: z.object({ id: z.string() }) })
-      .parse(await pendingRes2.json()).invocation.id;
+    // 6. Pending invocation #2, requested by the agent in a chat turn (no
+    // requesting user): Owner approves and the sandbox calls the tool in an
+    // MCP session (SDK client, issue #45) with redacted output
+    const pending2 = await invokeAgentTool({
+      workspaceId: orgAId,
+      agentId: agentAId,
+      toolId: createdTool.id,
+      args: { ticketId: "TCK-300", action: "approve" },
+    });
+    expect(pending2.status).toBe("pending_approval");
+    const inv2Id = pending2.invocation?.id ?? "";
 
-    const capturedMcpReqs: SafeHttpRequestDispatchInput[] = [];
+    const mcpServer = createFakeMcpServer({
+      onCallTool: (name, args) => ({
+        content: [{ type: "text", text: `${name} ${String(args.ticketId)}` }],
+        structuredContent: {
+          ok: true,
+          echoedTokenLeak: `Bearer ${mcpSecretPlaintext}`,
+        },
+      }),
+    });
     const approvedOutcome = await approveAndExecuteToolInvocation(
       {
         workspaceId: orgAId,
@@ -1054,35 +1109,21 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         approverUserId: ownerAId,
         reason: "Verified receipt photo",
       },
-      {
-        safeHttpDeps: {
-          resolveDns: async () => [{ address: "93.184.216.34", family: 4 }],
-          requestImpl: async (req) => {
-            capturedMcpReqs.push(req);
-            return {
-              status: 200,
-              headers: { "content-type": "application/json" },
-              bodyBuffer: Buffer.from(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  result: {
-                    ok: true,
-                    echoedTokenLeak: `Bearer ${mcpSecretPlaintext}`,
-                  },
-                }),
-                "utf8",
-              ),
-            };
-          },
-        },
-      },
+      { safeHttpDeps: mcpServer.safeHttpDeps },
     );
 
     expect(approvedOutcome.invocation?.status).toBe("executed");
-    const capturedMcpReq = capturedMcpReqs[0];
-    expect(capturedMcpReq).toBeDefined();
-    expect(capturedMcpReq?.headers.authorization).toBe(
-      `Bearer ${mcpSecretPlaintext}`,
+    expect(mcpServer.requests.map((r) => r.rpcMethod)).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/call",
+      null,
+    ]);
+    for (const request of mcpServer.requests) {
+      expect(request.authorization).toBe(`Bearer ${mcpSecretPlaintext}`);
+    }
+    expect(JSON.stringify(approvedOutcome.result)).toContain(
+      "tickets.mutate TCK-300",
     );
     expect(JSON.stringify(approvedOutcome.result)).not.toContain(
       mcpSecretPlaintext,
@@ -1133,6 +1174,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         body: JSON.stringify({
           name: "PARTNER_KEY",
           value: httpSecretPlaintext,
+          allowedHosts: ["api.partner.example"],
         }),
       },
     );
@@ -1435,7 +1477,10 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
         }),
       },
     );
-    expect(migrateRes.status).toBe(200);
+    expect(migrateRes.status).toBe(202);
+    expect(await drainIngestionJobs(orgAId)).toMatchObject([
+      { sourceId: null, status: "ready" },
+    ]);
 
     const [migratedSourceRow] = await db
       .select({ embeddingModel: dataSource.embeddingModel })
@@ -1485,6 +1530,11 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
     });
     if (!orgQuota) throw new Error("Failed to create quota follow-up org");
     createdOrgIds.push(orgQuota.id);
+    // This case tests the free storage limit: no trial (#71).
+    await db
+      .update(organization)
+      .set({ trialEndsAt: null })
+      .where(eq(organization.id, orgQuota.id));
 
     const qAgentRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgQuota.id}/agents`,
@@ -1794,22 +1844,15 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
       .object({ tool: z.object({ id: z.string() }) })
       .parse(await mutHttpRes.json()).tool.id;
 
-    const pendRes = await appRouter.request(
-      `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${mutToolId}/invoke`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: ORIGIN,
-          cookie: memberACookie,
-        },
-        body: JSON.stringify({ args: { orderId: "ORD-RACE-1" } }),
-      },
-    );
-    expect(pendRes.status).toBe(202);
-    const raceInvId = z
-      .object({ invocation: z.object({ id: z.string() }) })
-      .parse(await pendRes.json()).invocation.id;
+    // Requested by the agent in a chat turn (issue #45: no requesting user).
+    const pending = await invokeAgentTool({
+      workspaceId: orgAId,
+      agentId: agentAId,
+      toolId: mutToolId,
+      args: { orderId: "ORD-RACE-1" },
+    });
+    expect(pending.status).toBe("pending_approval");
+    const raceInvId = pending.invocation?.id ?? "";
 
     const disableRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgAId}/agents/${agentAId}/tools/${mutToolId}`,

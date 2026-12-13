@@ -316,6 +316,44 @@ describe("Issue #53: inbox schema", () => {
     expect(survivors).toHaveLength(1);
   });
 
+  it("keeps stored quota-exceeded notices out of model history", async () => {
+    const [agentB] = await db
+      .select({ id: agent.id })
+      .from(agent)
+      .where(eq(agent.workspaceId, ORG_B));
+    const [conv] = await db
+      .insert(conversation)
+      .values({ workspaceId: ORG_B, agentId: agentB!.id, visitorId: "v-q" })
+      .returning();
+    const base = Date.now() - 60_000;
+    await db.insert(message).values([
+      {
+        conversationId: conv!.id,
+        senderType: "visitor",
+        content: "hi",
+        createdAt: new Date(base),
+      },
+      {
+        conversationId: conv!.id,
+        senderType: "agent",
+        content: "Monthly message limit reached",
+        metadata: { quotaExceeded: true },
+        createdAt: new Date(base + 1000),
+      },
+      {
+        conversationId: conv!.id,
+        senderType: "agent",
+        content: "real answer",
+        createdAt: new Date(base + 2000),
+      },
+    ]);
+
+    expect(await loadStoredChatHistory(conv!.id)).toEqual([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "real answer" },
+    ]);
+  });
+
   it("keeps note/system rows out of model history and the Chatwoot transcript", async () => {
     const [agentB] = await db
       .select({ id: agent.id })

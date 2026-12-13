@@ -1,16 +1,28 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { and, desc, eq, sql } from "@workspace/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  sql,
+} from "@workspace/db";
 import {
   agent,
+  AGENT_REPLY_STYLES,
   agentRelease,
+  agentTool,
   agentVersion,
+  agentWidgetEmbed,
   aiCostEvent,
   allowedDomain,
   conversation,
   dataSource,
   documentChunk,
+  label,
   lead,
   message,
   messageFeedback,
@@ -34,17 +46,26 @@ import {
   enforceOrganizationPermission,
   validate,
 } from "../../middleware";
+import { agentCountryAccessSchema } from "../abuse/country";
 import { extractClientIpFromContext } from "../abuse/rate-limiter";
 import {
   assertWorkspaceSpendCap,
   enforceWorkspaceRateLimits,
 } from "../abuse/service";
 import {
+  chatModelsForPlan,
+  isChatModelAllowed,
+  lockedChatModelsForPlan,
+  planDefaultChatModel,
+} from "../ai/model-catalog";
+import { canonicalChatModelId } from "../ai/model-id";
+import {
   aiConfig,
   isChatLive,
   isEmbeddingLive,
   resolveChatModel,
 } from "../ai/provider";
+import { analysisSettingsSchema, ruleLabelIds } from "../analysis/settings";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
 import {
   assertWorkspaceAgentQuota,
@@ -52,6 +73,7 @@ import {
   assertWorkspaceStorageQuota,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
+import { screenRetrievedChunks } from "../chat/injection-guard";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
 import {
@@ -64,13 +86,18 @@ import {
   findUnknownPromptVariables,
   interpolatePromptVariables,
 } from "../chat/service";
+import { evalsRouter } from "../evaluations/router";
+import { hasPassingEvalRun } from "../evaluations/scenario-runner";
 import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
+import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
 import { retrieveWorkspaceChunks } from "../retrieval/retrieval-service";
 import { toolsRouter } from "../tools/router";
+import { isOriginAllowlisted } from "../widget/allowed-origin";
 import { agentPreChatFormSchema } from "../widget/pre-chat";
 import { mergeBranding } from "./branding";
+import { diffAgentConfigs } from "./config-diff";
 import {
   agentLanguageSchema,
   detectAgentLanguage,
@@ -78,7 +105,36 @@ import {
   loadAgentLanguageCatalog,
   resolveLanguageSwitch,
 } from "./defaults";
+import { agentFlowsSchema, flowToolReferences, normalizeFlows } from "./flows";
+import {
+  AGENT_PAGE_LIMIT,
+  AGENT_RELEASE_HISTORY_LIMIT,
+  AGENT_VERSION_HISTORY_LIMIT,
+  MAX_ALLOWED_DOMAINS_PER_AGENT,
+} from "./limits";
+import {
+  agentProceduresSchema,
+  findUnavailableProcedureTools,
+  normalizeProcedures,
+} from "./procedures";
 import { AGENT_SLUG_PATTERN, insertAgentWithSlug } from "./slug";
+
+import type { AgentFlow, AgentProcedure } from "@workspace/db/schema";
+
+/** Restore a version (issue #494): all of its configuration, or its flows. */
+const restoreVersionSchema = z.object({
+  scope: z.enum(["all", "flows"]).default("all"),
+});
+
+const listAgentsQuerySchema = z.object({
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(AGENT_PAGE_LIMIT)
+    .default(AGENT_PAGE_LIMIT),
+});
 
 const agentSlugSchema = z
   .string()
@@ -207,9 +263,28 @@ const updateAgentSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(500).optional(),
   systemPrompt: z.string().trim().min(1).max(10_000).optional(),
-  modelName: z.string().trim().min(1).max(100).optional(),
+  /** Stored canonical: `openai:gpt-4o` as `gpt-4o` (issue #534). */
+  modelName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .transform(canonicalChatModelId)
+    .optional(),
   temperature: z.number().min(0).max(2).optional(),
   refusalPhrase: z.string().trim().min(1).max(500).optional(),
+  /** How Arabic replies are written (issue #101); saved on a new version. */
+  replyStyle: z.enum(AGENT_REPLY_STYLES).optional(),
+  /**
+   * Procedures (issue #476): the whole list, saved on a new version (so
+   * publishing makes them live). Step tools must be enabled agent tools.
+   */
+  procedures: agentProceduresSchema.optional(),
+  /**
+   * Flows (issue #494): the whole list, saved on a new version (so
+   * publishing makes them live). HTTP nodes must name enabled actions.
+   */
+  flows: agentFlowsSchema.optional(),
   branding: agentBrandingSchema.optional(),
   suggestedPrompts: z
     .array(z.string().trim().min(1).max(160))
@@ -218,7 +293,15 @@ const updateAgentSchema = z.object({
   businessHours: agentBusinessHoursSchema.optional(),
   promptVariables: promptVariablesRecordSchema.optional(),
   visionEnabled: z.boolean().optional(),
+  /** Suggested follow-up replies after each AI answer (issue #101). */
+  followUpSuggestions: z.boolean().optional(),
+  /** One clarifying question for an unclear message (issue #622). */
+  clarifyingQuestions: z.boolean().optional(),
   preChatForm: agentPreChatFormSchema.optional(),
+  /** Widget access by visitor country (issue #515). */
+  countryAccess: agentCountryAccessSchema.optional(),
+  /** Custom analysis fields, triage rules, sentiment handoff (issue #477). */
+  analysisSettings: analysisSettingsSchema.optional(),
   /**
    * Switches the agent's language: instructions, refusal phrase and suggested
    * questions not given in the same request reset to that language's defaults.
@@ -274,6 +357,23 @@ const publishReleaseSchema = z.object({
     .optional(),
 });
 
+/** Triage rules may only add this workspace's labels (issue #477). */
+async function assertWorkspaceLabels(workspaceId: string, labelIds: string[]) {
+  if (labelIds.length === 0) return;
+  const found = await db
+    .select({ id: label.id })
+    .from(label)
+    .where(
+      and(eq(label.workspaceId, workspaceId), inArray(label.id, labelIds)),
+    );
+  if (found.length !== labelIds.length) {
+    throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+      code: "agent.analysis_unknown_label",
+      message: "A triage rule adds a label this workspace does not have",
+    });
+  }
+}
+
 export const agentsRouter = new Hono()
   .use(enforceAuth, enforceVerifiedUserOnWrites)
   .get(
@@ -282,15 +382,56 @@ export const agentsRouter = new Hono()
       enforceMembership({
         organizationId: c.req.param("id") ?? "",
       })(c, next),
+    validate("query", listAgentsQuerySchema),
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
-      const agents = await db
-        .select()
+      const { cursor: rawCursor, limit } = c.req.valid("query");
+      const cursor = rawCursor ? decodeCreatedCursor(rawCursor) : undefined;
+      const rows = await db
+        .select({
+          ...getTableColumns(agent),
+          cursorAt: sql<string>`${agent.createdAt}::text`,
+        })
         .from(agent)
-        .where(eq(agent.workspaceId, workspaceId))
-        .orderBy(desc(agent.createdAt));
+        .where(
+          and(
+            eq(agent.workspaceId, workspaceId),
+            cursor
+              ? sql`(${agent.createdAt}, ${agent.id}) < (${cursor.at}::timestamp, ${cursor.id})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(agent.createdAt), desc(agent.id))
+        .limit(limit + 1);
 
-      return c.json({ agents });
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return c.json({
+        agents: page.map(({ cursorAt: _cursorAt, ...row }) => row),
+        nextCursor:
+          rows.length > limit && last
+            ? encodeCreatedCursor({ at: last.cursorAt, id: last.id })
+            : null,
+      });
+    },
+  )
+  // The model picker (issue #102): the curated models the plan may pick.
+  .get(
+    "/models",
+    (c, next) =>
+      enforceMembership({
+        organizationId: c.req.param("id") ?? "",
+      })(c, next),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const { plan } = await resolveWorkspaceEntitlements(workspaceId);
+      return c.json({
+        plan,
+        models: chatModelsForPlan(plan),
+        // Issue #416: shown locked, and what answers an off-plan stored model.
+        lockedModels: lockedChatModelsForPlan(plan),
+        defaultModel: planDefaultChatModel(plan),
+      });
     },
   )
   .post(
@@ -487,11 +628,16 @@ export const agentsRouter = new Hono()
           });
         }
 
-        const retrieval = await retrieveWorkspaceChunks({
+        const retrieved = await retrieveWorkspaceChunks({
           workspaceId,
           agentId: createdAgent.id,
           query: body.testQuestion,
         });
+        // As the chat (#606): injected source lines never reach the model.
+        const retrieval = {
+          ...retrieved,
+          chunks: screenRetrievedChunks(retrieved.chunks),
+        };
         retrievedChunksCount = retrieval.chunks.length;
 
         const refusal = createGroundingRefusalGuard().evaluate({
@@ -535,6 +681,7 @@ export const agentsRouter = new Hono()
               baseInstructions: interpolatedPrompt,
               refusalPhrase: firstVersion.refusalPhrase,
               chunks: retrieval.chunks,
+              replyStyle: firstVersion.replyStyle,
             }),
             messages: [{ role: "user", content: body.testQuestion }],
           });
@@ -627,22 +774,49 @@ export const agentsRouter = new Hono()
         });
       }
 
-      const versions = await db
-        .select()
-        .from(agentVersion)
-        .where(eq(agentVersion.agentId, found.id))
-        .orderBy(desc(agentVersion.versionNumber));
+      // Only two versions are needed, each read by itself, and the release
+      // history is its newest page (issue #44): nothing here grows unbounded.
+      const [[latest], [released], releases] = await Promise.all([
+        db
+          .select()
+          .from(agentVersion)
+          .where(eq(agentVersion.agentId, found.id))
+          .orderBy(desc(agentVersion.versionNumber))
+          .limit(1),
+        // The version chat answers with (as `resolveActiveVersion`): the
+        // current release's, else the latest. Edits stay drafts until
+        // released.
+        found.currentReleaseId
+          ? db
+              .select({ modelName: agentVersion.modelName })
+              .from(agentRelease)
+              .innerJoin(
+                agentVersion,
+                eq(agentVersion.id, agentRelease.versionId),
+              )
+              .where(
+                and(
+                  eq(agentRelease.id, found.currentReleaseId),
+                  eq(agentRelease.agentId, found.id),
+                  eq(agentVersion.agentId, found.id),
+                ),
+              )
+              .limit(1)
+          : [],
+        db
+          .select()
+          .from(agentRelease)
+          .where(eq(agentRelease.agentId, found.id))
+          .orderBy(desc(agentRelease.publishedAt), desc(agentRelease.id))
+          .limit(AGENT_RELEASE_HISTORY_LIMIT),
+      ]);
 
-      const releases = await db
-        .select()
-        .from(agentRelease)
-        .where(eq(agentRelease.agentId, found.id))
-        .orderBy(desc(agentRelease.publishedAt));
-
-      const latestVersion = versions[0] ?? null;
+      const latestVersion = latest ?? null;
       return c.json({
         agent: found,
         latestVersion,
+        activeModelName:
+          released?.modelName ?? latestVersion?.modelName ?? null,
         releases,
         language:
           found.branding?.language ??
@@ -673,8 +847,38 @@ export const agentsRouter = new Hono()
       const input = c.req.valid("json");
 
       const found = await assertAgentInWorkspace(workspaceId, agentId);
+      // Only a model change is checked: re-sending the current model with
+      // another edit is never refused (issue #102).
+      if (
+        input.modelName !== undefined &&
+        input.modelName !== (await latestAgentModelName(found.id))
+      ) {
+        const { plan } = await resolveWorkspaceEntitlements(workspaceId);
+        if (!isChatModelAllowed(input.modelName, plan)) {
+          throw new HttpException(HttpStatusCode.FORBIDDEN, {
+            code: "agent.model_not_in_plan",
+            message: "This model is not available on the workspace plan",
+          });
+        }
+      }
       if (input.branding?.showPoweredBy === false) {
         await assertWorkspaceCanHidePoweredBy(workspaceId);
+      }
+      if (input.analysisSettings) {
+        await assertWorkspaceLabels(
+          workspaceId,
+          ruleLabelIds(input.analysisSettings),
+        );
+      }
+      const procedures = input.procedures
+        ? normalizeProcedures(input.procedures)
+        : undefined;
+      const flows = input.flows ? normalizeFlows(input.flows) : undefined;
+      if (procedures || flows) {
+        await assertStepToolsEnabled(workspaceId, found.id, {
+          procedures,
+          flows,
+        });
       }
       const languageCatalog = input.language
         ? await loadAgentLanguageCatalog(LEGACY_DEFAULTS)
@@ -779,10 +983,26 @@ export const agentsRouter = new Hono()
               body.visionEnabled !== undefined
                 ? body.visionEnabled
                 : base.visionEnabled,
+            followUpSuggestions:
+              body.followUpSuggestions !== undefined
+                ? body.followUpSuggestions
+                : base.followUpSuggestions,
+            clarifyingQuestions:
+              body.clarifyingQuestions !== undefined
+                ? body.clarifyingQuestions
+                : base.clarifyingQuestions,
             preChatForm:
               body.preChatForm !== undefined
                 ? body.preChatForm
                 : base.preChatForm,
+            countryAccess:
+              body.countryAccess !== undefined
+                ? body.countryAccess
+                : base.countryAccess,
+            analysisSettings:
+              body.analysisSettings !== undefined
+                ? body.analysisSettings
+                : base.analysisSettings,
           })
           .where(eq(agent.id, found.id))
           .returning();
@@ -792,7 +1012,10 @@ export const agentsRouter = new Hono()
           body.systemPrompt !== undefined ||
           body.modelName !== undefined ||
           body.temperature !== undefined ||
-          body.refusalPhrase !== undefined
+          body.refusalPhrase !== undefined ||
+          body.replyStyle !== undefined ||
+          procedures !== undefined ||
+          flows !== undefined
         ) {
           const [latest] = await tx
             .select()
@@ -817,6 +1040,10 @@ export const agentsRouter = new Hono()
                 body.refusalPhrase ??
                 latest?.refusalPhrase ??
                 DEFAULT_REFUSAL_PHRASE,
+              replyStyle: body.replyStyle ?? latest?.replyStyle ?? "mirror",
+              // Carried forward by every other edit, replaced by this one.
+              procedures: procedures ?? latest?.procedures ?? [],
+              flows: flows ?? latest?.flows ?? [],
               createdBy: userId,
             })
             .returning();
@@ -870,6 +1097,19 @@ export const agentsRouter = new Hono()
         });
       }
 
+      // Owner setting (issue #511): the version must have passed its latest
+      // simulated-customer run before it goes live.
+      if (
+        found.blockPublishOnFailedEval &&
+        !(await hasPassingEvalRun(found.id, latestVersion.id))
+      ) {
+        throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+          code: "agent.eval_gate_failed",
+          message:
+            "Publishing needs a passing simulated-customer test run on the latest version",
+        });
+      }
+
       let prevVersion: typeof agentVersion.$inferSelect | undefined;
       if (found.currentReleaseId) {
         const [prevRelease] = await db
@@ -907,6 +1147,13 @@ export const agentsRouter = new Hono()
         refusalPhraseChanged: prevVersion
           ? prevVersion.refusalPhrase !== latestVersion.refusalPhrase
           : false,
+        proceduresChanged: prevVersion
+          ? diffAgentConfigs(prevVersion, latestVersion, ["procedures"])
+              .length > 0
+          : latestVersion.procedures.length > 0,
+        flowsChanged: prevVersion
+          ? diffAgentConfigs(prevVersion, latestVersion, ["flows"]).length > 0
+          : latestVersion.flows.length > 0,
       };
 
       const samples = body.evaluationSamples ?? [];
@@ -925,11 +1172,16 @@ export const agentsRouter = new Hono()
         let passedCount = 0;
         const refusalGuard = createGroundingRefusalGuard();
         for (const sample of samples) {
-          const retrieval = await retrieveWorkspaceChunks({
+          const retrieved = await retrieveWorkspaceChunks({
             workspaceId,
             agentId: found.id,
             query: sample.question,
           });
+          // Grounded on what the chat would show the model (#606).
+          const retrieval = {
+            ...retrieved,
+            chunks: screenRetrievedChunks(retrieved.chunks),
+          };
           const refusal = refusalGuard.evaluate({
             query: sample.question,
             chunks: retrieval.chunks,
@@ -1033,6 +1285,184 @@ export const agentsRouter = new Hono()
       );
     },
   )
+  .get(
+    "/:agentId/versions",
+    (c, next) =>
+      enforceMembership({
+        organizationId: c.req.param("id") ?? "",
+      })(c, next),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
+      const found = await assertAgentInWorkspace(workspaceId, agentId);
+
+      const [versions, [release]] = await Promise.all([
+        db
+          .select({
+            id: agentVersion.id,
+            versionNumber: agentVersion.versionNumber,
+            createdAt: agentVersion.createdAt,
+            procedures: agentVersion.procedures,
+            flows: agentVersion.flows,
+          })
+          .from(agentVersion)
+          .where(eq(agentVersion.agentId, found.id))
+          .orderBy(desc(agentVersion.versionNumber))
+          .limit(AGENT_VERSION_HISTORY_LIMIT),
+        found.currentReleaseId
+          ? db
+              .select({ versionId: agentRelease.versionId })
+              .from(agentRelease)
+              .where(
+                and(
+                  eq(agentRelease.id, found.currentReleaseId),
+                  eq(agentRelease.agentId, found.id),
+                ),
+              )
+              .limit(1)
+          : [],
+      ]);
+      // What chat answers with (as `resolveActiveVersion`): the release's
+      // version, else the latest.
+      const latest = versions[0];
+      const liveVersionId = release?.versionId ?? latest?.id ?? null;
+      const liveFlows =
+        versions.find((v) => v.id === liveVersionId)?.flows ??
+        (liveVersionId
+          ? (
+              await db
+                .select({ flows: agentVersion.flows })
+                .from(agentVersion)
+                .where(
+                  and(
+                    eq(agentVersion.id, liveVersionId),
+                    eq(agentVersion.agentId, found.id),
+                  ),
+                )
+                .limit(1)
+            )[0]?.flows
+          : undefined) ??
+        [];
+      return c.json({
+        liveVersionId,
+        /** The latest version's flows are not live yet: publish them. */
+        flowsDraftChanged: latest
+          ? diffAgentConfigs({ flows: liveFlows }, latest, ["flows"]).length > 0
+          : false,
+        versions: versions.map((version) => ({
+          id: version.id,
+          versionNumber: version.versionNumber,
+          createdAt: version.createdAt,
+          flowCount: version.flows.length,
+          procedureCount: version.procedures.length,
+          isLive: version.id === liveVersionId,
+        })),
+      });
+    },
+  )
+  .post(
+    "/:agentId/versions/:versionId/restore",
+    (c, next) =>
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { agent: ["update"] },
+      })(c, next),
+    validate("json", restoreVersionSchema),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
+      const versionId = c.req.param("versionId") ?? "";
+      const userId = c.var.user.id;
+      const { scope } = c.req.valid("json");
+      const found = await assertAgentInWorkspace(workspaceId, agentId);
+
+      // Only this agent's versions: another agent's (or workspace's) id is
+      // not found.
+      const [target] = await db
+        .select()
+        .from(agentVersion)
+        .where(
+          and(
+            eq(agentVersion.id, versionId),
+            eq(agentVersion.agentId, found.id),
+          ),
+        )
+        .limit(1);
+      if (!target) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.not_found",
+          message: "Agent version not found",
+        });
+      }
+      if (
+        scope === "all" &&
+        target.modelName !== (await latestAgentModelName(found.id))
+      ) {
+        const { plan } = await resolveWorkspaceEntitlements(workspaceId);
+        if (!isChatModelAllowed(target.modelName, plan)) {
+          throw new HttpException(HttpStatusCode.FORBIDDEN, {
+            code: "agent.model_not_in_plan",
+            message: "This model is not available on the workspace plan",
+          });
+        }
+      }
+
+      const version = await db.transaction(async (tx) => {
+        // Serialised with PATCHes, which number versions the same way.
+        await tx
+          .select({ id: agent.id })
+          .from(agent)
+          .where(eq(agent.id, found.id))
+          .for("update");
+        const [latest] = await tx
+          .select()
+          .from(agentVersion)
+          .where(eq(agentVersion.agentId, found.id))
+          .orderBy(desc(agentVersion.versionNumber))
+          .limit(1);
+        // A new draft version: publishing makes it live, like any edit.
+        const base = scope === "flows" && latest ? latest : target;
+        const [created] = await tx
+          .insert(agentVersion)
+          .values({
+            agentId: found.id,
+            versionNumber: (latest?.versionNumber ?? 0) + 1,
+            systemPrompt: base.systemPrompt,
+            modelProvider: base.modelProvider,
+            modelName: base.modelName,
+            temperature: base.temperature,
+            maxTokens: base.maxTokens,
+            refusalPhrase: base.refusalPhrase,
+            replyStyle: base.replyStyle,
+            procedures: base.procedures,
+            flows: target.flows,
+            createdBy: userId,
+          })
+          .returning();
+        await recordAuditEvent(
+          {
+            workspaceId,
+            actorType: "user",
+            actorId: userId,
+            action: "agent.version_restore",
+            resourceType: "agent",
+            resourceId: found.id,
+            ...extractRequestAuditMeta(c),
+            diff: {
+              restoredVersionId: target.id,
+              restoredVersionNumber: target.versionNumber,
+              versionId: created?.id ?? null,
+              scope,
+            },
+          },
+          tx,
+        );
+        return created;
+      });
+
+      return c.json({ version }, 201);
+    },
+  )
   .delete(
     "/:agentId",
     (c, next) =>
@@ -1091,7 +1521,9 @@ export const agentsRouter = new Hono()
       const domains = await db
         .select()
         .from(allowedDomain)
-        .where(eq(allowedDomain.agentId, found.id));
+        .where(eq(allowedDomain.agentId, found.id))
+        .orderBy(asc(allowedDomain.createdAt), asc(allowedDomain.id))
+        .limit(MAX_ALLOWED_DOMAINS_PER_AGENT);
 
       return c.json({ domains });
     },
@@ -1107,12 +1539,19 @@ export const agentsRouter = new Hono()
       const agentId = c.req.param("agentId") ?? "";
       const found = await assertAgentInWorkspace(workspaceId, agentId);
 
-      return c.json({
-        lastConversationAt: await getLastWidgetConversationAt(
-          workspaceId,
-          found.id,
-        ),
-      });
+      const [lastConversationAt, [embed]] = await Promise.all([
+        getLastWidgetConversationAt(workspaceId, found.id),
+        db
+          .select({
+            origin: agentWidgetEmbed.origin,
+            lastSeenAt: agentWidgetEmbed.lastSeenAt,
+          })
+          .from(agentWidgetEmbed)
+          .where(eq(agentWidgetEmbed.agentId, found.id))
+          .limit(1),
+      ]);
+
+      return c.json({ lastConversationAt, embed: embed ?? null });
     },
   )
   .post(
@@ -1147,6 +1586,19 @@ export const agentsRouter = new Hono()
         });
       }
 
+      // A soft bound (two concurrent adds may both pass): it keeps the
+      // allowlist, and every read of it, small.
+      const [{ domainCount } = { domainCount: 0 }] = await db
+        .select({ domainCount: sql<number>`count(*)::int` })
+        .from(allowedDomain)
+        .where(eq(allowedDomain.agentId, found.id));
+      if (domainCount >= MAX_ALLOWED_DOMAINS_PER_AGENT) {
+        throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+          code: "agent.domain_limit_reached",
+          message: `Maximum ${MAX_ALLOWED_DOMAINS_PER_AGENT} allowed domains per agent`,
+        });
+      }
+
       const [created] = await db
         .insert(allowedDomain)
         .values({
@@ -1171,15 +1623,41 @@ export const agentsRouter = new Hono()
       const domainId = c.req.param("domainId") ?? "";
       const found = await assertAgentInWorkspace(workspaceId, agentId);
 
-      const [deleted] = await db
-        .delete(allowedDomain)
-        .where(
-          and(
-            eq(allowedDomain.id, domainId),
-            eq(allowedDomain.agentId, found.id),
-          ),
-        )
-        .returning({ id: allowedDomain.id });
+      const deleted = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .delete(allowedDomain)
+          .where(
+            and(
+              eq(allowedDomain.id, domainId),
+              eq(allowedDomain.agentId, found.id),
+            ),
+          )
+          .returning({ id: allowedDomain.id });
+        if (!row) return undefined;
+
+        // Drop the "Live on <origin>" record once its origin is refused.
+        const [embed] = await tx
+          .select({ origin: agentWidgetEmbed.origin })
+          .from(agentWidgetEmbed)
+          .where(eq(agentWidgetEmbed.agentId, found.id))
+          .limit(1);
+        if (embed) {
+          const remaining = await tx
+            .select({ domain: allowedDomain.domain })
+            .from(allowedDomain)
+            .where(eq(allowedDomain.agentId, found.id));
+          const stillAllowed = isOriginAllowlisted(
+            embed.origin,
+            remaining.map((entry) => entry.domain),
+          );
+          if (!stillAllowed) {
+            await tx
+              .delete(agentWidgetEmbed)
+              .where(eq(agentWidgetEmbed.agentId, found.id));
+          }
+        }
+        return row;
+      });
 
       if (!deleted) {
         throw new HttpException(HttpStatusCode.NOT_FOUND, {
@@ -1542,4 +2020,80 @@ export const agentsRouter = new Hono()
   )
   .route("/:agentId/sources", knowledgeRouter)
   .route("/:agentId/chat", chatRouter)
-  .route("/:agentId/tools", toolsRouter);
+  .route("/:agentId/tools", toolsRouter)
+  .route("/:agentId/evals", evalsRouter);
+
+/** The model stored on the agent's latest version, if any. */
+async function latestAgentModelName(
+  agentId: string,
+): Promise<string | undefined> {
+  const [latest] = await db
+    .select({ modelName: agentVersion.modelName })
+    .from(agentVersion)
+    .where(eq(agentVersion.agentId, agentId))
+    .orderBy(desc(agentVersion.versionNumber))
+    .limit(1);
+  return latest?.modelName;
+}
+
+/**
+ * Procedure steps (issue #476) and flow HTTP nodes (issue #494) may only
+ * name the agent's enabled HTTP actions: the chat turn offers no others,
+ * and every call still passes the tool's approval gate. Only newly named
+ * tools are checked against the latest version, so an action turned off
+ * since never blocks other edits.
+ */
+async function assertStepToolsEnabled(
+  workspaceId: string,
+  agentId: string,
+  input: { procedures?: AgentProcedure[]; flows?: AgentFlow[] },
+): Promise<void> {
+  const flowRefs = input.flows ? flowToolReferences(input.flows) : [];
+  const named = [...(input.procedures ?? []), ...flowRefs].some((p) =>
+    p.steps.some((step) => step.toolId),
+  );
+  if (!named) return;
+  const [latest] = await db
+    .select({
+      procedures: agentVersion.procedures,
+      flows: agentVersion.flows,
+    })
+    .from(agentVersion)
+    .where(eq(agentVersion.agentId, agentId))
+    .orderBy(desc(agentVersion.versionNumber))
+    .limit(1);
+  const enabled = await db
+    .select({ id: agentTool.id })
+    .from(agentTool)
+    .where(
+      and(
+        eq(agentTool.workspaceId, workspaceId),
+        eq(agentTool.agentId, agentId),
+        eq(agentTool.enabled, true),
+        eq(agentTool.kind, "http_action"),
+      ),
+    );
+  const enabledIds = new Set(enabled.map((row) => row.id));
+  const missingInProcedures = findUnavailableProcedureTools(
+    input.procedures ?? [],
+    enabledIds,
+    latest?.procedures ?? [],
+  );
+  if (missingInProcedures.length > 0) {
+    throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+      code: "agent.procedure_tool_unavailable",
+      message: `Procedure steps name tools that are not enabled on this agent: ${missingInProcedures.join(", ")}`,
+    });
+  }
+  const missingInFlows = findUnavailableProcedureTools(
+    flowRefs,
+    enabledIds,
+    flowToolReferences(latest?.flows ?? []),
+  );
+  if (missingInFlows.length > 0) {
+    throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+      code: "agent.flow_tool_unavailable",
+      message: `Flow actions name tools that are not enabled on this agent: ${missingInFlows.join(", ")}`,
+    });
+  }
+}

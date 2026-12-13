@@ -11,6 +11,7 @@ import {
   revokeShopifyAccess,
   SHOPIFY_ACCESS_TOKEN_SECRET,
   SHOPIFY_SHOP_DOMAIN_SECRET,
+  subscribeShopifyOrderWebhooks,
   verifyShopifyCallbackHmac,
   verifyShopifyState,
 } from "./service";
@@ -356,5 +357,62 @@ describe("Shopify credentials", () => {
     await expect(
       revokeShopifyAccess({ shop: SHOP, accessToken: "t" }, down.deps),
     ).resolves.toBe(false);
+  });
+});
+
+const topicOf = (body: string | undefined) =>
+  (JSON.parse(body ?? "{}") as { webhook: { topic: string } }).webhook.topic;
+
+describe("Shopify order webhook subscription (#532)", () => {
+  const ADDRESS = "https://app.example.com/api/integrations/shopify/webhooks";
+  const TOPICS = ["orders/create", "orders/fulfilled"];
+
+  it("subscribes each order topic to the app's webhook URL at the shop only", async () => {
+    const { deps, calls } = mockShopify(() => ({
+      status: 201,
+      body: { webhook: { id: 1 } },
+    }));
+    await expect(
+      subscribeShopifyOrderWebhooks(
+        {
+          shop: SHOP,
+          accessToken: "shpat_x",
+          address: ADDRESS,
+          topics: TOPICS,
+        },
+        deps,
+      ),
+    ).resolves.toEqual(TOPICS);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.url.toString()).toBe(
+      `https://${SHOP}/admin/api/2025-07/webhooks.json`,
+    );
+    expect(calls[0]?.headers["x-shopify-access-token"]).toBe("shpat_x");
+    expect(JSON.parse(calls[1]?.body ?? "{}")).toEqual({
+      webhook: { topic: "orders/fulfilled", address: ADDRESS, format: "json" },
+    });
+  });
+
+  it("counts an existing subscription and leaves out a refused topic", async () => {
+    const { deps } = mockShopify((input) =>
+      topicOf(input.body) === "orders/create"
+        ? {
+            status: 422,
+            body: {
+              errors: { address: ["for this topic has already been taken"] },
+            },
+          }
+        : {
+            status: 422,
+            body: { errors: { topic: ["protected customer data access"] } },
+          },
+    );
+    await expect(
+      subscribeShopifyOrderWebhooks(
+        { shop: SHOP, accessToken: "t", address: ADDRESS, topics: TOPICS },
+        deps,
+      ),
+    ).resolves.toEqual(["orders/create"]);
   });
 });

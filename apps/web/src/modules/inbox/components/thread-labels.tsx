@@ -82,7 +82,12 @@ export function ThreadLabels({
             </div>
           ) : labelsQuery.isError ? (
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span>{t("inbox.labels.loadError")}</span>
+              <div className="flex flex-col gap-0.5">
+                <span>{t("inbox.labels.loadError")}</span>
+                <span className="text-muted-foreground">
+                  {t("loadError.fix")}
+                </span>
+              </div>
               <Button
                 size="xs"
                 variant="outline"

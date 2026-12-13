@@ -1,0 +1,5 @@
+{
+  "messaging_product": "whatsapp",
+  "contacts": [{ "input": "__TO__", "wa_id": "__TO__" }],
+  "messages": [{ "id": "__WAMID__", "message_status": "accepted" }]
+}

@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -20,28 +19,15 @@ import { channels } from "~/modules/channels/lib/api";
 import { canGoLive, canManageChannels } from "~/modules/channels/lib/state";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
-import { agentStatsQuery } from "../lib/agent-stats";
+import { agents as agentQueries } from "../lib/api";
 import { AgentEmptyState } from "./agent-empty-state";
 import { AgentStatus } from "./agent-status";
 
-import type { AgentStatsRow } from "../lib/agent-stats";
-
-const agentRecordSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  description: z.string().nullable(),
-  status: z.string(),
-  currentReleaseId: z.string().nullable(),
-  updatedAt: z.iso.datetime().nullish(),
-});
-
-const agentsListSchema = z.object({
-  agents: z.array(agentRecordSchema),
-});
+import type { AgentStatsRow } from "../lib/api";
 
 export function AgentsView() {
   const { t, i18n } = useTranslation("dashboard");
@@ -50,20 +36,13 @@ export function AgentsView() {
   const orgSlug = activeOrganization?.slug ?? "";
 
   const agentsQuery = useQuery({
-    queryKey: ["agents", orgId],
+    ...agentQueries.queries.list(orgId),
     enabled: !!orgId,
-    queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents`, {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(`Failed to load agents (${res.status})`);
-      return agentsListSchema.parse(await res.json());
-    },
   });
 
   const agents = agentsQuery.data?.agents ?? [];
   const statsQuery = useQuery({
-    ...agentStatsQuery(orgId),
+    ...agentQueries.queries.stats(orgId),
     enabled: !!orgId && agents.length > 0,
   });
   const routes = pathsConfig.dashboard.organization(orgSlug).agents;
@@ -72,6 +51,9 @@ export function AgentsView() {
     enabled:
       !!orgId && agents.length > 0 && canManageChannels(activeMember?.role),
   });
+  // One row for the whole list; each card still says its numbers are missing.
+  const hasStatsError =
+    agents.length > 0 && !agentsQuery.isError && statsQuery.isError;
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
     timeZone: "UTC",
@@ -97,12 +79,21 @@ export function AgentsView() {
         }
       />
 
+      {hasStatsError && (
+        <LoadErrorRow
+          title={t("agents.statsError")}
+          retryLabel={t("agents.retry")}
+          onRetry={() => void statsQuery.refetch()}
+        />
+      )}
+
       {!orgId || agentsQuery.isLoading ? (
         <Skeleton className="h-48 w-full" />
       ) : agentsQuery.isError ? (
         <AgentEmptyState
           icon={<Icons.TriangleAlert />}
           title={t("agents.loadError")}
+          description={t("loadError.fix")}
         >
           <Button variant="outline" onClick={() => void agentsQuery.refetch()}>
             {t("agents.retry")}

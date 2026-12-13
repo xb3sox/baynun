@@ -5,6 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
@@ -17,13 +24,20 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
+import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
 
 import { inbox } from "../lib/api";
-import { INBOX_VIEWS } from "../lib/state";
+import { selectionState, shownSelection, toggleSelected } from "../lib/bulk";
+import { INBOX_VIEWS, viewCountLabel } from "../lib/state";
+import { AvailabilityToggle } from "./availability-toggle";
+import { BulkBar } from "./bulk-bar";
 import { ConversationRow } from "./conversation-row";
 import { LabelChip } from "./label-chip";
 import { ManageLabelsDialog } from "./manage-labels-dialog";
+import { ManageSlaDialog } from "./manage-sla-dialog";
+import { ManageStatusesDialog } from "./manage-statuses-dialog";
 import { Notice } from "./notice";
+import { TranslationSettings } from "./translation-settings";
 
 import type { InboxView } from "../lib/state";
 
@@ -52,17 +66,23 @@ function onListKeyDown(event: React.KeyboardEvent<HTMLUListElement>) {
 }
 
 const ALL_LABELS = "all";
+const ALL_TEAMS = "all";
+const ALL_STATUSES = "all";
+/** Filter selects share one row and wrap two-up on a phone. */
+const FILTER_SELECT = "min-w-0 flex-1 basis-36";
 
 export function ConversationList({
   organizationId,
   organizationSlug,
   selectedId,
+  currentUserId,
   canManage,
   onOpenHelp,
 }: {
   organizationId: string;
   organizationSlug: string;
   selectedId: string | undefined;
+  currentUserId: string | undefined;
   canManage: boolean;
   onOpenHelp: () => void;
 }) {
@@ -72,16 +92,44 @@ export function ConversationList({
   const typed = searchInput.trim();
   const search = useDebouncedValue(typed, SEARCH_DEBOUNCE_MS);
   const [labelId, setLabelId] = useState(ALL_LABELS);
+  const [teamId, setTeamId] = useState(ALL_TEAMS);
+  const [statusId, setStatusId] = useState(ALL_STATUSES);
   const [manageOpen, setManageOpen] = useState(false);
+  const [slaOpen, setSlaOpen] = useState(false);
+  const [manageStatusesOpen, setManageStatusesOpen] = useState(false);
+  // Bulk selection (issue #517): checkboxes show while selecting.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const listRef = useRef<HTMLUListElement>(null);
 
   const labelsQuery = useQuery(inbox.queries.labels(organizationId));
   const labels = labelsQuery.data?.labels ?? [];
+  // View counts (#288): the same aggregate that feeds the nav badge drives
+  // the chip counts, so the two never disagree.
+  const countsQuery = useQuery(inbox.queries.counts(organizationId));
+  const counts = countsQuery.data?.counts;
   // A deleted label must not keep filtering the list to nothing.
   const activeLabelId =
     labelId !== ALL_LABELS && labels.some((label) => label.id === labelId)
       ? labelId
       : undefined;
+  // Teams (issue #478): a removed team must not keep filtering either.
+  const teamsQuery = useQuery(inbox.queries.teams(organizationId));
+  const teams = teamsQuery.data?.teams ?? [];
+  const activeTeamId =
+    teamId !== ALL_TEAMS && teams.some((team) => team.id === teamId)
+      ? teamId
+      : undefined;
+  // Custom statuses (issue #518): a deleted one must not keep filtering.
+  const statusesQuery = useQuery(inbox.queries.customStatuses(organizationId));
+  const statuses = statusesQuery.data?.customStatuses ?? [];
+  const activeStatusId =
+    statusId !== ALL_STATUSES && statuses.some((row) => row.id === statusId)
+      ? statusId
+      : undefined;
+  const isFiltered = Boolean(activeLabelId || activeTeamId || activeStatusId);
 
   const query = useInfiniteQuery(
     inbox.queries.conversations({
@@ -89,6 +137,8 @@ export function ConversationList({
       view,
       search,
       labelId: activeLabelId,
+      teamId: activeTeamId,
+      customStatusId: activeStatusId,
     }),
   );
 
@@ -97,6 +147,16 @@ export function ConversationList({
     [query.data],
   );
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const rowIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const selectedIds = shownSelection(rowIds, selected);
+
+  // Another view or filter shows other conversations: start over.
+  const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
+  const [selectionKey, setSelectionKey] = useState(listKey);
+  if (selectionKey !== listKey) {
+    setSelectionKey(listKey);
+    setSelected(new Set());
+  }
 
   // Going back from a thread (narrow screens) must not drop keyboard focus.
   const previousSelected = useRef<string | undefined>(undefined);
@@ -119,6 +179,8 @@ export function ConversationList({
       onClick={() => {
         setSearchInput("");
         setLabelId(ALL_LABELS);
+        setTeamId(ALL_TEAMS);
+        setStatusId(ALL_STATUSES);
       }}
     >
       {t("records.clearFilters")}
@@ -127,10 +189,52 @@ export function ConversationList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* List header (#288, Mirsal #271): the h1 with one settings menu,
+          then search, view chips and one row of filters. Admin tools live
+          in the menu so the rows start high on a phone. */}
       <div className="flex flex-col gap-3 border-b p-3">
-        <h1 className="font-heading px-1 text-lg font-semibold">
-          {t("common:inbox")}
-        </h1>
+        <div className="flex items-center gap-2 px-1">
+          <h1 className="font-heading min-w-0 flex-1 truncate text-2xl leading-normal font-bold">
+            {t("common:inbox")}
+          </h1>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("inbox.settingsMenu")}
+                  title={t("inbox.settingsMenu")}
+                >
+                  <Icons.Settings2 aria-hidden />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-52">
+              {canManage ? (
+                <>
+                  <DropdownMenuItem onClick={() => setManageOpen(true)}>
+                    <Icons.Tag aria-hidden />
+                    {t("inbox.labels.manage")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setManageStatusesOpen(true)}>
+                    <Icons.CircleCheck aria-hidden />
+                    {t("inbox.tickets.manageStatuses")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSlaOpen(true)}>
+                    <Icons.ClockFading aria-hidden />
+                    {t("inbox.sla.manage")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem onClick={onOpenHelp}>
+                <Icons.Keyboard aria-hidden />
+                {t("inbox.shortcuts.open")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Icons.Search
@@ -148,37 +252,111 @@ export function ConversationList({
             />
           </div>
           <Button
-            variant="ghost"
-            size="icon"
-            className="max-lg:hidden"
-            aria-label={t("inbox.shortcuts.open")}
-            aria-haspopup="dialog"
-            onClick={onOpenHelp}
+            variant={selecting ? "secondary" : "outline"}
+            aria-pressed={selecting}
+            title={t("inbox.bulk.selectLabel")}
+            onClick={() => {
+              setSelecting((on) => !on);
+              setSelected(new Set());
+            }}
           >
-            <Icons.Keyboard aria-hidden />
+            <Icons.CheckSquare aria-hidden />
+            {t("inbox.bulk.select")}
           </Button>
         </div>
-        {/* Filters, not tabs: they narrow the one list below, so a group of
-            pressed buttons (styled as the coss segmented control). */}
+        {/* Views (#288, the #287 filter-bar pattern): a scrollable chip row
+            with counts — nothing is clipped, RTL scrolls inline-first, and
+            overflow hides its scrollbar. The inline end fades so a clipped
+            chip reads as "scroll for more" (#271). */}
         <div
-          role="group"
+          role="toolbar"
           aria-label={t("inbox.viewsLabel")}
-          className="bg-muted flex [scrollbar-width:none] gap-0.5 overflow-x-auto rounded-lg p-0.5"
+          className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto ps-1 pe-8 pb-0.5 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
         >
-          {INBOX_VIEWS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={view === id}
-              onClick={() => setView(id)}
-              className="text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground dark:aria-pressed:bg-input focus-visible:outline-ring inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid aria-pressed:shadow-sm"
-            >
-              {t(`inbox.views.${id}`)}
-            </button>
-          ))}
+          {INBOX_VIEWS.map((id) => {
+            const count = counts?.[id];
+            return (
+              <FilterChip
+                key={id}
+                active={view === id}
+                onClick={() => setView(id)}
+              >
+                {count === undefined
+                  ? t(`inbox.views.${id}`)
+                  : t(`inbox.viewCounts.${id}`, {
+                      count: viewCountLabel(count),
+                    })}
+              </FilterChip>
+            );
+          })}
         </div>
-        {labels.length > 0 || canManage ? (
-          <div className="flex items-center gap-2">
+        {teams.length + statuses.length + labels.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {teams.length > 0 ? (
+              <Select
+                items={[
+                  { value: ALL_TEAMS, label: t("inbox.teams.filterAll") },
+                  ...teams.map((team) => ({
+                    value: team.id,
+                    label: team.name,
+                  })),
+                ]}
+                value={activeTeamId ?? ALL_TEAMS}
+                onValueChange={(next) => setTeamId(next ?? ALL_TEAMS)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className={FILTER_SELECT}
+                  aria-label={t("inbox.teams.filterLabel")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value={ALL_TEAMS}>
+                    {t("inbox.teams.filterAll")}
+                  </SelectItem>
+                  {teams.map((team) => (
+                    <SelectItem key={team.id} value={team.id}>
+                      <span dir="auto">{team.name}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+            {statuses.length > 0 ? (
+              <Select
+                items={[
+                  {
+                    value: ALL_STATUSES,
+                    label: t("inbox.tickets.statusFilterAll"),
+                  },
+                  ...statuses.map((row) => ({
+                    value: row.id,
+                    label: row.name,
+                  })),
+                ]}
+                value={activeStatusId ?? ALL_STATUSES}
+                onValueChange={(next) => setStatusId(next ?? ALL_STATUSES)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className={FILTER_SELECT}
+                  aria-label={t("inbox.tickets.statusFilterLabel")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem value={ALL_STATUSES}>
+                    {t("inbox.tickets.statusFilterAll")}
+                  </SelectItem>
+                  {statuses.map((row) => (
+                    <SelectItem key={row.id} value={row.id}>
+                      <LabelChip name={row.name} color={row.color} />
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
             {labels.length > 0 ? (
               <Select
                 items={[
@@ -193,7 +371,7 @@ export function ConversationList({
               >
                 <SelectTrigger
                   size="sm"
-                  className="min-w-0 flex-1"
+                  className={FILTER_SELECT}
                   aria-label={t("inbox.labels.filterLabel")}
                 >
                   <SelectValue />
@@ -210,25 +388,35 @@ export function ConversationList({
                 </SelectContent>
               </Select>
             ) : null}
-            {canManage ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => setManageOpen(true)}
-              >
-                <Icons.Tag aria-hidden />
-                {t("inbox.labels.manage")}
-              </Button>
-            ) : null}
           </div>
         ) : null}
+        <AvailabilityToggle
+          organizationId={organizationId}
+          currentUserId={currentUserId}
+        />
+        <TranslationSettings
+          organizationId={organizationId}
+          canManage={canManage}
+        />
       </div>
 
+      {selecting ? (
+        <BulkBar
+          organizationId={organizationId}
+          currentUserId={currentUserId}
+          selectedIds={selectedIds}
+          selection={selectionState(rowIds, selected)}
+          onToggleAll={(checked) =>
+            setSelected(checked ? new Set(rowIds) : new Set())
+          }
+          onDone={() => setSelected(new Set())}
+        />
+      ) : null}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         {query.isError ? (
           <Notice
             title={t("inbox.listError")}
+            description={t("loadError.fix")}
             action={
               <Button variant="outline" onClick={() => void query.refetch()}>
                 {t("inbox.retry")}
@@ -252,9 +440,13 @@ export function ConversationList({
               description={
                 activeLabelId
                   ? t("inbox.labels.emptyFiltered")
-                  : t(`inbox.empty.${view}`)
+                  : activeTeamId
+                    ? t("inbox.teams.emptyFiltered")
+                    : activeStatusId
+                      ? t("inbox.tickets.statusEmptyFiltered")
+                      : t(`inbox.empty.${view}`)
               }
-              action={activeLabelId ? clearFiltersButton : undefined}
+              action={isFiltered ? clearFiltersButton : undefined}
             />
           )
         ) : (
@@ -262,6 +454,7 @@ export function ConversationList({
             <ul
               ref={listRef}
               aria-label={t("inbox.listLabel")}
+              className="flex flex-col gap-0.5 py-2"
               onKeyDown={onListKeyDown}
             >
               {rows.map((conversation) => (
@@ -272,6 +465,15 @@ export function ConversationList({
                     .organization(organizationSlug)
                     .inbox.conversation(conversation.id)}
                   selected={conversation.id === selectedId}
+                  checked={selected.has(conversation.id)}
+                  onCheckedChange={
+                    selecting
+                      ? (checked) =>
+                          setSelected((current) =>
+                            toggleSelected(current, conversation.id, checked),
+                          )
+                      : undefined
+                  }
                 />
               ))}
             </ul>
@@ -293,11 +495,23 @@ export function ConversationList({
         )}
       </div>
       {canManage ? (
-        <ManageLabelsDialog
-          organizationId={organizationId}
-          open={manageOpen}
-          onOpenChange={setManageOpen}
-        />
+        <>
+          <ManageLabelsDialog
+            organizationId={organizationId}
+            open={manageOpen}
+            onOpenChange={setManageOpen}
+          />
+          <ManageSlaDialog
+            organizationId={organizationId}
+            open={slaOpen}
+            onOpenChange={setSlaOpen}
+          />
+          <ManageStatusesDialog
+            organizationId={organizationId}
+            open={manageStatusesOpen}
+            onOpenChange={setManageStatusesOpen}
+          />
+        </>
       ) : null}
     </div>
   );
@@ -305,14 +519,18 @@ export function ConversationList({
 
 function ListSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="flex flex-col">
+    <div
+      role="status"
+      aria-label={label}
+      className="flex flex-col gap-0.5 py-2"
+    >
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex gap-3 border-b px-3 py-3">
-          <Skeleton className="size-8 shrink-0 rounded-full" />
+        <div key={i} className="mx-2 flex h-[4.5rem] gap-3 px-2.5 py-2">
+          <Skeleton className="size-9 shrink-0 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-4 w-2/5" />
             <Skeleton className="h-4 w-4/5" />
-            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-4 w-1/3" />
           </div>
         </div>
       ))}

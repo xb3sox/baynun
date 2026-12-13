@@ -84,12 +84,9 @@ describe("getHostedChatFrame", () => {
     ).toEqual({ agentId: agents.bShared, domains: ["b.example.com"] });
   });
 
-  it("resolves a bare slug only when one active agent has it", async () => {
-    expect(await getHostedChatFrame({ agentSlug: unique })).toEqual({
-      agentId: agents.aUnique,
-      domains: ["*.unique.example.com"],
-    });
-    // Two workspaces share the slug: nobody's agent or domains are used.
+  it("never resolves a bare slug, even when only one agent has it", async () => {
+    // Slugs are unique per workspace only; hosted links carry the workspace.
+    expect(await getHostedChatFrame({ agentSlug: unique })).toEqual(NONE);
     expect(await getHostedChatFrame({ agentSlug: shared })).toEqual(NONE);
   });
 

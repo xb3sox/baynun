@@ -1,4 +1,4 @@
-import * as z from "zod";
+import { ProtocolError } from "@modelcontextprotocol/client";
 
 import { and, eq, inArray, sql } from "@workspace/db";
 import {
@@ -8,14 +8,15 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
-import { generateId, HttpException } from "@workspace/shared/utils";
+import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
-import { safeHttpRequest } from "../core/safe-http";
 import {
   executeHttpActionSandboxed,
   extractSecretNamesFromHttpConfig,
+  httpActionTargetHost,
 } from "./http-action";
+import { withMcpClient } from "./mcp-client";
 import {
   buildRuntimeArgsSchema,
   hostMatchesAllowlist,
@@ -32,17 +33,6 @@ import type { SafeHttpDeps } from "../core/safe-http";
 import type { McpToolConfig, SelectAgentTool } from "@workspace/db/schema";
 
 const MCP_TOOL_NAME_REGEX = /^[a-zA-Z0-9._:/-]{1,128}$/;
-
-const jsonRpcResponseSchema = z.object({
-  jsonrpc: z.literal("2.0"),
-  result: z.unknown().optional(),
-  error: z
-    .object({
-      code: z.number().optional(),
-      message: z.string(),
-    })
-    .optional(),
-});
 
 export function validateMcpToolConfig(config: McpToolConfig): McpToolConfig {
   const normalizedHosts = validateAllowedHostsList(config.allowedHosts);
@@ -90,6 +80,37 @@ export function validateMcpToolConfig(config: McpToolConfig): McpToolConfig {
   };
 }
 
+/** The single host a tool's request goes to (static per config). */
+function toolTargetHost(config: SelectAgentTool["config"]): string {
+  if (config.kind === "http_action") {
+    return httpActionTargetHost(config.urlTemplate);
+  }
+  try {
+    return new URL(config.serverUrl).hostname;
+  } catch {
+    throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+      code: "tool.invalid_mcp_config",
+      message: "MCP serverUrl must be a valid HTTPS URL",
+    });
+  }
+}
+
+/**
+ * Issue #410: a secret is only injected into requests to hosts an
+ * owner bound to it. No bound hosts means it is never injected.
+ */
+function assertSecretAllowedForHost(
+  secret: { name: string; allowedHosts: string[] },
+  host: string,
+): void {
+  if (!hostMatchesAllowlist(host, secret.allowedHosts)) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "tool.secret_host_not_allowed",
+      message: `Secret "${secret.name}" is not allowed for host "${host}"; a workspace owner must add this host to the secret`,
+    });
+  }
+}
+
 export async function resolveToolSecrets(
   workspaceId: string,
   tool: Pick<SelectAgentTool, "config">,
@@ -107,6 +128,9 @@ export async function resolveToolSecrets(
     tool.config.kind === "http_action"
       ? extractSecretNamesFromHttpConfig(tool.config)
       : [];
+
+  const targetHost =
+    secretId || headerSecretNames.length > 0 ? toolTargetHost(tool.config) : "";
 
   if (secretId) {
     const [row] = await db
@@ -128,6 +152,7 @@ export async function resolveToolSecrets(
         message: "Configured workspace secret was not found in this workspace",
       });
     }
+    assertSecretAllowedForHost(row, targetHost);
     const plaintext = decryptWorkspaceSecret(
       row.workspaceId,
       row.name,
@@ -153,6 +178,7 @@ export async function resolveToolSecrets(
       if (isIntegrationSecretName(row.name)) {
         continue;
       }
+      assertSecretAllowedForHost(row, targetHost);
       if (!secretMap.has(row.name)) {
         const plaintext = decryptWorkspaceSecret(
           row.workspaceId,
@@ -186,90 +212,41 @@ export async function executeMcpToolSandboxed(
     262_144,
   );
 
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json",
-  };
-  if (input.primarySecretValue) {
-    if (/[\r\n\0]/.test(input.primarySecretValue)) {
-      throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
-        code: "tool.invalid_headers",
-        message: "Primary secret contains forbidden control characters",
-      });
-    }
-    headers.authorization = `Bearer ${input.primarySecretValue}`;
-  }
-
-  const rpcPayload = JSON.stringify({
-    jsonrpc: "2.0",
-    id: generateId(),
-    method: "tools/call",
-    params: {
-      name: input.config.toolName,
-      arguments: input.args,
-    },
-  });
-
-  const response = await safeHttpRequest(
+  const result = await withMcpClient(
     {
-      url: input.config.serverUrl,
-      method: "POST",
-      headers,
-      body: rpcPayload,
-      requireHttps: true,
+      serverUrl: input.config.serverUrl,
       allowedHosts: input.config.allowedHosts,
-      maxRedirects: 0,
-      sameOriginOnly: true,
       timeoutMs,
       maxBytes,
+      primarySecretValue: input.primarySecretValue,
+      secretsToRedact: input.secretsToRedact,
     },
-    deps.safeHttpDeps,
+    async (client, requestOptions) => {
+      try {
+        return await client.callTool(
+          { name: input.config.toolName, arguments: input.args },
+          requestOptions(),
+        );
+      } catch (error) {
+        if (error instanceof ProtocolError) {
+          throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
+            code: "mcp.tool_execution_error",
+            message: redactSecretValues(
+              error.message,
+              input.secretsToRedact,
+            ).slice(0, 300),
+          });
+        }
+        throw error;
+      }
+    },
+    deps,
   );
 
-  const rawText = response.bodyBuffer.toString("utf8");
-  const redactedText = redactSecretValues(rawText, input.secretsToRedact);
-
-  if (response.status < 200 || response.status >= 300) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.remote_error",
-      message: `MCP server returned HTTP ${response.status}: ${redactedText.slice(0, 300)}`,
-    });
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(rawText);
-  } catch {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.invalid_response",
-      message: "MCP server returned non-JSON payload",
-    });
-  }
-
-  const rpc = jsonRpcResponseSchema.safeParse(parsedJson);
-  if (!rpc.success) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.invalid_response",
-      message: "MCP server returned invalid JSON-RPC 2.0 envelope",
-    });
-  }
-
-  if (rpc.data.error) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.tool_execution_error",
-      message: redactSecretValues(
-        rpc.data.error.message,
-        input.secretsToRedact,
-      ),
-    });
-  }
-
+  // The SDK only resolves on a 2xx answer.
   return {
-    status: response.status,
-    result: redactSecretValuesDeep(
-      rpc.data.result ?? null,
-      input.secretsToRedact,
-    ),
+    status: 200,
+    result: redactSecretValuesDeep(result, input.secretsToRedact),
   };
 }
 
@@ -380,7 +357,11 @@ export async function invokeAgentTool(
     conversationId?: string;
     requestedByUserId?: string;
   },
-  deps: { safeHttpDeps?: SafeHttpDeps } = {},
+  deps: {
+    safeHttpDeps?: SafeHttpDeps;
+    /** The recorded `tool_invocation` id, also when the call then throws. */
+    onRecorded?: (invocationId: string) => void;
+  } = {},
 ) {
   const [tool] = await db
     .select()
@@ -402,7 +383,7 @@ export async function invokeAgentTool(
   }
 
   if (!tool.enabled) {
-    await db.transaction(async (tx) => {
+    const blockedId = await db.transaction(async (tx) => {
       const [blockedInvocation] = await tx
         .insert(toolInvocation)
         .values({
@@ -434,7 +415,9 @@ export async function invokeAgentTool(
         },
         tx,
       );
+      return blockedInvocation?.id;
     });
+    if (blockedId) deps.onRecorded?.(blockedId);
 
     throw new HttpException(HttpStatusCode.FORBIDDEN, {
       code: "tool.not_enabled",
@@ -538,6 +521,7 @@ export async function invokeAgentTool(
 
     return saved;
   });
+  if (savedInvocation) deps.onRecorded?.(savedInvocation.id);
 
   if (execOutcome.thrownError) {
     rethrowSanitizedToolError(
@@ -580,6 +564,8 @@ export async function approveAndExecuteToolInvocation(
           eq(toolInvocation.workspaceId, input.workspaceId),
           eq(toolInvocation.agentId, input.agentId),
           eq(toolInvocation.status, "pending_approval"),
+          // Issue #45: a requester never approves their own invocation.
+          sql`${toolInvocation.requestedBy} IS DISTINCT FROM ${input.approverUserId}`,
           sql`EXISTS (
             SELECT 1 FROM ${agentTool}
             WHERE ${agentTool.id} = ${toolInvocation.toolId}
@@ -593,7 +579,11 @@ export async function approveAndExecuteToolInvocation(
 
     if (!claimed) {
       const [existing] = await tx
-        .select({ id: toolInvocation.id, status: toolInvocation.status })
+        .select({
+          id: toolInvocation.id,
+          status: toolInvocation.status,
+          requestedBy: toolInvocation.requestedBy,
+        })
         .from(toolInvocation)
         .where(
           and(
@@ -613,6 +603,10 @@ export async function approveAndExecuteToolInvocation(
           kind: "already_decided" as const,
           status: existing.status,
         };
+      }
+
+      if (existing.requestedBy === input.approverUserId) {
+        return { kind: "self_approval" as const };
       }
 
       await tx
@@ -768,6 +762,13 @@ export async function approveAndExecuteToolInvocation(
     throw new HttpException(HttpStatusCode.CONFLICT, {
       code: "tool.invocation_already_decided",
       message: `Tool invocation has already been processed (status: ${prep.status})`,
+    });
+  }
+
+  if (prep.kind === "self_approval") {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "tool.self_approval_forbidden",
+      message: "A requester cannot approve their own tool invocation",
     });
   }
 

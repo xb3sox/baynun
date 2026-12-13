@@ -3,7 +3,7 @@ import * as z from "zod";
 
 import { auth } from "@workspace/auth/server";
 import { eq, inArray } from "@workspace/db";
-import { conversation, organization, user } from "@workspace/db/schema";
+import { agent, conversation, organization, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
@@ -104,7 +104,10 @@ describe("agent widget-activity", () => {
     });
     const empty = await get(a);
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({ lastConversationAt: null });
+    expect(await empty.json()).toEqual({
+      lastConversationAt: null,
+      embed: null,
+    });
   });
 
   it("returns the newest widget conversation, ignoring newer hosted ones", async () => {
@@ -152,6 +155,110 @@ describe("agent widget-activity", () => {
     expect(res.status).toBe(403);
     const crossOrg = await get(b);
     expect([403, 404]).toContain(crossOrg.status);
+  });
+
+  it("records the allowlisted embedding origin and last-seen, never a refused one", async () => {
+    await db
+      .update(agent)
+      .set({ status: "active" })
+      .where(eq(agent.id, agentId));
+    const domains = `${ORIGIN}/api/organizations/${a.orgId}/agents/${agentId}/domains`;
+    const added = await appRouter.request(domains, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: ORIGIN,
+        cookie: a.cookie,
+      },
+      body: JSON.stringify({ domain: "shop.embed-origin.example.com" }),
+    });
+    expect(added.status).toBe(201);
+
+    const config = (origin: string) =>
+      appRouter.request(`${ORIGIN}/api/widget/${agentId}/config`, {
+        headers: { origin },
+      });
+    const embedSchema = z.object({
+      embed: z.object({ origin: z.string(), lastSeenAt: z.string() }),
+    });
+
+    const before = Date.now();
+    const allowed = await config("https://shop.embed-origin.example.com");
+    expect(allowed.status).toBe(200);
+
+    const first = embedSchema.parse(await (await get(a)).json()).embed;
+    expect(first.origin).toBe("https://shop.embed-origin.example.com");
+    expect(new Date(first.lastSeenAt).getTime()).toBeGreaterThanOrEqual(
+      before - 5_000,
+    );
+
+    // Refused origins and the app's own preview never overwrite the record.
+    expect((await config("https://evil.example.com")).status).toBe(403);
+    expect((await config(ORIGIN)).status).toBe(200);
+    const after = embedSchema.parse(await (await get(a)).json()).embed;
+    expect(after.origin).toBe("https://shop.embed-origin.example.com");
+
+    // Moving to another allowlisted site updates it straight away.
+    const second = await appRouter.request(domains, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: ORIGIN,
+        cookie: a.cookie,
+      },
+      body: JSON.stringify({ domain: "blog.embed-origin.example.com" }),
+    });
+    expect(second.status).toBe(201);
+    expect((await config("https://blog.embed-origin.example.com")).status).toBe(
+      200,
+    );
+    const moved = embedSchema.parse(await (await get(a)).json()).embed;
+    expect(moved.origin).toBe("https://blog.embed-origin.example.com");
+
+    // Another workspace cannot read it.
+    const crossOrg = await get(b);
+    expect([403, 404]).toContain(crossOrg.status);
+  });
+
+  it("clears the embed record when its domain leaves the allowlist", async () => {
+    const domains = `${ORIGIN}/api/organizations/${a.orgId}/agents/${agentId}/domains`;
+    const headers = {
+      "content-type": "application/json",
+      origin: ORIGIN,
+      cookie: a.cookie,
+    };
+    const list = z
+      .object({
+        domains: z.array(z.object({ id: z.string(), domain: z.string() })),
+      })
+      .parse(await (await appRouter.request(domains, { headers })).json());
+    const idOf = (name: string) => {
+      const entry = list.domains.find((d) => d.domain === name);
+      if (!entry) throw new Error(`missing domain ${name}`);
+      return entry.id;
+    };
+    const embedOrigin = async () =>
+      z
+        .object({ embed: z.object({ origin: z.string() }).nullable() })
+        .parse(await (await get(a)).json()).embed?.origin ?? null;
+
+    expect(await embedOrigin()).toBe("https://blog.embed-origin.example.com");
+
+    // Removing an unrelated domain keeps the record.
+    const unrelated = await appRouter.request(
+      `${domains}/${idOf("shop.embed-origin.example.com")}`,
+      { method: "DELETE", headers },
+    );
+    expect(unrelated.status).toBe(200);
+    expect(await embedOrigin()).toBe("https://blog.embed-origin.example.com");
+
+    // Removing the embedding domain clears it.
+    const removed = await appRouter.request(
+      `${domains}/${idOf("blog.embed-origin.example.com")}`,
+      { method: "DELETE", headers },
+    );
+    expect(removed.status).toBe(200);
+    expect(await embedOrigin()).toBeNull();
   });
 
   it("lists, adds and removes allowed domains for the Deploy tab", async () => {

@@ -17,6 +17,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { inbox, InboxApiError } from "~/modules/inbox/lib/api";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
@@ -63,18 +64,11 @@ export function StuckSendsPanel({
             <Skeleton className="h-16 w-full" />
           </div>
         ) : query.isError && !query.data ? (
-          <div className="border-destructive/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-            <p className="text-destructive text-sm">
-              {t("channels.stuck.loadError")}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void query.refetch()}
-            >
-              {t("channels.retry")}
-            </Button>
-          </div>
+          <LoadErrorRow
+            title={t("channels.stuck.loadError")}
+            retryLabel={t("channels.retry")}
+            onRetry={() => void query.refetch()}
+          />
         ) : sends.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {t("channels.stuck.empty")}

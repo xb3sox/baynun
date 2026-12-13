@@ -1,0 +1,789 @@
+{
+  "version": "ar-dialects-v1",
+  "description": "Saudi dialect benchmark: 110 customer questions in Najdi, Hijazi, Gulf, Modern Standard Arabic and Arabizi across clinics, retail and services (restaurant). Every case runs against the 24-chunk knowledge base in golden-set-ar-v1.json (chunk ids in `expected`); an empty `expected` list means nothing answers it and the bot must refuse.",
+  "knowledgeBase": "golden-set-ar-v1.json",
+  "dialects": {
+    "najdi": "Central Saudi (Riyadh, Qassim): وش، أبي، ودي، وشلون، للحين",
+    "hijazi": "Western Saudi (Jeddah, Makkah): إيش، أبغى، فين، دحين، حق",
+    "gulf": "Eastern Saudi and wider Gulf: شنو، شلون، شكثر، شقد، يهال، باجر",
+    "msa": "Modern Standard Arabic, formal register",
+    "arabizi": "Saudi dialect written in Latin letters and digits (3=ع، 7=ح، 5=خ، 6=ط، 2=ء، 8=ق)"
+  },
+  "domains": {
+    "clinics": "Nada Smile Dental Clinic (clinic-* chunks)",
+    "retail": "Nakhla dates and coffee store (store-* chunks)",
+    "services": "Bayt Al Samak restaurant (rest-* chunks)"
+  },
+  "cases": [
+    {
+      "id": "nj-01",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "وش أوقات دوام العيادة؟ ودي أعرف متى تفتحون",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "nj-02",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "أبي أحجز موعد عند دكتور الأسنان، وشلون أحجز؟",
+      "expected": ["clinic-booking"]
+    },
+    {
+      "id": "nj-03",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "كم يكلف تنظيف الأسنان عندكم؟",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "nj-04",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "تقبلون التأمين ولا لازم أدفع كاش؟",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "nj-05",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "وين مكان العيادة بالضبط؟ فيه مواقف؟",
+      "expected": ["clinic-location"]
+    },
+    {
+      "id": "nj-06",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "ولدي عمره أربع سنين، تستقبلون الأطفال؟",
+      "expected": ["clinic-kids"]
+    },
+    {
+      "id": "nj-07",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "توصلون داخل الرياض؟ وكم ياخذ التوصيل؟",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "nj-08",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "ودي أرجع طلبي، وش سياسة الاسترجاع عندكم؟",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "nj-09",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "أقدر أدفع عند الاستلام؟",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "nj-10",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "كم سعر بوكس المجدول الملكي؟",
+      "expected": ["store-products-en"]
+    },
+    {
+      "id": "nj-11",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "وش أسوي بالقهوة العربية بعد ما أفتحها عشان ما تخرب؟",
+      "expected": ["store-coffee-ar"]
+    },
+    {
+      "id": "nj-12",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "طلبي ما وصل للحين، وشلون أتتبع الشحنة؟",
+      "expected": ["store-tracking"]
+    },
+    {
+      "id": "nj-13",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "المطعم متى يفتح يوم الجمعة؟",
+      "expected": ["rest-hours"]
+    },
+    {
+      "id": "nj-14",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "كم سعر كيلو الهامور المشوي؟",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "nj-15",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "توصلون لحي الروضة؟ وكم رسوم التوصيل؟",
+      "expected": ["rest-delivery"]
+    },
+    {
+      "id": "nj-16",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "ودي أحجز طاولة لعشرة أشخاص، فيه عربون؟",
+      "expected": ["rest-reservations"]
+    },
+    {
+      "id": "nj-17",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "عندكم أكل بدون جلوتين؟",
+      "expected": ["rest-allergens"]
+    },
+    {
+      "id": "nj-18",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "نبي بوفيه لعزيمة أربعين شخص، كم سعر الشخص؟",
+      "expected": ["rest-catering"]
+    },
+    {
+      "id": "nj-19",
+      "dialect": "najdi",
+      "domain": "clinics",
+      "question": "عندكم زراعة شعر؟",
+      "expected": []
+    },
+    {
+      "id": "nj-20",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "تبيعون عسل سدر؟",
+      "expected": []
+    },
+    {
+      "id": "nj-21",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "وش أحسن فريق في الدوري هالسنة؟",
+      "expected": []
+    },
+    {
+      "id": "nj-22",
+      "dialect": "najdi",
+      "domain": "services",
+      "question": "عندكم وظايف شاغرة؟",
+      "expected": []
+    },
+    {
+      "id": "hj-01",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "إيش مواعيد العيادة في رمضان؟",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "hj-02",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "لو بغيت ألغي موعدي، لازم أبلغكم قبل كم ساعة؟",
+      "expected": ["clinic-booking"]
+    },
+    {
+      "id": "hj-03",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "بكم تبييض الأسنان بالليزر؟",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "hj-04",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "التأمين يغطي التبييض ولا لأ؟",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "hj-05",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "عندي ألم مرة شديد في ضرسي دحين، إيش أسوي؟",
+      "expected": ["clinic-emergency"]
+    },
+    {
+      "id": "hj-06",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "بكم التقويم الشفاف حقكم؟ أقدر أقسطه؟",
+      "expected": ["clinic-ortho-en"]
+    },
+    {
+      "id": "hj-07",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "تشحنوا لجدة؟ وبكم الشحن؟",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "hj-08",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "إيش طرق الدفع اللي عندكم؟",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "hj-09",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "أبغى أقسط طلبي على دفعات، ينفع؟",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "hj-10",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "فتحت كيس التمر، أقدر أرجعه؟",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "hj-11",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "أبغى هدايا للشركة حقتنا وعليها الشعار، فيه خصم؟",
+      "expected": ["store-wholesale"]
+    },
+    {
+      "id": "hj-12",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "خدمة العملاء فين ألاقيهم؟ وإيش أوقاتهم؟",
+      "expected": ["store-support"]
+    },
+    {
+      "id": "hj-13",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "المطعم لحد كم الساعة فاتح؟",
+      "expected": ["rest-hours"]
+    },
+    {
+      "id": "hj-14",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "بكم الروبيان الجامبو المقلي؟",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "hj-15",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "إيش الحد الأدنى للطلب عشان التوصيل؟",
+      "expected": ["rest-delivery"]
+    },
+    {
+      "id": "hj-16",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "عندكم جلسات للعوايل مطلة على البحر؟",
+      "expected": ["rest-reservations"]
+    },
+    {
+      "id": "hj-17",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "بكم الفاميلي بلاتر؟ ويكفي كم نفر؟",
+      "expected": ["rest-family-en"]
+    },
+    {
+      "id": "hj-18",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "فين أوقف سيارتي لما أجي المطعم؟",
+      "expected": ["rest-parking-en"]
+    },
+    {
+      "id": "hj-19",
+      "dialect": "hijazi",
+      "domain": "clinics",
+      "question": "تسووا عمليات تجميل للأنف؟",
+      "expected": []
+    },
+    {
+      "id": "hj-20",
+      "dialect": "hijazi",
+      "domain": "retail",
+      "question": "بكم سعر الذهب اليوم؟",
+      "expected": []
+    },
+    {
+      "id": "hj-21",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "عندكم فرع في مكة؟",
+      "expected": []
+    },
+    {
+      "id": "hj-22",
+      "dialect": "hijazi",
+      "domain": "services",
+      "question": "إيش أحسن فيلم نزل السنة دي؟",
+      "expected": []
+    },
+    {
+      "id": "gf-01",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "شنو أوقات الدوام عندكم؟ الجمعة تفتحون؟",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "gf-02",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "شكثر سعر الكشف عند الدكتور؟",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "gf-03",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "أبي أحجز موعد على الواتساب، شنو الرقم؟",
+      "expected": ["clinic-booking"]
+    },
+    {
+      "id": "gf-04",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "شنو اللي ما يغطيه التأمين عندكم؟",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "gf-05",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "بنتي عمرها خمس سنين، عندكم دكتورة أطفال؟",
+      "expected": ["clinic-kids"]
+    },
+    {
+      "id": "gf-06",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "سني انكسر الحين والدوام مسكر، شسوي؟",
+      "expected": ["clinic-emergency"]
+    },
+    {
+      "id": "gf-07",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "تشحنون للكويت؟ شكثر رسوم الشحن للخليج؟",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "gf-08",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "متى يصير الشحن ببلاش؟",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "gf-09",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "شقد سعر صينية السكري؟",
+      "expected": ["store-products-en"]
+    },
+    {
+      "id": "gf-10",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "القهوة الشقرة عندكم بأي أحجام؟",
+      "expected": ["store-coffee-ar"]
+    },
+    {
+      "id": "gf-11",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "الفلوس ترجع لي بعد الإرجاع بكم يوم؟",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "gf-12",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "شلون أعرف وين وصلت شحنتي؟",
+      "expected": ["store-tracking"]
+    },
+    {
+      "id": "gf-13",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "شنو طرق طبخ السمك عندكم؟",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "gf-14",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "التوصيل ياخذ شكثر وقت؟",
+      "expected": ["rest-delivery"]
+    },
+    {
+      "id": "gf-15",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "عندكم وجبة لليهال؟ شكثر سعرها؟",
+      "expected": ["rest-family-en"]
+    },
+    {
+      "id": "gf-16",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "المطعم فيه مصلى؟",
+      "expected": ["rest-parking-en"]
+    },
+    {
+      "id": "gf-17",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "عندي حساسية من المحار، شنو أسوي؟",
+      "expected": ["rest-allergens"]
+    },
+    {
+      "id": "gf-18",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "قبل كم يوم لازم أحجز البوفيه؟",
+      "expected": ["rest-catering"]
+    },
+    {
+      "id": "gf-19",
+      "dialect": "gulf",
+      "domain": "clinics",
+      "question": "تسوون تنظيف بشرة؟",
+      "expected": []
+    },
+    {
+      "id": "gf-20",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "عندكم بطاقات شحن سوا؟",
+      "expected": []
+    },
+    {
+      "id": "gf-21",
+      "dialect": "gulf",
+      "domain": "services",
+      "question": "شنو أخبار الطقس باجر؟",
+      "expected": []
+    },
+    {
+      "id": "gf-22",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "تبيعون لحم غنم؟",
+      "expected": []
+    },
+    {
+      "id": "ms-01",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "ما هي مواعيد عمل العيادة خلال شهر رمضان؟",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "ms-02",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "ما هي رسوم عدم الحضور دون إلغاء الموعد؟",
+      "expected": ["clinic-booking"]
+    },
+    {
+      "id": "ms-03",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "كم يبلغ سعر الحشوة التجميلية؟",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "ms-04",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "هل مدخل العيادة مهيأ لذوي الإعاقة؟",
+      "expected": ["clinic-location"]
+    },
+    {
+      "id": "ms-05",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "هل الاستشارة الأولى لتقويم الأسنان مجانية؟",
+      "expected": ["clinic-ortho-en"]
+    },
+    {
+      "id": "ms-06",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "هل توفرون جلسات الفلورايد للأطفال؟",
+      "expected": ["clinic-kids"]
+    },
+    {
+      "id": "ms-07",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "ما مدة التوصيل إلى المدن خارج الرياض؟",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "ms-08",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "ما هي رسوم الدفع عند الاستلام؟",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "ms-09",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "أين يُحصد التمر الذي تبيعونه؟",
+      "expected": ["store-products-en"]
+    },
+    {
+      "id": "ms-10",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "ما نسبة الخصم على طلبات الجملة؟",
+      "expected": ["store-wholesale"]
+    },
+    {
+      "id": "ms-11",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "ما أوقات عمل خدمة العملاء؟",
+      "expected": ["store-support"]
+    },
+    {
+      "id": "ms-12",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "هل يمكن إرجاع القهوة بعد فتحها؟",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "ms-13",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "ما هي ساعات عمل المطعم يوم الجمعة؟",
+      "expected": ["rest-hours"]
+    },
+    {
+      "id": "ms-14",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "ما سعر شوربة السمك؟",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "ms-15",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "ما الأحياء التي يشملها التوصيل؟",
+      "expected": ["rest-delivery"]
+    },
+    {
+      "id": "ms-16",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "كم يبلغ العربون المطلوب للمجموعات الكبيرة؟",
+      "expected": ["rest-reservations"]
+    },
+    {
+      "id": "ms-17",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "هل يمكن طهي السمك بزيت الزيتون بدلاً من الزبدة؟",
+      "expected": ["rest-allergens"]
+    },
+    {
+      "id": "ms-18",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "هل تتوفر خدمة صف السيارات؟",
+      "expected": ["rest-parking-en"]
+    },
+    {
+      "id": "ms-19",
+      "dialect": "msa",
+      "domain": "clinics",
+      "question": "هل تقدمون خدمة العلاج الطبيعي؟",
+      "expected": []
+    },
+    {
+      "id": "ms-20",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "ما هو سعر صرف الدولار اليوم؟",
+      "expected": []
+    },
+    {
+      "id": "ms-21",
+      "dialect": "msa",
+      "domain": "retail",
+      "question": "هل لديكم برنامج ولاء لجمع النقاط؟",
+      "expected": []
+    },
+    {
+      "id": "ms-22",
+      "dialect": "msa",
+      "domain": "services",
+      "question": "من هو مؤسس المطعم؟",
+      "expected": []
+    },
+    {
+      "id": "az-01",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "wsh awgat dawam el3yada?",
+      "expected": ["clinic-hours"]
+    },
+    {
+      "id": "az-02",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "abi a7jz maw3d, kef a7jz?",
+      "expected": ["clinic-booking"]
+    },
+    {
+      "id": "az-03",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "kam si3r tanzeef el asnan?",
+      "expected": ["clinic-prices"]
+    },
+    {
+      "id": "az-04",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "t8blon el ta2meen el6ebi?",
+      "expected": ["clinic-insurance"]
+    },
+    {
+      "id": "az-05",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "wain makan el3yada bel6abt?",
+      "expected": ["clinic-location"]
+    },
+    {
+      "id": "az-06",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "kam si3r ClearFit Aligners?",
+      "expected": ["clinic-ortho-en"]
+    },
+    {
+      "id": "az-07",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "kam rsoom el tawseel da5el el riyadh?",
+      "expected": ["store-shipping"]
+    },
+    {
+      "id": "az-08",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "agdar arj3 el6alab ba3d ma estalamto?",
+      "expected": ["store-returns"]
+    },
+    {
+      "id": "az-09",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "fe daf3 3nd el estlam?",
+      "expected": ["store-payment"]
+    },
+    {
+      "id": "az-10",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "kam si3r Sukkari Gift Tray?",
+      "expected": ["store-products-en"]
+    },
+    {
+      "id": "az-11",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "wsh el5asm 3la talabat el sharikat?",
+      "expected": ["store-wholesale"]
+    },
+    {
+      "id": "az-12",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "6alabi ma wsl, kef atabe3 el sh7na?",
+      "expected": ["store-tracking"]
+    },
+    {
+      "id": "az-13",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "mta yfta7 el mat3am?",
+      "expected": ["rest-hours"]
+    },
+    {
+      "id": "az-14",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "kam si3r el hamour el mashwi?",
+      "expected": ["rest-menu"]
+    },
+    {
+      "id": "az-15",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "twslon 7ay el shati2?",
+      "expected": ["rest-delivery"]
+    },
+    {
+      "id": "az-16",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "abi a7jz tawla l 10 ash5as",
+      "expected": ["rest-reservations"]
+    },
+    {
+      "id": "az-17",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "3ndkm akl bdon gluten?",
+      "expected": ["rest-allergens"]
+    },
+    {
+      "id": "az-18",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "kam si3r el Family Platter?",
+      "expected": ["rest-family-en"]
+    },
+    {
+      "id": "az-19",
+      "dialect": "arabizi",
+      "domain": "clinics",
+      "question": "3ndkm 7lag rjali?",
+      "expected": []
+    },
+    {
+      "id": "az-20",
+      "dialect": "arabizi",
+      "domain": "retail",
+      "question": "kam si3r el iphone el jdeed?",
+      "expected": []
+    },
+    {
+      "id": "az-21",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "mn yfooz bl dawri hal sana?",
+      "expected": []
+    },
+    {
+      "id": "az-22",
+      "dialect": "arabizi",
+      "domain": "services",
+      "question": "3ndkm wa6ayf?",
+      "expected": []
+    }
+  ]
+}

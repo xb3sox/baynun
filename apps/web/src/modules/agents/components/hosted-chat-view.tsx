@@ -7,15 +7,8 @@ import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui-web/card";
+import { Card, CardDescription, CardHeader } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
@@ -40,8 +33,10 @@ import { pathsConfig } from "~/config/paths";
 import { withDeadline } from "../../../../widget/src/deadline";
 import {
   createLatestGate,
+  createRetryTarget,
   createWriteClock,
   isAgentAllowedInFrame,
+  isCountryBlockedError,
   sameMessageIds,
   toHostedHistory,
 } from "../lib/hosted-chat";
@@ -54,9 +49,17 @@ import {
   validatePreChat,
 } from "../lib/pre-chat";
 import { ChatMessage, ChatReplyAnnouncer, lastReply } from "./chat-message";
+import { FollowUpChips } from "./follow-up-chips";
 import { HostedPreChatForm } from "./hosted-pre-chat-form";
+import { InteractiveChoices } from "./interactive-choices";
 
-import type { CitationSource, Csat, Handling } from "../lib/hosted-chat";
+import type {
+  CitationSource,
+  Csat,
+  Handling,
+  HostedQuickReplies,
+  HostedFollowUps,
+} from "../lib/hosted-chat";
 import type {
   PreChatErrors,
   PreChatField,
@@ -126,6 +129,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   // Overlapping reads (poll, post-turn, escalate): a superseded snapshot
   // must not bring back an older handoff state or transcript.
   const [historyGate] = useState(createLatestGate);
+  // Read by the transport's fetch: Retry answers a stored turn by id.
+  const [retryTarget] = useState(createRetryTarget);
   // Staff replies that arrive by polling are announced once (screen readers).
   const [staffAnnouncement, setStaffAnnouncement] = useState("");
   const seenHumanIds = useRef<{
@@ -135,6 +140,14 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   const [isEscalating, setIsEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState<string | null>(null);
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
+  // A reply's choices under the newest reply (tap sends the label): a
+  // flow's buttons, or the AI's buttons, list or cards (issue #510).
+  const [quickReplies, setQuickReplies] = useState<HostedQuickReplies | null>(
+    null,
+  );
+  // Follow-up replies for the newest AI answer (issue #101).
+  const [followUps, setFollowUps] = useState<HostedFollowUps | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const [selectedCitation, setSelectedCitation] =
     useState<CitationSource | null>(null);
   // Pre-chat form: the visitor's answers, sent with the first message of
@@ -164,6 +177,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     setVisitorToken(null);
     setHandling("ai");
     setCsat(null);
+    setFollowUps(null);
     if (typeof window !== "undefined") {
       window.sessionStorage.removeItem(storageKey);
       window.sessionStorage.removeItem(tokenStorageKey);
@@ -242,6 +256,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         );
       }
       setTurnSources(history.sourcesByReply);
+      setQuickReplies(history.quickReplies);
+      setFollowUps(history.followUps);
       const latestTurnSources =
         [...history.sourcesByReply].reverse().find((list) => list.length > 0) ??
         [];
@@ -293,6 +309,11 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                 ? parsedBody.messages.slice(-1)
                 : parsedBody.messages,
               conversationId: currentConvId ?? undefined,
+              // A turn stored before its stream broke is not stored again.
+              retryOfMessageId: retryTarget.forRequest(
+                parsedBody.trigger,
+                currentConvId,
+              ),
               visitorId: getOrCreateVisitorId(visitorStorageKey),
               channel: "hosted",
               // Pre-chat answers until the server confirms them (a failed
@@ -333,6 +354,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       }
       const headerConvId = res.headers.get("X-Conversation-Id");
       const headerToken = res.headers.get("X-Visitor-Token");
+      retryTarget.record(headerConvId, res.headers.get("X-Visitor-Message-Id"));
       if (headerConvId) {
         setConversationId(headerConvId);
         if (typeof window !== "undefined") {
@@ -368,6 +390,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     visitorStorageKey,
     locale,
     preChatBox,
+    retryTarget,
   ]);
 
   const { messages, setMessages, sendMessage, status, error, regenerate } =
@@ -487,8 +510,18 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     ["assistant", "user"].includes(m.role),
   );
   const isLoading = ["submitted", "streaming"].includes(status);
+  // Refused by the agent's country rule: retrying cannot help.
+  const isCountryBlocked = isCountryBlockedError(error);
 
   const isOverLimit = input.trim().length > MAX_MESSAGE_CHARS;
+  // Only under the answer they follow, while the AI answers and no turn runs.
+  const followUpList =
+    followUps &&
+    !isLoading &&
+    handling === "ai" &&
+    messagesToDisplay.at(-1)?.id === followUps.messageId
+      ? followUps.suggestions
+      : [];
 
   const submit = (text: string) => {
     const value = text.trim();
@@ -616,343 +649,440 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     return null;
   };
 
+  const canEscalate = !!conversationId && !!visitorToken && handling === "ai";
+
   return (
     <div
-      className="mx-auto flex h-[calc(100svh-3rem)] min-h-[34rem] w-full max-w-3xl flex-col gap-4"
+      className="flex h-svh min-h-[30rem] w-full flex-col"
       style={readBrandTheme(agent.branding?.primaryColor)}
     >
-      <header className="bg-card flex flex-wrap items-center justify-between gap-4 rounded-lg border px-4 py-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar aria-hidden="true" size="lg">
-            {agent.branding?.avatarUrl && (
-              <AvatarImage src={agent.branding.avatarUrl} alt="" />
+      {/* Slim full-width bar: the business, then the chat fills the page. */}
+      <header className="bg-card shrink-0 border-be">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2.5 sm:px-6">
+          {/* The business's logo, or its brand colour behind a chat mark. */}
+          <span
+            aria-hidden
+            className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg"
+          >
+            {agent.branding?.avatarUrl ? (
+              <Avatar className="size-full rounded-none after:hidden">
+                <AvatarImage src={agent.branding.avatarUrl} alt="" />
+                <AvatarFallback className="bg-primary text-primary-foreground rounded-none">
+                  <Icons.MessageCircle className="size-5" />
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              <Icons.MessageCircle className="size-5" />
             )}
-            <AvatarFallback className="bg-ai text-ai-foreground">
-              <Icons.Bot className="size-5" />
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 wrap-anywhere" dir="auto">
-            <h1 className="font-heading text-lg font-semibold sm:text-xl">
-              {agent.name}
-            </h1>
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1
+                dir="auto"
+                className="font-heading truncate text-base leading-normal font-bold sm:text-lg"
+              >
+                {agent.name}
+              </h1>
+              {/* AI disclosure is mandatory (BRAND §7.1.7). */}
+              <span className="bg-ai text-ai-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+                {t("agents.hostedAiChip")}
+              </span>
+            </div>
             {agent.description ? (
-              <p className="text-muted-foreground text-xs">
+              <p
+                dir="auto"
+                className="text-muted-foreground line-clamp-1 text-xs"
+              >
                 {agent.description}
               </p>
             ) : null}
           </div>
         </div>
-        {conversationId && visitorToken && handling === "ai" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="email"
-              name="email"
-              autoComplete="email"
-              // LTR only once typed: an empty field keeps the page direction
-              // so a localized (e.g. Arabic) placeholder renders correctly.
-              dir={visitorEmail ? "ltr" : undefined}
-              aria-label={t("agents.hostedEmailLabel")}
-              placeholder={t("agents.hostedEmailPlaceholder")}
-              className="h-8 w-44 text-xs"
-              value={visitorEmail}
-              onChange={(e) => setVisitorEmail(e.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isEscalating}
-              onClick={() => void handleEscalate()}
-            >
-              <Icons.LifeBuoy className="me-1.5 size-4" />
-              {isEscalating ? t("agents.escalating") : t("agents.talkToHuman")}
-            </Button>
-          </div>
-        ) : null}
       </header>
 
-      <div
-        role="status"
-        hidden={handling !== "waiting" && handling !== "human"}
-        className="bg-muted text-muted-foreground rounded-lg border px-4 py-2 text-xs"
-      >
-        {handling === "waiting"
-          ? t("agents.hostedWaitingBanner")
-          : handling === "human"
-            ? t("agents.escalatedBanner")
-            : null}
-      </div>
-
-      <p className="sr-only" aria-live="polite">
-        {staffAnnouncement}
-      </p>
-      <ChatReplyAnnouncer
-        reply={lastReply(messagesToDisplay)}
-        isStreaming={isLoading}
-        hasError={status === "error"}
-      />
-
-      {escalateError && (
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-3 pb-3 sm:px-6">
         <div
-          role="alert"
-          className="border-destructive/50 bg-destructive/10 text-destructive rounded-lg border px-4 py-2 text-xs"
+          role="status"
+          hidden={handling !== "waiting" && handling !== "human"}
+          className="bg-secondary text-secondary-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-xs"
         >
-          {escalateError}
+          <Icons.Headset aria-hidden className="text-warning size-4 shrink-0" />
+          <span>
+            {handling === "waiting"
+              ? t("agents.hostedWaitingBanner")
+              : handling === "human"
+                ? t("agents.escalatedBanner")
+                : null}
+          </span>
         </div>
-      )}
 
-      {error && !resendAfterForm && (
-        <div
-          role="alert"
-          className="border-destructive/50 bg-destructive/10 text-destructive flex items-center justify-between rounded-lg border px-4 py-2 text-sm"
-        >
-          <span>{error.message}</span>
-          <Button variant="outline" size="sm" onClick={() => void regenerate()}>
-            {t("agents.retry")}
-          </Button>
-        </div>
-      )}
-
-      {needsPreChat ? (
-        <HostedPreChatForm
-          fields={preChatFields}
-          initial={preChatDraft}
-          serverErrors={preChatErrors}
-          privacyHref={`/${locale}${pathsConfig.marketing.legal("privacy-policy")}`}
-          onSubmit={submitPreChat}
+        <p className="sr-only" aria-live="polite">
+          {staffAnnouncement}
+        </p>
+        <ChatReplyAnnouncer
+          reply={lastReply(messagesToDisplay)}
+          isStreaming={isLoading}
+          hasError={status === "error"}
         />
-      ) : (
-        <>
-          <MessageScrollerProvider autoScroll>
-            <MessageScroller className="min-h-36 flex-1">
-              <MessageScrollerViewport>
-                <MessageScrollerContent className="gap-4 py-2">
-                  {messagesToDisplay.length === 0 &&
-                  !isLoading &&
-                  !isRestoring ? (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-2 py-8 text-center">
-                      <div className="bg-ai text-ai-foreground flex size-12 items-center justify-center rounded-lg">
-                        <Icons.MessageCircle aria-hidden className="size-5" />
-                      </div>
-                      <h2 className="font-heading text-xl font-semibold">
-                        {t("agents.hostedGreeting")}
-                      </h2>
-                      <p className="text-muted-foreground text-sm">
-                        {t("agents.hostedEmpty")}
-                      </p>
-                      <div className="mt-2 flex max-w-lg flex-wrap justify-center gap-2">
-                        {prompts.map((promptText) => (
-                          <Button
-                            key={promptText}
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="hover:bg-accent hover:text-accent-foreground h-auto min-h-8 max-w-full whitespace-normal"
-                            onClick={() => submit(promptText)}
-                          >
-                            {promptText}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    messagesToDisplay.map((msg, msgIdx) => {
-                      const isUser = msg.role === "user";
-                      const isHuman = humanIds.has(msg.id);
-                      const assistantTurnIndex = isUser
-                        ? -1
-                        : messagesToDisplay
-                            .slice(0, msgIdx + 1)
-                            .filter((m) => m.role !== "user").length - 1;
-                      const msgSources =
-                        assistantTurnIndex >= 0
-                          ? (turnSources[assistantTurnIndex] ?? [])
-                          : [];
-                      const text = msg.parts
-                        .filter((part) => part.type === "text")
-                        .map((part) => part.text)
-                        .join("");
 
-                      return (
-                        <MessageScrollerItem
-                          key={msg.id}
-                          messageId={msg.id}
-                          scrollAnchor={isUser}
-                        >
-                          <Message align={isUser ? "end" : "start"}>
-                            <MessageContent>
-                              {isHuman ? (
-                                <span className="text-muted-foreground text-xs font-medium">
-                                  {t("agents.hostedTeamMember")}
-                                </span>
-                              ) : null}
-                              <ChatMessage
-                                text={text}
-                                align={isUser ? "end" : "start"}
-                                variant={
-                                  isUser ? "muted" : isHuman ? "outline" : "ai"
-                                }
-                                markdown={!isUser}
-                                streaming={!isUser}
-                              />
-                              {!isUser && msgSources.length > 0 && (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {msgSources.map((src) => (
-                                    <Button
-                                      key={src.id}
-                                      type="button"
-                                      size="sm"
-                                      aria-pressed={
-                                        selectedCitation?.id === src.id
-                                      }
-                                      variant={
-                                        selectedCitation?.id === src.id
-                                          ? "default"
-                                          : "outline"
-                                      }
-                                      onClick={() => setSelectedCitation(src)}
-                                    >
-                                      <bdi>{`[${src.citationIndex}]`}</bdi>
-                                      <bdi>{src.sourceName ?? ""}</bdi>
-                                      {src.pageNumber ? (
-                                        <Badge
-                                          variant="secondary"
-                                          className="ms-1"
-                                        >
-                                          {t("agents.hostedCitationPage", {
-                                            page: src.pageNumber,
-                                          })}
-                                        </Badge>
-                                      ) : null}
-                                    </Button>
-                                  ))}
-                                </div>
-                              )}
-                            </MessageContent>
-                          </Message>
-                        </MessageScrollerItem>
-                      );
-                    })
-                  )}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton label={t("agents.scrollToLatest")} />
-            </MessageScroller>
-          </MessageScrollerProvider>
+        {escalateError && (
+          <div
+            role="alert"
+            className="border-destructive/50 bg-destructive/10 text-destructive rounded-lg border px-4 py-2 text-xs"
+          >
+            {escalateError}
+          </div>
+        )}
 
-          {handling === "resolved" && conversationId ? (
-            <div
-              role="group"
-              aria-labelledby="hosted-csat-label"
-              aria-busy={isRating}
-              className="flex flex-wrap items-center gap-2 rounded-lg border px-4 py-3"
-            >
-              <p
-                id="hosted-csat-label"
-                aria-live="polite"
-                className="basis-full text-sm"
+        {error && !resendAfterForm && (
+          <div
+            role="alert"
+            className="border-destructive/50 bg-destructive/10 text-destructive flex items-center justify-between gap-3 rounded-lg border px-4 py-2 text-sm"
+          >
+            <span>
+              {isCountryBlocked
+                ? t("agents.hostedCountryBlocked")
+                : error.message}
+            </span>
+            {!isCountryBlocked && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void regenerate()}
               >
-                {csat
-                  ? t("agents.hostedCsatThanks")
-                  : t("agents.hostedCsatAsk")}
-              </p>
-              {(["up", "down"] as const).map((rating) => {
-                const ThumbIcon =
-                  rating === "up" ? Icons.ThumbsUp : Icons.ThumbsDown;
-                return (
-                  <Button
-                    key={rating}
-                    type="button"
-                    size="sm"
-                    variant={csat === rating ? "default" : "outline"}
-                    aria-pressed={csat === rating}
-                    onClick={() => void handleCsat(rating)}
-                  >
-                    <ThumbIcon className="me-1.5 size-4" />
-                    {rating === "up"
-                      ? t("agents.hostedCsatUp")
-                      : t("agents.hostedCsatDown")}
-                  </Button>
-                );
-              })}
-              {csatError ? (
-                <p role="alert" className="text-destructive basis-full text-xs">
-                  {t("agents.hostedCsatError")}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+                {t("agents.retry")}
+              </Button>
+            )}
+          </div>
+        )}
 
-          {selectedCitation && (
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between py-3">
-                <CardTitle className="text-sm font-medium">
-                  {selectedCitation.sourceName
-                    ? `${t("agents.citationsHeading")} — ${selectedCitation.sourceName}`
-                    : t("agents.citationsHeading")}
-                </CardTitle>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("agents.citationsHeading")}
-                  onClick={() => setSelectedCitation(null)}
+        {needsPreChat ? (
+          <HostedPreChatForm
+            fields={preChatFields}
+            initial={preChatDraft}
+            serverErrors={preChatErrors}
+            privacyHref={`/${locale}${pathsConfig.marketing.legal("privacy-policy")}`}
+            onSubmit={submitPreChat}
+          />
+        ) : (
+          <>
+            <MessageScrollerProvider autoScroll>
+              <MessageScroller className="min-h-36 flex-1">
+                <MessageScrollerViewport>
+                  <MessageScrollerContent className="gap-4 py-2">
+                    {messagesToDisplay.length === 0 &&
+                    !isLoading &&
+                    !isRestoring ? (
+                      // Pinned to the bottom, just above the composer: no
+                      // empty gap between the greeting and where to type.
+                      <div
+                        data-slot="hosted-empty"
+                        className="mt-auto flex flex-col items-center gap-2 px-2 pt-8 pb-1 text-center"
+                      >
+                        <h2 className="font-heading text-lg font-bold sm:text-xl">
+                          {t("agents.hostedGreeting")}
+                        </h2>
+                        <p className="text-muted-foreground text-sm">
+                          {t("agents.hostedEmpty")}
+                        </p>
+                        <div className="mt-3 flex max-w-xl flex-wrap justify-center gap-2">
+                          {prompts.map((promptText) => (
+                            <Button
+                              key={promptText}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              dir="auto"
+                              data-slot="prompt-chip"
+                              className="hover:bg-accent hover:text-accent-foreground h-auto min-h-9 max-w-full rounded-full px-3.5 whitespace-normal"
+                              onClick={() => submit(promptText)}
+                            >
+                              {promptText}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      messagesToDisplay.map((msg, msgIdx) => {
+                        const isUser = msg.role === "user";
+                        const isHuman = humanIds.has(msg.id);
+                        const assistantTurnIndex = isUser
+                          ? -1
+                          : messagesToDisplay
+                              .slice(0, msgIdx + 1)
+                              .filter((m) => m.role !== "user").length - 1;
+                        const msgSources =
+                          assistantTurnIndex >= 0
+                            ? (turnSources[assistantTurnIndex] ?? [])
+                            : [];
+                        const text = msg.parts
+                          .filter((part) => part.type === "text")
+                          .map((part) => part.text)
+                          .join("");
+
+                        return (
+                          <MessageScrollerItem
+                            key={msg.id}
+                            messageId={msg.id}
+                            scrollAnchor={isUser}
+                          >
+                            <Message align={isUser ? "end" : "start"}>
+                              <MessageContent>
+                                {isHuman ? (
+                                  <span className="text-muted-foreground text-xs font-medium">
+                                    {t("agents.hostedTeamMember")}
+                                  </span>
+                                ) : null}
+                                <ChatMessage
+                                  text={text}
+                                  align={isUser ? "end" : "start"}
+                                  variant={
+                                    isUser
+                                      ? "muted"
+                                      : isHuman
+                                        ? "outline"
+                                        : "ai"
+                                  }
+                                  markdown={!isUser}
+                                  streaming={!isUser}
+                                />
+                                {!isUser && msgSources.length > 0 && (
+                                  <div className="mt-1 flex flex-wrap gap-1.5">
+                                    {msgSources.map((src) => {
+                                      const isSelected =
+                                        selectedCitation?.id === src.id;
+                                      return (
+                                        <Button
+                                          key={src.id}
+                                          type="button"
+                                          size="xs"
+                                          data-slot="source-chip"
+                                          // The Mirsal source pill (#271): a
+                                          // book, then [n] and the name.
+                                          className="max-w-full rounded-full"
+                                          aria-pressed={isSelected}
+                                          variant={
+                                            isSelected ? "default" : "outline"
+                                          }
+                                          onClick={() =>
+                                            setSelectedCitation(
+                                              isSelected ? null : src,
+                                            )
+                                          }
+                                        >
+                                          <Icons.BookOpen aria-hidden />
+                                          <bdi className="tabular-nums">{`[${src.citationIndex}]`}</bdi>
+                                          <bdi className="truncate">
+                                            {src.sourceName ?? ""}
+                                          </bdi>
+                                          {src.pageNumber ? (
+                                            <span className="opacity-80">
+                                              {t("agents.hostedCitationPage", {
+                                                page: src.pageNumber,
+                                              })}
+                                            </span>
+                                          ) : null}
+                                        </Button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+                        );
+                      })
+                    )}
+                    {!isLoading &&
+                    quickReplies &&
+                    messagesToDisplay.at(-1)?.id === quickReplies.messageId ? (
+                      <InteractiveChoices
+                        label={t("agents.hostedQuickReplies")}
+                        viewLabel={t("agents.hostedChoiceView")}
+                        buttons={quickReplies.buttons}
+                        interactive={quickReplies.interactive}
+                        onPick={submit}
+                      />
+                    ) : null}
+                  </MessageScrollerContent>
+                </MessageScrollerViewport>
+                <MessageScrollerButton label={t("agents.scrollToLatest")} />
+              </MessageScroller>
+            </MessageScrollerProvider>
+
+            <FollowUpChips
+              label={t("agents.hostedFollowUps")}
+              suggestions={followUpList}
+              onPick={(text) => {
+                if (isLoading) return;
+                // The chips go away with the turn: keep focus on the
+                // composer, and keep any draft in it.
+                composerRef.current?.focus();
+                void sendMessage({ text });
+              }}
+            />
+
+            {handling === "resolved" && conversationId ? (
+              <div
+                role="group"
+                aria-labelledby="hosted-csat-label"
+                aria-busy={isRating}
+                className="bg-card flex flex-wrap items-center gap-2 rounded-lg border px-4 py-3"
+              >
+                <p
+                  id="hosted-csat-label"
+                  aria-live="polite"
+                  className="basis-full text-sm"
                 >
-                  <Icons.X className="size-4" />
-                </Button>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2 pb-3">
-                <blockquote className="bg-muted text-muted-foreground rounded border-s-2 p-2 text-xs">
+                  {csat
+                    ? t("agents.hostedCsatThanks")
+                    : t("agents.hostedCsatAsk")}
+                </p>
+                {(["up", "down"] as const).map((rating) => {
+                  const ThumbIcon =
+                    rating === "up" ? Icons.ThumbsUp : Icons.ThumbsDown;
+                  return (
+                    <Button
+                      key={rating}
+                      type="button"
+                      size="sm"
+                      variant={csat === rating ? "default" : "outline"}
+                      aria-pressed={csat === rating}
+                      onClick={() => void handleCsat(rating)}
+                    >
+                      <ThumbIcon className="me-1.5 size-4" />
+                      {rating === "up"
+                        ? t("agents.hostedCsatUp")
+                        : t("agents.hostedCsatDown")}
+                    </Button>
+                  );
+                })}
+                {csatError ? (
+                  <p
+                    role="alert"
+                    className="text-destructive basis-full text-xs"
+                  >
+                    {t("agents.hostedCsatError")}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {selectedCitation && (
+              <figure className="bg-card flex flex-col gap-1.5 rounded-lg border px-3 py-2">
+                <figcaption className="flex items-center gap-2">
+                  <Icons.BookOpen
+                    aria-hidden
+                    className="text-info size-4 shrink-0"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                    {selectedCitation.sourceName
+                      ? `${t("agents.citationsHeading")} — ${selectedCitation.sourceName}`
+                      : t("agents.citationsHeading")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("agents.citationsHeading")}
+                    onClick={() => setSelectedCitation(null)}
+                  >
+                    <Icons.X className="size-4" />
+                  </Button>
+                </figcaption>
+                <blockquote
+                  dir="auto"
+                  // A long quote scrolls, so it takes focus for keyboard users
+                  // (WCAG 2.1.1, axe scrollable-region-focusable), as the
+                  // inbox thread log does.
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                  tabIndex={0}
+                  className="text-muted-foreground max-h-40 overflow-y-auto border-s-2 ps-2 text-xs"
+                >
                   {selectedCitation.quotedContent}
                 </blockquote>
-              </CardContent>
-            </Card>
-          )}
+              </figure>
+            )}
 
-          <InputGroup className="bg-card rounded-lg p-1 shadow-sm">
-            <InputGroupTextarea
-              aria-label={t("agents.hostedMessageLabel")}
-              placeholder={t("agents.hostedMessagePlaceholder")}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              aria-invalid={isOverLimit || undefined}
-              aria-describedby={
-                isOverLimit ? "hosted-message-limit" : undefined
-              }
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                aria-label={t("agents.sendMessage")}
-                variant="default"
-                size="icon-sm"
-                disabled={!input.trim() || isLoading || isOverLimit}
-                onClick={() => submit(input)}
-              >
-                <Icons.SendHorizontal
-                  aria-hidden
-                  className="size-4 rtl:-scale-x-100"
+            {canEscalate ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  // LTR only once typed: an empty field keeps the page
+                  // direction so a localized placeholder renders correctly.
+                  dir={visitorEmail ? "ltr" : undefined}
+                  aria-label={t("agents.hostedEmailLabel")}
+                  placeholder={t("agents.hostedEmailPlaceholder")}
+                  className="h-8 min-w-0 flex-1 text-xs sm:max-w-56"
+                  value={visitorEmail}
+                  onChange={(e) => setVisitorEmail(e.target.value)}
                 />
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-          {isOverLimit ? (
-            <p
-              id="hosted-message-limit"
-              role="alert"
-              className="text-destructive text-xs"
-            >
-              {t("agents.hostedMessageTooLong", { max: MAX_MESSAGE_CHARS })}
-            </p>
-          ) : null}
-        </>
-      )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={isEscalating}
+                  onClick={() => void handleEscalate()}
+                >
+                  <Icons.Headset aria-hidden className="size-4" />
+                  {isEscalating
+                    ? t("agents.escalating")
+                    : t("agents.talkToHuman")}
+                </Button>
+              </div>
+            ) : null}
 
-      {agent.branding?.showPoweredBy !== false ? (
-        <p className="text-muted-foreground text-center text-xs">
-          {t("agents.poweredByWasil")}
-        </p>
-      ) : null}
+            <InputGroup className="bg-card rounded-xl p-1 shadow-sm">
+              <InputGroupTextarea
+                ref={composerRef}
+                rows={1}
+                className="max-h-40 min-h-10"
+                aria-label={t("agents.hostedMessageLabel")}
+                placeholder={t("agents.hostedMessagePlaceholder")}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                aria-invalid={isOverLimit || undefined}
+                aria-describedby={
+                  isOverLimit ? "hosted-message-limit" : undefined
+                }
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  aria-label={t("agents.sendMessage")}
+                  variant="default"
+                  size="icon-sm"
+                  disabled={!input.trim() || isLoading || isOverLimit}
+                  onClick={() => submit(input)}
+                >
+                  <Icons.SendHorizontal
+                    aria-hidden
+                    className="size-4 rtl:-scale-x-100"
+                  />
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            {isOverLimit ? (
+              <p
+                id="hosted-message-limit"
+                role="alert"
+                className="text-destructive text-xs"
+              >
+                {t("agents.hostedMessageTooLong", { max: MAX_MESSAGE_CHARS })}
+              </p>
+            ) : null}
+          </>
+        )}
+
+        {agent.branding?.showPoweredBy !== false ? (
+          <p className="text-muted-foreground text-center text-xs">
+            {t("agents.poweredByWasil")}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -963,7 +1093,8 @@ export function HostedChatView({
   frameAgentId,
 }: {
   slug: string;
-  workspaceSlug?: string;
+  /** Agent slugs are unique per workspace only, so links always carry it. */
+  workspaceSlug: string;
   /**
    * The agent whose allowed domains the page's `frame-ancestors` lists (set
    * by the proxy). Any other agent the slug resolves to now is not shown.
@@ -981,10 +1112,9 @@ export function HostedChatView({
       setIsLoading(true);
       setNotFoundState(false);
       try {
-        const endpoint = workspaceSlug
-          ? `/api/widget/by-workspace/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(slug)}`
-          : `/api/widget/by-slug/${encodeURIComponent(slug)}`;
-        const res = await fetch(endpoint);
+        const res = await fetch(
+          `/api/widget/by-workspace/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(slug)}`,
+        );
         if (!res.ok) {
           if (!cancelled) setNotFoundState(true);
           return;
@@ -1012,12 +1142,12 @@ export function HostedChatView({
   }, [slug, workspaceSlug, frameAgentId]);
 
   if (isLoading) {
-    return <Skeleton className="mx-auto h-[80svh] w-full max-w-3xl" />;
+    return <HostedChatSkeleton />;
   }
 
   if (notFoundState || !agent) {
     return (
-      <Card className="mx-auto mt-12 w-full max-w-md text-center">
+      <Card className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md text-center">
         <CardHeader>
           <h1 className="font-heading flex items-center justify-center gap-2 text-xl font-semibold">
             <Icons.AlertTriangle className="size-5" />
@@ -1032,4 +1162,21 @@ export function HostedChatView({
   }
 
   return <HostedChatSession agent={agent} />;
+}
+
+/** The page's shape while the agent loads: bar, then the composer. */
+export function HostedChatSkeleton() {
+  return (
+    <div className="flex h-svh min-h-[30rem] w-full flex-col">
+      <div className="bg-card border-be">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2.5 sm:px-6">
+          <Skeleton className="size-10 rounded-lg" />
+          <Skeleton className="h-5 w-40" />
+        </div>
+      </div>
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end gap-3 px-4 pb-3 sm:px-6">
+        <Skeleton className="h-12 w-full rounded-xl" />
+      </div>
+    </div>
+  );
 }

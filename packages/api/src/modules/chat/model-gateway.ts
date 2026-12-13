@@ -2,7 +2,9 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
   generateText,
+  isStepCount,
   streamText,
+  wrapLanguageModel,
 } from "ai";
 
 import { logger } from "@workspace/shared/logger";
@@ -18,10 +20,13 @@ import {
 import {
   assertWorkspaceId,
   streamGenerationInputSchema,
+  textGenerationInputSchema,
 } from "../core/contracts";
 import {
+  completeSentencesLength,
   createDirectiveScrubber,
   isBlankReply,
+  promisesBookedSlot,
   scrubDirectives,
 } from "./directives";
 import { estimateChatPromptTokens } from "./prompt-budget";
@@ -31,10 +36,14 @@ import type {
   IModelGateway,
   StreamGenerationInput,
   StreamGenerationOutput,
+  TextGenerationInput,
+  TextGenerationOutput,
+  TextGenerationUsage,
 } from "../core/contracts";
 import type {
   FinishReason,
   LanguageModel,
+  StopCondition,
   StreamTextTransform,
   ToolSet,
   UIMessageChunk,
@@ -381,25 +390,42 @@ function pumpStream<T>(
  *     as its own text part instead of the held text; null sends the held text.
  *   - Readable text already streamed (an unheld turn): the resolver may still
  *     return a text to append (the appointment acknowledgement).
+ *   - Time-promise gate (issue #208): released text streams one complete
+ *     sentence at a time, each checked with `promisesBookedSlot` first. A
+ *     sentence that promises a booked time is never sent; nothing after it
+ *     is either, and the resolver's correction takes its place. Cost: the
+ *     first visible text waits for the end of the first sentence.
  *   - An aborted stream (no step end) gets nothing more, nor does a failed
  *     one (`generationOutcome` not completed): no acknowledgement, no held
  *     text, since its directives are never applied.
+ * - `screenReply` (issue #677) checks each sentence at the same gate, and a
+ *   held reply as a whole unless the resolver replaced it: it may remove
+ *   parts of it, or stop the reply there and give the text sent instead of
+ *   the rest (which then wins over the resolver's).
+ * - `replyFooter` (issue #509: the web sources line) is added after the
+ *   whole reply as resolved, the gate's last sentence included, unless the
+ *   resolver replaced a held reply.
  * - `failure` is shared with the gateway: an error part marks it.
  * - `onPart` sees every part the provider sends, held or not (the turn
- *   deadline's idle bound; the SDK's onChunk only sees what passes).
+ *   deadline's idle bound, the model's own first-token time; the SDK's
+ *   onChunk only sees what passes).
  */
 export function createDirectiveStreamTransform(
   onRawText: (text: string) => void,
   options: {
     resolveReply?: (rawModelText: string, streamed: boolean) => string | null;
+    replyFooter?: (rawModelText: string, replyText: string) => string | null;
+    screenReply?: StreamGenerationInput["screenReply"];
     holdUntilEnd?: boolean;
     onVisibleText?: (text: string) => void;
     failure?: { failed: boolean };
-    onPart?: () => void;
+    onPart?: (part: { type: string }) => void;
   } = {},
 ): StreamTextTransform<ToolSet> {
   const {
     resolveReply,
+    replyFooter,
+    screenReply,
     holdUntilEnd = false,
     onVisibleText,
     failure = { failed: false },
@@ -412,16 +438,52 @@ export function createDirectiveStreamTransform(
     let lastId: string | undefined;
     // Visible text held back; `released` once readable text has streamed.
     let held = "";
-    let released = !resolveReply;
-    let settled = !resolveReply;
-    const visible = (text: string): string => {
-      if (released) return text;
-      held += text;
-      if (holdUntilEnd || isBlankReply(held)) return "";
-      released = true;
-      const out = held;
-      held = "";
-      return out;
+    let released = !resolveReply && !screenReply;
+    let settled = !resolveReply && !replyFooter && !screenReply;
+    // Time-promise gate (issue #208): released text goes out one complete
+    // sentence at a time, each checked first. `pending` is the sentence
+    // still being written; once one promises a booked slot the gate shuts
+    // and the resolver's correction replaces everything after it.
+    const gated = Boolean(resolveReply || screenReply);
+    let pending = "";
+    let blocked = false;
+    // Set once `screenReply` stopped the reply: sent instead of the rest.
+    let replacement: string | null = null;
+    const screen = (text: string): string => {
+      if (!screenReply || !text) return text;
+      const result = screenReply(text, shown);
+      if (result.replacement === undefined) return result.text;
+      blocked = true;
+      pending = "";
+      replacement = result.replacement;
+      return "";
+    };
+    // Visible text came before a tool round: the next step's text is
+    // separated from it, not run on.
+    let stepBreak = false;
+    const gate = (text: string, final: boolean): string => {
+      if (!gated) return text;
+      if (blocked) return "";
+      pending += text;
+      const cut = final ? pending.length : completeSentencesLength(pending);
+      const ready = pending.slice(0, cut);
+      pending = pending.slice(cut);
+      if (resolveReply && promisesBookedSlot(ready)) {
+        blocked = true;
+        pending = "";
+        return "";
+      }
+      return screen(ready);
+    };
+    const visible = (text: string, final = false): string => {
+      if (!released) {
+        held += text;
+        if (holdUntilEnd || isBlankReply(held)) return "";
+        released = true;
+        text = held;
+        held = "";
+      }
+      return gate(text, final);
     };
     const show = (text: string) => {
       shown += text;
@@ -429,13 +491,19 @@ export function createDirectiveStreamTransform(
     };
     return new TransformStream({
       transform(part, controller) {
-        onPart?.();
+        onPart?.(part);
         if (part.type === "error") failure.failed = true;
         if (part.type === "text-delta") {
           raw += part.text;
           onRawText(raw);
           lastId = part.id;
-          const text = visible(scrubber.feed(part.text));
+          let scrubbed = scrubber.feed(part.text);
+          // A new step's text after a tool round starts its own paragraph.
+          if (stepBreak && /\S/.test(scrubbed)) {
+            scrubbed = `\n\n${scrubbed.trimStart()}`;
+            stepBreak = false;
+          }
+          const text = visible(scrubbed);
           if (text) {
             show(text);
             controller.enqueue({ ...part, text });
@@ -453,13 +521,24 @@ export function createDirectiveStreamTransform(
             controller.enqueue({ type: "text-delta", id: part.id, text: tail });
           }
         }
-        // Chat turns are one step (no tools): its end is the generation's.
+        // A step that ends in tool calls (issue #364) is followed by another;
+        // any other step end is the generation's.
         if (
-          (part.type === "finish-step" || part.type === "finish") &&
+          part.type === "finish-step" &&
+          part.finishReason === "tool-calls" &&
+          /\S/.test(shown + held + pending)
+        ) {
+          stepBreak = true;
+        }
+        if (
+          ((part.type === "finish-step" &&
+            part.finishReason !== "tool-calls") ||
+            part.type === "finish") &&
           !settled
         ) {
           settled = true;
-          const streamed = released;
+          // Released but still pending at the gate is not streamed yet.
+          const streamed = released && shown !== "";
           released = true;
           const outcome = generationOutcome({
             failed: failure.failed,
@@ -467,13 +546,35 @@ export function createDirectiveStreamTransform(
           });
           if (outcome !== "completed") {
             held = "";
+            pending = "";
             controller.enqueue(part);
             return;
           }
-          const decided = resolveReply?.(raw, streamed) ?? null;
-          const text = streamed
-            ? decided && `${shown.endsWith("\n") ? "\n" : "\n\n"}${decided}`
-            : (decided ?? held);
+          // The last sentence is complete now: checked like the others. A
+          // held reply never reached the gate: screened as a whole.
+          const tail = gate("", true);
+          // The resolver's text replaces a held reply: only what is sent
+          // is screened. A sentence already stopped keeps its replacement.
+          const resolved = replacement ?? resolveReply?.(raw, streamed) ?? null;
+          const body =
+            streamed || resolved !== null ? tail : held ? screen(held) : tail;
+          const decided = replacement ?? resolved;
+          let text = streamed
+            ? decided
+              ? `${shown.endsWith("\n") ? "\n" : "\n\n"}${decided}`
+              : tail
+            : (decided ?? body);
+          // After the whole reply, its last sentence included (PR #546
+          // review); an acknowledgement that replaced held text gets none.
+          // Nor does a reply the screen stopped (its sources were cut).
+          const footer =
+            replacement === null && (streamed || decided === null)
+              ? (replyFooter?.(raw, shown + text) ?? null)
+              : null;
+          if (footer) {
+            text = text.trimEnd();
+            text += `${paragraphBreak(shown + text)}${footer}`;
+          }
           held = "";
           if (text) {
             const id = `${lastId ?? "txt"}-reply`;
@@ -487,7 +588,7 @@ export function createDirectiveStreamTransform(
       },
       flush(controller) {
         // No text-end (aborted stream): only what was already readable.
-        const tail = visible(scrubber.flush());
+        const tail = visible(scrubber.flush(), true);
         if (tail && lastId) {
           show(tail);
           controller.enqueue({ type: "text-delta", id: lastId, text: tail });
@@ -497,11 +598,115 @@ export function createDirectiveStreamTransform(
   };
 }
 
+/** The break before a paragraph added after `text` (none after nothing). */
+function paragraphBreak(text: string): string {
+  if (!/\S/.test(text)) return "";
+  return text.endsWith("\n") ? "\n" : "\n\n";
+}
+
+/**
+ * A reply that never streamed (the deterministic gateway, a gateway that
+ * reports no visible text), as the stream transform would send it: the
+ * resolver's text, else the model's without directives as screened (issue
+ * #677: or the screen's replacement), then the footer unless the resolver
+ * replaced the reply.
+ */
+export function resolveHeldReply(
+  rawModelText: string,
+  options: Pick<
+    StreamGenerationInput,
+    "resolveReply" | "replyFooter" | "screenReply"
+  >,
+): string {
+  const decided = options.resolveReply?.(rawModelText, false) ?? null;
+  if (decided !== null) return decided;
+  const screened = options.screenReply?.(
+    scrubDirectives(rawModelText).trimEnd(),
+    "",
+  );
+  if (screened?.replacement !== undefined) return screened.replacement;
+  const reply = (screened?.text ?? scrubDirectives(rawModelText)).trimEnd();
+  const footer = options.replyFooter?.(rawModelText, reply) ?? null;
+  return footer ? `${reply}${paragraphBreak(reply)}${footer}` : reply;
+}
+
+/**
+ * Ends the tool loop after a step that called only `names` and wrote reply
+ * text itself (issue #510): their results need no answer, so no second
+ * model call. `stepText` is the last step's own text, read from the raw
+ * text (the directive transform may still hold it). A call with no text of
+ * its own, even after a tool round's preamble, still gets its answer.
+ */
+function endsWithFinalTools(
+  names: readonly string[],
+  stepText: () => string,
+): StopCondition<ToolSet> {
+  return ({ steps }) => {
+    const last = steps.at(-1);
+    if (!last || names.length === 0 || last.toolCalls.length === 0) {
+      return false;
+    }
+    return (
+      last.toolCalls.every((call) => names.includes(call.toolName)) &&
+      !isBlankReply(scrubDirectives(stepText()))
+    );
+  };
+}
+
+/** Drops tool call / result chunks: the visitor only reads the reply. */
+function withoutToolChunks(): TransformStream<UIMessageChunk, UIMessageChunk> {
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (!chunk.type.startsWith("tool-")) controller.enqueue(chunk);
+    },
+  });
+}
+
 /** One UI message stream chunk as the SSE frame the SDK writes. */
 function sseFrame(chunk: UIMessageChunk): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(chunk)}
 
 `);
+}
+
+/**
+ * `primary`, answered by `fallback` when opening its stream fails (provider
+ * error, unknown model, rate limit). This runs per attempt inside
+ * streamText's retries, so the first failed attempt already falls back; the
+ * primary is not retried on its own. An aborted call never falls back; a
+ * failure mid-stream is the turn's error as before. `onAnswer` reports which
+ * model opened the stream on each successful attempt, so a later retry that
+ * the primary answers is not metered as the fallback.
+ */
+export function withFallbackModel(
+  primary: LanguageModel,
+  fallback: () => LanguageModel,
+  onFallback: (error: unknown) => void,
+  onAnswer: (usedFallback: boolean) => void = () => undefined,
+): LanguageModel {
+  if (typeof primary === "string") return primary;
+  return wrapLanguageModel({
+    model: primary,
+    middleware: {
+      wrapStream: async ({ doStream, params }) => {
+        try {
+          const result = await doStream();
+          onAnswer(false);
+          return result;
+        } catch (error) {
+          if (params.abortSignal?.aborted) throw error;
+          const next = fallback();
+          if (typeof next === "string" || next.specificationVersion !== "v4") {
+            throw error;
+          }
+          onFallback(error);
+          const result = await next.doStream(params);
+          onAnswer(true);
+          return result;
+        }
+      },
+    },
+  });
 }
 
 export function createVercelModelGateway(
@@ -537,8 +742,33 @@ export function createVercelModelGateway(
       const donePromise = new Promise<void>((resolve) => {
         resolveDone = resolve;
       });
+      // Visitor's first text (after the transform) vs the model's own first
+      // text: the difference is what holding and the time-promise gate cost.
       let firstChunkMs: number | undefined;
+      // The model that answers: the fallback's once the primary failed.
+      let answeredModel = parsed.model;
+      const fallbackModel = input.fallbackModel;
+      const primaryModel = resolveModel(parsed.model);
+      const model =
+        fallbackModel && fallbackModel !== parsed.model
+          ? withFallbackModel(
+              primaryModel,
+              () => resolveModel(fallbackModel),
+              (error) => {
+                logger.warn(
+                  { error, model: parsed.model, fallbackModel },
+                  "Chat model failed: the fallback model answers",
+                );
+              },
+              (usedFallback) => {
+                answeredModel = usedFallback ? fallbackModel : parsed.model;
+              },
+            )
+          : primaryModel;
+      let firstModelTextMs: number | undefined;
       let rawText = "";
+      // Where the current step's text starts in `rawText`.
+      let stepTextStart = 0;
       let visibleText = "";
       // Cancelling the response body (visitor gone) aborts the generation.
       const cancelled = new AbortController();
@@ -580,6 +810,8 @@ export function createVercelModelGateway(
       // getMetrics() resolves (before the caller's callback, so a slow or
       // failing callback cannot hold it), then usage is reported.
       let settled = false;
+      // Usage reported by the steps finished so far (tool rounds, #364).
+      const finishedSteps = { promptTokens: 0, completionTokens: 0 };
       const settle = async (
         status: "completed" | "aborted" | "errored",
         usage?: { promptTokens?: number; completionTokens?: number },
@@ -591,21 +823,27 @@ export function createVercelModelGateway(
         // an error part and then hangs must still be cut off.
         if (status === "completed") stopDeadline();
         const durationMs = Date.now() - start;
+        // A turn cut short after finished tool steps is metered at least
+        // at what those steps reported (the estimate covers one prompt).
         const promptTokens =
           usage?.promptTokens ??
-          estimateTokens(
-            [
-              parsed.systemInstructions,
-              ...parsed.messages.map((m) => m.content),
-            ].join("\n"),
+          Math.max(
+            finishedSteps.promptTokens,
+            estimateTokens(
+              [
+                parsed.systemInstructions,
+                ...parsed.messages.map((m) => m.content),
+              ].join("\n"),
+            ),
           );
         const completionTokens =
-          usage?.completionTokens ?? estimateTokens(rawText);
+          usage?.completionTokens ??
+          Math.max(finishedSteps.completionTokens, estimateTokens(rawText));
         metrics = {
           promptTokens,
           completionTokens,
           estimatedCostUsd: calculateCost(
-            parsed.model,
+            answeredModel,
             promptTokens,
             completionTokens,
           ),
@@ -614,16 +852,19 @@ export function createVercelModelGateway(
         resolveDone();
         if (status === "completed") {
           await input.onFinish?.({
+            model: answeredModel,
             text: rawText,
             visibleText,
             promptTokens,
             completionTokens,
             durationMs,
             ttftMs: firstChunkMs ?? durationMs,
+            modelTtftMs: firstModelTextMs ?? durationMs,
           });
         } else {
           await input.onIncomplete?.({
             status,
+            model: answeredModel,
             ...(timedOut ? { timedOut } : {}),
             promptTokens,
             completionTokens,
@@ -651,25 +892,53 @@ export function createVercelModelGateway(
       const failure = { failed: false };
 
       const result = streamText({
-        model: resolveModel(parsed.model),
+        model,
         system: parsed.systemInstructions,
         messages: parsed.messages,
         temperature: parsed.temperature,
         maxOutputTokens: parsed.maxTokens,
         abortSignal,
+        // HTTP actions as tools (issue #364): tool rounds, then the answer.
+        ...(input.tools && Object.keys(input.tools).length > 0
+          ? {
+              tools: input.tools,
+              stopWhen: [
+                isStepCount(input.maxSteps ?? 1),
+                endsWithFinalTools(input.finalTools ?? [], () =>
+                  rawText.slice(stepTextStart),
+                ),
+              ],
+              // The last step answers: a tool call there would run with
+              // its result unread and the turn would end with no reply.
+              prepareStep: ({ stepNumber }: { stepNumber: number }) => {
+                stepTextStart = rawText.length;
+                return stepNumber >= (input.maxSteps ?? 1) - 1
+                  ? { toolChoice: "none" as const }
+                  : undefined;
+              },
+            }
+          : {}),
         experimental_transform: createDirectiveStreamTransform(
           (text) => {
             rawText = text;
           },
           {
             resolveReply: input.resolveReply,
+            replyFooter: input.replyFooter,
+            screenReply: input.screenReply,
             holdUntilEnd: input.holdReplyUntilEnd,
             onVisibleText: (text) => {
               visibleText = text;
             },
             failure,
             // Any provider part, even held text, restarts the idle bound.
-            onPart: () => {
+            onPart: (part) => {
+              if (
+                part.type === "text-delta" &&
+                firstModelTextMs === undefined
+              ) {
+                firstModelTextMs = Math.max(1, Date.now() - start);
+              }
               // Errored already (an error part) or not: activity counts
               // until the stream ends.
               if (deadlineStopped) return;
@@ -678,13 +947,25 @@ export function createVercelModelGateway(
             },
           },
         ),
-        onChunk: () => {
-          if (firstChunkMs === undefined) {
+        // ai v7 calls this for every part ("start" first, before any model
+        // text): only text the visitor reads counts (issue #208).
+        onChunk: ({ chunk }) => {
+          if (
+            chunk.type === "text-delta" &&
+            chunk.text !== "" &&
+            firstChunkMs === undefined
+          ) {
             firstChunkMs = Math.max(1, Date.now() - start);
           }
         },
+        onStepFinish: ({ usage }) => {
+          finishedSteps.promptTokens += usage.inputTokens ?? 0;
+          finishedSteps.completionTokens += usage.outputTokens ?? 0;
+        },
         // `text` here is the scrubbed stream; the raw model text (with its
         // directives) is what onFinish hands to the caller to parse.
+        // `usage` is the sum over every step (ai v7: tool rounds included),
+        // so a multi-step turn is metered and spend-capped in full.
         onFinish: async ({ usage, finishReason }) => {
           const reported = {
             promptTokens: usage.inputTokens,
@@ -750,8 +1031,13 @@ export function createVercelModelGateway(
       return {
         toUIMessageStreamResponse: () => {
           // Error frames carry the turn's localized text, never details.
-          const res = result.toUIMessageStreamResponse({
-            onError: () => input.errorMessage ?? TURN_ERROR_MESSAGE,
+          // Tool calls and their results (issue #364) stay server-side.
+          const res = createUIMessageStreamResponse({
+            stream: result
+              .toUIMessageStream({
+                onError: () => input.errorMessage ?? TURN_ERROR_MESSAGE,
+              })
+              .pipeThrough(withoutToolChunks()),
           });
           // useChat shows an error frame's text; the widget shows its own
           // error copy for it.
@@ -772,6 +1058,62 @@ export function createVercelModelGateway(
           return metrics;
         },
       };
+    },
+    async generateText(
+      input: TextGenerationInput,
+    ): Promise<TextGenerationOutput> {
+      const parsed = textGenerationInputSchema.parse(input);
+      assertWorkspaceId(parsed.workspaceId);
+      const timeout = AbortSignal.timeout(parsed.timeoutMs);
+      const estimatedPrompt = () =>
+        estimateTokens(`${parsed.system}\n${parsed.prompt}`);
+      const usageOf = (
+        status: TextGenerationUsage["status"],
+        promptTokens: number,
+        completionTokens: number,
+      ): TextGenerationUsage => ({
+        model: parsed.model,
+        status,
+        promptTokens,
+        completionTokens,
+        estimatedCostUsd: calculateCost(
+          parsed.model,
+          promptTokens,
+          completionTokens,
+        ),
+      });
+      try {
+        const res = await generateText({
+          model: resolveModel(parsed.model),
+          system: parsed.system,
+          prompt: parsed.prompt,
+          maxOutputTokens: parsed.maxOutputTokens,
+          abortSignal: timeout,
+        });
+        return {
+          text: res.text,
+          // Not reported (some compatible endpoints): estimated, as for chat.
+          usage: usageOf(
+            "completed",
+            res.usage.inputTokens ?? estimatedPrompt(),
+            res.usage.outputTokens ?? estimateTokens(res.text),
+          ),
+        };
+      } catch (error) {
+        // Timed out or failed: the provider may still bill the prompt.
+        logger.warn(
+          { error, model: parsed.model },
+          "Text generation did not complete",
+        );
+        return {
+          text: null,
+          usage: usageOf(
+            timeout.aborted ? "aborted" : "errored",
+            estimatedPrompt(),
+            0,
+          ),
+        };
+      }
     },
   };
 }
@@ -821,8 +1163,7 @@ export function createDeterministicModelGateway(): IModelGateway {
       const completionTokens = Math.ceil(answerText.length / 4);
       const durationMs = Math.max(1, Date.now() - start);
       // Same contract as the live gateway: the visitor never sees directives.
-      const visibleText =
-        input.resolveReply?.(answerText, false) ?? scrubDirectives(answerText);
+      const visibleText = resolveHeldReply(answerText, input);
 
       const metrics: GenerationMetrics = {
         promptTokens,
@@ -844,6 +1185,7 @@ export function createDeterministicModelGateway(): IModelGateway {
           writer.write({ type: "text-end", id });
           if (input.onFinish) {
             await input.onFinish({
+              model: parsed.model,
               text: answerText,
               visibleText,
               promptTokens,

@@ -1165,7 +1165,7 @@ describe("Issue #55: inbox module", () => {
       ).counts;
     const counts = (actor: Actor) => countsOf(actor, orgC);
 
-    it("counts the open queues for the caller in one call", async () => {
+    it("counts the open queues and closed view for the caller in one call", async () => {
       const otherBefore = await countsOf(ownerB, orgB);
       expect(await counts(staffA)).toEqual({
         open: 0,
@@ -1173,6 +1173,7 @@ describe("Issue #55: inbox module", () => {
         mine: 0,
         unassigned: 0,
         unread: 0,
+        closed: 0,
       });
       const seed = (values: Partial<typeof conversation.$inferInsert>) =>
         seedConversation(orgC, { agentId: agentC, ...values });
@@ -1183,7 +1184,8 @@ describe("Issue #55: inbox module", () => {
         assignedUserId: ownerA.id,
         unreadCount: 1,
       });
-      // Not counted: resolved, and internal playground threads.
+      // Not in the open queues: resolved (only the Closed view counts it),
+      // and internal playground threads (never counted).
       await seed({ status: "closed", unreadCount: 4 });
       await seed({ status: "waiting", channel: "playground", unreadCount: 1 });
 
@@ -1193,6 +1195,7 @@ describe("Issue #55: inbox module", () => {
         mine: 1,
         unassigned: 1,
         unread: 2,
+        closed: 1,
       });
       // "mine" is per caller; the rest is the workspace's.
       expect(await counts(ownerA)).toMatchObject({ open: 3, mine: 1 });

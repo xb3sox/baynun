@@ -99,6 +99,15 @@ export function buildHostedChatUrl(
   return `${origin}/${locale}/chat/${workspaceSlug}/${agentSlug}`;
 }
 
+/** Where an agent can go live, in the Deploy stepper's order. */
+export const DEPLOY_CHANNELS = ["website", "link", "whatsapp"] as const;
+export type DeployChannel = (typeof DEPLOY_CHANNELS)[number];
+
+/** `#channels` (the old Channels tab's link) opens WhatsApp. */
+export function deployChannelFromHash(hash: string): DeployChannel {
+  return hash === "#channels" ? "whatsapp" : "website";
+}
+
 /** Clipboard API first; a hidden textarea + execCommand where it is blocked. */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {

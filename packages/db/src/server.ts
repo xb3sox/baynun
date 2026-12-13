@@ -19,12 +19,21 @@ export const DB_LOCK_TIMEOUT_MS = 10_000;
  */
 export const DB_IDLE_IN_TRANSACTION_TIMEOUT_MS = 60_000;
 
+/**
+ * Seconds a pooled connection may sit unused before the client closes it
+ * (postgres.js `idle_timeout`, ported from TurboStarter upstream). Without
+ * it idle connections stay open until `max_lifetime`, holding server slots.
+ * Only idle pool connections close: a reserved one (a transaction) never does.
+ */
+export const DB_IDLE_TIMEOUT_S = 20;
+
 type DatabaseOptions = postgres.Options<Record<string, postgres.PostgresType>>;
 
 /**
- * A database handle with its own connection pool. Every connection starts
- * with the lock and idle-in-transaction defaults above (sent as startup
- * parameters); a caller's own `connection` values win per key.
+ * A database handle with its own connection pool. Pool connections close
+ * after `DB_IDLE_TIMEOUT_S` unused, and every connection starts with the lock
+ * and idle-in-transaction defaults above (sent as startup parameters). A
+ * caller's own `idle_timeout` and `connection` values win per key.
  */
 export const createDatabase = (
   url: string = env.DATABASE_URL,
@@ -32,6 +41,7 @@ export const createDatabase = (
 ) =>
   drizzle({
     client: postgres(url, {
+      idle_timeout: DB_IDLE_TIMEOUT_S,
       ...options,
       connection: {
         lock_timeout: DB_LOCK_TIMEOUT_MS,

@@ -19,6 +19,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { inbox } from "../lib/api";
 import { renderTemplatePreview } from "../lib/state";
+import { CollisionNotice } from "./collision-notice";
 
 /**
  * Shown instead of the free-form reply when the WhatsApp 24h window has
@@ -30,6 +31,8 @@ export function TemplateComposer({
   optedOut,
   isSending,
   onSend,
+  collision = false,
+  onReviewCollision,
 }: {
   organizationId: string;
   connectionId: string;
@@ -39,7 +42,11 @@ export function TemplateComposer({
   onSend: (input: {
     templateId: string;
     parameters: string[];
+    acceptCollision?: boolean;
   }) => Promise<unknown>;
+  /** Someone else replied since the thread opened: the template waits. */
+  collision?: boolean;
+  onReviewCollision?: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const query = useQuery(inbox.queries.templates(organizationId, connectionId));
@@ -60,10 +67,14 @@ export function TemplateComposer({
   const canSend =
     !!template && !optedOut && !isSending && filled.every((v) => v.length > 0);
 
-  const submit = async () => {
+  const submit = async ({ acceptCollision = false } = {}) => {
     if (!template || !canSend) return;
     try {
-      await onSend({ templateId: template.id, parameters: filled });
+      await onSend({
+        templateId: template.id,
+        parameters: filled,
+        ...(acceptCollision ? { acceptCollision } : {}),
+      });
       setTemplateId(null);
       setValues([]);
     } catch {
@@ -85,7 +96,10 @@ export function TemplateComposer({
         <Skeleton className="h-10 w-full" />
       ) : query.isError ? (
         <div className="flex items-center justify-between gap-2 text-sm">
-          <span>{t("inbox.template.loadError")}</span>
+          <div className="flex flex-col gap-0.5">
+            <span>{t("inbox.template.loadError")}</span>
+            <span className="text-muted-foreground">{t("loadError.fix")}</span>
+          </div>
           <Button
             type="button"
             size="sm"
@@ -168,6 +182,13 @@ export function TemplateComposer({
                 {renderTemplatePreview(template.bodyText, values)}
               </p>
             </div>
+          ) : null}
+          {collision ? (
+            <CollisionNotice
+              busy={isSending}
+              onSendAnyway={() => void submit({ acceptCollision: true })}
+              onReview={() => onReviewCollision?.()}
+            />
           ) : null}
           <div className="flex justify-end">
             <Button type="submit" size="sm" disabled={!canSend}>

@@ -1,0 +1,17 @@
+{
+  "total": 1,
+  "results": [
+    {
+      "id": "512",
+      "properties": {
+        "createdate": "2025-01-10T09:12:11.402Z",
+        "email": "sara@example.com",
+        "hs_object_id": "512",
+        "lastmodifieddate": "2025-01-14T10:02:44.110Z"
+      },
+      "createdAt": "2025-01-10T09:12:11.402Z",
+      "updatedAt": "2025-01-14T10:02:44.110Z",
+      "archived": false
+    }
+  ]
+}

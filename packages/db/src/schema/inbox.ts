@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   foreignKey,
   index,
   pgEnum,
@@ -19,7 +20,7 @@ import {
   createUpdateSchema,
 } from "../lib/zod";
 import { organization, user } from "./auth";
-import { conversation } from "./conversations";
+import { conversation, message } from "./conversations";
 
 import type * as z from "zod";
 
@@ -157,6 +158,51 @@ export const notificationRead = pgTable(
       foreignColumns: [notification.id, notification.workspaceId],
     }).onDelete("cascade"),
     index("notification_read_user_workspace_idx").on(t.userId, t.workspaceId),
+  ],
+);
+
+/**
+ * Inbox auto-translate (issue #516): one message in one language. A customer
+ * message's row is its machine translation into a staff member's language
+ * (`isOriginal` false). A translated staff reply's row is what the staff
+ * member typed (`isOriginal` true), while `message.content` holds the
+ * translation the customer received. `messageLanguage` is the language of
+ * `message.content` (detected for customer messages), null when unknown.
+ * The composite FK keeps the row in its conversation's workspace.
+ */
+export const messageTranslation = pgTable(
+  "message_translation",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text().notNull(),
+    messageId: text()
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    language: text().notNull(),
+    messageLanguage: text(),
+    content: text().notNull(),
+    isOriginal: boolean().notNull().default(false),
+    // The model that translated (an AI cost event carries its usage).
+    model: text().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "message_translation_conversation_workspace_fk",
+      columns: [t.conversationId, t.workspaceId],
+      foreignColumns: [conversation.id, conversation.workspaceId],
+    }).onDelete("cascade"),
+    uniqueIndex("message_translation_message_language_idx").on(
+      t.messageId,
+      t.language,
+    ),
+    index("message_translation_conversation_idx").on(
+      t.workspaceId,
+      t.conversationId,
+    ),
   ],
 );
 

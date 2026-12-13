@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
@@ -16,25 +15,24 @@ import { pathsConfig } from "~/config/paths";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
-import { agentDetailQuery } from "../lib/agent-detail";
+import { useApiErrorText } from "../hooks/use-api-error-text";
+import { agents } from "../lib/api";
+import { toApiError } from "../lib/api-error";
 import { AGENT_TABS } from "../lib/playground";
 import { AgentStatus } from "./agent-status";
 
 import type { AgentTab } from "../lib/playground";
 
-const apiErrorSchema = z.object({
-  message: z.string().optional(),
-});
-
 export function AgentNav({ agentId }: { agentId: string }) {
   const { t } = useTranslation("dashboard");
   const pathname = usePathname();
   const queryClient = useQueryClient();
+  const errorText = useApiErrorText();
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
 
-  const detailQuery = useQuery(agentDetailQuery(orgId, agentId));
+  const detailQuery = useQuery(agents.queries.detail(orgId, agentId));
 
   const publishMutation = useMutation({
     mutationFn: async () => {
@@ -47,16 +45,8 @@ export function AgentNav({ agentId }: { agentId: string }) {
           body: JSON.stringify({ changelog: "Published from dashboard" }),
         },
       );
-      if (!res.ok) {
-        const parsedErr = apiErrorSchema.safeParse(
-          await res.json().catch(() => null),
-        );
-        throw new Error(
-          parsedErr.success && parsedErr.data.message
-            ? parsedErr.data.message
-            : `Publish failed (${res.status})`,
-        );
-      }
+      // A refusal (e.g. the simulated-customer gate, #511) is shown translated.
+      if (!res.ok) throw await toApiError(res);
       return res.json();
     },
     onSuccess: async () => {
@@ -67,7 +57,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
       ]);
     },
     onError: (error: Error) => {
-      toast.add({ title: error.message, type: "error" });
+      toast.add({ title: errorText(error), type: "error" });
     },
   });
 
@@ -82,6 +72,12 @@ export function AgentNav({ agentId }: { agentId: string }) {
       label: t("agents.tabs.behaviour"),
       href: routes.behaviour(agentId),
     },
+    flows: { label: t("agents.tabs.flows"), href: routes.flows(agentId) },
+    actions: {
+      label: t("agents.actions.nav"),
+      href: routes.actions(agentId),
+    },
+    evals: { label: t("agents.tabs.evals"), href: routes.evals(agentId) },
     deploy: { label: t("agents.deploy.nav"), href: routes.deploy(agentId) },
     releases: {
       label: t("agents.tabs.releases"),
@@ -128,11 +124,15 @@ export function AgentNav({ agentId }: { agentId: string }) {
         </Button>
       }
     >
-      <nav aria-label={t("agents.navLabel")} className="overflow-x-auto">
+      {/* The inline end fades so a clipped tab reads as "scroll for more". */}
+      <nav
+        aria-label={t("agents.navLabel")}
+        className="overflow-x-auto ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
+      >
         <div
           className={cn(
             tabsListVariants({ variant: "line" }),
-            "min-w-full justify-start px-1 pt-1",
+            "min-w-full justify-start ps-1 pe-8 pt-1",
           )}
         >
           {links.map((item) => {

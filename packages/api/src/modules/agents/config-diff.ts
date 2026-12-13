@@ -13,6 +13,9 @@ export const AGENT_VERSION_CONFIG_FIELDS = [
   "temperature",
   "maxTokens",
   "refusalPhrase",
+  "replyStyle",
+  "procedures",
+  "flows",
 ] as const;
 
 export interface AgentConfigFieldDiff {

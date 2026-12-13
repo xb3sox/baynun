@@ -59,6 +59,16 @@ jobs:
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:ragas -- --report-out reports/ragas-benchmark-report.md --trend-file docs/fixtures/ragas-benchmark-trend.json
 
+      # Saudi dialect benchmark (issue #42): report only, no gate yet. Runs on the
+      # nightly schedule and manual runs, not on `ragas`-labelled pull requests.
+      # Writes its score table to the job summary itself.
+      - name: 🗣️ Run Saudi dialect benchmark
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:ar -- --report-out reports/arabic-dialect-report.md
+
       - name: 📝 Publish benchmark summary
         if: always()
         run: |
@@ -71,6 +81,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ragas-benchmark-report
-          path: reports/ragas-benchmark-report.md
+          path: |
+            reports/ragas-benchmark-report.md
+            reports/arabic-dialect-report.md
           if-no-files-found: warn
           retention-days: 30

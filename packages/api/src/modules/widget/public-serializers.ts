@@ -3,6 +3,13 @@
  * visitor. Every field is copied by name: a new database column or stream
  * part never reaches a visitor unless it is added here on purpose (#236).
  */
+import {
+  FOLLOW_UP_METADATA_KEY,
+  readFollowUpSuggestions,
+} from "../chat/follow-ups";
+import { interactiveOf, quickRepliesOf } from "../chat/quick-replies";
+
+import type { InteractiveItem, QuickReply } from "../chat/quick-replies";
 import type { getEnrichedConversationMessages } from "../chat/service";
 
 type EnrichedMessage = Awaited<
@@ -16,6 +23,8 @@ export interface PublicMessageSource {
   similarityScore: number;
   sourceName: string | null;
   pageNumber: number | null;
+  /** The source's help center page (no locale), while it is published. */
+  articlePath: string | null;
 }
 
 export interface PublicMessage {
@@ -27,6 +36,26 @@ export interface PublicMessage {
   /** The visitor message this reply answers, when known. */
   replyTo: string | null;
   sources: PublicMessageSource[];
+  /**
+   * A reply's choices, as quick replies: a flow's (issue #494) or the AI's
+   * (issue #510). Tap one to send its label.
+   */
+  buttons: QuickReply[];
+  /**
+   * An AI reply's list or cards (issue #510), shown instead of the quick
+   * replies by clients that know them; null for plain buttons.
+   */
+  interactive: PublicInteractive | null;
+  /**
+   * Up to 3 follow-up replies the visitor can tap after an AI answer (#101);
+   * empty on other messages and while the agent's toggle is off.
+   */
+  suggestions: string[];
+}
+
+export interface PublicInteractive {
+  type: "list" | "cards";
+  items: InteractiveItem[];
 }
 
 export interface PublicConversationRead {
@@ -36,7 +65,10 @@ export interface PublicConversationRead {
   messages: PublicMessage[];
 }
 
-export function serializePublicMessage(m: EnrichedMessage): PublicMessage {
+export function serializePublicMessage(
+  m: EnrichedMessage,
+  options: { followUpSuggestions?: boolean } = {},
+): PublicMessage {
   return {
     id: m.id,
     senderType: m.senderType,
@@ -44,6 +76,8 @@ export function serializePublicMessage(m: EnrichedMessage): PublicMessage {
     createdAt: m.createdAt,
     replyTo:
       typeof m.metadata?.replyTo === "string" ? m.metadata.replyTo : null,
+    buttons: quickRepliesOf(m.metadata),
+    interactive: serializeInteractive(m.metadata),
     sources: m.sources.map((s) => ({
       id: s.id,
       citationIndex: s.citationIndex,
@@ -51,6 +85,30 @@ export function serializePublicMessage(m: EnrichedMessage): PublicMessage {
       similarityScore: s.similarityScore,
       sourceName: s.sourceName,
       pageNumber: s.pageNumber,
+      articlePath: s.articlePath,
+    })),
+    suggestions:
+      options.followUpSuggestions && m.senderType === "agent"
+        ? readFollowUpSuggestions(m.metadata?.[FOLLOW_UP_METADATA_KEY])
+        : [],
+  };
+}
+
+/** Each choice's fields copied by name, nothing else of the metadata. */
+function serializeInteractive(
+  metadata: Record<string, unknown> | null,
+): PublicInteractive | null {
+  const interactive = interactiveOf(metadata);
+  if (!interactive || interactive.type === "buttons") return null;
+  return {
+    type: interactive.type,
+    items: interactive.items.map((item) => ({
+      id: item.id,
+      label: item.label,
+      ...(item.description ? { description: item.description } : {}),
+      ...(item.price ? { price: item.price } : {}),
+      ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+      ...(item.url ? { url: item.url } : {}),
     })),
   };
 }
@@ -62,13 +120,19 @@ export function serializePublicConversationRead(input: {
     csatRating: "up" | "down" | null;
   };
   messages: EnrichedMessage[];
+  /** The agent's follow-up toggle now: off hides stored suggestions too. */
+  followUpSuggestions?: boolean;
 }): PublicConversationRead {
   return {
     conversationId: input.conversation.id,
     status: input.conversation.status,
     // The visitor's own satisfaction answer, so a reload shows it selected.
     csat: input.conversation.csatRating ?? null,
-    messages: input.messages.map(serializePublicMessage),
+    messages: input.messages.map((m) =>
+      serializePublicMessage(m, {
+        followUpSuggestions: input.followUpSuggestions,
+      }),
+    ),
   };
 }
 

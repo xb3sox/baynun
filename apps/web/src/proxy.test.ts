@@ -30,6 +30,8 @@ const loadProxy = async (cspReportOnly = false) => {
 };
 
 const nonceOf = (csp: string | null) => /'nonce-([^']+)'/.exec(csp ?? "")?.[1];
+const imgSrc = (csp: string | null) =>
+  /(?:^|; )img-src ([^;]*)/.exec(csp ?? "")?.[1]?.split(" ") ?? [];
 
 afterEach(() => {
   vi.doUnmock("../env.config");
@@ -79,6 +81,37 @@ describe("proxy", () => {
     expect(redirect.status).toBe(307);
     expect(redirect.headers.get("location")).toBe("http://localhost/ar");
     expect(redirect.headers.get("content-security-policy")).toBeTruthy();
+  });
+
+  it("keeps the first visit's partner code and UTM values (issue #564)", async () => {
+    const proxy = await loadProxy();
+    const res = await proxy(
+      new NextRequest(
+        "http://localhost/?ref=Agency1&utm_source=instagram&utm_campaign=launch",
+      ),
+    );
+    const cookie = res.headers.get("set-cookie") ?? "";
+
+    expect(cookie).toContain("wasil_attribution=");
+    // URL-encoded once by Next; the auth cookie parser decodes it once.
+    expect(decodeURIComponent(cookie)).toContain(
+      '{"partnerCode":"agency1","utmSource":"instagram","utmCampaign":"launch"}',
+    );
+    expect(cookie.toLowerCase()).toContain("httponly");
+
+    const later = await proxy(
+      new NextRequest("http://localhost/en?utm_source=x", {
+        headers: { cookie: "wasil_attribution=first" },
+      }),
+    );
+    expect(later.headers.get("set-cookie") ?? "").not.toContain(
+      "wasil_attribution=",
+    );
+
+    const plain = await proxy(new NextRequest("http://localhost/en"));
+    expect(plain.headers.get("set-cookie") ?? "").not.toContain(
+      "wasil_attribution=",
+    );
   });
 
   it("lets only the agent's allowed domains frame the hosted chat page", async () => {
@@ -134,6 +167,24 @@ describe("proxy", () => {
     expect(chat.headers.get("x-middleware-override-headers")).not.toContain(
       "x-hosted-chat-agent",
     );
+  });
+
+  it("allows remote https images on the hosted chat page only", async () => {
+    // Product cards show the business's own images (issue #510).
+    const proxy = await loadProxy();
+    getHostedChatFrame.mockResolvedValue({ agentId: "agent-3", domains: [] });
+    const chat = await proxy(
+      new NextRequest("http://localhost/en/chat/acme/support"),
+    );
+    expect(imgSrc(chat.headers.get("content-security-policy"))).toContain(
+      "https:",
+    );
+    for (const path of ["/en/auth/login", "/en/dashboard", "/fr/chat/x"]) {
+      const other = await proxy(new NextRequest(`http://localhost${path}`));
+      expect(
+        imgSrc(other.headers.get("content-security-policy")),
+      ).not.toContain("https:");
+    }
   });
 
   it("does not look up a path that does not decode", async () => {

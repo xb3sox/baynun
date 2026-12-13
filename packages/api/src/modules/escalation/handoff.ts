@@ -15,6 +15,8 @@
  * - `human_handling`  a staff member took over (AI paused)
  * - `escalated`       an external provider (Chatwoot) owns the handoff (AI paused)
  * - `closed`          resolved; the next visitor message reopens it in AI mode
+ *                     (a merged conversation reopens `waiting` instead: staff
+ *                     merged it, so it never goes back to the AI on its own)
  *
  * In-flight race (decision: discard). An AI turn is bound to the visitor
  * message that started it; it stays valid only while the AI owns the
@@ -27,14 +29,20 @@
  * - `watchAiTurn` polls validity while the model streams and aborts the
  *   generation once it is lost, so the visitor stops receiving tokens within
  *   one poll interval of the takeover committing.
+ * - A visitor message gets at most one reply: a turn is also lost once a
+ *   reply naming it (`metadata.replyTo`) is stored, so a retry racing the
+ *   original generation never stores a second answer.
  */
-import { and, eq, sql } from "@workspace/db";
+import { and, desc, eq, inArray, sql } from "@workspace/db";
 import { conversation, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { routeHandoff } from "../inbox/assignment";
+import { endSlaCycle, startSlaCycle } from "../inbox/sla";
+import { STAFF_REOPEN_MESSAGE, SYSTEM_MESSAGES } from "./system-messages";
 
 import type { AuditTx } from "../audit/service";
 
@@ -56,6 +64,8 @@ export const HANDOFF_TRANSITIONS = {
   },
   /** A new visitor message on a resolved conversation. */
   reopen: { from: ["closed"], to: "active" },
+  /** The same on a conversation merged into another (#518): staff answer it. */
+  reopen_merged: { from: ["closed"], to: "waiting" },
 } as const satisfies Record<
   string,
   { from: readonly ConversationStatus[]; to: ConversationStatus }
@@ -63,19 +73,7 @@ export const HANDOFF_TRANSITIONS = {
 
 export type HandoffEvent = keyof typeof HANDOFF_TRANSITIONS;
 
-const SYSTEM_MESSAGES: Record<HandoffEvent, string> = {
-  escalate: "Handoff requested: waiting for a teammate. AI replies paused.",
-  external_escalate:
-    "Handed off to the external support inbox. AI replies paused.",
-  takeover: "A teammate took over the conversation. AI replies paused.",
-  resume_ai: "AI replies resumed.",
-  close: "Conversation resolved.",
-  reopen: "Conversation reopened by a new visitor message. AI replies resumed.",
-};
-
-/** A teammate reopening gets its own text, so the two causes stay distinguishable. */
-const STAFF_REOPEN_MESSAGE =
-  "Conversation reopened by a teammate. AI replies resumed.";
+export { REOPEN_SYSTEM_MESSAGES, SYSTEM_MESSAGES } from "./system-messages";
 
 export function handlingModeFor(status: ConversationStatus): HandlingMode {
   return status === "active" || status === "closed" ? "ai" : "human";
@@ -143,6 +141,7 @@ async function lockConversation(
     .select({
       status: conversation.status,
       handlingMode: conversation.handlingMode,
+      mergedIntoId: conversation.mergedIntoId,
     })
     .from(conversation)
     .where(
@@ -214,6 +213,22 @@ async function applyLockedTransition(
     tx,
   );
 
+  // Built-in handoff (issue #478): route to the agent's default team.
+  if (input.event === "escalate" || input.event === "reopen_merged") {
+    await routeHandoff(tx, {
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+    });
+  }
+
+  // Inbox SLAs (issue #521): a stay in the human queue is one SLA cycle.
+  const cycle = {
+    workspaceId: input.workspaceId,
+    conversationId: input.conversationId,
+  };
+  if (handlingModeFor(to) === "human") await startSlaCycle(tx, cycle);
+  else await endSlaCycle(tx, cycle);
+
   return { from, to };
 }
 
@@ -240,8 +255,10 @@ export async function transitionConversation(
 
 /**
  * Stores a visitor message and decides — under the conversation row lock —
- * whether the AI answers it. A closed conversation is reopened in AI mode.
- * Every inbound message bumps `unread_count` and `last_message_at`.
+ * whether the AI answers it. A closed conversation is reopened in AI mode,
+ * a merged one (#518) `waiting` for staff. Every inbound message bumps
+ * `unread_count` and `last_message_at`; on a merged conversation also the
+ * target's `unread_count`, since the target's thread shows the message.
  */
 export async function recordVisitorMessage(input: {
   workspaceId: string;
@@ -262,6 +279,22 @@ export async function recordVisitorMessage(input: {
   aiAnswers: boolean;
 }> {
   return db.transaction(async (tx) => {
+    // A merge target is locked before the conversations merged into it, as
+    // a merge does (it re-points them after locking their target).
+    const [peek] = await tx
+      .select({ mergedIntoId: conversation.mergedIntoId })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.id, input.conversationId),
+          eq(conversation.workspaceId, input.workspaceId),
+        ),
+      )
+      .limit(1);
+    const mergedInto = peek?.mergedIntoId ?? null;
+    const targetLocked =
+      mergedInto !== null &&
+      (await lockConversation(tx, input.workspaceId, mergedInto)) !== undefined;
     const row = await lockConversation(
       tx,
       input.workspaceId,
@@ -269,14 +302,14 @@ export async function recordVisitorMessage(input: {
     );
     if (!row) throw notFound();
 
-    let state = row;
+    let state: Pick<typeof row, "status" | "handlingMode"> = row;
     if (row.status === "closed") {
       const { to } = await applyLockedTransition(
         tx,
         {
           workspaceId: input.workspaceId,
           conversationId: input.conversationId,
-          event: "reopen",
+          event: row.mergedIntoId ? "reopen_merged" : "reopen",
           actor: { type: "system" },
         },
         row.status,
@@ -305,6 +338,20 @@ export async function recordVisitorMessage(input: {
         lastMessageAt: sql`clock_timestamp()`,
       })
       .where(eq(conversation.id, input.conversationId));
+    // The target's thread shows this message too: it counts it unread
+    // (unless the conversation was re-pointed meanwhile, to a target that
+    // is not locked here).
+    if (mergedInto && targetLocked && row.mergedIntoId === mergedInto) {
+      await tx
+        .update(conversation)
+        .set({ unreadCount: sql`${conversation.unreadCount} + 1` })
+        .where(
+          and(
+            eq(conversation.id, mergedInto),
+            eq(conversation.workspaceId, input.workspaceId),
+          ),
+        );
+    }
 
     return {
       messageId: saved.id,
@@ -319,6 +366,11 @@ export interface AiTurn {
   workspaceId: string;
   conversationId: string;
   visitorMessageId: string;
+  /**
+   * The message the turn started after (default: the visitor message). Only
+   * transitions after it end the turn; a retry starts after the latest one.
+   */
+  startedAfterMessageId?: string;
 }
 
 async function isTurnValid(
@@ -327,6 +379,7 @@ async function isTurnValid(
   row: { status: ConversationStatus; handlingMode: HandlingMode } | undefined,
 ): Promise<boolean> {
   if (!row || !aiMayAnswer(row)) return false;
+  const startedAfter = turn.startedAfterMessageId ?? turn.visitorMessageId;
   const [transitioned] = await executor
     .select({ id: message.id })
     .from(message)
@@ -334,11 +387,102 @@ async function isTurnValid(
       and(
         eq(message.conversationId, turn.conversationId),
         eq(message.senderType, "system"),
-        sql`${message.createdAt} > (select m.created_at from message m where m.id = ${turn.visitorMessageId})`,
+        sql`${message.createdAt} > (select m.created_at from message m where m.id = ${startedAfter})`,
       ),
     )
     .limit(1);
-  return !transitioned;
+  if (transitioned) return false;
+  const [answered] = await executor
+    .select({ id: message.id })
+    .from(message)
+    .where(
+      and(
+        eq(message.conversationId, turn.conversationId),
+        inArray(message.senderType, ["agent", "human"]),
+        sql`${message.metadata}->>'replyTo' = ${turn.visitorMessageId}`,
+      ),
+    )
+    .limit(1);
+  return !answered;
+}
+
+/**
+ * Starts a retry turn for an already-stored visitor message under the row
+ * lock: a closed conversation reopens as for a new message (in AI mode, or
+ * `waiting` for staff when merged). The turn starts after the latest
+ * transition, so earlier ones do not end it.
+ * Only the latest turn can be retried: a visitor, agent or staff message
+ * stored after it makes the retry stale (409 `chat.retry_stale`), so an old
+ * question is never answered out of order or after staff handled it.
+ */
+export async function beginVisitorRetryTurn(input: {
+  workspaceId: string;
+  conversationId: string;
+  visitorMessageId: string;
+}): Promise<{
+  status: ConversationStatus;
+  aiAnswers: boolean;
+  startedAfterMessageId?: string;
+}> {
+  return db.transaction(async (tx) => {
+    const row = await lockConversation(
+      tx,
+      input.workspaceId,
+      input.conversationId,
+    );
+    if (!row) throw notFound();
+
+    const [later] = await tx
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, input.conversationId),
+          inArray(message.senderType, ["visitor", "agent", "human"]),
+          sql`${message.createdAt} > (select m.created_at from message m where m.id = ${input.visitorMessageId})`,
+        ),
+      )
+      .limit(1);
+    if (later) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "chat.retry_stale",
+        message: "Only the latest unanswered message can be retried",
+      });
+    }
+
+    let state: Pick<typeof row, "status" | "handlingMode"> = row;
+    if (row.status === "closed") {
+      const { to } = await applyLockedTransition(
+        tx,
+        {
+          workspaceId: input.workspaceId,
+          conversationId: input.conversationId,
+          event: row.mergedIntoId ? "reopen_merged" : "reopen",
+          actor: { type: "system" },
+        },
+        row.status,
+      );
+      state = { status: to, handlingMode: handlingModeFor(to) };
+    }
+    if (!aiMayAnswer(state)) return { status: state.status, aiAnswers: false };
+
+    const [latest] = await tx
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, input.conversationId),
+          eq(message.senderType, "system"),
+        ),
+      )
+      .orderBy(desc(message.createdAt), desc(message.id))
+      .limit(1);
+    return {
+      status: state.status,
+      aiAnswers: true,
+      startedAfterMessageId: latest?.id,
+    };
+  });
 }
 
 /** Non-locking check: lets the pipeline skip AI work for a lost turn. */

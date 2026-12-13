@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-17)
+Accepted (2026-11-17). Embedding default amendment proposed in ADR-014 (2026-12-08).
 
 ## Decision
 

@@ -1,3 +1,4 @@
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
@@ -43,17 +44,38 @@ export function metricDelta(
 export async function loadOverview(
   organizationId: string,
   period: OverviewPeriod,
+  agentId?: string,
 ): Promise<Overview | null> {
+  const result = await loadOverviewResult(organizationId, period, agentId);
+  return result.ok ? result.overview : null;
+}
+
+/**
+ * The overview read, telling a 404 (an agent filter that is not this
+ * workspace's) apart from any other failure.
+ */
+export async function loadOverviewResult(
+  organizationId: string,
+  period: OverviewPeriod,
+  agentId?: string,
+): Promise<OverviewResult> {
   try {
     const res = await api.organizations[":id"].overview.$get({
       param: { id: organizationId },
-      query: { days: String(period) },
+      query: agentId
+        ? { days: String(period), agentId }
+        : { days: String(period) },
     });
-    return res.ok ? await res.json() : null;
+    if (res.ok) return { ok: true, overview: await res.json() };
+    return { ok: false, notFound: res.status === 404 };
   } catch {
-    return null;
+    return { ok: false, notFound: false };
   }
 }
+
+export type OverviewResult =
+  | { ok: true; overview: Overview }
+  | { ok: false; notFound: boolean };
 
 export function PeriodSwitch({
   label,
@@ -126,6 +148,7 @@ export function Metric({
   note,
   delta,
   empty,
+  className,
   children,
 }: {
   label: string;
@@ -134,10 +157,11 @@ export function Metric({
   delta?: { delta: Delta; label: string } | null;
   /** Shown instead of a zero when there is no data yet (never zeros as data). */
   empty?: string | null;
+  className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <Card variant="flat" className="flex flex-col gap-1 p-4">
+    <Card variant="flat" className={cn("flex flex-col gap-1 p-4", className)}>
       <dt className="text-muted-foreground text-sm">{label}</dt>
       {empty ? (
         <dd className="text-muted-foreground flex min-h-8 items-center text-sm">

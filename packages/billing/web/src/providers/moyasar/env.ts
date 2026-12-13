@@ -11,18 +11,28 @@ import type { Preset } from "envin/types";
  * never need these. Once selected, a missing or malformed key fails startup.
  * Test keys (`sk_test_`/`pk_test_`) run the same code path against Moyasar's
  * test environment; the key alone decides the mode.
+ *
+ * `BILLING_PROVIDER=sandbox` (local/e2e only: `sandbox-guard.ts`) swaps Moyasar's API for the in-app sandbox (`sandbox.ts`), so no key is
+ * needed and no request leaves the app.
  */
+const isSandbox = process.env.BILLING_PROVIDER === "sandbox";
+const secretKey = z.string().regex(/^sk_(test|live)_\S+$/);
+const webhookSecret = z.string().min(16);
+
 export const preset = {
   id: "moyasar",
   server: {
-    MOYASAR_SECRET_KEY: z.string().regex(/^sk_(test|live)_\S+$/),
+    BILLING_PROVIDER: z.enum(["moyasar", "sandbox"]).optional(),
+    MOYASAR_SECRET_KEY: isSandbox ? secretKey.optional() : secretKey,
     // Not used by the hosted invoice flow; reserved for an embedded payment form.
     MOYASAR_PUBLISHABLE_KEY: z
       .string()
       .regex(/^pk_(test|live)_\S+$/)
       .optional(),
     // The `secret_token` set on the Moyasar dashboard webhook.
-    MOYASAR_WEBHOOK_SECRET: z.string().min(16),
+    MOYASAR_WEBHOOK_SECRET: isSandbox
+      ? webhookSecret.optional()
+      : webhookSecret,
     // Set to "true" only while verifying the dashboard webhook: the 6-digit
     // verification code is then logged once so the owner can enter it.
     MOYASAR_LOG_WEBHOOK_VERIFICATION_CODE: z

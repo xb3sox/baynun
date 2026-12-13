@@ -52,6 +52,25 @@ describe("noticeFeedback", () => {
     ).toEqual({ key: "notice.notReached.no_channel", type: "warning" });
   });
 
+  it("reports a Telegram notice sent or still being pushed (issue #561)", () => {
+    expect(
+      noticeFeedback({
+        deliveredTo: "telegram",
+        notReached: null,
+        repeated: false,
+        pending: false,
+      }),
+    ).toEqual({ key: "notice.deliveredTo.telegram", type: "success" });
+    expect(
+      noticeFeedback({
+        deliveredTo: "telegram",
+        notReached: null,
+        repeated: false,
+        pending: true,
+      }),
+    ).toEqual({ key: "notice.pending.telegram", type: "success" });
+  });
+
   it("is silent for actions without a notice", () => {
     expect(noticeFeedback(null)).toBeNull();
   });
@@ -61,6 +80,7 @@ describe("dialogNoticeKey", () => {
   it("maps the conversation channel", () => {
     expect(dialogNoticeKey("hosted")).toBe("dialog.notice.widget");
     expect(dialogNoticeKey("whatsapp")).toBe("dialog.notice.whatsapp");
+    expect(dialogNoticeKey("telegram")).toBe("dialog.notice.telegram");
     expect(dialogNoticeKey("api")).toBe("dialog.notice.other");
     expect(dialogNoticeKey(undefined)).toBe("dialog.notice.other");
   });

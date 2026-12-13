@@ -48,6 +48,7 @@ import {
   createRagasEvaluationProvider,
   tokenSupportedInCorpus,
 } from "../modules/evaluations/ragas-evaluator";
+import { drainIngestionJobs } from "./knowledge-worker";
 
 const ORIGIN = "http://localhost:3000";
 const WIDGET_ORIGIN = "https://widget.partner-test.example";
@@ -171,8 +172,12 @@ async function seedPublishedAgent(input: {
       }),
     },
   );
-  if (sourceRes.status !== 201) {
+  if (sourceRes.status !== 202) {
     throw new Error(`Source creation failed: ${sourceRes.status}`);
+  }
+  const [indexed] = await drainIngestionJobs(input.workspaceId);
+  if (indexed?.status !== "ready") {
+    throw new Error("Source indexing failed");
   }
 
   const domainRes = await appRouter.request(

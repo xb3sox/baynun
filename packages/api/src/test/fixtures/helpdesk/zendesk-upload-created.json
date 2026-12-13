@@ -1,0 +1,22 @@
+{
+  "upload": {
+    "token": "6bk3gql82em5nmf",
+    "expires_at": "2025-01-18T06:13:20Z",
+    "attachment": {
+      "id": 498483,
+      "file_name": "receipt.png",
+      "content_type": "image/png",
+      "size": 10,
+      "inline": false
+    },
+    "attachments": [
+      {
+        "id": 498483,
+        "file_name": "receipt.png",
+        "content_type": "image/png",
+        "size": 10,
+        "inline": false
+      }
+    ]
+  }
+}

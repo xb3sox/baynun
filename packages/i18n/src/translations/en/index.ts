@@ -6,4 +6,7 @@ export const en = {
   organization: () => import("./organization.json"),
   admin: () => import("./admin.json"),
   dashboard: () => import("./dashboard.json"),
+  agents: () => import("./agents.json"),
+  inbox: () => import("./inbox.json"),
+  widget: () => import("./widget.json"),
 } as const;

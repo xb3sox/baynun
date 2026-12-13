@@ -2,11 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
-import { authClient } from "~/lib/auth/client";
 import {
   AvatarForm,
   AvatarFormErrorMessage,
@@ -24,11 +23,11 @@ import {
 } from "~/modules/common/layout/dashboard/settings-card";
 import { organization } from "~/modules/organization/lib/api";
 
-import { useActiveOrganization } from "../hooks/use-active-organization";
+import { usePermission } from "../hooks/use-permission";
 
 export const EditLogo = ({ organizationId }: { organizationId: string }) => {
   const { t } = useTranslation(["common", "organization"]);
-  const { activeMember } = useActiveOrganization();
+  const permission = usePermission({ organization: ["update"] });
 
   const queryClient = useQueryClient();
   const { data: activeOrganization } = useQuery(
@@ -48,15 +47,11 @@ export const EditLogo = ({ organizationId }: { organizationId: string }) => {
     return null;
   }
 
-  const hasUpdatePermission = authClient.organization.checkRolePermission({
-    permissions: {
-      organization: ["update"],
-    },
-    role: activeMember?.role ?? MemberRole.MEMBER,
-  });
+  const hasUpdatePermission = permission.allowed;
+  const isDenied = !permission.isLoading && !hasUpdatePermission;
 
   return (
-    <SettingsCard disabled={!hasUpdatePermission}>
+    <SettingsCard disabled={isDenied}>
       <SettingsCardHeader>
         <SettingsCardTitle>{t("common:logo")}</SettingsCardTitle>
         <SettingsCardDescription className="whitespace-pre-line">
@@ -125,7 +120,13 @@ export const EditLogo = ({ organizationId }: { organizationId: string }) => {
       </SettingsCardContent>
 
       <SettingsCardFooter>
-        {hasUpdatePermission ? t("logo.info") : t("logo.missingPermission")}
+        {permission.isLoading ? (
+          <Skeleton className="h-5 w-full" />
+        ) : hasUpdatePermission ? (
+          t("logo.info")
+        ) : (
+          t("logo.missingPermission")
+        )}
       </SettingsCardFooter>
     </SettingsCard>
   );

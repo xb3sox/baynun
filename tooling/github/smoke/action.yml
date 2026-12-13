@@ -1,0 +1,21 @@
+name: "CD / Smoke test"
+description: "Check a deployed web app: /api/health (liveness), /api/ready (database) and one public page"
+
+inputs:
+  base-url:
+    description: "Origin to test, e.g. https://staging.example.com (no trailing slash)"
+    required: true
+  attempts:
+    description: "Tries per path, 6 seconds apart (a new revision may still be starting)"
+    required: false
+    default: "20"
+
+runs:
+  using: "composite"
+  steps:
+    - name: 🩺 Smoke test
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        SMOKE_ATTEMPTS: ${{ inputs.attempts }}
+      run: '"$GITHUB_ACTION_PATH/smoke.sh" "$BASE_URL"'

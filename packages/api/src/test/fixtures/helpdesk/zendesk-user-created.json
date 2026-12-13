@@ -1,0 +1,12 @@
+{
+  "user": {
+    "id": 9873843,
+    "url": "https://acme.zendesk.com/api/v2/users/9873843.json",
+    "name": "Website visitor",
+    "email": null,
+    "role": "end-user",
+    "external_id": "ws:visitor",
+    "verified": false,
+    "created_at": "2025-01-15T06:13:20Z"
+  }
+}

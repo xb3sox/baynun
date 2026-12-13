@@ -11,10 +11,12 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getSession } from "~/lib/auth/server";
+import { getLocale } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
 import { billing } from "~/modules/billing/lib/api";
+import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
@@ -39,25 +41,24 @@ const menu = [
         title: "settings",
         href: pathsConfig.dashboard.user.settings.index,
         icon: <Icons.Settings />,
-        menu: [
+        // Stays current (and keeps its breadcrumb) on Security and Billing.
+        exact: false,
+        // Reached through the settings tabs below the page title (#292).
+        pages: [
           {
-            items: [
-              {
-                title: "general",
-                href: pathsConfig.dashboard.user.settings.index,
-                icon: <Icons.Settings />,
-              },
-              {
-                title: "security",
-                href: pathsConfig.dashboard.user.settings.security,
-                icon: <Icons.Lock />,
-              },
-              {
-                title: "billing",
-                href: pathsConfig.dashboard.user.settings.billing,
-                icon: <Icons.CreditCard />,
-              },
-            ],
+            title: "general",
+            href: pathsConfig.dashboard.user.settings.index,
+            icon: <Icons.Settings />,
+          },
+          {
+            title: "security",
+            href: pathsConfig.dashboard.user.settings.security,
+            icon: <Icons.Lock />,
+          },
+          {
+            title: "billing",
+            href: pathsConfig.dashboard.user.settings.billing,
+            icon: <Icons.CreditCard />,
           },
         ],
       },
@@ -134,7 +135,11 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
     <HydrationBoundary state={dehydrate(queryClient)}>
       <DashboardSidebar menu={menu} />
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <DashboardActionBar menu={menu} user={user} />
+        <DashboardActionBar
+          menu={menu}
+          user={user}
+          latestChangelogAt={getLatestChangelogAt(await getLocale())}
+        />
         <DashboardInset>{children}</DashboardInset>
       </SidebarInset>
     </HydrationBoundary>

@@ -24,6 +24,15 @@ const queries = {
           }),
       }),
   },
+  cancel: {
+    /** The cancel dialog's offers for one period (issue #585). */
+    options: (query: { referenceId: string; subscriptionId: string }) =>
+      queryOptions({
+        queryKey: [KEY, "cancel", query],
+        queryFn: () => handle(api.billing.cancel.$get)({ query }),
+        retry: false,
+      }),
+  },
   usage: {
     getByMeterId: (
       meterId: string,
@@ -50,6 +59,13 @@ const mutations = {
       mutationKey: [KEY, "portal"],
       mutationFn: (data: InferRequestType<typeof api.billing.portal.$get>) =>
         handle(api.billing.portal.$get)(data),
+    }),
+  },
+  cancel: {
+    create: mutationOptions({
+      mutationKey: [KEY, "cancel"],
+      mutationFn: (data: InferRequestType<typeof api.billing.cancel.$post>) =>
+        handle(api.billing.cancel.$post)(data),
     }),
   },
   checkout: {

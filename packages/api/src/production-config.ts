@@ -1,5 +1,6 @@
 import * as z from "zod";
 
+import { isSandboxAllowed } from "@workspace/billing-web/moyasar/sandbox-guard";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/billing-web/provider";
 import { NodeEnv } from "@workspace/shared/constants";
 
@@ -8,6 +9,8 @@ import {
   DEFAULT_CHAT_MODEL,
   parseModelPrices,
 } from "./modules/ai/pricing";
+import { requiredZatcaStubs } from "./modules/billing/zatca/readiness";
+import { sellerProfileFrom } from "./modules/billing/zatca/seller";
 
 import type { SelectableBillingProvider } from "@workspace/billing-web/provider";
 
@@ -72,7 +75,13 @@ export const LOCAL_STACK_SAMPLES: readonly string[] = ["wasil_local_dev"];
  */
 export type ConfigScope = "server" | "web";
 
-const PROXY_PROVIDERS = ["none", "cloudflare", "vercel", "forwarded"] as const;
+const PROXY_PROVIDERS = [
+  "none",
+  "cloudflare",
+  "vercel",
+  "forwarded",
+  "gcp-lb",
+] as const;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 const urlSchema = z.url();
@@ -105,6 +114,7 @@ export function validateProductionConfig(
   source: EnvSource,
   scope: ConfigScope = "server",
   billingProvider: SelectableBillingProvider = SELECTED_BILLING_PROVIDER,
+  zatcaStubs: readonly string[] = requiredZatcaStubs(),
 ): ProductionConfigIssue[] {
   const issues: ProductionConfigIssue[] = [];
   const add = (name: string, problem: string) => {
@@ -290,6 +300,18 @@ export function validateProductionConfig(
   // `providers/selected.ts`); another provider's keys are ignored. The type
   // only admits the providers handled here.
   if (billingProvider === "moyasar") {
+    // The sandbox fakes payments: in a production build only for a local run
+    // (the E2E suite), by the same rule the sandbox itself enforces.
+    const mode = value(source, "BILLING_PROVIDER");
+    const sandboxOk =
+      mode === "sandbox" &&
+      isSandboxAllowed({ ...source, NODE_ENV: NodeEnv.PRODUCTION });
+    if (mode !== undefined && mode !== "moyasar" && !sandboxOk) {
+      add(
+        "BILLING_PROVIDER",
+        "must be moyasar or unset in production (sandbox only for a local run)",
+      );
+    }
     need("MOYASAR_SECRET_KEY", {
       schema: z.string().regex(/^sk_(test|live)_\S+$/),
       hint: "must look like sk_test_... or sk_live_...",
@@ -306,14 +328,40 @@ export function validateProductionConfig(
     need("STRIPE_SECRET_KEY");
     need("STRIPE_WEBHOOK_SECRET");
   }
+  // Live billing (#144): a live key takes real money, and every payment,
+  // refund and void then needs its tax document. Refused while a ZATCA flow
+  // required for launch is still a stub (`zatca/readiness.ts`), or while
+  // invoicing is off because the seller profile is incomplete
+  // (`zatca/seller.ts`): then no invoice or credit note is ever issued.
+  const secretKey =
+    billingProvider === "moyasar" ? "MOYASAR_SECRET_KEY" : "STRIPE_SECRET_KEY";
+  if (/^(sk|rk)_live_/.test(value(source, secretKey) ?? "")) {
+    if (zatcaStubs.length > 0) {
+      add(
+        secretKey,
+        `live keys are refused while required ZATCA flows are stubs (${zatcaStubs.join(", ")})`,
+      );
+    }
+    const seller = sellerProfileFrom(source);
+    if (!seller.enabled) {
+      const problem = `must be set and valid while ${secretKey} is live (without the seller profile no tax invoice or credit note is issued)`;
+      if (seller.problems.length === 0) add(secretKey, problem);
+      for (const name of seller.problems) add(name, problem);
+    }
+  }
 
   // Test-only knobs that must never reach a real deployment.
-  const simulator = value(source, "WHATSAPP_SIMULATOR_ENABLED");
-  if (
-    simulator !== undefined &&
-    !["false", "0", "off", "no"].includes(simulator.toLowerCase())
-  ) {
-    add("WHATSAPP_SIMULATOR_ENABLED", "must be off in production");
+  for (const name of [
+    "WHATSAPP_SIMULATOR_ENABLED",
+    "META_SIMULATOR_ENABLED",
+  ] as const) {
+    const simulator = value(source, name);
+    if (
+      simulator !== undefined &&
+      !["false", "0", "off", "no"].includes(simulator.toLowerCase())
+    ) {
+      add(name, "must be off in production");
+    }
   }
   for (const name of [
     "AUTH_RATE_LIMIT_MULTIPLIER",

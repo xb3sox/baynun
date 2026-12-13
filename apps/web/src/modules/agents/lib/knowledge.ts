@@ -1,6 +1,7 @@
 import {
   KNOWLEDGE_MAX_FILE_BYTES,
   KNOWLEDGE_MAX_INLINE_CHARS,
+  KNOWLEDGE_QA_MAX_PAIR_CHARS,
   KNOWLEDGE_UPLOAD_EXTENSIONS,
   KNOWLEDGE_UPLOAD_TYPES,
 } from "@workspace/shared/constants";
@@ -71,6 +72,54 @@ export function sourceKind(type: string): SourceKind {
   return type === "file" || type === "url" || type === "qa" ? type : "text";
 }
 
+export const SOURCE_KINDS = ["url", "file", "text", "qa"] as const;
+export type SourceKindFilter = SourceKind | "all";
+
+/** The Knowledge list's search box and type filter. */
+export function filterSources<T extends { name: string; type: string }>(
+  sources: readonly T[],
+  { query, kind }: { query: string; kind: SourceKindFilter },
+): T[] {
+  const needle = query.trim().toLocaleLowerCase();
+  return sources.filter(
+    (source) =>
+      (kind === "all" || sourceKind(source.type) === kind) &&
+      (!needle || source.name.toLocaleLowerCase().includes(needle)),
+  );
+}
+
+export type KnowledgeFreshness =
+  | { kind: "empty" }
+  | { kind: "pending" }
+  | { kind: "failed" }
+  | { kind: "synced"; at: string };
+
+/**
+ * How current the agent's knowledge is: when a ready source was last read.
+ * `updatedAt` moves on any edit (e.g. a schedule change), so only
+ * `lastSyncedAt` counts; a ready source without one falls back to when it
+ * was added.
+ */
+export function knowledgeFreshness(
+  sources: readonly {
+    status: string;
+    createdAt: string;
+    lastSyncedAt?: string | null;
+  }[],
+): KnowledgeFreshness {
+  if (sources.length === 0) return { kind: "empty" };
+  let latest: string | null = null;
+  for (const source of sources) {
+    if (source.status !== "ready") continue;
+    const at = source.lastSyncedAt ?? source.createdAt;
+    if (!latest || Date.parse(at) > Date.parse(latest)) latest = at;
+  }
+  if (latest) return { kind: "synced", at: latest };
+  return sources.every((source) => source.status === "failed")
+    ? { kind: "failed" }
+    : { kind: "pending" };
+}
+
 export type SourceStatus = "processing" | "ready" | "failed";
 
 /** The API's pending and indexing both mean "not finished yet". */
@@ -108,6 +157,49 @@ export function lastRefreshFailure(source: {
   return source.refreshFailed === true
     ? { reason: source.latestJob?.error ?? "" }
     : null;
+}
+
+/** The re-sync choices the API accepts (`PATCH /sources/:id/schedule`). */
+export const SYNC_SCHEDULES = ["manual", "hourly", "daily", "weekly"] as const;
+export type SyncSchedule = (typeof SYNC_SCHEDULES)[number];
+
+/** A stored schedule; none (or an unknown value) means manual. */
+export function toSyncSchedule(value: string | null | undefined): SyncSchedule {
+  return SYNC_SCHEDULES.find((schedule) => schedule === value) ?? "manual";
+}
+
+/**
+ * Only a crawled website or a synced Salla or Zid store is read again on a schedule
+ * (the API's `isRemoteSource`): a stored file never changes, text and Q&A
+ * are not kept.
+ */
+export function isSchedulableSource(source: {
+  type: string;
+  storagePath?: string | null;
+  metadata: Record<string, unknown> | null;
+}): boolean {
+  return (
+    source.type === "url" &&
+    !source.storagePath &&
+    (typeof source.metadata?.seedUrl === "string" ||
+      source.metadata?.integration === "salla" ||
+      source.metadata?.integration === "zid")
+  );
+}
+
+/**
+ * The next scheduled refresh as shown: a time still ahead, "pending" when it
+ * is due or overdue (e.g. a run was skipped for the spend cap or storage), or
+ * null when the source is not scheduled.
+ */
+export function nextRefresh(
+  nextSyncAt: string | null | undefined,
+  now: number,
+): { kind: "at"; time: Date } | { kind: "pending" } | null {
+  if (!nextSyncAt) return null;
+  const time = new Date(nextSyncAt);
+  if (Number.isNaN(time.getTime())) return null;
+  return time.getTime() > now ? { kind: "at", time } : { kind: "pending" };
 }
 
 /** A source still "processing" after this long is treated as stuck, not live. */
@@ -209,7 +301,10 @@ export interface QaPairDraft {
 
 export type QaBuild =
   | { ok: true; content: string; count: number }
-  | { ok: false; reason: "empty" | "incomplete" | "tooLong" };
+  | {
+      ok: false;
+      reason: "empty" | "incomplete" | "pairTooLong" | "tooLong";
+    };
 
 /**
  * Blank pairs are dropped; a pair with only one side filled is an error, since
@@ -222,6 +317,9 @@ export function buildQaContent(pairs: readonly QaPairDraft[]): QaBuild {
     const answer = pair.answer.trim();
     if (!question && !answer) continue;
     if (!question || !answer) return { ok: false, reason: "incomplete" };
+    if (question.length + answer.length > KNOWLEDGE_QA_MAX_PAIR_CHARS) {
+      return { ok: false, reason: "pairTooLong" };
+    }
     filled.push({ question, answer });
   }
   if (filled.length === 0) return { ok: false, reason: "empty" };
@@ -259,6 +357,7 @@ export type ReasonKey =
   | "unsupported"
   | "noText"
   | "tooLarge"
+  | "tooManyRows"
   | "timeout"
   | "crawlEmpty"
   | "siteNotFound"
@@ -267,6 +366,12 @@ export type ReasonKey =
   | "siteUnreadable"
   | "storageQuota"
   | "spendCap"
+  | "sallaDisconnected"
+  | "sallaForbidden"
+  | "sallaUnreadable"
+  | "zidDisconnected"
+  | "zidForbidden"
+  | "zidUnreadable"
   | "generic";
 
 const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
@@ -277,11 +382,18 @@ const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
   [/^Website could not be read$/, "siteUnreadable"],
   [/^Workspace storage quota exceeded$/, "storageQuota"],
   [/^Workspace monthly AI spend limit reached$/, "spendCap"],
+  [/^Salla store is not connected$/, "sallaDisconnected"],
+  [/^Salla store did not allow reading its products$/, "sallaForbidden"],
+  [/^Salla store could not be read$/, "sallaUnreadable"],
+  [/^Zid store is not connected$/, "zidDisconnected"],
+  [/^Zid store did not allow reading its products$/, "zidForbidden"],
+  [/^Zid store could not be read$/, "zidUnreadable"],
   [/Invalid JSON document/, "invalidJson"],
   [/Invalid Q&A JSON format/, "invalidQa"],
   [/Invalid PDF signature/, "invalidPdf"],
   [/^Unsupported content type/, "unsupported"],
   [/^No extractable text/, "noText"],
+  [/^File exceeds \d+ row limit$/, "tooManyRows"],
   [/exceeds|uncompressed size/, "tooLarge"],
   [/timed out/, "timeout"],
   [/^Processing failed\./, "generic"],

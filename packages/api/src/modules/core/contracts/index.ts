@@ -7,3 +7,4 @@ export * from "./parser";
 export * from "./reranker";
 export * from "./trace-provider";
 export * from "./vector-store";
+export * from "./web-search";

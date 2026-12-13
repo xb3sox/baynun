@@ -1,0 +1,21 @@
+{
+  "update_id": 918273005,
+  "edited_message": {
+    "message_id": 101,
+    "from": {
+      "id": 512345678,
+      "is_bot": false,
+      "first_name": "Sara",
+      "username": "sara_k"
+    },
+    "chat": {
+      "id": 512345678,
+      "first_name": "Sara",
+      "username": "sara_k",
+      "type": "private"
+    },
+    "date": 1765270740,
+    "edit_date": 1765270760,
+    "text": "متى تفتحون اليوم؟"
+  }
+}

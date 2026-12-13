@@ -33,14 +33,20 @@ const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 
 const MESSAGE_KEYS = [
+  "buttons",
   "content",
   "createdAt",
   "id",
+  // An AI reply's list or cards (issue #510).
+  "interactive",
   "replyTo",
   "senderType",
   "sources",
+  // Follow-up replies after an AI answer (issue #101).
+  "suggestions",
 ].sort();
 const SOURCE_KEYS = [
+  "articlePath",
   "citationIndex",
   "id",
   "pageNumber",
@@ -75,7 +81,17 @@ describe("public serializers", () => {
       content: "Hello",
       deliveryStatus: "sent",
       providerMessageId: "wamid.1",
-      metadata: { replyTo: "msg_0", deliveryError: "internal" },
+      metadata: {
+        replyTo: "msg_0",
+        deliveryError: "internal",
+        // A flow reply's quick replies (issue #494): only id and label.
+        flow: {
+          id: "flow_internal",
+          nodeId: "node_internal",
+          buttons: [{ id: "b1", label: "Yes", note: "internal" }, { id: 2 }],
+        },
+        toolCalls: [{ name: "internal" }],
+      },
       isRefusal: false,
       promptTokens: 12,
       completionTokens: 34,
@@ -91,6 +107,7 @@ describe("public serializers", () => {
           similarityScore: 0.9,
           sourceName: "FAQ",
           pageNumber: null,
+          articlePath: null,
         },
       ],
       attachments: [
@@ -109,9 +126,83 @@ describe("public serializers", () => {
     expect(keysOf(out)).toEqual(MESSAGE_KEYS);
     expect(keysOf(out.sources[0])).toEqual(SOURCE_KEYS);
     expect(out.replyTo).toBe("msg_0");
+    expect(out.buttons).toEqual([{ id: "b1", label: "Yes" }]);
     const json = JSON.stringify(out);
     expect(json).not.toContain("staff_user_1");
     expect(json).not.toContain("internal");
+  });
+
+  it("an AI reply's choices: buttons for every client, cards for new ones", () => {
+    const base: Omit<Parameters<typeof serializePublicMessage>[0], "metadata"> =
+      {
+        id: "msg_2",
+        conversationId: "conv_1",
+        senderType: "agent",
+        senderRef: null,
+        content: "Here are two lamps.",
+        deliveryStatus: "sent",
+        providerMessageId: null,
+        isRefusal: false,
+        promptTokens: 1,
+        completionTokens: 1,
+        latencyMs: 1,
+        deliveryAttempts: 0,
+        nextAttemptAt: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+        sources: [],
+        attachments: [],
+      };
+    const out = serializePublicMessage({
+      ...base,
+      metadata: {
+        interactive: {
+          type: "cards",
+          items: [
+            {
+              id: "c1",
+              label: "Desk lamp",
+              price: "120 SAR",
+              imageUrl: "https://cdn.example.com/lamp.png",
+              url: "https://shop.example.com/p/lamp",
+              note: "internal",
+            },
+            { id: "c2", label: "Floor lamp", description: "Tall" },
+          ],
+          internal: true,
+        },
+      },
+    });
+    // An older client still shows the choices as quick replies.
+    expect(out.buttons).toEqual([
+      { id: "c1", label: "Desk lamp" },
+      { id: "c2", label: "Floor lamp" },
+    ]);
+    expect(out.interactive).toEqual({
+      type: "cards",
+      items: [
+        {
+          id: "c1",
+          label: "Desk lamp",
+          price: "120 SAR",
+          imageUrl: "https://cdn.example.com/lamp.png",
+          url: "https://shop.example.com/p/lamp",
+        },
+        { id: "c2", label: "Floor lamp", description: "Tall" },
+      ],
+    });
+    expect(JSON.stringify(out)).not.toContain("internal");
+    // Plain buttons need nothing more than the quick replies.
+    const buttons = serializePublicMessage({
+      ...base,
+      metadata: {
+        interactive: { type: "buttons", items: [{ id: "c1", label: "Yes" }] },
+      },
+    });
+    expect(buttons.buttons).toEqual([{ id: "c1", label: "Yes" }]);
+    expect(buttons.interactive).toBeNull();
+    expect(
+      serializePublicMessage({ ...base, metadata: null }).interactive,
+    ).toBeNull();
   });
 
   it("an upload echoes no hash, model summary or forwarding state", () => {

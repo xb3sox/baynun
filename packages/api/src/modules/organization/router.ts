@@ -10,7 +10,6 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 import {
   getDeleteUrl,
-  getPublicUrl,
   getUploadUrl,
   getObjectUrlSchema,
 } from "@workspace/storage/server";
@@ -25,20 +24,38 @@ import {
   enforceVerifiedUser,
   enforceMembership,
   enforceOrganizationPermission,
+  enforceOrganizationTwoFactor,
   validate,
 } from "../../middleware";
 import { getInvitationsInputSchema, getMembersInputSchema } from "../../schema";
 import { abuseControlsRouter } from "../abuse/router";
 import { agentsRouter } from "../agents/router";
 import { appointmentsRouter } from "../appointments/router";
+import { assistantRouter } from "../assistant/router";
 import { auditRouter } from "../audit/router";
 import { extractRequestAuditMeta } from "../audit/service";
+import { getAvatarUrl } from "../avatars/url";
+import { emailChannelRouter } from "../channels/email/router";
+import { metaChannelRouter } from "../channels/meta/router";
+import { telegramChannelRouter } from "../channels/telegram/router";
+import { contactsRouter } from "../contacts/router";
+import { chatwootBotRouter } from "../escalation/chatwoot-bot/router";
+import { helpdeskRouter } from "../escalation/helpdesk-router";
+import { automationRouter } from "../inbox/automation-router";
 import { inboxRouter } from "../inbox/router";
+import { slaRouter } from "../inbox/sla-router";
 import { sallaRouter } from "../integrations/salla/router";
 import { shopifyRouter } from "../integrations/shopify/router";
+import { zidRouter } from "../integrations/zid/router";
 import { leadsRouter } from "../leads/router";
+import { missionsRouter } from "../missions/router";
 import { overviewRouter } from "../overview/router";
+import { privacyRouter } from "../privacy/router";
+import { apiKeysRouter } from "../public-api/api-keys";
 import { secretsRouter } from "../tools/router";
+import { voiceCampaignRouter } from "../voice/campaigns-router";
+import { voiceChannelRouter } from "../voice/router";
+import { webhooksRouter } from "../webhooks/router";
 import { whatsappRouter } from "../whatsapp/router";
 import { generateSlug } from "./queries/generate-slug";
 import { getInvitations } from "./queries/invitations";
@@ -49,6 +66,11 @@ import {
   updateWorkspaceTimeZone,
   updateWorkspaceTimeZoneSchema,
 } from "./queries/time-zone";
+import {
+  getTwoFactorPolicy,
+  updateTwoFactorPolicy,
+  updateTwoFactorPolicySchema,
+} from "./queries/two-factor-policy";
 
 export const organizationRouter = new Hono()
   .use(enforceAuth)
@@ -84,6 +106,40 @@ export const organizationRouter = new Hono()
 
     return c.json({ organization });
   })
+  .get(
+    "/:id/two-factor-policy",
+    (c, next) =>
+      enforceMembership({ organizationId: c.req.param("id") })(c, next),
+    async (c) =>
+      c.json({
+        requireTwoFactor: await getTwoFactorPolicy(c.req.param("id")),
+      }),
+  )
+  // Issue #151: every route registered below is blocked for owners/admins
+  // without 2FA when the workspace requires it. The routes above stay open so
+  // the dashboard can load and explain how to comply.
+  .use("/:id/*", enforceOrganizationTwoFactor)
+  .put(
+    "/:id/two-factor-policy",
+    enforceVerifiedUser,
+    (c, next) =>
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: {
+          organization: ["update"],
+        },
+      })(c, next),
+    validate("json", updateTwoFactorPolicySchema),
+    async (c) =>
+      c.json({
+        requireTwoFactor: await updateTwoFactorPolicy({
+          workspaceId: c.req.param("id"),
+          actorId: c.var.user.id,
+          requireTwoFactor: c.req.valid("json").requireTwoFactor,
+          ...extractRequestAuditMeta(c),
+        }),
+      }),
+  )
   .post(
     "/:id/logo",
     enforceVerifiedUser,
@@ -104,7 +160,7 @@ export const organizationRouter = new Hono()
 
       const [{ url: uploadUrl }, { url: publicUrl }] = await Promise.all([
         getUploadUrl({ path, contentType, contentLength }),
-        getPublicUrl({ path }),
+        getAvatarUrl({ path }),
       ]);
 
       return c.json({ uploadUrl, publicUrl, path });
@@ -204,13 +260,29 @@ export const organizationRouter = new Hono()
       }),
   )
   .route("/:id/abuse-controls", abuseControlsRouter)
+  .route("/:id/assistant", assistantRouter)
   .route("/:id/audit", auditRouter)
   .route("/:id/inbox", inboxRouter)
+  .route("/:id/sla-policies", slaRouter)
+  .route("/:id/automation", automationRouter)
   .route("/:id/overview", overviewRouter)
+  .route("/:id/privacy", privacyRouter)
   .route("/:id/leads", leadsRouter)
+  .route("/:id/contacts", contactsRouter)
   .route("/:id/appointments", appointmentsRouter)
   .route("/:id/secrets", secretsRouter)
   .route("/:id/integrations/salla", sallaRouter)
+  .route("/:id/integrations/zid", zidRouter)
   .route("/:id/integrations/shopify", shopifyRouter)
   .route("/:id/whatsapp", whatsappRouter)
+  .route("/:id/missions", missionsRouter)
+  .route("/:id/channels/email", emailChannelRouter)
+  .route("/:id/channels/telegram", telegramChannelRouter)
+  .route("/:id/channels/voice/campaigns", voiceCampaignRouter)
+  .route("/:id/channels/voice", voiceChannelRouter)
+  .route("/:id/channels/meta", metaChannelRouter)
+  .route("/:id/channels/chatwoot", chatwootBotRouter)
+  .route("/:id/channels/helpdesk", helpdeskRouter)
+  .route("/:id/webhooks", webhooksRouter)
+  .route("/:id/api-keys", apiKeysRouter)
   .route("/:id/agents", agentsRouter);

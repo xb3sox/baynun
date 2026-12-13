@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -59,6 +59,8 @@ export interface McpToolConfig {
   timeoutMs?: number;
   maxResponseBytes?: number;
   secretId?: string;
+  /** The response fields the model may read (issue #630); none: all. */
+  responseSchema?: ToolParameterSchema;
 }
 
 export interface HttpActionToolConfig {
@@ -71,6 +73,8 @@ export interface HttpActionToolConfig {
   timeoutMs?: number;
   maxResponseBytes?: number;
   secretId?: string;
+  /** The response fields the model may read (issue #630); none: all. */
+  responseSchema?: ToolParameterSchema;
 }
 
 export type AgentToolConfig = McpToolConfig | HttpActionToolConfig;
@@ -85,6 +89,11 @@ export const workspaceSecret = pgTable(
     name: text().notNull(),
     encryptedValue: text().notNull(),
     keyVersion: integer().notNull().default(1),
+    /**
+     * Host patterns this secret may be sent to (#410). Empty = the secret is
+     * never injected into a tool request until an owner binds hosts.
+     */
+    allowedHosts: text().array().notNull().default([]),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
@@ -98,6 +107,15 @@ export const workspaceSecret = pgTable(
       t.name,
     ),
     index("workspace_secret_workspace_idx").on(t.workspaceId),
+    // A Salla store (its merchant marker, `sallaMerchantMarker` in the API)
+    // is connected to one workspace at most, so its webhooks reach one.
+    uniqueIndex("workspace_secret_salla_merchant_idx")
+      .on(t.name)
+      .where(sql`${t.name} like 'integration:salla:merchant:%'`),
+    // A Zid store (its store marker, `zidStoreMarker` in the API) likewise.
+    uniqueIndex("workspace_secret_zid_store_idx")
+      .on(t.name)
+      .where(sql`${t.name} like 'integration:zid:store:%'`),
   ],
 );
 

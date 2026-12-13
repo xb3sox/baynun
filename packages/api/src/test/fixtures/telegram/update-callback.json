@@ -1,0 +1,42 @@
+{
+  "update_id": 918273003,
+  "callback_query": {
+    "id": "2200417382915830123",
+    "from": {
+      "id": 512345678,
+      "is_bot": false,
+      "first_name": "Sara",
+      "last_name": "Khalid",
+      "username": "sara_k",
+      "language_code": "ar"
+    },
+    "message": {
+      "message_id": 58,
+      "from": {
+        "id": 7123456789,
+        "is_bot": true,
+        "first_name": "Wasil Support",
+        "username": "wasil_support_bot"
+      },
+      "chat": {
+        "id": 512345678,
+        "first_name": "Sara",
+        "last_name": "Khalid",
+        "username": "sara_k",
+        "type": "private"
+      },
+      "date": 1765270800,
+      "text": "Would you like to book a visit?",
+      "reply_markup": {
+        "inline_keyboard": [
+          [
+            { "text": "نعم، احجز لي", "callback_data": "b:0" },
+            { "text": "لا، شكراً", "callback_data": "b:1" }
+          ]
+        ]
+      }
+    },
+    "chat_instance": "-6519373811437215672",
+    "data": "b:0"
+  }
+}

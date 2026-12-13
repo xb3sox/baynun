@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MemberRole, UserRole } from "../../types";
 import {
   generateName,
+  getPlaceholderAvatar,
   getAllRolesAtOrAbove,
   getAllRolesAtOrBelow,
   getUrl,
@@ -92,6 +93,25 @@ describe("generateName", () => {
       expect(generateName(email)).toBe("Anonymous");
     },
   );
+});
+
+describe("getPlaceholderAvatar", () => {
+  it("returns an inline SVG data URL (allowed by img-src data:), no remote host", () => {
+    const avatar = getPlaceholderAvatar("me+admin");
+    expect(avatar.startsWith("data:image/svg+xml,")).toBe(true);
+    const svg = decodeURIComponent(avatar.slice("data:image/svg+xml,".length));
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    expect(svg).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
+  });
+
+  it("is stable per name and differs between names", () => {
+    expect(getPlaceholderAvatar("me+user")).toBe(
+      getPlaceholderAvatar("me+user"),
+    );
+    expect(getPlaceholderAvatar("me+user")).not.toBe(
+      getPlaceholderAvatar("me+admin"),
+    );
+  });
 });
 
 describe("getAllRolesAtOrBelow", () => {

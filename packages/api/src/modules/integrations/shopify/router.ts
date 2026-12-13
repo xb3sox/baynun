@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { and, eq, inArray, sql } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import { workspaceSecret } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../../env";
@@ -13,28 +14,30 @@ import {
   enforceOrganizationPermission,
   validate,
 } from "../../../middleware";
-import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
-import {
-  decryptWorkspaceSecret,
-  encryptWorkspaceSecret,
-} from "../../tools/secrets-vault";
+import { extractRequestAuditMeta } from "../../audit/service";
+import { decryptWorkspaceSecret } from "../../tools/secrets-vault";
+import { connectShopifyShop, disconnectShopifyWorkspace } from "./connection";
+import { isShopifyOrderTopic, SHOPIFY_ORDER_TOPICS } from "./order-events";
 import {
   buildShopifyInstallUrl,
   createShopifyState,
   exchangeShopifyCode,
   lookupShopifyOrder,
   normalizeShopDomain,
-  revokeShopifyAccess,
   SHOPIFY_ACCESS_TOKEN_SECRET,
   SHOPIFY_SHOP_DOMAIN_SECRET,
+  subscribeShopifyOrderWebhooks,
   verifyShopifyCallbackHmac,
   verifyShopifyState,
 } from "./service";
 
-import type { AuditTx } from "../../audit/service";
+import type { SafeHttpDeps } from "../../core/safe-http";
+import type { ShopifyOrderTopic } from "./order-events";
 import type { ShopifyOAuthState } from "./service";
+import type { StoreEventsStatus } from "@workspace/shared/constants";
 
 const CALLBACK_PATH = "/api/integrations/shopify/callback";
+const WEBHOOKS_PATH = "/api/integrations/shopify/webhooks";
 const SHOPIFY_SECRET_NAMES = [
   SHOPIFY_ACCESS_TOKEN_SECRET,
   SHOPIFY_SHOP_DOMAIN_SECRET,
@@ -105,36 +108,10 @@ function verifyCallback(query: Record<string, string>): {
   return { config, state, code: parsed.data.code };
 }
 
-async function upsertSecret(
-  tx: AuditTx,
-  input: { workspaceId: string; name: string; value: string; userId: string },
-): Promise<void> {
-  const encryptedValue = encryptWorkspaceSecret(
-    input.workspaceId,
-    input.name,
-    input.value,
-  );
-  await tx
-    .insert(workspaceSecret)
-    .values({
-      workspaceId: input.workspaceId,
-      name: input.name,
-      encryptedValue,
-      keyVersion: 1,
-      createdBy: input.userId,
-    })
-    .onConflictDoUpdate({
-      target: [workspaceSecret.workspaceId, workspaceSecret.name],
-      set: {
-        encryptedValue,
-        keyVersion: sql`${workspaceSecret.keyVersion} + 1`,
-      },
-    });
-}
-
-async function readShopifyCredentials(
+/** The workspace's Shopify token and shop; null when it is not connected. */
+async function findShopifyCredentials(
   workspaceId: string,
-): Promise<{ accessToken: string; shop: string }> {
+): Promise<{ accessToken: string; shop: string } | null> {
   const rows = await db
     .select()
     .from(workspaceSecret)
@@ -152,13 +129,63 @@ async function readShopifyCredentials(
   );
   const accessToken = values.get(SHOPIFY_ACCESS_TOKEN_SECRET);
   const shop = values.get(SHOPIFY_SHOP_DOMAIN_SECRET);
-  if (!accessToken || !shop) {
-    throw new HttpException(HttpStatusCode.NOT_FOUND, {
-      code: "shopify.not_connected",
-      message: "Shopify is not connected for this workspace",
-    });
+  return accessToken && shop ? { accessToken, shop } : null;
+}
+
+function notConnected(): HttpException {
+  return new HttpException(HttpStatusCode.NOT_FOUND, {
+    code: "shopify.not_connected",
+    message: "Shopify is not connected for this workspace",
+  });
+}
+
+async function readShopifyCredentials(
+  workspaceId: string,
+): Promise<{ accessToken: string; shop: string }> {
+  const credentials = await findShopifyCredentials(workspaceId);
+  if (!credentials) throw notConnected();
+  return credentials;
+}
+
+/**
+ * Subscribes the workspace's store to order `topics`, idempotently (a topic
+ * already subscribed counts). Called when an order event is mapped or
+ * switched on, so a store connected before order events existed, or whose
+ * subscription failed on connect, gets them without reconnecting. `failed`:
+ * Shopify refused (e.g. the app lacks protected customer data access) or
+ * could not be reached. Never throws: the caller's change is already saved.
+ */
+export async function ensureShopifyOrderWebhooks(
+  workspaceId: string,
+  topics: readonly ShopifyOrderTopic[],
+  deps: { safeHttpDeps?: SafeHttpDeps; baseUrl?: string } = {},
+): Promise<StoreEventsStatus> {
+  try {
+    const credentials = await findShopifyCredentials(workspaceId);
+    if (!credentials) return "not_connected";
+    const baseUrl = deps.baseUrl ?? getShopifyConfig().baseUrl;
+    const subscribed = await subscribeShopifyOrderWebhooks(
+      { ...credentials, address: `${baseUrl}${WEBHOOKS_PATH}`, topics },
+      { safeHttpDeps: deps.safeHttpDeps },
+    );
+    if (topics.every((topic) => subscribed.includes(topic))) {
+      return "subscribed";
+    }
+    logger.warn(
+      { workspaceId, topics, subscribed },
+      "Shopify refused an order webhook subscription",
+    );
+    return "failed";
+  } catch (error) {
+    logger.warn(
+      {
+        workspaceId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      "Shopify order webhook subscription failed",
+    );
+    return "failed";
   }
-  return { accessToken, shop };
 }
 
 /**
@@ -183,6 +210,9 @@ export const shopifyCallbackRouter = new Hono().get(
       });
     }
 
+    // Before the exchange: an uninstall Shopify triggers after this point
+    // is about the install this callback completes.
+    const authorizedAt = new Date();
     const accessToken = await exchangeShopifyCode({
       shop: state.shop,
       code,
@@ -190,33 +220,31 @@ export const shopifyCallbackRouter = new Hono().get(
       clientSecret: config.clientSecret,
     });
 
-    await db.transaction(async (tx) => {
-      await upsertSecret(tx, {
-        workspaceId: state.workspaceId,
-        name: SHOPIFY_ACCESS_TOKEN_SECRET,
-        value: accessToken,
-        userId,
-      });
-      await upsertSecret(tx, {
-        workspaceId: state.workspaceId,
-        name: SHOPIFY_SHOP_DOMAIN_SECRET,
-        value: state.shop,
-        userId,
-      });
-      await recordAuditEvent(
-        {
-          workspaceId: state.workspaceId,
-          actorType: "user",
-          actorId: userId,
-          action: "integration.shopify_connected",
-          resourceType: "integration",
-          resourceId: state.shop,
-          ...extractRequestAuditMeta(c),
-          diff: { shop: state.shop },
-        },
-        tx,
-      );
+    // The newest authorization takes over the shop (#577).
+    const { disconnected } = await connectShopifyShop({
+      workspaceId: state.workspaceId,
+      userId,
+      shop: state.shop,
+      accessToken,
+      authorizedAt,
+      requestMeta: extractRequestAuditMeta(c),
     });
+    if (disconnected > 0) {
+      logger.info(
+        { disconnected },
+        "Shopify shop moved from another workspace",
+      );
+    }
+
+    // Order events for WhatsApp templates (#532). Best effort: the store
+    // stays connected without them; mapping an order event (or switching it
+    // on) subscribes again and tells the owner when Shopify refuses.
+    const status = await ensureShopifyOrderWebhooks(
+      state.workspaceId,
+      Object.keys(SHOPIFY_ORDER_TOPICS).filter(isShopifyOrderTopic),
+      { baseUrl: config.baseUrl },
+    );
+    logger.info({ status }, "Shopify order webhooks on connect");
 
     return c.redirect(`${config.baseUrl}/dashboard?shopify=connected`, 302);
   },
@@ -271,38 +299,16 @@ export const shopifyRouter = new Hono()
     return c.json({ order });
   })
   .delete("/", async (c) => {
-    const workspaceId = c.req.param("id") ?? "";
-    const userId = c.var.user.id;
-    const { accessToken, shop } = await readShopifyCredentials(workspaceId);
-    // Best effort: the local credentials are removed even if Shopify is down;
-    // the owner can still uninstall the app from the Shopify admin.
-    const isRevoked = await revokeShopifyAccess({ shop, accessToken }).catch(
-      () => false,
-    );
-
-    await db.transaction(async (tx) => {
-      await tx
-        .delete(workspaceSecret)
-        .where(
-          and(
-            eq(workspaceSecret.workspaceId, workspaceId),
-            inArray(workspaceSecret.name, SHOPIFY_SECRET_NAMES),
-          ),
-        );
-      await recordAuditEvent(
-        {
-          workspaceId,
-          actorType: "user",
-          actorId: userId,
-          action: "integration.shopify_disconnected",
-          resourceType: "integration",
-          resourceId: shop,
-          ...extractRequestAuditMeta(c),
-          diff: { shop, isRevoked },
-        },
-        tx,
-      );
+    // Removed, then revoked, under the shop's lock: a takeover by another
+    // workspace that commits first is never uninstalled from here.
+    const disconnected = await disconnectShopifyWorkspace({
+      workspaceId: c.req.param("id") ?? "",
+      audit: {
+        actorType: "user",
+        actorId: c.var.user.id,
+        ...extractRequestAuditMeta(c),
+      },
     });
-
-    return c.json({ disconnected: true, isRevoked });
+    if (!disconnected) throw notConnected();
+    return c.json({ disconnected: true, isRevoked: disconnected.isRevoked });
   });

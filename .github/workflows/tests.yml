@@ -130,3 +130,15 @@ jobs:
           SECRETS_ENCRYPTION_KEY: ci-only-not-a-real-vault-key-0123456789
           AI_CHAT_PROVIDER: offline
           AI_EMBEDDING_PROVIDER: offline
+
+      # Reads the build above (.next): fails when client JS grows past
+      # apps/web/perf-budgets.json (shared root, root layout, marketing routes
+      # and their first load, widget). Issue #97.
+      - name: ⚖️ Performance budget
+        run: pnpm --filter web perf:budget
+
+      # Reads the build above (.next/static): fails when server-only env (the
+      # web env schema, the production guard's sample secrets) reaches a client
+      # chunk. Issue #747.
+      - name: 🔒 Client env check
+        run: pnpm --filter web check:client-env

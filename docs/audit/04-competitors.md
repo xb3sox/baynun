@@ -6,7 +6,7 @@ Research date: 2026-11-29. Public pages only (WebFetch/WebSearch). Prices are as
 
 - Chatbase has no free plan (7-day trial only) and its pricing page does not mention Arabic, RTL, Salla or Zid at all. WhatsApp and Shopify are on every plan; Zapier, API, helpdesk inbox and handoff start at the ~$84-120 Basic tier. This is the opening.
 - Local Saudi players split in two: enterprise Arabic NLP vendors (Unifonic, Arabot, Labiba, WideBot, Maqsam: demo-only pricing) and cheap WhatsApp-for-Salla/Zid apps (LetsBot SAR 56-263/mo, ChatMaxima from $19/mo, many Salla apps). Nobody in the middle offers self-serve, Chatbase-grade RAG with Arabic quality, SAR pricing and a real inbox.
-- relluma (wasil v2 base) already has RAG, crawler, HTTP actions, evals, Chatwoot handoff, quota entitlements. It has NO WhatsApp, inbox, leads, appointments, Arabic, SAR billing, ZATCA. Old wasil has these (port list in the issues).
+- Update 2026-12-08: the port is done. Wasil now has RAG, crawler with scheduled re-sync, Q&A, HTTP actions, evals, native inbox, leads, appointments, Arabic/RTL, SAR plans, Moyasar, ZATCA, email and WhatsApp (production blocked by #68, #140). Open gaps: Salla/Zid (#99, #100), PDPL (#76), sentiment (#477), Zapier (#495); new gaps from Chatwoot, Chatbase and Nabrah are in #476-#483 and #494-#496.
 - Biggest launch gaps vs table stakes: two-way WhatsApp, native inbox with handback, Salla/Zid apps, scheduled re-crawl, Q&A/CSV sources, widget branding, Zapier/API keys, analytics with unresolved queue, SAR plan metering.
 - Recommended price band: Free SAR 0 / Starter SAR 149 / Growth SAR 449 / Business SAR 999 (matches wasil's existing plans.ts), with AI-message credits as the metered unit.
 
@@ -15,6 +15,7 @@ Research date: 2026-11-29. Public pages only (WebFetch/WebSearch). Prices are as
 ### COMP-G1 Chatbase (primary target)
 
 - Positioning: "AI agents for customer support" style product; pricing page title is just "Pricing." https://www.chatbase.co/pricing (seen 2026-11-29). Landing: https://www.chatbase.co (pricing/landing pages fetched via summarizer; exact hero wording unverified).
+- **Superseded (re-read 2026-12-13, #124):** chatbase.co/pricing now shows Hobby US$40, Basic US$150, Business US$500 a month billed monthly, or US$32, US$120, US$400 a month billed yearly (20% off); the promo below has ended. The public compare page uses only the 2026-12-13 reading (`packages/cms/src/collections/compare/index.ts`).
 - Pricing (page shows "$", presumed USD, monthly rate billed yearly; promo 30% off for 12 months): Hobby $22 (list $28), 700 credits/mo, 1 agent, 2 seats; Basic $84 (list $105), 4,000 credits, unlimited seats; Business $280 (list $350), 15,000 credits; Enterprise custom. The comparison table on the same page shows different figures (Hobby $32, Basic $120, Business $400) - inconsistent, unexplained.
 - Free plan: none. 7-day trial; test credits 200/500/1,000 per month by tier.
 - Add-ons: auto-recharge $40 per 1,000 credits; remove branding $99/mo; extra agent $25/mo; extra storage $25 per 10 MB/mo. Storage is only 40 MB per agent (very small).
@@ -86,33 +87,33 @@ Meta WhatsApp Saudi rates (third-party guides, conflicting; verify at Meta): uti
 
 ## 3. Feature-parity matrix
 
-Y = confirmed on a fetched page; P = partial/plan-gated; N = not on page; ? = unverified. wasil v2 = relluma code today; "+port" = exists in old wasil, to be ported.
+Y = confirmed on a fetched page; P = partial/plan-gated; N = not on page; ? = unverified. Wasil column refreshed 2026-12-08 from the code and open issues; rival columns are unchanged from 2026-11-29.
 
-| Feature                           | Chatbase               | Intercom Fin | Botpress | Tidio   | Respond.io | LetsBot           | WideBot/Unifonic | **wasil v2 (relluma)**                |
-| --------------------------------- | ---------------------- | ------------ | -------- | ------- | ---------- | ----------------- | ---------------- | ------------------------------------- |
-| Train on files/URL/text           | Y                      | Y            | Y        | Y       | ?          | P                 | Y                | Y (parser, crawler)                   |
-| Q&A pairs / CSV                   | ?                      | ?            | Y tables | ?       | N          | N                 | ?                | N (gap analysis flags)                |
-| Scheduled website re-sync         | Y (src suggestions)    | ?            | ?        | ?       | N          | N                 | ?                | N                                     |
-| Model choice                      | Y                      | ?            | Y        | N       | ?          | N                 | Own LLM          | P (model-gateway)                     |
-| Actions / tools                   | Y                      | Y            | Y        | ?       | Y (HTTP)   | order status only | Y                | Y (HTTP actions API)                  |
-| WhatsApp two-way                  | Y                      | Y            | Y        | Y       | Y          | Y                 | Y                | N (+port inbound)                     |
-| Web widget                        | Y                      | Y            | Y        | Y       | Y (widget) | N                 | Y                | Y                                     |
-| Human handoff + inbox             | P (Basic+)             | Y            | P        | Y       | Y          | Y live chat       | Y                | P (Chatwoot only; native inbox +port) |
-| Leads / appointments              | ?                      | ?            | ?        | Y flows | Y          | N                 | Y                | N (+port)                             |
-| Analytics (resolution, sentiment) | Y Business             | Y            | Y Team   | Y       | Y          | N                 | Y                | P (counts, cost)                      |
-| Unresolved-question queue         | P (source suggestions) | Y            | ?        | ?       | ?          | N                 | ?                | N (planned)                           |
-| Evaluations / regression          | N                      | P            | P        | N       | N          | N                 | N                | Y (Ragas runner)                      |
-| Salla / Zid apps                  | N                      | N            | N        | N       | N          | Y                 | ?                | N (+port none)                        |
-| Shopify                           | Y                      | Y            | ?        | Y       | Y          | N                 | ?                | N                                     |
-| Zapier / API                      | Y Basic+               | Y            | Y        | Y       | Y Growth+  | N                 | API              | N                                     |
-| Widget white-label                | $99 add-on             | Y            | Plus+    | ?       | ?          | n/a               | ?                | N                                     |
-| Arabic UI + RTL                   | N shown                | ?            | ?        | ?       | ?          | Y                 | Y                | N (+port from wasil)                  |
-| Arabic dialect handling           | N shown                | ?            | ?        | ?       | ?          | ?                 | Y claim          | N                                     |
-| SAR pricing                       | N                      | N            | N        | N       | N          | Y                 | quote            | N (+port plans.ts)                    |
-| Moyasar/Mada, ZATCA, PDPL         | N                      | N            | N        | N       | N          | via Zid           | ?                | N (+port)                             |
-| Free plan                         | N                      | trial        | Y        | Y       | trial      | trial             | N                | N (+port)                             |
-| Audit log                         | Ent                    | ?            | ?        | ?       | ?          | N                 | ?                | Y                                     |
-| Retention / PII purge             | HIPAA Ent              | ?            | ?        | ?       | ?          | N                 | ?                | P (gap analysis)                      |
+| Feature                           | Chatbase               | Intercom Fin | Botpress | Tidio   | Respond.io | LetsBot           | WideBot/Unifonic | **Wasil (2026-12-08)**               |
+| --------------------------------- | ---------------------- | ------------ | -------- | ------- | ---------- | ----------------- | ---------------- | ------------------------------------ |
+| Train on files/URL/text           | Y                      | Y            | Y        | Y       | ?          | P                 | Y                | Y (parser, crawler)                  |
+| Q&A pairs / CSV                   | ?                      | ?            | Y tables | ?       | N          | N                 | ?                | Y (Q&A tab, CSV parser)              |
+| Scheduled website re-sync         | Y (src suggestions)    | ?            | ?        | ?       | N          | N                 | ?                | Y (#406)                             |
+| Model choice                      | Y                      | ?            | Y        | N       | ?          | N                 | Own LLM          | P (model picker #416)                |
+| Actions / tools                   | Y                      | Y            | Y        | ?       | Y (HTTP)   | order status only | Y                | Y (HTTP actions, approval gate #440) |
+| WhatsApp two-way                  | Y                      | Y            | Y        | Y       | Y          | Y                 | Y                | P (built; prod blocked by #68, #140) |
+| Web widget                        | Y                      | Y            | Y        | Y       | Y (widget) | N                 | Y                | Y                                    |
+| Human handoff + inbox             | P (Basic+)             | Y            | P        | Y       | Y          | Y live chat       | Y                | Y (native inbox #55, Chatwoot)       |
+| Leads / appointments              | ?                      | ?            | ?        | Y flows | Y          | N                 | Y                | Y                                    |
+| Analytics (resolution, sentiment) | Y Business             | Y            | Y Team   | Y       | Y          | N                 | Y                | P (resolution Y; sentiment #477)     |
+| Unresolved-question queue         | P (source suggestions) | Y            | ?        | ?       | ?          | N                 | ?                | Y (overview)                         |
+| Evaluations / regression          | N                      | P            | P        | N       | N          | N                 | N                | Y (Ragas, Arabic golden sets)        |
+| Salla / Zid apps                  | N                      | N            | N        | N       | N          | Y                 | ?                | P (Salla #99; Zid #100)              |
+| Shopify                           | Y                      | Y            | ?        | Y       | Y          | N                 | ?                | Y (#109)                             |
+| Zapier / API                      | Y Basic+               | Y            | Y        | Y       | Y Growth+  | N                 | API              | P (API keys, webhooks; Zapier #495)  |
+| Widget white-label                | $99 add-on             | Y            | Plus+    | ?       | ?          | n/a               | ?                | Y (remove branding)                  |
+| Arabic UI + RTL                   | N shown                | ?            | ?        | ?       | ?          | Y                 | Y                | Y                                    |
+| Arabic dialect handling           | N shown                | ?            | ?        | ?       | ?          | ?                 | Y claim          | P (dialect tone #101)                |
+| SAR pricing                       | N                      | N            | N        | N       | N          | Y                 | quote            | Y (#350)                             |
+| Moyasar/Mada, ZATCA, PDPL         | N                      | N            | N        | N       | N          | via Zid           | ?                | P (Moyasar, ZATCA Y; PDPL #76)       |
+| Free plan                         | N                      | trial        | Y        | Y       | trial      | trial             | N                | Y                                    |
+| Audit log                         | Ent                    | ?            | ?        | ?       | ?          | N                 | ?                | Y                                    |
+| Retention / PII purge             | HIPAA Ent              | ?            | ?        | ?       | ?          | N                 | ?                | P (#76)                              |
 
 ## 4. Table stakes vs differentiators
 
@@ -165,7 +166,7 @@ Basis: Chatbase Basic $84-120 for 4,000 credits; Business $280-400 for 15,000; B
 - COMP-08 P1: Analytics lacks resolution rate, sentiment, unresolved queue (gap analysis section 7).
 - COMP-09 P1: No free plan/trial design; Chatbase has none, Botpress/Tidio/DocsBot/Crisp do - free tier is a growth lever.
 - COMP-10 P1: ZATCA/PDPL packs not in relluma (retention cron flagged in gap analysis section 8). Port `wasil/src/lib/server/zatca.ts`, `retention.ts`.
-- COMP-11 P2: Instagram/Messenger, email channel; voice and mobile are out of scope.
+- COMP-11 P2: Instagram/Messenger (#107); email shipped. Voice (#482) and campaigns (#483) moved into scope on 2026-12-08; mobile apps stay out of scope.
 
 ## Not verified
 

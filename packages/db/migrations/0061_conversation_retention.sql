@@ -1,0 +1,3 @@
+ALTER TABLE "organization" ADD COLUMN "conversation_retention_days" integer;--> statement-breakpoint
+CREATE INDEX "conversation_workspace_last_msg_idx" ON "conversation" USING btree ("workspace_id","last_message_at");--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_conversation_retention_days_check" CHECK ("organization"."conversation_retention_days" is null or "organization"."conversation_retention_days" in (90, 180, 365));

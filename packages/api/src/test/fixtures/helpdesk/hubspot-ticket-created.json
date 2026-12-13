@@ -1,0 +1,15 @@
+{
+  "id": "9901234",
+  "properties": {
+    "content": "Handed off by the AI assistant.",
+    "createdate": "2025-01-15T06:13:26.551Z",
+    "hs_lastmodifieddate": "2025-01-15T06:13:26.551Z",
+    "hs_object_id": "9901234",
+    "hs_pipeline": "0",
+    "hs_pipeline_stage": "1",
+    "subject": "Chat handoff from Sara"
+  },
+  "createdAt": "2025-01-15T06:13:26.551Z",
+  "updatedAt": "2025-01-15T06:13:26.551Z",
+  "archived": false
+}

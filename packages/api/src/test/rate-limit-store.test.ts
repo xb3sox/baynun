@@ -325,5 +325,12 @@ describe("request body cap", () => {
       "x".repeat(DEFAULT_BODY_LIMIT_BYTES + 1),
     );
     expect(tooLargeForApi.status).toBe(413);
+
+    // Inbound email posts carry attachments inline: past the default cap.
+    const inboundEmail = await post(
+      `/api/channels/email/inbound/unknown-token-${RUN_ID}`,
+      "x".repeat(DEFAULT_BODY_LIMIT_BYTES + 1),
+    );
+    expect(inboundEmail.status).toBe(404);
   });
 });

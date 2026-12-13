@@ -26,7 +26,33 @@
       "activatedWithin24h": "Cited answer within 24h",
       "live": "Live with customers",
       "payingWorkspaces": "Paying workspaces",
-      "mrr": "MRR (SAR)"
+      "mrr": "MRR (SAR)",
+      "demoCreated": "Demo agents built",
+      "demoChatted": "Demos chatted with",
+      "demoClaimed": "Demos claimed"
+    },
+    "sources": {
+      "title": "Signup sources (last 30 days)",
+      "description": "Stores connected, activation and paying stores of new workspaces, by source.",
+      "bySource": "How they heard about us",
+      "byUtmSource": "UTM source",
+      "byPartner": "Partner code",
+      "key": "Source",
+      "none": "Unknown",
+      "empty": "No new workspaces yet.",
+      "workspaces": "New workspaces",
+      "live": "Stores connected",
+      "activatedWithin24h": "Activated within 24h",
+      "paying": "Paying stores"
+    },
+    "cancellations": {
+      "title": "Why stores cancel (last 30 days)",
+      "description": "Exit survey answers from the cancel flow. Downgrades are stores that took the cheaper plan instead.",
+      "total": "Cancel flow answers",
+      "downgraded": "Took the downgrade",
+      "reason": "Reason",
+      "count": "Stores",
+      "viewAll": "See every answer"
     }
   },
   "users": {
@@ -146,5 +172,247 @@
     "cannotSetUsersPassword": "You cannot set users password.",
     "cannotSetUsersEmail": "You cannot set users email.",
     "cannotUpdateUsersPassword": "You cannot update a user's password via update user."
+  },
+  "pl": {
+    "title": "Platform operations",
+    "subtitle": "Wasil staff console — workspaces, users, usage. Separate from workspace roles.",
+    "nav": "Platform staff",
+    "kpiOrgs": "Workspaces",
+    "kpiUsers": "Users",
+    "kpiAgents": "Agents",
+    "kpiConversations": "Conversations 30d",
+    "kpiMessages": "Messages 30d",
+    "kpiSuspended": "Suspended",
+    "kpiTrialing": "Trialing",
+    "kpiAtRisk": "Needs attention",
+    "tenants": "Tenants",
+    "tenantsEmpty": "No workspaces yet",
+    "tenant": "Workspace",
+    "plan": "Plan",
+    "members": "Members",
+    "agentsCol": "Agents",
+    "msgs30": "Msgs 30d",
+    "created": "Created",
+    "status": "Status",
+    "active": "Active",
+    "suspended": "Suspended",
+    "trial": "Trial",
+    "demoTag": "Demo",
+    "suspend": "Suspend",
+    "unsuspend": "Unsuspend",
+    "suspendConfirmTitle": "Suspend workspace?",
+    "suspendConfirmDesc": "AI conversations and dashboard access stop immediately.",
+    "demoProtected": "The demo workspace cannot be suspended",
+    "setPlan": "Change plan",
+    "audit": "Recent activity",
+    "auditEmpty": "No events yet",
+    "colAction": "Action",
+    "colOrg": "Workspace",
+    "colActor": "Actor",
+    "colTime": "Time",
+    "auditSetPlan": "Plan change",
+    "auditSuspend": "Suspend workspace",
+    "auditUnsuspend": "Unsuspend workspace",
+    "searchPh": "Search workspaces…",
+    "noMatch": "No workspaces match your search",
+    "clearSearch": "Clear search",
+    "actionFailed": "Action failed — try again",
+    "planSet": "Plan for {{name}} updated to {{plan}}",
+    "you": "you"
+  },
+  "margins": {
+    "header": {
+      "title": "AI margins",
+      "description": "AI cost, WhatsApp fees and revenue per workspace, by month."
+    },
+    "description": "Per workspace for one UTC month, from recorded AI costs and payments. In USD; SAR converted at {{rate}} SAR per USD. WhatsApp fees are estimated from delivered template messages.",
+    "month": "Month",
+    "previous": "Previous month",
+    "next": "Next month",
+    "overCap": {
+      "title": "Monthly AI spend cap passed",
+      "description": "AI spend this month is {{total}}, past the {{cap}} cap."
+    },
+    "unconverted": "Revenue in {{currencies}} is not converted and is left out.",
+    "thresholds": "Alerts go to platform admins when a workspace's margin is below {{margin}}, or total AI spend passes {{cap}}.",
+    "thresholdsNoCap": "Alerts go to platform admins when a workspace's margin is below {{margin}}. No monthly AI spend cap is set.",
+    "tableCaption": "Workspaces, lowest margin first",
+    "columns": {
+      "workspace": "Workspace",
+      "revenueUsd": "Revenue",
+      "aiCostUsd": "AI cost",
+      "whatsappFeesUsd": "WhatsApp fees",
+      "grossMarginUsd": "Gross margin",
+      "marginPercent": "Margin"
+    },
+    "messages_one": "{{formatted}} template",
+    "messages_other": "{{formatted}} templates",
+    "noRevenue": "No revenue",
+    "belowThreshold": "Below target",
+    "empty": "No AI cost or revenue this month.",
+    "unattributed": "{{amount}} of revenue this month was billed to an account that is not a workspace (personal billing or a deleted workspace). It is not in the table or the totals.",
+    "approximateHistory": "Revenue so far: in the current month, revenue is counted up to now, like costs. Stripe, Lemon Squeezy and Polar store only each subscription's current plan and status, so their revenue for past months is approximate."
+  },
+  "health": {
+    "header": {
+      "title": "Customer health",
+      "description": "Which stores need help before they churn."
+    },
+    "description": "A score from 0 to 100 per store, from recorded data only. Every store starts at 100 and loses the points of each risk signal it shows; lower is riskier.",
+    "levels": {
+      "at_risk": "At risk",
+      "watch": "Watch",
+      "healthy": "Healthy"
+    },
+    "levelBelow": "At risk below {{atRisk}}, watch below {{watch}}.",
+    "filter": "Level",
+    "all": "All",
+    "weights": "Most points each signal takes off",
+    "tableCaption": "Stores, riskiest first",
+    "columns": {
+      "workspace": "Store",
+      "score": "Score",
+      "reasons": "Why"
+    },
+    "signals": {
+      "activation": "Activation",
+      "conversations": "Weekly conversations",
+      "handover": "Handover rate",
+      "quota": "Quota use",
+      "ownerLogin": "Last owner login",
+      "payments": "Failed payments"
+    },
+    "points": "−{{points}}",
+    "details": "How the score adds up",
+    "contribution": "−{{points}} of {{weight}}",
+    "noReasons": "No risk signals",
+    "empty": "No stores at this level.",
+    "showing": "The {{shown}} riskiest of {{total}} shown.",
+    "digest": "Platform admins get the 10 riskiest stores by email once a week."
+  },
+  "waitlist": {
+    "header": {
+      "title": "Waitlist",
+      "description": "Stores waiting for the beta: invite them in batches and send the launch email."
+    },
+    "summary": "{{total}} on the list, {{confirmed}} confirmed, {{pending}} still to get the launch email.",
+    "launch": {
+      "cta": "Send launch email",
+      "confirm": "Send the launch email to every confirmed entry that has not had it? Up to {{batch}} go out per click.",
+      "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left."
+    },
+    "invite": "Invite",
+    "reinvite": "Invite again",
+    "invited": "Invite sent",
+    "notConfirmed": "Not confirmed",
+    "tableCaption": "Newest first",
+    "empty": "No one is on the waitlist yet.",
+    "columns": {
+      "email": "Email",
+      "store": "Store",
+      "source": "Source",
+      "joined": "Joined",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "pending": "Awaiting confirmation",
+      "confirmed": "Confirmed",
+      "invited": "Invited"
+    }
+  },
+  "challenge": {
+    "header": {
+      "title": "Dialect challenge",
+      "description": "Review the challenge agent's replies for the public scoreboard."
+    },
+    "notConfigured": "No challenge agent is set. Set DIALECT_CHALLENGE_AGENT_ID to the agent's id.",
+    "description": "Tag each reply's dialect, mark wrong answers and record whether the asker agreed to publish. The public page updates within a minute.",
+    "tableCaption": "The challenge agent's newest replies",
+    "empty": "No challenge replies yet.",
+    "columns": {
+      "time": "Time",
+      "question": "Question",
+      "reply": "Reply",
+      "review": "Review"
+    },
+    "refusal": "Refused",
+    "untagged": "Not tagged (counts as Other)",
+    "dialect": "Dialect",
+    "wrong": "Wrong answer",
+    "consent": "Asker agreed to publish their question (their message before this reply) and this reply",
+    "save": "Save",
+    "saved": "Saved",
+    "error": "Could not save the review.",
+    "showing": "The newest {{count}} replies.",
+    "filter": "Replies shown",
+    "newest": "Newest",
+    "published": "Published (with consent)"
+  },
+  "demo": {
+    "header": {
+      "title": "Demo agents",
+      "description": "Sales mode: build demo agents for a list of store URLs and copy their links."
+    },
+    "form": {
+      "urls": "Store URLs, one per line, optionally followed by the owner's email (up to {{max}})",
+      "submit": "Build demo agents",
+      "done": "{{created}} built, {{failed}} failed."
+    },
+    "claims": {
+      "title": "Claim links",
+      "description": "Send each store owner their claim link. It is shown only now; the demo link in the table only chats.",
+      "copy": "Copy claim link",
+      "boundTo": "Only {{email}} can claim it"
+    },
+    "tableCaption": "Demo agents, newest first",
+    "columns": {
+      "store": "Store",
+      "origin": "From",
+      "created": "Created",
+      "status": "Status",
+      "link": "Link"
+    },
+    "origin": {
+      "public": "Landing page",
+      "sales": "Sales"
+    },
+    "status": {
+      "new": "Not tried yet",
+      "chatted": "Chatted",
+      "claimed": "Claimed",
+      "expired": "Expired"
+    },
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "empty": "No demo agents yet."
+  },
+  "cancellations": {
+    "header": {
+      "title": "Cancellations",
+      "description": "Every exit survey answer from the cancel flow, newest first."
+    },
+    "description": "Exit survey answers from the cancel flow, newest first. The text is what the store typed for Something else.",
+    "tableCaption": "Cancel flow answers",
+    "empty": "No cancellations yet.",
+    "columns": {
+      "workspace": "Workspace",
+      "reason": "Reason",
+      "outcome": "Outcome",
+      "date": "Date",
+      "winBack": "Win-back email"
+    },
+    "outcomes": {
+      "canceled": "Canceled",
+      "downgraded": "Downgraded",
+      "portal_pending": "Pending in portal"
+    },
+    "winBack": {
+      "pending": "Not yet",
+      "sent": "Sent",
+      "resubscribed": "Skipped: paying again",
+      "unsubscribed": "Skipped: unsubscribed"
+    },
+    "personal": "Personal workspace"
   }
 }

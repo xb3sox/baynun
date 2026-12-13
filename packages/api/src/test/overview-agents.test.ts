@@ -169,6 +169,14 @@ describe("overview per-agent stats", () => {
         isRefusal: true,
         createdAt: recent,
       },
+      {
+        // A stored quota notice is not an AI reply.
+        conversationId: widget.id,
+        senderType: "agent",
+        content: "Quota notice",
+        metadata: { quotaExceeded: true },
+        createdAt: recent,
+      },
     ]);
 
     const res = await get(a);

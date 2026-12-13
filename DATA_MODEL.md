@@ -144,6 +144,9 @@ Logical knowledge source container.
 | `last_synced_at`       | `timestamp` | Nullable                                     | Timestamp of last sync/crawl                   |
 | `sync_schedule`        | `text`      | Nullable                                     | Recurrence cron/interval (e.g. `'daily'`)      |
 | `metadata`             | `jsonb`     | Nullable                                     | Format-specific properties                     |
+| `article_body`         | `text`      | Nullable                                     | Pasted article text as written (help center)   |
+| `public_slug`          | `text`      | Nullable                                     | Help center address, unique per workspace      |
+| `published_at`         | `timestamp` | Nullable                                     | Set while shown in the public help center      |
 | `created_at`           | `timestamp` | NOT NULL, DEFAULT `now()`                    | Creation timestamp                             |
 | `updated_at`           | `timestamp` | NOT NULL, `$onUpdate(() => new Date())`      | Last update timestamp                          |
 
@@ -151,6 +154,7 @@ _Indexes:_
 
 - `index("data_source_workspace_agent_idx").on(table.workspaceId, table.agentId)`
 - `index("data_source_content_hash_idx").on(table.workspaceId, table.contentHash)`
+- `uniqueIndex("data_source_workspace_public_slug_idx").on(table.workspaceId, table.publicSlug).where(public_slug is not null)`
 
 #### `document_chunk`
 
@@ -242,6 +246,7 @@ Individual turn in a conversation.
 _Indexes:_
 
 - `index("message_conversation_idx").on(table.conversationId)`
+- `index("message_conversation_created_id_idx").on(table.conversationId, table.createdAt, table.id)` (cursor reads of a conversation, issue #44)
 - `index("message_created_at_idx").on(table.createdAt)`
 
 #### `message_source`

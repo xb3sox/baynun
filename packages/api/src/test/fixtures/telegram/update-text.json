@@ -1,0 +1,23 @@
+{
+  "update_id": 918273001,
+  "message": {
+    "message_id": 101,
+    "from": {
+      "id": 512345678,
+      "is_bot": false,
+      "first_name": "Sara",
+      "last_name": "Khalid",
+      "username": "sara_k",
+      "language_code": "ar"
+    },
+    "chat": {
+      "id": 512345678,
+      "first_name": "Sara",
+      "last_name": "Khalid",
+      "username": "sara_k",
+      "type": "private"
+    },
+    "date": 1765270740,
+    "text": "متى تفتحون؟"
+  }
+}

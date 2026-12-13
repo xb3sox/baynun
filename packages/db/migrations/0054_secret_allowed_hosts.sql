@@ -1,0 +1,1 @@
+ALTER TABLE "workspace_secret" ADD COLUMN "allowed_hosts" text[] DEFAULT '{}' NOT NULL;

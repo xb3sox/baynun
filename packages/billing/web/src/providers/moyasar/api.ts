@@ -3,6 +3,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "./env";
+import { isBillingSandbox, sandboxFetch } from "./sandbox";
 
 /** https://docs.moyasar.com/api/api-introduction */
 export const MOYASAR_API_URL = "https://api.moyasar.com/v1";
@@ -67,21 +68,27 @@ export class MoyasarApiError extends HttpException {
   }
 }
 
-const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+const send = (path: string, init?: RequestInit): Promise<Response> => {
+  // Local/e2e sandbox: answered in-app, nothing leaves the process.
+  if (isBillingSandbox()) return sandboxFetch(path, init);
   // HTTP Basic: secret key as username, empty password.
   // https://docs.moyasar.com/api/authentication
   const auth = Buffer.from(`${env.MOYASAR_SECRET_KEY}:`).toString("base64");
+  return fetch(`${MOYASAR_API_URL}${path}`, {
+    ...init,
+    headers: {
+      authorization: `Basic ${auth}`,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+};
+
+const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   let res: Response;
   try {
-    res = await fetch(`${MOYASAR_API_URL}${path}`, {
-      ...init,
-      headers: {
-        authorization: `Basic ${auth}`,
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    res = await send(path, init);
   } catch (error) {
     logger.error(`[moyasar] request failed: ${path}: ${String(error)}`);
     throw new MoyasarApiError(0);
@@ -108,6 +115,12 @@ export const createInvoice = (input: CreateInvoiceInput) =>
 /** https://docs.moyasar.com/api/invoices/04-show-invoice */
 export const fetchInvoice = (id: string) =>
   request<MoyasarInvoice>(`/invoices/${encodeURIComponent(id)}`);
+
+/** https://docs.moyasar.com/api/invoices/06-cancel-invoice */
+export const cancelInvoice = (id: string) =>
+  request<MoyasarInvoice>(`/invoices/${encodeURIComponent(id)}/cancel`, {
+    method: "PUT",
+  });
 
 /** https://docs.moyasar.com/api/payments/02-fetch-payment */
 export const fetchPayment = (id: string) =>

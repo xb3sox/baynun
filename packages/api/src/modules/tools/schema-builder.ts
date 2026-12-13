@@ -96,13 +96,22 @@ export function buildRuntimeArgsSchema(schema: ToolParameterSchema) {
       fieldSchema = num;
     } else if (prop.type === "boolean") {
       fieldSchema = z.boolean();
-    } else {
-      const allowedValues = new Set(prop.enumValues ?? []);
-      fieldSchema = z.string().refine((val) => allowedValues.has(val), {
-        message: `Value must be one of: ${[...allowedValues].join(", ")}`,
+    } else if (prop.enumValues && prop.enumValues.length > 0) {
+      // A real enum, so the model's JSON Schema lists the allowed values.
+      const allowedValues = prop.enumValues;
+      fieldSchema = z.enum(allowedValues, {
+        error: `Value must be one of: ${allowedValues.join(", ")}`,
       });
+    } else {
+      // A stored enum with no values (writes require one): a bounded string,
+      // never `z.enum([])`, whose `{ not: {} }` schema providers may reject.
+      fieldSchema = z.string().max(DEFAULT_MAX_STRING_LEN);
     }
 
+    // The description reaches the model's JSON Schema (chat tools, #364).
+    if (prop.description) {
+      fieldSchema = fieldSchema.describe(prop.description);
+    }
     shape[key] = prop.required ? fieldSchema : fieldSchema.optional();
   }
 

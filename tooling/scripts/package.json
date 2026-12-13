@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node ./src/dev.mjs",
     "license": "node ./src/license.mjs",
-    "requirements": "node ./src/requirements.mjs"
+    "requirements": "node ./src/requirements.mjs",
+    "test": "node --test ./src/load-test.test.mjs"
   }
 }

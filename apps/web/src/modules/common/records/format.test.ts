@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dateTileParts,
   dayRangeToIso,
   formatDateTime,
   fromZonedInputValue,
+  joinInputValue,
+  splitInputValue,
   timeZoneLabel,
   toZonedInputValue,
 } from "./format";
+
+describe("dateTileParts (#289 appointment rows)", () => {
+  it("splits the slot into day, month and time in the slot's zone", () => {
+    // 23:30 UTC on 3 Dec is already 4 Dec in Riyadh.
+    const parts = dateTileParts("2026-12-03T23:30:00Z", "en", "Asia/Riyadh");
+    expect(parts.day).toBe("4");
+    expect(parts.month).toBe("Dec");
+    expect(parts.weekday).toBe("Fri");
+    expect(parts.time).toBe("2:30 AM");
+  });
+
+  it("uses Arabic names for the ar locale", () => {
+    const parts = dateTileParts("2026-12-03T13:30:00Z", "ar", "Asia/Riyadh");
+    expect(parts.month).toMatch(/[؀-ۿ]/);
+    expect(parts.time).toMatch(/[؀-ۿ]/);
+  });
+});
 
 describe("formatDateTime", () => {
   it("formats in the requested zone and locale", () => {
@@ -29,10 +49,25 @@ describe("formatDateTime", () => {
 });
 
 describe("timeZoneLabel", () => {
-  it("shows the zone id with a readable name", () => {
+  it("shows the city and the zone's name, not the raw id", () => {
     const label = timeZoneLabel("Asia/Riyadh", "en");
-    expect(label).toContain("(Asia/Riyadh)");
-    expect(label.length).toBeGreaterThan("(Asia/Riyadh)".length);
+    expect(label).toMatch(/^Riyadh \(.+\)$/);
+    expect(label).not.toContain("Asia/");
+  });
+
+  it("names the city in Arabic for the ar locale", () => {
+    const label = timeZoneLabel("Asia/Riyadh", "ar");
+    expect(label.startsWith("الرياض (")).toBe(true);
+    expect(label).not.toContain("Asia/");
+  });
+
+  it("falls back to the id's city, spaced and isolated in Arabic", () => {
+    expect(timeZoneLabel("America/Port_of_Spain", "en")).toMatch(
+      /^Port of Spain \(/,
+    );
+    expect(timeZoneLabel("America/Port_of_Spain", "ar")).toContain(
+      "\u2068Port of Spain\u2069",
+    );
   });
 
   it("falls back to the id for an unknown zone", () => {
@@ -91,5 +126,21 @@ describe("dayRangeToIso", () => {
   it("leaves unset ends out", () => {
     expect(dayRangeToIso("", "")).toEqual({});
     expect(Object.keys(dayRangeToIso("2026-12-03", ""))).toEqual(["from"]);
+  });
+});
+
+describe("splitInputValue / joinInputValue", () => {
+  it("splits a wall time into the date and time pickers' values", () => {
+    expect(splitInputValue("2026-12-03T16:30")).toEqual({
+      date: "2026-12-03",
+      time: "16:30",
+    });
+    expect(splitInputValue("")).toEqual({ date: "", time: "" });
+  });
+
+  it("joins them back, empty until both are picked", () => {
+    expect(joinInputValue("2026-12-03", "16:30")).toBe("2026-12-03T16:30");
+    expect(joinInputValue("2026-12-03", "")).toBe("");
+    expect(joinInputValue("", "16:30")).toBe("");
   });
 });

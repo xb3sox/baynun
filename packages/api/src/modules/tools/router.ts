@@ -1,8 +1,10 @@
 import { Hono } from "hono";
+import { domainToUnicode } from "node:url";
 import * as z from "zod";
 
 import { and, desc, eq, inArray } from "@workspace/db";
 import {
+  agent,
   agentTool,
   conversation,
   toolInvocation,
@@ -19,6 +21,7 @@ import {
   validate,
 } from "../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { getWebLookupQuota } from "../billing/entitlements";
 import { assertAgentInWorkspace } from "../chat/service";
 import {
   approveAndExecuteToolInvocation,
@@ -36,19 +39,67 @@ import {
   selectAllowlistedMcpTools,
   toMcpToolRegistration,
 } from "./mcp-registry";
-import { toolParameterSchemaZod } from "./schema-builder";
+import {
+  toolParameterSchemaZod,
+  validateAllowedHostsList,
+} from "./schema-builder";
 import {
   encryptWorkspaceSecret,
   isIntegrationSecretName,
 } from "./secrets-vault";
+import {
+  createDefaultWebSearchProvider,
+  normalizeWebSearchDomains,
+  WEB_SEARCH_MAX_DOMAINS,
+} from "./web-search";
 
 import type {
   AgentToolConfig,
   ToolParameterSchema,
 } from "@workspace/db/schema";
+import type { Context, Next } from "hono";
 
 const SECRET_NAME_REGEX = /^[A-Z][A-Z0-9_]{1,63}$/;
 const TOOL_NAME_REGEX = /^[a-z0-9][a-z0-9_-]{1,63}$/;
+
+const webSearchSettingsSchema = z.object({
+  enabled: z.boolean(),
+  /** Hosts (subdomains included); empty: any public site. */
+  domains: z
+    .array(z.string().trim().min(1).max(253))
+    .max(WEB_SEARCH_MAX_DOMAINS),
+});
+
+/**
+ * The agent's web search settings, whether the server has a backend, and
+ * the month's usage. Sites are stored as ASCII (punycode) and shown in their
+ * own script (an Arabic domain reads in Arabic); either form can be saved.
+ */
+async function readWebSearchSettings(workspaceId: string, agentId: string) {
+  const [[row], quota] = await Promise.all([
+    db
+      .select({
+        enabled: agent.webSearchEnabled,
+        domains: agent.webSearchDomains,
+      })
+      .from(agent)
+      .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))
+      .limit(1),
+    getWebLookupQuota(workspaceId),
+  ]);
+  if (!row) {
+    throw new HttpException(HttpStatusCode.NOT_FOUND, {
+      code: "error.not_found",
+      message: "Agent not found",
+    });
+  }
+  return {
+    enabled: row.enabled,
+    domains: row.domains.map((domain) => domainToUnicode(domain) || domain),
+    available: createDefaultWebSearchProvider() !== null,
+    quota: { used: quota.used, limit: quota.limit },
+  };
+}
 
 const createSecretSchema = z.object({
   name: z
@@ -66,6 +117,11 @@ const createSecretSchema = z.object({
       (val) => !/[\r\n\0]/.test(val),
       "Secret value cannot contain newline or null control characters",
     ),
+  allowedHosts: z.array(z.string().trim().min(1).max(253)).max(20).default([]),
+});
+
+const updateSecretHostsSchema = z.object({
+  allowedHosts: z.array(z.string().trim().min(1).max(253)).max(20),
 });
 
 const rotateSecretSchema = z.object({
@@ -87,6 +143,7 @@ const mcpToolConfigSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(15_000).optional(),
   maxResponseBytes: z.number().int().min(1024).max(262_144).optional(),
   secretId: z.string().min(1).max(128).optional(),
+  responseSchema: toolParameterSchemaZod.optional(),
 });
 
 const httpActionToolConfigSchema = z.object({
@@ -101,6 +158,7 @@ const httpActionToolConfigSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(15_000).optional(),
   maxResponseBytes: z.number().int().min(1024).max(262_144).optional(),
   secretId: z.string().min(1).max(128).optional(),
+  responseSchema: toolParameterSchemaZod.optional(),
 });
 
 const registerMcpServerSchema = z.object({
@@ -183,6 +241,8 @@ const invocationStatusQuerySchema = z.object({
       "blocked",
     ])
     .optional(),
+  /** Only calls of this tool kind, filtered before the row limit (#411). */
+  kind: z.enum(["mcp", "http_action"]).optional(),
 });
 
 function validateToolConfig(
@@ -243,6 +303,23 @@ async function assertWorkspaceSecretsExist(
   }
 }
 
+/** Issue #410: an empty list is allowed and means "inject nowhere". */
+function normalizeSecretHosts(hosts: string[]): string[] {
+  return hosts.length === 0 ? [] : validateAllowedHostsList(hosts);
+}
+
+/**
+ * Issue #410: creating a secret or changing where it may be sent is
+ * owner-only: `agent:["tools"]` (owner-only in the default roles) plus
+ * `organization:["update"]`, so a custom role holding only
+ * `agent:["tools"]` cannot rebind a secret.
+ */
+const enforceSecretAdmin = (c: Context, next: Next) =>
+  enforceOrganizationPermission({
+    organizationId: c.req.param("id"),
+    permissions: { agent: ["tools"], organization: ["update"] },
+  })(c, next);
+
 function assertUserManagedSecret(name: string): void {
   if (isIntegrationSecretName(name)) {
     throw new HttpException(HttpStatusCode.CONFLICT, {
@@ -268,6 +345,7 @@ export const secretsRouter = new Hono()
         .select({
           id: workspaceSecret.id,
           name: workspaceSecret.name,
+          allowedHosts: workspaceSecret.allowedHosts,
           keyVersion: workspaceSecret.keyVersion,
           createdAt: workspaceSecret.createdAt,
           updatedAt: workspaceSecret.updatedAt,
@@ -281,11 +359,7 @@ export const secretsRouter = new Hono()
   )
   .post(
     "/",
-    (c, next) =>
-      enforceOrganizationPermission({
-        organizationId: c.req.param("id"),
-        permissions: { agent: ["tools"] },
-      })(c, next),
+    enforceSecretAdmin,
     validate("json", createSecretSchema),
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
@@ -310,6 +384,7 @@ export const secretsRouter = new Hono()
         });
       }
 
+      const allowedHosts = normalizeSecretHosts(body.allowedHosts);
       const encryptedValue = encryptWorkspaceSecret(
         workspaceId,
         body.name,
@@ -323,12 +398,14 @@ export const secretsRouter = new Hono()
             workspaceId,
             name: body.name,
             encryptedValue,
+            allowedHosts,
             keyVersion: 1,
             createdBy: userId,
           })
           .returning({
             id: workspaceSecret.id,
             name: workspaceSecret.name,
+            allowedHosts: workspaceSecret.allowedHosts,
             keyVersion: workspaceSecret.keyVersion,
             createdAt: workspaceSecret.createdAt,
             updatedAt: workspaceSecret.updatedAt,
@@ -343,7 +420,7 @@ export const secretsRouter = new Hono()
             resourceType: "workspace_secret",
             resourceId: savedSecret?.id ?? body.name,
             ...extractRequestAuditMeta(c),
-            diff: { name: body.name, keyVersion: 1 },
+            diff: { name: body.name, keyVersion: 1, allowedHosts },
           },
           tx,
         );
@@ -410,6 +487,7 @@ export const secretsRouter = new Hono()
           .returning({
             id: workspaceSecret.id,
             name: workspaceSecret.name,
+            allowedHosts: workspaceSecret.allowedHosts,
             keyVersion: workspaceSecret.keyVersion,
             createdAt: workspaceSecret.createdAt,
             updatedAt: workspaceSecret.updatedAt,
@@ -425,6 +503,76 @@ export const secretsRouter = new Hono()
             resourceId: existing.id,
             ...extractRequestAuditMeta(c),
             diff: { name: existing.name, keyVersion: nextVersion },
+          },
+          tx,
+        );
+
+        return savedSecret;
+      });
+
+      return c.json({ secret: updated });
+    },
+  )
+  .patch(
+    "/:secretId",
+    enforceSecretAdmin,
+    validate("json", updateSecretHostsSchema),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const secretId = c.req.param("secretId") ?? "";
+      const userId = c.var.user.id;
+      const allowedHosts = normalizeSecretHosts(
+        c.req.valid("json").allowedHosts,
+      );
+
+      const [existing] = await db
+        .select({ id: workspaceSecret.id, name: workspaceSecret.name })
+        .from(workspaceSecret)
+        .where(
+          and(
+            eq(workspaceSecret.id, secretId),
+            eq(workspaceSecret.workspaceId, workspaceId),
+          ),
+        )
+        .limit(1);
+
+      if (!existing) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.not_found",
+          message: "Workspace secret not found",
+        });
+      }
+      assertUserManagedSecret(existing.name);
+
+      const updated = await db.transaction(async (tx) => {
+        const [savedSecret] = await tx
+          .update(workspaceSecret)
+          .set({ allowedHosts })
+          .where(
+            and(
+              eq(workspaceSecret.id, existing.id),
+              eq(workspaceSecret.workspaceId, workspaceId),
+            ),
+          )
+          .returning({
+            id: workspaceSecret.id,
+            name: workspaceSecret.name,
+            allowedHosts: workspaceSecret.allowedHosts,
+            keyVersion: workspaceSecret.keyVersion,
+            createdAt: workspaceSecret.createdAt,
+            updatedAt: workspaceSecret.updatedAt,
+          });
+
+        await recordAuditEvent(
+          {
+            workspaceId,
+            actorType: "user",
+            actorId: userId,
+            action: "workspace_secret.hosts_updated",
+            resourceType: "workspace_secret",
+            resourceId: existing.id,
+            ...extractRequestAuditMeta(c),
+            diff: { name: existing.name, allowedHosts },
           },
           tx,
         );
@@ -528,6 +676,70 @@ export const toolsRouter = new Hono()
         .orderBy(desc(agentTool.createdAt));
 
       return c.json({ tools });
+    },
+  )
+  // Web search (issue #509): a built-in tool, so it lives with the actions.
+  .get(
+    "/web-search",
+    (c, next) =>
+      enforceMembership({
+        organizationId: c.req.param("id") ?? "",
+      })(c, next),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
+      await assertAgentInWorkspace(workspaceId, agentId);
+      return c.json(await readWebSearchSettings(workspaceId, agentId));
+    },
+  )
+  .put(
+    "/web-search",
+    (c, next) =>
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { agent: ["tools"] },
+      })(c, next),
+    validate("json", webSearchSettingsSchema),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
+      const body = c.req.valid("json");
+      await assertAgentInWorkspace(workspaceId, agentId);
+
+      const normalized = normalizeWebSearchDomains(body.domains);
+      if (!normalized.ok) {
+        throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+          code: "web.invalid_domain",
+          message: `Not a public domain name: ${normalized.invalid}`,
+        });
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .update(agent)
+          .set({
+            webSearchEnabled: body.enabled,
+            webSearchDomains: normalized.domains,
+          })
+          .where(
+            and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)),
+          );
+        await recordAuditEvent(
+          {
+            workspaceId,
+            actorType: "user",
+            actorId: c.var.user.id,
+            action: "agent.web_search_updated",
+            resourceType: "agent",
+            resourceId: agentId,
+            ...extractRequestAuditMeta(c),
+            diff: { enabled: body.enabled, domains: normalized.domains },
+          },
+          tx,
+        );
+      });
+
+      return c.json(await readWebSearchSettings(workspaceId, agentId));
     },
   )
   .post(
@@ -752,7 +964,7 @@ export const toolsRouter = new Hono()
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
       const agentId = c.req.param("agentId") ?? "";
-      const { status } = c.req.valid("query");
+      const { status, kind } = c.req.valid("query");
 
       await assertAgentInWorkspace(workspaceId, agentId);
 
@@ -762,6 +974,23 @@ export const toolsRouter = new Hono()
       ];
       if (status) {
         conditions.push(eq(toolInvocation.status, status));
+      }
+      if (kind) {
+        conditions.push(
+          inArray(
+            toolInvocation.toolId,
+            db
+              .select({ id: agentTool.id })
+              .from(agentTool)
+              .where(
+                and(
+                  eq(agentTool.workspaceId, workspaceId),
+                  eq(agentTool.agentId, agentId),
+                  eq(agentTool.kind, kind),
+                ),
+              ),
+          ),
+        );
       }
 
       const invocations = await db
@@ -984,9 +1213,12 @@ export const toolsRouter = new Hono()
   )
   .post(
     "/:toolId/invoke",
+    // Issue #45: running a tool (and so spending its secrets) needs the
+    // same `agent:tools` permission as managing it.
     (c, next) =>
-      enforceMembership({
-        organizationId: c.req.param("id") ?? "",
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { agent: ["tools"] },
       })(c, next),
     validate("json", invokeToolSchema),
     async (c) => {

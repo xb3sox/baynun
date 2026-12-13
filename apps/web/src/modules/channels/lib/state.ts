@@ -214,6 +214,27 @@ export type ChannelsErrorKey =
   | "forbidden"
   | "phoneTaken"
   | "tokenTaken"
+  | "addressTaken"
+  | "invalidAddress"
+  | "telegramInvalidToken"
+  | "telegramBotTaken"
+  | "telegramWebhookFailed"
+  | "telegramUnreachable"
+  | "telegramNotConfigured"
+  | "voiceInvalidNumber"
+  | "voiceNumberTaken"
+  | "voiceWrongCode"
+  | "voiceCodeExpired"
+  | "voiceTooManyAttempts"
+  | "voiceCodeRecentlySent"
+  | "voiceTooManyClaims"
+  | "metaNotConfigured"
+  | "metaInvalidState"
+  | "chatwootTaken"
+  | "chatwootUrl"
+  | "helpdeskAccount"
+  | "helpdeskCredentials"
+  | "helpdeskUnreachable"
   | "notFound"
   | "conflict"
   | "invalid"
@@ -234,6 +255,48 @@ export function channelsErrorKey(
       return "phoneTaken";
     case "whatsapp.verify_token_taken":
       return "tokenTaken";
+    case "email.address_taken":
+      return "addressTaken";
+    case "email.invalid_address":
+      return "invalidAddress";
+    case "telegram.invalid_token":
+      return "telegramInvalidToken";
+    case "telegram.bot_taken":
+      return "telegramBotTaken";
+    case "telegram.webhook_failed":
+      return "telegramWebhookFailed";
+    case "telegram.unreachable":
+      return "telegramUnreachable";
+    case "telegram.not_configured":
+      return "telegramNotConfigured";
+    case "voice.invalid_number":
+      return "voiceInvalidNumber";
+    case "voice.number_taken":
+      return "voiceNumberTaken";
+    case "voice.wrong_code":
+      return "voiceWrongCode";
+    case "voice.code_expired":
+      return "voiceCodeExpired";
+    case "voice.too_many_attempts":
+      return "voiceTooManyAttempts";
+    case "voice.code_recently_sent":
+      return "voiceCodeRecentlySent";
+    case "voice.too_many_claims":
+      return "voiceTooManyClaims";
+    case "meta.not_configured":
+      return "metaNotConfigured";
+    case "meta.invalid_state":
+      return "metaInvalidState";
+    case "chatwoot_bot.account_taken":
+      return "chatwootTaken";
+    case "chatwoot_bot.invalid_url":
+      return "chatwootUrl";
+    case "helpdesk.invalid_account":
+      return "helpdeskAccount";
+    case "helpdesk.invalid_credentials":
+      return "helpdeskCredentials";
+    case "helpdesk.unreachable":
+      return "helpdeskUnreachable";
   }
   switch (error.status) {
     case 403:
@@ -342,10 +405,6 @@ export function stuckSendAction(send: {
         ...(send.isTemplate ? { whatsappTemplate: {} } : {}),
       },
     },
-    {
-      connectionId: send.connectionId ?? "",
-      windowOpen: send.windowOpen,
-      optedOut: send.optedOut,
-    },
+    { windowOpen: send.windowOpen, optedOut: send.optedOut },
   );
 }

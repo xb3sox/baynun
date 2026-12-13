@@ -37,6 +37,10 @@ export const findVariantById = (id: string) => {
     .find((variant) => variant.id === id);
 };
 
+/** A one-off top-up pack of monthly AI credits (#412), by its id. */
+export const findTopUpPackById = (id: string) =>
+  config.topUpPacks.find((pack) => pack.id === id);
+
 export const getPlanFeatures = (id: string) => {
   const index = config.plans.findIndex((plan) => plan.id === id);
   if (index === -1) {
@@ -126,6 +130,60 @@ export const getLowerPlans = (planId: BillingPlan) => {
   }
 
   return config.plans.slice(0, idx);
+};
+
+type Plans = (typeof config)["plans"];
+type PlanVariant = Plans[number]["variants"][number];
+
+const flatRecurringCost = (variant: PlanVariant) =>
+  !variant.custom &&
+  !variant.hidden &&
+  variant.type === BillingType.FLAT &&
+  variant.model === BillingModel.RECURRING &&
+  "cost" in variant &&
+  typeof variant.cost === "number"
+    ? {
+        cost: variant.cost,
+        interval: variant.interval,
+        currency: variant.currency,
+      }
+    : null;
+
+/**
+ * The cancel flow's downgrade offer (issue #585): the closest lower paid
+ * plan's flat recurring variant in the same interval and currency, costing
+ * less than the current one (its priciest, if several). Null from the lowest
+ * paid plan (Free is a cancel), or for a custom, hidden or metered variant.
+ */
+export const findDowngradeVariant = (
+  variantId: string,
+  plans: Plans = config.plans,
+) => {
+  const index = plans.findIndex((plan) =>
+    plan.variants.some((variant) => variant.id === variantId),
+  );
+  const current = plans[index]?.variants.find(
+    (variant) => variant.id === variantId,
+  );
+  const price = current ? flatRecurringCost(current) : null;
+  if (!price || price.cost <= 0) return null;
+
+  for (const plan of plans.slice(0, index).reverse()) {
+    const [best] = plan.variants
+      .flatMap((variant) => {
+        const candidate = flatRecurringCost(variant);
+        return candidate &&
+          candidate.cost > 0 &&
+          candidate.cost < price.cost &&
+          candidate.interval === price.interval &&
+          candidate.currency.toLowerCase() === price.currency.toLowerCase()
+          ? [{ variant, cost: candidate.cost }]
+          : [];
+      })
+      .sort((a, b) => b.cost - a.cost);
+    if (best) return { plan, variant: best.variant, cost: best.cost };
+  }
+  return null;
 };
 
 export const checkPlanLimit = ({

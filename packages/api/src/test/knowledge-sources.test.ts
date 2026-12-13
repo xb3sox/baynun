@@ -7,6 +7,7 @@ import {
   agent as agentTable,
   customer,
   dataSource,
+  documentChunk,
   ingestionJob,
   organization,
   user,
@@ -29,6 +30,7 @@ import {
   createEmbeddingMeter,
   INGEST_REFUSED,
 } from "../modules/knowledge/indexer";
+import { drainIngestionJobs } from "./knowledge-worker";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -130,8 +132,7 @@ describe("knowledge sources API used by the Add sources sheet", () => {
         content: "Returns are accepted within 14 days with the receipt.",
       },
     });
-    expect(text.status).toBe(201);
-    expect(((await text.json()) as { status: string }).status).toBe("ready");
+    expect(text.status).toBe(202);
 
     const qa = await call(cookie, `${sourcesUrl()}/inline`, {
       body: {
@@ -143,10 +144,81 @@ describe("knowledge sources API used by the Add sources sheet", () => {
         ]),
       },
     });
-    expect(qa.status).toBe(201);
+    expect(qa.status).toBe(202);
+
+    // The worker indexes both.
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { status: "ready" },
+      { status: "ready" },
+    ]);
   });
 
-  it("answers 422 with the reason when a Q&A set is malformed, and lists it as failed with that reason", async () => {
+  it("returns a Q&A set's pairs for editing, saves the edit, and deletes its chunks with it", async () => {
+    const created = await call(cookie, `${sourcesUrl()}/inline`, {
+      body: {
+        name: "Prices FAQ",
+        type: "qa",
+        contentType: "application/x-qa+json",
+        content: JSON.stringify([
+          { question: "How much is a latte?", answer: "18 SAR" },
+          { question: "Do you deliver?", answer: "Yes, in Riyadh" },
+        ]),
+      },
+    });
+    expect(created.status).toBe(202);
+    const { sourceId } = z
+      .object({ sourceId: z.string() })
+      .parse(await created.json());
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { status: "ready" },
+    ]);
+    const pairsSchema = z.object({
+      pairs: z.array(z.object({ question: z.string(), answer: z.string() })),
+    });
+
+    const read = await call(cookie, `${sourcesUrl()}/${sourceId}/qa`, {
+      method: "GET",
+    });
+    expect(read.status).toBe(200);
+    expect(pairsSchema.parse(await read.json()).pairs).toEqual([
+      { question: "How much is a latte?", answer: "18 SAR" },
+      { question: "Do you deliver?", answer: "Yes, in Riyadh" },
+    ]);
+
+    const edited = await call(cookie, `${sourcesUrl()}/${sourceId}/resync`, {
+      body: {
+        content: JSON.stringify([
+          { question: "How much is a latte?", answer: "19 SAR" },
+        ]),
+      },
+    });
+    expect(edited.status).toBe(202);
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { status: "ready" },
+    ]);
+    const reread = await call(cookie, `${sourcesUrl()}/${sourceId}/qa`, {
+      method: "GET",
+    });
+    expect(pairsSchema.parse(await reread.json()).pairs).toEqual([
+      { question: "How much is a latte?", answer: "19 SAR" },
+    ]);
+
+    const removed = await call(cookie, `${sourcesUrl()}/${sourceId}`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    const left = await db
+      .select({ id: documentChunk.id })
+      .from(documentChunk)
+      .where(eq(documentChunk.sourceId, sourceId));
+    expect(left).toEqual([]);
+    const gone = await call(cookie, `${sourcesUrl()}/${sourceId}/qa`, {
+      method: "GET",
+    });
+    expect(gone.status).toBe(404);
+  });
+
+  it("fails a malformed Q&A set once (no retry), and reports the reason on the job and the list", async () => {
     const res = await call(cookie, `${sourcesUrl()}/inline`, {
       body: {
         name: "Broken Q&A",
@@ -155,10 +227,33 @@ describe("knowledge sources API used by the Add sources sheet", () => {
         content: JSON.stringify([{ question: "Only a question" }]),
       },
     });
-    expect(res.status).toBe(422);
-    const failure = z
-      .object({ sourceId: z.string(), errorMessage: z.string() })
+    expect(res.status).toBe(202);
+    const queued = z
+      .object({ sourceId: z.string(), jobId: z.string() })
       .parse(await res.json());
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { status: "failed" },
+    ]);
+
+    // What the sheet polls: the job it queued, with the reason.
+    const polled = z
+      .object({
+        job: z.object({ status: z.string(), error: z.string().nullable() }),
+      })
+      .parse(
+        await (
+          await call(
+            cookie,
+            `${sourcesUrl()}/${queued.sourceId}?jobId=${queued.jobId}`,
+            { method: "GET" },
+          )
+        ).json(),
+      );
+    expect(polled.job.status).toBe("failed");
+    const failure = {
+      sourceId: queued.sourceId,
+      errorMessage: polled.job.error ?? "",
+    };
     expect(failure.errorMessage).toMatch(/question and answer/i);
 
     const listed = listSchema.parse(
@@ -280,9 +375,9 @@ describe("knowledge sources API used by the Add sources sheet", () => {
       call(cookie, `${sourcesUrl()}/upload-url`, { body });
 
     const wrongType = await upload({
-      filename: "sheet.xlsx",
+      filename: "slides.pptx",
       contentType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
       sizeBytes: 100,
     });
     expect(wrongType.status).toBe(422);

@@ -21,7 +21,28 @@ import {
   throwRateLimitExceeded,
 } from "../abuse/rate-limiter";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { claimTrialIdentities } from "../billing/trial-identity";
 import { assertAgentInWorkspace } from "../chat/service";
+import { isSallaConnected } from "../integrations/salla/connection";
+import { shopifyOrderTopicOf } from "../integrations/shopify/order-events";
+import { ensureShopifyOrderWebhooks } from "../integrations/shopify/router";
+import {
+  cancelCampaign,
+  createCampaign,
+  createCampaignSchema,
+  getCampaign,
+  listCampaigns,
+  messagingLimitSchema,
+} from "./campaigns";
+import {
+  deleteEventTemplate,
+  listEventSends,
+  listEventTemplates,
+  upsertEventTemplate,
+  upsertEventTemplateSchema,
+} from "./event-templates";
+import { verifyWhatsAppNumber } from "./graph-provider";
+import { decryptAccessToken } from "./outbox";
 import {
   encryptConnectionSecret,
   hashVerifyToken,
@@ -37,6 +58,7 @@ import {
   updateTemplateSchema,
 } from "./templates";
 
+import type { TrialIdentity } from "../billing/trial-identity";
 import type { User } from "@workspace/auth";
 import type { Context, Next } from "hono";
 
@@ -85,6 +107,8 @@ const updateConnectionSchema = z
     regenerateVerifyToken: z.literal(true).optional(),
     sandbox: z.boolean().optional(),
     status: z.enum(["pending", "connected", "disabled"]).optional(),
+    /** Meta's messaging limit tier of this number; null = unlimited. */
+    messagingLimit: messagingLimitSchema.optional(),
   })
   .refine((v) => Object.values(v).some((field) => field !== undefined), {
     message: "Nothing to update",
@@ -172,6 +196,7 @@ function serializeConnection(row: ConnectionRow) {
     wabaId: row.wabaId,
     displayPhoneNumber: row.displayPhoneNumber,
     sandbox: row.sandbox,
+    messagingLimit: row.messagingLimit,
     hasAccessToken: row.accessTokenEncrypted !== null,
     hasAppSecret: row.appSecretEncrypted !== null,
     hasVerifyToken: row.verifyTokenHash !== null,
@@ -200,6 +225,30 @@ function rethrowConflict(error: unknown): never {
     code: "whatsapp.phone_number_taken",
     message: "This WhatsApp phone number is already connected",
   });
+}
+
+/**
+ * The trial keys of a live number the token was proven to control (#669):
+ * its phone number id and, when Meta gives one, its E.164 number. None for
+ * a test number, a missing token or a failed Graph check.
+ */
+async function verifiedTrialIdentities(input: {
+  sandbox: boolean;
+  phoneNumberId: string;
+  accessToken: string | null | undefined;
+}): Promise<TrialIdentity[]> {
+  if (input.sandbox || !input.accessToken) return [];
+  const verified = await verifyWhatsAppNumber({
+    phoneNumberId: input.phoneNumberId,
+    accessToken: input.accessToken,
+  });
+  if (!verified) return [];
+  return [
+    { kind: "whatsapp", id: verified.phoneNumberId },
+    ...(verified.e164
+      ? [{ kind: "whatsapp_phone" as const, id: verified.e164 }]
+      : []),
+  ];
 }
 
 async function findConnection(workspaceId: string, connectionId: string) {
@@ -250,6 +299,12 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
       const body = c.req.valid("json");
       await assertAgentInWorkspace(workspaceId, body.agentId);
 
+      // Checked with Meta before the transaction: no network call holds it.
+      const trialIdentities = await verifiedTrialIdentities({
+        sandbox: body.sandbox,
+        phoneNumberId: body.phoneNumberId,
+        accessToken: body.accessToken,
+      });
       const id = generateId();
       const plainVerifyToken = body.verifyToken ?? generateVerifyToken();
       const created = await db
@@ -287,6 +342,12 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
             })
             .returning();
           if (!row) throw new Error("Failed to create WhatsApp connection");
+          // A number that already had a trial does not get another (#669).
+          const trialEnded = await claimTrialIdentities(
+            tx,
+            workspaceId,
+            trialIdentities,
+          );
 
           await recordAuditEvent(
             {
@@ -303,6 +364,7 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
                 sandbox: row.sandbox,
                 hasAccessToken: row.accessTokenEncrypted !== null,
                 hasAppSecret: row.appSecretEncrypted !== null,
+                ...(trialEnded ? { trialEnded } : {}),
               },
             },
             tx,
@@ -339,6 +401,16 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
         body.verifyToken ??
         (body.regenerateVerifyToken ? generateVerifyToken() : undefined);
 
+      // A token added or a test number made live: checked with Meta first.
+      const isGoingLive = existing.sandbox && body.sandbox === false;
+      const trialIdentities =
+        body.accessToken || isGoingLive
+          ? await verifiedTrialIdentities({
+              sandbox: body.sandbox ?? existing.sandbox,
+              phoneNumberId: existing.phoneNumberId,
+              accessToken: body.accessToken ?? decryptAccessToken(existing),
+            })
+          : [];
       const updated = await db
         .transaction(async (tx) => {
           const [row] = await tx
@@ -351,6 +423,9 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
                 : {}),
               ...(body.sandbox !== undefined ? { sandbox: body.sandbox } : {}),
               ...(body.status !== undefined ? { status: body.status } : {}),
+              ...(body.messagingLimit !== undefined
+                ? { messagingLimit: body.messagingLimit }
+                : {}),
               ...(newVerifyToken
                 ? { verifyTokenHash: hashVerifyToken(newVerifyToken) }
                 : {}),
@@ -383,6 +458,10 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
             )
             .returning();
           if (!row) throw new Error("Failed to update WhatsApp connection");
+          // A live number with a new or first proven token is keyed (#669).
+          const trialEnded = row.sandbox
+            ? false
+            : await claimTrialIdentities(tx, workspaceId, trialIdentities);
 
           await recordAuditEvent(
             {
@@ -401,15 +480,18 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
                   agentId: existing.agentId,
                   status: existing.status,
                   sandbox: existing.sandbox,
+                  messagingLimit: existing.messagingLimit,
                 },
                 to: {
                   agentId: row.agentId,
                   status: row.status,
                   sandbox: row.sandbox,
+                  messagingLimit: row.messagingLimit,
                 },
                 accessTokenRotated: Boolean(body.accessToken),
                 appSecretRotated: Boolean(body.appSecret),
                 verifyTokenRotated: Boolean(newVerifyToken),
+                ...(trialEnded ? { trialEnded } : {}),
               },
             },
             tx,
@@ -474,6 +556,94 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json({ success: true });
     },
+  )
+  // Template campaigns to contact segments (issue #531): admins only.
+  .get("/campaigns", adminOnly, async (c) =>
+    c.json({ campaigns: await listCampaigns(c.req.param("id") ?? "") }),
+  )
+  .post(
+    "/campaigns",
+    adminOnly,
+    validate("json", createCampaignSchema),
+    async (c) =>
+      c.json(
+        {
+          campaign: await createCampaign(templateActor(c), c.req.valid("json")),
+        },
+        201,
+      ),
+  )
+  .get("/campaigns/:campaignId", adminOnly, async (c) =>
+    c.json({
+      campaign: await getCampaign(
+        c.req.param("id") ?? "",
+        c.req.param("campaignId"),
+      ),
+    }),
+  )
+  .post("/campaigns/:campaignId/cancel", adminOnly, async (c) =>
+    c.json({
+      campaign: await cancelCampaign(
+        templateActor(c),
+        c.req.param("campaignId"),
+      ),
+    }),
+  )
+  // Event templates (#532): admins map store and booking events.
+  .get("/connections/:connectionId/event-templates", adminOnly, async (c) =>
+    c.json({
+      eventTemplates: await listEventTemplates(
+        c.req.param("id") ?? "",
+        c.req.param("connectionId"),
+      ),
+    }),
+  )
+  .put(
+    "/connections/:connectionId/event-templates/:event",
+    adminOnly,
+    validate("json", upsertEventTemplateSchema),
+    async (c) => {
+      const eventTemplate = await upsertEventTemplate(
+        templateActor(c),
+        c.req.param("connectionId"),
+        c.req.param("event"),
+        c.req.valid("json"),
+      );
+      // An order event only arrives once the store sends its topic: made
+      // sure of here, so a Shopify store connected before order events
+      // existed (or whose subscription failed) starts sending, and the owner
+      // is told when it cannot (`not_connected`, `failed`). A Salla store
+      // sends them on its own (the app's webhooks).
+      const topic = shopifyOrderTopicOf(eventTemplate.event);
+      const workspaceId = c.req.param("id") ?? "";
+      let storeEvents =
+        topic && eventTemplate.enabled
+          ? await ensureShopifyOrderWebhooks(workspaceId, [topic])
+          : null;
+      if (
+        storeEvents === "not_connected" &&
+        (await isSallaConnected(workspaceId))
+      ) {
+        storeEvents = "subscribed";
+      }
+      return c.json({ eventTemplate, storeEvents });
+    },
+  )
+  .delete(
+    "/connections/:connectionId/event-templates/:event",
+    adminOnly,
+    async (c) => {
+      await deleteEventTemplate(
+        templateActor(c),
+        c.req.param("connectionId"),
+        c.req.param("event"),
+      );
+      return c.json({ success: true });
+    },
+  )
+  // The send log of event templates, newest first.
+  .get("/event-sends", adminOnly, async (c) =>
+    c.json({ sends: await listEventSends(c.req.param("id") ?? "") }),
   )
   // Sends that did not complete; replayed through the inbox retry endpoint.
   .get("/stuck-sends", adminOnly, async (c) =>

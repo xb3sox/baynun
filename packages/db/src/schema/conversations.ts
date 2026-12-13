@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -22,9 +23,10 @@ import {
   createUpdateSchema,
 } from "../lib/zod";
 import { agent } from "./agents";
-import { organization, user } from "./auth";
+import { organization, team, user } from "./auth";
 import { dataSource, documentChunk } from "./knowledge";
 
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type * as z from "zod";
 
 // `closed` is the terminal (resolved) state; existing rows keep their value.
@@ -43,6 +45,14 @@ export const conversationChannelEnum = pgEnum("conversation_channel", [
   "api",
   "whatsapp",
   "email",
+  // Any Chatwoot inbox, answered through a Chatwoot Agent Bot (issue #525).
+  "chatwoot",
+  "telegram",
+  // Facebook Page and Instagram professional account DMs (issue #107).
+  "messenger",
+  "instagram",
+  // Inbound phone calls answered by the agent (issue #526).
+  "voice",
 ]);
 
 // Who is answering the visitor: the AI agent or a staff member (built-in inbox).
@@ -79,6 +89,92 @@ export const messageDeliveryStatusEnum = pgEnum("message_delivery_status", [
 
 export const feedbackRatingEnum = pgEnum("feedback_rating", ["up", "down"]);
 
+/** Conversation sentiment the analysis job extracts (issue #477). */
+export const CONVERSATION_SENTIMENTS = [
+  "positive",
+  "neutral",
+  "negative",
+] as const;
+
+export type ConversationSentiment = (typeof CONVERSATION_SENTIMENTS)[number];
+
+export const conversationSentimentEnum = pgEnum(
+  "conversation_sentiment",
+  CONVERSATION_SENTIMENTS,
+);
+
+/**
+ * How a conversation ended (issue #607), as the analysis job judged it:
+ * the customer's issue was answered (`resolved`), they left their details
+ * (`lead`), asked for an appointment (`booked`), a person took part
+ * (`escalated`), the business still owes them an answer (`unresolved`), or
+ * it is still going on (`ongoing`).
+ */
+export const CONVERSATION_OUTCOMES = [
+  "resolved",
+  "lead",
+  "booked",
+  "escalated",
+  "unresolved",
+  "ongoing",
+] as const;
+
+export type ConversationOutcome = (typeof CONVERSATION_OUTCOMES)[number];
+
+export const conversationOutcomeEnum = pgEnum(
+  "conversation_outcome",
+  CONVERSATION_OUTCOMES,
+);
+
+/** A custom field's extracted value, kept with the field's name at the time. */
+export interface ConversationAnalysisFieldValue {
+  name: string;
+  value: string | number | null;
+}
+
+/**
+ * The procedure a conversation follows (issue #476): which one, the step the
+ * agent is on (1-based) and the name and step count when it was last
+ * updated, so the inbox can show it after the procedure is edited.
+ */
+export interface ConversationProcedureState {
+  procedureId: string;
+  name: string;
+  step: number;
+  stepCount: number;
+  status: "active" | "completed";
+  updatedAt: string;
+  /**
+   * When the turn in which `step` became current started (ISO): the step's
+   * tool called on the conversation since then counts as run, in later
+   * turns too, so it is never called twice. Absent: `updatedAt`.
+   */
+  stepSince?: string;
+}
+
+/**
+ * The flow a conversation runs (issue #494): which one, the node waiting
+ * for the visitor's answer and the answers saved so far. Only `waiting`
+ * holds the conversation; the other statuses record how the run ended.
+ */
+export interface ConversationFlowState {
+  flowId: string;
+  name: string;
+  /** The `buttons` or `question` node waiting for an answer (else the last). */
+  nodeId: string;
+  status: "waiting" | "completed" | "handed_back" | "handed_off";
+  /** Saved answers and action results, by variable name. */
+  variables: Record<string, string>;
+  /** Invalid answers given to the waiting question so far. */
+  retries?: number;
+  updatedAt: string;
+}
+
+export interface ConversationMetadata {
+  procedure?: ConversationProcedureState | null;
+  flow?: ConversationFlowState | null;
+}
+
 export const unresolvedInquiryStatusEnum = pgEnum("unresolved_inquiry_status", [
   "open",
   "resolved",
@@ -97,6 +193,15 @@ export const contact = pgTable(
     email: text(),
     visitorId: text(),
     channel: conversationChannelEnum(),
+    // The email came from a trusted source (the email channel's sender, a
+    // staff edit or an import), not a visitor's self-report. Only a trusted
+    // address identifies the contact across channels (issue #480).
+    emailTrusted: boolean().notNull().default(false),
+    // Values of the workspace's custom contact fields, keyed by field key.
+    customFields: jsonb()
+      .$type<Record<string, string>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -107,9 +212,39 @@ export const contact = pgTable(
     // find-or-create. NULL phones (widget contacts) stay distinct.
     uniqueIndex("contact_workspace_phone_idx").on(t.workspaceId, t.phone),
     index("contact_workspace_email_idx").on(t.workspaceId, t.email),
+    // One contact per trusted address: email channel, imports and staff
+    // edits all resolve the same person to the same row (issue #480).
+    uniqueIndex("contact_workspace_trusted_email_idx")
+      .on(t.workspaceId, t.email)
+      .where(sql`${t.emailTrusted}`),
+    index("contact_workspace_created_idx").on(t.workspaceId, t.createdAt),
     index("contact_workspace_visitor_idx").on(t.workspaceId, t.visitorId),
     // Target of conversation's (contact_id, workspace_id) tenant FK.
     unique("contact_id_workspace_unique").on(t.id, t.workspaceId),
+  ],
+);
+
+/**
+ * Workspace-defined inbox statuses (issue #518), beside the handoff status
+ * (`conversation.status`, owned by the state machine): staff track their own
+ * workflow ("Awaiting payment", "On hold") and filter the inbox by it.
+ */
+export const customStatus = pgTable(
+  "custom_status",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    // Design-token name, as for labels: primary | destructive | warning | ...
+    color: text().notNull().default("primary"),
+    createdAt: timestamp().notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("custom_status_workspace_name_idx").on(t.workspaceId, t.name),
+    // Target of conversation's (custom_status_id, workspace_id) tenant FK.
+    unique("custom_status_id_workspace_unique").on(t.id, t.workspaceId),
   ],
 );
 
@@ -163,10 +298,34 @@ export const conversation = pgTable(
     handlingMode: conversationHandlingModeEnum().notNull().default("ai"),
     priority: conversationPriorityEnum().notNull().default("normal"),
     assignedUserId: text().references(() => user.id, { onDelete: "set null" }),
+    // Inbox team queue (issue #478). Same-workspace is also enforced by the
+    // hand-written composite FK conversation_team_workspace_fk.
+    teamId: text().references(() => team.id, { onDelete: "set null" }),
     // Same-workspace is also enforced by the hand-written composite FK
     // conversation_contact_workspace_fk (ON DELETE SET NULL (contact_id)) in
     // migration 0025 — drizzle cannot express a column-list SET NULL.
     contactId: text().references(() => contact.id, { onDelete: "set null" }),
+    // Child ticket (issue #518): the conversation it was split from. The
+    // composite FK conversation_parent_workspace_fk keeps it in this
+    // workspace; a child outlives its parent (ON DELETE SET NULL (column),
+    // hand-written in migration 0068).
+    parentConversationId: text().references(
+      (): AnyPgColumn => conversation.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    // Merged (issue #518): the conversation whose thread now shows this one's
+    // history. Same-workspace and SET NULL as for the parent.
+    mergedIntoId: text().references((): AnyPgColumn => conversation.id, {
+      onDelete: "set null",
+    }),
+    mergedAt: timestamp(),
+    // Workspace-defined status (issue #518); same-workspace is enforced by
+    // conversation_custom_status_workspace_fk (migration 0068).
+    customStatusId: text().references(() => customStatus.id, {
+      onDelete: "set null",
+    }),
     title: text(),
     escalationReason: text(),
     aiSummary: text(),
@@ -179,6 +338,8 @@ export const conversation = pgTable(
     // one per conversation, the latest answer wins.
     csatRating: feedbackRatingEnum(),
     csatAt: timestamp(),
+    // AI-side conversation state, e.g. the procedure being followed (#476).
+    metadata: jsonb().$type<ConversationMetadata>(),
     lastMessageAt: timestamp().notNull().defaultNow(),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
@@ -213,8 +374,41 @@ export const conversation = pgTable(
       t.assignedUserId,
       t.lastMessageAt,
     ),
+    index("conversation_workspace_team_last_msg_idx").on(
+      t.workspaceId,
+      t.teamId,
+      t.lastMessageAt,
+    ),
+    // Issue #607: the conversations that started in an Analytics period.
+    index("conversation_workspace_created_idx").on(t.workspaceId, t.createdAt),
+    // Retention sweep (issue #76): a workspace's oldest threads first.
+    index("conversation_workspace_last_msg_idx").on(
+      t.workspaceId,
+      t.lastMessageAt,
+    ),
     index("conversation_contact_idx").on(t.contactId),
+    // The analysis job's scan for recently active conversations (#477).
+    index("conversation_last_message_idx").on(t.lastMessageAt),
     index("conversation_assigned_user_idx").on(t.assignedUserId),
+    index("conversation_team_idx").on(t.teamId),
+    // Issue #518: the custom-status filter; a parent's child tickets and a
+    // thread's merged conversations (and their FKs' delete checks).
+    index("conversation_workspace_custom_status_last_msg_idx").on(
+      t.workspaceId,
+      t.customStatusId,
+      t.lastMessageAt,
+    ),
+    index("conversation_parent_idx").on(t.parentConversationId),
+    index("conversation_merged_into_idx").on(t.mergedIntoId),
+    index("conversation_custom_status_idx").on(t.customStatusId),
+    check(
+      "conversation_not_own_parent_check",
+      sql`${t.parentConversationId} <> ${t.id}`,
+    ),
+    check(
+      "conversation_not_merged_into_self_check",
+      sql`${t.mergedIntoId} <> ${t.id}`,
+    ),
     // Target of tenant-qualified FKs (e.g. conversation_label).
     unique("conversation_id_workspace_unique").on(t.id, t.workspaceId),
   ],
@@ -251,6 +445,14 @@ export const message = pgTable(
   },
   (t) => [
     index("message_conversation_idx").on(t.conversationId),
+    // Conversation reads (issue #44): `conversation_id = ? ORDER BY
+    // created_at, id` with a `(created_at, id)` cursor and LIMIT walk this
+    // index in order instead of sorting the whole conversation.
+    index("message_conversation_created_id_idx").on(
+      t.conversationId,
+      t.createdAt,
+      t.id,
+    ),
     index("message_created_at_idx").on(t.createdAt),
     uniqueIndex("message_provider_message_id_idx").on(t.providerMessageId),
     // Outbox sweeper: finds undelivered messages without scanning history.
@@ -277,6 +479,56 @@ export const messageSource = pgTable(
   (t) => [
     index("message_source_message_idx").on(t.messageId),
     index("message_source_chunk_idx").on(t.chunkId),
+  ],
+);
+
+/**
+ * Sentiment, intent, topic and custom fields of one conversation (issue
+ * #477), written by the worker's analysis job. `analyzedThrough` is the
+ * newest visitor or staff message the analysis read: a later visitor
+ * message (or staff reply, while a follow-up is needed) makes it due again.
+ * `nextAttemptAt` is the claim lease of a run in flight, or the backoff
+ * after a failed one; `attempts` counts failures of the current revision.
+ */
+export const conversationAnalysis = pgTable(
+  "conversation_analysis",
+  {
+    conversationId: text().primaryKey(),
+    // Denormalized tenant key; the composite FK keeps it the conversation's.
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    sentiment: conversationSentimentEnum(),
+    intent: text(),
+    topic: text(),
+    needsFollowUp: boolean().notNull().default(false),
+    // Issue #607: how the conversation ended (null until analysed).
+    outcome: conversationOutcomeEnum(),
+    fields: jsonb().$type<Record<string, ConversationAnalysisFieldValue>>(),
+    model: text(),
+    analyzedThrough: timestamp(),
+    analyzedAt: timestamp(),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: timestamp(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    foreignKey({
+      name: "conversation_analysis_conversation_workspace_fk",
+      columns: [t.conversationId, t.workspaceId],
+      foreignColumns: [conversation.id, conversation.workspaceId],
+    }).onDelete("cascade"),
+    index("conversation_analysis_workspace_sentiment_idx").on(
+      t.workspaceId,
+      t.sentiment,
+    ),
+    index("conversation_analysis_workspace_follow_up_idx")
+      .on(t.workspaceId)
+      .where(sql`${t.needsFollowUp}`),
   ],
 );
 
@@ -408,8 +660,35 @@ export const messageFeedback = pgTable(
   (t) => [
     uniqueIndex("message_feedback_message_idx").on(t.messageId),
     index("message_feedback_workspace_agent_idx").on(t.workspaceId, t.agentId),
+    // Issue #607: a conversation's thumbs-down replies (resolution rate).
+    index("message_feedback_conversation_idx").on(t.conversationId),
   ],
 );
+
+export const challengeDialectEnum = pgEnum("challenge_dialect", [
+  "najdi",
+  "hijazi",
+  "arabizi",
+  "other",
+]);
+
+/**
+ * Dialect challenge scoreboard (issue #583): the platform owner's review of
+ * one reply of the challenge agent. The dialect is tagged by hand; a reply
+ * marked wrong counts as wrong instead of answered; the asker's words and
+ * the reply are shown on the public page only with `hasConsent`. A reply
+ * with no row counts under `other`, not wrong, not shown.
+ */
+export const challengeReview = pgTable("challenge_review", {
+  messageId: text()
+    .primaryKey()
+    .references(() => message.id, { onDelete: "cascade" }),
+  dialect: challengeDialectEnum().notNull().default("other"),
+  isWrong: boolean().notNull().default(false),
+  hasConsent: boolean().notNull().default(false),
+  reviewedBy: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp().notNull().defaultNow(),
+});
 
 export const unresolvedInquiry = pgTable(
   "unresolved_inquiry",
@@ -471,6 +750,16 @@ export const conversationRelations = relations(
   }),
 );
 
+export const conversationAnalysisRelations = relations(
+  conversationAnalysis,
+  ({ one }) => ({
+    conversation: one(conversation, {
+      fields: [conversationAnalysis.conversationId],
+      references: [conversation.id],
+    }),
+  }),
+);
+
 export const contactRelations = relations(contact, ({ many, one }) => ({
   workspace: one(organization, {
     fields: [contact.workspaceId],
@@ -521,6 +810,10 @@ export const messageSourceRelations = relations(messageSource, ({ one }) => ({
   }),
 }));
 
+export const insertCustomStatusSchema = createInsertSchema(customStatus);
+export const selectCustomStatusSchema = createSelectSchema(customStatus);
+export const updateCustomStatusSchema = createUpdateSchema(customStatus);
+
 export const insertContactSchema = createInsertSchema(contact);
 export const selectContactSchema = createSelectSchema(contact);
 export const updateContactSchema = createUpdateSchema(contact);
@@ -534,6 +827,9 @@ export const selectMessageSchema = createSelectSchema(message);
 
 export const insertMessageSourceSchema = createInsertSchema(messageSource);
 export const selectMessageSourceSchema = createSelectSchema(messageSource);
+
+export const selectConversationAnalysisSchema =
+  createSelectSchema(conversationAnalysis);
 
 export const insertLeadSchema = createInsertSchema(lead);
 export const selectLeadSchema = createSelectSchema(lead);
@@ -551,6 +847,7 @@ export const insertMessageAttachmentSchema =
 export const selectMessageAttachmentSchema =
   createSelectSchema(messageAttachment);
 
+export type SelectCustomStatus = z.infer<typeof selectCustomStatusSchema>;
 export type SelectContact = z.infer<typeof selectContactSchema>;
 export type SelectConversation = z.infer<typeof selectConversationSchema>;
 export type SelectMessage = z.infer<typeof selectMessageSchema>;

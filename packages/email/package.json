@@ -19,7 +19,7 @@
     "@workspace/i18n": "workspace:*",
     "@workspace/ui": "workspace:*",
     "culori": "4.0.2",
-    "nodemailer": "10.0.9",
+    "nodemailer": "10.1.7",
     "react-email": "6.11.17",
     "zod": "catalog:"
   },

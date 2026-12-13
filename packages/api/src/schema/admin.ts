@@ -8,6 +8,7 @@ import {
 } from "@workspace/auth";
 import { PaymentStatus, SubscriptionStatus } from "@workspace/billing";
 import {
+  challengeDialectEnum,
   selectCustomerSchema,
   selectOrderSchema,
   selectSubscriptionSchema,
@@ -323,3 +324,195 @@ export const getFunnelInputSchema = z.object({
 });
 
 export type GetFunnelInput = z.infer<typeof getFunnelInputSchema>;
+
+export const getMarginsInputSchema = z.object({
+  // UTC month, `YYYY-MM`; defaults to the current month.
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .optional(),
+});
+
+export type GetMarginsInput = z.infer<typeof getMarginsInputSchema>;
+
+const marginMoney = z.number();
+
+export const getMarginsResponseSchema = z.object({
+  period: z.string(),
+  rows: z.array(
+    z.object({
+      workspaceId: z.string(),
+      name: z.string(),
+      aiCostUsd: marginMoney,
+      whatsappMessages: z.number(),
+      whatsappFeesUsd: marginMoney,
+      revenueUsd: marginMoney,
+      grossMarginUsd: marginMoney,
+      marginPercent: z.number().nullable(),
+      belowThreshold: z.boolean(),
+    }),
+  ),
+  totals: z.object({
+    aiCostUsd: marginMoney,
+    whatsappFeesUsd: marginMoney,
+    revenueUsd: marginMoney,
+    grossMarginUsd: marginMoney,
+    marginPercent: z.number().nullable(),
+  }),
+  thresholds: z.object({
+    alertMarginPercent: z.number(),
+    monthlySpendCapUsd: z.number().nullable(),
+    minAlertCostUsd: z.number(),
+  }),
+  overSpendCap: z.boolean(),
+  sarPerUsd: z.number(),
+  unconvertedCurrencies: z.array(z.string()),
+  unattributedRevenueUsd: z.number(),
+});
+
+export type GetMarginsResponse = z.infer<typeof getMarginsResponseSchema>;
+
+const healthLevel = z.enum(["at_risk", "watch", "healthy"]);
+
+export const getHealthInputSchema = z.object({
+  // Only this level's workspaces; all by default.
+  level: healthLevel.optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export type GetHealthInput = z.infer<typeof getHealthInputSchema>;
+
+const healthSignal = z.enum([
+  "activation",
+  "conversations",
+  "handover",
+  "quota",
+  "ownerLogin",
+  "payments",
+]);
+
+export const getHealthResponseSchema = z.object({
+  generatedAt: z.string(),
+  total: z.number(),
+  levels: z.record(healthLevel, z.number()),
+  weights: z.record(healthSignal, z.number()),
+  levelBelow: z.object({ atRisk: z.number(), watch: z.number() }),
+  rows: z.array(
+    z.object({
+      workspaceId: z.string(),
+      name: z.string(),
+      createdAt: z.string(),
+      score: z.number(),
+      level: healthLevel,
+      contributions: z.array(
+        z.object({
+          signal: healthSignal,
+          points: z.number(),
+          weight: z.number(),
+          reason: z.string(),
+          values: z.record(z.string(), z.number()),
+        }),
+      ),
+    }),
+  ),
+});
+
+export type GetHealthResponse = z.infer<typeof getHealthResponseSchema>;
+
+/** Dialect challenge scoreboard (issue #583), in display order. */
+export const CHALLENGE_DIALECTS = challengeDialectEnum.enumValues;
+export const challengeDialectSchema = z.enum(CHALLENGE_DIALECTS);
+export type ChallengeDialect = z.infer<typeof challengeDialectSchema>;
+
+export const getChallengeRepliesInputSchema = z.object({
+  /** Every reply shown with consent, instead of the newest replies. */
+  published: booleanQuerySchema.optional(),
+});
+
+export const reviewChallengeReplyInputSchema = z.object({
+  dialect: challengeDialectSchema,
+  isWrong: z.boolean(),
+  hasConsent: z.boolean(),
+});
+
+export type ReviewChallengeReplyInput = z.infer<
+  typeof reviewChallengeReplyInputSchema
+>;
+
+export const getChallengeRepliesResponseSchema = z.object({
+  configured: z.boolean(),
+  replies: z.array(
+    z.object({
+      id: z.string(),
+      createdAt: z.string(),
+      question: z.string().nullable(),
+      reply: z.string(),
+      isRefusal: z.boolean(),
+      /** Null until the owner tags it (counted as `other`). */
+      dialect: challengeDialectSchema.nullable(),
+      isWrong: z.boolean(),
+      hasConsent: z.boolean(),
+    }),
+  ),
+});
+
+export type GetChallengeRepliesResponse = z.infer<
+  typeof getChallengeRepliesResponseSchema
+>;
+
+const challengeTotalsSchema = z.object({
+  answered: z.number(),
+  refused: z.number(),
+  wrong: z.number(),
+});
+
+export const challengeScoreboardSchema = z.object({
+  configured: z.boolean(),
+  generatedAt: z.string(),
+  total: challengeTotalsSchema,
+  dialects: z.array(
+    challengeTotalsSchema.extend({ dialect: challengeDialectSchema }),
+  ),
+  /** Replies shown with the asker's consent, newest first. */
+  examples: z.array(
+    z.object({
+      dialect: challengeDialectSchema,
+      outcome: z.enum(["answered", "refused", "wrong"]),
+      question: z.string().nullable(),
+      reply: z.string(),
+    }),
+  ),
+});
+
+export type ChallengeScoreboard = z.infer<typeof challengeScoreboardSchema>;
+
+/** Cancel flow exit survey answers (issue #585), newest first. */
+export const getCancellationsResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      workspaceId: z.string(),
+      workspaceName: z.string().nullable(),
+      workspaceSlug: z.string().nullable(),
+      subscriptionId: z.string(),
+      variantId: z.string(),
+      reason: z.enum([
+        "price",
+        "not_enough_value",
+        "missing_feature",
+        "switching_tool",
+        "other",
+      ]),
+      details: z.string().nullable(),
+      outcome: z.enum(["canceled", "downgraded", "portal_pending"]),
+      downgradeVariantId: z.string().nullable(),
+      periodEndsAt: z.string(),
+      createdAt: z.string(),
+      winBackResult: z.string().nullable(),
+    }),
+  ),
+});
+
+export type GetCancellationsResponse = z.infer<
+  typeof getCancellationsResponseSchema
+>;

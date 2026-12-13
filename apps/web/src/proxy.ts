@@ -5,6 +5,7 @@ import { getHostedChatFrame } from "@workspace/api/lib/hosted-chat-frame";
 import { config as i18nConfig, resolveLocale } from "@workspace/i18n";
 
 import { appConfig } from "~/config/app";
+import { rememberFirstTouch } from "~/lib/attribution";
 import {
   buildCsp,
   createNonce,
@@ -54,6 +55,8 @@ export const proxy = async (request: NextRequest) => {
     nonce,
     isDev: process.env.NODE_ENV === "development",
     frameAncestors,
+    // Product cards on the hosted chat page (issue #510).
+    remoteImages: frame !== undefined,
     env: process.env,
   });
 
@@ -82,6 +85,7 @@ export const proxy = async (request: NextRequest) => {
   });
 
   response.headers.set(CSP_HEADER, csp);
+  rememberFirstTouch(request, response);
   // Framing rules are enforced even while the CSP is Report-Only. Dotted
   // paths, which skip the proxy, get DENY from next.config.ts
   // (FRAME_DENY_SOURCE).

@@ -2,24 +2,78 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { runAiMarginAlertPass } from "@workspace/api/ai-margin-alerts";
 import { sweepNoticeEmails } from "@workspace/api/appointment-email-outbox";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/api/billing-provider";
+import { runWinBackPass } from "@workspace/api/billing-win-back";
+import {
+  analyzeDueConversations,
+  isConversationAnalysisEnabled,
+} from "@workspace/api/conversation-analysis";
+import { deleteExpiredDemoBots } from "@workspace/api/demo-retention";
+import { runHealthDigestPass } from "@workspace/api/health-digest";
+import {
+  AUTOMATION_BATCH_SIZE,
+  processDueAutomationEvents,
+  pruneAutomationRunLog,
+} from "@workspace/api/inbox-automation";
+import { SLA_SWEEP_BATCH_SIZE, sweepSla } from "@workspace/api/inbox-sla";
+import {
+  drainSallaResyncRequests,
+  enqueueDueSourceResyncs,
+  insertActiveSourceJob,
+} from "@workspace/api/knowledge-schedule";
+import { sweepMetaOutbox } from "@workspace/api/meta-outbox";
+import { isMissionsEnabled, runMissionPass } from "@workspace/api/missions";
+import {
+  RETENTION_SWEEP_BATCH_SIZE,
+  sweepExpiredConversations,
+} from "@workspace/api/privacy-retention";
+import { sweepTelegramOutbox } from "@workspace/api/telegram-outbox";
+import {
+  getVoiceDialer,
+  runVoiceCampaignPass,
+} from "@workspace/api/voice-campaigns";
+import { deleteStaleWaitlistEntries } from "@workspace/api/waitlist-retention";
+import { dispatchDueWebhookEvents } from "@workspace/api/webhook-outbox";
+import {
+  isFullWeeklyReportPass,
+  sendDueWeeklyReports,
+} from "@workspace/api/weekly-report";
+import { runCampaignPass } from "@workspace/api/whatsapp-campaigns";
 import {
   processNextWhatsAppSendJob,
   sweepWhatsAppOutbox,
 } from "@workspace/api/whatsapp-outbox";
 import {
   claimAndProcessNextJob,
+  deleteFinishedMigrationStage,
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_DELAY_MS,
 } from "@workspace/api/worker";
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "@workspace/db";
 import { dataSource, dbClockUtc, ingestionJob } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { logger } from "@workspace/shared/logger";
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
 
+import { DEFAULT_DRAIN_TIMEOUT_MS } from "./drain";
+import { startHeartbeat } from "./heartbeat";
+
+import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
 import type { ReconcileResult } from "@workspace/api/billing-reconcile";
+import type { WinBackPassResult } from "@workspace/api/billing-win-back";
+import type { AnalysisPassResult } from "@workspace/api/conversation-analysis";
+import type { HealthDigestPassResult } from "@workspace/api/health-digest";
+import type { AutomationPassOptions } from "@workspace/api/inbox-automation";
+import type { SlaSweepOptions } from "@workspace/api/inbox-sla";
+import type { SourceScheduleDependencies } from "@workspace/api/knowledge-schedule";
+import type { MissionPassResult } from "@workspace/api/missions";
+import type { RetentionSweepDependencies } from "@workspace/api/privacy-retention";
+import type { VoiceCampaignPassResult } from "@workspace/api/voice-campaigns";
+import type { WebhookDeliveryDeps } from "@workspace/api/webhook-outbox";
+import type { WeeklyReportDependencies } from "@workspace/api/weekly-report";
+import type { CampaignPassResult } from "@workspace/api/whatsapp-campaigns";
 import type {
   WhatsAppOutboxDependencies,
   WhatsAppSendOutcome,
@@ -39,12 +93,42 @@ const DEFAULT_MEMORY_CHECK_INTERVAL_MS = 5_000;
 const DEFAULT_OUTBOX_SWEEP_INTERVAL_MS = 60_000;
 /** One appointment notice email pass (a small batch of due emails) this often. */
 const DEFAULT_NOTICE_EMAIL_INTERVAL_MS = 15_000;
+/** One outbound webhook pass (a small batch of due deliveries) this often. */
+const DEFAULT_WEBHOOK_INTERVAL_MS = 5_000;
+/** One Telegram outbox sweep (replies no push is left to send) this often. */
+const DEFAULT_TELEGRAM_OUTBOX_INTERVAL_MS = 30_000;
+/** One WhatsApp campaign pass this often while nothing could be queued. */
+const DEFAULT_CAMPAIGN_INTERVAL_MS = 5_000;
+/** One mission pass (follow-ups, reply judgments) this often when idle. */
+const DEFAULT_MISSION_INTERVAL_MS = 15_000;
+/** One outbound call campaign pass this often when idle. */
+const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
+/** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
+const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
 const DEFAULT_BILLING_RECONCILE_INTERVAL_MS = 5 * 60_000;
 /** Ceiling for the pass interval while Moyasar rate-limits or errors. */
 const MAX_BILLING_RECONCILE_INTERVAL_MS = 60 * 60_000;
-/** After SIGTERM (or memory pressure) in-flight work gets this long. */
-const DEFAULT_DRAIN_TIMEOUT_MS = 30_000;
+/** One inbox SLA pass (alerts and outcomes, one batch) this often. */
+const DEFAULT_SLA_SWEEP_INTERVAL_MS = 30_000;
+/** One conversation analysis pass (a small batch) this often when idle. */
+const DEFAULT_CONVERSATION_ANALYSIS_INTERVAL_MS = 15_000;
+/** One scheduled re-sync tick (queues due website sources) this often. */
+const DEFAULT_SOURCE_SCHEDULE_INTERVAL_MS = 5 * 60_000;
+/** One conversation retention pass (one batch) this often. */
+const DEFAULT_RETENTION_SWEEP_INTERVAL_MS = 60 * 60_000;
+/** One weekly report pass (a small batch of due recipients) this often. */
+const DEFAULT_WEEKLY_REPORT_INTERVAL_MS = 15 * 60_000;
+/** One inbox automation pass (a small batch of queued events) this often. */
+const DEFAULT_AUTOMATION_INTERVAL_MS = 2_000;
+/** Old rule runs are pruned this often (one batch per prune). */
+const AUTOMATION_PRUNE_INTERVAL_MS = 60 * 60_000;
+/** One AI margin alert pass (the month's report, platform-wide) this often. */
+const DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS = 60 * 60_000;
+/** One health digest pass (sends once per ISO week) this often. */
+const DEFAULT_HEALTH_DIGEST_INTERVAL_MS = 60 * 60_000;
+/** One win-back email pass (cancels 14 days old, one batch) this often. */
+const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
 /** Touched while the worker runs; the Docker HEALTHCHECK reads its mtime. */
 export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "wasil-worker.alive");
@@ -90,6 +174,9 @@ export async function reapStaleIngestionJobs(
     ? eq(dataSource.workspaceId, options.workspaceId)
     : undefined;
 
+  // Staged vectors of a migration that ended (however it ended) are dropped.
+  await deleteFinishedMigrationStage(options.workspaceId);
+
   return db.transaction(async (tx) => {
     // SKIP LOCKED: a row still locked by an abandoned attempt must not stall
     // the reaper (and so every worker's claim loop) behind it.
@@ -124,7 +211,10 @@ export async function reapStaleIngestionJobs(
       )
       .returning({ id: ingestionJob.id, sourceId: ingestionJob.sourceId });
 
-    const requeuedSourceIds = requeuedRows.map((r) => r.sourceId);
+    // An agent-wide job (embedding migration) has no source to move.
+    const requeuedSourceIds = requeuedRows.flatMap((r) =>
+      r.sourceId ? [r.sourceId] : [],
+    );
     if (requeuedSourceIds.length > 0) {
       await tx
         .update(dataSource)
@@ -145,6 +235,8 @@ export async function reapStaleIngestionJobs(
         // The database clock, like a source's updatedAt (failed-refresh check).
         completedAt: dbClockUtc(),
         heartbeatAt: null,
+        // A job that will not run again keeps no copy of its inline text.
+        payload: null,
         errorMessage:
           "Exceeded maximum attempts after stale processing timeout",
       })
@@ -156,7 +248,9 @@ export async function reapStaleIngestionJobs(
       )
       .returning({ id: ingestionJob.id, sourceId: ingestionJob.sourceId });
 
-    const failedSourceIds = failedRows.map((r) => r.sourceId);
+    const failedSourceIds = failedRows.flatMap((r) =>
+      r.sourceId ? [r.sourceId] : [],
+    );
     if (failedSourceIds.length > 0) {
       await tx
         .update(dataSource)
@@ -180,22 +274,24 @@ export async function reapStaleIngestionJobs(
 export function createPostgresJobQueue(): IJobQueue {
   return {
     async enqueue(input: EnqueueIngestionJobInput): Promise<{ jobId: string }> {
-      const [row] = await db
-        .insert(ingestionJob)
-        .values({
-          workspaceId: input.workspaceId,
-          sourceId: input.sourceId,
-          idempotencyKey: input.idempotencyKey,
-          status: "queued",
-          attempts: 0,
-        })
-        .returning({ id: ingestionJob.id });
+      const row = await insertActiveSourceJob(db, input);
+      if (row) return { jobId: row.id };
 
-      if (!row) {
+      // Already queued or running: answer with that run.
+      const [active] = await db
+        .select({ id: ingestionJob.id })
+        .from(ingestionJob)
+        .where(
+          and(
+            eq(ingestionJob.sourceId, input.sourceId),
+            inArray(ingestionJob.status, ["queued", "processing"]),
+          ),
+        )
+        .limit(1);
+      if (!active) {
         throw new Error("Failed to enqueue ingestion job");
       }
-
-      return { jobId: row.id };
+      return { jobId: active.id };
     },
 
     async claimAndProcessNext(
@@ -236,11 +332,6 @@ export function runWhatsAppOutboxTick(
   options: JobQueueOptions = {},
 ): Promise<WhatsAppSendOutcome | null> {
   return processNextWhatsAppSendJob(deps, options);
-}
-
-/** Driver errors embed query parameters (phone numbers, message text). */
-function safeErrorSummary(error: unknown): { errorName: string } {
-  return { errorName: error instanceof Error ? error.name : "Error" };
 }
 
 /** Outbox backfill + unconfirmed-send sweep; failures are logged only. */
@@ -289,16 +380,89 @@ export interface WorkerLoopOptions {
   outboxSweepIntervalMs?: number;
   noticeEmailIntervalMs?: number;
   noticeEmailDeps?: NoticeEmailDependencies;
+  webhookIntervalMs?: number;
+  webhookDeps?: WebhookDeliveryDeps;
+  telegramOutboxIntervalMs?: number;
+  /** One Telegram outbox sweep; null turns it off. */
+  telegramOutbox?: (() => Promise<{ conversations: number }>) | null;
+  campaignIntervalMs?: number;
+  /** One WhatsApp campaign pass; null turns it off. */
+  campaigns?: (() => Promise<CampaignPassResult>) | null;
+  missionIntervalMs?: number;
+  /**
+   * One mission pass; null turns it off. Default: on when a live model is
+   * configured (missions judge replies with it).
+   */
+  missions?: (() => Promise<MissionPassResult>) | null;
+  voiceCampaignIntervalMs?: number;
+  /**
+   * One outbound call campaign pass; null turns it off. Default: on once a
+   * telephony dialer is configured (#481); calls are refused until then.
+   */
+  voiceCampaigns?: (() => Promise<VoiceCampaignPassResult>) | null;
   billingReconcileIntervalMs?: number;
   /** One reconciliation pass; null turns it off. Default: Moyasar if configured. */
   billingReconcile?: (() => Promise<ReconcileResult>) | null;
+  conversationAnalysisIntervalMs?: number;
+  /**
+   * One conversation analysis pass; null turns it off. Default: on when a
+   * live model is configured (never the offline fallback).
+   */
+  conversationAnalysis?: (() => Promise<AnalysisPassResult>) | null;
+  sourceScheduleIntervalMs?: number;
+  /** Overrides for the scheduled re-sync tick; null turns it off. */
+  sourceScheduleDeps?: SourceScheduleDependencies | null;
+  retentionSweepIntervalMs?: number;
+  /** Overrides for the conversation retention sweep; null turns it off. */
+  retentionDeps?: RetentionSweepDependencies | null;
+  /**
+   * Deletes waitlist entries unconfirmed after 30 days (#582), in the
+   * retention sweep; null turns it off. Default: on, except in a worker
+   * scoped to one workspace (the waitlist is platform-wide).
+   */
+  waitlistSweep?: (() => Promise<number>) | null;
+  /**
+   * Deletes unclaimed demo bots past their 14 days (#580), in the retention
+   * sweep; null turns it off. Default as for the waitlist sweep.
+   */
+  demoSweep?: (() => Promise<number>) | null;
+  weeklyReportIntervalMs?: number;
+  /** Overrides for the weekly email report; null turns it off. */
+  weeklyReportDeps?: WeeklyReportDependencies | null;
+  automationIntervalMs?: number;
+  /** Overrides for inbox automation rules; null turns them off. */
+  automationDeps?: Omit<AutomationPassOptions, "workspaceId"> | null;
+  slaSweepIntervalMs?: number;
+  /** Overrides for the inbox SLA sweep; null turns it off. */
+  slaSweepDeps?: Omit<SlaSweepOptions, "workspaceId"> | null;
+  metaOutboxIntervalMs?: number;
+  /** One Messenger and Instagram outbox sweep; null turns it off. */
+  metaOutbox?: (() => Promise<{ conversations: number }>) | null;
+  aiMarginAlertIntervalMs?: number;
+  /**
+   * One AI margin alert pass; null turns it off. Default: on, except in a
+   * worker scoped to one workspace (the pass is platform-wide).
+   */
+  aiMarginAlerts?: (() => Promise<MarginAlertPassResult>) | null;
+  healthDigestIntervalMs?: number;
+  /**
+   * One customer health digest pass; null turns it off. Default: on, except
+   * in a worker scoped to one workspace (the digest is platform-wide).
+   */
+  healthDigest?: (() => Promise<HealthDigestPassResult>) | null;
+  winBackIntervalMs?: number;
+  /**
+   * One win-back email pass (issue #585); null turns it off. Default: on,
+   * except in a worker scoped to one workspace (the pass is platform-wide).
+   */
+  winBack?: (() => Promise<WinBackPassResult>) | null;
   /** Called once when RSS exceeds maxRssMb; every loop then stops. */
   onMemoryPressure?: () => void;
 }
 
 /**
- * Ingestion, the WhatsApp outbox, appointment notice emails and billing
- * reconciliation run as independent loops in one process, so slow or failing
+ * Ingestion, the WhatsApp outbox, appointment notice emails, billing
+ * reconciliation, conversation analysis and the weekly report run as independent loops in one process, so slow or failing
  * indexing never delays outbound replies, and an SMTP or Moyasar outage
  * never delays the others.
  */
@@ -335,13 +499,36 @@ export async function startWorkerLoop(
     signal: controller.signal,
   };
   try {
-    const [ingested, sent, emailed] = await Promise.all([
-      runIngestionLoop(loopOptions),
-      runWhatsAppOutboxLoop(loopOptions),
-      runNoticeEmailLoop(loopOptions),
-      runBillingReconcileLoop(loopOptions),
+    // Loops whose counts make up processedCount; the rest only run.
+    const [counted] = await Promise.all([
+      Promise.all([
+        runIngestionLoop(loopOptions),
+        runWhatsAppOutboxLoop(loopOptions),
+        runNoticeEmailLoop(loopOptions),
+        runWebhookOutboxLoop(loopOptions),
+        runConversationAnalysisLoop(loopOptions),
+        runInboxAutomationLoop(loopOptions),
+        runWeeklyReportLoop(loopOptions),
+      ]),
+      Promise.all([
+        runBillingReconcileLoop(loopOptions),
+        runSourceScheduleLoop(loopOptions),
+        runRetentionSweepLoop(loopOptions),
+        runSlaSweepLoop(loopOptions),
+        runCampaignLoop(loopOptions),
+        runMissionLoop(loopOptions),
+        runVoiceCampaignLoop(loopOptions),
+        runTelegramOutboxLoop(loopOptions),
+        runMetaOutboxLoop(loopOptions),
+        runAiMarginAlertLoop(loopOptions),
+        runHealthDigestLoop(loopOptions),
+        runWinBackLoop(loopOptions),
+      ]),
     ]);
-    return { processedCount: ingested + sent + emailed, memoryExceeded };
+    return {
+      processedCount: counted.reduce((total, count) => total + count, 0),
+      memoryExceeded,
+    };
   } finally {
     clearInterval(memoryWatch);
     options.signal?.removeEventListener("abort", stop);
@@ -356,6 +543,8 @@ export interface RunWorkerOptions extends WorkerLoopOptions {
   /** Liveness file for the container health check; null turns it off. */
   livenessFile?: string | null;
   livenessIntervalMs?: number;
+  /** `Worker heartbeat` log interval (default 5 min) for Cloud Run alerts. */
+  heartbeatIntervalMs?: number;
 }
 
 /**
@@ -388,6 +577,7 @@ export async function runWorker(
     touchLiveness,
     options.livenessIntervalMs ?? DEFAULT_LIVENESS_INTERVAL_MS,
   );
+  const stopHeartbeat = startHeartbeat(options.heartbeatIntervalMs);
 
   let exitCode = 0;
   const loop = startWorkerLoop({
@@ -426,6 +616,7 @@ export async function runWorker(
     if (!finished) {
       // Shutdown started: stop reporting alive and bound the drain.
       clearInterval(liveness);
+      stopHeartbeat();
       const deadline = new Promise<false>((resolve) => {
         drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
       });
@@ -440,6 +631,7 @@ export async function runWorker(
     }
   } finally {
     clearInterval(liveness);
+    stopHeartbeat();
     clearTimeout(drainTimer);
     options.signal?.removeEventListener("abort", stop);
     try {
@@ -457,13 +649,17 @@ export async function runWorker(
  * also needs the Moyasar key: the preset validates its keys on import, and a
  * development worker without keys (SKIP_ENV_VALIDATION) must not call Moyasar
  * unauthenticated. Production always has the key (the startup guard requires
- * the selected provider's keys).
+ * the selected provider's keys). The local/e2e billing sandbox
+ * (`BILLING_PROVIDER=sandbox`) needs no key and never calls Moyasar.
  */
 export function isBillingReconcileEnabled(
   provider: string = SELECTED_BILLING_PROVIDER,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-  return provider === "moyasar" && !!env.MOYASAR_SECRET_KEY?.trim();
+  return (
+    provider === "moyasar" &&
+    (env.BILLING_PROVIDER === "sandbox" || !!env.MOYASAR_SECRET_KEY?.trim())
+  );
 }
 
 async function loadBillingReconcile(): Promise<
@@ -536,6 +732,624 @@ export async function runBillingReconcileLoop(
   }
 
   return checked;
+}
+
+/**
+ * Outbound webhooks (issue #75): each pass delivers the due events (signed),
+ * schedules retries with exponential backoff and dead-letters events past
+ * the attempt limit. A full batch runs the next pass at once. Several worker
+ * instances may run it: rows are claimed with SKIP LOCKED and leased.
+ */
+export async function runWebhookOutboxLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const intervalMs = options.webhookIntervalMs ?? DEFAULT_WEBHOOK_INTERVAL_MS;
+  let delivered = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await dispatchDueWebhookEvents(
+        { workspaceId: options.workspaceId },
+        options.webhookDeps,
+      );
+      claimed = result.claimed;
+      delivered += result.delivered;
+      if (result.claimed > 0) {
+        // Counts only: no URLs or payloads.
+        logger.info(result, "Outbound webhooks processed");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Outbound webhook pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return delivered;
+}
+
+/**
+ * WhatsApp campaigns (issue #531): each pass starts the due campaigns and
+ * queues a batch of each running one into the WhatsApp outbox, within the
+ * per-number throttle and Meta's messaging limit. A pass that queued runs
+ * the next at once. Several worker instances may run it: campaigns and
+ * recipients are claimed with SKIP LOCKED.
+ */
+export async function runCampaignLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.campaigns === null) return 0;
+  const pass =
+    options.campaigns ??
+    (() => runCampaignPass({ workspaceId: options.workspaceId }));
+  const intervalMs = options.campaignIntervalMs ?? DEFAULT_CAMPAIGN_INTERVAL_MS;
+  let queued = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let progressed = false;
+    try {
+      const result = await pass();
+      queued += result.queued;
+      progressed = result.queued + result.skipped > 0;
+      if (progressed || result.started + result.completed + result.failed > 0) {
+        // Counts only: no ids, numbers or content.
+        logger.info(result, "WhatsApp campaign pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "WhatsApp campaign pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (!progressed) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return queued;
+}
+
+/**
+ * Missions (issue #533): each pass starts new missions, then follows up with
+ * a batch of due contacts (send, draft for approval, or judge a reply). A
+ * pass that claimed work runs the next at once. Several worker instances may
+ * run it: contacts are claimed with SKIP LOCKED and leased, and every send is
+ * guarded by the contact's attempt counter.
+ */
+export async function runMissionLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.missions === undefined
+      ? isMissionsEnabled()
+        ? () => runMissionPass({ workspaceId: options.workspaceId })
+        : null
+      : options.missions;
+  if (!pass) return 0;
+  const intervalMs = options.missionIntervalMs ?? DEFAULT_MISSION_INTERVAL_MS;
+  let sent = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await pass();
+      sent += result.sent;
+      claimed = result.claimed + result.started;
+      if (claimed > 0 || result.completed > 0) {
+        // Counts only: no ids, numbers or content.
+        logger.info(result, "Mission pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Mission pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return sent;
+}
+
+/**
+ * Outbound call campaigns (issue #530): each pass starts new campaigns, then
+ * places a batch of due calls (inside calling hours, never to an opted-out
+ * contact). A pass that claimed work runs the next at once. Several worker
+ * instances may run it: contacts are claimed with SKIP LOCKED and leased.
+ */
+export async function runVoiceCampaignLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  // The dialer is read on every pass: the #481 bridge may install it after
+  // the worker started. Without one, a pass does nothing (calls refused).
+  const pass =
+    options.voiceCampaigns === undefined
+      ? async (): Promise<VoiceCampaignPassResult> =>
+          getVoiceDialer()
+            ? runVoiceCampaignPass({ workspaceId: options.workspaceId })
+            : {
+                started: 0,
+                claimed: 0,
+                dialed: 0,
+                deferred: 0,
+                finished: 0,
+                failed: 0,
+                completed: 0,
+              }
+      : options.voiceCampaigns;
+  if (!pass) return 0;
+  const intervalMs =
+    options.voiceCampaignIntervalMs ?? DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS;
+  let dialed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await pass();
+      dialed += result.dialed;
+      claimed = result.claimed + result.started;
+      if (claimed > 0 || result.completed > 0) {
+        // Counts only: no ids, numbers or content.
+        logger.info(result, "Voice campaign pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Voice campaign pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return dialed;
+}
+
+/**
+ * Telegram outbox (issue #568): replies wait in order behind the oldest
+ * pending one, so a push that died mid-send, or a reply whose push never
+ * ran, would hold the chat back. Each pass fails stale claims and sends what
+ * is left, in order. Several worker instances may run it: every send is
+ * claimed under a per-conversation lock.
+ */
+export async function runTelegramOutboxLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.telegramOutbox === null) return 0;
+  const sweep =
+    options.telegramOutbox ??
+    (() =>
+      sweepTelegramOutbox({
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      }));
+  const intervalMs =
+    options.telegramOutboxIntervalMs ?? DEFAULT_TELEGRAM_OUTBOX_INTERVAL_MS;
+  let swept = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await sweep();
+      swept += result.conversations;
+      if (result.conversations > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Telegram outbox swept");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Telegram outbox sweep failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return swept;
+}
+
+/**
+ * Conversation analysis (issue #477): each pass analyses a small batch of
+ * conversations with a visitor message the last analysis did not read
+ * (sentiment, intent, topic, custom fields, triage rules, sentiment
+ * handoff). A pass that claimed work runs the next at once. Several worker
+ * instances may run it: conversations are claimed with SKIP LOCKED and
+ * leased.
+ */
+export async function runConversationAnalysisLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const run =
+    options.conversationAnalysis === undefined
+      ? isConversationAnalysisEnabled()
+        ? () => analyzeDueConversations({ workspaceId: options.workspaceId })
+        : null
+      : options.conversationAnalysis;
+  if (!run) return 0;
+  const intervalMs =
+    options.conversationAnalysisIntervalMs ??
+    DEFAULT_CONVERSATION_ANALYSIS_INTERVAL_MS;
+  let analyzed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await run();
+      claimed = result.claimed;
+      analyzed += result.analyzed;
+      if (result.claimed > 0) {
+        // Counts only: no conversation ids or text.
+        logger.info(result, "Conversation analysis pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Conversation analysis failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return analyzed;
+}
+
+/**
+ * Scheduled re-sync of website sources (issue #46): each tick queues the
+ * due ones as ingestion jobs, which the ingestion loop then runs. Several
+ * worker instances may tick at once: sources are locked with SKIP LOCKED and
+ * one with an active job is never due, so each is queued once. Each tick
+ * also turns the Salla re-sync requests product webhooks left into runs
+ * (issue #99), so none is lost to a worker that died after a run.
+ */
+export async function runSourceScheduleLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.sourceScheduleDeps === null) return 0;
+  const intervalMs =
+    options.sourceScheduleIntervalMs ?? DEFAULT_SOURCE_SCHEDULE_INTERVAL_MS;
+  let enqueued = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await enqueueDueSourceResyncs({
+        ...options.sourceScheduleDeps,
+        workspaceId: options.workspaceId,
+      });
+      enqueued += result.enqueued;
+      if (result.enqueued + result.skipped > 0) {
+        logger.info(result, "Scheduled source re-sync tick");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Scheduled source re-sync failed");
+    }
+    try {
+      const drained = await drainSallaResyncRequests({
+        workspaceId: options.workspaceId,
+      });
+      enqueued += drained.queued;
+      if (drained.queued + drained.dropped > 0) {
+        logger.info(drained, "Salla re-sync requests drained");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Salla re-sync requests failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return enqueued;
+}
+
+/**
+ * Conversation retention (issue #76): each pass deletes one batch of
+ * conversations past their workspace's retention window, stored files
+ * first, then waitlist entries unconfirmed after 30 days (#582) and demo
+ * bots unclaimed after 14 days (#580). A full batch runs the next pass at once. Several worker instances
+ * may run it: conversations are locked with SKIP LOCKED.
+ */
+export async function runRetentionSweepLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.retentionDeps === null) return 0;
+  const intervalMs =
+    options.retentionSweepIntervalMs ?? DEFAULT_RETENTION_SWEEP_INTERVAL_MS;
+  const batchSize =
+    options.retentionDeps?.batchSize ?? RETENTION_SWEEP_BATCH_SIZE;
+  const platformSweep = (
+    sweep: (() => Promise<number>) | null | undefined,
+    fallback: () => Promise<number>,
+  ) => (sweep === undefined ? (options.workspaceId ? null : fallback) : sweep);
+  const platformSweeps = [
+    {
+      name: "Waitlist",
+      run: platformSweep(options.waitlistSweep, () =>
+        deleteStaleWaitlistEntries(),
+      ),
+    },
+    {
+      name: "Demo bot",
+      run: platformSweep(options.demoSweep, () => deleteExpiredDemoBots()),
+    },
+  ];
+  let deleted = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let fullBatch = false;
+    try {
+      const result = await sweepExpiredConversations({
+        ...options.retentionDeps,
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      });
+      deleted += result.deleted;
+      fullBatch = result.deleted >= batchSize;
+      if (result.deleted + result.skipped > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Conversation retention pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Conversation retention failed");
+    }
+    for (const { name, run } of platformSweeps) {
+      if (!run) continue;
+      try {
+        const removed = await run();
+        if (removed > 0) {
+          logger.info({ deleted: removed }, `${name} retention pass`);
+        }
+      } catch (error) {
+        logger.error(safeErrorSummary(error), `${name} retention failed`);
+      }
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return deleted;
+}
+
+/**
+ * Inbox automation rules (issue #479): each pass runs the workspace rules on
+ * a batch of queued events (conversation created or updated, visitor message
+ * received). A full batch runs the next pass at once. Several worker
+ * instances may run it: events are claimed with SKIP LOCKED and leased, and
+ * a rule's run log row makes a retried event a no-op for that rule.
+ */
+export async function runInboxAutomationLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.automationDeps === null) return 0;
+  const intervalMs =
+    options.automationIntervalMs ?? DEFAULT_AUTOMATION_INTERVAL_MS;
+  const batchSize = options.automationDeps?.batchSize ?? AUTOMATION_BATCH_SIZE;
+  let lastPruneAt = Number.NEGATIVE_INFINITY;
+  let processed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let fullBatch = false;
+    if (Date.now() - lastPruneAt >= AUTOMATION_PRUNE_INTERVAL_MS) {
+      lastPruneAt = Date.now();
+      try {
+        const pruned = await pruneAutomationRunLog({
+          workspaceId: options.workspaceId,
+        });
+        if (pruned > 0) logger.info({ pruned }, "Automation run log pruned");
+      } catch (error) {
+        logger.error(
+          safeErrorSummary(error),
+          "Automation run log prune failed",
+        );
+      }
+    }
+    try {
+      const result = await processDueAutomationEvents({
+        ...options.automationDeps,
+        workspaceId: options.workspaceId,
+      });
+      processed += result.processed;
+      fullBatch = result.claimed >= batchSize;
+      if (result.claimed > 0) {
+        // Counts only: no ids or message text.
+        logger.info(result, "Inbox automation pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Inbox automation pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return processed;
+}
+
+/**
+ * Inbox SLAs (issue #521): each pass starts cycles for queue conversations
+ * that match a policy late, sends near-breach and breach alerts and records
+ * met / missed outcomes. A full batch runs the next pass at once. Several
+ * worker instances may run it: cycles are claimed with SKIP LOCKED, and an
+ * alert goes out only with a new (unique) event.
+ */
+export async function runSlaSweepLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.slaSweepDeps === null) return 0;
+  const intervalMs =
+    options.slaSweepIntervalMs ?? DEFAULT_SLA_SWEEP_INTERVAL_MS;
+  let alerts = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let fullBatch = false;
+    try {
+      const deps = options.slaSweepDeps ?? {};
+      const result = await sweepSla({
+        ...deps,
+        workspaceId: options.workspaceId,
+      });
+      alerts += result.alerts;
+      fullBatch = result.checked >= (deps.batchSize ?? SLA_SWEEP_BATCH_SIZE);
+      if (result.started + result.alerts + result.settled > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Inbox SLA pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Inbox SLA pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return alerts;
+}
+
+/**
+ * Weekly email report (issue #512): each pass emails a small batch of
+ * owners and admins still due last week's report (Sunday morning UTC, for
+ * three days). A full batch runs the next pass at once. Several worker
+ * instances may run it: recipients are claimed with SKIP LOCKED. With email
+ * not configured a pass claims nothing.
+ */
+export async function runWeeklyReportLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.weeklyReportDeps === null) return 0;
+  const intervalMs =
+    options.weeklyReportIntervalMs ?? DEFAULT_WEEKLY_REPORT_INTERVAL_MS;
+  let sent = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let fullBatch = false;
+    try {
+      const result = await sendDueWeeklyReports(
+        { workspaceId: options.workspaceId },
+        options.weeklyReportDeps,
+      );
+      sent += result.sent;
+      // A failed send waits for its retry; a batch where every send failed
+      // waits for the interval (no hot loop while the mail provider is down).
+      fullBatch = isFullWeeklyReportPass(result);
+      if (result.claimed > 0) {
+        // Counts only: no addresses or numbers.
+        logger.info(result, "Weekly report pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Weekly report pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return sent;
+}
+
+/**
+ * Messenger and Instagram outbox (issue #107): replies wait in order behind
+ * the oldest pending one, so a push that died mid-send, or a reply whose
+ * push never ran, would hold the thread back. Each pass fails stale claims
+ * and sends what is left, in order. Several worker instances may run it:
+ * every send is claimed under a per-conversation lock.
+ */
+export async function runMetaOutboxLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.metaOutbox === null) return 0;
+  const sweep =
+    options.metaOutbox ??
+    (() =>
+      sweepMetaOutbox({
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      }));
+  const intervalMs =
+    options.metaOutboxIntervalMs ?? DEFAULT_META_OUTBOX_INTERVAL_MS;
+  let swept = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await sweep();
+      swept += result.conversations;
+      if (result.conversations > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Meta outbox swept");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Meta outbox sweep failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return swept;
 }
 
 /**
@@ -659,4 +1473,138 @@ async function runWhatsAppOutboxLoop(
   }
 
   return processedCount;
+}
+
+/**
+ * AI margin alerts (issue #588): each pass builds this UTC month's margin
+ * report and emails the platform admins about workspaces newly below the
+ * alert margin, or the total AI spend newly past the monthly cap. Alerts are
+ * claimed in the database first, so several worker instances send each
+ * once. A worker scoped to one workspace does not run it by default.
+ */
+export async function runAiMarginAlertLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.aiMarginAlerts === undefined
+      ? options.workspaceId
+        ? null
+        : () => runAiMarginAlertPass()
+      : options.aiMarginAlerts;
+  if (!pass) return 0;
+  const intervalMs =
+    options.aiMarginAlertIntervalMs ?? DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS;
+  let alerts = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await pass();
+      alerts += result.alerts;
+      if (result.alerts > 0) {
+        // Counts only: no workspace names or amounts.
+        logger.info(result, "AI margin alert pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "AI margin alert pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return alerts;
+}
+
+/**
+ * Customer health digest (issue #586): each pass emails the platform admins
+ * the riskiest stores, once per ISO week (UTC). The week is claimed in the
+ * database first, so several worker instances send it once. A worker scoped
+ * to one workspace does not run it by default.
+ */
+export async function runHealthDigestLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.healthDigest === undefined
+      ? options.workspaceId
+        ? null
+        : () => runHealthDigestPass()
+      : options.healthDigest;
+  if (!pass) return 0;
+  const intervalMs =
+    options.healthDigestIntervalMs ?? DEFAULT_HEALTH_DIGEST_INTERVAL_MS;
+  let digests = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await pass();
+      digests += result.digests;
+      if (result.digests > 0) {
+        // Counts only: no workspace names or scores.
+        logger.info(result, "Health digest pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Health digest pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return digests;
+}
+
+/**
+ * Win-back emails (issue #585): 14 days after a cancel, once per canceled
+ * period. Several workers may run it: each period is claimed by a
+ * conditional write before its send.
+ */
+export async function runWinBackLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.winBack === undefined
+      ? options.workspaceId
+        ? null
+        : () => runWinBackPass()
+      : options.winBack;
+  if (!pass) return 0;
+  const intervalMs = options.winBackIntervalMs ?? DEFAULT_WIN_BACK_INTERVAL_MS;
+  let sent = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await pass();
+      sent += result.sent;
+      if (result.sent + result.skipped + result.failed > 0) {
+        // Counts only: no workspace ids or addresses.
+        logger.info(result, "Win-back email pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Win-back email pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return sent;
 }

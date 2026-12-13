@@ -169,6 +169,8 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
       .getByRole("button", { name: "Deploy", exact: true })
       .click();
     await expect(page).toHaveURL(/\/deploy$/);
+    // Deploy is a stepper: pick WhatsApp to see its connected numbers.
+    await page.getByRole("radio", { name: /WhatsApp/ }).click();
     await expect(page.getByText(phoneNumberId)).toBeVisible();
 
     expect(health.errors).toEqual([]);

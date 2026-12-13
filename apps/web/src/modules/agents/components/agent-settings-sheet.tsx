@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
@@ -28,11 +28,14 @@ import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
+import { agentModelsSchema, answeringModel } from "../lib/agent-models";
 import { toApiError } from "../lib/api-error";
 import { LanguageField } from "./language-field";
+import { ModelField } from "./model-field";
+import { ReplyStyleField } from "./reply-style-field";
 
 import type { AgentLanguage } from "../lib/create-flow";
-import type { FlowAgent } from "../lib/flow-agent";
+import type { AgentReplyStyle, FlowAgent } from "../lib/flow-agent";
 
 /** Inline "edit name / instructions / language" drawer for the preview step. */
 export function AgentSettingsSheet({
@@ -50,11 +53,36 @@ export function AgentSettingsSheet({
   const queryClient = useQueryClient();
   const errorText = useApiErrorText();
   const savedInstructions = agent.latestVersion?.systemPrompt ?? "";
+  const savedReplyStyle: AgentReplyStyle =
+    agent.latestVersion?.replyStyle ?? "mirror";
+  // The draft's model (what a save edits) and the model of the version chat
+  // answers with; they differ on a published agent until the next release.
+  const storedModel = agent.latestVersion?.modelName;
+  const liveModel = agent.activeModelName ?? storedModel;
 
   const [open, setOpen] = useState(false);
+  const modelsQuery = useQuery({
+    queryKey: ["agent-models", orgId],
+    enabled: open && !!orgId,
+    queryFn: async () => {
+      const res = await fetch(`/api/organizations/${orgId}/agents/models`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw await toApiError(res);
+      return agentModelsSchema.parse(await res.json());
+    },
+  });
+  // The draft's effective model: the stored one, or the plan default when
+  // the stored one is off the plan or catalog.
+  const savedModel = modelsQuery.data
+    ? answeringModel(storedModel, modelsQuery.data).model
+    : "";
+  const [pickedModel, setPickedModel] = useState<string | null>(null);
+  const model = pickedModel ?? savedModel;
   const [name, setName] = useState(agent.agent.name);
   const [instructions, setInstructions] = useState(savedInstructions);
   const [nextLanguage, setNextLanguage] = useState(language);
+  const [replyStyle, setReplyStyle] = useState(savedReplyStyle);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -64,6 +92,7 @@ export function AgentSettingsSheet({
     name: agent.agent.name,
     instructions: savedInstructions,
     language,
+    replyStyle: savedReplyStyle,
   });
 
   const reset = () => {
@@ -71,10 +100,13 @@ export function AgentSettingsSheet({
       name: agent.agent.name,
       instructions: savedInstructions,
       language,
+      replyStyle: savedReplyStyle,
     });
     setName(agent.agent.name);
     setInstructions(savedInstructions);
     setNextLanguage(language);
+    setReplyStyle(savedReplyStyle);
+    setPickedModel(null);
     setNameError(null);
     setSaveError(null);
   };
@@ -97,6 +129,8 @@ export function AgentSettingsSheet({
     // The server switches instructions, refusal phrase and suggested
     // questions that are still at a default; edited ones are kept.
     if (nextLanguage !== snapshot.language) body.language = nextLanguage;
+    if (replyStyle !== snapshot.replyStyle) body.replyStyle = replyStyle;
+    if (model && model !== savedModel) body.modelName = model;
 
     if (Object.keys(body).length === 0) {
       setOpen(false);
@@ -118,6 +152,11 @@ export function AgentSettingsSheet({
       if (!res.ok) throw await toApiError(res);
       await queryClient.invalidateQueries({
         queryKey: ["agent", orgId, agent.agent.id],
+      });
+      // A language switch can reset the starter questions, and the Behaviour
+      // tab reads the instructions for their variables.
+      await queryClient.invalidateQueries({
+        queryKey: ["agent-behaviour", orgId, agent.agent.id],
       });
       await queryClient.invalidateQueries({ queryKey: ["agents", orgId] });
       if (body.language) onLanguageSaved(nextLanguage);
@@ -204,6 +243,20 @@ export function AgentSettingsSheet({
               value={nextLanguage}
               onChange={setNextLanguage}
               hint={t("agents.create.settings.languageHint")}
+            />
+            <ReplyStyleField
+              idPrefix="agent-settings"
+              value={replyStyle}
+              onChange={setReplyStyle}
+            />
+            <ModelField
+              idPrefix="agent-settings"
+              catalog={modelsQuery.data}
+              hasError={modelsQuery.isError}
+              liveModel={liveModel}
+              isPublished={!!agent.agent.currentReleaseId}
+              value={model}
+              onChange={setPickedModel}
             />
             {saveError && (
               <Alert variant="destructive">

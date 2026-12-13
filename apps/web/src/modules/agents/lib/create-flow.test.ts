@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ApiError, apiErrorFromChatError, classifyApiError } from "./api-error";
+import {
+  ApiError,
+  apiErrorFromChatError,
+  classifyApiError,
+  specificApiMessage,
+} from "./api-error";
 import {
   buildFlowSearch,
   canonicalSeedUrl,
@@ -95,6 +100,30 @@ describe("flow params", () => {
       site: "https://acme.sa/",
     };
     expect(read(buildFlowSearch(params).slice(1))).toEqual(params);
+  });
+
+  it("resumes a skipped knowledge step after a reload, and from Home's link", () => {
+    // "Skip for now" moves on with no site; the reloaded URL keeps the step.
+    const skipped = buildFlowSearch({
+      step: "preview",
+      agentId: "agt_1",
+      language: "en",
+      site: null,
+    });
+    expect(skipped).toBe("?step=preview&agent=agt_1&lang=en");
+    expect(read(skipped.slice(1))).toEqual({
+      step: "preview",
+      agentId: "agt_1",
+      language: "en",
+      site: null,
+    });
+    // Home links back into the live step without a language: the UI's.
+    expect(read("step=live&agent=agt_1")).toEqual({
+      step: "live",
+      agentId: "agt_1",
+      language: "ar",
+      site: null,
+    });
   });
 });
 
@@ -291,6 +320,12 @@ describe("classifyApiError", () => {
     ["knowledge.source_limit_reached", "sourceLimit"],
     ["billing.storage_quota_exceeded", "storageQuota"],
     ["abuse.spend_cap_exceeded", "spendCap"],
+    ["agent.model_not_in_plan", "modelNotInPlan"],
+    ["billing.scheduled_resync_required", "scheduleNotInPlan"],
+    ["eval.no_scenarios", "evalNoScenarios"],
+    ["eval.scenario_limit", "evalScenarioLimit"],
+    ["eval.run_in_progress", "evalRunInProgress"],
+    ["agent.eval_gate_failed", "evalGateFailed"],
     ["something.else", "server"],
   ])("maps %s", (code, kind) => {
     expect(
@@ -318,5 +353,31 @@ describe("classifyApiError", () => {
     expect(classifyApiError(refused, { emailVerified: true })).toBe("spendCap");
     expect(apiErrorFromChatError(new Error("Failed to fetch"))).toBeNull();
     expect(apiErrorFromChatError(new Error('{"text":"hi"}'))).toBeNull();
+  });
+});
+
+describe("specificApiMessage", () => {
+  it("keeps the API's sentence only for a specific unmapped code", () => {
+    const twoFactor = new ApiError(
+      403,
+      "error.twoFactorRequired",
+      "Enable 2FA.",
+    );
+    expect(specificApiMessage(twoFactor, "server")).toBe("Enable 2FA.");
+    for (const code of ["common:error.general", "error.general", undefined]) {
+      expect(
+        specificApiMessage(new ApiError(500, code, "Oops."), "server"),
+      ).toBeNull();
+    }
+    expect(
+      specificApiMessage(
+        new ApiError(403, "error.forbidden", "No permission."),
+        "forbidden",
+      ),
+    ).toBeNull();
+    expect(
+      specificApiMessage(new ApiError(422, "x.y", ""), "server"),
+    ).toBeNull();
+    expect(specificApiMessage(new TypeError("fetch"), "network")).toBeNull();
   });
 });

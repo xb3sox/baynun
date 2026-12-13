@@ -65,7 +65,7 @@ export function toExportJson(data: ConversationExport): string {
  * formula: = + - @ (and the full-width forms some locales accept), possibly
  * after leading spaces, or a tab / line break.
  */
-const FORMULA_START = /^(?:[\s　]*[=+\-@＝＋－＠]|[\t\r\n])/;
+export const FORMULA_START = /^(?:[\s　]*[=+\-@＝＋－＠]|[\t\r\n])/;
 
 /**
  * One CSV cell: formula-looking text is prefixed with `'` so a spreadsheet

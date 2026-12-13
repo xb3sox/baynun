@@ -13,3 +13,24 @@ export type InboxMessage = InferResponseType<
   ConversationRoute["messages"]["$get"],
   200
 >["messages"][number];
+
+export type InboxTeams = InferResponseType<Inbox["teams"]["$get"], 200>;
+
+/** This member's auto-translate state (issue #516). */
+export type InboxTranslationSettings = InferResponseType<
+  Inbox["translation"]["$get"],
+  200
+>;
+
+/** A language a member can read and write the inbox in. */
+export type TranslationLanguage = InboxTranslationSettings["languages"][number];
+
+export type ConversationDetail = InferResponseType<
+  ConversationRoute["$get"],
+  200
+>["conversation"];
+
+/** The procedure the AI follows in the thread (issue #476). */
+export type ConversationProcedure = NonNullable<
+  ConversationDetail["procedure"]
+>;

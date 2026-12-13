@@ -1,5 +1,6 @@
 import { createTransport } from "nodemailer";
 
+import { assertSafeEmailHeaders } from "../../utils/headers";
 import { env } from "./env";
 
 import type { EmailProviderStrategy } from "../types";
@@ -7,7 +8,18 @@ import type { EmailProviderStrategy } from "../types";
 const from = env.EMAIL_FROM;
 
 export const strategy = {
-  send: async ({ to, subject, html, text }) => {
+  send: async ({
+    to,
+    subject,
+    html,
+    text,
+    messageId,
+    inReplyTo,
+    references,
+    replyTo,
+    headers,
+  }) => {
+    assertSafeEmailHeaders(headers);
     const transporter = createTransport({
       host: env.NODEMAILER_HOST,
       port: env.NODEMAILER_PORT,
@@ -29,6 +41,11 @@ export const strategy = {
       subject,
       html,
       text,
+      messageId,
+      inReplyTo,
+      references,
+      replyTo,
+      headers,
     });
   },
 } satisfies EmailProviderStrategy;

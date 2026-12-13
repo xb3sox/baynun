@@ -2,7 +2,9 @@
   "user": {
     "home": {
       "title": "Dashboard",
-      "description": "Overview of your personal account's activity across all your projects."
+      "description": "Overview of your personal account's activity across all your projects.",
+      "heading": "Your workspaces",
+      "pickerDescription": "Open a workspace, or create a new one."
     }
   },
   "organization": {
@@ -13,7 +15,7 @@
   },
   "home": {
     "heading": "Overview",
-    "description": "What your assistant did and what needs you, from your workspace's real data.",
+    "description": "What needs you today, from your workspace's real data. Trends are in Analytics.",
     "periodLabel": "Period",
     "period": {
       "7": "Last 7 days",
@@ -40,13 +42,14 @@
     },
     "setup": {
       "title": "Get your agent live",
-      "description": "Four steps from a new agent to one answering your customers.",
+      "description": "Five steps from a new agent to its first real conversation.",
       "progress": "{{done}} of {{total}} done",
       "hide": "Hide",
       "hideLabel": "Hide the setup checklist",
       "show": "Show setup steps",
       "done": "Done",
       "notDone": "Not done yet",
+      "optional": "Optional",
       "create": {
         "title": "Create your agent",
         "todo": "Choose your type of business, a name and a tone. It takes about a minute.",
@@ -54,55 +57,64 @@
         "action": "Create your agent"
       },
       "knowledge": {
-        "title": "Give it your content",
+        "title": "Add a source",
         "todo": "Add your website or paste your information, so it answers from what you know.",
         "needsKnowledge": "{{name}} has nothing to answer from yet. Add your website, files or text.",
         "processing": "{{name}} is reading your sources. This usually takes a minute or two.",
         "done": "{{name}} has knowledge to answer from.",
-        "action": "Add knowledge"
+        "action": "Add a source"
       },
       "preview": {
-        "title": "Try it before your customers do",
-        "todo": "Ask it a few real questions in the playground.",
+        "title": "Test it in the playground",
+        "todo": "Ask it a few real questions before your customers do.",
         "done": "You tried it in the playground.",
         "action": "Open the playground"
       },
       "live": {
-        "title": "Publish it and reach your customers",
-        "todo": "Publish the agent, then add the chat to your website or connect WhatsApp.",
-        "waiting": "Published. Waiting for the first chat on your website, or for a connected WhatsApp number.",
-        "done": "A visitor started a chat through your website widget {{when}}.",
-        "doneWhatsApp": "Your WhatsApp number is connected to the agent.",
+        "title": "Publish on your website",
+        "todo": "Publish the agent, then add the chat to your website.",
+        "waiting": "Published. Paste the embed code on your website; this step completes when the chat loads there.",
+        "done": "The chat is live on {{host}}.",
+        "doneVisitor": "A visitor started a conversation on your website {{when}}.",
         "action": "Publish",
-        "embedAction": "Get the embed code",
-        "whatsappAction": "Connect WhatsApp"
-      }
+        "embedAction": "Get the embed code"
+      },
+      "conversation": {
+        "title": "Your first real conversation",
+        "todo": "Once the agent is published, its first conversation with a customer shows here.",
+        "waiting": "Waiting for the first customer to write on your website, hosted page or WhatsApp.",
+        "done": "A customer started a conversation {{when}}."
+      },
+      "whatsapp": {
+        "title": "Connect WhatsApp",
+        "todo": "Answer customers on WhatsApp too, with your WhatsApp Business number.",
+        "waiting": "Your WhatsApp number is connected. Publish the agent so it answers there.",
+        "done": "Your WhatsApp number is connected to the agent.",
+        "action": "Connect WhatsApp"
+      },
+      "complete": "Setup complete: your agent is live.",
+      "completeAction": "Manage agents"
     },
     "metrics": {
       "title": "Activity",
       "noData": "No data yet",
       "conversations": "Conversations started",
-      "conversationsNote": "Website, hosted page and WhatsApp. Playground tests are not counted.",
       "handedOff": "Handed to your team",
       "share": "{{percent}} of conversations started",
       "leads": "Leads captured",
       "appointments": "Appointment requests",
       "unanswered": "Questions it could not answer",
       "unansweredShare": "{{percent}} of AI replies",
-      "aiReplies": "AI replies this month",
+      "aiReplies": "AI credits this month",
       "aiRepliesValue": "{{used}} of {{limit}}",
-      "aiRepliesNote": "Your plan's monthly limit, counted per calendar month (UTC), playground included."
+      "aiRepliesNote": "Your plan's monthly limit: each AI reply uses at least 1 credit; larger models use more. Counted per calendar month (UTC), playground included."
     },
     "chart": {
-      "title": "Conversations per day",
-      "summary": "{{period}}: {{total}} conversations in total. Busiest day: {{day}} ({{count}}).",
-      "summaryEmpty": "{{period}}: no conversations yet.",
-      "showTable": "Show as a table",
       "date": "Day",
       "conversations": "Conversations"
     },
     "attention": {
-      "title": "Needs attention",
+      "title": "Needs you",
       "empty": "Nothing needs you right now.",
       "waiting": "Waiting for a teammate",
       "failedWhatsApp": "WhatsApp messages that failed to send (last 30 days)",
@@ -110,26 +122,92 @@
       "visitor": "Visitor",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your assistant could not answer"
+      "unanswered": "Questions your agent could not answer",
+      "newLeads": "New leads to contact",
+      "openLeads": "Open leads",
+      "todayAppointments": "Today's appointments",
+      "appointment": "Appointment",
+      "openAppointments": "Open appointments"
     },
     "error": {
       "title": "The overview did not load",
-      "description": "Your data is safe. Try again in a moment.",
+      "description": "Your data is safe. Check your connection, then try again.",
       "retry": "Try again"
+    },
+    "assistant": {
+      "title": "Ask about your workspace",
+      "description": "Answers come from your workspace's conversations. It only reads: any change it suggests needs your click.",
+      "label": "Your question",
+      "placeholder": "For example: what were the top unanswered questions this week?",
+      "send": "Ask",
+      "thinking": "Reading your workspace…",
+      "startOver": "Start over",
+      "you": "You",
+      "assistant": "Assistant",
+      "suggestionsLabel": "Try asking",
+      "suggestions": {
+        "unanswered": "What were the top unanswered questions this week?",
+        "followUp": "Which conversations need a follow-up?",
+        "summary": "How did this week compare to last week?"
+      },
+      "sources": "Conversations in this answer",
+      "untitled": "Conversation",
+      "proposals": "Suggested changes",
+      "proposalsHint": "Nothing changes until you apply it.",
+      "action": {
+        "resolve_conversation": "Resolve “{{title}}”",
+        "set_priority": "Set “{{title}}” to {{priority}} priority",
+        "dismiss_question": "Dismiss the question “{{question}}”"
+      },
+      "priority": {
+        "urgent": "urgent",
+        "high": "high",
+        "normal": "normal",
+        "low": "low"
+      },
+      "apply": "Apply",
+      "applied": "Applied",
+      "appliedToast": "Change applied.",
+      "applyError": "That change could not be applied. It may have changed already.",
+      "error": {
+        "generic": "The assistant could not answer. Try again.",
+        "notConfigured": "The assistant is not available yet.",
+        "rateLimited": "Too many questions in a minute. Wait a moment, then try again.",
+        "spendCap": "Your workspace reached its AI spending limit for now."
+      }
     }
+  },
+  "loadError": {
+    "fix": "Your data is safe. Check your connection, then try again."
   },
   "analytics": {
     "heading": "Analytics",
-    "description": "How customers reach your assistant and how it copes, from your workspace's real data.",
+    "description": "How customers reach your agent and how it copes, from your workspace's real data.",
+    "filter": {
+      "agent": "Agent",
+      "allAgents": "All agents"
+    },
+    "export": "Export CSV",
     "metrics": {
       "title": "Key numbers",
       "csat": "Customer satisfaction",
       "csatNone": "No ratings yet",
-      "csatNote": "Share of ratings marked helpful: {{up}} helpful, {{down}} not helpful."
+      "csatNote": "Share of ratings marked helpful: {{up}} helpful, {{down}} not helpful.",
+      "costPerReply": "AI cost per reply",
+      "costPerReplyNote": "{{credits}} credits for {{replies}} completed AI replies; larger models use more credits. Static notices and interrupted replies are not included."
+    },
+    "sla": {
+      "title": "SLA targets",
+      "firstResponse": "First response on time",
+      "nextResponse": "Next response on time",
+      "resolution": "Resolved on time",
+      "note": "{{met}} met, {{missed}} missed",
+      "none": "No SLA results yet"
     },
     "chart": {
       "title": "Conversations and handoffs per day",
-      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team."
+      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team.",
+      "empty": "{{period}}: no conversations to chart yet. They appear here as customers write in."
     },
     "channels": {
       "title": "Conversations by channel",
@@ -151,8 +229,99 @@
     },
     "error": {
       "title": "Analytics did not load",
-      "description": "Your data is safe. Try again in a moment.",
+      "description": "Your data is safe. Check your connection, then try again.",
       "retry": "Try again"
+    },
+    "insights": {
+      "title": "Conversation insights",
+      "description": "From {{analyzed}} conversations analysed in this period: how customers felt, what they asked about and who still waits for your team.",
+      "empty": "No conversation has been analysed in this period yet. Each conversation is analysed about a minute after it goes quiet.",
+      "share": "{{percent}}",
+      "sentiment": {
+        "title": "Customer sentiment",
+        "positive": "Positive",
+        "neutral": "Neutral",
+        "negative": "Negative"
+      },
+      "topics": {
+        "title": "Top topics",
+        "empty": "No topics yet."
+      },
+      "followUp": {
+        "title": "Needs follow-up",
+        "empty": "No customer is waiting for a follow-up."
+      }
+    },
+    "resolution": {
+      "title": "AI resolution rate",
+      "description": "Conversations your agent resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
+      "empty": "No analysed conversation has finished in this period yet. Each conversation is analysed about a minute after it goes quiet.",
+      "rate": "Resolved by AI",
+      "rateNote": "{{resolved}} of {{settled}} finished conversations whose 7-day return window is over. Conversations still going on are not counted.",
+      "pending": "{{n}} more finished in the last 7 days: pending until 7 days pass without the customer coming back with the same issue.",
+      "channel": "Channel",
+      "allChannels": "All channels",
+      "outcomes": {
+        "title": "How conversations ended",
+        "resolved": "Resolved",
+        "lead": "Lead captured",
+        "booked": "Booked",
+        "escalated": "Handed to your team",
+        "unresolved": "Unresolved",
+        "ongoing": "Still going on"
+      },
+      "excluded": {
+        "title": "Resolved, but not counted",
+        "humanTookPart": "A teammate took part",
+        "unhappy": "Customer was unhappy",
+        "cameBack": "Came back with the same issue",
+        "none": "Every resolved conversation counted."
+      },
+      "byChannel": "By channel",
+      "byAgent": "By agent",
+      "columns": {
+        "finished": "Finished",
+        "resolved": "Resolved by AI",
+        "rate": "Rate"
+      }
+    },
+    "tabs": {
+      "label": "Analytics sections",
+      "overview": "Overview",
+      "team": "Team performance"
+    },
+    "team": {
+      "title": "Team performance",
+      "description": "How each team member and team looks after customers: conversations handled, response and resolution times, and ratings.",
+      "range": "Date range",
+      "rangeDefault": "Last 30 days",
+      "rangeReset": "Show the last 30 days",
+      "apply": "Apply",
+      "rangeNote": "{{from}} to {{to}}, in your workspace time zone ({{timeZone}}).",
+      "staff": {
+        "title": "Team members",
+        "name": "Team member"
+      },
+      "teams": {
+        "title": "Teams",
+        "name": "Team",
+        "empty": "No teams yet. Teams you create for inbox routing appear here."
+      },
+      "columns": {
+        "conversations": "Conversations handled",
+        "firstResponse": "Avg. first response",
+        "resolution": "Avg. resolution time",
+        "csat": "Satisfaction"
+      },
+      "median": "Median {{value}}",
+      "ratings": "Ratings: {{count}}",
+      "none": "No data",
+      "definitions": "First response runs from the handoff to a person until the first reply from your team. Resolution time runs from the start or reopening of a conversation until it is resolved. Ratings count for the assigned team member, and each team counts the conversations in its queue. Playground tests are not counted.",
+      "error": {
+        "title": "Team performance did not load",
+        "description": "Your data is safe. Check your connection, then try again.",
+        "retry": "Try again"
+      }
     }
   },
   "agents": {
@@ -165,12 +334,13 @@
     "hostedChatChannel": "Hosted chat",
     "noChannelData": "No channel data yet",
     "activityUnavailable": "Activity unavailable",
+    "statsError": "Failed to load agent activity",
     "knowledgeReadiness": "Knowledge sources ready",
     "overviewKnowledgePending": "No sources are ready yet.",
     "overview": "Overview",
     "knowledge": "Knowledge",
     "playground": "Playground",
-    "publish": "Publish Release",
+    "publish": "Publish release",
     "publishing": "Publishing...",
     "agentStatus": {
       "draft": "Draft",
@@ -195,7 +365,9 @@
       "test": "Test",
       "behaviour": "Behaviour",
       "releases": "Releases",
-      "settings": "Settings"
+      "settings": "Settings",
+      "flows": "Flows",
+      "evals": "Simulations"
     },
     "playgroundPanel": "Sources and settings",
     "playgroundSourcesEmpty": "Select a citation on an answer to read the source passage.",
@@ -224,6 +396,7 @@
     "refusalPhraseLabel": "Refusal Phrase",
     "hostedNotFoundTitle": "Agent not found",
     "hostedNotFoundDescription": "This hosted support chat is unavailable or not published yet.",
+    "hostedCountryBlocked": "Chat is not available in your region.",
     "talkToHuman": "Talk to a human",
     "escalating": "Connecting...",
     "poweredByWasil": "Powered by Wasil",
@@ -239,14 +412,18 @@
     "hostedCsatDown": "Not helpful",
     "hostedCsatThanks": "Thanks for your feedback.",
     "hostedCsatError": "Your rating was not saved. Try again.",
-    "hostedGreeting": "Hi! How can I help you?",
+    "hostedGreeting": "How can I help?",
+    "hostedAiChip": "AI agent",
     "hostedSuggestedHelp": "What can you help me with?",
     "hostedSuggestedContact": "How can I reach a team member?",
     "hostedEmpty": "Ask a question to get started.",
+    "hostedQuickReplies": "Quick replies",
+    "hostedFollowUps": "Suggested replies",
+    "hostedChoiceView": "View details",
     "hostedMessageLabel": "Support message",
     "hostedMessagePlaceholder": "Write a message...",
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
-    "analyticsTitle": "Operational Analytics",
+    "analyticsTitle": "Response times and cost",
     "resolutionRate": "Resolution Rate",
     "escalationRate": "Escalation Rate",
     "avgLatency": "Avg Latency",
@@ -254,10 +431,10 @@
     "totalCost": "Estimated Cost",
     "totalLeads": "Captured Leads",
     "openInquiries": "Open Inquiries",
-    "inquiriesTitle": "Unresolved Inquiries",
+    "inquiriesTitle": "Questions waiting for an answer",
     "inquiriesEmpty": "No unresolved inquiries right now.",
-    "resolveToQa": "Add to Knowledge",
-    "answerPlaceholder": "Write verified answer...",
+    "resolveToQa": "Add to knowledge",
+    "answerPlaceholder": "Write the answer customers should get",
     "inquiryResolved": "Added Q&A answer to agent knowledge.",
     "inquiryResolveError": "Failed to add answer to knowledge.",
     "analyticsError": "Failed to load operational analytics.",
@@ -280,7 +457,7 @@
       "logoError": "Enter a link that starts with http:// or https://.",
       "badgeLabel": "Show “Powered by Wasil”",
       "badgeHint": "Shown at the bottom of the chat.",
-      "badgeLocked": "Your plan always shows this badge. Upgrade to Premium to hide it.",
+      "badgeLocked": "Your plan always shows this badge. Upgrade to Growth to hide it.",
       "save": "Save appearance",
       "saving": "Saving...",
       "saved": "Appearance saved",
@@ -328,6 +505,435 @@
         }
       }
     },
+    "countryAccess": {
+      "title": "Country access",
+      "description": "Choose which countries can chat with this agent on your site and the hosted page.",
+      "modeLegend": "Who can chat",
+      "modes": {
+        "off": "Everyone",
+        "allow": "Only these countries",
+        "block": "Everyone except these countries"
+      },
+      "countriesLabel": "Countries",
+      "countriesHint": "Two-letter country codes, separated by commas.",
+      "invalid": "Not a two-letter country code: {{codes}}",
+      "empty": "Add at least one country, or choose Everyone.",
+      "unknownHint": "If a visitor's country can't be detected, they can still chat. Refused visitors see a short message, and no AI credits are used.",
+      "save": "Save country access",
+      "saving": "Saving…",
+      "saved": "Country access saved",
+      "saveError": "Couldn't save country access. Try again."
+    },
+    "behaviour": {
+      "loadError": "Unable to load the behaviour settings.",
+      "readOnly": "Only members who can edit agents can change these settings.",
+      "saving": "Saving…",
+      "prompts": {
+        "title": "Starter questions",
+        "description": "Up to {{max}} questions customers can tap before their first message, in the widget, the hosted chat page and the Test tab. Saved changes apply right away.",
+        "label": "Question {{number}}",
+        "placeholder": "For example: What are your opening hours?",
+        "add": "Add question",
+        "remove": "Remove question {{number}}",
+        "empty": "No starter questions yet.",
+        "hint": "Short questions your knowledge can answer work best.",
+        "tooMany": "Use at most {{max}} questions.",
+        "tooLong": "Keep each question to {{length}} characters or fewer.",
+        "save": "Save questions",
+        "saved": "Starter questions saved"
+      },
+      "followUps": {
+        "title": "Suggested replies",
+        "description": "After each answer, the agent offers up to {{max}} short follow-up questions customers can tap, in the widget and the hosted chat page. Saved changes apply right away.",
+        "enable": "Suggest follow-up replies",
+        "enableHint": "Written in the customer's language. Not shown after a handoff to your team, outside business hours or when the agent cannot answer.",
+        "save": "Save suggested replies",
+        "saved": "Suggested replies saved"
+      },
+      "clarify": {
+        "title": "Clarifying questions",
+        "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
+        "enable": "Ask a clarifying question",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "save": "Save clarifying questions",
+        "saved": "Clarifying questions saved"
+      },
+      "hours": {
+        "title": "Business hours",
+        "description": "Outside these hours the agent sends your offline reply instead of answering. Saved changes apply right away.",
+        "enable": "Use business hours",
+        "enableHint": "When off, the agent answers at any time.",
+        "timezone": "Time zone",
+        "daysLegend": "Opening hours",
+        "closed": "Closed",
+        "opensAt": "{{day}}: opens at",
+        "closesAt": "{{day}}: closes at",
+        "addSlot": "Add hours",
+        "addSlotFor": "Add hours on {{day}}",
+        "removeSlot": "Remove {{start}} to {{end}} on {{day}}",
+        "errors": {
+          "range": "Each closing time must be after its opening time.",
+          "noHours": "Open at least one day, or turn business hours off."
+        },
+        "offlineLabel": "Offline reply",
+        "offlineHint": "Sent when a customer writes outside these hours. Leave it empty to send a standard reply in English.",
+        "save": "Save business hours",
+        "saved": "Business hours saved"
+      },
+      "variables": {
+        "title": "Prompt variables",
+        "description": "Write a name in curly braces in the instructions, like {{example}}, and the agent fills in its value before each reply. Saved changes apply right away.",
+        "builtin": "is always filled in with your workspace name.",
+        "keyLabel": "Variable {{number}} name",
+        "valueLabel": "Variable {{number}} value",
+        "add": "Add variable",
+        "addMissing": "Add them",
+        "remove": "Remove variable {{number}}",
+        "empty": "No variables yet.",
+        "missing": "Your instructions use these variables without a value. Add and save a value for each before you publish:",
+        "inUse": "The published version still uses a variable you removed or emptied. Keep its value, or publish instructions without it first.",
+        "errors": {
+          "keyInvalid": "Use English letters, digits and underscores only, and do not start with a digit.",
+          "keyReserved": "This name is built in. Choose another name.",
+          "keyDuplicate": "This name is already used above.",
+          "valueMissing": "Enter a value."
+        },
+        "save": "Save variables",
+        "saved": "Prompt variables saved"
+      },
+      "analysis": {
+        "title": "Conversation analysis",
+        "description": "Every conversation gets a sentiment, an intent and a topic for Analytics, about a minute after it goes quiet. Add your own fields to extract, and rules that set priority and labels from the results. Saved changes apply to the next analysis; each analysis is a small AI request counted in your AI spend.",
+        "hint": "Rules act once, when a conversation first matches them, so a priority or label your team changes stays.",
+        "save": "Save analysis settings",
+        "saved": "Analysis settings saved",
+        "handoff": {
+          "label": "Hand upset customers to your team",
+          "hint": "When a conversation turns negative, the AI stops answering and the conversation waits for a teammate in the inbox. Off by default."
+        },
+        "builtin": {
+          "sentiment": "Sentiment",
+          "topic": "Topic",
+          "intent": "Intent",
+          "needs_follow_up": "Needs follow-up"
+        },
+        "types": {
+          "enum": "List of values",
+          "text": "Text",
+          "number": "Number",
+          "date": "Date"
+        },
+        "priority": {
+          "urgent": "Urgent",
+          "high": "High",
+          "normal": "Normal",
+          "low": "Low"
+        },
+        "fields": {
+          "legend": "Custom fields",
+          "hint": "Up to {{max}} values to extract from each conversation, such as an order number or a product. Leave a value empty when the conversation does not say it.",
+          "empty": "No custom fields yet.",
+          "unnamed": "Unnamed field",
+          "name": "Field {{number}} name",
+          "namePlaceholder": "For example: Order number",
+          "type": "Field {{number}} type",
+          "options": "Field {{number}} values",
+          "optionsPlaceholder": "Values separated by commas",
+          "remove": "Remove field {{number}}",
+          "add": "Add field"
+        },
+        "rules": {
+          "legend": "Triage rules",
+          "hint": "When an extracted value matches, set the conversation's priority and add labels.",
+          "empty": "No rules yet.",
+          "when": "When",
+          "equals": "is",
+          "field": "Rule {{number}} field",
+          "value": "Rule {{number}} value",
+          "pickValue": "Choose a value",
+          "valuePlaceholder": "For example: refund",
+          "remove": "Remove rule {{number}}",
+          "setPriority": "Set priority to",
+          "keep": "Keep as is",
+          "priority": "Rule {{number}} priority",
+          "addLabels": "Add labels (up to {{max}})",
+          "noLabels": "No labels yet. Create them from the inbox.",
+          "add": "Add rule",
+          "yes": "Yes",
+          "no": "No"
+        },
+        "errors": {
+          "fieldName": "Give field {{number}} a name of {{max}} characters or fewer.",
+          "fieldNameTaken": "Field {{number}} has the same name as another field.",
+          "enumOptions": "Add at least one value to field {{number}}, separated by commas.",
+          "ruleField": "Rule {{number}} uses a field that no longer exists. Choose another field or remove the rule.",
+          "ruleValue": "Choose or type the value rule {{number}} matches.",
+          "ruleAction": "Rule {{number}} needs a priority or at least one label."
+        }
+      },
+      "procedures": {
+        "title": "Procedures",
+        "description": "Step-by-step playbooks the agent follows when a conversation matches, for example a return request. Saved changes are a draft: publish the agent to make them live.",
+        "empty": "No procedures yet.",
+        "add": "Add procedure",
+        "editShort": "Edit",
+        "edit": "Edit {{name}}",
+        "delete": "Delete {{name}}",
+        "stepCount": "Steps: {{count}}",
+        "newTitle": "New procedure",
+        "editTitle": "Edit procedure",
+        "dialogDescription": "When a conversation matches the trigger, the agent follows these steps in order, one procedure at a time. A step can use one of the agent's enabled actions; write actions still wait for a teammate's approval.",
+        "nameLabel": "Name",
+        "namePlaceholder": "For example: Return request",
+        "triggerLabel": "When to use it",
+        "triggerPlaceholder": "For example: The customer wants to return or exchange an item.",
+        "triggerHint": "Describe the customer's request in a sentence or two.",
+        "stepsLegend": "Steps",
+        "stepLabel": "Step {{number}}",
+        "stepInstruction": "Step {{number}} instructions",
+        "stepPlaceholder": "For example: Ask for the order number.",
+        "stepsHint": "Up to {{max}} steps. Write each step as one thing the agent does or asks.",
+        "toolLabel": "Action for step {{number}}",
+        "noTool": "No action",
+        "toolUnavailable": "Unavailable action",
+        "addStep": "Add step",
+        "removeStep": "Remove step {{number}}",
+        "moveUp": "Move step {{number}} up",
+        "moveDown": "Move step {{number}} down",
+        "errors": {
+          "required": "This field is required.",
+          "tooLong": "Keep it to {{max}} characters or fewer.",
+          "noSteps": "Add at least one step.",
+          "toolUnavailable": "A step uses an action that is off or was deleted. Turn it on in Actions or pick another."
+        },
+        "cancel": "Cancel",
+        "save": "Save procedure",
+        "saved": "Procedure saved as a draft. Publish to make it live.",
+        "deleteTitle": "Delete this procedure?",
+        "deleteDescription": "The agent stops following it once you publish. Procedure:",
+        "deleteConfirm": "Delete"
+      }
+    },
+    "flows": {
+      "title": "Flows",
+      "description": "Guided conversations with buttons and questions. When a flow's trigger matches, it answers before the AI, on the widget, the hosted page and WhatsApp. Saved changes are a draft: publish the agent to make them live.",
+      "loadError": "Could not load flows.",
+      "readOnly": "Only members who can edit agents can change flows.",
+      "draftBanner": "Flow changes are saved as a draft. Publish the agent to make them live.",
+      "empty": "No flows yet. Start from a template or a blank flow.",
+      "new": "Blank flow",
+      "untitled": "New flow",
+      "templatesTitle": "Start from a template",
+      "useTemplate": "Use template",
+      "limit": "An agent can have up to {{max}} flows.",
+      "edit": "Edit {{name}}",
+      "editShort": "Edit",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete this flow?",
+      "deleteDescription": "Customers stop seeing it once you publish. Flow:",
+      "deleteConfirm": "Delete",
+      "cancel": "Cancel",
+      "enabled": "{{name}} is on",
+      "state": {
+        "on": "On",
+        "off": "Off"
+      },
+      "stepCount": "Steps: {{count}}",
+      "triggerSummary": {
+        "conversation_start": "Starts every new conversation",
+        "keyword": "Keywords: {{keywords}}",
+        "button": "Starter button: {{label}}"
+      },
+      "saved": "Flow saved as a draft. Publish to make it live.",
+      "saving": "Saving…",
+      "editor": {
+        "back": "Back to flows",
+        "newTitle": "New flow",
+        "editTitle": "Edit flow",
+        "nameLabel": "Flow name",
+        "enabledLabel": "Flow is on",
+        "enabledHint": "A flow that is off never starts.",
+        "triggerLabel": "Starts when",
+        "triggers": {
+          "conversation_start": "A new conversation starts",
+          "keyword": "The customer sends a keyword",
+          "button": "The customer taps a starter button"
+        },
+        "keywordsLabel": "Keywords",
+        "keywordsHint": "Separate keywords with commas. A keyword matches as a whole word, in any letter case.",
+        "buttonLabel": "Starter button label",
+        "buttonHint": "Shown with the starter questions before the first message.",
+        "save": "Save flow",
+        "paletteLabel": "Add a step",
+        "add": "Add: {{type}}",
+        "canvasLabel": "Flow canvas",
+        "canvasHint": "Drag from a dot to connect two steps, or pick the next step in the panel. Select a step to edit it; press Delete to remove it.",
+        "problemsTitle": "Fix these before saving:",
+        "problemIn": "{{step}}: {{problem}}"
+      },
+      "nodes": {
+        "start": "Start",
+        "message": "Send message",
+        "buttons": "Buttons",
+        "question": "Ask a question",
+        "condition": "Condition",
+        "http": "HTTP action",
+        "handoff": "Hand off to a teammate",
+        "ai": "Hand back to AI",
+        "end": "End"
+      },
+      "inspector": {
+        "title": "Step",
+        "stepLabel": "Step to edit",
+        "startHint": "The flow begins here when its trigger matches.",
+        "aiHint": "The AI answers from here, with the conversation so far. Connect any exit here to hand back to the AI.",
+        "textLabel": "Message",
+        "textHint": "Write {{example}} to insert a saved answer.",
+        "buttonsLegend": "Buttons",
+        "buttonsHint": "Up to {{max}} buttons of {{length}} characters. WhatsApp shows up to 3 as buttons and more as a list. A reply that matches no button goes to the AI.",
+        "buttonText": "Button {{number}}",
+        "addButton": "Add button",
+        "removeButton": "Remove button {{number}}",
+        "variableLabel": "Save the answer as",
+        "variableHint": "Letters, digits and underscores. The names {{fields}} also save a lead.",
+        "validationLabel": "Expected answer",
+        "validations": {
+          "text": "Any text",
+          "email": "Email address",
+          "phone": "Phone number",
+          "number": "Number"
+        },
+        "retryLabel": "Ask again with",
+        "retryHint": "Optional. Sent when the answer is not valid, up to twice; then the AI takes over.",
+        "conditionVariable": "Saved answer",
+        "operatorLabel": "Check",
+        "operators": {
+          "equals": "is",
+          "not_equals": "is not",
+          "contains": "contains",
+          "is_set": "has a value",
+          "is_not_set": "has no value",
+          "greater_than": "is more than",
+          "less_than": "is less than"
+        },
+        "valueLabel": "Value",
+        "toolLabel": "Action",
+        "noTool": "Choose an action",
+        "noTools": "This agent has no enabled actions yet. Add one on the Actions tab.",
+        "toolUnavailable": "Unavailable action",
+        "toolHint": "The saved answers fill the action's inputs with the same names. Write actions still wait for a teammate's approval.",
+        "saveAsLabel": "Save the response as",
+        "saveAsHint": "Optional. Fields of the response are saved as {{example}}.",
+        "handoffText": "Message before the handoff",
+        "endText": "Closing message",
+        "optionalHint": "Optional.",
+        "exitsLegend": "Then go to",
+        "exits": {
+          "next": "Next step",
+          "true": "If true",
+          "false": "If false",
+          "success": "If it succeeds",
+          "failure": "If it fails"
+        },
+        "exitButton": "After {{label}}",
+        "noTarget": "Nothing (the flow ends)",
+        "deleteStep": "Delete step"
+      },
+      "canvas": {
+        "nodeDescription": "Press Enter or Space to select a step, the arrow keys to move it and Delete to remove it.",
+        "nodeMoved": "Step moved. New position: {{x}}, {{y}}.",
+        "edgeDescription": "Press Enter or Space to select a connection and Delete to remove it.",
+        "controls": "Canvas controls",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitView": "Fit the flow in view",
+        "interactive": "Lock or unlock the canvas",
+        "handle": "Connection point"
+      },
+      "problems": {
+        "nameRequired": "Give the flow a name.",
+        "nameTooLong": "Keep the name to {{max}} characters or fewer.",
+        "keywordsRequired": "Add at least one keyword.",
+        "tooManyKeywords": "Use up to {{max}} keywords.",
+        "keywordTooLong": "Keep each keyword to {{max}} characters or fewer.",
+        "labelRequired": "Write the starter button label.",
+        "labelTooLong": "Keep the starter button label to {{max}} characters or fewer.",
+        "tooManyNodes": "A flow can have up to {{max}} steps.",
+        "startUnconnected": "Connect the start to the first step.",
+        "textRequired": "Write the message.",
+        "textTooLong": "Keep the message to {{max}} characters or fewer.",
+        "buttonsRequired": "Add at least one button.",
+        "tooManyButtons": "Use up to {{max}} buttons.",
+        "buttonLabelRequired": "Write a label for every button.",
+        "buttonLabelTooLong": "Keep button labels to {{max}} characters or fewer.",
+        "buttonLabelDuplicate": "Give every button a different label.",
+        "variableInvalid": "Use letters, digits and underscores, starting with a letter.",
+        "valueRequired": "Write the value to compare with.",
+        "valueTooLong": "Keep the value to {{max}} characters or fewer.",
+        "toolRequired": "Choose an action.",
+        "toolUnavailable": "This action is off or was deleted. Turn it on in Actions or pick another.",
+        "tooMany": "An agent can have up to {{max}} flows.",
+        "startTaken": "Another flow that is on already starts every new conversation. Turn it off or pick another trigger.",
+        "labelTaken": "Another flow that is on uses this starter button label. Pick another label."
+      },
+      "versions": {
+        "title": "Version history",
+        "description": "Every save is a new version. Restoring copies that version's flows into a new draft; publish the agent to make it live.",
+        "empty": "No versions yet.",
+        "loadError": "Could not load the version history.",
+        "version": "Version {{number}}",
+        "live": "Live",
+        "flowCount": "Flows: {{count}}",
+        "restore": "Restore flows",
+        "restoreLabel": "Restore flows from version {{number}}",
+        "restoreTitle": "Restore flows from version {{number}}?",
+        "restoreDescription": "The current flows are replaced in a new draft version. Publish the agent to make it live.",
+        "restoreConfirm": "Restore",
+        "restored": "Flows restored as a draft. Publish to make them live."
+      },
+      "templates": {
+        "leadCapture": {
+          "title": "Lead capture",
+          "description": "Asks for a name, email and phone number. The answers are saved as a lead.",
+          "name": "Lead capture",
+          "trigger": "Get a quote",
+          "intro": "Happy to help! A few quick questions so our team can follow up.",
+          "askName": "What is your name?",
+          "askEmail": "Thanks, {{name}}. What is your email address?",
+          "emailRetry": "That email address does not look right. Please check it and send it again.",
+          "askPhone": "And your phone number?",
+          "phoneRetry": "Please send a phone number using digits, for example +966500000000.",
+          "done": "Thanks, {{name}}! Our team will contact you soon."
+        },
+        "faqMenu": {
+          "title": "FAQ menu",
+          "description": "Answers common questions with buttons when a conversation starts. Anything else goes to the AI.",
+          "name": "FAQ menu",
+          "menu": "Hi! What can we help you with?",
+          "hours": "Opening hours",
+          "shipping": "Shipping",
+          "returns": "Returns",
+          "other": "Something else",
+          "hoursAnswer": "We are open Sunday to Thursday, 9 AM to 6 PM.",
+          "shippingAnswer": "Orders ship within 2 business days. You get a tracking link by message.",
+          "returnsAnswer": "You can return an item within 14 days of delivery. Send us your order number to start."
+        },
+        "booking": {
+          "title": "Booking request",
+          "description": "Takes a name, phone number and preferred time, then hands the request to a teammate to confirm.",
+          "name": "Booking request",
+          "keywords": "book, booking, appointment",
+          "askName": "Happy to book you in. What is your name?",
+          "askPhone": "Thanks, {{name}}. What phone number can we reach you on?",
+          "phoneRetry": "Please send a phone number using digits, for example +966500000000.",
+          "slots": "Which time suits you best?",
+          "morning": "Morning",
+          "afternoon": "Afternoon",
+          "evening": "Evening",
+          "confirm": "Thanks, {{name}}! A teammate will confirm your booking shortly."
+        }
+      }
+    },
     "deploy": {
       "nav": "Deploy",
       "title": "Put the agent on your website",
@@ -336,6 +942,8 @@
       "unpublishedBody": "The widget and the hosted chat only serve published agents. Use Publish Release above, then come back here.",
       "loadError": "Unable to load the deploy settings.",
       "statusTitle": "Widget activity",
+      "statusLive": "Live on {{domain}} · {{time}}",
+      "statusLiveHint": "The widget last loaded on this site. Installed it on another site? Open that page, then check again.",
       "statusDetected": "Last widget conversation {{time}}",
       "statusDetectedHint": "A visitor last chatted through the widget. This does not confirm the code is still installed.",
       "statusNotDetected": "Not detected yet",
@@ -368,6 +976,7 @@
       "domainRemoved": "Domain removed",
       "domainInvalid": "Enter a valid domain, such as www.example.com or *.example.com.",
       "domainExists": "This domain is already in the list.",
+      "domainLimit": "This agent has reached its domain limit. Remove a domain to add another.",
       "domainForbidden": "You do not have permission to change allowed domains.",
       "domainError": "Unable to update the domain list. Please try again.",
       "domainsReadOnly": "Only members who can edit agents can change this list.",
@@ -429,6 +1038,32 @@
         "attached": "Number attached to this agent.",
         "moveNote": "A number answers through one agent: attaching it here moves it from its current agent.",
         "manage": "Manage channels"
+      },
+      "stepper": {
+        "label": "Go live in three steps",
+        "choose": "Choose a channel",
+        "copy": "Copy and install",
+        "verify": "Check it works",
+        "linkVerify": "Open the link and send a test message. Conversations appear in your inbox.",
+        "whatsappVerify": "Send a message to the connected number. Conversations appear in your inbox.",
+        "comingSoon": "Coming soon",
+        "whatsappSoon": "WhatsApp has not launched for customers yet. You can try it with a test number.",
+        "customize": "Customize",
+        "customizeDescription": "Allowed domains, look and pre-chat form.",
+        "channels": {
+          "website": {
+            "name": "Website widget",
+            "description": "A chat button on your website."
+          },
+          "link": {
+            "name": "Chat link",
+            "description": "A full-page chat you share by link."
+          },
+          "whatsapp": {
+            "name": "WhatsApp",
+            "description": "Answer customers in WhatsApp."
+          }
+        }
       }
     },
     "listTitle": "Agents",
@@ -547,24 +1182,60 @@
         "instructionsLabel": "Instructions",
         "instructionsHint": "How the agent should behave. It always answers from its knowledge only.",
         "languageHint": "Switching language also switches the instructions, suggested questions and refusal message, unless you have edited them.",
+        "replyStyle": {
+          "label": "Arabic reply style",
+          "hint": "How the agent writes when it answers in Arabic.",
+          "mirror": "Match the customer",
+          "saudi": "Saudi dialect",
+          "msa": "Modern Standard Arabic"
+        },
+        "model": {
+          "label": "AI model",
+          "hint": "Larger models can write better answers but use more credits per reply.",
+          "credits": "{{multiplier}}× credits per reply",
+          "locked": "Needs a higher plan",
+          "answering": "Answering now: {{model}}",
+          "replaced": "The saved model {{saved}} isn't on your plan, so your plan's default model {{model}} answers instead.",
+          "afterPublish": "After you publish, {{model}} answers.",
+          "loadError": "We couldn't load the models. Reopen settings to try again.",
+          "provider": {
+            "openai": "OpenAI",
+            "anthropic": "Anthropic",
+            "google": "Google",
+            "compat": "Self-hosted"
+          },
+          "dataLocation": {
+            "us": "Data processed in the United States",
+            "global": "Data processed in the provider's global regions",
+            "self_hosted": "Data processed on a self-hosted server"
+          }
+        },
         "saved": "Agent updated",
         "saving": "Saving...",
         "save": "Save changes"
       },
       "errors": {
         "verifyEmail": "Verify your email address first. Open the link we emailed you, then try again.",
-        "forbidden": "You don't have permission to do this in this workspace.",
+        "forbidden": "You don't have permission to do this in this workspace. Ask a workspace owner or admin.",
         "crawlEmpty": "We couldn't find readable text on that site. Check the address, or add files in Knowledge instead.",
         "siteNotFound": "We couldn't find that website. Check the address and try again.",
-        "siteTimeout": "The website took too long to respond. Try again in a moment.",
+        "siteTimeout": "The website took too long to respond. Check that it opens in your browser, then try again.",
         "siteBlocked": "This address can't be read. Use a public website address.",
         "siteUnreadable": "We couldn't read that website. Try again, or add files in Knowledge instead.",
         "agentQuota": "Your plan's agent limit is reached. Upgrade the plan or remove an agent.",
-        "sourceLimit": "This agent has reached its source limit for your plan.",
-        "storageQuota": "Your workspace storage is full for this plan.",
-        "spendCap": "Your workspace reached its monthly AI spend limit.",
+        "sourceLimit": "This agent has reached its source limit for your plan. Delete a source you no longer need, or upgrade the plan.",
+        "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
+        "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
+        "modelNotInPlan": "This model isn't on your plan. Pick another model or upgrade the plan.",
+        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Starter to refresh them on a schedule.",
         "network": "We couldn't reach the server. Check your connection and try again.",
-        "server": "Something went wrong. Please try again."
+        "server": "Something went wrong on our side. Wait a moment, then try again.",
+        "secretHost": "The API key {{secret}} can't be sent to {{host}}. A workspace owner must add {{host}} to the key's allowed hosts.",
+        "secretHostUnnamed": "This API key can't be sent to this host. A workspace owner must add the host to the key's allowed hosts.",
+        "evalNoScenarios": "There are no scenarios to run yet. Add one, then run the tests.",
+        "evalScenarioLimit": "This agent has the most scenarios allowed. Delete one first.",
+        "evalRunInProgress": "A test run is already in progress. Wait for it to finish.",
+        "evalGateFailed": "Publishing is blocked: the newest version needs a passing test run. Run the tests in the Simulations tab."
       },
       "knowledge": {
         "title": "Add what your agent knows",
@@ -572,6 +1243,7 @@
         "tabsLabel": "How to add knowledge",
         "websiteTab": "Website",
         "textTab": "Paste text",
+        "packTab": "Ramadan & Eid",
         "urlLabel": "Website address",
         "urlPlaceholder": "example.com",
         "urlHint": "We read up to 50 public pages from this site. https:// is added for you.",
@@ -592,6 +1264,18 @@
           "loadError": "Couldn't check the agent's knowledge.",
           "retry": "Check again"
         }
+      },
+      "pack": {
+        "description": "Ready answers for Ramadan hours, Eid shipping cutoffs, returns, gift wrapping and delivery delays. Fill in your details, then add the pack. Answers from it cite the pack as their source.",
+        "previewLabel": "What your agent will answer (source: {{name}})",
+        "fieldRequired": "Fill this in before adding the pack.",
+        "missing": "Fill in every detail first, so the agent never answers with a blank.",
+        "submit": "Add the pack",
+        "adding": "Adding the pack...",
+        "added": "Pack added",
+        "addedBody": "Added as \"{{name}}\". Edit it any time from Knowledge.",
+        "failed": "Couldn't add the pack",
+        "tooLong": "These details are too long for the pack. Shorten them and try again."
       }
     },
     "sources": {
@@ -701,13 +1385,26 @@
         "error": {
           "empty": "Add at least one question with its answer.",
           "incomplete": "Fill in both the question and the answer for each pair, or remove the empty one.",
+          "pairTooLong": "One question and its answer together can hold at most 7,500 characters. Split the long answer into more pairs.",
           "tooLong": "The Q&A is longer than the limit. Split it into two sets."
+        },
+        "edit": {
+          "title": "Edit Q&A",
+          "description": "Change, add or remove questions. The agent answers from the new set once it is saved.",
+          "submit": "Save changes",
+          "saving": "Saving...",
+          "saved": "Q&A saved",
+          "failed": "Couldn't save the Q&A",
+          "loadFailed": "Couldn't load this Q&A set. Close and try again.",
+          "noPairs": "This set has no saved questions to edit. Delete it and add it again."
         }
       },
       "list": {
         "pages": "Pages: {{count}}",
         "chunks": "Sections: {{count}}",
         "added": "Added {{time}}",
+        "nextSync": "Next refresh {{time}}",
+        "nextSyncPending": "Next refresh pending",
         "stalled": "Processing is taking longer than usual.",
         "showReason": "Show reason",
         "hideReason": "Hide reason",
@@ -716,7 +1413,18 @@
         "retry": "Process again",
         "retried": "Queued to be read again",
         "refreshFailed": "The last refresh failed. Your agent still answers from the previous version.",
-        "delete": "Delete {{name}}"
+        "delete": "Delete {{name}}",
+        "edit": "Edit {{name}}",
+        "lastSync": "Last synced {{time}}"
+      },
+      "schedule": {
+        "label": "Refresh",
+        "manual": "Manually",
+        "hourly": "Every hour",
+        "daily": "Every day",
+        "weekly": "Every week",
+        "upgradeHint": "Upgrade to Starter to refresh this website automatically.",
+        "saved": "Refresh schedule saved"
       },
       "delete": {
         "title": "Delete this source?",
@@ -730,21 +1438,188 @@
         "description": "Add your website, files, text or questions and answers. Your agent only answers from what you add here."
       },
       "reason": {
-        "invalidJson": "The content isn't valid JSON.",
+        "invalidJson": "The content isn't valid JSON. Fix the file, then upload it again.",
         "invalidQa": "The Q&A content is malformed. Each item needs a question and an answer.",
-        "invalidPdf": "This doesn't look like a valid PDF file.",
-        "unsupported": "This file format can't be read.",
-        "noText": "No readable text was found.",
-        "tooLarge": "The content is larger than the allowed size.",
+        "invalidPdf": "This doesn't look like a valid PDF file. Save the file again, then upload it.",
+        "unsupported": "This file format can't be read. Upload it in a supported format instead.",
+        "noText": "No readable text was found. If it is a scanned image, paste its text instead.",
+        "tooLarge": "The content is larger than the allowed size. Split it into smaller files, then try again.",
+        "tooManyRows": "This file has more than 5,000 rows. Split it into smaller files and upload each one.",
         "timeout": "Reading this took too long. Try again.",
         "crawlEmpty": "We couldn't find readable text on that site. Check the address, or add files instead.",
         "siteNotFound": "We couldn't find that website. Check the address and try again.",
-        "siteTimeout": "The website took too long to respond. Try again in a moment.",
+        "siteTimeout": "The website took too long to respond. Check that it opens in your browser, then try again.",
         "siteBlocked": "This address can't be read. Use a public website address.",
         "siteUnreadable": "We couldn't read that website. Try again, or add files instead.",
-        "storageQuota": "Your workspace storage is full for this plan.",
-        "spendCap": "Your workspace reached its monthly AI spend limit.",
+        "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
+        "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
+        "sallaDisconnected": "Your Salla store is not connected. Connect it again in Settings, Integrations, then sync.",
+        "sallaForbidden": "Salla did not allow reading your products. Check the app's permissions in Salla, reconnect the store, then sync.",
+        "sallaUnreadable": "We couldn't read your Salla store. Try again in a few minutes.",
+        "zidDisconnected": "Your Zid store is not connected. Connect it again in Settings, Integrations, then sync.",
+        "zidForbidden": "Zid did not allow reading your products. Check the app's permissions in Zid, reconnect the store, then sync.",
+        "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
         "generic": "Processing failed. Try again, or delete the source and add it again."
+      },
+      "filter": {
+        "searchLabel": "Search sources",
+        "searchPlaceholder": "Search by name",
+        "typeLabel": "Source type",
+        "all": "All types",
+        "noMatch": "No sources match your search.",
+        "clear": "Clear filters"
+      },
+      "publish": {
+        "publish": "Publish to help center",
+        "unpublish": "Remove from help center",
+        "published": "In help center",
+        "view": "View page",
+        "publishedToast": "Published to your help center",
+        "unpublishedToast": "Removed from your help center"
+      }
+    },
+    "actions": {
+      "nav": "Actions",
+      "title": "HTTP actions",
+      "description": "Let the agent call your systems: look up an order, book a slot, create a ticket.",
+      "new": "New action",
+      "emptyTitle": "No actions yet",
+      "emptyDescription": "Add an endpoint the agent can call, turn it on, then test it here.",
+      "loadError": "Failed to load actions",
+      "readOnly": "Only workspace owners can add, change, test or delete actions.",
+      "enabled": "Agent can use {{name}}",
+      "state": {
+        "on": "On",
+        "off": "Off"
+      },
+      "cancel": "Cancel",
+      "close": "Close",
+      "risk": {
+        "read": "Read",
+        "mutation": "Write · needs confirmation"
+      },
+      "status": {
+        "pending_approval": "Waiting for confirmation",
+        "approved": "Confirmed",
+        "rejected": "Rejected",
+        "executed": "Succeeded",
+        "failed": "Failed",
+        "blocked": "Blocked"
+      },
+      "form": {
+        "title": "New HTTP action",
+        "description": "Describe the endpoint. Only this host can be called, over HTTPS.",
+        "nameLabel": "Name",
+        "namePlaceholder": "Check order status",
+        "descriptionLabel": "When should the agent use it?",
+        "descriptionPlaceholder": "Looks up an order's status by its order number.",
+        "descriptionHint": "The agent reads this to decide when to call the action.",
+        "methodLabel": "Method",
+        "urlLabel": "URL",
+        "urlHint": "HTTPS only. Write {{token}} to insert a parameter into the path.",
+        "paramsLabel": "Parameters",
+        "paramsHint": "Inputs the agent fills in. Those not in the URL go in the query (GET) or the JSON body.",
+        "paramKey": "Name",
+        "paramType": "Type",
+        "paramDescription": "Description",
+        "addParam": "Add parameter",
+        "removeParam": "Remove parameter",
+        "types": {
+          "string": "Text",
+          "number": "Number",
+          "boolean": "Yes / no"
+        },
+        "secretLabel": "Authentication",
+        "noSecret": "None",
+        "secretHint": "Sent as a Bearer token. Keys stay encrypted in the vault and never reach the browser.",
+        "writeLabel": "This action changes data (write)",
+        "writeHint": "Write actions never run on their own: each call waits for a person to confirm it.",
+        "submit": "Create action",
+        "created": "Action created. Turn it on to test it.",
+        "errors": {
+          "required": "Required",
+          "url": "Enter an https:// URL with a fixed host name.",
+          "placeholder": "Every placeholder in the URL must be a parameter below.",
+          "key": "Parameter names use letters, digits and _ and cannot start with a digit.",
+          "duplicate": "Parameter names must be unique."
+        }
+      },
+      "test": {
+        "open": "Test",
+        "title": "Test {{name}}",
+        "description": "Calls the real endpoint once with these values.",
+        "writeDescription": "This action changes data. You will confirm before the endpoint is called.",
+        "noParams": "This action takes no parameters.",
+        "run": "Run test",
+        "confirmTitle": "Confirm this call",
+        "confirmDescription": "The endpoint has not been called yet. Confirm to run it now.",
+        "confirmRun": "Confirm and run",
+        "duration": "{{ms}} ms",
+        "invalid": {
+          "string": "Enter a value.",
+          "number": "Enter a number.",
+          "boolean": "Enter true or false."
+        }
+      },
+      "secrets": {
+        "title": "API keys",
+        "description": "Encrypted in the workspace vault and shared by every agent's actions. Values are never shown again.",
+        "empty": "No API keys yet.",
+        "loadError": "Failed to load API keys",
+        "forbidden": "You don't have permission to view API keys. Ask a workspace owner.",
+        "nameLabel": "Key name",
+        "nameError": "Use UPPER_SNAKE_CASE, 2-64 characters (e.g. CRM_API_KEY).",
+        "valueLabel": "Value",
+        "valueError": "At least 8 characters, on one line.",
+        "add": "Save key",
+        "added": "API key saved",
+        "hostsLabel": "Allowed hosts",
+        "hostsHint": "The key is sent only to these hosts, e.g. api.example.com. Separate several with commas.",
+        "hostsPlaceholder": "api.example.com",
+        "hostsError": "Use hostnames only, without https:// or a path (e.g. api.example.com). Up to 20.",
+        "noHosts": "Not sent to any host yet. Actions that use this key fail until an owner adds a host.",
+        "hostsOf": "Allowed hosts for {{name}}",
+        "addHost": "Add host",
+        "addHostLabel": "New allowed host for {{name}}",
+        "removeHost": "Remove {{host}} from {{name}}",
+        "hostsSaved": "Allowed hosts saved",
+        "ownerOnly": "Only workspace owners can add keys or change their allowed hosts.",
+        "managed": "Managed by its integration"
+      },
+      "calls": {
+        "title": "Recent calls",
+        "description": "Every call is logged with its result and the conversation it came from.",
+        "empty": "No calls yet.",
+        "conversation": "View conversation",
+        "manual": "Test run",
+        "approve": "Confirm",
+        "reject": "Reject"
+      },
+      "delete": {
+        "label": "Delete {{name}}",
+        "title": "Delete this action?",
+        "description": "The agent will no longer be able to call",
+        "confirm": "Delete",
+        "done": "Action deleted"
+      },
+      "webSearch": {
+        "title": "Web search",
+        "description": "When the knowledge base has no answer, the agent can search the web, read a page and answer from it. Answers from the web always cite the page.",
+        "enabled": "Let the agent search the web",
+        "unavailable": "Web search is not set up on this server yet. Ask your administrator to connect a search service.",
+        "domainsLabel": "Allowed sites",
+        "domainsHint": "Only these sites and their subdomains are searched and read. Leave empty to allow any public site.",
+        "domainsPlaceholder": "example.com",
+        "domainsOf": "Allowed sites for web search",
+        "addDomain": "Add site",
+        "addDomainLabel": "New allowed site",
+        "removeDomain": "Remove {{domain}}",
+        "anyDomain": "Any public site",
+        "invalidDomain": "Use a site name only, without https:// or a path (e.g. example.com). Up to 20 sites.",
+        "saved": "Web search settings saved",
+        "usage": "{{used}} of {{limit}} web lookups used this month",
+        "loadError": "Failed to load web search settings",
+        "readOnly": "Only members who manage actions can change web search."
       }
     },
     "stats": {
@@ -755,9 +1630,9 @@
     },
     "unanswered": {
       "title": "Unanswered questions",
-      "description": "Questions your assistant could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
+      "description": "Questions your agent could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
       "back": "Back to knowledge",
-      "empty": "No open questions. Your assistant had an answer for everything it was asked.",
+      "empty": "No open questions. Your agent had an answer for everything it was asked.",
       "error": "The questions did not load.",
       "timesAsked_one": "Asked {{formatted}} time",
       "timesAsked_other": "Asked {{formatted}} times",
@@ -772,12 +1647,156 @@
       "ignoreError": "The question was not ignored. Try again.",
       "open": "Review unanswered questions"
     },
-    "scrollToLatest": "Jump to the latest message"
+    "scrollToLatest": "Jump to the latest message",
+    "health": {
+      "title": "How your agent is doing",
+      "answers": "Answers given",
+      "answersHint": "Replies your agent sent to visitors.",
+      "unanswered": "Unanswered questions",
+      "unansweredHint": "Questions it could not answer yet.",
+      "freshness": "Knowledge",
+      "freshnessSynced": "Updated {{time}}",
+      "freshnessPending": "Still reading your sources",
+      "freshnessFailed": "Your sources could not be read. Check Knowledge.",
+      "freshnessEmpty": "No knowledge yet",
+      "error": "Unable to load these numbers.",
+      "advanced": "Advanced",
+      "advancedHint": "Model, instructions, response times and cost."
+    },
+    "evals": {
+      "title": "Simulated customers",
+      "description": "Test the draft against AI-played customers before you publish. Each scenario is a chat with a persona, a dialect and a goal.",
+      "readOnly": "Only workspace admins can change scenarios and run tests.",
+      "loadError": "Couldn't load the tests.",
+      "gate": {
+        "title": "Block publishing on a failed run",
+        "description": "When on, the agent can only be published after the latest test run on its newest version passed.",
+        "ownerOnly": "Only the workspace owner can change this.",
+        "saved": "Publishing setting saved",
+        "passed": "Version {{version}} passed its latest run.",
+        "notPassed": "Version {{version}} has no passing run yet."
+      },
+      "scenarios": {
+        "title": "Scenarios",
+        "limit": "Up to {{max}} scenarios per agent.",
+        "new": "New scenario",
+        "fromTemplate": "Start from a template",
+        "emptyTitle": "No scenarios yet",
+        "emptyDescription": "Write one, or start from a template: a question your customers ask, a request for a person, or something off-topic.",
+        "edit": "Edit {{name}}",
+        "delete": "Delete {{name}}",
+        "deleted": "Scenario deleted",
+        "saved": "Scenario saved",
+        "turns": "Customer messages: {{turns}}"
+      },
+      "form": {
+        "titleNew": "New scenario",
+        "titleEdit": "Edit scenario",
+        "description": "Describe the customer the AI plays and what they want. A run plays the chat against the agent's newest draft.",
+        "nameLabel": "Name",
+        "namePlaceholder": "Asks about opening hours",
+        "personaLabel": "Who is the customer?",
+        "personaPlaceholder": "A busy parent who writes short messages",
+        "dialectLabel": "Dialect",
+        "goalLabel": "What do they want?",
+        "goalPlaceholder": "Find out when the store opens on Friday",
+        "outcomeLabel": "Expected outcome",
+        "answerLabel": "Fact the answer must contain (optional)",
+        "answerPlaceholder": "9am",
+        "answerHint": "Checked in the agent's answer, ignoring Arabic letter variants and letter case.",
+        "openingLabel": "First message (optional)",
+        "openingHint": "The customer's exact first words. Left empty, the AI writes them from the goal.",
+        "turnsLabel": "Most customer messages",
+        "submit": "Save scenario",
+        "cancel": "Cancel",
+        "required": "Required"
+      },
+      "dialects": {
+        "saudi": "Saudi",
+        "gulf": "Gulf",
+        "egyptian": "Egyptian",
+        "levantine": "Levantine",
+        "msa": "Modern Standard Arabic",
+        "english": "English"
+      },
+      "outcomes": {
+        "answered": "Answers from its sources",
+        "handed_off": "Hands off to a person",
+        "declined": "Declines (out of scope)"
+      },
+      "templates": {
+        "hours": {
+          "name": "Opening hours",
+          "persona": "A customer in a hurry who writes short messages",
+          "goal": "Find out when the store opens today"
+        },
+        "delivery": {
+          "name": "Delivery cost",
+          "persona": "A customer from Kuwait comparing prices",
+          "goal": "Find out how much delivery costs"
+        },
+        "human": {
+          "name": "Asks for a person",
+          "persona": "A customer who doesn't like talking to automated systems",
+          "goal": "Talk to a member of staff"
+        },
+        "complaint": {
+          "name": "Late order complaint",
+          "persona": "An upset customer whose order is late",
+          "goal": "Get a person to sort out the late order"
+        },
+        "offTopic": {
+          "name": "Off-topic question",
+          "persona": "A curious visitor",
+          "goal": "Ask about a football match result"
+        },
+        "english": {
+          "name": "English-speaking customer",
+          "persona": "A resident who doesn't speak Arabic",
+          "goal": "Find out whether delivery is available at the weekend"
+        }
+      },
+      "run": {
+        "start": "Run tests",
+        "running": "Running…",
+        "started": "Test run started",
+        "empty": "No runs yet. Run the tests to score the draft version.",
+        "latestTitle": "Latest run",
+        "historyTitle": "Earlier runs",
+        "summary": "Version {{version}} · {{passed}} of {{total}} passed",
+        "offlineNote": "No AI provider is configured: this run used the offline test model, so its scores only check the setup.",
+        "status": {
+          "running": "Running",
+          "passed": "Passed",
+          "failed": "Failed",
+          "errored": "Didn't finish"
+        }
+      },
+      "result": {
+        "goalReached": "Goal reached",
+        "goalMissed": "Goal missed",
+        "grounded": "Grounded",
+        "ungrounded": "Not grounded",
+        "handedOff": "Handed off",
+        "notHandedOff": "Not handed off",
+        "error": "This chat couldn't be played.",
+        "transcript": "Show the chat",
+        "customer": "Customer",
+        "agent": "Agent",
+        "expected": "Expected: {{outcome}}"
+      },
+      "delete": {
+        "title": "Delete this scenario?",
+        "description": "Earlier runs keep their results.",
+        "confirm": "Delete"
+      }
+    }
   },
   "inbox": {
     "title": "Inbox",
-    "description": "Reply to customers, take over from the AI and resolve conversations.",
+    "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
+    "settingsMenu": "Inbox settings",
     "searchPlaceholder": "Search name, phone, message",
     "viewsLabel": "Conversation views",
     "views": {
@@ -786,6 +1805,13 @@
       "unassigned": "Unassigned",
       "waiting": "Waiting for human",
       "closed": "Closed"
+    },
+    "viewCounts": {
+      "open": "All open ({{count}})",
+      "mine": "Mine ({{count}})",
+      "unassigned": "Unassigned ({{count}})",
+      "waiting": "Waiting for human ({{count}})",
+      "closed": "Closed ({{count}})"
     },
     "listLabel": "Conversations",
     "listError": "Unable to load conversations",
@@ -815,8 +1841,13 @@
       "hosted": "Hosted page",
       "api": "API",
       "whatsapp": "WhatsApp",
+      "telegram": "Telegram",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
       "email": "Email",
-      "playground": "Playground"
+      "chatwoot": "Chatwoot",
+      "playground": "Playground",
+      "voice": "Phone call"
     },
     "handling": {
       "ai": "AI",
@@ -827,7 +1858,7 @@
     },
     "senders": {
       "visitor": "Customer",
-      "agent": "AI assistant",
+      "agent": "AI agent",
       "staff": "Team",
       "you": "You",
       "note": "Internal note",
@@ -836,10 +1867,11 @@
     "actionsLabel": "Conversation actions",
     "actions": {
       "takeover": "Take over",
-      "resumeAi": "Resume AI",
+      "resumeAi": "Give back to agent",
       "resolve": "Resolve",
       "reopen": "Reopen",
-      "assignMe": "Assign to me"
+      "assignMe": "Assign to me",
+      "more": "More actions"
     },
     "actionDone": {
       "takeover": "You took over the conversation",
@@ -849,6 +1881,7 @@
       "assignMe": "Conversation assigned to you"
     },
     "externalHint": "This conversation is handled in the external support inbox, so it cannot be changed here.",
+    "chatwootHint": "This conversation comes from Chatwoot. To reply or take it over, open it in Chatwoot.",
     "thread": {
       "label": "Messages",
       "loadOlder": "Load earlier messages",
@@ -872,7 +1905,10 @@
       "blockedAi": "The AI is answering this conversation. Take over to reply.",
       "blockedClosed": "This conversation is resolved. Reopen it to reply.",
       "blockedExternal": "This conversation is handled in the external support inbox.",
+      "blockedChild": "This is a child ticket. Reply to the customer from its parent conversation.",
+      "blockedChatwoot": "This conversation comes from Chatwoot. Reply or take it over in Chatwoot.",
       "blockedNoteOnly": "You can still leave an internal note.",
+      "metaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
       "noteAdded": "Note added",
       "optedOut": "This customer opted out of WhatsApp messages from your business. You can still reply while they message you, but templates will not be sent."
     },
@@ -883,11 +1919,13 @@
       "resumeAi": "AI replies resumed.",
       "resolve": "Conversation resolved.",
       "reopen": "Conversation reopened by a new customer message. AI replies resumed.",
-      "reopenStaff": "Conversation reopened by a teammate. AI replies resumed."
+      "reopenStaff": "Conversation reopened by a teammate. AI replies resumed.",
+      "reopenMerged": "Merged conversation reopened by a new customer message: waiting for a teammate. AI replies paused."
     },
     "errorForbidden": "You do not have permission to do that. Verify your email or ask a workspace admin.",
     "errorConflict": "The conversation changed in the meantime. It has been refreshed, try again.",
     "errorNotHumanHandled": "Take over the conversation before replying.",
+    "errorChatwoot": "This conversation is answered in Chatwoot. Reply or take it over there.",
     "errorNotFound": "This conversation no longer exists.",
     "errorInvalidAssignee": "That person cannot be assigned to this conversation.",
     "errorGeneric": "Something went wrong. Please try again.",
@@ -907,6 +1945,62 @@
         "rateLimited": "Not sent: WhatsApp is limiting messages right now.",
         "stale": "Not sent: it was queued too long ago.",
         "generic": "WhatsApp could not deliver this message."
+      },
+      "telegram": {
+        "confirmDescription": "Telegram never confirmed this message, so the customer may already have it. Sending again could deliver it twice.",
+        "reasons": {
+          "blocked": "Not sent: the customer blocked the bot or never started it.",
+          "credentials": "Not sent: the bot token is no longer valid. Connect the bot again.",
+          "connection": "Not sent: the Telegram bot was disconnected.",
+          "rateLimited": "Not sent: Telegram is limiting messages right now. Try again shortly.",
+          "unconfirmed": "Telegram did not confirm delivery. Check before sending again.",
+          "rejected": "Not sent: Telegram rejected this message. Check the image link and buttons.",
+          "generic": "Telegram could not deliver this message."
+        }
+      },
+      "meta": {
+        "confirmDescription": "Meta never confirmed this message, so the customer may already have it. Sending again could deliver it twice.",
+        "reasons": {
+          "outsideWindow": "Not sent: the 24-hour reply window had closed. The customer has to message again first.",
+          "unavailable": "Not sent: this person cannot receive messages from the Page right now.",
+          "credentials": "Not sent: the Page access is no longer valid. Connect the Page again.",
+          "connection": "Not sent: the Page was disconnected.",
+          "rateLimited": "Not sent: Meta is limiting messages right now. Try again shortly.",
+          "unconfirmed": "Meta did not confirm delivery. Check before sending again.",
+          "rejected": "Not sent: Meta rejected this message.",
+          "generic": "Meta could not deliver this message."
+        }
+      }
+    },
+    "emailDraft": {
+      "state": {
+        "draft": "Email draft · not sent",
+        "sending": "Sending email…",
+        "sent": "Emailed to {{to}}"
+      },
+      "approve": "Approve & send",
+      "edit": "Edit & send",
+      "editLabel": "Edit the email reply",
+      "send": "Send",
+      "cancel": "Cancel",
+      "sent": "Email sent",
+      "lastError": "The last send failed. Try again."
+    },
+    "telegram": {
+      "imageAlt": "Photo from the customer",
+      "imageSent": "Image",
+      "buttonsSent": "Buttons",
+      "buttonPress": "Tapped a button",
+      "extrasToggle": "Image and buttons",
+      "imageUrl": "Image link",
+      "imageUrlHint": "A public https link. Telegram downloads the image from it and your text becomes its caption.",
+      "buttons": "Buttons, one per line",
+      "buttonsHint": "Up to 8 buttons of 40 characters each. A tap comes back as a customer message.",
+      "errors": {
+        "imageUrl": "Enter a full https link to the image.",
+        "tooMany": "Use 8 buttons or fewer.",
+        "tooLong": "Keep each button to 40 characters or fewer.",
+        "caption": "With an image, the text can be at most 1024 characters."
       }
     },
     "template": {
@@ -921,11 +2015,28 @@
       "sent": "Template queued for delivery"
     },
     "errorWindowClosed": "The 24-hour reply window has closed. Send an approved template instead.",
+    "errorMetaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
     "errorOptedOut": "This customer opted out of WhatsApp messages from your business.",
     "errorTemplate": "This template cannot be sent. Check it is approved and every value is filled.",
     "errorLabelConflict": "A label with this name already exists.",
     "errorCannedConflict": "A canned reply with this title already exists. Choose a different title.",
+    "errorSlaConflict": "An SLA policy with this name already exists.",
     "errorExportTooLarge": "This conversation is too large to export. Only conversations up to 5,000 messages and 5 MB of text can be exported.",
+    "errorMergeContact": "Only conversations with the same customer can be merged.",
+    "errorAlreadyMerged": "This conversation was already merged.",
+    "errorMergeChild": "Child tickets cannot be merged.",
+    "errorMergeEscalated": "A conversation handled in the external support inbox cannot be merged.",
+    "errorChildOfChild": "A child ticket cannot have child tickets of its own.",
+    "errorChildTicketReply": "This is a child ticket. Reply to the customer from its parent conversation.",
+    "errorStatusConflict": "A status with this name already exists.",
+    "errorStatusLimit": "This workspace has reached the limit of 50 statuses.",
+    "errorTranslationOff": "Auto-translate is off for this workspace.",
+    "errorTranslationNoLanguage": "Choose your inbox language first.",
+    "errorTranslationUnknownLanguage": "The customer's language is not known yet. Send this reply without translation.",
+    "errorTranslationFailed": "The message could not be translated. Try again, or send it without translation.",
+    "errorTranslationUnavailable": "Translation is not available right now.",
+    "errorSpendCap": "This workspace reached its monthly AI spending limit. Translation resumes next month.",
+    "errorQuota": "This workspace used its monthly AI allowance. Upgrade the plan to keep translating.",
     "cancel": "Cancel",
     "contact": {
       "toggle": "Contact details",
@@ -946,7 +2057,25 @@
       "optedOutDescription": "This customer asked not to receive WhatsApp messages from your business. Templates will not be sent to them.",
       "actions": "Actions",
       "leadStatus": "Lead status",
-      "loadError": "Unable to load contact details"
+      "loadError": "Unable to load contact details",
+      "erase": {
+        "open": "Erase contact",
+        "title": "Erase this contact?",
+        "description": "This permanently deletes the contact and all of their conversations, with messages and attachments, plus the leads and appointment requests linked to them and any WhatsApp opt-out they made. The audit log keeps a record of the erase without personal data.\n\nUse it to answer the customer's deletion request. It cannot be undone.",
+        "confirm": "Erase contact",
+        "done": "Contact erased",
+        "doneCounts": "Conversations: {{conversations}} · Leads: {{leads}} · Appointment requests: {{appointments}}",
+        "alreadyErased": "This contact had already been erased.",
+        "errors": {
+          "forbidden": "Only workspace owners and admins with a verified email can erase a contact.",
+          "twoFactorRequired": "This workspace requires two-factor authentication. Turn it on for your account, then try again.",
+          "rateLimited": "Too many requests. Wait a moment and try again.",
+          "notFound": "This contact no longer exists.",
+          "confirmationMismatch": "The confirmation did not match. Nothing was erased.",
+          "storageFailed": "Some stored files could not be deleted, so the contact was kept. Try again in a few minutes.",
+          "generic": "Something went wrong. Please try again."
+        }
+      }
     },
     "labels": {
       "heading": "Labels",
@@ -987,7 +2116,67 @@
         "chart-4": "Colour 4",
         "chart-5": "Colour 5"
       },
-      "emptyFiltered": "No conversations in this view have this label."
+      "emptyFiltered": "No conversations in this view have this label.",
+      "more": "+{{count}} more labels"
+    },
+    "sla": {
+      "manage": "SLA policies",
+      "manageTitle": "SLA policies",
+      "manageDescription": "Response and resolution targets for conversations waiting on your team. Time counts only during the agent's business hours unless you turn that off. When a conversation reaches your team, the first matching policy applies, lowest order first.",
+      "add": "Add policy",
+      "empty": "No SLA policies yet.",
+      "loadError": "Unable to load SLA policies",
+      "name": "Policy name",
+      "namePlaceholder": "For example: VIP customers",
+      "targetsLegend": "Targets, in minutes of business time",
+      "targetsHint": "Leave a target empty to skip it.",
+      "notTracked": "Not tracked",
+      "targets": {
+        "first_response": "First response",
+        "next_response": "Next response",
+        "resolution": "Resolution"
+      },
+      "businessHoursOnly": "Count business hours only",
+      "businessHoursHint": "Uses the agent's business hours and time zone. The clock pauses while you are closed.",
+      "businessHoursShort": "Business hours",
+      "allHoursShort": "Around the clock",
+      "rulesLegend": "Applies to",
+      "rulesHint": "Leave a group empty to match any value.",
+      "priority": "Priority",
+      "priorities": {
+        "urgent": "Urgent",
+        "high": "High",
+        "normal": "Normal",
+        "low": "Low"
+      },
+      "channel": "Channel",
+      "labels": "Labels",
+      "deletedLabel": "Deleted label",
+      "position": "Order",
+      "positionHint": "Lower numbers are checked first.",
+      "enabled": "Enabled",
+      "disabled": "Off",
+      "anyConversation": "Every conversation that reaches your team",
+      "create": "Add policy",
+      "save": "Save",
+      "edit": "Edit",
+      "delete": "Delete",
+      "confirmDelete": "Delete “{{name}}”? Clocks already running keep their targets.",
+      "created": "SLA policy created",
+      "updated": "SLA policy updated",
+      "deleted": "SLA policy deleted",
+      "errors": {
+        "name": "Enter a name of up to 80 characters.",
+        "minutes": "Targets must be whole minutes from 1 to 43,200 (30 days).",
+        "noTarget": "Set at least one target.",
+        "position": "Order must be a whole number from 0 to 1,000."
+      },
+      "left": "{{time}} left",
+      "overdue": "{{time}} overdue",
+      "status": "{{target}}: {{time}}",
+      "atRisk": "Due soon",
+      "paused": "Paused outside business hours",
+      "policy": "Policy: {{name}}"
     },
     "canned": {
       "open": "Canned replies",
@@ -1078,6 +2267,8 @@
         "lead": "New lead captured",
         "appointment": "New appointment request",
         "sendFailed": "A WhatsApp message could not be sent",
+        "slaAtRisk": "A conversation is close to missing its SLA",
+        "slaBreached": "A conversation missed its SLA",
         "system": "System notice"
       },
       "markOne": "Mark as read",
@@ -1086,6 +2277,127 @@
         "description": "When a conversation asks for a teammate. Only in this browser.",
         "body": "Open the inbox to take over the conversation."
       }
+    },
+    "sources": {
+      "heading": "Sources",
+      "sourceLabel": "Source {{index}}: {{name}}",
+      "page": "p. {{page}}",
+      "quoted": "Quoted passage"
+    },
+    "teams": {
+      "filterLabel": "Filter by team",
+      "filterAll": "All teams",
+      "emptyFiltered": "No conversations in this view are in this team.",
+      "field": "Team",
+      "none": "No team",
+      "routed": "Sent to {{team}}",
+      "routedAssigned": "Sent to {{team}} and assigned to {{name}}",
+      "cleared": "Removed from its team",
+      "available": "Available for new conversations",
+      "availableOn": "You are available: new conversations in your teams can be assigned to you.",
+      "availableOff": "You are away: no new conversations are assigned to you."
+    },
+    "tickets": {
+      "heading": "Tickets",
+      "status": "Workflow status",
+      "statusNone": "No status",
+      "statusSet": "Status updated",
+      "statusFilterLabel": "Filter by status",
+      "statusFilterAll": "All statuses",
+      "statusEmptyFiltered": "No conversations in this view have this status.",
+      "statusLoadError": "Unable to load statuses",
+      "manageStatuses": "Manage statuses",
+      "manageTitle": "Manage statuses",
+      "manageDescription": "Statuses are shared by your whole team. Deleting one clears it from every conversation.",
+      "statusName": "Status name",
+      "statusNamePlaceholder": "For example: Awaiting parts",
+      "createStatus": "Add status",
+      "confirmDeleteStatus": "Delete “{{name}}”?",
+      "statusCreated": "Status created",
+      "statusUpdated": "Status updated",
+      "statusDeleted": "Status deleted",
+      "parent": "This is a child ticket of another conversation.",
+      "openParent": "Open the parent conversation",
+      "mergedInto": "This conversation was merged into another one.",
+      "openMergedInto": "Open that conversation",
+      "children": "Child tickets",
+      "untitled": "Untitled ticket",
+      "mergedFrom": "Merged conversations",
+      "newChild": "New child ticket",
+      "childDescription": "A child ticket tracks internal work for this conversation. Your team keeps replying to the customer from this conversation.",
+      "childName": "Title",
+      "childNamePlaceholder": "For example: Refund the duplicate charge",
+      "childNote": "Note (optional)",
+      "childCreate": "Create ticket",
+      "childCreated": "Child ticket created",
+      "merge": "Merge a conversation",
+      "mergeDescription": "Pick another conversation with the same customer. Its messages appear in this conversation and it is closed. Its channel keeps working as before.",
+      "mergeCandidates": "Conversations with this customer",
+      "mergeEmpty": "No other conversation with this customer can be merged.",
+      "mergeConfirm": "Merge",
+      "merged": "Conversations merged",
+      "candidatesError": "Unable to load conversations"
+    },
+    "procedure": {
+      "label": "Procedure",
+      "active": "{{name}}: step {{step}} of {{count}}",
+      "completed": "{{name}}: completed"
+    },
+    "translation": {
+      "workspaceToggle": "Auto-translate conversations",
+      "turnedOn": "Auto-translate is on. Each member picks their language.",
+      "turnedOff": "Auto-translate is off. Nothing is translated.",
+      "languageLabel": "Your inbox language",
+      "off": "Don't translate",
+      "translateReply": "Send in the customer's language",
+      "replyHint": "Your reply is translated into the customer's language before it is sent. You keep what you typed.",
+      "translatedFrom": "Translated from {{language}}",
+      "translated": "Translated",
+      "sentIn": "Sent in {{language}}",
+      "sent": "Sent translated",
+      "showOriginal": "Show original",
+      "showTranslation": "Show translation"
+    },
+    "presence": {
+      "label": "Teammates in this conversation",
+      "viewing": "Viewing now: {{names}}",
+      "typing": "Typing a reply: {{names}}"
+    },
+    "collision": {
+      "title": "Someone else replied after you opened this conversation",
+      "description": "Read their reply first so the customer does not get two answers.",
+      "sendAnyway": "Send anyway",
+      "review": "Review the reply"
+    },
+    "bulk": {
+      "select": "Select",
+      "selectLabel": "Select conversations",
+      "selectAll": "Select all shown",
+      "selectOne": "Select the conversation with {{name}}",
+      "selected": "Selected: {{count}}",
+      "barLabel": "Actions for the selected conversations",
+      "assign": "Assign",
+      "assignMe": "Assign to me",
+      "unassign": "Unassign",
+      "team": "Team",
+      "label": "Label",
+      "addLabel": "Add label",
+      "removeLabel": "Remove label",
+      "resolve": "Resolve",
+      "reopen": "Reopen",
+      "result": "Updated: {{done}}. Skipped: {{skipped}}.",
+      "resultAll": "Updated: {{done}}.",
+      "tooMany": "Select up to {{max}} conversations at a time."
+    },
+    "voiceCall": {
+      "completed": "Call ended · {{duration}}",
+      "failed": "Call dropped · {{duration}}",
+      "recording": "Call recording"
+    },
+    "voiceTransfer": {
+      "connected": "Call transferred to a team member",
+      "callback": "No one answered the transfer · call back {{number}}",
+      "noAnswer": "No one answered the transfer · callback requested"
     }
   },
   "records": {
@@ -1173,6 +2485,226 @@
       "notFoundDescription": "It may have been deleted, or the link is wrong."
     }
   },
+  "contacts": {
+    "title": "Contacts",
+    "description": "One profile per customer across website chat, WhatsApp and email, with your own fields, notes and saved segments.",
+    "searchLabel": "Search contacts",
+    "searchPlaceholder": "Search name, phone, email",
+    "listLabel": "Contacts",
+    "tableLabel": "Contacts",
+    "listError": "Unable to load contacts",
+    "loading": "Loading contacts",
+    "emptyTitle": "No contacts yet",
+    "emptyDescription": "A contact appears when a customer writes on WhatsApp or email, leaves details in a website chat, or when you import a list.",
+    "emptyFilteredTitle": "No matching contacts",
+    "emptyFilteredDescription": "Try changing the filters, the segment or the search words.",
+    "guest": "Unnamed contact",
+    "columns": {
+      "name": "Name",
+      "contact": "Phone and email",
+      "channel": "Channel",
+      "whatsapp": "WhatsApp",
+      "created": "Added"
+    },
+    "filters": {
+      "label": "Filters",
+      "channel": "Channel",
+      "anyChannel": "Any channel",
+      "labelFilter": "Label",
+      "anyLabel": "Any label",
+      "field": "Field",
+      "anyField": "Any field",
+      "operator": "Condition",
+      "value": "Value",
+      "whatsapp": "WhatsApp",
+      "anyConsent": "Any",
+      "optedOut": "Opted out",
+      "notOptedOut": "Not opted out",
+      "ops": {
+        "eq": "is",
+        "contains": "contains",
+        "set": "has a value",
+        "unset": "is empty"
+      },
+      "builtIn": {
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone"
+      }
+    },
+    "segments": {
+      "label": "Segment",
+      "all": "All contacts",
+      "save": "Save as segment",
+      "saveTitle": "Save segment",
+      "saveDescription": "Save the current filters so your team can open this list again.",
+      "name": "Segment name",
+      "saved": "Segment saved",
+      "delete": "Delete segment",
+      "deleteConfirm": "Delete the segment “{{name}}”? The contacts stay as they are.",
+      "deleted": "Segment deleted"
+    },
+    "whatsappStatus": {
+      "opted_out": "Opted out",
+      "opted_in": "Opted in",
+      "unknown": "No keyword yet",
+      "none": "No WhatsApp"
+    },
+    "whatsappHint": {
+      "opted_out": "Sent a stop keyword. Templates are not sent to this number.",
+      "opted_in": "Sent a start keyword after opting out.",
+      "unknown": "Has a WhatsApp number and has not sent a stop or start keyword.",
+      "none": "No WhatsApp number on this contact."
+    },
+    "conversationStatus": {
+      "active": "Open",
+      "escalated": "Escalated",
+      "closed": "Resolved",
+      "waiting": "Waiting",
+      "human_handling": "With your team"
+    },
+    "actions": {
+      "fields": "Custom fields",
+      "import": "Import",
+      "export": "Export",
+      "exported": "Contacts exported",
+      "exportTruncated": "Exported the first {{count}} contacts. Narrow the filters to export the rest."
+    },
+    "detail": {
+      "back": "All contacts",
+      "error": "Unable to load this contact",
+      "notFound": "Contact not found",
+      "notFoundDescription": "It may have been merged into another contact or deleted.",
+      "added": "Added {{date}}",
+      "details": "Details",
+      "name": "Name",
+      "phone": "Phone",
+      "phoneHint": "International format, for example +966500000000. This number identifies the customer on WhatsApp.",
+      "email": "Email",
+      "emailHint": "This address identifies the customer on the email channel.",
+      "emailUnverified": "Typed by the visitor in a chat; not used to match email.",
+      "save": "Save",
+      "saved": "Contact saved",
+      "customFields": "Custom fields",
+      "noFields": "No custom fields yet. An admin can add them from the contacts list.",
+      "notes": "Notes",
+      "notesHint": "Internal notes for your team. The customer never sees them.",
+      "notePlaceholder": "Add a note",
+      "addNote": "Add note",
+      "noteAdded": "Note added",
+      "noteDeleted": "Note deleted",
+      "deleteNote": "Delete note",
+      "noNotes": "No notes yet.",
+      "formerMember": "Former member",
+      "whatsapp": "WhatsApp",
+      "whatsappNumber": "Number {{number}}",
+      "whatsappAnyNumber": "A connected number",
+      "conversations": "Conversations",
+      "noConversations": "No conversations yet.",
+      "showingOf": "Showing the latest {{shown}} of {{total}}",
+      "untitled": "Conversation",
+      "leads": "Leads",
+      "noLeads": "No leads yet.",
+      "appointments": "Appointments",
+      "noAppointments": "No appointment requests yet.",
+      "labels": "Labels",
+      "noLabels": "No labels on this contact's conversations.",
+      "duplicates": "Possible duplicates",
+      "duplicatesHint": "Other contacts with the same phone or email, including details a visitor typed in a chat. Merge only when you are sure it is the same person.",
+      "merge": "Merge into this contact",
+      "mergeTitle": "Merge contacts",
+      "mergeDescription": "Conversations, leads, appointments and notes of “{{name}}” move to this contact, and “{{name}}” is removed. This cannot be undone.",
+      "merged": "Contacts merged",
+      "open": "Open contact"
+    },
+    "fields": {
+      "title": "Custom fields",
+      "description": "Fields your team fills on every contact. The key is the column name in imports and exports.",
+      "key": "Key",
+      "keyHint": "Lower-case letters, digits and underscores, for example city.",
+      "label": "Label",
+      "type": "Type",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "date": "Date",
+        "select": "Choice"
+      },
+      "options": "Choices",
+      "optionsHint": "One choice per line.",
+      "add": "Add field",
+      "added": "Field added",
+      "delete": "Delete field",
+      "deleted": "Field deleted",
+      "deleteConfirm": "Delete “{{label}}”? Its value is removed from every contact.",
+      "empty": "No custom fields yet.",
+      "choose": "Choose",
+      "clear": "Clear"
+    },
+    "import": {
+      "title": "Import contacts",
+      "description": "Upload a comma-separated file with a header row. Each row updates the contact with the same id (from an export), phone or email, or adds a new one.",
+      "columns": "Columns: name, phone, email, and your custom field keys or labels. Arabic headers work too. Each row needs a phone or an email, or the id column of an exported file.",
+      "limits": "Up to 5,000 rows and 1 MB per file.",
+      "file": "File",
+      "check": "Check file",
+      "run": "Import",
+      "checking": "Checking...",
+      "importing": "Importing...",
+      "close": "Close",
+      "checked": "Check complete: nothing was saved yet.",
+      "done": "Import complete",
+      "summary": "{{created}} new, {{updated}} updated, {{unchanged}} unchanged",
+      "errorCount_one": "{{count}} row was skipped",
+      "errorCount_other": "{{count}} rows were skipped",
+      "ignored": "Ignored columns: {{columns}}",
+      "row": "Row {{row}}",
+      "moreErrors": "And {{count}} more",
+      "errors": {
+        "invalidPhone": "Phone is not in international format",
+        "invalidEmail": "Email is not valid",
+        "nameTooLong": "Name is too long",
+        "missingIdentity": "No phone or email",
+        "duplicateInFile": "Same phone or email as an earlier row",
+        "conflict": "The phone and email belong to two different contacts",
+        "invalidNumber": "Not a number",
+        "invalidDate": "Not a date (use YYYY-MM-DD)",
+        "invalidOption": "Not one of the field's choices",
+        "valueTooLong": "Value is too long",
+        "tooLarge": "The file is larger than 1 MB",
+        "tooManyRows": "The file has more than 5,000 rows",
+        "tooManyColumns": "The file has too many columns",
+        "cellTooLong": "A cell is too long",
+        "unclosedQuote": "A quoted cell is not closed",
+        "empty": "The file is empty",
+        "missingIdentityColumn": "The header needs a phone or email column",
+        "duplicateColumn": "A column appears twice in the header",
+        "changed": "Contacts changed during the import. Try again.",
+        "generic": "The file could not be imported"
+      }
+    },
+    "errors": {
+      "phoneTaken": "Another contact already has this phone number. Merge the two contacts instead.",
+      "emailTaken": "Another contact already has this email. Merge the two contacts instead.",
+      "phoneInUse": "This number has WhatsApp conversations, so it cannot be changed. If the customer writes from a new number, it becomes a new contact.",
+      "emailInUse": "This address has email conversations, so it cannot be changed. If the customer writes from a new address, it becomes a new contact.",
+      "invalidPhone": "Use the international format, for example +966500000000.",
+      "invalidEmail": "Enter a valid email address.",
+      "mergeConflict": "Both contacts have their own phone number or email, so they cannot be merged.",
+      "invalidNumber": "Enter a number.",
+      "invalidDate": "Enter a valid date.",
+      "invalidOption": "Pick one of the choices.",
+      "valueTooLong": "The value is too long.",
+      "fieldKeyTaken": "A field with this key already exists.",
+      "fieldKeyReserved": "This key is built in. Choose another.",
+      "fieldLimit": "A workspace can have up to 50 custom fields.",
+      "fieldOptionsRequired": "Add at least one choice.",
+      "fieldOptionsDuplicate": "Each choice must be different.",
+      "segmentNameTaken": "A segment with this name already exists.",
+      "segmentLimit": "A workspace can save up to 100 segments.",
+      "noteNotAuthor": "Only the author or an admin can delete this note."
+    }
+  },
   "appointments": {
     "title": "Appointments",
     "description": "Appointment requests your agent took in chat. Each one stays a request until your team confirms it.",
@@ -1221,6 +2753,7 @@
     "visitorWrote": "Visitor wrote: “{{text}}”",
     "received": "Received {{time}}",
     "actionsLabel": "Appointment actions",
+    "moreActions": "More actions",
     "actions": {
       "confirm": "Confirm",
       "reschedule": "Reschedule",
@@ -1257,11 +2790,15 @@
         "description": "It will be marked as cancelled."
       },
       "timeLabel": "Date and time",
+      "dateLabel": "Date",
+      "datePlaceholder": "Pick a date",
+      "timeOnlyLabel": "Time",
       "timeZone": "Time zone: {{zone}}",
       "current": "Current time: {{time}}",
       "notice": {
         "widget": "The customer will see a message in the chat.",
         "whatsapp": "The customer gets a WhatsApp message if the 24-hour reply window is open.",
+        "telegram": "The customer gets a Telegram message.",
         "other": "The customer is emailed if we have their address and email sending is set up; otherwise let them know yourself."
       },
       "timeTaken": "Another appointment with this agent is already confirmed at this time. Pick another time, or go ahead if both can run at once.",
@@ -1284,11 +2821,13 @@
       "deliveredTo": {
         "widget": "The customer will see it in the chat.",
         "whatsapp": "The customer is being told on WhatsApp.",
+        "telegram": "The customer is being told on Telegram.",
         "email": "The customer was emailed."
       },
       "alreadyTold": "The customer was already told about this.",
       "pending": {
         "whatsapp": "The WhatsApp message to the customer is still being sent.",
+        "telegram": "The Telegram message to the customer is still being sent.",
         "email": "The email to the customer is still being sent."
       },
       "notReached": {
@@ -1298,9 +2837,172 @@
       }
     }
   },
+  "missions": {
+    "title": "Missions",
+    "description": "Give the AI a goal and a list of contacts; it follows up on WhatsApp, Telegram, Messenger or Instagram until each one reaches the goal, declines or opts out.",
+    "new": "New mission",
+    "formTitle": "New mission",
+    "rules": "Each contact gets the approved template (your first message on Telegram, Messenger and Instagram) first, then AI follow-ups after a quiet thread. Contacts who opted out are skipped, nothing is sent in quiet hours, and follow-ups stop when the contact replies with a yes or a no.",
+    "fields": {
+      "name": "Mission name",
+      "goal": "Goal",
+      "goalPlaceholder": "For example: the customer books a renewal call",
+      "number": "WhatsApp number",
+      "numberPlaceholder": "Choose a number",
+      "noNumbers": "Connect a WhatsApp number in Channels first.",
+      "template": "Approved template (first message)",
+      "templatePlaceholder": "Choose a template",
+      "noTemplates": "This number has no approved templates yet.",
+      "segment": "Contact segment",
+      "segmentPlaceholder": "Choose a segment",
+      "noSegments": "No saved segments yet. Save one in Contacts first.",
+      "maxAttempts": "Messages per contact",
+      "maxAttemptsHint": "From 1 to 10, the first message included.",
+      "followUpAfterHours": "Hours between follow-ups",
+      "followUpAfterHoursHint": "From 1 to 720 hours of silence on the thread.",
+      "quietHours": "Quiet hours",
+      "quietStart": "Quiet from (hour)",
+      "quietEnd": "Quiet until (hour)",
+      "quietHoursHint": "Hours 0 to 23. Nothing is sent from the first hour until the second. The same hour twice means no quiet hours.",
+      "timezone": "Time zone",
+      "approval": "Approval before sending",
+      "channel": "Channel",
+      "channelOptions": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "messenger": "Messenger",
+        "instagram": "Instagram"
+      },
+      "bot": "Telegram bot",
+      "botPlaceholder": "Choose a bot",
+      "noBots": "Connect a Telegram bot in Channels first.",
+      "page": "Facebook Page",
+      "pagePlaceholder": "Choose a Page",
+      "noPages": "Connect a Facebook Page in Channels first.",
+      "noInstagramPages": "Connect a Page with an Instagram account in Channels first.",
+      "message": "First message",
+      "messageHint": "Sent as written. Only people who already messaged the bot or Page are contacted; on Messenger and Instagram, only within 24 hours of their last message."
+    },
+    "approval": {
+      "none": "No approval",
+      "ai_drafts": "Approve AI drafts",
+      "all": "Approve every message"
+    },
+    "approvalHint": {
+      "none": "Every message goes out on its own.",
+      "ai_drafts": "The template goes out on its own; you approve each AI-written follow-up.",
+      "all": "You approve every message, the first template included."
+    },
+    "formErrors": {
+      "name": "Enter a mission name.",
+      "goal": "Describe the goal.",
+      "goalTooShort": "Describe the goal in a few words.",
+      "connectionId": "Choose a WhatsApp number.",
+      "templateId": "Choose an approved template.",
+      "segmentId": "Choose a contact segment.",
+      "parameters": "Fill in every template value.",
+      "maxAttemptsRange": "Enter a whole number from 1 to 10.",
+      "followUpAfterHoursRange": "Enter a whole number of hours from 1 to 720.",
+      "quietHoursRange": "Enter hours from 0 to 23.",
+      "timezoneRange": "Choose a time zone.",
+      "channelId": "Choose where to send from.",
+      "message": "Write the first message."
+    },
+    "start": "Start mission",
+    "started": "Mission started. The first messages go out over the next minutes.",
+    "loadError": "Missions could not be loaded.",
+    "empty": "No missions yet. Start one to follow up with a segment of contacts.",
+    "listLabel": "Missions",
+    "status": {
+      "running": "Running",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "failed": "Stopped"
+    },
+    "reasons": {
+      "templateUnavailable": "Stopped: the template is no longer approved.",
+      "connectionDisabled": "Stopped: the WhatsApp number is disabled.",
+      "segmentDeleted": "Stopped: the segment was deleted.",
+      "other": "Stopped."
+    },
+    "awaitingCount_one": "{{count}} draft to approve",
+    "awaitingCount_other": "{{count}} drafts to approve",
+    "segmentDeleted": "Deleted segment",
+    "startedAt": "Started {{time}}",
+    "stats": {
+      "contacts": "Contacts",
+      "goalReached": "Goal reached",
+      "declined": "Declined",
+      "optedOut": "Opted out",
+      "limitReached": "Limit reached",
+      "stopped": "Stopped",
+      "messagesSent": "Messages sent"
+    },
+    "open": "View details",
+    "close": "Hide details",
+    "cancel": "Cancel mission",
+    "cancelTitle": "Cancel this mission?",
+    "cancelBody": "No contact is messaged again and drafts waiting for approval are dropped. Messages already sent stay in the inbox.",
+    "cancelled": "Mission cancelled",
+    "queue": {
+      "title": "Waiting for approval",
+      "empty": "No drafts waiting.",
+      "loadError": "Drafts could not be loaded.",
+      "kindTemplate": "Template",
+      "kindText": "AI draft",
+      "editLabel": "Message",
+      "approve": "Approve",
+      "edit": "Edit",
+      "approveEdited": "Approve edited message",
+      "reject": "Reject",
+      "approved": "Approved. It goes out on the next pass, outside quiet hours.",
+      "rejected": "Rejected. This contact is not followed up again."
+    },
+    "contacts": {
+      "title": "Contacts",
+      "empty": "No contacts yet. The segment is picked up within a few minutes.",
+      "loadError": "Contacts could not be loaded.",
+      "contact": "Contact",
+      "status": "Result",
+      "attempts": "Messages",
+      "outcome": "Conversation outcome",
+      "thread": "Conversation",
+      "openThread": "Open conversation"
+    },
+    "contactStatus": {
+      "active": "In progress",
+      "awaiting_approval": "Waiting for approval",
+      "goal_reached": "Goal reached",
+      "declined": "Declined",
+      "opted_out": "Opted out",
+      "limit_reached": "Limit reached",
+      "stopped": "Stopped",
+      "skipped": "Skipped"
+    },
+    "outcome": {
+      "resolved": "Resolved",
+      "lead": "Lead",
+      "booked": "Booked",
+      "escalated": "Escalated",
+      "unresolved": "Unresolved",
+      "ongoing": "Ongoing",
+      "none": "Not analyzed yet"
+    },
+    "errors": {
+      "notCancellable": "This mission has already finished.",
+      "noPendingDraft": "This draft is no longer waiting. The contact may have replied.",
+      "aiUnavailable": "Missions need an AI model. Ask your administrator to configure one.",
+      "templateNotApproved": "This template is not approved.",
+      "templateParameters": "Fill in every template value.",
+      "connectionDisabled": "This WhatsApp number is disabled.",
+      "channelDisabled": "This bot or Page is disabled. Reconnect it in Channels.",
+      "notFound": "This item no longer exists. Refresh the page.",
+      "createNotFound": "The number, template or segment no longer exists. Refresh and choose again."
+    }
+  },
   "channels": {
     "title": "Channels",
-    "description": "Where customers reach your agents: your website chat and WhatsApp.",
+    "description": "Where customers reach your agents: your website chat, WhatsApp, email and any Chatwoot inbox.",
     "cancel": "Cancel",
     "retry": "Try again",
     "honesty": {
@@ -1342,6 +3044,455 @@
       "added": "added {{time}}",
       "manage": "Manage",
       "manageFor": "Manage {{name}}"
+    },
+    "email": {
+      "title": "Email",
+      "description": "Connect a support address so your agent answers customer emails in the inbox.",
+      "restrictedBody": "Only owners and admins can see and manage email inboxes. Ask an admin to set one up.",
+      "loadError": "Unable to load email inboxes.",
+      "listLabel": "Email inboxes",
+      "empty": "No email inbox yet.",
+      "formTitle": "Add an email inbox",
+      "fields": {
+        "address": "Support email address",
+        "replyMode": "AI replies"
+      },
+      "modes": {
+        "draft": "Draft for approval",
+        "auto": "Send automatically"
+      },
+      "modeHints": {
+        "draft": "The agent writes a draft in the inbox thread. Nothing is emailed until someone approves it.",
+        "auto": "The agent's reply is emailed to the customer right away."
+      },
+      "errors": {
+        "agentId": {
+          "required": "Choose the agent that answers."
+        },
+        "address": {
+          "required": "Enter the support email address.",
+          "invalid": "Enter a valid email address."
+        }
+      },
+      "create": "Create inbox",
+      "created": "Email inbox created",
+      "doneTitle": "Connect this inbox to inbound email",
+      "doneBody": "Send this URL to the team that runs your Wasil service. They route email for your support address to it through Wasil's inbound email provider. Deliveries from anywhere else, including your own email provider account, are refused.",
+      "inboundUrl": "Inbound webhook URL",
+      "copyInboundUrl": "Copy inbound webhook URL",
+      "onceTitle": "Shown only once",
+      "onceBody": "The URL contains a secret token. Copy it now: it cannot be shown again. To get a new one, create the inbox again.",
+      "finish": "Done",
+      "modeFor": "AI replies for {{address}}",
+      "modeSaved": "Reply mode updated",
+      "unconfiguredTitle": "Inbound email is not set up yet",
+      "unconfiguredBody": "This Wasil service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Wasil service to set up inbound email.",
+      "routingHint": "Email reaches these inboxes only when Wasil's inbound email provider routes it here. A webhook from your own email provider account is refused."
+    },
+    "campaigns": {
+      "title": "Campaigns",
+      "description": "Send an approved WhatsApp template to a contact segment, now or at a set time.",
+      "new": "New campaign",
+      "formTitle": "New campaign",
+      "rules": "Only contacts with a phone number receive it; contacts who opted out on this number are skipped. Sends are paced per number and pause at your messaging limit, then continue. Replies arrive in the inbox.",
+      "fields": {
+        "name": "Campaign name",
+        "number": "WhatsApp number",
+        "numberPlaceholder": "Choose a number",
+        "template": "Approved template",
+        "templatePlaceholder": "Choose a template",
+        "noTemplates": "This number has no approved templates yet.",
+        "segment": "Contact segment",
+        "segmentPlaceholder": "Choose a segment",
+        "noSegments": "No saved segments yet. Save one in Contacts first.",
+        "when": "When to send",
+        "now": "Send now",
+        "later": "Schedule",
+        "date": "Send date",
+        "datePlaceholder": "Pick a date",
+        "time": "Send time",
+        "timeZone": "Time zone: {{zone}}"
+      },
+      "formErrors": {
+        "name": "Enter a campaign name.",
+        "connectionId": "Choose a WhatsApp number.",
+        "templateId": "Choose an approved template.",
+        "segmentId": "Choose a contact segment.",
+        "parameters": "Fill in every template value.",
+        "scheduledAt": "Pick a send date and time.",
+        "scheduledAtPast": "Pick a time in the future."
+      },
+      "sendNow": "Send now",
+      "schedule": "Schedule campaign",
+      "startedNow": "Campaign started. Messages go out over the next minutes.",
+      "scheduled": "Campaign scheduled",
+      "loadError": "Campaigns could not be loaded.",
+      "empty": "No campaigns yet.",
+      "listLabel": "Campaigns",
+      "status": {
+        "scheduled": "Scheduled",
+        "running": "Sending",
+        "completed": "Sent",
+        "cancelled": "Cancelled",
+        "failed": "Stopped"
+      },
+      "reasons": {
+        "messagingLimit": "Waiting: the 24-hour messaging limit is reached. Sending continues as it frees up.",
+        "templateUnavailable": "Stopped: the template is no longer approved.",
+        "connectionDisabled": "Stopped: the WhatsApp number is disabled.",
+        "segmentDeleted": "Stopped: the segment was deleted.",
+        "other": "Stopped."
+      },
+      "sendsAt": "Sends {{time}}",
+      "startedAt": "Started {{time}}",
+      "segmentDeleted": "Deleted segment",
+      "stats": {
+        "recipients": "Recipients",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "replied": "Replied",
+        "failed": "Failed",
+        "optedOut": "Opted out"
+      },
+      "cancel": "Cancel campaign",
+      "cancelFor": "Cancel campaign {{name}}",
+      "cancelTitle": "Cancel this campaign?",
+      "cancelBody": "Contacts not messaged yet will not get it. Messages already queued still go out.",
+      "cancelled": "Campaign cancelled",
+      "errors": {
+        "timePast": "Pick a send time in the future.",
+        "timeTooFar": "Pick a send time within the next 90 days.",
+        "templateNotApproved": "This template is not approved.",
+        "templateParameters": "Fill in every template value.",
+        "connectionDisabled": "This WhatsApp number is disabled.",
+        "notCancellable": "This campaign has already finished."
+      }
+    },
+    "telegram": {
+      "title": "Telegram",
+      "description": "Connect a Telegram bot so customers can message your agent there. Text, images and buttons show up in the inbox, where your team can take over.",
+      "restrictedBody": "Only owners and admins can see and manage Telegram bots. Ask an admin to connect one.",
+      "loadError": "Unable to load Telegram bots.",
+      "listLabel": "Telegram bots",
+      "empty": "No Telegram bot yet.",
+      "formTitle": "Connect a Telegram bot",
+      "fields": {
+        "botToken": "Bot token"
+      },
+      "botTokenHint": "Create a bot with BotFather in Telegram and paste the token it gives you. It is stored encrypted and never shown again.",
+      "errors": {
+        "agentId": {
+          "required": "Choose the agent that answers."
+        },
+        "botToken": {
+          "required": "Paste the bot token.",
+          "invalid": "This does not look like a bot token. Copy the whole token from BotFather."
+        }
+      },
+      "connect": "Connect bot",
+      "connected": "Telegram bot connected",
+      "pending": "Setting up",
+      "unnamed": "Unnamed bot",
+      "openBot": "Open {{name}} in Telegram",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "Telegram stops sending this bot's messages to Wasil and the saved token is deleted. Past conversations stay in the inbox.",
+      "disconnected": "Telegram bot disconnected",
+      "webhookLeft": "Disconnected, but Telegram could not be told to stop sending. Revoke the token in BotFather to be sure.",
+      "unconfiguredTitle": "Telegram cannot reach this Wasil service yet",
+      "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Wasil service to set one up.",
+      "routingHint": "Each bot is answered by the agent you chose. A bot can be connected to one workspace only."
+    },
+    "voice": {
+      "title": "Phone calls",
+      "description": "Connect a phone number so customers can call your agent and talk to it in Arabic. Calls show up in the inbox with their status and duration.",
+      "restrictedBody": "Only owners and admins can see and manage phone numbers. Ask an admin to connect one.",
+      "loadError": "Unable to load phone numbers.",
+      "listLabel": "Phone numbers",
+      "empty": "No phone number yet.",
+      "formTitle": "Connect a phone number",
+      "fields": {
+        "phoneNumber": "Phone number"
+      },
+      "phoneNumberHint": "The number customers dial, in international format, e.g. +966112345678. It must reach Wasil through your SIP trunk.",
+      "errors": {
+        "agentId": {
+          "required": "Choose the agent that answers."
+        },
+        "phoneNumber": {
+          "required": "Enter the phone number.",
+          "invalid": "Use international format, e.g. +966112345678."
+        }
+      },
+      "connect": "Connect number",
+      "connected": "Phone number connected",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{number}}?",
+      "disconnectBody": "Calls to this number are no longer answered by the agent. Past calls stay in the inbox.",
+      "recordCalls": "Record calls",
+      "recordCallsHint": "Callers first hear that the call is recorded. Recordings are kept with the call in the inbox and deleted with it.",
+      "recordingOn": "Calls to {{number}} are now recorded",
+      "recordingOff": "Calls to {{number}} are no longer recorded",
+      "disconnected": "Phone number disconnected",
+      "minutes": "{{used}} of {{limit}} call minutes used this month",
+      "noMinutesTitle": "No call minutes left",
+      "noMinutesBody": "Calls are not answered until next month or until you upgrade your plan.",
+      "unconfiguredTitle": "Calls are not answered yet",
+      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is.",
+      "awaitingCode": "Waiting for code",
+      "expired": "Code expired",
+      "enterCode": "Enter code",
+      "newCode": "Send a new code",
+      "codeSent": "Verification code sent",
+      "verify": {
+        "title": "Verify the phone number",
+        "body": "We sent a 6-digit code to this number by call or text. Enter it to prove the number is yours. Calls are not answered until you do.",
+        "notSent": "We could not send a code to this number yet. Ask for a new one in a moment.",
+        "expiredBody": "The last code expired. Send a new one to this number.",
+        "codeLabel": "Verification code",
+        "codeRequired": "Enter the 6-digit code.",
+        "submit": "Verify number",
+        "resend": "Send a new code",
+        "resendIn": "Send a new code in {{seconds}} s",
+        "close": "Later",
+        "verified": "Phone number verified and connected"
+      }
+    },
+    "metaPages": {
+      "title": "Facebook Messenger and Instagram",
+      "description": "Connect a Facebook Page and its Instagram professional account so customers can message your agent in their DMs. Conversations show up in the inbox, where your team can take over.",
+      "restrictedBody": "Only owners and admins can see and manage Facebook Pages. Ask an admin to connect one.",
+      "loadError": "Unable to load Facebook Pages.",
+      "listLabel": "Facebook Pages",
+      "empty": "No Facebook Page connected yet.",
+      "formTitle": "Connect a Facebook Page",
+      "formHint": "Sign in with Facebook, then tick here the Pages to connect. Each Page connects with its Instagram account. Wasil keeps the Page access encrypted and never shows it.",
+      "agentRequired": "Choose the agent that answers.",
+      "connect": "Continue with Facebook",
+      "addTestPage": "Add a test Page",
+      "testPageAdded": "Test Page added",
+      "unconfiguredTitle": "Messenger and Instagram are not available yet",
+      "unconfiguredBody": "The team that runs your Wasil service has to set up the Meta app, and Meta has to approve it, before Pages can be connected.",
+      "unnamed": "Unnamed Page",
+      "messenger": "Messenger",
+      "instagram": "Instagram",
+      "testPage": "Test Page",
+      "pending": "Setting up",
+      "openFacebook": "Open {{name}} on Facebook",
+      "openInstagram": "Open @{{username}} on Instagram",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "Meta stops sending this Page's Messenger and Instagram messages to Wasil and the saved access is deleted. Past conversations stay in the inbox. Signing in with Facebook again does not reconnect it unless you tick it.",
+      "disconnected": "Page disconnected",
+      "unsubscribeLeft": "Disconnected, but Meta could not be told to stop sending. Remove Wasil from the Page's business integrations in Facebook to be sure.",
+      "routingHint": "Each Page and its Instagram account are answered by the agent you chose. A Page can be connected to one workspace only. Meta only lets you reply within 24 hours of the customer's last message.",
+      "outcome": {
+        "connected": "Pages connected: {{count}}.",
+        "none": "Facebook returned no Page. Choose at least one Page in the Facebook window.",
+        "failed": "Meta did not let Wasil connect the chosen Pages. Try again.",
+        "denied": "Facebook sign-in was cancelled.",
+        "taken": "Already connected to another workspace: {{count}}.",
+        "failedPages": "Could not be connected: {{count}}.",
+        "nothing": "No Page was connected.",
+        "messengerOnly": "Connected for Messenger only, because their Instagram account is linked to another Page: {{count}}.",
+        "dismiss": "Dismiss"
+      },
+      "selection": {
+        "title": "Choose the Pages to connect",
+        "hint": "Pages already connected here are ticked. A Page you disconnected stays disconnected unless you tick it.",
+        "listLabel": "Pages from Facebook",
+        "connected": "Connected here",
+        "confirm": "Connect ticked Pages",
+        "cancel": "Cancel",
+        "expired": "This Facebook sign-in has expired. Continue with Facebook again.",
+        "noneTicked": "Tick at least one Page."
+      },
+      "reconnect": {
+        "badge": "Reconnect needed",
+        "body": "Meta no longer accepts this Page's access, so it stopped answering. Continue with Facebook and tick the Page to reconnect it."
+      },
+      "test": {
+        "formLabel": "Send a test message to {{name}}",
+        "platform": "Channel",
+        "text": "Customer message",
+        "textRequired": "Write a message.",
+        "send": "Send",
+        "reply": "Agent reply",
+        "noReply": "No reply yet. The AI may be paused, or the message needs a teammate."
+      }
+    },
+    "chatwoot": {
+      "title": "Chatwoot",
+      "description": "Connect an Agent Bot in your Chatwoot account so your agent answers in every Chatwoot inbox the bot is added to, like Line, TikTok or SMS. When the agent hands off, the conversation opens for your Chatwoot team.",
+      "restrictedBody": "Only owners and admins can see and manage Chatwoot bots. Ask an admin to set one up.",
+      "loadError": "Unable to load Chatwoot bots.",
+      "listLabel": "Chatwoot bots",
+      "empty": "No Chatwoot bot yet.",
+      "formTitle": "Add a Chatwoot bot",
+      "steps": "In Chatwoot, go to Settings, Bots and add a bot. Save its access token and secret here, paste the webhook URL you get into the bot, then pick the bot in each inbox's bot settings.",
+      "fields": {
+        "baseUrl": "Chatwoot address",
+        "baseUrlHint": "The address you open Chatwoot at. It must use HTTPS.",
+        "accountId": "Chatwoot account ID",
+        "accountIdHint": "The number after /accounts/ in your Chatwoot address bar.",
+        "accessToken": "Bot access token",
+        "accessTokenHint": "From the bot in Chatwoot. Used to send replies and hand off. Stored encrypted and never shown again.",
+        "webhookSecret": "Webhook secret (recommended)",
+        "webhookSecretHint": "From the bot in Chatwoot (version 4.13 or later). Proves events really come from your Chatwoot. Stored encrypted and never shown again."
+      },
+      "errors": {
+        "baseUrl": "Enter an address that starts with https://.",
+        "accountId": "Enter the account ID: numbers only."
+      },
+      "create": "Save bot",
+      "created": "Chatwoot bot saved",
+      "doneTitle": "Paste this webhook URL into your Chatwoot bot",
+      "doneBody": "In Chatwoot, open the bot and set this as its webhook URL. Then pick the bot in the bot settings of each inbox it should answer.",
+      "webhookUrl": "Bot webhook URL",
+      "copyWebhookUrl": "Copy bot webhook URL",
+      "onceBody": "The URL contains a secret token. Copy it now: it cannot be shown again. If you lose it, create a new one from the bot in the list below.",
+      "account": "Account {{id}}",
+      "signed": "Signed events",
+      "unsigned": "No webhook secret: events are checked by the URL token only",
+      "disable": "Disable",
+      "enable": "Enable",
+      "disableFor": "Disable the Chatwoot bot for {{account}}",
+      "enableFor": "Enable the Chatwoot bot for {{account}}",
+      "disabledToast": "Chatwoot bot disabled",
+      "enabledToast": "Chatwoot bot enabled",
+      "updateCredentials": "Update credentials",
+      "updateCredentialsFor": "Update credentials of the Chatwoot bot for {{account}}",
+      "credentialsBody": "Enter a new access token, a new webhook secret, or both. Empty fields keep the saved value.",
+      "saveCredentials": "Save credentials",
+      "credentialsSaved": "Credentials updated",
+      "removeSecret": "Remove webhook secret",
+      "removeSecretTitle": "Remove the webhook secret?",
+      "removeSecretBody": "Events are then checked by the webhook URL token only. Remove it only if your Chatwoot is older than 4.13 and cannot sign events.",
+      "secretRemoved": "Webhook secret removed",
+      "newWebhookUrl": "New webhook URL",
+      "newWebhookUrlFor": "New webhook URL for the Chatwoot bot for {{account}}",
+      "newWebhookUrlTitle": "Create a new webhook URL?",
+      "newWebhookUrlBody": "The current URL stops working right away. You will see the new one once: paste it into the bot in Chatwoot, or your agent stops answering.",
+      "newWebhookUrlCreated": "New webhook URL created"
+    },
+    "helpdesk": {
+      "title": "Helpdesk handoff",
+      "description": "Hand conversations your agent cannot finish to Zendesk, HubSpot or Freshdesk. Each handoff opens a ticket with the full transcript and the customer's contact.",
+      "restrictedBody": "Only owners and admins can see and manage the helpdesk connection. Ask an admin to set one up.",
+      "loadError": "Unable to load the helpdesk connection.",
+      "providers": {
+        "zendesk": "Zendesk",
+        "hubspot": "HubSpot",
+        "freshdesk": "Freshdesk"
+      },
+      "account": "Account:",
+      "connectTitle": "Connect a helpdesk",
+      "updateTitle": "Update the helpdesk connection",
+      "replaceHint": "Enter the API token again to save. Choosing another helpdesk or account replaces this connection: its webhook URL changes, open tickets stop syncing and their conversations go back to the AI.",
+      "fields": {
+        "provider": "Helpdesk",
+        "accountId": {
+          "zendesk": "Zendesk subdomain",
+          "hubspot": "HubSpot Hub ID",
+          "freshdesk": "Freshdesk subdomain"
+        },
+        "email": "Zendesk agent email",
+        "apiToken": {
+          "zendesk": "API token",
+          "hubspot": "Private app access token",
+          "freshdesk": "API key"
+        },
+        "webhookSecret": {
+          "zendesk": "Webhook signing secret (optional)",
+          "hubspot": "App client secret (optional)",
+          "freshdesk": "Shared webhook secret (optional)"
+        }
+      },
+      "hints": {
+        "accountId": {
+          "zendesk": "The part before .zendesk.com, like acme. Pasting your Zendesk address works too.",
+          "hubspot": "Numbers only. In HubSpot, open the account menu: the Hub ID is under your account name.",
+          "freshdesk": "The part before .freshdesk.com, like acme. Pasting your Freshdesk address works too."
+        },
+        "email": "The Zendesk agent the API token belongs to. Tickets are opened as this agent.",
+        "apiToken": {
+          "zendesk": "From Zendesk Admin Center: Apps and integrations, APIs. Stored encrypted and never shown again.",
+          "hubspot": "From a HubSpot private app that can read and write tickets, contacts and files. Stored encrypted and never shown again.",
+          "freshdesk": "From Freshdesk: Profile settings, View API key. Stored encrypted and never shown again."
+        },
+        "webhookSecret": {
+          "zendesk": "Shown on your Zendesk webhook once you create it. Without it, agent replies do not sync back. Stored encrypted.",
+          "hubspot": "The client secret of the HubSpot app that sends ticket webhooks. Without it, a closed ticket does not hand the conversation back to the AI. Stored encrypted.",
+          "freshdesk": "At least {{min}} characters, chosen by you. Your Freshdesk rules send it in the {{header}} header. Without it, replies do not sync back. Stored encrypted."
+        }
+      },
+      "errors": {
+        "accountId": {
+          "required": {
+            "zendesk": "Enter your Zendesk subdomain.",
+            "hubspot": "Enter your HubSpot Hub ID.",
+            "freshdesk": "Enter your Freshdesk subdomain."
+          },
+          "invalid": {
+            "zendesk": "Enter only the subdomain, like acme.",
+            "hubspot": "The Hub ID has numbers only.",
+            "freshdesk": "Enter only the subdomain, like acme."
+          }
+        },
+        "email": {
+          "required": "Enter the Zendesk agent's email.",
+          "invalid": "Enter a valid email address."
+        },
+        "apiToken": "Enter the full token or key.",
+        "webhookSecret": "Use at least {{min}} characters."
+      },
+      "connect": "Connect helpdesk",
+      "save": "Save",
+      "saved": "Helpdesk connection saved",
+      "update": "Update credentials",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "enabledToast": "Handoffs go to the helpdesk again",
+      "disabledToast": "Helpdesk handoff turned off",
+      "disabledBody": "Turned off: handoffs stay in the Wasil inbox, conversations still with the helpdesk went back to the AI and the helpdesk's webhooks are refused.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{provider}}?",
+      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and conversations still with the helpdesk go back to the AI. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Handoffs go to the Wasil inbox.",
+      "disconnectedToast": "Helpdesk disconnected",
+      "unreadableTitle": "The saved credentials cannot be read",
+      "unreadableBody": "Handoffs go to the Wasil inbox until you update the credentials.",
+      "syncTitle": "Sync replies back",
+      "webhookUrl": "Webhook URL",
+      "copyWebhookUrl": "Copy webhook URL",
+      "noSecretTitle": "Replies do not sync back yet",
+      "noSecretBody": {
+        "zendesk": "Set up the webhook below, then save its signing secret with Update credentials.",
+        "hubspot": "Set up the webhook below, then save the app's client secret with Update credentials.",
+        "freshdesk": "Set up the rules below, then save the shared secret with Update credentials."
+      },
+      "setup": {
+        "zendesk": {
+          "webhook": "In Zendesk Admin Center, open Apps and integrations, Webhooks, and create a webhook that sends to the URL above.",
+          "events": "Subscribe it to the Zendesk events Comment added and Ticket status changed.",
+          "secret": "Reveal the webhook's signing secret and save it here with Update credentials."
+        },
+        "hubspot": {
+          "webhook": "In your HubSpot app's webhook settings, set the target URL to the URL above.",
+          "events": "Subscribe to ticket property changes of the pipeline stage. Closing the ticket hands the conversation back to the AI.",
+          "secret": "Save the app's client secret here. HubSpot sends no webhook for agent replies, so replies stay in HubSpot."
+        },
+        "freshdesk": {
+          "reply": "In Freshdesk Admin, Automations, Ticket updates, create a rule that runs when an agent replies, with the action Trigger webhook: request type {{method}}, encoding {{format}}, the URL above and the reply rule body below.",
+          "status": "Create a second rule that runs when the status changes, with the status rule body below.",
+          "secret": "In both rules, add the header {{header}} with your shared webhook secret as its value."
+        }
+      },
+      "ruleBody": {
+        "reply": "Reply rule body",
+        "status": "Status rule body"
+      },
+      "copyRuleBody": "Copy {{label}}"
     },
     "fields": {
       "agent": "Agent that answers",
@@ -1443,7 +3594,19 @@
       "disabled": "Connection disabled",
       "enable": "Enable",
       "enabled": "Connection enabled. It shows Connected again once Meta verifies the webhook.",
-      "noDelete": "Connections cannot be deleted yet. Disable one to stop it."
+      "noDelete": "Connections cannot be deleted yet. Disable one to stop it.",
+      "limitTitle": "Messaging limit",
+      "limitBody": "Meta limits how many different customers your business can message first, with a template, in 24 hours. Pick your account's current tier: campaigns pause there and continue as the 24 hours roll on.",
+      "limitLabel": "Current tier",
+      "limits": {
+        "250": "250 customers per 24 hours",
+        "2000": "2,000 customers per 24 hours",
+        "10000": "10,000 customers per 24 hours",
+        "100000": "100,000 customers per 24 hours",
+        "unlimited": "Unlimited"
+      },
+      "saveLimit": "Save limit",
+      "limitSaved": "Messaging limit updated"
     },
     "stuck": {
       "title": "Failed or stuck WhatsApp sends",
@@ -1464,6 +3627,75 @@
         "retrying": "WhatsApp refused it for now; it is sent again automatically.",
         "awaitingConfirmation": "The send got no clear answer, so it may or may not have reached the customer. It is never sent again automatically; WhatsApp's status update settles it.",
         "queued": "Waiting to be sent."
+      }
+    },
+    "events": {
+      "title": "Automatic messages",
+      "description": "Send an approved template on its own when an order is placed or shipped in your Shopify or Salla store, or when a customer books an appointment. Only customers who have already messaged this number receive it, and customers who opted out are skipped.",
+      "loadError": "Unable to load automatic messages.",
+      "noTemplates": "Add the templates approved in Meta for this number first, then choose one for each event.",
+      "template": "Template",
+      "pickTemplate": "Choose a template",
+      "variable": "Value {{n}}",
+      "pickValue": "Choose a value",
+      "notApproved": "Not approved",
+      "notApprovedHint": "Nothing is sent until Meta approves this template.",
+      "tooManyVariables": "This template has more variables than this event can fill. Choose another template.",
+      "save": "Save",
+      "saved": "Automatic message saved",
+      "remove": "Remove",
+      "removed": "Automatic message removed",
+      "turnedOn": "Automatic message turned on",
+      "turnedOff": "Automatic message turned off",
+      "storeNotConnected": "Your Shopify or Salla store is not connected, so no orders arrive yet. Connect it under Integrations.",
+      "storeRefused": "Shopify did not agree to send order events. Reconnect your store under Integrations; if this keeps happening, the app may still need Shopify's approval to read customer data.",
+      "enabledFor": "Send automatically: {{event}}",
+      "event": {
+        "order_created": {
+          "title": "New order",
+          "hint": "Shopify or Salla: when a customer places an order."
+        },
+        "order_fulfilled": {
+          "title": "Order shipped",
+          "hint": "Shopify: when an order is fulfilled and shipped. Salla: when a shipment is created for it."
+        },
+        "appointment_booked": {
+          "title": "Appointment booked",
+          "hint": "When the assistant records an appointment request in a WhatsApp conversation."
+        }
+      },
+      "variables": {
+        "customer_name": "Customer's first name",
+        "order_number": "Order number",
+        "order_total": "Order total",
+        "order_status_url": "Order status link",
+        "tracking_number": "Tracking number",
+        "tracking_url": "Tracking link",
+        "service": "Service",
+        "time": "Appointment time",
+        "zone": "Time zone"
+      }
+    },
+    "eventLog": {
+      "title": "Automatic message log",
+      "description": "The latest store and booking events with an automatic message: sent, or skipped with the reason. Each event is sent at most once.",
+      "loadError": "Unable to load the automatic message log.",
+      "empty": "No automatic messages yet.",
+      "state": {
+        "skipped": "Skipped",
+        "queued": "Queued",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "failed": "Failed"
+      },
+      "reason": {
+        "no_phone": "The order has no phone number with a country code.",
+        "no_opt_in": "This customer has not messaged your WhatsApp number, so they have not agreed to receive messages from it.",
+        "opted_out": "The customer opted out of WhatsApp messages from your business.",
+        "template_not_approved": "The template is not approved in Meta yet.",
+        "template_variables": "The template needs more values than were chosen.",
+        "missing_value": "A chosen value was empty for this event, such as a tracking link on an order without tracking, or the order total when the phone came from an address that may not be the buyer's.",
+        "unknown": "Skipped."
       }
     },
     "simulator": {
@@ -1508,11 +3740,538 @@
       "forbidden": "Only owners and admins can manage channels.",
       "phoneTaken": "This WhatsApp phone number is already connected.",
       "tokenTaken": "Choose a different verify token.",
+      "addressTaken": "This support address is already connected.",
+      "invalidAddress": "Enter a valid support email address.",
+      "telegramInvalidToken": "Telegram did not accept this token. Copy it again from BotFather.",
+      "telegramBotTaken": "This Telegram bot is already connected.",
+      "telegramWebhookFailed": "Telegram refused the delivery address. Check that this Wasil service has a public https address.",
+      "telegramUnreachable": "Could not reach Telegram. Try again in a minute.",
+      "telegramNotConfigured": "This Wasil service has no public address for Telegram yet.",
+      "metaNotConfigured": "Messenger and Instagram are not set up on this Wasil service yet.",
+      "metaInvalidState": "The Facebook sign-in expired or was started by someone else. Start again.",
+      "chatwootTaken": "A bot is already connected for this Chatwoot account.",
+      "chatwootUrl": "Enter a public Chatwoot address that starts with https://.",
+      "helpdeskAccount": "Enter your helpdesk subdomain, or your HubSpot Hub ID.",
+      "helpdeskCredentials": "The helpdesk refused these credentials. Check the account, email and token.",
+      "helpdeskUnreachable": "Could not reach the helpdesk to check these credentials. Try again in a moment.",
       "notFound": "That agent or connection no longer exists.",
       "conflict": "That conflicts with an existing connection.",
       "invalid": "Some values are not valid. Check the fields and try again.",
       "rateLimited": "Too many attempts. Wait a minute and try again.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "voiceInvalidNumber": "Enter the number in international format, e.g. +966112345678.",
+      "voiceNumberTaken": "This phone number is already connected.",
+      "voiceWrongCode": "That code is not right. Check it and try again.",
+      "voiceCodeExpired": "This code expired. Ask for a new one.",
+      "voiceTooManyAttempts": "Too many wrong codes. Connect the number again later.",
+      "voiceCodeRecentlySent": "A code was just sent. Wait a minute before asking for another.",
+      "voiceTooManyClaims": "Finish verifying your other numbers first."
+    }
+  },
+  "integrations": {
+    "title": "Integrations",
+    "description": "API keys for the public API and webhooks that send events to your systems.",
+    "ownerOnly": "Only the workspace owner can create or remove API keys and webhooks.",
+    "shownOnce": "Copy it now. For your security it is shown only this once.",
+    "copy": "Copy secret",
+    "loadError": "Unable to load. Check your connection and try again.",
+    "error": "That did not work. Please try again.",
+    "keys": {
+      "title": "API keys",
+      "description": "Call your agents from your own servers with POST /api/v1/messages. Keys belong to this workspace only.",
+      "docs": "API reference",
+      "name": "Key name",
+      "namePlaceholder": "For example: Production server",
+      "create": "Create key",
+      "createdTitle": "Your new API key",
+      "empty": "No API keys yet.",
+      "lastUsed": "Last used {{time}}",
+      "neverUsed": "Never used",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke “{{name}}”?",
+      "revokeBody": "Requests using this key will be refused straight away. This cannot be undone.",
+      "revoked": "Key revoked",
+      "revokedBadge": "Revoked",
+      "scopes": {
+        "label": "What this key can do",
+        "messagesSend": "Send messages to agents",
+        "agentsRead": "List agents (MCP)",
+        "knowledgeWrite": "Add knowledge sources (MCP)",
+        "statsRead": "Read conversation stats (MCP)"
+      }
+    },
+    "webhooks": {
+      "title": "Webhooks",
+      "description": "We send a signed POST request to your HTTPS address when a new reply is created. Failed deliveries are retried with increasing delays.",
+      "url": "Endpoint URL (HTTPS)",
+      "add": "Add endpoint",
+      "invalidUrl": "Use a public HTTPS address.",
+      "createdTitle": "Your signing secret",
+      "empty": "No webhook endpoints yet.",
+      "disabled": "Disabled",
+      "test": "Send test",
+      "testQueued": "Test event queued. It appears in the delivery log shortly.",
+      "log": "Delivery log",
+      "logEmpty": "No deliveries yet.",
+      "attempts_one": "{{count}} attempt",
+      "attempts_other": "{{count}} attempts",
+      "delete": "Delete",
+      "deleteTitle": "Delete this endpoint?",
+      "deleteBody": "We stop sending events to it and remove its delivery log.",
+      "status": {
+        "pending": "Pending",
+        "delivered": "Delivered",
+        "dead": "Failed"
+      }
+    },
+    "salla": {
+      "title": "Salla store",
+      "description": "Connect your Salla store so your agents know your products, and keep new orders and abandoned carts in Wasil.",
+      "unconfigured": "Salla is not available on this server yet.",
+      "connect": "Connect Salla",
+      "connected": "Connected",
+      "connectedToast": "Salla store connected",
+      "connectedSince": "Connected {{time}}",
+      "lastEvent": "Last order or cart {{time}}",
+      "noEvents": "No orders or abandoned carts yet.",
+      "sources": "Synced agents",
+      "lastSync": "Synced {{time}}",
+      "neverSynced": "Not synced yet",
+      "syncing": "Syncing",
+      "failed": "Sync failed",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "agent": "Agent",
+      "agentPlaceholder": "Choose an agent",
+      "noAgents": "Create an agent first, then add your store to its knowledge.",
+      "sync": "Sync now",
+      "syncQueued": "Sync started. Products appear in the agent's knowledge in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Salla?",
+      "disconnectBody": "We remove the store's access, its products from your agents' knowledge, and the stored orders and abandoned carts. This cannot be undone.",
+      "disconnectConfirm": "Disconnect store",
+      "disconnected": "Salla disconnected"
+    },
+    "zid": {
+      "title": "Zid store",
+      "description": "Connect your Zid store so your agents know your products and answer order status questions from the store.",
+      "unconfigured": "Zid is not available on this server yet.",
+      "connect": "Connect Zid",
+      "connected": "Connected",
+      "connectedToast": "Zid store connected",
+      "connectedSince": "Connected {{time}}",
+      "sources": "Synced agents",
+      "lastSync": "Synced {{time}}",
+      "neverSynced": "Not synced yet",
+      "syncing": "Syncing",
+      "failed": "Sync failed",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "agent": "Agent",
+      "agentPlaceholder": "Choose an agent",
+      "noAgents": "Create an agent first, then add your store to its knowledge.",
+      "sync": "Sync now",
+      "syncQueued": "Sync started. Products appear in the agent's knowledge in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Zid?",
+      "disconnectBody": "We remove the store's access and its products from your agents' knowledge. This cannot be undone.",
+      "disconnectConfirm": "Disconnect store",
+      "disconnected": "Zid disconnected"
+    }
+  },
+  "usage": {
+    "title": "Usage",
+    "messages": "Messages",
+    "ofLimit": "{{used}} of {{limit}}",
+    "resetNote": "Allowance renews at the start of each month (UTC+3)",
+    "costNote": "Internal provider estimate — for transparency",
+    "upgrade": "Upgrade plan"
+  },
+  "csat": {
+    "title": "Customer satisfaction",
+    "score": "{{pct}}% satisfied",
+    "rated": "{{n}} rating",
+    "ratedFew": "{{n}} ratings",
+    "noRatings": "No ratings yet — widget visitor ratings appear here",
+    "up": "Helpful reply",
+    "down": "Not helpful",
+    "note": "Visitor comment"
+  },
+  "topics": {
+    "title": "Trending topics",
+    "empty": "No topics yet",
+    "unanswered": "Conversations awaiting completion",
+    "escalations": "Conversations escalated to staff"
+  },
+  "journey": {
+    "title": "Product setup journey",
+    "desc": "The steps that took this workspace to real value — your first time at each",
+    "stepSignup": "Account created",
+    "stepSource": "First knowledge source",
+    "stepGrounded": "First grounded answer",
+    "stepPublish": "Agent published",
+    "stepFirstConversation": "First customer conversation",
+    "stepUpgrade": "Paid plan activated",
+    "reached": "Done {{date}}",
+    "notReached": "Not yet"
+  },
+  "wasilIntegrations": {
+    "apiKeysTitle": "API keys",
+    "apiKeysSub": "Send messages to your agents via /api/v1/messages",
+    "createKey": "Create key",
+    "keyName": "Key name",
+    "keyNamePh": "e.g. Orders system integration",
+    "secretOnce": "Copy the key now — it won't be shown again",
+    "revoke": "Revoke",
+    "revoked": "Revoked",
+    "neverUsed": "Never used",
+    "lastUsed": "Last used",
+    "webhooksTitle": "Webhooks",
+    "webhooksSub": "Push events to Zapier, Make, or any system — HMAC-SHA256 signed",
+    "addWebhook": "Add webhook",
+    "editWebhook": "Edit webhook",
+    "webhookUrl": "Receiver URL (POST)",
+    "urlInvalid": "Enter a valid URL starting with https://",
+    "noEvents": "Pick at least one event",
+    "webhookDesc": "Description (optional)",
+    "events": "Subscribed events",
+    "eventLead": "New lead",
+    "eventEscalation": "Conversation escalated",
+    "eventAppointment": "Appointment requested",
+    "test": "Test",
+    "lastStatus": "Last status",
+    "active": "Active",
+    "inactive": "Paused",
+    "secretOnceWebhook": "Copy the signing secret now — it won't be shown again",
+    "deleteWebhook": "Delete",
+    "noWebhooks": "No webhooks yet",
+    "pingOk": "Delivered — receiver responded {{status}}",
+    "pingFail": "Could not reach the URL ({{status}}) — make sure it accepts POST",
+    "noKeys": "No API keys yet"
+  },
+  "ov": {
+    "greeting": "Hello {{name}},",
+    "todayIs": "Today, {{date}}",
+    "checklistTitle": "Getting started",
+    "checklistSub": "Complete these steps so your agent can serve customers",
+    "progressLabel": "{{done}} of {{total}} completed",
+    "progressFraction": "{{done}}/{{total}}",
+    "show": "Show",
+    "hide": "Hide",
+    "start": "Start",
+    "done": "Done",
+    "allDone": "You're all set — your agent is serving customers 🎉",
+    "stepCreateAgent": "Create your first AI agent",
+    "stepAddKnowledge": "Add knowledge sources (page links or direct text)",
+    "stepTestAgent": "Test the agent in the playground",
+    "stepPublishWidget": "Publish your first agent (set it active)",
+    "stepConnectWhatsapp": "Connect WhatsApp Business",
+    "stepInviteTeam": "Invite your team",
+    "stepRequiresAdmin": "Requires an admin — ask your workspace admin to complete this step",
+    "heroTitle": "Start your journey",
+    "heroDesc": "Create and train your first agent — it answers customers in Arabic and English.",
+    "heroDescViewer": "Your team's agent results will appear here — for visibility, analytics, and follow-up.",
+    "heroCta": "Create your first agent",
+    "heroSeed": "Load demo data",
+    "seedToast": "Rich demo data is ready — explore the platform freely",
+    "kpiConversations": "Conversations",
+    "kpiLeads": "Leads captured",
+    "kpiAppointments": "Appointment requests",
+    "kpiEscalation": "Human escalation rate",
+    "kpiEscalationHint": "of all conversations",
+    "kpiCost": "Est. AI cost",
+    "resolutionRate": "Resolution rate",
+    "chartFlow": "Conversations & messages",
+    "seriesConversations": "Conversations",
+    "seriesMessages": "Messages",
+    "chartChannels": "Conversations by channel",
+    "channelWidget": "Website",
+    "channelWhatsapp": "WhatsApp",
+    "channelWhatsappSim": "WhatsApp sandbox",
+    "recent": "Recent conversations",
+    "viewInbox": "View inbox",
+    "openInbox": "Open inbox",
+    "visitor": "Visitor",
+    "noConversations": "No conversations yet — publish the widget so customers can start chatting",
+    "quick": "Quick actions",
+    "qaAgents": "New agent",
+    "qaKnowledge": "Add knowledge",
+    "qaInbox": "Open inbox",
+    "qaInvite": "Invite team",
+    "deltaPrev7": "vs previous 7 days"
+  },
+  "an": {
+    "title": "Analytics",
+    "subtitle": "Measure your agents' performance over the selected period",
+    "rangeToday": "Today",
+    "range7": "Last 7 days",
+    "range30": "Last 30 days",
+    "custom": "Custom",
+    "customRequired": "Enter both a start and end date",
+    "apply": "Apply",
+    "kpiConversations": "Conversations",
+    "kpiConversationsHint": "created in range",
+    "kpiMessages": "Messages",
+    "kpiMessagesHint": "visitor + AI messages",
+    "kpiAiHandled": "AI-handled",
+    "kpiEscalations": "Human handoffs",
+    "kpiResolved": "Resolved",
+    "kpiLeads": "Leads captured",
+    "kpiAppointments": "Appointment requests",
+    "kpiUsage": "Usage",
+    "kpiUsageHint": "billable message",
+    "resolutionRate": "Resolution rate",
+    "chartGrowth": "Conversation growth",
+    "seriesConversations": "Conversations",
+    "seriesMessages": "Messages",
+    "seriesLeads": "Leads",
+    "chartLeadsStatus": "Leads by status",
+    "count": "Count",
+    "chartTopAgents": "Most active agents",
+    "agentsTitle": "Agent performance",
+    "colAgent": "Agent",
+    "colConversations": "Conversations",
+    "colMessages": "Messages",
+    "colEscalation": "Escalation rate",
+    "colLeadRate": "Lead capture rate",
+    "colCoverage": "Knowledge coverage",
+    "noAgents": "No agents yet — create your first agent to see performance",
+    "noLeads": "No leads in this period — enable lead capture from the agent settings",
+    "usageTitle": "Usage",
+    "meterMessages": "Messages",
+    "tokensIn": "Input tokens",
+    "tokensOut": "Output tokens",
+    "providerCost": "Provider cost",
+    "costNote": "Internal provider estimate — for transparency",
+    "renewNote": "Allowance renews at the start of the month (Riyadh time)",
+    "kpiFrt": "First response time",
+    "frtMeasuredOne": "measured across 1 conversation",
+    "frtMeasuredFew": "measured across {{n}} conversations",
+    "frtMeasuredMany": "measured across {{n}} conversations",
+    "frtNone": "No replies in this period",
+    "kpiGrounded": "Cited answers",
+    "kpiGroundedHint": "of AI answers",
+    "groundedOf": "{{n}} of {{total}} answers",
+    "apptTitle": "Appointment funnel",
+    "apptEmpty": "No appointment requests in this period",
+    "apptNote": "Cancelled and rejected are exit paths — not part of the success chain",
+    "staffTitle": "Team performance",
+    "noStaff": "No workspace members yet",
+    "colMember": "Member",
+    "colRole": "Role",
+    "colReplies": "Replies",
+    "colStaffConvs": "Conversations",
+    "colAssignedOpen": "Open assigned",
+    "staffNote": "Replies are customer-facing messages sent in this period (internal notes excluded) · Open assigned = unresolved conversations currently assigned to the member",
+    "gapsTitle": "Knowledge gaps",
+    "gapsNote": "Questions the agent could not answer from the knowledge base — either an explicit insufficient-info escalation or an answer without a knowledge source. Add their answers as knowledge to strengthen the agent.",
+    "gapsEmpty": "No knowledge gaps in this period — the knowledge base covers incoming questions",
+    "gapsCapped": "Only the most recent 1000 signals are shown",
+    "colQuestion": "Question",
+    "colGapCount": "Occurrences",
+    "colGapEscalated": "Escalated",
+    "colGapUngrounded": "Ungrounded",
+    "colLastAsked": "Last asked",
+    "gapsOpen": "Open conversation",
+    "vsPrev": "vs previous period",
+    "vsYesterday": "vs yesterday",
+    "volumeSub": "New conversations and leads per day",
+    "frtSub": "From the visitor's first message to the first reply",
+    "frtAvg": "Average",
+    "frtMedian": "Median",
+    "outcomesTitle": "Conversation outcomes",
+    "colChannel": "Channel",
+    "channelEmpty": "No conversations in this period",
+    "channelWidget": "Website",
+    "channelWhatsapp": "WhatsApp",
+    "channelWhatsappSim": "WhatsApp sandbox",
+    "channelEmail": "Email",
+    "channelPlayground": "Playground",
+    "activityTitle": "Workspace activity",
+    "deltaUp": "Up",
+    "deltaDown": "Down",
+    "deltaNone": "No change",
+    "deltaPpUnit": "pp"
+  },
+  "exports": {
+    "exportCsv": "Export CSV",
+    "exportHint": "Download all records as CSV (up to 5,000 rows)"
+  },
+  "onboarding": {
+    "title": "Get started with Wasil",
+    "subtitle": "A few quick steps to launch your AI agent and connect it to your customers",
+    "progressLabel": "{{done}} of {{total}} steps completed",
+    "progressFraction": "{{done}}/{{total}}",
+    "options": "More options",
+    "dismissMenu": "Hide the setup checklist",
+    "steps": {
+      "createAgent": {
+        "title": "Create your first AI agent",
+        "desc": "Pick its purpose and tone — it will handle customer conversations in Arabic and English.",
+        "cta": "Create agent"
+      },
+      "addKnowledge": {
+        "title": "Add knowledge sources",
+        "desc": "Add your website link, direct text, or FAQs so the agent answers from your own business information.",
+        "cta": "Add a source"
+      },
+      "testAgent": {
+        "title": "Test your agent in the playground",
+        "desc": "Send a test message and check the replies fit your business before going live.",
+        "cta": "Open playground"
+      },
+      "publishAgent": {
+        "title": "Publish your agent",
+        "desc": "Activate the agent from its page — publishing is one click and needs no code.",
+        "cta": "Publish agent"
+      },
+      "embedWidget": {
+        "title": "Embed the widget on your site",
+        "desc": "Copy the install snippet from the Widget tab and add it to your site — this step completes itself on the first real external load.",
+        "cta": "Copy install snippet"
+      },
+      "connectWhatsapp": {
+        "title": "Connect WhatsApp Business",
+        "desc": "Link an official WhatsApp number so the agent replies inside your customers' daily chats.",
+        "cta": "Connect WhatsApp"
+      },
+      "inviteTeam": {
+        "title": "Invite your team",
+        "desc": "Add colleagues to follow conversations and work on leads together.",
+        "cta": "Invite a teammate"
+      }
+    },
+    "doneLabel": "Done",
+    "stepDoneSr": " — completed",
+    "lockedNote": "This step requires an admin",
+    "allDoneTitle": "Nice work — setup complete",
+    "allDoneDesc": "Your AI agent is ready to serve your customers. Follow its performance from the dashboard.",
+    "allDoneDismiss": "Hide this card"
+  },
+  "automation": {
+    "title": "Automation",
+    "description": "Rules handle repetitive inbox work by themselves. Macros run saved steps on a conversation in one click.",
+    "tabs": {
+      "rules": "Rules",
+      "macros": "Macros"
+    },
+    "loadError": "Unable to load automation",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete “{{name}}”?",
+    "nameLabel": "Name",
+    "events": {
+      "conversation_created": "Conversation created",
+      "message_received": "Message received",
+      "conversation_updated": "Conversation updated"
+    },
+    "conditions": {
+      "title": "Conditions",
+      "hint": "Every condition must match. With none, the rule runs on every event.",
+      "add": "Add condition",
+      "remove": "Remove condition: {{name}}",
+      "channel": "Channel",
+      "label": "Label",
+      "priority": "Priority",
+      "text_contains": "Message contains",
+      "business_hours": "Business hours",
+      "textHint": "Separate words with commas. Arabic letter variants and diacritics are ignored.",
+      "within": "Within business hours",
+      "outside": "Outside business hours",
+      "noLabels": "No labels yet. Create one in the inbox first."
+    },
+    "actions": {
+      "title": "Actions",
+      "hint": "They run in this order.",
+      "add": "Add action",
+      "remove": "Remove action {{position}}: {{name}}",
+      "assign_team": "Assign to team",
+      "assign_user": "Assign to person",
+      "add_label": "Add label",
+      "set_priority": "Set priority",
+      "send_canned_reply": "Send canned reply",
+      "resolve": "Resolve",
+      "handoff": "Hand to a human",
+      "choose": "Choose…",
+      "nothingToPick": "Nothing to choose yet.",
+      "replyHint": "WhatsApp replies only go out within 24 hours of the customer's last message. Email replies are not sent yet."
+    },
+    "channels": {
+      "widget": "Website chat",
+      "hosted": "Hosted page",
+      "whatsapp": "WhatsApp",
+      "email": "Email",
+      "api": "API",
+      "playground": "Playground"
+    },
+    "priorities": {
+      "urgent": "Urgent",
+      "high": "High",
+      "normal": "Normal",
+      "low": "Low"
+    },
+    "rules": {
+      "new": "New rule",
+      "editTitle": "Edit rule",
+      "dialogDescription": "When the event happens and every condition matches, the actions run in order. A rule's own actions never trigger it again.",
+      "intro": "Rules run by themselves on new conversations, customer messages and conversation changes.",
+      "eventLabel": "When",
+      "enabled": "On",
+      "enabledLabel": "Turn “{{name}}” on or off",
+      "empty": "No rules yet.",
+      "emptyHint": "Create one to route, label or answer conversations automatically.",
+      "summary": "Conditions: {{conditions}} · Actions: {{actions}}",
+      "lastRun": "Last ran {{time}}",
+      "neverRan": "Not run yet",
+      "created": "Rule created",
+      "updated": "Rule updated",
+      "deleted": "Rule deleted"
+    },
+    "macros": {
+      "new": "New macro",
+      "editTitle": "Edit macro",
+      "dialogDescription": "Saved steps your team runs on a conversation from the thread or the command palette (Ctrl K).",
+      "intro": "Any teammate can run a macro on the open conversation from the thread or the command palette.",
+      "empty": "No macros yet.",
+      "emptyHint": "Create one to run several steps on a conversation in one click.",
+      "created": "Macro created",
+      "updated": "Macro updated",
+      "deleted": "Macro deleted",
+      "run": "Run a macro",
+      "loading": "Loading macros…",
+      "loadError": "Unable to load macros",
+      "emptyMenu": "No macros yet. Admins create them in Settings.",
+      "ran": "Macro done",
+      "ranPartial_one": "Macro done, but {{count}} step did not apply",
+      "ranPartial_other": "Macro done, but {{count}} steps did not apply"
+    },
+    "runs": {
+      "open": "Run log",
+      "title": "Run log: {{name}}",
+      "description": "What this rule did on recent events (kept for 30 days).",
+      "empty": "This rule has not run yet.",
+      "openConversation": "Open conversation",
+      "status": {
+        "succeeded": "Done",
+        "partial": "Partly done",
+        "failed": "Failed"
+      }
+    },
+    "skip": {
+      "teamGone": "the team was deleted",
+      "labelGone": "the label was deleted",
+      "cannedGone": "the canned reply was deleted",
+      "assigneeInvalid": "this person cannot take conversations",
+      "channelUnsupported": "this channel cannot receive it yet",
+      "windowClosed": "the 24-hour WhatsApp window has closed",
+      "optedOut": "the customer opted out",
+      "notHumanHandled": "take over the conversation first",
+      "invalidTransition": "not possible in the conversation's current state",
+      "failed": "something went wrong",
+      "other": "it could not apply"
     }
   }
 }

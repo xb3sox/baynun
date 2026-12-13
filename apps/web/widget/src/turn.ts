@@ -35,3 +35,18 @@ export function findAnswer<T extends TurnEntry>(
   }
   return undefined;
 }
+
+/**
+ * Retry of a turn the server already stored (its stream broke): the id it is
+ * answered by, never stored again, and its stored copy on screen if the
+ * history read brought one. Unstored, or no live session: sent afresh.
+ */
+export function storedRetry<T extends TurnEntry>(
+  transcript: readonly T[],
+  storedId: string | undefined,
+  hasSession: boolean,
+): { id?: string; copy?: T } {
+  if (!storedId || !hasSession) return {};
+  const copy = transcript.find((m) => m.id === storedId && m.role === "user");
+  return copy ? { id: storedId, copy } : { id: storedId };
+}

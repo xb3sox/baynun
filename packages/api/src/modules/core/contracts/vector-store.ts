@@ -25,6 +25,8 @@ export const vectorSearchQuerySchema = z.object({
   denseVector: z.array(z.number()).min(1),
   queryText: z.string().optional(),
   sourceIds: z.array(z.string().min(1)).optional(),
+  /** Only sources embedded with this model are compared with the query. */
+  embeddingModel: z.string().min(1).optional(),
   limit: z.number().int().positive().max(50),
   scoreThreshold: z.number().min(0).max(1),
 });

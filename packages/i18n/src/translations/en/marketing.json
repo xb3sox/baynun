@@ -10,7 +10,7 @@
     "label": "Contact",
     "title": "Get in touch with us today for support",
     "cta": "Talk to sales",
-    "description": "Reach us for assistance or feedback",
+    "description": "Reach us for assistance or feedback. We aim to reply within 4 hours during Saudi business hours.",
     "form": {
       "name": {
         "placeholder": "John Doe"
@@ -30,7 +30,15 @@
     "email": {
       "subject": "You've received a new contact form submission",
       "body": "New contact form submission"
-    }
+    },
+    "emailUs": "Or email us at"
+  },
+  "changelog": {
+    "label": "Changelog",
+    "title": "What's new in Wasil",
+    "description": "New features and improvements, as they ship.",
+    "empty": "No updates yet. Check back soon.",
+    "rss": "RSS feed"
   },
   "blog": {
     "label": "Blog",
@@ -67,15 +75,16 @@
     },
     "hero": {
       "eyebrow": "AI customer service, Arabic first",
-      "title": "Your customers ask. Wasil answers in Arabic.",
+      "title": "Customers ask. Wasil answers in Arabic.",
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
         "free": "Free to start",
         "noCard": "No card needed",
-        "languages": "Arabic and English"
+        "languages": "Arabic and English",
+        "noCode": "No coding"
       },
-      "lede": "Answers your website visitors from your own content, shows its sources, and lets your team take over any conversation."
+      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation."
     },
     "demo": {
       "label": "Example conversation with a store's website agent",
@@ -93,28 +102,15 @@
       "handoff": "In your team's inbox: waiting for a team member, automatic replies paused.",
       "caption": "Illustrative example with sample data, not a real customer conversation.",
       "thinking": "Checking the store's content",
-      "replay": "Replay the example"
-    },
-    "how": {
-      "stepLabel": "Step {{step}}",
-      "steps": {
-        "paste": {
-          "title": "Paste your website link",
-          "description": "Wasil reads your site's pages and builds the agent's knowledge from them. You can add PDF files as well.",
-          "field": "Your website"
-        },
-        "preview": {
-          "title": "Preview it before you publish",
-          "description": "Ask it what your customers ask, and check the sources behind its answers before anyone else sees them.",
-          "q": "Do you deliver on Fridays?",
-          "a": "Yes, deliveries run every day including Friday, from 4 to 10 pm."
-        },
-        "embed": {
-          "title": "Embed it on your site",
-          "description": "Publish the agent, add your site's domain to its allowed list, then add one script tag to your site. The chat widget supports Arabic, right-to-left layout and dark mode.",
-          "codeLabel": "The one line you paste"
-        }
-      }
+      "replay": "Replay the example",
+      "try": "Try a question",
+      "presets": {
+        "delivery": "Delivery time",
+        "gift": "Gift wrapping",
+        "person": "Talk to a person"
+      },
+      "pause": "Pause the example",
+      "play": "Play the example"
     },
     "grounded": {
       "panel": "Knowledge sources",
@@ -124,26 +120,6 @@
         "faq": "Product FAQ (PDF)"
       },
       "ready": "Ready"
-    },
-    "dialects": {
-      "title": "Ask it the way your customers ask",
-      "body": "Customers write in their own dialect. The same question, typed four ways, gets one answer from the same source.",
-      "tabsLabel": "Dialect",
-      "names": {
-        "gulf": "Gulf",
-        "levant": "Levantine",
-        "egypt": "Egyptian",
-        "msa": "Modern Standard"
-      },
-      "q": {
-        "gulf": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
-        "levant": "قديش بياخد الطلب ليوصل عالرياض؟ وفي رسوم توصيل؟",
-        "egypt": "الطلب بياخد كام يوم عشان يوصل الرياض؟ وفيه مصاريف شحن؟",
-        "msa": "كم يستغرق توصيل الطلب إلى الرياض؟ وهل توجد رسوم توصيل؟"
-      },
-      "a": "التوصيل داخل الرياض خلال 1-2 يوم، والرسوم 20 ر.س، ومجاني للطلبات فوق 300 ر.س.",
-      "gloss": "In English: “How long does delivery to Riyadh take, and is there a fee?” The answer is the same each time, in clear Arabic.",
-      "panelLabel": "Example ({{dialect}}): the customer's question and the agent's answer"
     },
     "arabicProof": {
       "title": "Real test output, not made-up examples",
@@ -166,8 +142,6 @@
       "caption": "Questions and content come from the test set, written for three invented businesses. Retrieval was measured with an offline test embedder, so the figures measure search, not how well answers are worded. Both figures are search ranking with no answer threshold ({{threshold}}). Refusal is not scored here: at the production threshold the test embedder also declines most answerable questions."
     },
     "inbox": {
-      "title": "Your team steps in when it matters, and the agent picks up after",
-      "body": "Customer conversations land in one shared inbox. A customer can tap “Talk to a person” in the chat, and the conversation then waits for your team. Take over a conversation with one click to pause automatic replies, then hand it back to the agent when you're done.",
       "rows": {
         "two": {
           "name": "Guest",
@@ -177,60 +151,51 @@
           "name": "Fahad",
           "preview": "Thanks, that's clear."
         }
-      },
-      "thread": {
-        "q": "My order arrived with the wrong colour. What do I do now?",
-        "reply": "Sorry about that, Noura. I've arranged an exchange; a courier will collect it tomorrow.",
-        "staff": "Sara"
       }
     },
     "handoff": {
-      "widget": "Chat on your website",
       "inbox": "Your team's inbox",
       "customerName": "Noura"
     },
-    "leads": {
-      "title": "From a question in chat to a lead your team follows up",
-      "body": "When a visitor leaves a phone number or email in chat, the agent can save them as a lead. When they ask for an appointment and give the service and a time that suits them, it can record an appointment request, and your team decides whether to confirm it.",
-      "mockLabel": "Example lead and appointment request captured from chat",
-      "lead": {
-        "title": "New lead",
-        "name": "Khalid A.",
-        "phone": "+966 5• ••• 1234",
-        "interest": "Teeth whitening",
-        "from": "From the website chat"
-      },
-      "appointment": {
-        "title": "Appointment request",
-        "when": "Tomorrow, 5:30 pm",
-        "service": "Dental check-up"
-      },
-      "chat": {
-        "q": "Do you do teeth whitening? I'd also like a check-up tomorrow evening. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
-        "a": "Thanks, Khalid. I've passed your details and a check-up request for tomorrow at 5:30 pm to the clinic team. They'll contact you to confirm."
-      }
-    },
-    "channels": {
-      "title": "Live on your website today",
-      "available": "Available now",
-      "soon": "Coming soon",
-      "website": {
-        "title": "Website chat",
-        "body": "One script tag on a site where you can add scripts, once its domain is on the agent's allowed list. It supports Arabic, right-to-left layout and dark mode."
-      },
-      "whatsapp": {
-        "title": "WhatsApp",
-        "body": "WhatsApp hasn't launched yet. Today the agent runs on your website.",
-        "bodyLive": "Connect your WhatsApp Business number and the agent answers there from the same sources as your website."
-      }
-    },
     "pricing": {
-      "eyebrow": "Pricing",
-      "title": "Plans and prices aren't final yet",
+      "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
-      "body": "You can create an account and start free within the free plan's limits, with no card. Paid plans and their prices are still being decided.",
+      "body": "Start free with no card. Paid plans are in SAR, monthly or yearly; talk to us to start one today.",
       "bodyLive": "Start free within the free plan's limits, with no card. When you need more, choose a paid plan and pay online from your dashboard.",
-      "cta": "Ask us about plans"
+      "cta": "Talk to us",
+      "perMonth": "/ month",
+      "vatNote": "Prices exclude {{rate}}% VAT, which is added at checkout.",
+      "perYear": "/ year",
+      "withVat": "{{amount}} with VAT",
+      "foundingPrice": "Founding 50: {{amount}}",
+      "period": {
+        "label": "Billing period",
+        "monthly": "Monthly",
+        "yearly_one": "Yearly ({{count}} month free)",
+        "yearly_other": "Yearly ({{count}} months free)"
+      },
+      "savings_one": "{{count}} month free",
+      "savings_other": "{{count}} months free",
+      "conversations_one": "{{formatted}} conversation a month",
+      "conversations_other": "{{formatted}} conversations a month",
+      "members_one": "{{formatted}} team member",
+      "members_other": "Up to {{formatted}} team members",
+      "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
+      "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
+      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly, with the plan's limits locked as they are today.",
+      "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
+      "compare": {
+        "title": "What each plan includes",
+        "feature": "Feature",
+        "conversations": "Conversations a month",
+        "members": "Team members",
+        "included": "Included",
+        "notIncluded": "Not included"
+      },
+      "questions": {
+        "title": "Questions about a plan?",
+        "body": "Tell us about your store and we'll help you pick the right plan."
+      }
     },
     "faq": {
       "title": "Before you start",
@@ -239,7 +204,7 @@
       "items": {
         "price": {
           "q": "How much does it cost?",
-          "a": "Prices aren't final yet. Signing up is free and needs no card, and you start within the free plan's limits. If you have questions about plans, <contact>contact us</contact>.",
+          "a": "Signing up is free and needs no card, and you start within the free plan's limits. Paid plan prices are on the pricing page; online payment isn't open yet, so <contact>contact us</contact> to start one.",
           "aLive": "Signing up is free and needs no card, and you start within the free plan's limits. When you need more, choose a paid plan and pay online from your dashboard."
         },
         "arabic": {
@@ -296,7 +261,7 @@
     "final": {
       "title": "See your own agent answer from your own site",
       "subtitle": "Paste your website link and read its answers before you publish anything.",
-      "cta": "Create your agent",
+      "cta": "Try it on your website",
       "secondary": "Contact us"
     },
     "footer": {
@@ -332,73 +297,66 @@
         }
       }
     },
-    "trained": {
-      "title": "It learns from your site and files. Its answers can show their source.",
-      "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. When your sources don't cover a question, it is set up to say so instead of guessing.",
-      "previewLabel": "Example preview: an answer with its source, and a question the sources don't cover",
-      "unsureQ": "Do you deliver to Bahrain?"
-    },
     "features": {
-      "title": "Everything around the conversation. Built for the team that answers it.",
-      "analytics": {
-        "conversations": "Conversations",
-        "handoffs": "Handed to your team"
-      },
-      "items": {
-        "analytics": {
-          "lead": "Analytics",
-          "rest": "shows conversations and handoffs per day, and how customers rate the answers."
+      "title": "Train it once. It answers, hands over and keeps your leads.",
+      "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
+      "tabsLabel": "What Wasil does",
+      "tabs": {
+        "train": {
+          "label": "Train",
+          "title": "It learns from your site and files",
+          "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. Publish it with one line of code.",
+          "windowLabel": "Example: knowledge sources being read and the embed code",
+          "field": "Your website",
+          "codeLabel": "The one line you paste"
         },
-        "notify": {
-          "lead": "Notifications",
-          "rest": "tell your team about handoffs, new leads and appointment requests."
+        "answer": {
+          "label": "Answer",
+          "title": "It understands your customers' dialect and answers with its source",
+          "body": "Customers write in their own dialect. The agent answers in clear Arabic from your sources, and when they don't cover a question, it is set up to say so instead of guessing.",
+          "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
+          "dialect": "Gulf dialect",
+          "q": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
+          "a": "التوصيل داخل الرياض خلال 1-2 يوم، والرسوم 20 ر.س، ومجاني للطلبات فوق 300 ر.س.",
+          "gloss": "In English: “How long does delivery to Riyadh take, and is there a fee?”",
+          "unsureQ": "Do you deliver to Bahrain?"
         },
-        "replies": {
-          "lead": "Saved replies",
-          "rest": "go into a reply when you type a slash."
+        "handoff": {
+          "label": "Hand off",
+          "title": "Your team takes over when a customer asks for a person",
+          "body": "When a customer asks for a person, the conversation waits in your team's inbox and automatic replies pause until someone takes it over.",
+          "windowLabel": "Example: a customer asks for a person and the conversation waits in your team's inbox",
+          "a": "Sure. I've passed your conversation to the team, and someone will reply here."
         },
-        "labels": {
-          "lead": "Labels",
-          "rest": "sort conversations by topic and filter the inbox."
-        },
-        "prechat": {
-          "lead": "A pre-chat form",
-          "rest": "asks visitors for their details before the first message."
-        },
-        "hosted": {
-          "lead": "A hosted chat page",
-          "rest": "gives your agent a link you can share anywhere."
-        },
-        "export": {
-          "lead": "Export",
-          "rest": "your conversations as CSV or JSON."
+        "leads": {
+          "label": "Leads",
+          "title": "From a question in chat to a lead your team follows up",
+          "body": "When a visitor leaves a phone number or email in chat, the agent can save them as a lead. When they ask for an appointment and give the service and a time that suits them, it can record an appointment request, and your team decides whether to confirm it.",
+          "windowLabel": "Example lead and appointment request captured from chat",
+          "lead": {
+            "title": "New lead",
+            "name": "Khalid",
+            "phone": "+966 5• ••• 1234",
+            "interest": "Teeth whitening",
+            "from": "From the website chat"
+          },
+          "appointment": {
+            "title": "Appointment request",
+            "when": "Tomorrow at 5:30 pm",
+            "service": "Dental check-up"
+          },
+          "chat": {
+            "q": "Do you do teeth whitening? I'd also like a dental check-up tomorrow at 5:30 pm. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
+            "a": "Thanks, Khalid. Your request for a dental check-up tomorrow at 5:30 pm is received, and the clinic team will contact you to confirm the time."
+          }
         }
       },
-      "notify": {
-        "handoff": "Noura asked for a person",
-        "lead": "New lead: Khalid A.",
-        "appointment": "Appointment request: tomorrow, 5:30 pm"
-      },
-      "replies": {
-        "delivery": "Delivery times",
-        "returns": "Returns and exchanges",
-        "hours": "Opening hours",
-        "query": "deliv"
-      },
-      "labels": {
-        "delivery": "Delivery",
-        "returns": "Returns",
-        "vip": "Repeat customer"
-      },
-      "prechat": {
-        "start": "Start chat"
-      },
-      "hosted": {
-        "greeting": "Hi! Ask me about delivery, returns or sizes.",
-        "prompts": {
-          "delivery": "Delivery times",
-          "returns": "Returning an item"
-        }
+      "channels": {
+        "label": "Channels",
+        "website": "Website chat",
+        "whatsapp": "WhatsApp",
+        "available": "Available now",
+        "soon": "Coming soon"
       }
     },
     "security": {
@@ -492,6 +450,159 @@
     "faqTitle": "Questions",
     "toCompare": "See the full comparison",
     "toAlternatives": "Moving from {{name}}? See the steps",
-    "disclaimer": "{{name}} is a trademark of its owner. We read these facts on its public pages on the dates shown; they may have changed since."
+    "disclaimer": "{{name}} is a trademark of its owner. Wasil is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since."
+  },
+  "helpCenter": {
+    "title": "{{name}} Help Center",
+    "description": "Articles and answers from {{name}}.",
+    "heading": "How can we help?",
+    "searchLabel": "Search the help center",
+    "searchPlaceholder": "Search articles and questions",
+    "searchSubmit": "Search",
+    "results": "Results for “{{query}}”",
+    "noResults": "Nothing matched your search. Try other words.",
+    "allArticles": "All articles",
+    "kind": {
+      "article": "Article",
+      "qa": "Questions and answers"
+    },
+    "updated": "Updated {{date}}",
+    "back": "Back to the help center"
+  },
+  "waitlist": {
+    "label": "Waitlist",
+    "title": "Join the beta waitlist",
+    "description": "We are inviting Saudi stores in small batches. Leave your email and store and we will send your invite.",
+    "form": {
+      "email": "Work email",
+      "storeUrl": "Store URL",
+      "storeUrlPlaceholder": "mystore.com",
+      "platform": "Store platform",
+      "platformPlaceholder": "Choose a platform",
+      "platforms": {
+        "salla": "Salla",
+        "zid": "Zid",
+        "other": "Other"
+      },
+      "consent": "I agree to receive emails from Wasil about the beta and the launch. I can leave the list at any time from any email.",
+      "submit": "Join the waitlist",
+      "success": {
+        "title": "Check your inbox",
+        "description": "We sent you a link to confirm your email. Your place is saved once you confirm."
+      }
+    },
+    "confirm": {
+      "title": "Confirm your email",
+      "description": "Confirm to keep your place on the Wasil waitlist.",
+      "submit": "Confirm my email",
+      "done": "Your email is confirmed. We will email you when your invite is ready.",
+      "invalid": "This link is not valid. Join the waitlist again from the home page."
+    },
+    "unsubscribe": {
+      "title": "Leave the waitlist",
+      "description": "We will delete your email and store from the waitlist and stop emailing you.",
+      "submit": "Leave the waitlist",
+      "done": "You have left the waitlist. We deleted your details.",
+      "invalid": "This link is not valid."
+    },
+    "back": "Back to the home page"
+  },
+  "challenge": {
+    "label": "Dialect challenge",
+    "title": "Try to break our agent in your dialect",
+    "description": "The launch-week challenge, counted live: every reply our challenge agent gave in Najdi, Hijazi, Arabizi and other dialects. Wrong answers stay on the board.",
+    "notStarted": "The challenge has not started yet. The counts appear here once it does.",
+    "totalsTitle": "Totals",
+    "outcomes": {
+      "answered": "Answered",
+      "refused": "Refused",
+      "wrong": "Wrong"
+    },
+    "outcomeHelp": {
+      "answered": "Replied with an answer our team has not marked wrong.",
+      "refused": "Said it does not know, because the store's sources had no answer. It does this instead of guessing.",
+      "wrong": "Our team checked the reply and marked it wrong."
+    },
+    "byDialectTitle": "By dialect",
+    "tableCaption": "Replies per dialect",
+    "dialectColumn": "Dialect",
+    "dialects": {
+      "najdi": "Najdi",
+      "hijazi": "Hijazi",
+      "arabizi": "Arabizi",
+      "other": "Other"
+    },
+    "untaggedNote": "Our team tags each reply's dialect by hand. Replies not tagged yet count under Other.",
+    "updated": "Updated about every minute. Last update: {{time}}.",
+    "examplesTitle": "Questions shared with permission",
+    "examplesEmpty": "No questions shared yet.",
+    "question": "Question",
+    "reply": "Reply",
+    "noQuestion": "(no question text)",
+    "privacy": "We show no names, numbers or contact details. A question and its reply appear here only if the person who asked agreed."
+  },
+  "demo": {
+    "label": "Demo",
+    "title": "Try a support agent built from your store",
+    "description": "Paste your store link. In about a minute you get an Arabic agent that answers from your FAQ, shipping and returns pages, with sources. No signup.",
+    "cta": "Try it on your store",
+    "form": {
+      "storeUrl": "Store link",
+      "storeUrlPlaceholder": "mystore.com",
+      "submit": "Build my demo agent",
+      "note": "The demo link works for 14 days. We only read public pages of your store.",
+      "invalid": "Enter a valid store link, like mystore.com.",
+      "blocked": "We cannot read this address. Check the link and try again.",
+      "tooMany": "Too many demos for now. Try again in an hour."
+    },
+    "page": {
+      "title": "Your demo agent",
+      "indexing": {
+        "title": "Reading your store",
+        "description": "We are reading your FAQ, shipping and returns pages. This takes about a minute; this page updates by itself."
+      },
+      "failed": {
+        "title": "We could not read this store",
+        "description": "The site may block automated reading or have no readable pages. Try another link."
+      },
+      "expired": {
+        "title": "This demo has ended",
+        "description": "Demo links work for 14 days. Build a new one from your store link."
+      },
+      "claimed": {
+        "title": "This agent has been claimed",
+        "description": "It now lives in its owner's workspace."
+      },
+      "notFound": "This demo link is not valid.",
+      "expires": "This demo link works until {{date}}.",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "newDemo": "Build a new demo"
+    },
+    "claim": {
+      "title": "Keep this agent",
+      "description": "Create a free account and the agent moves into your workspace with everything it learned. Chats from this demo are not kept.",
+      "cta": "Claim this agent",
+      "signIn": "I have an account",
+      "into": "Move into {{name}}",
+      "newWorkspace": "Move into a new workspace",
+      "verify": "Verify your email first, then open this link again to claim the agent.",
+      "failed": "We could not claim this agent. Try again.",
+      "quota": "That workspace has no room for another agent on its plan.",
+      "forbidden": "Only the person who built this demo can claim it: from the same browser, or with the claim link sales sent them."
+    },
+    "prompts": {
+      "shipping": "How long does shipping take?",
+      "returns": "What is your returns and exchange policy?",
+      "payment": "Which payment methods do you accept?"
+    }
+  },
+  "emailUnsubscribe": {
+    "title": "Stop win-back emails",
+    "description": "We will stop sending you emails about coming back to Wasil. Account and billing emails still reach you.",
+    "submit": "Stop these emails",
+    "done": "Done. We will not send you these emails again.",
+    "invalid": "This link is not valid.",
+    "back": "Back to the home page"
   }
 }

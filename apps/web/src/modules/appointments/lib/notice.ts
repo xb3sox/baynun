@@ -7,6 +7,7 @@ import type {
 export type NoticeFeedbackKey =
   | "notice.alreadyTold"
   | "notice.pending.whatsapp"
+  | "notice.pending.telegram"
   | "notice.pending.email"
   | `notice.deliveredTo.${AppointmentNoticeChannel}`
   | `notice.notReached.${AppointmentNoticeNotReached}`;
@@ -45,7 +46,11 @@ export function noticeFeedback(outcome: AppointmentNoticeOutcome | null): {
 /** Where the dialog says the customer will be told, by conversation channel. */
 export function dialogNoticeKey(
   channel: string | undefined,
-): "dialog.notice.widget" | "dialog.notice.whatsapp" | "dialog.notice.other" {
+):
+  | "dialog.notice.widget"
+  | "dialog.notice.whatsapp"
+  | "dialog.notice.telegram"
+  | "dialog.notice.other" {
   switch (channel) {
     case "widget":
     case "hosted":
@@ -53,6 +58,8 @@ export function dialogNoticeKey(
       return "dialog.notice.widget";
     case "whatsapp":
       return "dialog.notice.whatsapp";
+    case "telegram":
+      return "dialog.notice.telegram";
     default:
       return "dialog.notice.other";
   }

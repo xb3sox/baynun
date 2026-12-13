@@ -1,4 +1,5 @@
 export * from "./exceptions";
+export * from "./help-center";
 export * from "./common";
 export * from "./id";
 export * from "./sanitize";

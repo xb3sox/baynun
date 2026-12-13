@@ -88,6 +88,17 @@ ARG AI_UTILITY_MODEL
 ARG AI_BASE_URL
 ARG AI_MODEL_PRICES
 ARG MOYASAR_PUBLISHABLE_KEY
+# The ZATCA seller profile (public: it is printed on every invoice). The build
+# check refuses a live payment key without it (production-config.ts).
+ARG ZATCA_SELLER_NAME_AR
+ARG ZATCA_SELLER_NAME_EN
+ARG ZATCA_SELLER_VAT_NUMBER
+ARG ZATCA_SELLER_CR_NUMBER
+ARG ZATCA_SELLER_ADDRESS_LINE_1
+ARG ZATCA_SELLER_ADDRESS_LINE_2
+ARG ZATCA_SELLER_CITY
+ARG ZATCA_SELLER_POSTAL_CODE
+ARG ZATCA_INVOICE_PREFIX
 # CI and local image tests only: relaxes the https/localhost rules while URL is
 # localhost (production-config.ts). Never set it for a real environment. It
 # lives in this build stage only, not in the final image.

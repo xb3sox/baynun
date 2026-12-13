@@ -2,6 +2,8 @@ import * as z from "zod";
 
 import { workspaceIdSchema } from "./errors";
 
+import type { ToolSet } from "ai";
+
 export const modelMessageSchema = z.object({
   role: z.enum(["system", "user", "assistant"]),
   content: z.string(),
@@ -32,6 +34,11 @@ export interface GenerationMetrics {
 export interface StreamGenerationInput extends StreamGenerationInputBase {
   abortSignal?: AbortSignal;
   /**
+   * Answers instead when the provider call for `model` fails before
+   * streaming (issue #102). Callbacks report which model answered.
+   */
+  fallbackModel?: string;
+  /**
    * Chat turns: given the raw model text at the end of the generation's
    * step, returns the deterministic text the visitor gets instead of the
    * model's (`streamed` false) or after it (`streamed` true: readable text
@@ -39,9 +46,41 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
    * reported back as `visibleText`, which the caller stores.
    */
   resolveReply?: (rawModelText: string, streamed: boolean) => string | null;
+  /**
+   * Chat turns: given the raw model text and the whole reply the visitor
+   * gets (streamed text included), a paragraph added after it (issue #509:
+   * the web sources line); null adds nothing. Not asked when `resolveReply`
+   * replaced a held reply (an acknowledgement). Streamed and stored alike.
+   */
+  replyFooter?: (rawModelText: string, replyText: string) => string | null;
   /** Hold the whole visible reply until the step ends (one chunk). */
   holdReplyUntilEnd?: boolean;
+  /**
+   * Chat turns (issue #677): checks each sentence of the reply before it is
+   * sent (`sentBefore`: the reply sent so far), and a held reply the
+   * resolver did not replace. Returns the sentence as it may go out, or a
+   * `replacement` sent instead of it and the rest of the reply.
+   */
+  screenReply?: (
+    sentence: string,
+    sentBefore: string,
+  ) => { text: string; replacement?: string };
+  /**
+   * Tools the model may call (issue #364: the agent's HTTP actions). Their
+   * calls and results never reach the visitor's stream.
+   */
+  tools?: ToolSet;
+  /** Steps allowed with `tools`: tool rounds plus the final answer. */
+  maxSteps?: number;
+  /**
+   * Tools whose result needs no answer (issue #510: `ShowChoices`): a step
+   * that wrote reply text and called only these ends the turn, without
+   * another model call.
+   */
+  finalTools?: readonly string[];
   onFinish?: (metrics: {
+    /** The model that answered: `model`, or `fallbackModel` after a failure. */
+    model: string;
     /** Raw model text (directives included) for directive parsing. */
     text: string;
     /** Exactly what the visitor was streamed (directives removed). */
@@ -49,7 +88,13 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
     promptTokens: number;
     completionTokens: number;
     durationMs: number;
+    /** First text the visitor received. */
     ttftMs: number;
+    /**
+     * First text the model produced. `ttftMs - modelTtftMs` is what holding
+     * a reply and the time-promise gate (issue #208) cost.
+     */
+    modelTtftMs?: number;
   }) => Promise<void>;
   /**
    * The generation ended without finishing (aborted: visitor disconnect,
@@ -76,6 +121,8 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
   onTimeout?: () => Promise<void>;
   onIncomplete?: (usage: {
     status: "aborted" | "errored";
+    /** The model that was answering (see onFinish). */
+    model: string;
     /** The turn deadline ended it (status is then errored). */
     timedOut?: boolean;
     promptTokens: number;
@@ -95,8 +142,45 @@ export interface StreamGenerationOutput {
   getMetrics: () => Promise<GenerationMetrics>;
 }
 
+export const textGenerationInputSchema = z.object({
+  workspaceId: workspaceIdSchema,
+  model: z.string().min(1),
+  system: z.string(),
+  prompt: z.string().min(1),
+  maxOutputTokens: z.number().int().positive(),
+  timeoutMs: z.number().int().positive(),
+});
+
+/** One non-streamed generation (issue #516: inbox translation). */
+export type TextGenerationInput = z.infer<typeof textGenerationInputSchema>;
+
+/**
+ * What a generation used, for the caller's AI cost event. `completed`
+ * carries the provider's usage; `aborted` (deadline) and `errored` carry an
+ * estimate, since the provider bills the prompt it already processed.
+ */
+export interface TextGenerationUsage {
+  model: string;
+  status: "completed" | "aborted" | "errored";
+  promptTokens: number;
+  completionTokens: number;
+  estimatedCostUsd: number;
+}
+
+export interface TextGenerationOutput {
+  /** The model's text; null when the call did not complete. */
+  text: string | null;
+  usage: TextGenerationUsage;
+}
+
 export interface IModelGateway {
   streamText(input: StreamGenerationInput): Promise<StreamGenerationOutput>;
+  /**
+   * A whole-text generation. Only live gateways have it: the offline
+   * deterministic gateway cannot produce free-form text, so features built
+   * on it (inbox translation) are unavailable there.
+   */
+  generateText?(input: TextGenerationInput): Promise<TextGenerationOutput>;
   calculateCost(
     model: string,
     promptTokens: number,

@@ -122,3 +122,83 @@ export const seedOversizedConversation = async ({
       from generate_series(1, 5001) g`;
     return conversationId;
   });
+
+/**
+ * An AI email reply waiting for approval, as the email channel drafts it
+ * (E2E has no model provider to write one through the AI turn).
+ */
+export const seedEmailDraft = async ({
+  conversationId,
+  channelId,
+  to,
+  content,
+}: {
+  conversationId: string;
+  channelId: string;
+  to: string;
+  content: string;
+}) =>
+  withSql(async (sql) => {
+    const id = `e2e-draft-${Math.random().toString(36).slice(2, 10)}`;
+    const email = {
+      state: "draft",
+      channelId,
+      to,
+      subject: "Re: Opening hours",
+      inReplyTo: null,
+      references: [],
+    };
+    await sql`
+      insert into message (id, conversation_id, sender_type, content,
+        delivery_status, metadata)
+      values (${id}, ${conversationId}, 'agent', ${content}, 'pending',
+        ${sql.json({ email })})`;
+    return id;
+  });
+
+/** Starter, monthly (`@workspace/billing` config): the plan gpt-4o needs. */
+const PREMIUM_MONTHLY_VARIANT = "starter-month-sar";
+
+/**
+ * An open billing-sandbox invoice for one month of Starter, recorded as
+ * checkout records one (a `payment_attempt` bound to `sbx_inv_<id>`).
+ * Checkout cannot open it itself yet: paid plan checkout is switched off
+ * (`PAID_CHECKOUT_ENABLED`). The amount is 149 SAR plus 15% VAT, as checkout
+ * would charge. Paying it on the sandbox page runs the real settlement.
+ * Returns the invoice id.
+ */
+export const seedPremiumSandboxInvoice = async (workspaceId: string) =>
+  withSql(async (sql) => {
+    const attemptId = `e2e-attempt-${Math.random().toString(36).slice(2, 10)}`;
+    const invoiceId = `sbx_inv_${attemptId}`;
+    await sql`
+      insert into payment_attempt (id, provider, reference_id, variant_id,
+        amount, currency, interval, provider_invoice_id)
+      values (${attemptId}, 'moyasar', ${workspaceId}, ${PREMIUM_MONTHLY_VARIANT},
+        17135, 'SAR', 'month', ${invoiceId})`;
+    return invoiceId;
+  });
+
+/**
+ * Ends the workspace's paid plan (its billing customer, with the periods and
+ * orders under it): a workspace with an active subscription cannot be
+ * deleted, and the customer row is not removed with the workspace.
+ */
+export const removeBillingCustomer = async (workspaceId: string) =>
+  withSql(async (sql) => {
+    await sql`delete from customer where reference_id = ${workspaceId}`;
+  });
+
+/** The model and credits each Playground reply recorded, oldest first. */
+export const playgroundReplyCredits = async (workspaceId: string) =>
+  withSql(async (sql) => {
+    const rows = await sql<{ model: string | null; credits: number | null }[]>`
+      select m.metadata->>'model' as model,
+        (m.metadata->>'creditMultiplier')::int as credits
+      from message m
+      join conversation c on c.id = m.conversation_id
+      where c.workspace_id = ${workspaceId} and c.channel = 'playground'
+        and m.sender_type = 'agent'
+      order by m.created_at, m.id`;
+    return rows.map(({ model, credits }) => ({ model, credits }));
+  });

@@ -19,7 +19,7 @@ import {
   createSelectSchema,
   createUpdateSchema,
 } from "../lib/zod";
-import { organization, user } from "./auth";
+import { organization, team, user } from "./auth";
 
 import type * as z from "zod";
 
@@ -43,6 +43,14 @@ export interface AgentBusinessHours {
   outOfHoursMessage?: string;
 }
 
+/**
+ * How the agent writes Arabic replies (issue #101): a Saudi dialect, Modern
+ * Standard Arabic, or mirroring the customer's own register (the default).
+ */
+export const AGENT_REPLY_STYLES = ["mirror", "saudi", "msa"] as const;
+
+export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
+
 export type PreChatFieldKey = "name" | "email" | "phone";
 
 /**
@@ -52,6 +60,188 @@ export type PreChatFieldKey = "name" | "email" | "phone";
 export interface AgentPreChatForm {
   enabled: boolean;
   fields: Record<PreChatFieldKey, { enabled: boolean; required: boolean }>;
+}
+
+/** Value types an owner can give a custom analysis field (issue #477). */
+export const ANALYSIS_FIELD_TYPES = ["enum", "text", "number", "date"] as const;
+
+export type AnalysisFieldType = (typeof ANALYSIS_FIELD_TYPES)[number];
+
+/** One value the analysis job extracts per conversation, as the owner named it. */
+export interface AgentAnalysisField {
+  /** Stable id: the extracted value's key and what rules refer to. */
+  key: string;
+  name: string;
+  type: AnalysisFieldType;
+  /** The allowed values of an `enum` field. */
+  options?: string[];
+}
+
+/**
+ * Triage rule (issue #477): when the extracted `field` (sentiment, intent,
+ * topic, needs_follow_up or a custom field's key) equals `equals`, set the
+ * priority and add the labels.
+ */
+export interface AgentAnalysisRule {
+  field: string;
+  equals: string;
+  priority?: "urgent" | "high" | "normal" | "low";
+  labelIds?: string[];
+}
+
+/**
+ * Conversation analysis settings (issue #477). Null means no custom fields,
+ * no rules and no sentiment handoff.
+ */
+export interface AgentAnalysisSettings {
+  fields: AgentAnalysisField[];
+  rules: AgentAnalysisRule[];
+  /** Hand a conversation to a human once it turns negative (off by default). */
+  negativeSentimentHandoff: boolean;
+}
+
+/**
+ * Widget access by visitor country (issue #515): `allow` serves only the
+ * listed countries, `block` refuses them, `off` keeps the list unused. Codes
+ * are ISO 3166-1 alpha-2, upper case. Null means off.
+ */
+export const AGENT_COUNTRY_ACCESS_MODES = ["off", "allow", "block"] as const;
+
+export type AgentCountryAccessMode =
+  (typeof AGENT_COUNTRY_ACCESS_MODES)[number];
+
+export interface AgentCountryAccess {
+  mode: AgentCountryAccessMode;
+  countries: string[];
+}
+
+/**
+ * One step of a procedure (issue #476): what the agent does, in order. A
+ * step may name one of the agent's tools (`agent_tool.id`); the call still
+ * goes through the tool's approval gate.
+ */
+export interface AgentProcedureStep {
+  instruction: string;
+  toolId?: string | null;
+}
+
+/**
+ * A procedure (issue #476): a step-by-step playbook the agent follows when a
+ * conversation matches its trigger. Stored on the agent version, so it is
+ * published and restored with the rest of the configuration. `id` stays the
+ * same across versions (conversations remember it).
+ */
+export interface AgentProcedure {
+  id: string;
+  name: string;
+  trigger: string;
+  steps: AgentProcedureStep[];
+}
+
+/** A quick reply of a flow `buttons` node (issue #494). */
+export interface AgentFlowButton {
+  /** Stable within the node: the edge for this choice starts here. */
+  id: string;
+  label: string;
+}
+
+export interface AgentFlowPosition {
+  x: number;
+  y: number;
+}
+
+/** How a flow `question` node checks the answer before saving it. */
+export type AgentFlowAnswerKind = "text" | "email" | "phone" | "number";
+
+export type AgentFlowConditionOperator =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "is_set"
+  | "is_not_set"
+  | "greater_than"
+  | "less_than";
+
+interface AgentFlowNodeBase {
+  id: string;
+  /** Canvas position in reading order: x grows away from the start side. */
+  position: AgentFlowPosition;
+}
+
+/**
+ * One node of a flow (issue #494). Edges leave a node through a handle:
+ * `next` for single-exit nodes, a button id for `buttons`, `true`/`false`
+ * for `condition` and `success`/`failure` for `http`.
+ */
+export type AgentFlowNode =
+  | (AgentFlowNodeBase & { type: "start"; data: Record<string, never> })
+  | (AgentFlowNodeBase & { type: "message"; data: { text: string } })
+  | (AgentFlowNodeBase & {
+      type: "buttons";
+      data: { text: string; buttons: AgentFlowButton[] };
+    })
+  | (AgentFlowNodeBase & {
+      type: "question";
+      data: {
+        text: string;
+        /** The variable the answer is saved to. */
+        variable: string;
+        validation: AgentFlowAnswerKind;
+        /** Asked again after an invalid answer (a default text otherwise). */
+        retryText?: string;
+      };
+    })
+  | (AgentFlowNodeBase & {
+      type: "condition";
+      data: {
+        variable: string;
+        operator: AgentFlowConditionOperator;
+        value?: string;
+      };
+    })
+  | (AgentFlowNodeBase & {
+      type: "http";
+      data: {
+        /** One of the agent's HTTP actions (`agent_tool.id`). */
+        toolId: string | null;
+        /** Prefix for the response's top-level fields saved as variables. */
+        saveAs?: string;
+      };
+    })
+  | (AgentFlowNodeBase & { type: "handoff"; data: { text?: string } })
+  | (AgentFlowNodeBase & { type: "ai"; data: Record<string, never> })
+  | (AgentFlowNodeBase & { type: "end"; data: { text?: string } });
+
+export type AgentFlowNodeType = AgentFlowNode["type"];
+
+export interface AgentFlowEdge {
+  id: string;
+  source: string;
+  /** The handle the edge leaves `source` through (see `AgentFlowNode`). */
+  sourceHandle: string;
+  target: string;
+}
+
+/** What starts a flow while no flow waits for an answer. */
+export type AgentFlowTrigger =
+  | { type: "conversation_start" }
+  | { type: "keyword"; keywords: string[] }
+  /** A starter button on the widget and hosted page with this label. */
+  | { type: "button"; label: string };
+
+/**
+ * A guided conversation built on the canvas (issue #494). Stored on the
+ * agent version like procedures, so it is drafted, published and restored
+ * with the rest of the configuration. `id` stays the same across versions
+ * (conversations remember it).
+ */
+export interface AgentFlow {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: AgentFlowTrigger;
+  nodes: AgentFlowNode[];
+  edges: AgentFlowEdge[];
 }
 
 export const agentStatusEnum = pgEnum("agent_status", [
@@ -84,7 +274,28 @@ export const agent = pgTable(
     businessHours: jsonb().$type<AgentBusinessHours>(),
     promptVariables: jsonb().$type<Record<string, string>>(),
     preChatForm: jsonb().$type<AgentPreChatForm>(),
+    countryAccess: jsonb().$type<AgentCountryAccess>(),
     visionEnabled: boolean().notNull().default(false),
+    /**
+     * Owner setting (issue #511): publishing needs a passing simulated-
+     * customer run on the version being published.
+     */
+    blockPublishOnFailedEval: boolean().notNull().default(false),
+    /**
+     * Web search tool (issue #509): used only when the server has a search
+     * backend and the knowledge base has no answer.
+     */
+    webSearchEnabled: boolean().notNull().default(false),
+    /** ASCII hosts web search may use (subdomains included); empty: any. */
+    webSearchDomains: text().array().notNull().default([]),
+    analysisSettings: jsonb().$type<AgentAnalysisSettings>(),
+    /** Up to 3 suggested follow-up replies after each AI answer (#101). */
+    followUpSuggestions: boolean().notNull().default(false),
+    /** One clarifying question for an unclear message (issue #622). */
+    clarifyingQuestions: boolean().notNull().default(true),
+    // Team an AI handoff is routed to (issue #478). Same-workspace is also
+    // enforced by the hand-written composite FK agent_default_team_workspace_fk.
+    defaultTeamId: text().references(() => team.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
@@ -93,6 +304,7 @@ export const agent = pgTable(
   (t) => [
     uniqueIndex("agent_workspace_slug_idx").on(t.workspaceId, t.slug),
     index("agent_workspace_status_idx").on(t.workspaceId, t.status),
+    index("agent_default_team_idx").on(t.defaultTeamId),
   ],
 );
 
@@ -110,6 +322,11 @@ export const agentVersion = pgTable(
     temperature: real().notNull().default(0.2),
     maxTokens: integer().notNull().default(1000),
     refusalPhrase: text().notNull(),
+    replyStyle: text().$type<AgentReplyStyle>().notNull().default("mirror"),
+    /** Procedures the agent follows (issue #476), in display order. */
+    procedures: jsonb().$type<AgentProcedure[]>().notNull().default([]),
+    /** Guided conversations built on the canvas (issue #494). */
+    flows: jsonb().$type<AgentFlow[]>().notNull().default([]),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
   },
@@ -149,6 +366,19 @@ export const allowedDomain = pgTable(
     uniqueIndex("allowed_domain_agent_domain_idx").on(t.agentId, t.domain),
   ],
 );
+
+/**
+ * Where the widget was last loaded from (issue #171): one row per agent,
+ * upserted by the public widget config call once the origin passes the
+ * allowed-domains check. Powers the Deploy tab's "Live on <domain>".
+ */
+export const agentWidgetEmbed = pgTable("agent_widget_embed", {
+  agentId: text()
+    .primaryKey()
+    .references(() => agent.id, { onDelete: "cascade" }),
+  origin: text().notNull(),
+  lastSeenAt: timestamp().notNull().defaultNow(),
+});
 
 export const agentRelations = relations(agent, ({ many, one }) => ({
   workspace: one(organization, {

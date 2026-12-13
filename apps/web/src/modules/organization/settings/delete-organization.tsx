@@ -3,31 +3,22 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { MemberRole } from "@workspace/auth";
 import { isSubscriptionActive } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertTitle, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
-import { authClient } from "~/lib/auth/client";
 import { billing } from "~/modules/billing/lib/api";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
-import {
-  SettingsCard,
-  SettingsCardHeader,
-  SettingsCardTitle,
-  SettingsCardDescription,
-  SettingsCardFooter,
-  SettingsCardContent,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { DangerZoneItem } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { TypedConfirmDialog } from "~/modules/common/typed-confirm/typed-confirm-dialog";
 import { organization } from "~/modules/organization/lib/api";
 
-import { useActiveOrganization } from "../hooks/use-active-organization";
+import { usePermission } from "../hooks/use-permission";
 
 export const DeleteOrganization = ({
   organizationId,
@@ -35,18 +26,13 @@ export const DeleteOrganization = ({
   organizationId: string;
 }) => {
   const { t } = useTranslation("organization");
-  const { activeMember } = useActiveOrganization();
+  const permission = usePermission({ organization: ["delete"] });
 
   const { data: activeOrganization } = useQuery(
     organization.queries.get({ id: organizationId }),
   );
 
-  const hasDeletePermission = authClient.organization.checkRolePermission({
-    permissions: {
-      organization: ["delete"],
-    },
-    role: activeMember?.role ?? MemberRole.MEMBER,
-  });
+  const hasDeletePermission = permission.allowed;
 
   const summary = useQuery({
     ...billing.queries.summary.get(organizationId),
@@ -71,67 +57,58 @@ export const DeleteOrganization = ({
     return null;
   }
 
+  const subscriptionCount = activeSubscriptions?.length ?? 0;
+  const blocker =
+    !permission.isLoading && !hasDeletePermission ? (
+      t("delete.blocker.missingPermission")
+    ) : hasDeletePermission && subscriptionCount > 0 ? (
+      <p className="flex items-start gap-2">
+        <Icons.AlertTriangle
+          aria-hidden
+          className="text-warning mt-0.5 size-4 shrink-0"
+        />
+        <span>
+          {t("delete.blocker.subscriptions.description", {
+            count: subscriptionCount,
+          })}{" "}
+          <TurboLink
+            href={
+              pathsConfig.dashboard.organization(activeOrganization.slug)
+                .settings.billing
+            }
+            className="text-primary underline underline-offset-4"
+          >
+            {t("billing.title")}
+          </TurboLink>
+        </span>
+      </p>
+    ) : null;
+
   return (
-    <SettingsCard variant="destructive" disabled={!hasDeletePermission}>
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("delete.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("delete.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-
-      {hasDeletePermission &&
-        activeSubscriptions &&
-        activeSubscriptions.length > 0 && (
-          <SettingsCardContent className="flex flex-col gap-2">
-            <TurboLink
-              href={
-                pathsConfig.dashboard.organization(activeOrganization.slug)
-                  .settings.billing
-              }
-              className="group"
-            >
-              <Alert
-                variant="destructive"
-                className="group-hover:bg-destructive/10 transition-colors"
-              >
-                <Icons.AlertTriangle />
-                <AlertTitle>
-                  {t("delete.blocker.subscriptions.title", {
-                    count: activeSubscriptions.length,
-                  })}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("delete.blocker.subscriptions.description", {
-                    count: activeSubscriptions.length,
-                  })}
-                </AlertDescription>
-              </Alert>
-            </TurboLink>
-          </SettingsCardContent>
-        )}
-
-      <SettingsCardFooter>
-        {hasDeletePermission ? (
+    <DangerZoneItem
+      title={t("delete.title")}
+      description={t("delete.description")}
+      note={blocker}
+      action={
+        permission.isLoading ? (
+          <Skeleton className="h-9 w-32" />
+        ) : hasDeletePermission && !subscriptionCount ? (
           <ConfirmModal
             organizationId={activeOrganization.id}
             organizationName={activeOrganization.name}
             render={
               <Button
                 size="sm"
-                className="ms-auto"
-                variant="destructive"
+                variant="destructive-outline"
                 disabled={!canDelete}
               >
                 {t("delete.cta")}
               </Button>
             }
           />
-        ) : (
-          t("delete.blocker.missingPermission")
-        )}
-      </SettingsCardFooter>
-    </SettingsCard>
+        ) : null
+      }
+    />
   );
 };
 

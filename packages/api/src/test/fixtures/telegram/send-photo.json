@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "result": {
+    "message_id": 59,
+    "from": {
+      "id": 7123456789,
+      "is_bot": true,
+      "first_name": "Wasil Support",
+      "username": "wasil_support_bot"
+    },
+    "chat": {
+      "id": 512345678,
+      "first_name": "Sara",
+      "username": "sara_k",
+      "type": "private"
+    },
+    "date": 1765270860,
+    "photo": [
+      {
+        "file_id": "AgACAgQAAxkDAAM7Z1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file_unique_id": "AQADu7sxGxs1",
+        "file_size": 1296,
+        "width": 90,
+        "height": 60
+      },
+      {
+        "file_id": "AgACAgQAAxkDAAM7Z1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "file_unique_id": "AQADu7sxGxs2",
+        "file_size": 40211,
+        "width": 800,
+        "height": 533
+      }
+    ],
+    "caption": "Our menu"
+  }
+}

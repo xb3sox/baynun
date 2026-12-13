@@ -3,13 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   ANALYTICS_PERIODS,
   computeDelta,
+  formatCostPerReply,
   formatCount,
   formatDay,
+  formatDuration,
   formatShare,
+  formatTimeZone,
   parsePeriod,
   summarizeSeries,
 } from "./format";
-import { setupComplete, setupSteps } from "./setup";
+import { setupComplete, setupProgress, setupSteps } from "./setup";
 
 import type { SetupData } from "./setup";
 
@@ -20,6 +23,8 @@ const blank: SetupData = {
   previewed: false,
   published: false,
   widgetSeenAt: null,
+  widgetOrigin: null,
+  firstConversationAt: null,
   whatsappConnected: false,
 };
 
@@ -80,9 +85,39 @@ describe("overview formatting", () => {
     expect(formatShare(0, 0, "en")).toBeNull();
   });
 
+  it("formats the average AI cost of a reply, none without replies", () => {
+    expect(formatCostPerReply(0.0003, 2, "en")).toBe("$0.00015");
+    expect(formatCostPerReply(1.5, 3, "en")).toBe("$0.5");
+    expect(formatCostPerReply(0, 0, "en")).toBeNull();
+  });
+
   it("formats UTC day keys without shifting to the local zone", () => {
     expect(formatDay("2030-06-09", "en")).toBe("Jun 9");
     expect(formatDay("2030-06-09", "en", "long")).toBe("Jun 9, 2030");
+  });
+
+  it("formats a duration in its largest whole unit (issue #519)", () => {
+    expect(formatDuration(null, "en")).toBeNull();
+    expect(formatDuration(0, "en")).toBe("0 sec");
+    expect(formatDuration(45, "en")).toBe("45 sec");
+    expect(formatDuration(300, "en")).toBe("5 min");
+    expect(formatDuration(5400, "en")).toBe("1.5 hr");
+    expect(formatDuration(50_400, "en")).toBe("14 hr");
+    expect(formatDuration(129_600, "en")).toBe("1.5 days");
+    expect(formatDuration(300, "ar")).toBe(
+      new Intl.NumberFormat("ar", {
+        style: "unit",
+        unit: "minute",
+        unitDisplay: "short",
+        maximumFractionDigits: 0,
+      }).format(5),
+    );
+  });
+
+  it("names a time zone in the UI language, the id when unknown", () => {
+    expect(formatTimeZone("Asia/Riyadh", "en")).toBe("Arabian Standard Time");
+    expect(formatTimeZone("Asia/Riyadh", "ar")).not.toMatch(/[A-Za-z]/);
+    expect(formatTimeZone("Not/AZone", "en")).toBe("Not/AZone");
   });
 
   it("summarises a series: total and the first busiest day", () => {
@@ -100,80 +135,143 @@ describe("overview formatting", () => {
   });
 });
 
+const step = (data: SetupData, id: string) =>
+  setupSteps(data).find((s) => s.id === id);
+
 describe("setup steps", () => {
   const withAgent = {
     ...blank,
     agentCount: 1,
     agent: { id: "a", name: "Bot" },
   };
+  const ready: SetupData = {
+    ...withAgent,
+    knowledge: { ready: 1, processing: 0 },
+    previewed: true,
+    published: true,
+  };
 
-  it("starts with nothing done", () => {
+  it("starts with nothing done: five steps, then WhatsApp as optional", () => {
     const steps = setupSteps(blank);
-    expect(steps.map((s) => [s.id, s.state])).toEqual([
-      ["create", "todo"],
-      ["knowledge", "todo"],
-      ["preview", "todo"],
-      ["live", "todo"],
+    expect(steps.map((s) => [s.id, s.state, s.optional])).toEqual([
+      ["create", "todo", false],
+      ["knowledge", "todo", false],
+      ["preview", "todo", false],
+      ["live", "todo", false],
+      ["conversation", "todo", false],
+      ["whatsapp", "todo", true],
     ]);
+    expect(setupProgress(steps)).toEqual({ done: 0, total: 5 });
     expect(setupComplete(steps)).toBe(false);
   });
 
-  it("asks for knowledge after the agent exists, and waits for a visitor after publishing", () => {
+  it("asks for knowledge after the agent exists, and waits for the site and a customer after publishing", () => {
     const steps = setupSteps({ ...withAgent, published: true });
     expect(steps.map((s) => [s.state, s.done])).toEqual([
       ["done", true],
       ["needs-knowledge", false],
       ["todo", false],
       ["waiting", false],
+      ["waiting", false],
+      ["todo", false],
     ]);
+    expect(setupProgress(steps)).toEqual({ done: 1, total: 5 });
   });
 
   it("says sources are still processing instead of asking for knowledge", () => {
-    const knowledge = setupSteps({
-      ...withAgent,
-      knowledge: { ready: 0, processing: 1 },
-    }).find((s) => s.id === "knowledge");
-    expect(knowledge).toEqual({
+    expect(
+      step(
+        { ...withAgent, knowledge: { ready: 0, processing: 1 } },
+        "knowledge",
+      ),
+    ).toEqual({
       id: "knowledge",
       done: false,
+      optional: false,
       state: "processing",
     });
   });
 
-  it("needs a publish before a widget visitor or WhatsApp counts", () => {
-    const live = (data: Partial<SetupData>) =>
-      setupSteps({ ...withAgent, ...data }).find((s) => s.id === "live");
-    expect(live({ whatsappConnected: true })?.done).toBe(false);
-    expect(live({ widgetSeenAt: "2030-01-01T00:00:00.000Z" })?.state).toBe(
+  it("counts the website once the published widget loads on a site or a visitor writes", () => {
+    const origin = "https://shop.example.sa";
+    // Not before a publish: a draft answers nobody.
+    expect(step({ ...withAgent, widgetOrigin: origin }, "live")?.state).toBe(
       "todo",
     );
-    expect(live({ published: true, whatsappConnected: true })).toEqual({
+    expect(step({ ...ready, widgetOrigin: origin }, "live")).toEqual({
       id: "live",
       done: true,
+      optional: false,
+      state: "done",
+    });
+    expect(
+      step({ ...ready, widgetSeenAt: "2030-01-01T00:00:00.000Z" }, "live")
+        ?.done,
+    ).toBe(true);
+    // A WhatsApp number is its own (optional) step, not the website.
+    expect(step({ ...ready, whatsappConnected: true }, "live")?.done).toBe(
+      false,
+    );
+  });
+
+  it("tracks the first real conversation on its own", () => {
+    expect(step(withAgent, "conversation")?.state).toBe("todo");
+    expect(step(ready, "conversation")?.state).toBe("waiting");
+    expect(
+      step(
+        { ...ready, firstConversationAt: "2030-01-01T00:00:00.000Z" },
+        "conversation",
+      ),
+    ).toEqual({
+      id: "conversation",
+      done: true,
+      optional: false,
       state: "done",
     });
   });
 
-  it("is complete once there is knowledge, a preview and a widget visitor", () => {
-    const steps = setupSteps({
-      ...withAgent,
-      knowledge: { ready: 2, processing: 0 },
-      previewed: true,
-      published: true,
-      widgetSeenAt: "2030-01-01T00:00:00.000Z",
+  it("tracks WhatsApp as optional: connected numbers count once published", () => {
+    expect(step({ ...withAgent, whatsappConnected: true }, "whatsapp")).toEqual(
+      { id: "whatsapp", done: false, optional: true, state: "waiting" },
+    );
+    expect(step({ ...ready, whatsappConnected: true }, "whatsapp")).toEqual({
+      id: "whatsapp",
+      done: true,
+      optional: true,
+      state: "done",
     });
-    expect(steps.every((s) => s.done)).toBe(true);
+    // Optional: never in the count, even when done.
+    expect(
+      setupProgress(setupSteps({ ...ready, whatsappConnected: true })),
+    ).toEqual({ done: 3, total: 5 });
+  });
+
+  it("is complete once the site is live and a customer wrote, WhatsApp or not", () => {
+    const steps = setupSteps({
+      ...ready,
+      widgetOrigin: "https://shop.example.sa",
+      firstConversationAt: "2030-01-01T00:00:00.000Z",
+    });
+    expect(setupProgress(steps)).toEqual({ done: 5, total: 5 });
+    expect(steps.find((s) => s.id === "whatsapp")?.done).toBe(false);
     expect(setupComplete(steps)).toBe(true);
   });
 
-  it("is complete with a connected WhatsApp number instead of the widget", () => {
+  it("needs the first real conversation before it is complete", () => {
+    expect(
+      setupComplete(
+        setupSteps({ ...ready, widgetOrigin: "https://shop.example.sa" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("is complete with a connected WhatsApp number instead of the website", () => {
     const steps = setupSteps({
-      ...withAgent,
-      knowledge: { ready: 1, processing: 0 },
-      previewed: true,
-      published: true,
+      ...ready,
       whatsappConnected: true,
+      firstConversationAt: "2030-01-01T00:00:00.000Z",
     });
+    expect(steps.find((s) => s.id === "live")?.done).toBe(false);
     expect(setupComplete(steps)).toBe(true);
   });
 });

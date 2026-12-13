@@ -1,0 +1,1 @@
+ALTER TABLE "payment_attempt" ADD COLUMN "downgrade_warned_at" timestamp;

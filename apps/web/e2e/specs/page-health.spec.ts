@@ -379,7 +379,7 @@ test("watchPageHealth reports an uncaught error that uses the WebKit wording", a
   expect(health.ignored).toEqual([]);
 });
 
-test("watchPageHealth reports a CSP-blocked fetch but not a plain network failure", async ({
+test("watchPageHealth reports any CSP violation but not a plain network failure", async ({
   page,
   browserName,
 }) => {
@@ -392,25 +392,33 @@ test("watchPageHealth reports a CSP-blocked fetch but not a plain network failur
       contentType: "text/html",
       headers: {
         "content-security-policy":
-          "connect-src 'self' http://localhost:9; img-src 'self'",
+          "connect-src 'self' http://unreachable.page-health.test; img-src 'self'",
       },
-      // A blocked image (other directives are not checked yet) is ignored.
+      // Not in img-src: every directive is checked, not only connect-src.
       body: '<p>page-health</p><img src="http://image.page-health.test/a.png" alt="">',
     }),
+  );
+  // Allowed by the CSP but unreachable: a network failure, not a fault.
+  await page.route("http://unreachable.page-health.test/**", (route) =>
+    route.abort("connectionrefused"),
   );
   const health = watchPageHealth(page);
   await page.goto("http://page-health.test/");
   await page.evaluate(async () => {
-    // Allowed by the CSP but unreachable: a network failure, not a fault.
-    await fetch("http://localhost:9/x").catch(() => null);
+    await fetch("http://unreachable.page-health.test/x").catch(() => null);
     // Not in connect-src: blocked by the page's own policy.
     await fetch("http://blocked.page-health.test/x").catch(() => null);
   });
-  // Chromium logs the violation twice (the CSP report and the fetch error).
-  await expect.poll(() => health.errors.length).toBeGreaterThanOrEqual(1);
+  // Chromium logs a blocked fetch twice (the CSP report and the fetch error).
+  await expect
+    .poll(() => health.errors.some((error) => error.includes("blocked.")))
+    .toBe(true);
+  await expect
+    .poll(() => health.errors.some((error) => error.includes("image.")))
+    .toBe(true);
   for (const error of health.errors) {
     expect(error).toMatch(
-      /^console: .*blocked\.page-health\.test.*Content Security Policy/,
+      /^console: .*(?:blocked|image)\.page-health\.test.*Content Security Policy/,
     );
   }
 });

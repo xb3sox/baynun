@@ -1,28 +1,28 @@
 import { cookies } from "next/headers";
 
+import { cn } from "@workspace/ui";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
 import { Progress } from "@workspace/ui-web/progress";
 
 import { pathsConfig } from "~/config/paths";
-import { getSession } from "~/lib/auth/server";
+import { getMemberByUserId, getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
+import { embedDomain } from "~/modules/agents/lib/widget-activity";
+import {
+  canUseNav,
+  toNavRole,
+} from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 
-import {
-  formatCount,
-  formatDay,
-  formatShare,
-  OVERVIEW_PERIODS,
-  summarizeSeries,
-} from "../lib/format";
-import { setupComplete, setupSteps } from "../lib/setup";
+import { formatCount, OVERVIEW_PERIODS } from "../lib/format";
+import { setupComplete, setupProgress, setupSteps } from "../lib/setup";
 import { isSetupHidden, setupHiddenCookie } from "../lib/setup-visibility";
-import { ConversationsChart } from "./conversations-chart-lazy";
 import {
   loadOverview,
   Metric,
@@ -30,6 +30,7 @@ import {
   OverviewError,
   PeriodSwitch,
 } from "./overview-parts";
+import { OwnerAssistant } from "./owner-assistant";
 import { SetupHideButton, SetupVisibility } from "./setup-visibility";
 
 import type { OverviewPeriod } from "../lib/format";
@@ -43,7 +44,12 @@ interface SetupAction {
   label: string;
 }
 
-/** The workspace Home: setup until the agent is live, then real numbers. */
+/**
+ * The workspace Home (issue #291): what needs the team today. The "needs
+ * you" list first, the setup checklist beside it until it is done (then one
+ * line), and at most three numbers that Analytics does not repeat. Trends
+ * live on Analytics.
+ */
 export async function HomeView({
   slug,
   organizationId,
@@ -53,12 +59,18 @@ export async function HomeView({
   organizationId: string;
   period: OverviewPeriod;
 }) {
-  const [{ t, i18n }, overview, session, cookieStore] = await Promise.all([
-    getTranslation({ ns: "dashboard" }),
-    loadOverview(organizationId, period),
-    getSession(),
-    cookies(),
-  ]);
+  const [{ t, i18n }, overview, session, cookieStore, member] =
+    await Promise.all([
+      getTranslation({ ns: "dashboard" }),
+      loadOverview(organizationId, period),
+      getSession(),
+      cookies(),
+      getSession().then((current) =>
+        current
+          ? getMemberByUserId({ organizationId, userId: current.user.id })
+          : null,
+      ),
+    ]);
   const locale = i18n.language;
   const paths = pathsConfig.dashboard.organization(slug);
 
@@ -74,11 +86,43 @@ export async function HomeView({
   }
 
   const steps = setupSteps(overview.setup);
+  const progress = setupProgress(steps);
+  const isSetupDone = setupComplete(steps);
   const hasAgent = overview.setup.agentCount > 0;
+  // The assistant reads every conversation: owners and admins only (#512).
+  const canAskAssistant = canUseNav("admin", toNavRole(member?.role));
   const setupCookie = setupHiddenCookie(
     session?.user.id ?? "anonymous",
     organizationId,
   );
+  const setupHidden = isSetupHidden(cookieStore.get(setupCookie)?.value);
+  const progressLabel = t("home.setup.progress", {
+    done: formatCount(progress.done, locale),
+    total: formatCount(progress.total, locale),
+  });
+  const setup = !isSetupDone && (
+    <SetupVisibility
+      defaultHidden={setupHidden}
+      cookieName={setupCookie}
+      title={t("home.setup.title")}
+      progress={progressLabel}
+      showLabel={t("home.setup.show")}
+    >
+      <SetupCard
+        t={t}
+        steps={steps}
+        setup={overview.setup}
+        paths={paths}
+        locale={locale}
+      />
+    </SetupVisibility>
+  );
+  const metrics = (
+    <Metrics t={t} overview={overview} locale={locale} period={period} />
+  );
+  // The open checklist sits beside the list in a narrow column, so neither
+  // card leaves an empty half; a hidden or finished one is a single line.
+  const isSideBySide = hasAgent && !isSetupDone && !setupHidden;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -98,46 +142,72 @@ export async function HomeView({
         }
       />
 
-      {!setupComplete(steps) && (
-        <SetupVisibility
-          defaultHidden={isSetupHidden(cookieStore.get(setupCookie)?.value)}
-          cookieName={setupCookie}
-          title={t("home.setup.title")}
-          progress={t("home.setup.progress", {
-            done: formatCount(steps.filter((step) => step.done).length, locale),
-            total: formatCount(steps.length, locale),
-          })}
-          showLabel={t("home.setup.show")}
-        >
-          <SetupCard
-            t={t}
-            steps={steps}
-            setup={overview.setup}
-            paths={paths}
-            locale={locale}
-          />
-        </SetupVisibility>
+      {isSetupDone && (
+        <SetupDone
+          label={t("home.setup.complete")}
+          action={{
+            href: paths.agents.index,
+            label: t("home.setup.completeAction"),
+          }}
+        />
       )}
 
-      {hasAgent && (
-        <>
-          <Metrics t={t} overview={overview} locale={locale} period={period} />
-          <div className="grid gap-6 lg:grid-cols-5">
-            <ChartCard
-              t={t}
-              overview={overview}
-              locale={locale}
-              period={period}
-            />
-            <AttentionCard
-              t={t}
-              overview={overview}
-              paths={paths}
-              locale={locale}
-            />
+      {!hasAgent ? (
+        <div className="max-w-3xl">{setup}</div>
+      ) : isSideBySide ? (
+        <div className="grid items-start gap-6 lg:grid-cols-5">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
+            <NeedsYou t={t} overview={overview} paths={paths} locale={locale} />
+            {metrics}
           </div>
+          <div className="min-w-0 lg:col-span-2">{setup}</div>
+        </div>
+      ) : (
+        <>
+          {setup}
+          <NeedsYou
+            t={t}
+            overview={overview}
+            paths={paths}
+            locale={locale}
+            isWide
+          />
+          {metrics}
         </>
       )}
+
+      {hasAgent && canAskAssistant && (
+        <OwnerAssistant organizationId={organizationId} slug={slug} />
+      )}
+    </div>
+  );
+}
+
+/** The finished checklist, collapsed to one line. */
+function SetupDone({ label, action }: { label: string; action: SetupAction }) {
+  return (
+    <div
+      data-testid="home-setup-done"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2"
+    >
+      <p className="flex items-center gap-2 text-sm">
+        <span
+          aria-hidden
+          className="bg-success text-success-foreground grid size-5 place-items-center rounded-full"
+        >
+          <Icons.Check className="size-3" />
+        </span>
+        {label}
+      </p>
+      <Button
+        size="sm"
+        variant="ghost"
+        nativeButton={false}
+        render={<TurboLink href={action.href} />}
+      >
+        {action.label}
+        <Icons.ArrowRight className="rtl:-scale-x-100" />
+      </Button>
     </div>
   );
 }
@@ -155,9 +225,11 @@ function SetupCard({
   paths: Paths;
   locale: string;
 }) {
-  const done = steps.filter((step) => step.done).length;
+  const progress = setupProgress(steps);
   const agent = setup.agent;
   const name = isolate(agent?.name ?? "");
+  const since = (value: string | null) =>
+    value ? formatRelativeTime(value, locale) : "";
 
   const copy = (
     step: SetupStep,
@@ -220,11 +292,13 @@ function SetupCard({
           title: t("home.setup.live.title"),
           body:
             step.state === "done"
-              ? setup.widgetSeenAt
+              ? setup.widgetOrigin
                 ? t("home.setup.live.done", {
-                    when: formatRelativeTime(setup.widgetSeenAt, locale),
+                    host: isolate(embedDomain(setup.widgetOrigin)),
                   })
-                : t("home.setup.live.doneWhatsApp")
+                : t("home.setup.live.doneVisitor", {
+                    when: since(setup.widgetSeenAt),
+                  })
               : step.state === "waiting"
                 ? t("home.setup.live.waiting")
                 : t("home.setup.live.todo"),
@@ -234,10 +308,6 @@ function SetupCard({
                   {
                     href: paths.agents.deploy(agent.id),
                     label: t("home.setup.live.embedAction"),
-                  },
-                  {
-                    href: paths.agents.channels(agent.id),
-                    label: t("home.setup.live.whatsappAction"),
                   },
                 ]
               : step.state === "todo" && agent
@@ -249,11 +319,43 @@ function SetupCard({
                   ]
                 : [],
         };
+      case "conversation":
+        return {
+          title: t("home.setup.conversation.title"),
+          body:
+            step.state === "done"
+              ? t("home.setup.conversation.done", {
+                  when: since(setup.firstConversationAt),
+                })
+              : step.state === "waiting"
+                ? t("home.setup.conversation.waiting")
+                : t("home.setup.conversation.todo"),
+          actions: [],
+        };
+      case "whatsapp":
+        return {
+          title: t("home.setup.whatsapp.title"),
+          body:
+            step.state === "done"
+              ? t("home.setup.whatsapp.done")
+              : step.state === "waiting"
+                ? t("home.setup.whatsapp.waiting")
+                : t("home.setup.whatsapp.todo"),
+          actions:
+            step.state === "todo" && agent
+              ? [
+                  {
+                    href: paths.agents.channels(agent.id),
+                    label: t("home.setup.whatsapp.action"),
+                  },
+                ]
+              : [],
+        };
     }
   };
 
-  // The first unfinished step gets the primary button.
-  const next = steps.find((step) => !step.done)?.id;
+  // The first unfinished required step gets the primary button.
+  const next = steps.find((step) => !step.done && !step.optional)?.id;
 
   return (
     <Card data-testid="home-setup">
@@ -263,8 +365,8 @@ function SetupCard({
           <div className="flex items-center gap-2">
             <p className="text-muted-foreground text-sm tabular-nums">
               {t("home.setup.progress", {
-                done: formatCount(done, locale),
-                total: formatCount(steps.length, locale),
+                done: formatCount(progress.done, locale),
+                total: formatCount(progress.total, locale),
               })}
             </p>
             <SetupHideButton
@@ -294,11 +396,15 @@ function SetupCard({
                   className={
                     step.done
                       ? "bg-primary text-primary-foreground flex size-7 flex-none items-center justify-center rounded-full"
-                      : "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
+                      : step.optional
+                        ? "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border border-dashed"
+                        : "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
                   }
                 >
                   {step.done ? (
                     <Icons.Check className="size-4" />
+                  ) : step.optional ? (
+                    <Icons.Plus className="size-4" />
                   ) : (
                     formatCount(index + 1, locale)
                   )}
@@ -306,6 +412,12 @@ function SetupCard({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <h3 className="text-sm font-medium">
                     {title}
+                    {step.optional && (
+                      <span className="text-muted-foreground font-normal">
+                        {" "}
+                        · {t("home.setup.optional")}
+                      </span>
+                    )}
                     <span className="sr-only">
                       {" "}
                       (
@@ -346,6 +458,11 @@ function SetupCard({
   );
 }
 
+/**
+ * At most three numbers, none repeated on Analytics (issue #291): leads and
+ * appointment requests in the period, and this month's AI credits.
+ * Conversations, handoffs and unanswered questions are Analytics' tiles.
+ */
 function Metrics({
   t,
   overview,
@@ -358,17 +475,14 @@ function Metrics({
   period: OverviewPeriod;
 }) {
   const { totals, previousTotals, aiReplyQuota } = overview;
-  const delta = (key: keyof typeof totals) =>
+  const delta = (key: "leads" | "appointments") =>
     metricDelta(t, totals[key], previousTotals[key], period, locale);
-  // "No data yet" only when the metric's base is empty in both periods (no
-  // conversations, or no AI replies for unanswered): a busy workspace with
-  // zero handoffs shows 0, which is a real result.
-  const noData = t("home.metrics.noData");
-  const noConversations =
-    totals.conversations === 0 && previousTotals.conversations === 0;
-  const noReplies = totals.aiReplies === 0 && previousTotals.aiReplies === 0;
-  const empty = (key: keyof typeof totals) =>
-    (key === "unanswered" ? noReplies : noConversations) ? noData : null;
+  // "No data yet" only when there were no conversations in either period: a
+  // busy workspace with zero leads shows 0, which is a real result.
+  const noData =
+    totals.conversations === 0 && previousTotals.conversations === 0
+      ? t("home.metrics.noData")
+      : null;
   const quotaPercent =
     aiReplyQuota.limit > 0
       ? Math.min(
@@ -376,60 +490,26 @@ function Metrics({
           Math.round((aiReplyQuota.used / aiReplyQuota.limit) * 100),
         )
       : 0;
-  const handedOffShare = formatShare(
-    totals.handedOff,
-    totals.conversations,
-    locale,
-  );
-  const unansweredShare = formatShare(
-    totals.unanswered,
-    totals.aiReplies,
-    locale,
-  );
   return (
     <section aria-labelledby="home-metrics" className="flex flex-col gap-3">
       <h2 id="home-metrics" className="sr-only">
         {t("home.metrics.title")}
       </h2>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Metric
-          label={t("home.metrics.conversations")}
-          value={formatCount(totals.conversations, locale)}
-          delta={delta("conversations")}
-          empty={empty("conversations")}
-          note={t("home.metrics.conversationsNote")}
-        />
-        <Metric
-          label={t("home.metrics.handedOff")}
-          value={formatCount(totals.handedOff, locale)}
-          delta={delta("handedOff")}
-          empty={empty("handedOff")}
-          note={
-            handedOffShare &&
-            t("home.metrics.share", { percent: handedOffShare })
-          }
-        />
-        <Metric
-          label={t("home.metrics.unanswered")}
-          value={formatCount(totals.unanswered, locale)}
-          delta={delta("unanswered")}
-          empty={empty("unanswered")}
-          note={
-            unansweredShare &&
-            t("home.metrics.unansweredShare", { percent: unansweredShare })
-          }
-        />
+      <dl
+        data-testid="home-metrics"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+      >
         <Metric
           label={t("home.metrics.leads")}
           value={formatCount(totals.leads, locale)}
           delta={delta("leads")}
-          empty={empty("leads")}
+          empty={noData}
         />
         <Metric
           label={t("home.metrics.appointments")}
           value={formatCount(totals.appointments, locale)}
           delta={delta("appointments")}
-          empty={empty("appointments")}
+          empty={noData}
         />
         <Metric
           label={t("home.metrics.aiReplies")}
@@ -438,6 +518,7 @@ function Metrics({
             limit: formatCount(aiReplyQuota.limit, locale),
           })}
           note={t("home.metrics.aiRepliesNote")}
+          className="col-span-2 sm:col-span-1"
         >
           <dd className="py-1">
             <Progress
@@ -456,241 +537,272 @@ function Metrics({
   );
 }
 
-function ChartCard({
-  t,
-  overview,
-  locale,
-  period,
-}: {
-  t: T;
-  overview: Overview;
-  locale: string;
-  period: OverviewPeriod;
-}) {
-  const { total, busiest } = summarizeSeries(overview.series);
-  const periodLabel = t(`home.period.${period}`);
-  const first = overview.series[0]?.date;
-  const last = overview.series.at(-1)?.date;
-  return (
-    <Card className="lg:col-span-3">
-      <CardHeader className="gap-1 space-y-0">
-        <h2 className="font-semibold">{t("home.chart.title")}</h2>
-        <p className="text-muted-foreground text-sm" data-volatile>
-          {busiest
-            ? t("home.chart.summary", {
-                period: periodLabel,
-                total: formatCount(total, locale),
-                day: formatDay(busiest.date, locale, "long"),
-                count: formatCount(busiest.conversations, locale),
-              })
-            : t("home.chart.summaryEmpty", { period: periodLabel })}
-        </p>
-        {first && last && (
-          <p className="text-muted-foreground text-xs" data-volatile>
-            {t("home.periodRange", {
-              from: formatDay(first, locale, "long"),
-              to: formatDay(last, locale, "long"),
-            })}
-          </p>
-        )}
-      </CardHeader>
-      {total > 0 && (
-        <CardContent className="flex flex-col gap-3">
-          <ConversationsChart series={overview.series} />
-          <details className="text-sm">
-            <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
-              {t("home.chart.showTable")}
-            </summary>
-            <table className="mt-2 w-full text-sm">
-              <caption className="sr-only">{t("home.chart.title")}</caption>
-              <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th scope="col" className="py-1 text-start font-medium">
-                    {t("home.chart.date")}
-                  </th>
-                  <th scope="col" className="py-1 text-end font-medium">
-                    {t("home.chart.conversations")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.series.map((point) => (
-                  <tr key={point.date} className="border-b last:border-0">
-                    <td className="py-1">
-                      {formatDay(point.date, locale, "long")}
-                    </td>
-                    <td className="py-1 text-end tabular-nums">
-                      {formatCount(point.conversations, locale)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </CardContent>
-      )}
-    </Card>
-  );
+interface NeedsYouItem {
+  key: string;
+  label: string;
+  /** Secondary text after the label: the agent, the service. */
+  meta?: string | null;
+  /** A time shown before the label (today's appointments). */
+  time?: { iso: string; text: string } | null;
+  href: string;
 }
 
-function AttentionCard({
+interface NeedsYouGroup {
+  id: string;
+  title: string;
+  icon: React.ReactNode;
+  count: number;
+  items: NeedsYouItem[];
+  /** The page that lists all of them. */
+  more?: { href: string; label: string };
+}
+
+/**
+ * Everything waiting on a person today (issue #291), most urgent first:
+ * handoffs, unanswered questions, today's appointments, new leads, then
+ * failed sends and sources. Each row opens the record it names.
+ */
+function NeedsYou({
   t,
   overview,
   paths,
   locale,
+  isWide = false,
 }: {
   t: T;
   overview: Overview;
   paths: Paths;
   locale: string;
+  /** Full width: the groups flow into two columns. */
+  isWide?: boolean;
 }) {
-  const { waiting, failedWhatsApp, failedSources, unanswered } =
-    overview.attention;
-  const empty =
-    waiting.count +
-      failedWhatsApp.count +
-      failedSources.count +
-      unanswered.count ===
-    0;
-  const more = (count: number, shown: number) =>
-    count > shown ? (
-      <li className="text-muted-foreground text-sm">
-        {t("home.attention.more", { n: formatCount(count - shown, locale) })}
-      </li>
-    ) : null;
+  const {
+    waiting,
+    failedWhatsApp,
+    failedSources,
+    unanswered,
+    newLeads,
+    todayAppointments,
+  } = overview.attention;
+  const visitor = t("home.attention.visitor");
+  const iconClass = "text-muted-foreground size-4";
+  const warnClass = "text-warning size-4";
+  const groups: NeedsYouGroup[] = [
+    {
+      id: "waiting",
+      title: t("home.attention.waiting"),
+      icon: <Icons.Headset aria-hidden className={warnClass} />,
+      count: waiting.count,
+      items: waiting.items.map((item) => ({
+        key: item.id,
+        label: item.contactName ?? item.title ?? visitor,
+        href: paths.inbox.conversation(item.id),
+      })),
+      more: { href: paths.inbox.index, label: t("home.attention.openInbox") },
+    },
+    {
+      id: "unanswered",
+      title: t("home.attention.unanswered"),
+      icon: <Icons.MessageCircleQuestion aria-hidden className={iconClass} />,
+      count: unanswered.count,
+      items: unanswered.items.map((item) => ({
+        key: item.id,
+        label: item.question,
+        meta: item.agentName,
+        href: paths.agents.unanswered(item.agentId),
+      })),
+    },
+    {
+      id: "appointments",
+      title: t("home.attention.todayAppointments"),
+      icon: <Icons.Calendar aria-hidden className={iconClass} />,
+      count: todayAppointments.count,
+      items: todayAppointments.items.map((item) => ({
+        key: item.id,
+        label:
+          item.contactName ?? item.service ?? t("home.attention.appointment"),
+        meta: item.contactName ? item.service : null,
+        // In the appointment's own zone, as on the Appointments page.
+        time: {
+          iso: item.startsAt,
+          text: formatTime(item.startsAt, locale, item.timezone),
+        },
+        href: paths.inbox.conversation(item.conversationId),
+      })),
+      more: {
+        href: paths.appointments,
+        label: t("home.attention.openAppointments"),
+      },
+    },
+    {
+      id: "leads",
+      title: t("home.attention.newLeads"),
+      icon: <Icons.UserRoundPlus aria-hidden className={iconClass} />,
+      count: newLeads.count,
+      items: newLeads.items.map((item) => ({
+        key: item.id,
+        label: item.name ?? item.phone ?? item.email ?? visitor,
+        meta: item.name ? (item.phone ?? item.email) : null,
+        href: item.conversationId
+          ? paths.inbox.conversation(item.conversationId)
+          : paths.leads,
+      })),
+      more: { href: paths.leads, label: t("home.attention.openLeads") },
+    },
+    {
+      id: "failedWhatsApp",
+      title: t("home.attention.failedWhatsApp"),
+      icon: <Icons.TriangleAlert aria-hidden className={warnClass} />,
+      count: failedWhatsApp.count,
+      items: failedWhatsApp.items.map((item) => ({
+        key: item.messageId,
+        label: item.contactName ?? visitor,
+        href: paths.inbox.conversation(item.conversationId),
+      })),
+    },
+    {
+      id: "failedSources",
+      title: t("home.attention.failedSources"),
+      icon: <Icons.TriangleAlert aria-hidden className={warnClass} />,
+      count: failedSources.count,
+      items: failedSources.items.map((item) => ({
+        key: item.id,
+        label: item.name,
+        meta: item.agentName,
+        href: paths.agents.knowledge(item.agentId),
+      })),
+    },
+  ];
+  const open = groups.filter((group) => group.count > 0);
+  const total = open.reduce((sum, group) => sum + group.count, 0);
 
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader className="gap-1 space-y-0">
-        <h2 className="font-semibold">{t("home.attention.title")}</h2>
-        {empty && (
-          <p className="text-muted-foreground text-sm">
-            {t("home.attention.empty")}
-          </p>
+    <Card
+      data-testid="home-needs-you"
+      className="flex flex-col gap-4 p-4 sm:p-5"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-heading text-lg font-semibold">
+          {t("home.attention.title")}
+        </h2>
+        {total > 0 && (
+          <Badge variant="secondary" className="tabular-nums">
+            {formatCount(total, locale)}
+          </Badge>
         )}
-      </CardHeader>
-      {!empty && (
-        <CardContent className="flex flex-col gap-5">
-          {waiting.count > 0 && (
-            <AttentionGroup
-              title={t("home.attention.waiting")}
-              count={formatCount(waiting.count, locale)}
-            >
-              {waiting.items.map((item) => (
-                <li key={item.id}>
-                  <TurboLink
-                    href={paths.inbox.conversation(item.id)}
-                    className="hover:underline"
-                  >
-                    <bdi>
-                      {item.contactName ??
-                        item.title ??
-                        t("home.attention.visitor")}
-                    </bdi>
-                  </TurboLink>
-                </li>
-              ))}
-              {more(waiting.count, waiting.items.length)}
-            </AttentionGroup>
+      </div>
+      {open.length === 0 ? (
+        <p
+          data-testid="home-needs-you-empty"
+          className="text-muted-foreground flex items-center gap-2 text-sm"
+        >
+          <Icons.CircleCheck aria-hidden className="text-success size-4" />
+          {t("home.attention.empty")}
+        </p>
+      ) : (
+        <div
+          className={cn(
+            "grid gap-x-6 gap-y-5",
+            isWide && open.length > 1 && "md:grid-cols-2",
           )}
-          {failedWhatsApp.count > 0 && (
-            <AttentionGroup
-              title={t("home.attention.failedWhatsApp")}
-              count={formatCount(failedWhatsApp.count, locale)}
-            >
-              {failedWhatsApp.items.map((item) => (
-                <li key={item.messageId}>
-                  <TurboLink
-                    href={paths.inbox.conversation(item.conversationId)}
-                    className="hover:underline"
-                  >
-                    <bdi>{item.contactName ?? t("home.attention.visitor")}</bdi>
-                  </TurboLink>
-                </li>
-              ))}
-              {more(failedWhatsApp.count, failedWhatsApp.items.length)}
-            </AttentionGroup>
-          )}
-          {failedSources.count > 0 && (
-            <AttentionGroup
-              title={t("home.attention.failedSources")}
-              count={formatCount(failedSources.count, locale)}
-            >
-              {failedSources.items.map((item) => (
-                <li key={item.id}>
-                  <TurboLink
-                    href={paths.agents.knowledge(item.agentId)}
-                    className="hover:underline"
-                  >
-                    <bdi>{item.name}</bdi>
-                  </TurboLink>{" "}
-                  <span className="text-muted-foreground">
-                    · <bdi>{item.agentName}</bdi>
-                  </span>
-                </li>
-              ))}
-              {more(failedSources.count, failedSources.items.length)}
-            </AttentionGroup>
-          )}
-          {unanswered.count > 0 && (
-            <AttentionGroup
-              title={t("home.attention.unanswered")}
-              count={formatCount(unanswered.count, locale)}
-            >
-              {unanswered.items.map((item) => (
-                <li key={item.id}>
-                  <TurboLink
-                    href={paths.agents.unanswered(item.agentId)}
-                    className="hover:underline"
-                  >
-                    <bdi>{item.question}</bdi>
-                  </TurboLink>{" "}
-                  <span className="text-muted-foreground">
-                    · <bdi>{item.agentName}</bdi>
-                  </span>
-                </li>
-              ))}
-              {more(unanswered.count, unanswered.items.length)}
-            </AttentionGroup>
-          )}
-          {waiting.count > 0 && (
-            <div>
-              <Button
-                size="sm"
-                variant="outline"
-                nativeButton={false}
-                render={<TurboLink href={paths.inbox.index} />}
-              >
-                <Icons.Inbox />
-                {t("home.attention.openInbox")}
-              </Button>
-            </div>
-          )}
-        </CardContent>
+        >
+          {open.map((group) => (
+            <NeedsYouSection
+              key={group.id}
+              t={t}
+              group={group}
+              locale={locale}
+            />
+          ))}
+        </div>
       )}
     </Card>
   );
 }
 
-function AttentionGroup({
-  title,
-  count,
-  children,
+function NeedsYouSection({
+  t,
+  group,
+  locale,
 }: {
-  title: string;
-  count: string;
-  children: React.ReactNode;
+  t: T;
+  group: NeedsYouGroup;
+  locale: string;
 }) {
+  const hidden = group.count - group.items.length;
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="flex items-center gap-2 text-sm font-medium">
-        <Icons.AlertTriangle aria-hidden className="text-warning size-4" />
-        {title}
-        <span className="bg-muted rounded-full px-2 text-xs tabular-nums">
-          {count}
+    <section
+      data-group={group.id}
+      aria-labelledby={`needs-you-${group.id}`}
+      className="flex min-w-0 flex-col gap-1"
+    >
+      <h3
+        id={`needs-you-${group.id}`}
+        className="flex items-center gap-2 text-sm font-medium"
+      >
+        {group.icon}
+        <span className="min-w-0">{group.title}</span>
+        <span className="bg-muted text-muted-foreground rounded-full px-2 text-xs tabular-nums">
+          {formatCount(group.count, locale)}
         </span>
       </h3>
-      <ul className="flex flex-col gap-1 text-sm">{children}</ul>
+      <ul className="-mx-2 flex flex-col">
+        {group.items.map((item) => (
+          <li key={item.key}>
+            <TurboLink
+              href={item.href}
+              className="hover:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+            >
+              {item.time && (
+                <time
+                  dateTime={item.time.iso}
+                  className="text-muted-foreground flex-none tabular-nums"
+                >
+                  {item.time.text}
+                </time>
+              )}
+              <span className="min-w-0 truncate">
+                <bdi>{item.label}</bdi>
+              </span>
+              {item.meta && (
+                <span className="text-muted-foreground max-w-[40%] flex-none truncate text-xs">
+                  <bdi>{item.meta}</bdi>
+                </span>
+              )}
+            </TurboLink>
+          </li>
+        ))}
+      </ul>
+      {(hidden > 0 || group.more) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {hidden > 0 && (
+            <span className="text-muted-foreground">
+              {t("home.attention.more", { n: formatCount(hidden, locale) })}
+            </span>
+          )}
+          {group.more && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-ms-2"
+              nativeButton={false}
+              render={<TurboLink href={group.more.href} />}
+            >
+              {group.more.label}
+              <Icons.ArrowRight className="rtl:-scale-x-100" />
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
+}
+
+/** A time of day in the given IANA zone. */
+function formatTime(value: string, locale: string, timeZone: string) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(value));
 }

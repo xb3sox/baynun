@@ -135,6 +135,14 @@ export const createMoyasarSimulator = (realFetch: typeof fetch) => {
         payments: [...onInvoice, ...extraPayments],
       });
     }
+    const cancelMatch = /^\/invoices\/([^/]+)\/cancel$/.exec(path);
+    if (method === "PUT" && cancelMatch) {
+      const invoice = invoices.get(decodeURIComponent(cancelMatch[1]!));
+      if (!invoice) return json(404, { type: "not_found" });
+      if (invoice.status === "paid") return json(400, { type: "invalid" });
+      invoice.status = "canceled";
+      return json(200, invoice);
+    }
     const paymentMatch = /^\/payments\/([^/]+)$/.exec(path);
     if (method === "GET" && paymentMatch) {
       const payment = payments.get(decodeURIComponent(paymentMatch[1]!));

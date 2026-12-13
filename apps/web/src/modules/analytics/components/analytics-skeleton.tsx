@@ -23,3 +23,21 @@ export function AnalyticsSkeleton() {
     </div>
   );
 }
+
+/** Placeholder with the team performance page's shape (issue #519). */
+export function TeamPerformanceSkeleton() {
+  return (
+    <div className="flex w-full flex-col gap-6" aria-busy="true">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <Skeleton className="h-9 w-80 max-w-full" />
+      </div>
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-48 w-full" />
+    </div>
+  );
+}

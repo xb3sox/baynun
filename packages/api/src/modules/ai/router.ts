@@ -15,7 +15,12 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
-import { enforceAuth, enforceVerifiedUser, validate } from "../../middleware";
+import {
+  assertOrganizationTwoFactor,
+  enforceAuth,
+  enforceVerifiedUser,
+  validate,
+} from "../../middleware";
 import {
   checkAndConsumeRateLimits,
   extractClientIpFromContext,
@@ -146,6 +151,12 @@ export const aiRouter = new Hono().post(
         message: "You do not have access to the active organization",
       });
     }
+
+    // Issue #151: the active workspace's 2FA policy applies here too.
+    await assertOrganizationTwoFactor({
+      organizationId: activeOrganizationId,
+      userId,
+    });
 
     const wsHeaders = await enforceWorkspaceRateLimits({
       workspaceId: activeOrganizationId,

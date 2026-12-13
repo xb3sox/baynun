@@ -45,7 +45,7 @@ export const useActiveOrganization = () => {
       : undefined);
 
   const activeOrganizationId = currentOrganization?.id ?? null;
-  const { data: member } = useQuery({
+  const { data: member, isPending: isMemberLoading } = useQuery({
     ...organization.queries.members.getByUserId({
       organizationId: activeOrganizationId ?? "",
       userId: userId ?? "",
@@ -104,5 +104,7 @@ export const useActiveOrganization = () => {
   return {
     activeOrganization: currentOrganization,
     activeMember,
+    /** True until the member query settles (or while it cannot run yet). */
+    isMemberLoading,
   };
 };

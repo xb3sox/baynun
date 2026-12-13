@@ -7,6 +7,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import {
   aiConfig,
+  configuredEmbeddingOrigin,
   expectedSourceEmbeddingModel,
   isEmbeddingLive,
   resolveSourceEmbeddingModel,
@@ -19,7 +20,7 @@ import { assertWorkspaceId, rerankInputSchema } from "../core/contracts";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import { createPgVectorStore } from "../knowledge/vector-store";
 
-import type { AiConfig } from "../ai/provider";
+import type { AiConfig, EmbeddingOrigin } from "../ai/provider";
 import type {
   IEmbeddingProvider,
   IReranker,
@@ -43,24 +44,75 @@ export function resolveQueryEmbeddingModel(
   return expectedSourceEmbeddingModel(latestSourceModel, config);
 }
 
+/** The embedding space of stored or query vectors: model and origin. */
+export interface EmbeddingProvenance extends EmbeddingOrigin {
+  embeddingModel: string | null;
+}
+
+/** "model via provider at host": server logs only, it names the endpoint. */
+function describeProvenance(provenance: EmbeddingProvenance): string {
+  const model = provenance.embeddingModel ?? "an unknown model";
+  if (!provenance.embeddingProvider) return `${model} (unknown endpoint)`;
+  return provenance.embeddingEndpoint
+    ? `${model} via ${provenance.embeddingProvider} at ${provenance.embeddingEndpoint}`
+    : `${model} via ${provenance.embeddingProvider}`;
+}
+
+function isSameOrigin(a: EmbeddingOrigin, b: EmbeddingOrigin): boolean {
+  return (
+    a.embeddingProvider === b.embeddingProvider &&
+    a.embeddingEndpoint === b.embeddingEndpoint
+  );
+}
+
+/**
+ * The model, and whether its origin differs, for the refusal message. Never
+ * the provider or host: the message reaches widget visitors (onError).
+ */
+function describeForCaller(
+  source: EmbeddingProvenance,
+  query: EmbeddingProvenance,
+): string {
+  const model = source.embeddingModel ?? "an unknown model";
+  if (!source.embeddingProvider) return `${model} (unknown origin)`;
+  return isSameOrigin(source, query) ? model : `${model} (another origin)`;
+}
+
 /**
  * Refuses a query unless every ready source holds vectors from the query's
- * embedding space: vectors from another space (offline vs live, or another
- * model) would be compared with the query vector and rank wrong. Each source
- * matching the provider on its own is not enough; they must all match the
- * one model the query is embedded with.
+ * embedding space: vectors from another space (offline vs live, another
+ * model, or the same model name from another endpoint) would be compared
+ * with the query vector and rank wrong. Each source matching the provider
+ * on its own is not enough; they must all match the one model and origin
+ * the query is embedded with. An unknown origin never matches. The
+ * endpoints are logged, not returned.
  */
 export function assertSourcesQueryable(
-  sourceModels: ReadonlyArray<string | null | undefined>,
-  queryModel: string,
+  sources: ReadonlyArray<EmbeddingProvenance>,
+  query: EmbeddingProvenance,
+  logContext: { workspaceId?: string; agentId?: string } = {},
 ): void {
-  const foreign = [
-    ...new Set(sourceModels.map((model) => model ?? "an unknown model")),
-  ].filter((model) => model !== queryModel);
+  const foreign = sources.filter(
+    (src) =>
+      !src.embeddingProvider ||
+      src.embeddingModel !== query.embeddingModel ||
+      !isSameOrigin(src, query),
+  );
   if (foreign.length === 0) return;
+  logger.warn(
+    {
+      ...logContext,
+      sources: [...new Set(foreign.map(describeProvenance))],
+      query: describeProvenance(query),
+    },
+    "Refused retrieval: knowledge is from another embedding space",
+  );
+  const stored = [
+    ...new Set(foreign.map((src) => describeForCaller(src, query))),
+  ];
   throw new HttpException(HttpStatusCode.CONFLICT, {
     code: "knowledge.embedding_provenance_mismatch",
-    message: `Knowledge was embedded with ${foreign.join(", ")}, but queries are embedded with ${queryModel}; re-index or migrate the agent's sources`,
+    message: `Knowledge was embedded with ${stored.join(", ")}, but queries are embedded with ${query.embeddingModel ?? "an unknown model"}; re-index or migrate the agent's sources`,
   });
 }
 
@@ -121,6 +173,8 @@ export async function retrieveWorkspaceChunks(
       .select({
         embeddingModel: dataSource.embeddingModel,
         embeddingDimensions: dataSource.embeddingDimensions,
+        embeddingProvider: dataSource.embeddingProvider,
+        embeddingEndpoint: dataSource.embeddingEndpoint,
         totalChunks: dataSource.totalChunks,
       })
       .from(dataSource)
@@ -139,14 +193,19 @@ export async function retrieveWorkspaceChunks(
     const latestReadySource = sourcesWithVectors[0] ?? readySources[0];
     const candidate = latestReadySource?.embeddingModel ?? undefined;
 
-    // Provenance: vectors from another embedding space (offline vs live, or
-    // another model) would rank silently wrong against this query's vector.
-    // Every source must match the model the query is embedded with; refuse
-    // until the others are re-indexed or migrated.
+    // Provenance: vectors from another embedding space (offline vs live,
+    // another model, or another endpoint) would rank silently wrong against
+    // this query's vector. Every source must match the model and origin the
+    // query is embedded with; refuse until the others are re-indexed or
+    // migrated.
     if (!resolvedModel) {
       assertSourcesQueryable(
-        sourcesWithVectors.map((src) => src.embeddingModel),
-        resolveQueryEmbeddingModel(candidate),
+        sourcesWithVectors,
+        {
+          embeddingModel: resolveQueryEmbeddingModel(candidate),
+          ...configuredEmbeddingOrigin(),
+        },
+        { workspaceId, agentId: input.agentId },
       );
     }
 
@@ -205,6 +264,9 @@ export async function retrieveWorkspaceChunks(
     agentId: input.agentId,
     denseVector,
     queryText: input.query,
+    // Defence in depth after the provenance check: the SQL only compares
+    // chunks whose source was embedded with the query's model.
+    embeddingModel: embedOutput.model,
     limit,
     scoreThreshold,
   });

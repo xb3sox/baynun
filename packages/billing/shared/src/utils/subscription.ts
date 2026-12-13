@@ -49,6 +49,7 @@ export const isSubscriptionActive = <
   Subscription extends {
     status: SubscriptionStatus;
     store?: string;
+    periodStartsAt?: Date | string;
     periodEndsAt?: Date | string;
   },
 >(
@@ -58,13 +59,18 @@ export const isSubscriptionActive = <
     return false;
   }
   // No provider-side renewal moves these rows out of `active`: the paid
-  // period itself is the entitlement.
+  // period itself is the entitlement, from its start (a renewal paid early
+  // starts in the future) to its end.
   if (
     subscription.store &&
     PERIOD_BOUND_STORES.includes(subscription.store) &&
     subscription.periodEndsAt !== undefined
   ) {
-    return new Date(subscription.periodEndsAt).getTime() > Date.now();
+    const now = Date.now();
+    const hasStarted =
+      subscription.periodStartsAt === undefined ||
+      new Date(subscription.periodStartsAt).getTime() <= now;
+    return hasStarted && new Date(subscription.periodEndsAt).getTime() > now;
   }
   return true;
 };

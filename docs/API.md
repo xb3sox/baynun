@@ -28,9 +28,10 @@ Wasil exposes two categories of endpoints:
 
 #### `GET /api/agents`
 
-List all agents in the active workspace.
+List the agents in the active workspace, newest first, one page at a time.
 
 - **Headers:** `Cookie: session=...`
+- **Query:** `limit` (1–100, default 100: one page holds any plan's agent quota), `cursor` (the previous page's `nextCursor`).
 - **Response:** `200 OK`
   ```json
   {
@@ -43,7 +44,8 @@ List all agents in the active workspace.
         "currentReleaseId": "rel_01h...",
         "createdAt": "2026-11-05T20:00:00Z"
       }
-    ]
+    ],
+    "nextCursor": null
   }
   ```
 

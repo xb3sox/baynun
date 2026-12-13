@@ -7,14 +7,28 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { purgeWorkspaceAuditEvents } from "../../audit/service";
+import { eraseWorkspace } from "../../privacy/service";
 
+import type { PrivacyActor } from "../../privacy/service";
 import type {
   UpdateMemberPayload,
   UpdateOrganizationPayload,
 } from "@workspace/auth";
 
-export const deleteOrganization = async ({ id }: { id: string }) => {
-  const result = await db.delete(organization).where(eq(organization.id, id));
+export const deleteOrganization = async ({
+  id,
+  actor,
+}: {
+  id: string;
+  actor: PrivacyActor;
+}) => {
+  // Issue #76: files, rows and a `workspace.erased` audit event, like an
+  // owner's delete.
+  const result = await eraseWorkspace({
+    workspaceId: id,
+    actor,
+    via: "platform_admin",
+  });
   // Audit rows outlive the workspace (#48): export them to object storage,
   // then purge. If that fails they stay in the append-only table.
   try {

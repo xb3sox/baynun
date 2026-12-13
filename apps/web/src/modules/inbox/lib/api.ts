@@ -8,7 +8,11 @@ import { api } from "~/lib/api/client";
 
 import { NOTIFICATION_PAGE } from "./notifications";
 
+import type { SlaPolicyFields } from "./sla";
 import type { InboxView } from "./state";
+import type { TranslationLanguage } from "./types";
+import type { InferRequestType } from "hono/client";
+import type { TelegramExtras } from "~/modules/channels/lib/telegram";
 
 const KEY = "inbox";
 const LIST_LIMIT = 25;
@@ -36,7 +40,7 @@ interface ApiResponse<T> {
  * Like `handle` from `@workspace/api/utils`, but keeps the status and error
  * code so the UI can show a translated message for 403/409/404.
  */
-async function unwrap<T>(request: Promise<ApiResponse<T>>): Promise<T> {
+export async function unwrap<T>(request: Promise<ApiResponse<T>>): Promise<T> {
   const res = await request;
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
@@ -55,6 +59,9 @@ interface ListParams {
   userId: string;
   search: string;
   labelId?: string;
+  teamId?: string;
+  /** A workspace-defined status (issue #518). */
+  customStatusId?: string;
 }
 
 /** Maps a saved-view chip to the inbox API's filters. */
@@ -84,9 +91,20 @@ const queries = {
     view,
     search,
     labelId,
+    teamId,
+    customStatusId,
   }: Omit<ListParams, "userId"> & { organizationId: string }) =>
     infiniteQueryOptions({
-      queryKey: [KEY, organizationId, "conversations", view, search, labelId],
+      queryKey: [
+        KEY,
+        organizationId,
+        "conversations",
+        view,
+        search,
+        labelId,
+        teamId,
+        customStatusId,
+      ],
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
         unwrap(
@@ -96,6 +114,8 @@ const queries = {
               ...viewQuery(view),
               ...(search ? { q: search } : {}),
               ...(labelId ? { labelId } : {}),
+              ...(teamId ? { teamId } : {}),
+              ...(customStatusId ? { customStatusId } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
               limit: String(LIST_LIMIT),
             },
@@ -162,6 +182,60 @@ const queries = {
         ),
       staleTime: 60_000,
     }),
+  /** SLA policies, first match first (issue #521); any member may read. */
+  slaPolicies: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "sla-policies"],
+      queryFn: () => unwrap(slaRoute().$get({ param: { id: organizationId } })),
+      staleTime: 60_000,
+    }),
+  /** Teams, staff availability and agent routing (issue #478). */
+  teams: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "teams"],
+      queryFn: () =>
+        unwrap(
+          api.organizations[":id"].inbox.teams.$get({
+            param: { id: organizationId },
+          }),
+        ),
+      staleTime: 30_000,
+    }),
+  /** Workspace-defined statuses (issue #518), in definition order. */
+  customStatuses: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "custom-statuses"],
+      queryFn: () =>
+        unwrap(
+          api.organizations[":id"].inbox["custom-statuses"].$get({
+            param: { id: organizationId },
+          }),
+        ),
+      staleTime: 60_000,
+    }),
+  /** This member's auto-translate state (issue #516). */
+  translation: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "translation"],
+      queryFn: () =>
+        unwrap(
+          api.organizations[":id"].inbox.translation.$get({
+            param: { id: organizationId },
+          }),
+        ),
+      staleTime: 60_000,
+    }),
+  /** The same contact's conversations that may be merged into this one. */
+  mergeCandidates: (organizationId: string, conversationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "merge-candidates", conversationId],
+      queryFn: () =>
+        unwrap(
+          api.organizations[":id"].inbox.conversations[":conversationId"][
+            "merge-candidates"
+          ].$get({ param: conversationParam(organizationId, conversationId) }),
+        ),
+    }),
   cannedResponses: (organizationId: string) =>
     queryOptions({
       queryKey: [KEY, organizationId, "canned"],
@@ -208,6 +282,17 @@ const queries = {
 };
 
 export type HandoffAction = "takeover" | "resume-ai" | "resolve" | "reopen";
+
+/**
+ * What the sender had seen (issue #517), on every reply, template and email
+ * draft approval. Built by `collisionFields`; absent fields are not checked.
+ */
+export interface CollisionCheck {
+  seenThroughMessageId?: string;
+  pendingDraftIds?: string[];
+  /** Send although someone else replied since. */
+  acceptCollision?: boolean;
+}
 
 const mutations = {
   action: mutationOptions({
@@ -256,6 +341,78 @@ const mutations = {
         }),
       ),
   }),
+  setTeam: mutationOptions({
+    mutationKey: [KEY, "set-team"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      teamId,
+    }: {
+      organizationId: string;
+      conversationId: string;
+      teamId: string | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[
+          ":conversationId"
+        ].team.$post({
+          param: conversationParam(organizationId, conversationId),
+          json: { teamId },
+        }),
+      ),
+  }),
+  setAvailability: mutationOptions({
+    mutationKey: [KEY, "availability"],
+    mutationFn: ({
+      organizationId,
+      online,
+    }: {
+      organizationId: string;
+      online: boolean;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.availability.$put({
+          param: { id: organizationId },
+          json: { online },
+        }),
+      ),
+  }),
+  setCapacity: mutationOptions({
+    mutationKey: [KEY, "capacity"],
+    mutationFn: ({
+      organizationId,
+      userId,
+      maxOpenConversations,
+    }: {
+      organizationId: string;
+      userId: string;
+      maxOpenConversations: number | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.staff[":userId"].$patch({
+          param: { id: organizationId, userId },
+          json: { maxOpenConversations },
+        }),
+      ),
+  }),
+  setAgentDefaultTeam: mutationOptions({
+    mutationKey: [KEY, "agent-default-team"],
+    mutationFn: ({
+      organizationId,
+      agentId,
+      teamId,
+    }: {
+      organizationId: string;
+      agentId: string;
+      teamId: string | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.agents[":agentId"]["default-team"].$put({
+          param: { id: organizationId, agentId },
+          json: { teamId },
+        }),
+      ),
+  }),
   markRead: mutationOptions({
     mutationKey: [KEY, "read"],
     mutationFn: ({
@@ -283,21 +440,147 @@ const mutations = {
       conversationId,
       content,
       internal,
+      translate = false,
+      extras,
+      ...collision
     }: {
       organizationId: string;
       conversationId: string;
       content: string;
       internal: boolean;
-    }) => {
+      /** Send the reply in the customer's language (issue #516). */
+      translate?: boolean;
+      /** Telegram only: an image link and buttons sent with the reply. */
+      extras?: TelegramExtras;
+    } & CollisionCheck) => {
       const route =
         api.organizations[":id"].inbox.conversations[":conversationId"];
       const param = conversationParam(organizationId, conversationId);
       return internal
         ? unwrap(route.notes.$post({ param, json: { content } }))
-        : unwrap(route.messages.$post({ param, json: { content } }));
+        : unwrap(
+            route.messages.$post({
+              param,
+              json: {
+                content,
+                ...extras,
+                ...collision,
+                ...(translate ? { translate } : {}),
+              },
+            }),
+          );
     },
   }),
+  /** One action on many conversations (issue #517). */
+  bulk: mutationOptions({
+    mutationKey: [KEY, "bulk"],
+    mutationFn: ({
+      organizationId,
+      conversationIds,
+      action,
+    }: {
+      organizationId: string;
+      conversationIds: string[];
+      action: BulkAction;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations.bulk.$post({
+          param: { id: organizationId },
+          json: { conversationIds, action },
+        }),
+      ),
+  }),
 };
+
+const translationMutations = {
+  /** Customer messages in the reader's language; failed ids come back. */
+  translate: mutationOptions({
+    mutationKey: [KEY, "translate"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      messageIds,
+    }: {
+      organizationId: string;
+      conversationId: string;
+      messageIds: string[];
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[
+          ":conversationId"
+        ].translations.$post({
+          param: conversationParam(organizationId, conversationId),
+          json: { messageIds },
+        }),
+      ),
+  }),
+  /** Admin: the workspace auto-translate switch. */
+  setTranslationEnabled: mutationOptions({
+    mutationKey: [KEY, "translation-enabled"],
+    mutationFn: ({
+      organizationId,
+      enabled,
+    }: {
+      organizationId: string;
+      enabled: boolean;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.translation.$put({
+          param: { id: organizationId },
+          json: { enabled },
+        }),
+      ),
+  }),
+  /** The member's own inbox language; null turns translation off for them. */
+  setTranslationLanguage: mutationOptions({
+    mutationKey: [KEY, "translation-language"],
+    mutationFn: ({
+      organizationId,
+      language,
+    }: {
+      organizationId: string;
+      language: TranslationLanguage | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.translation.language.$put({
+          param: { id: organizationId },
+          json: { language },
+        }),
+      ),
+  }),
+};
+
+export type BulkAction = InferRequestType<
+  (typeof api.organizations)[":id"]["inbox"]["conversations"]["bulk"]["$post"]
+>["json"]["action"];
+
+/** The workspace's live presence stream (Server-Sent Events, issue #517). */
+export function presenceStreamUrl(organizationId: string): string {
+  return api.organizations[":id"].inbox.presence
+    .$url({ param: { id: organizationId } })
+    .toString();
+}
+
+/**
+ * Tells teammates where this user is. Best effort: a lost announcement is
+ * repaired by the next heartbeat. `keepalive` lets the last one ("left")
+ * outlive the page.
+ */
+export async function announcePresence(
+  organizationId: string,
+  conversationId: string,
+  state: "viewing" | "typing" | "left",
+  { keepalive = false }: { keepalive?: boolean } = {},
+): Promise<void> {
+  try {
+    await api.organizations[":id"].inbox.presence.$post(
+      { param: { id: organizationId }, json: { conversationId, state } },
+      keepalive ? { init: { keepalive: true } } : undefined,
+    );
+  } catch {
+    // Offline or navigating away: nothing to tell the user.
+  }
+}
 
 const deliveryMutations = {
   retry: mutationOptions({
@@ -322,6 +605,31 @@ const deliveryMutations = {
         }),
       ),
   }),
+  /** Sends an AI email draft, with the staff's edits when given. */
+  approveEmailDraft: mutationOptions({
+    mutationKey: [KEY, "approve-email-draft"],
+    mutationFn: ({
+      organizationId,
+      messageId,
+      content,
+      ...collision
+    }: {
+      organizationId: string;
+      messageId: string;
+      content?: string;
+    } & CollisionCheck) =>
+      unwrap(
+        api.organizations[":id"].channels.email.drafts[
+          ":messageId"
+        ].approve.$post({
+          param: { id: organizationId, messageId },
+          json: {
+            ...(content === undefined ? {} : { content }),
+            ...collision,
+          },
+        }),
+      ),
+  }),
   sendTemplate: mutationOptions({
     mutationKey: [KEY, "send-template"],
     mutationFn: ({
@@ -329,18 +637,132 @@ const deliveryMutations = {
       conversationId,
       templateId,
       parameters,
+      ...collision
     }: {
       organizationId: string;
       conversationId: string;
       templateId: string;
       parameters: string[];
-    }) =>
+    } & CollisionCheck) =>
       unwrap(
         api.organizations[":id"].inbox.conversations[":conversationId"][
           "template-messages"
         ].$post({
           param: conversationParam(organizationId, conversationId),
-          json: { templateId, parameters },
+          json: { templateId, parameters, ...collision },
+        }),
+      ),
+  }),
+};
+
+const statusesRoute = () => api.organizations[":id"].inbox["custom-statuses"];
+
+/** Merge, child tickets and custom statuses (issue #518). */
+const ticketMutations = {
+  setCustomStatus: mutationOptions({
+    mutationKey: [KEY, "set-custom-status"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      customStatusId,
+    }: {
+      organizationId: string;
+      conversationId: string;
+      customStatusId: string | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[":conversationId"][
+          "custom-status"
+        ].$put({
+          param: conversationParam(organizationId, conversationId),
+          json: { customStatusId },
+        }),
+      ),
+  }),
+  createChild: mutationOptions({
+    mutationKey: [KEY, "create-child"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      ...json
+    }: {
+      organizationId: string;
+      conversationId: string;
+      title: string;
+      note?: string;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[
+          ":conversationId"
+        ].children.$post({
+          param: conversationParam(organizationId, conversationId),
+          json,
+        }),
+      ),
+  }),
+  merge: mutationOptions({
+    mutationKey: [KEY, "merge"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      sourceConversationId,
+    }: {
+      organizationId: string;
+      conversationId: string;
+      sourceConversationId: string;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[
+          ":conversationId"
+        ].merge.$post({
+          param: conversationParam(organizationId, conversationId),
+          json: { sourceConversationId },
+        }),
+      ),
+  }),
+  createCustomStatus: mutationOptions({
+    mutationKey: [KEY, "create-custom-status"],
+    mutationFn: ({
+      organizationId,
+      ...json
+    }: {
+      organizationId: string;
+      name: string;
+      color: string;
+    }) =>
+      unwrap(statusesRoute().$post({ param: { id: organizationId }, json })),
+  }),
+  updateCustomStatus: mutationOptions({
+    mutationKey: [KEY, "update-custom-status"],
+    mutationFn: ({
+      organizationId,
+      statusId,
+      ...json
+    }: {
+      organizationId: string;
+      statusId: string;
+      name?: string;
+      color?: string;
+    }) =>
+      unwrap(
+        statusesRoute()[":statusId"].$patch({
+          param: { id: organizationId, statusId },
+          json,
+        }),
+      ),
+  }),
+  deleteCustomStatus: mutationOptions({
+    mutationKey: [KEY, "delete-custom-status"],
+    mutationFn: ({
+      organizationId,
+      statusId,
+    }: {
+      organizationId: string;
+      statusId: string;
+    }) =>
+      unwrap(
+        statusesRoute()[":statusId"].$delete({
+          param: { id: organizationId, statusId },
         }),
       ),
   }),
@@ -348,6 +770,7 @@ const deliveryMutations = {
 
 const labelsRoute = () => api.organizations[":id"].inbox.labels;
 const cannedRoute = () => api.organizations[":id"].inbox["canned-responses"];
+const slaRoute = () => api.organizations[":id"]["sla-policies"];
 
 const manageMutations = {
   addLabel: mutationOptions({
@@ -429,6 +852,46 @@ const manageMutations = {
       unwrap(
         labelsRoute()[":labelId"].$delete({
           param: { id: organizationId, labelId },
+        }),
+      ),
+  }),
+  createSlaPolicy: mutationOptions({
+    mutationKey: [KEY, "create-sla-policy"],
+    mutationFn: ({
+      organizationId,
+      ...json
+    }: SlaPolicyFields & { organizationId: string }) =>
+      unwrap(slaRoute().$post({ param: { id: organizationId }, json })),
+  }),
+  updateSlaPolicy: mutationOptions({
+    mutationKey: [KEY, "update-sla-policy"],
+    mutationFn: ({
+      organizationId,
+      policyId,
+      ...json
+    }: Partial<SlaPolicyFields> & {
+      organizationId: string;
+      policyId: string;
+    }) =>
+      unwrap(
+        slaRoute()[":policyId"].$patch({
+          param: { id: organizationId, policyId },
+          json,
+        }),
+      ),
+  }),
+  deleteSlaPolicy: mutationOptions({
+    mutationKey: [KEY, "delete-sla-policy"],
+    mutationFn: ({
+      organizationId,
+      policyId,
+    }: {
+      organizationId: string;
+      policyId: string;
+    }) =>
+      unwrap(
+        slaRoute()[":policyId"].$delete({
+          param: { id: organizationId, policyId },
         }),
       ),
   }),
@@ -537,6 +1000,12 @@ const manageMutations = {
 
 export const inbox = {
   queries,
-  mutations: { ...mutations, ...deliveryMutations, ...manageMutations },
+  mutations: {
+    ...mutations,
+    ...deliveryMutations,
+    ...manageMutations,
+    ...ticketMutations,
+    ...translationMutations,
+  },
   key: (organizationId: string) => [KEY, organizationId],
 };

@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { getMetadata } from "~/lib/metadata";
-import { AgentChannelsTab } from "~/modules/agents/components/agent-channels-tab";
 import { AgentNav } from "~/modules/agents/components/agent-nav";
 import { DeployView } from "~/modules/agents/components/deploy-view";
 
@@ -27,11 +26,6 @@ export default async function AgentDeployPage({
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
         <DeployView agentId={agentId} />
       </Suspense>
-      <section id="channels" className="scroll-mt-6">
-        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-          <AgentChannelsTab agentId={agentId} />
-        </Suspense>
-      </section>
     </div>
   );
 }

@@ -104,6 +104,90 @@ export function DateRangePicker({
   );
 }
 
+interface DatePickerProps {
+  /** ISO date (`YYYY-MM-DD`); empty means unset. */
+  readonly value: string;
+  readonly onChange: (next: string) => void;
+  /** UI language: picks the calendar's month and weekday names. */
+  readonly locale: string;
+  /** Trigger text when no date is set, e.g. "Pick a date". */
+  readonly placeholder: string;
+  /** Accessible name prefix for the trigger, e.g. "Date". */
+  readonly label: string;
+  readonly id?: string;
+  readonly className?: string;
+  readonly ref?: React.Ref<HTMLButtonElement>;
+  readonly "aria-invalid"?: boolean;
+  readonly "aria-describedby"?: string;
+}
+
+/**
+ * A localized single date (#287), the one-day sibling of `DateRangePicker`:
+ * a button that opens a calendar in the UI language, never a native
+ * `mm/dd/yyyy` input. The value stays an ISO date string.
+ */
+export function DatePicker({
+  value,
+  onChange,
+  locale,
+  placeholder,
+  label,
+  id,
+  className,
+  ref,
+  ...aria
+}: DatePickerProps) {
+  const [open, setOpen] = React.useState(false);
+  const selected = value ? fromIso(value) : undefined;
+  const text = selected
+    ? new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        numberingSystem: "latn",
+      }).format(selected)
+    : placeholder;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            ref={ref}
+            id={id}
+            variant="outline"
+            aria-label={`${label}: ${text}`}
+            {...aria}
+            className={cn(
+              "justify-start gap-2 font-normal",
+              !selected && "text-muted-foreground",
+              className,
+            )}
+          />
+        }
+      >
+        <Icons.Calendar aria-hidden className="size-4" />
+        <span className="truncate">{text}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-0">
+        <Calendar
+          mode="single"
+          locale={locale.startsWith("ar") ? arSA : enUS}
+          numerals="latn"
+          selected={selected}
+          defaultMonth={selected}
+          onSelect={(date) => {
+            // Re-clicking the selected day yields `undefined`; keep the value.
+            if (date) onChange(toIso(date));
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Local calendar date as `YYYY-MM-DD` (no UTC shift). */
@@ -123,7 +207,11 @@ const formatRange = (range: DateRange | undefined, locale: string) => {
     year: "numeric",
     numberingSystem: "latn",
   });
-  return range.to
-    ? format.formatRange(range.from, range.to)
-    : format.format(range.from);
+  // Plain spaces: ICU versions differ on thin spaces around the dash (Node
+  // vs the browser), which broke hydration of a server-rendered range.
+  return (
+    range.to
+      ? format.formatRange(range.from, range.to)
+      : format.format(range.from)
+  ).replaceAll(/\s/gu, " ");
 };

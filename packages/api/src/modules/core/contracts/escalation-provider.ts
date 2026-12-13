@@ -60,8 +60,10 @@ export interface IEscalationProvider {
   /**
    * `builtin`: staff answer inside this app (conversation goes to `waiting`).
    * Omitted / `external`: an external inbox (Chatwoot) owns the handoff.
+   * `helpdesk`: a workspace helpdesk (Zendesk, HubSpot, Freshdesk) owns it as
+   * a ticket; the provider records its own ticket mapping.
    */
-  readonly kind?: "builtin" | "external";
+  readonly kind?: "builtin" | "external" | "helpdesk";
   checkAvailability(workspaceId: string): Promise<EscalationAvailability>;
   createHandoff(
     input: EscalationHandoffInput,

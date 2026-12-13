@@ -1,0 +1,9 @@
+{
+  "meta": {},
+  "payload": {
+    "success": true,
+    "conversation_id": 12,
+    "current_status": "open",
+    "current_assignee": null
+  }
+}

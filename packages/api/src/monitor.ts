@@ -48,6 +48,39 @@ export const statusRouter = new Hono<{ Variables: { user: User } }>()
     }),
   );
 
+const READY_TIMEOUT_MS = 3000;
+
+const pingDatabase = async (): Promise<void> => {
+  await db.execute(`SELECT 1`);
+};
+
+/**
+ * `GET /api/ready`: public readiness probe for uptime monitors. Answers 200
+ * when the database responds within the timeout, else 503. It never returns
+ * error details. Mounted after the global IP rate limiter because every call
+ * touches the database.
+ */
+export const createReadyRouter = (
+  check: () => Promise<void> = pingDatabase,
+  timeoutMs = READY_TIMEOUT_MS,
+) =>
+  new Hono().get("/", async (c) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+    });
+    try {
+      await Promise.race([check(), timeout]);
+      return c.json({ status: "ok" });
+    } catch {
+      return c.json({ status: "unavailable" }, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+export const readyRouter = createReadyRouter();
+
 /** `GET /api/health`: public liveness probe for load balancers and E2E. */
 export const healthRouter = new Hono().get("/", (c) =>
   c.json({ status: "ok" }),

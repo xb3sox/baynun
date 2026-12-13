@@ -18,14 +18,17 @@ import {
   HttpStatusCode,
   SLOT_HOLDING_APPOINTMENT_STATUSES,
 } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException, resolveTimeZone } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { supersedeTelegramNotices } from "../channels/telegram/outbound";
 import {
   decodeCreatedCursor,
   encodeCreatedCursor,
   notFound,
 } from "../leads/service";
+import { sendAppointmentBookedTemplate } from "./booked-template";
 import { notifyCustomerOfAppointment } from "./customer-notice";
 
 import type { AuditTx } from "../audit/service";
@@ -56,7 +59,8 @@ const SYSTEM_MESSAGES: Record<AppointmentAction, string> = {
 
 /**
  * Stores the request for an assistant message's `[[APPT]]` directive. The
- * unique source message id makes a replay a no-op (null).
+ * unique source message id makes a replay a no-op (null). On WhatsApp, the
+ * template the owner mapped to "appointment booked" goes out (#532).
  */
 export async function createAppointmentFromDirective(
   tx: AuditTx,
@@ -112,6 +116,28 @@ export async function createAppointmentFromDirective(
     },
     tx,
   );
+  // In a savepoint: a failing automatic message never loses the request.
+  await tx
+    .transaction((savepoint) =>
+      sendAppointmentBookedTemplate(savepoint, {
+        workspaceId: input.workspaceId,
+        appointmentId: inserted.id,
+        conversationId: input.conversationId,
+        service: appt.service ?? null,
+        requestedAt: appt.requestedAt,
+        requestedTimeText: appt.requestedTimeText ?? null,
+        timezone: input.timeZone,
+      }),
+    )
+    .catch((error: unknown) => {
+      logger.warn(
+        {
+          errorName: error instanceof Error ? error.name : "Error",
+          appointmentRequestId: inserted.id,
+        },
+        "Appointment booked template not sent",
+      );
+    });
   return inserted.id;
 }
 
@@ -176,6 +202,9 @@ export async function listAppointments(input: ListAppointmentsInput) {
       ...appointmentSelect,
       // The conversation's channel: where the customer notice goes.
       channel: conversation.channel,
+      // The row's customer (#289 compact list); a request may predate
+      // contact capture, so it can be null.
+      contactName: contact.name,
       cursorAt: sql<string>`${appointmentRequest.createdAt}::text`,
       workspaceTimeZone: organization.timeZone,
     })
@@ -188,6 +217,13 @@ export async function listAppointments(input: ListAppointmentsInput) {
       ),
     )
     .leftJoin(organization, eq(organization.id, appointmentRequest.workspaceId))
+    .leftJoin(
+      contact,
+      and(
+        eq(contact.id, appointmentRequest.contactId),
+        eq(contact.workspaceId, input.workspaceId),
+      ),
+    )
     .where(
       and(
         eq(appointmentRequest.workspaceId, input.workspaceId),
@@ -363,6 +399,13 @@ export async function applyAppointmentAction(
 
     // Before the audit event: like every inbox writer, take the conversation
     // row (the notice bumps it) before the workspace audit lock.
+    // Completing tells nobody, and an older notice not pushed yet is moot.
+    if (action === "complete") {
+      await supersedeTelegramNotices(tx, {
+        conversationId: row.conversationId,
+        appointmentRequestId: row.id,
+      });
+    }
     const customerNotice =
       action === "complete"
         ? null

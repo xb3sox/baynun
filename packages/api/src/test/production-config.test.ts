@@ -7,6 +7,10 @@ import { SELECTED_BILLING_PROVIDER } from "@workspace/billing-web/provider";
 
 import { preset as api } from "../env";
 import {
+  requiredZatcaStubs,
+  ZATCA_FLOWS,
+} from "../modules/billing/zatca/readiness";
+import {
   assertProductionConfig,
   CI_FIXTURE_SECRETS,
   formatProductionConfigError,
@@ -43,6 +47,12 @@ const GOOD: Record<string, string> = {
   AI_EMBEDDING_PROVIDER: "openai",
   MOYASAR_SECRET_KEY: "sk_live_fake",
   MOYASAR_WEBHOOK_SECRET: "a-fake-webhook-secret-of-16+",
+  // A live key needs a complete ZATCA seller profile (#144).
+  ZATCA_SELLER_NAME_AR: "شركة واصل للتقنية",
+  ZATCA_SELLER_VAT_NUMBER: "310123456700003",
+  ZATCA_SELLER_ADDRESS_LINE_1: "8228 طريق الملك فهد، حي العليا",
+  ZATCA_SELLER_CITY: "الرياض",
+  ZATCA_SELLER_POSTAL_CODE: "12214",
 };
 
 const names = (source: EnvSource, scope: ConfigScope = "web") =>
@@ -479,6 +489,157 @@ describe("validateProductionConfig", () => {
     });
   });
 
+  describe("live billing and ZATCA flows (#144)", () => {
+    const stubbed = ["credit_note"];
+    const stripe = {
+      STRIPE_SECRET_KEY: "sk_live_stripe_fake",
+      STRIPE_WEBHOOK_SECRET: "whsec_fake",
+    };
+
+    it("refuses a live key while a required ZATCA flow is a stub", () => {
+      expect(validateProductionConfig(GOOD, "web", "moyasar", stubbed)).toEqual(
+        [
+          {
+            name: "MOYASAR_SECRET_KEY",
+            problem: expect.stringContaining("credit_note"),
+          },
+        ],
+      );
+      for (const key of ["sk_live_stripe_fake", "rk_live_stripe_fake"]) {
+        expect(
+          validateProductionConfig(
+            { ...GOOD, ...stripe, STRIPE_SECRET_KEY: key },
+            "server",
+            "stripe",
+            stubbed,
+          ).map((i) => i.name),
+        ).toEqual(["STRIPE_SECRET_KEY"]);
+      }
+    });
+
+    it("allows test keys while a flow is a stub", () => {
+      expect(
+        validateProductionConfig(
+          withValue({ MOYASAR_SECRET_KEY: "sk_test_fake" }),
+          "web",
+          "moyasar",
+          stubbed,
+        ),
+      ).toEqual([]);
+    });
+
+    it("allows a live key once no required flow is a stub", () => {
+      expect(validateProductionConfig(GOOD, "web", "moyasar", [])).toEqual([]);
+      // The default is this build's registry.
+      expect(validateProductionConfig(GOOD, "web")).toEqual([]);
+    });
+
+    const sellerRequired = [
+      "ZATCA_SELLER_ADDRESS_LINE_1",
+      "ZATCA_SELLER_CITY",
+      "ZATCA_SELLER_NAME_AR",
+      "ZATCA_SELLER_POSTAL_CODE",
+      "ZATCA_SELLER_VAT_NUMBER",
+    ];
+
+    it("refuses a live key without a complete seller profile (invoicing would be off)", () => {
+      for (const scope of ["web", "server"] as const) {
+        expect(
+          validateProductionConfig(
+            without(...sellerRequired),
+            scope,
+            "moyasar",
+            [],
+          )
+            .map((i) => i.name)
+            .sort(),
+        ).toEqual(sellerRequired);
+      }
+      for (const key of ["sk_live_stripe_fake", "rk_live_stripe_fake"]) {
+        expect(
+          validateProductionConfig(
+            {
+              ...without("MOYASAR_SECRET_KEY", ...sellerRequired),
+              ...stripe,
+              STRIPE_SECRET_KEY: key,
+            },
+            "server",
+            "stripe",
+            [],
+          )
+            .map((i) => i.name)
+            .sort(),
+        ).toEqual(sellerRequired);
+      }
+      // One missing or invalid detail is enough, and is named.
+      expect(names(without("ZATCA_SELLER_CITY"))).toEqual([
+        "ZATCA_SELLER_CITY",
+      ]);
+      const invalid = validateProductionConfig(
+        withValue({
+          ZATCA_SELLER_VAT_NUMBER: "12345",
+          ZATCA_SELLER_CR_NUMBER: "abc",
+          ZATCA_INVOICE_PREFIX: "bad prefix!",
+        }),
+        "web",
+      );
+      expect(invalid.map((i) => i.name).sort()).toEqual([
+        "ZATCA_INVOICE_PREFIX",
+        "ZATCA_SELLER_CR_NUMBER",
+        "ZATCA_SELLER_VAT_NUMBER",
+      ]);
+      expect(invalid[0]?.problem).toContain("MOYASAR_SECRET_KEY");
+      // Names only, never values.
+      expect(JSON.stringify(invalid)).not.toContain("bad prefix!");
+    });
+
+    it("does not ask for the seller profile with a test key", () => {
+      expect(
+        validateProductionConfig(
+          {
+            ...without(...sellerRequired),
+            MOYASAR_SECRET_KEY: "sk_test_fake",
+          },
+          "web",
+        ),
+      ).toEqual([]);
+      expect(
+        validateProductionConfig(
+          {
+            ...without("MOYASAR_SECRET_KEY", ...sellerRequired),
+            ...stripe,
+            STRIPE_SECRET_KEY: "sk_test_stripe_fake",
+          },
+          "server",
+          "stripe",
+        ),
+      ).toEqual([]);
+    });
+
+    it("lists the required flows that are stubs", () => {
+      expect(
+        requiredZatcaStubs([
+          { id: "a", required: true, built: false },
+          { id: "b", required: true, built: true },
+          { id: "c", required: false, built: false },
+        ]),
+      ).toEqual(["a"]);
+      // This build: invoices and credit notes are built; phase 2 (Fatoora)
+      // is post-launch by the owner's decision, so not required.
+      expect(requiredZatcaStubs()).toEqual([]);
+      const byId = Object.fromEntries(ZATCA_FLOWS.map((f) => [f.id, f]));
+      expect(byId.simplified_invoice).toMatchObject({
+        required: true,
+        built: true,
+      });
+      expect(byId.credit_note).toMatchObject({ required: true, built: true });
+      expect(byId.fatoora_reporting).toMatchObject({
+        required: false,
+        built: false,
+      });
+    });
+  });
+
   describe("test-only knobs", () => {
     it("rejects the WhatsApp simulator being on", () => {
       expect(names(withValue({ WHATSAPP_SIMULATOR_ENABLED: "true" }))).toEqual([
@@ -488,6 +649,48 @@ describe("validateProductionConfig", () => {
         validateProductionConfig(
           withValue({ WHATSAPP_SIMULATOR_ENABLED: "false" }),
         ),
+      ).toEqual([]);
+    });
+
+    it("rejects the Messenger and Instagram simulator being on", () => {
+      expect(names(withValue({ META_SIMULATOR_ENABLED: "true" }))).toEqual([
+        "META_SIMULATOR_ENABLED",
+      ]);
+      expect(
+        validateProductionConfig(withValue({ META_SIMULATOR_ENABLED: "off" })),
+      ).toEqual([]);
+    });
+
+    it("allows the billing sandbox only for a local run", () => {
+      expect(names(withValue({ BILLING_PROVIDER: "sandbox" }))).toEqual([
+        "BILLING_PROVIDER",
+      ]);
+      expect(names(withValue({ BILLING_PROVIDER: "stripe" }))).toEqual([
+        "BILLING_PROVIDER",
+      ]);
+      // A public URL is never a local run, even with the flag.
+      expect(
+        names(
+          withValue({
+            ALLOW_LOCAL_PRODUCTION: "true",
+            BILLING_PROVIDER: "sandbox",
+          }),
+        ),
+      ).toEqual(["BILLING_PROVIDER"]);
+      // The E2E suite: a production build on localhost.
+      expect(
+        names({
+          ...GOOD,
+          ...LOCAL,
+          ALLOW_LOCAL_PRODUCTION: "true",
+          BILLING_PROVIDER: "sandbox",
+        }),
+      ).toEqual([]);
+      expect(
+        names({ ...GOOD, ...LOCAL, BILLING_PROVIDER: "sandbox" }),
+      ).toContain("BILLING_PROVIDER");
+      expect(
+        validateProductionConfig(withValue({ BILLING_PROVIDER: "moyasar" })),
       ).toEqual([]);
     });
 
@@ -600,7 +803,7 @@ describe("parity with the env presets", () => {
     expect(billingId).toBe(SELECTED_BILLING_PROVIDER);
     const billingKeys =
       billingId === "moyasar"
-        ? ["MOYASAR_SECRET_KEY", "MOYASAR_WEBHOOK_SECRET"]
+        ? ["BILLING_PROVIDER", "MOYASAR_SECRET_KEY", "MOYASAR_WEBHOOK_SECRET"]
         : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
     for (const name of [
       "DATABASE_URL",
@@ -626,8 +829,16 @@ describe("parity with the env presets", () => {
       "AI_MODEL_PRICES",
       ...billingKeys,
       "WHATSAPP_SIMULATOR_ENABLED",
+      "META_SIMULATOR_ENABLED",
       "AUTH_RATE_LIMIT_MULTIPLIER",
       "IP_RATE_LIMIT_MULTIPLIER",
+      "ZATCA_SELLER_NAME_AR",
+      "ZATCA_SELLER_VAT_NUMBER",
+      "ZATCA_SELLER_ADDRESS_LINE_1",
+      "ZATCA_SELLER_CITY",
+      "ZATCA_SELLER_POSTAL_CODE",
+      "ZATCA_SELLER_CR_NUMBER",
+      "ZATCA_INVOICE_PREFIX",
     ]) {
       expect([...declared]).toContain(name);
     }

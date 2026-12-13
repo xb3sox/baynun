@@ -69,6 +69,11 @@ function extractTemplateUrlHost(urlTemplate: string): URL {
   return parsed;
 }
 
+/** Hostname an HTTP action targets; the URL authority is always static. */
+export function httpActionTargetHost(urlTemplate: string): string {
+  return extractTemplateUrlHost(urlTemplate).hostname;
+}
+
 export function extractSecretNamesFromHttpConfig(
   config: HttpActionToolConfig,
 ): string[] {

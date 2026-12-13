@@ -1,0 +1,12 @@
+{
+  "user": {
+    "id": null,
+    "url": null,
+    "name": "Anonymous user",
+    "email": "invalid@example.com",
+    "role": "end-user",
+    "active": true,
+    "verified": false,
+    "created_at": null
+  }
+}

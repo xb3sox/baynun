@@ -10,11 +10,26 @@ export const KNOWLEDGE_MAX_INLINE_CHARS = 500_000;
 
 export const KNOWLEDGE_MAX_NAME_CHARS = 255;
 
+/**
+ * Question plus answer, in characters, for one Q&A pair. A pair is stored as a
+ * single chunk and the edit form reads it back from there, so a longer pair is
+ * refused rather than cut.
+ */
+export const KNOWLEDGE_QA_MAX_PAIR_CHARS = 7500;
+
+/** Data rows (header excluded) one CSV or XLSX upload may hold, all sheets. */
+export const KNOWLEDGE_MAX_TABLE_ROWS = 5000;
+
+/** Excel workbooks (.xlsx); read one chunk per row, like CSV. */
+export const KNOWLEDGE_XLSX_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export const KNOWLEDGE_UPLOAD_TYPES = [
   "application/pdf",
   "text/plain",
   "text/markdown",
   "text/csv",
+  KNOWLEDGE_XLSX_CONTENT_TYPE,
   "application/json",
 ] as const;
 
@@ -33,5 +48,18 @@ export const KNOWLEDGE_UPLOAD_EXTENSIONS: Record<
   "text/plain": [".txt"],
   "text/markdown": [".md", ".markdown"],
   "text/csv": [".csv"],
+  [KNOWLEDGE_XLSX_CONTENT_TYPE]: [".xlsx"],
   "application/json": [".json"],
 };
+
+/** Longest help center item address (#520), in characters. */
+export const HELP_ARTICLE_SLUG_MAX_CHARS = 80;
+
+/**
+ * A help center item's address: words of letters (Arabic included) and
+ * digits joined by single hyphens. Slugs are stored lowercased.
+ */
+export const HELP_ARTICLE_SLUG_PATTERN = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u;
+
+/** Longest help center search, in characters. */
+export const HELP_SEARCH_MAX_CHARS = 200;

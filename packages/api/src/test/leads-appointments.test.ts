@@ -21,14 +21,17 @@ import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
+  agentVersion,
   appointmentRequest,
   auditEvent,
   contact,
   conversation,
+  customer,
   lead,
   message,
   notification,
   organization,
+  subscription,
   user,
   whatsappSendJob,
 } from "@workspace/db/schema";
@@ -427,6 +430,9 @@ describe("Issue #57: chat directives", () => {
     expect(stored!.metadata).toEqual({
       directives: { leadId: leads[0]!.id },
       replyTo: expect.any(String),
+      model: expect.any(String),
+      creditMultiplier: 1,
+      estimatedCostUsd: expect.any(Number),
     });
 
     const [convRow] = await db
@@ -592,6 +598,9 @@ describe("Issue #57: chat directives", () => {
     expect(stored!.metadata).toEqual({
       directives: { simulated: true },
       replyTo: expect.any(String),
+      model: expect.any(String),
+      creditMultiplier: 1,
+      estimatedCostUsd: expect.any(Number),
     });
   });
 
@@ -905,13 +914,14 @@ describe("Issues #200 and #201: directive-only replies, grounded appointments", 
     expect(jobs).toHaveLength(1);
   });
 
-  it("non-booking turns stream incrementally; a booking-intent turn without a directive keeps the model's text", async () => {
+  it("non-booking turns stream a sentence at a time; a booking-intent turn without a directive keeps the model's text", async () => {
     const conv = await seedConversation();
     const { body, streamed } = await turn(conv.id, "what do you offer?", [
       "We offer",
-      " cleaning.",
+      " cleaning. We also",
+      " whiten.",
     ]);
-    expect(streamed).toBe("We offer cleaning.");
+    expect(streamed).toBe("We offer cleaning. We also whiten.");
     const deltas = body
       .split("\n")
       .filter((line) => line.includes('"type":"text-delta"'));
@@ -1218,6 +1228,22 @@ describe("Issue #57: leads and appointments API", () => {
     );
   });
 
+  it("lists the customer's name per appointment, null when no contact (#289)", async () => {
+    const [own] = await db
+      .insert(contact)
+      .values({ workspaceId: orgA, name: "Noura", channel: "widget" })
+      .returning();
+    const named = await seedAppointment({ contactId: own!.id });
+    const anonymous = await seedAppointment();
+    const list = await json<{
+      appointments: { id: string; contactName: string | null }[];
+    }>(call(ownerA, "GET", `${appts(orgA)}?limit=100`), 200);
+    const nameOf = (id: string) =>
+      list.appointments.find((row) => row.id === id)?.contactName;
+    expect(nameOf(named.id)).toBe("Noura");
+    expect(nameOf(anonymous.id)).toBeNull();
+  });
+
   it("appointment transitions follow the table (illegal → 409) and leave a system message", async () => {
     const a = await seedAppointment();
     const path = `${appts(orgA)}/${a.id}`;
@@ -1300,5 +1326,70 @@ describe("Issue #57: leads and appointments API", () => {
       appointment: { conversation: { id: string } };
     }>(call(ownerA, "GET", path), 200);
     expect(detail.appointment.conversation.id).toBe(a.conversationId);
+  });
+});
+
+describe("Issue #416: switching the model changes the credits per reply", () => {
+  it("records the picked model's multiplier on each Playground reply", async () => {
+    const [picker] = await db
+      .insert(agent)
+      .values({ workspaceId: orgA, name: "Picker", slug: `i416-${RUN_ID}` })
+      .returning();
+    const customerId = crypto.randomUUID();
+    await db.insert(customer).values({
+      id: customerId,
+      referenceId: orgA,
+      externalId: `cus_i416_${RUN_ID}`,
+      provider: "stripe",
+    });
+    await db.insert(subscription).values({
+      customerId,
+      externalId: `sub_i416_${RUN_ID}`,
+      // Starter monthly: the plan that may pick gpt-4o.
+      variantId: "starter-month-sar",
+      status: "active",
+      store: "stripe",
+      periodStartsAt: new Date(Date.now() - 86_400_000),
+      periodEndsAt: new Date(Date.now() + 29 * 86_400_000),
+    });
+
+    const replyWith = async (versionNumber: number, modelName: string) => {
+      await db.insert(agentVersion).values({
+        agentId: picker!.id,
+        versionNumber,
+        systemPrompt: "Be brief.",
+        refusalPhrase: "I don't know.",
+        modelName,
+      });
+      const conv = await seedConversation({
+        agentId: picker!.id,
+        channel: "playground",
+      });
+      spy.chunks = ["Hello"];
+      const res = await executeGroundedChatTurn({
+        foundAgent: picker!,
+        workspaceId: orgA,
+        visitorId: conv.visitorId,
+        channel: "playground",
+        conversationId: conv.id,
+        messages: [{ role: "user", content: "Hi" }],
+      });
+      await res.text();
+      const [stored] = await agentMessages(conv.id);
+      return stored!.metadata;
+    };
+
+    try {
+      expect(await replyWith(1, "gpt-4o-mini")).toMatchObject({
+        model: "gpt-4o-mini",
+        creditMultiplier: 1,
+      });
+      expect(await replyWith(2, "gpt-4o")).toMatchObject({
+        model: "gpt-4o",
+        creditMultiplier: 17,
+      });
+    } finally {
+      await db.delete(customer).where(eq(customer.id, customerId));
+    }
   });
 });

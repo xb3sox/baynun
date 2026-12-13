@@ -3,9 +3,9 @@
 **Status:** v2 (replaces the provisional guide from the earlier working name)
 
 Wasil (واصل) builds AI agents that answer customers on a business's website
-and WhatsApp, Arabic first. This guide covers identity, voice and the visual
-basics. Exact tokens, contrast numbers and component rules live in
-[DESIGN.md](./DESIGN.md).
+and WhatsApp, Arabic first. This guide covers identity, voice, the visual
+basics and social posts (§8). Exact tokens, contrast numbers and component
+rules live in [DESIGN.md](./DESIGN.md).
 
 ## 1. Identity
 
@@ -42,24 +42,24 @@ basics. Exact tokens, contrast numbers and component rules live in
 ## 4. Look and feel
 
 Calm, precise, warm, and sure of itself. Warm paper and charcoal-navy ink
-with one indigo-ink accent; saffron only as the highlight inside the night
-band. Product evidence over decoration. (Brand B, owner decision
+with one indigo-ink accent; on the night band it brightens to the glow
+(Mirsal, #271). Product evidence over decoration. (Brand B, owner decision
 2026-12-01, #60.)
 
-| Role                            | Light                                                | Dark                     |
-| ------------------------------- | ---------------------------------------------------- | ------------------------ |
-| Paper (background)              | `oklch(0.984 0.004 95)`                              | `oklch(0.185 0.016 250)` |
-| Ink (foreground)                | `oklch(0.235 0.022 252)`                             | `oklch(0.94 0.006 100)`  |
-| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                               | `oklch(0.74 0.11 268)`   |
-| Saffron (night highlight)       | `oklch(0.82 0.13 80)` on the night band, both themes |                          |
-| Success / warning / destructive | green / amber / red at AA                            | lifted for dark          |
-| Info (citations)                | sky `oklch(0.52 0.12 240)`                           | `oklch(0.74 0.11 235)`   |
-| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                  | `oklch(0.26 0.04 268)`   |
+| Role                            | Light                                                 | Dark                     |
+| ------------------------------- | ----------------------------------------------------- | ------------------------ |
+| Paper (background)              | `oklch(0.984 0.004 95)`                               | `oklch(0.185 0.016 250)` |
+| Ink (foreground)                | `oklch(0.235 0.022 252)`                              | `oklch(0.94 0.006 100)`  |
+| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                                | `oklch(0.74 0.11 268)`   |
+| Glow (night accent)             | `oklch(0.68 0.17 276)` on the night band, both themes |                          |
+| Success / warning / destructive | green / amber / red at AA                             | lifted for dark          |
+| Info (citations)                | sky `oklch(0.52 0.12 240)`                            | `oklch(0.74 0.11 235)`   |
+| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                   | `oklch(0.26 0.04 268)`   |
 
 Every listed text pair meets WCAG AA (4.5:1). The indigo button is 7.26:1
 in light and 8.07:1 in dark. DESIGN.md has the full table.
 
-- **Type:** Readex Pro for display headings (Arabic and Latin), IBM Plex
+- **Type:** Alexandria for display headings (Arabic and Latin), IBM Plex
   Sans Arabic (Arabic and UI), Inter (Latin), IBM Plex Mono (IDs, code).
   Arabic line-height 1.75 for text, 1.3 for display. Never letter-space
   Arabic.
@@ -215,7 +215,174 @@ Never in product, marketing, help or email copy, in either language. The
 | Error: generic     | تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا. [إعادة المحاولة]                       | Couldn't save. Check your connection and try again. [Retry]                                                           |
 | Error: quota       | وصلت إلى حد الرسائل لهذا الشهر. الرد الآلي متوقف؛ رقِّ خطتك لاستئنافه. [ترقية]   | You've reached this month's message limit. Automatic replies are paused; upgrade to resume. [Upgrade]                 |
 | Validation         | أدخل بريدًا صحيحًا مثل name@company.com                                          | Enter a valid email, like name@company.com                                                                            |
-| Agent can't answer | لم أجد هذا في المعلومات المتاحة. سأحوّلك إلى أحد الموظفين.                       | I couldn't find that in the available information. I'll connect you with a team member.                               |
+| Agent can't answer | لم أجد هذا في المعلومات المتاحة. يمكنك طلب التحدث مع أحد الموظفين.               | I couldn't find that in the available information. You can ask to talk to a team member.                              |
 | Handoff banner     | المحادثة الآن مع [الاسم]. الرد الآلي متوقف. [أعد التحكم للوكيل]                  | [Name] took over. Automatic replies are paused. [Give back to agent]                                                  |
 | Destructive        | حذف الوكيل «متجر الريف»؟ ستُحذف محادثاته ومصادره ولا يمكن التراجع. [احذف الوكيل] | Delete the agent "Al Reef Store"? Its conversations and sources will be deleted. This can't be undone. [Delete agent] |
 | Success            | تم النشر. وكيلك يرد الآن على موقعك.                                              | Published. Your agent is now live on your site.                                                                       |
+
+## 8. Social
+
+Rules for every post, caption, video, story and public reply on Wasil's
+social accounts, including drafts written by AI tools. Sections 1-7 still
+apply. AI tools draft; a person checks the draft against §8.8 and posts it.
+Nothing is posted automatically.
+
+### 8.1 Saudi dialect or MSA
+
+- **Saudi dialect** on X, Instagram, TikTok and Snapchat: captions, hooks,
+  voice-overs and replies. A light Saudi dialect that every region reads
+  easily; no heavy regional slang, no Arabizi.
+- **MSA** (plain, short sentences) on LinkedIn, and on every channel for
+  prices, offers, terms and policy wording, where the exact words matter.
+- **One Saudi dialect per post.** Use a plain "white" Saudi dialect that
+  leans Najdi. Never mix Najdi and Hijazi forms in one post (for example وش
+  with دحين), and skip local idioms such as يا طويل العمر.
+- **One register per post.** Never mix dialect and MSA in one sentence.
+  Dialect changes the verbs and the tone, not the product's names: the
+  glossary terms (§6) stay the same, for example وكيل، محادثة، مصدر.
+- **Arabic posts are all Arabic.** Write names in Arabic (واصل، واتساب، سلة،
+  زد) and use Latin digits (§7.2). بوت and شات بوت appear only as a hashtag
+  or search keyword, as on SEO pages (§6).
+- **English** (LinkedIn and X only) is written fresh, not translated word by
+  word (§3).
+- **Public replies** use the register of the person being answered, except
+  for the MSA cases above.
+
+### 8.2 Voice per channel
+
+**Channel priority** (#504): Instagram, X and TikTok are the main channels.
+LinkedIn is for agencies and partners. YouTube holds evergreen product demos.
+Snapchat is optional, posted only when there is time: its reach is mostly
+shoppers, not store owners.
+
+| Channel   | Who reads it                                      | Register                                     | Format                                                              |
+| --------- | ------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| X         | Store owners, the Saudi e-commerce and tech crowd | Saudi dialect; plain English                 | One idea per post; threads for how-tos; short public replies        |
+| Instagram | Store owners                                      | Saudi dialect                                | Carousels and Reels of the real product; the first line is the hook |
+| TikTok    | Younger sellers and new store owners              | Saudi dialect, spoken                        | Short vertical screen recordings; the problem in the first 2 s      |
+| Snapchat  | Saudi followers, day to day                       | Saudi dialect, the most casual, still polite | Stories: behind the scenes, quick tests of the agent                |
+| LinkedIn  | Agencies, partners and business buyers            | MSA; plain English                           | Longer posts: what we built, why, and what we learned               |
+
+| Channel   | Say                                                                                                                                               | Do not say                                                         | Why                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| X         | الوكيل يرد على عملائك من صفحات متجرك ويبيّن المصدر. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما يخمّن، والعميل يقدر يطلب موظف.          | ذكاء اصطناعي سحري يرد على كل شي بدقة 100%                          | Banned words (§7.5); an absolute promise                      |
+| X         | وش أكثر سؤال يوصلك من عملائك بعد نص الليل؟                                                                                                        | أفضل بوت خدمة عملاء في السعودية                                    | A superlative we cannot prove; بوت for the product (§6)       |
+| Instagram | 3 أسئلة توصلك من عملائك كل يوم، وكيف يرد عليها الوكيل من صفحات متجرك                                                                              | يثق بنا أكثر من 500 متجر                                           | A usage number without proof (`hasCustomerProof`)             |
+| Instagram | جرّبناه على أسئلة الشحن والاسترجاع. هذي الردود مثل ما طلعت، ببيانات تجريبية.                                                                      | متوفر الحين على واتساب للأعمال                                     | Not live yet (`whatsappLive`)                                 |
+| TikTok    | الساعة 2 الفجر وعميلك يسأل عن الاسترجاع. خلني أوريك وش يرد الوكيل.                                                                                | يشتغل لحاله وما يحتاجك أبدًا                                       | "Full autonomy" (§7.5); the business stays in control (§2)    |
+| TikTok    | عندك سؤال يتكرر كل يوم؟ أضفه مع جوابه مرة وحدة، والوكيل يرد فيه على عملائك.                                                                       | عملاؤنا يقولون: مبيعاتي تضاعفت                                     | An invented testimonial and result (`hasCustomerProof`, §7.5) |
+| Snapchat  | اليوم نجرّب الوكيل على أسئلة متجر عطور. تابعونا.                                                                                                  | جديد: ادفع بمدى وأبل باي داخل واصل                                 | Not live yet (`paymentsLive`)                                 |
+| Snapchat  | سألناه سؤال ما له جواب في صفحات المتجر. شوفوا وش قال.                                                                                             | ما يغلط أبدًا                                                      | Banned words (§7.5)                                           |
+| LinkedIn  | لماذا يقول وكيل واصل «لم أجد هذا في المعلومات المتاحة»؟ لأن إجابة خاطئة واحدة قد تكلّف المتجر عميلًا.                                             | منصة متوافقة مع نظام حماية البيانات الشخصية                        | Compliance wording without a legal review (`pdplReviewed`)    |
+| LinkedIn  | We built Wasil for Saudi stores whose customers ask the same questions late at night. Here is what we learned testing it on shipping and returns. | Revolutionary native Arabic AI, trusted by hundreds of businesses. | Banned words (§7.5); customer proof (`hasCustomerProof`)      |
+
+### 8.3 Claims
+
+A post states only what Wasil does today. Claims that could be wrong live
+in the claims registry, `apps/web/src/config/claims.ts`, the source of
+truth; its evidence rules are in
+[MARKETING_HONESTY.md](./MARKETING_HONESTY.md), and the owner signs off each
+claim in #121. While a flag is `false`, no post, caption, voice-over,
+on-image text, hashtag or reply states it, in either language. Check the
+flag in `claims.ts` before posting; it wins over this table.
+
+| Flag               | Not while the flag is off                        | AR example                            | EN example                     |
+| ------------------ | ------------------------------------------------ | ------------------------------------- | ------------------------------ |
+| `whatsappLive`     | WhatsApp is live or available                    | متوفر على واتساب للأعمال              | Now on WhatsApp                |
+| `paymentsLive`     | Customers can pay online; payment methods        | ادفع إلكترونيًا                       | Pay by card, Apple Pay or mada |
+| `zatcaLive`        | ZATCA or e-invoicing                             | الفوترة الإلكترونية                   | ZATCA-ready                    |
+| `pdplReviewed`     | Compliance, certification or a legal review      | متوافق مع نظام حماية البيانات الشخصية | PDPL compliant, certified      |
+| `hasCustomerProof` | Customer logos, quotes, ratings or usage numbers | يثق بنا أكثر من 100 متجر              | Trusted by 100+ stores         |
+
+Not in the registry, and not stated until #121 approves them: where data is
+stored, how model providers use data, Saudi-dialect support, uptime or
+reply-speed promises, and every "Do not use" row in
+[LANDING_PAGE_AND_MARKETING.md](./LANDING_PAGE_AND_MARKETING.md) §6.
+
+Words: the "Do not say" column in §3 and the banned buzzwords in §7.5 apply
+to every post, caption, hashtag and voice-over. No superlatives we cannot
+prove: الأفضل، الأول، الوحيد; best, first, only.
+
+### 8.4 Product visuals
+
+- Screenshots and screen recordings come from the real product: a real
+  workspace with sample data, labelled بيانات تجريبية or "Sample data"
+  (§4, Imagery).
+- Never post an AI-generated or edited chat screenshot. Edited means any
+  change to what the product showed: text, replies, sources, names, times
+  or numbers. Cropping, a device frame and the sample-data label are the
+  only changes allowed.
+- No AI-made or hand-built mock-ups of the dashboard, the widget or a
+  conversation.
+- Never show a real customer's conversation, name or details without the
+  approval in §8.6.
+
+### 8.5 AI labels
+
+- Label anything AI made or changed that looks or sounds real: a person, a
+  face, a voice, a place or an event. TikTok and Meta (Instagram) require
+  it.
+- Use the platform's own label where it has one: TikTok's AI-generated
+  content setting, Meta's AI label on Instagram. Elsewhere, add مُولَّد
+  بالذكاء الاصطناعي or "Made with AI" to the caption.
+- Never make an AI version of a real person (the team, a customer, a public
+  figure) or of their voice. Never present an AI person as a customer,
+  employee or reviewer.
+- Clearly illustrated graphics need no label. If in doubt, label it.
+- This also follows SDAIA's guidance on disclosing synthetic content in
+  Saudi Arabia (guidance, not law).
+
+### 8.6 Approvals
+
+The owner approves these in writing on the draft before it is posted. An
+approval covers that post only.
+
+| Item                  | Includes                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Claims                | Any claim in §8.3, and any statement about what Wasil does that the live site does not already make                            |
+| Numbers               | Any figure: customers, conversations, accuracy, speed, time or money saved                                                     |
+| Pricing               | Prices, plans, discounts and offers                                                                                            |
+| Partners              | Naming, tagging or showing a partner, agency or platform (Salla, Zid, Meta)                                                    |
+| Customer names        | Any store's or person's name, logo, handle, quote or conversation, with their written consent on file                          |
+| Replies to complaints | Any public reply to a complaint, bug report or criticism. Draft it: acknowledge, no blame, no promise, offer a private channel |
+| Competitors           | Naming or comparing Wasil with a competitor                                                                                    |
+
+### 8.7 Arabic text in visuals
+
+Set Arabic text in Canva, never inside an image or video model: models break
+letter joins, dots and right-to-left order. Generate the image without
+text, then add the words in Canva with the brand fonts (§4: Alexandria for
+headlines, IBM Plex Sans Arabic for body text). Add them to the Canva brand
+kit if they are missing.
+
+### 8.8 Quality check
+
+Every draft answers yes to all three before it is posted. One "no" means
+rewrite it or drop it.
+
+1. **True?** Every fact is true today and approved (§8.3, §8.6). Product
+   visuals are the real product (§8.4); realistic AI content carries its
+   label (§8.5).
+2. **Sounds like us?** The voice (§3) and the channel's register (§8.1,
+   §8.2), glossary terms (§6), no banned words (§7.5), no exclamation marks
+   (§7.1).
+3. **Useful to a store owner?** It helps a store owner learn, decide or do
+   something, not only hear about Wasil.
+
+### 8.9 Timing
+
+- **Ramadan (from about 2027-02-08):** post after taraweeh and before sahoor,
+  when people are online. Avoid the hours before iftar. Casual, simple
+  recordings work better than polished campaigns; keep the tone calm, never
+  hard-sell. No religious content in the brand's voice.
+- **Outside Ramadan:** the times in the launch calendar §1.
+
+### 8.10 Creators, reviews and Saudi rules
+
+- **Creators:** pay or gift only creators who hold a valid Mawthooq licence
+  (GCAM, now GAMR). Check the certificate, handle and expiry first.
+- **Our own accounts:** a 2022 GCAM statement says companies posting on their
+  own accounts need no licence. This is not confirmed for 2026; counsel
+  confirms it in #118 before any paid or gifted creator post.
+- **App store reviews:** ask happy stores for an honest review. Never offer a
+  discount, gift or anything else for a review or a rating.

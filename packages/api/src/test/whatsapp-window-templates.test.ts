@@ -62,6 +62,14 @@ import type { IEscalationProvider } from "../modules/core/contracts/escalation-p
 
 const AI_TEXT = "Happy to help.";
 
+// The number check on connect (#669) never reaches Meta: unproven numbers.
+vi.mock("../modules/whatsapp/graph-provider", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../modules/whatsapp/graph-provider")
+  >()),
+  verifyWhatsAppNumber: async () => null,
+}));
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();
@@ -73,6 +81,7 @@ vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
         toUIMessageStreamResponse: () =>
           actual.createStaticStreamResponse(AI_TEXT, async () => {
             await input.onFinish?.({
+              model: input.model,
               text: AI_TEXT,
               promptTokens: 1,
               completionTokens: 1,
@@ -851,6 +860,40 @@ describe("Issue #66 slice 2: service window, templates, opt-out", () => {
           ),
         );
       expect(audit?.diff).toMatchObject({ templateId: template.id });
+    });
+
+    it("Issue #517: checks a template for a reply collision like a reply", async () => {
+      const template = await createTemplate({
+        name: `collide_${RUN_ID}`,
+        bodyText: "Hi",
+      });
+      const thread = await seedThread(SERVICE_WINDOW_MS * 2);
+      const [opened] = await messagesOf(thread.conversationId);
+      const path = `${inboxPath(orgA, thread.conversationId)}/template-messages`;
+      const seen = {
+        templateId: template.id,
+        seenThroughMessageId: opened!.id,
+      };
+
+      // Both opened the thread at the customer's message; the owner answers.
+      await json(call(owner, "POST", path, seen), 201);
+      const refused = await json<{ code: string }>(
+        call(teammate, "POST", path, seen),
+        409,
+      );
+      expect(refused.code).toBe("inbox.reply_collision");
+      const human = async () =>
+        (await messagesOf(thread.conversationId)).filter(
+          (m) => m.senderType === "human",
+        );
+      expect(await human()).toHaveLength(1);
+
+      // Sending anyway is the teammate's call.
+      await json(
+        call(teammate, "POST", path, { ...seen, acceptCollision: true }),
+        201,
+      );
+      expect(await human()).toHaveLength(2);
     });
 
     it("the worker refuses a template paused after it was queued", async () => {

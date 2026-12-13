@@ -1,0 +1,8 @@
+{
+  "ticket": {
+    "id": 35436,
+    "status": "open",
+    "updated_at": "2025-01-15T06:20:00Z"
+  },
+  "audit": { "id": 8659716090000, "ticket_id": 35436, "events": [] }
+}

@@ -19,12 +19,17 @@ test("leads and appointments pages open from the nav and show their empty states
 
   try {
     await page.goto(localized(organization.index));
-    // Leads and Appointments are listed under Customers, which opens Leads.
-    await expect(
-      page.getByRole("link", { name: "Leads", exact: true }),
-    ).toBeVisible();
+    // Contacts, Leads and Appointments are listed under Customers, which
+    // opens Contacts (#480); Leads opens from its own link.
     await page
       .getByRole("link", { name: "Customers", exact: true })
+      .first()
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/en${organization.contacts.index}$`),
+    );
+    await page
+      .getByRole("link", { name: "Leads", exact: true })
       .first()
       .click();
     await expect(page).toHaveURL(new RegExp(`/en${organization.leads}$`));

@@ -23,7 +23,6 @@ export const initializeServerI18n = async ({
   ns?: Namespace;
 }): Promise<i18n> => {
   const i18n = createInstance();
-  const loadedNamespaces = new Set<string>();
 
   await new Promise((resolve) => {
     void i18n
@@ -36,7 +35,6 @@ export const initializeServerI18n = async ({
           ) => {
             const data = await loadTranslation(language, namespace);
 
-            loadedNamespaces.add(namespace);
             return callback(null, data);
           },
         ),
@@ -74,41 +72,10 @@ export const initializeServerI18n = async ({
       : ns
     : config.namespaces;
 
-  // If all namespaces are already loaded, return the i18n instance
-  if (loadedNamespaces.size === namespaces.length) {
-    return i18n;
-  }
-
-  // Otherwise, wait for all namespaces to be loaded
-
-  const maxWaitTimeMs = 100;
-  const checkIntervalMs = 5;
-
-  async function waitForNamespaces() {
-    const startTime = Date.now();
-
-    while (Date.now() - startTime < maxWaitTimeMs) {
-      const allNamespacesLoaded = namespaces.every((ns) =>
-        loadedNamespaces.has(ns),
-      );
-
-      if (allNamespacesLoaded) {
-        return true;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, checkIntervalMs));
-    }
-
-    return false;
-  }
-
-  const success = await waitForNamespaces();
-
-  if (!success) {
-    logger.warn(
-      `Not all namespaces were loaded after ${maxWaitTimeMs}ms. Initialization may be incomplete.`,
-    );
-  }
+  // i18next loads the request's language and the fallback in parallel:
+  // wait until every namespace is loaded for both (issue #562), not until
+  // any language has one, or the fallback's text can answer.
+  await i18n.loadNamespaces(namespaces);
 
   return i18n;
 };

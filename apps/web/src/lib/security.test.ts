@@ -80,6 +80,18 @@ describe("buildCsp", () => {
     expect(csp.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(csp.get("connect-src")).toEqual(["'self'"]);
     expect(csp.get("frame-src")).toEqual(["'self'"]);
+    expect(csp.get("media-src")).toEqual(["'self'"]);
+  });
+
+  it("lets call recordings play from object storage only (#529)", () => {
+    const csp = build({
+      env: { S3_ENDPOINT: "https://s3.example.com", S3_BUCKET: "uploads" },
+    });
+    expect(csp.get("media-src")).toEqual([
+      "'self'",
+      "https://s3.example.com",
+      "https://uploads.s3.example.com",
+    ]);
   });
 
   it("adds each optional origin only when its env var is set", () => {
@@ -194,6 +206,68 @@ describe("buildCsp", () => {
     expect(build({ env: key }).get("script-src")).toHaveLength(3);
   });
 
+  it("allows GA, Plausible and Umami origins only when that provider is configured", () => {
+    const ga = build({
+      env: { NEXT_PUBLIC_GOOGLE_ANALYTICS_MEASUREMENT_ID: "G-TEST" },
+    });
+    expect(ga.get("connect-src")).toEqual([
+      "'self'",
+      "https://*.google-analytics.com",
+      "https://*.analytics.google.com",
+      "https://*.googletagmanager.com",
+    ]);
+    expect(ga.get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+      "https://*.google-analytics.com",
+      "https://*.googletagmanager.com",
+    ]);
+
+    const plausible = build({
+      env: {
+        NEXT_PUBLIC_PLAUSIBLE_DOMAIN: "example.com",
+        NEXT_PUBLIC_PLAUSIBLE_HOST: "https://plausible.example.com/",
+      },
+    });
+    expect(plausible.get("connect-src")).toEqual([
+      "'self'",
+      "https://plausible.example.com",
+    ]);
+
+    const umami = build({
+      env: {
+        NEXT_PUBLIC_UMAMI_HOST: "https://umami.example.com",
+        NEXT_PUBLIC_UMAMI_WEBSITE_ID: "site-id",
+      },
+    });
+    expect(umami.get("connect-src")).toEqual([
+      "'self'",
+      "https://umami.example.com",
+    ]);
+
+    // Half-configured (the provider would not load) or placeholders: nothing.
+    const off = build({
+      env: {
+        NEXT_PUBLIC_GOOGLE_ANALYTICS_MEASUREMENT_ID: "<your-measurement-id>",
+        NEXT_PUBLIC_PLAUSIBLE_HOST: "https://plausible.example.com",
+        NEXT_PUBLIC_UMAMI_HOST: "https://umami.example.com",
+      },
+    });
+    expect(off.get("connect-src")).toEqual(["'self'"]);
+    expect(off.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
+    // Scripts load through the nonce + 'strict-dynamic'; no hosts are added.
+    expect(ga.get("script-src")).toHaveLength(3);
+  });
+
+  it("no longer allows the generated-avatar host, even in development", () => {
+    expect(build({ isDev: true }).get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+    ]);
+  });
+
   it("ignores placeholders, a PostHog host without a key, and bad URLs", () => {
     const csp = build({
       env: {
@@ -207,6 +281,32 @@ describe("buildCsp", () => {
     expect(csp.get("connect-src")).toEqual(["'self'"]);
     expect(csp.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(csp.get("frame-src")).toEqual(["'self'"]);
+  });
+
+  it("allows images from any https host only where a route asks for it", () => {
+    // The hosted chat page shows product cards with the business's own
+    // images (issue #510); every other page keeps its short list.
+    expect(build({ remoteImages: true }).get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+      "https:",
+    ]);
+    expect(build().get("img-src")).not.toContain("https:");
+    expect(build({ remoteImages: false }).get("img-src")).not.toContain(
+      "https:",
+    );
+    // Nothing else opens up.
+    const remote = build({ remoteImages: true });
+    const plain = build();
+    for (const name of [
+      "script-src",
+      "connect-src",
+      "frame-src",
+      "default-src",
+    ]) {
+      expect(remote.get(name)).toEqual(plain.get(name));
+    }
   });
 
   it("forbids framing unless the route lists its frame ancestors", () => {

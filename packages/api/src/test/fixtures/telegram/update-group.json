@@ -1,0 +1,19 @@
+{
+  "update_id": 918273004,
+  "message": {
+    "message_id": 7,
+    "from": {
+      "id": 512345678,
+      "is_bot": false,
+      "first_name": "Sara",
+      "username": "sara_k"
+    },
+    "chat": {
+      "id": -1001987654321,
+      "title": "Shop fans",
+      "type": "supergroup"
+    },
+    "date": 1765270900,
+    "text": "@wasil_support_bot hello"
+  }
+}

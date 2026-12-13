@@ -1,0 +1,13 @@
+{
+  "body": "<div>Customer wrote (via the AI assistant chat):</div>",
+  "body_text": "Customer wrote (via the AI assistant chat):",
+  "id": 103001122334,
+  "incoming": false,
+  "private": true,
+  "user_id": 103000111222,
+  "support_email": null,
+  "ticket_id": 4512,
+  "created_at": "2025-01-15T06:20:00Z",
+  "updated_at": "2025-01-15T06:20:00Z",
+  "attachments": []
+}

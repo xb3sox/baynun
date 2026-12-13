@@ -5,7 +5,7 @@ import { pathsConfig } from "~/config/paths";
 import { localized } from "../constants";
 import { watchPageHealth } from "../helpers/page-health";
 
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 /** The section is in view and not hidden under the sticky header. */
 const expectClearOfHeader = async (target: Page, id: string) => {
@@ -20,6 +20,24 @@ const expectClearOfHeader = async (target: Page, id: string) => {
     .toBe(true);
 };
 
+/**
+ * The section sits where landing puts it: its top at its scroll margin, just
+ * under the sticky header (not merely somewhere in view).
+ */
+const expectLanded = async (target: Page, id: string) => {
+  await expectClearOfHeader(target, id);
+  await expect
+    .poll(() =>
+      target.locator(`#${id}`).evaluate((element) => {
+        const margin = Number.parseFloat(
+          getComputedStyle(element).scrollMarginTop,
+        );
+        return Math.abs(element.getBoundingClientRect().top - margin);
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+};
+
 const cases = [
   {
     locale: "ar",
@@ -30,16 +48,22 @@ const cases = [
     answer: "ليس بعد.",
     privacyFaq: "كيف تتعاملون مع بياناتي؟",
     privacyLink: "سياسة الخصوصية",
+    tabs: ["التدريب", "الإجابة", "التحويل", "العملاء المحتملون"],
+    lead: "عميل محتمل جديد",
+    soon: "قريبًا",
   },
   {
     locale: "en",
     dir: "ltr",
-    h1: "Your customers ask. Wasil answers in Arabic.",
+    h1: "Customers ask. Wasil answers in Arabic.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
     answer: "Not yet.",
     privacyFaq: "How do you handle my data?",
     privacyLink: "privacy policy",
+    tabs: ["Train", "Answer", "Hand off", "Leads"],
+    lead: "New lead",
+    soon: "Coming soon",
   },
 ] as const;
 
@@ -52,6 +76,9 @@ for (const {
   answer,
   privacyFaq,
   privacyLink,
+  tabs,
+  lead,
+  soon,
 } of cases) {
   // Own test without the shared beforeEach: the watcher must see the first
   // document load of a fresh context.
@@ -64,6 +91,42 @@ for (const {
     await page.waitForLoadState("networkidle");
     expect(health.documentLoads()).toBe(1);
     expect(health.errors).toEqual([]);
+  });
+
+  // #299: WebKit has no scroll anchoring, so a web font that swaps in after
+  // the anchor landed re-wraps every section above it and carries the FAQ
+  // off its landing (Safari CI, ar, first try only). The same in every
+  // engine: anchoring off, and the faces held until the anchor has landed
+  // on the fallback ones. Own test: a fresh document, no shared beforeEach.
+  test(`fresh /${locale}#faq stays landed when web fonts swap in late`, async ({
+    page,
+  }) => {
+    const heldFonts: Route[] = [];
+    let isHoldingFonts = true;
+    await page.route(/\.woff2$/, async (route) => {
+      if (isHoldingFonts) heldFonts.push(route);
+      else await route.continue();
+    });
+    await page.addInitScript(() => {
+      const noAnchoring = new CSSStyleSheet();
+      noAnchoring.replaceSync("html, body { overflow-anchor: none; }");
+      document.adoptedStyleSheets = [noAnchoring];
+    });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${localized(pathsConfig.index, locale)}#faq`, {
+      waitUntil: "commit",
+    });
+    await expectLanded(page, "faq");
+
+    isHoldingFonts = false;
+    await Promise.all(heldFonts.map((route) => route.continue()));
+    await page.waitForFunction(
+      () =>
+        document.readyState === "complete" &&
+        document.fonts.status === "loaded",
+    );
+    await expectLanded(page, "faq");
   });
 
   test.describe(`landing page (${locale})`, () => {
@@ -157,6 +220,41 @@ for (const {
       );
     });
 
+    // #279: one tab list over the product windows, keyboard-operable in
+    // both directions; every panel is server-rendered.
+    test("feature tabs swap the product window from the keyboard", async ({
+      page,
+    }) => {
+      const section = page.locator("#how-it-works");
+      const list = section.getByRole("tablist");
+      await list.scrollIntoViewIfNeeded();
+      await expect(list.getByRole("tab")).toHaveText([...tabs]);
+
+      const first = list.getByRole("tab", { name: tabs[0] });
+      const last = list.getByRole("tab", { name: tabs[3] });
+      await expect(first).toHaveAttribute("aria-selected", "true");
+      await expect(section.getByText(lead)).toBeHidden();
+
+      await first.focus();
+      await page.keyboard.press("End");
+      await expect(last).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(last).toHaveAttribute("aria-selected", "true");
+      await expect(section.getByText(lead)).toBeVisible();
+
+      // The "next" arrow follows the reading direction.
+      await page.keyboard.press("Home");
+      await page.keyboard.press(dir === "rtl" ? "ArrowLeft" : "ArrowRight");
+      const answerTab = list.getByRole("tab", { name: tabs[1] });
+      await expect(answerTab).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(answerTab).toHaveAttribute("aria-selected", "true");
+      // WhatsApp stays "coming soon" until the claim is live (#112).
+      await expect(
+        section.getByRole("tabpanel").getByText(soon, { exact: true }),
+      ).toBeVisible();
+    });
+
     // Sections below the hero render lazily (content-visibility: auto); hash
     // targets must still land in view, clear of the sticky header.
     test("hash links land on their deferred sections", async ({
@@ -174,8 +272,11 @@ for (const {
       await page.getByRole("dialog").locator(`a[href$="#faq"]`).first().click();
       await expectClearOfHeader(page, "faq");
 
-      // Fresh document opened at the fragment: placeholder heights still apply.
+      // Fresh document opened at the fragment: placeholder heights still
+      // apply (#299: at 375px, the viewport the anchor is reported broken
+      // on WebKit/Firefox mobile).
       const fresh = await context.newPage();
+      await fresh.setViewportSize({ width: 375, height: 812 });
       await fresh.goto(`${localized(pathsConfig.index, locale)}#faq`);
       await expectClearOfHeader(fresh, "faq");
       await fresh.close();

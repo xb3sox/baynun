@@ -4,15 +4,15 @@ import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 
-import { MemberRole, updateOrganizationSchema } from "@workspace/auth";
+import { updateOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import { authClient } from "~/lib/auth/client";
 import {
   SettingsCard,
   SettingsCardContent,
@@ -24,11 +24,11 @@ import {
 import { organization } from "~/modules/organization/lib/api";
 import { onPromise } from "~/utils";
 
-import { useActiveOrganization } from "../hooks/use-active-organization";
+import { usePermission } from "../hooks/use-permission";
 
 export const EditName = ({ organizationId }: { organizationId: string }) => {
   const { t } = useTranslation(["common", "organization"]);
-  const { activeMember } = useActiveOrganization();
+  const permission = usePermission({ organization: ["update"] });
 
   const queryClient = useQueryClient();
   const { data: activeOrganization } = useQuery(
@@ -67,15 +67,11 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
     return null;
   }
 
-  const hasUpdatePermission = authClient.organization.checkRolePermission({
-    permissions: {
-      organization: ["update"],
-    },
-    role: activeMember?.role ?? MemberRole.MEMBER,
-  });
+  const hasUpdatePermission = permission.allowed;
+  const isDenied = !permission.isLoading && !hasUpdatePermission;
 
   return (
-    <SettingsCard disabled={!hasUpdatePermission}>
+    <SettingsCard disabled={isDenied}>
       <SettingsCardHeader>
         <SettingsCardTitle>{t("common:name")}</SettingsCardTitle>
         <SettingsCardDescription>
@@ -86,9 +82,10 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
         <form
           id="organization-edit-name-form"
           onSubmit={onPromise(
-            form.handleSubmit((data) =>
-              updateOrganization.mutateAsync({ data, organizationId }),
-            ),
+            form.handleSubmit(async (data) => {
+              if (!hasUpdatePermission) return;
+              await updateOrganization.mutateAsync({ data, organizationId });
+            }),
           )}
         >
           <Controller
@@ -108,7 +105,8 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
                   minLength={2}
                   maxLength={32}
                   aria-invalid={fieldState.invalid}
-                  disabled={!hasUpdatePermission || form.formState.isSubmitting}
+                  readOnly={permission.isLoading}
+                  disabled={isDenied || form.formState.isSubmitting}
                   className="max-w-xs"
                 />
                 {fieldState.invalid && (
@@ -121,7 +119,9 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
       </SettingsCardContent>
 
       <SettingsCardFooter>
-        {hasUpdatePermission ? (
+        {permission.isLoading ? (
+          <Skeleton className="h-8 w-full" />
+        ) : hasUpdatePermission ? (
           <>
             {t("name.edit.info")}
             <Button

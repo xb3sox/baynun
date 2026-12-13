@@ -1,4 +1,16 @@
-import { and, eq, max } from "@workspace/db";
+import { FOUNDING_OFFER } from "@workspace/billing";
+import {
+  aliasedTable,
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  max,
+} from "@workspace/db";
 import {
   customer,
   order,
@@ -12,7 +24,13 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
-import { fetchInvoice, fetchPayment, MoyasarNotFoundError } from "./api";
+import {
+  cancelInvoice,
+  fetchInvoice,
+  fetchPayment,
+  MoyasarNotFoundError,
+} from "./api";
+import { releaseRefundedFoundingSeat, startFoundingSeat } from "./founding";
 import {
   classifyPayment,
   ledgerEventsFor,
@@ -123,6 +141,8 @@ const getOrCreateCustomer = async (tx: Tx, referenceId: string) => {
   return row;
 };
 
+const laterPeriod = aliasedTable(subscription, "later_period");
+
 /** Grants the purchased period. Runs once, inside the attempt's row lock. */
 const activate = async (
   tx: Tx,
@@ -146,7 +166,62 @@ const activate = async (
     return { orderId: row?.id ?? null, subscriptionId: null };
   }
 
-  // One subscription-like row per paid period; the renewal slice extends it.
+  // One subscription-like row per paid period. A renewal paid before the
+  // period it renews ends starts where that one ends; paid later (the
+  // period lapsed or was ended by a refund), it starts now.
+  let startsAt = paidAt;
+  if (attempt.renewsSubscriptionId) {
+    const [renewed] = await tx
+      .select({
+        status: subscription.status,
+        periodEndsAt: subscription.periodEndsAt,
+      })
+      .from(subscription)
+      .where(eq(subscription.id, attempt.renewsSubscriptionId));
+    if (renewed) {
+      // A later period (an upgrade or a new purchase) already replaced the
+      // renewed one: granting would stack an overlapping, double-paid period.
+      const [newer] = await tx
+        .select({ id: laterPeriod.id })
+        .from(laterPeriod)
+        .where(
+          and(
+            eq(laterPeriod.customerId, customerId),
+            eq(laterPeriod.store, BillingProvider.MOYASAR),
+            inArray(laterPeriod.status, ["active", "trialing", "past_due"]),
+            gt(laterPeriod.periodEndsAt, renewed.periodEndsAt),
+          ),
+        )
+        .limit(1);
+      if (newer) {
+        logger.error(
+          `[moyasar] renewal ${attempt.id} paid by ${paymentId} after period ${newer.id} replaced it; no period granted, refund it in the Moyasar dashboard`,
+        );
+        return { orderId: null, subscriptionId: null };
+      }
+    }
+    if (renewed?.status === "active" && renewed.periodEndsAt > paidAt) {
+      startsAt = renewed.periodEndsAt;
+    }
+    if (renewed?.status === "past_due") {
+      // Paid up: the lapsed period is just ended, not owed any more.
+      await tx
+        .update(subscription)
+        .set({ status: "active" })
+        .where(eq(subscription.id, attempt.renewsSubscriptionId));
+    }
+  }
+
+  // A paid founding checkout starts the workspace's Founding-50 window.
+  if (!attempt.renewsSubscriptionId) {
+    await startFoundingSeat(
+      tx,
+      attempt,
+      startsAt,
+      addMonths(startsAt, FOUNDING_OFFER.months),
+    );
+  }
+
   const [row] = await tx
     .insert(subscription)
     .values({
@@ -155,11 +230,34 @@ const activate = async (
       variantId: attempt.variantId,
       status: "active",
       store: BillingProvider.MOYASAR,
-      periodStartsAt: paidAt,
-      periodEndsAt: addInterval(paidAt, attempt.interval),
+      periodStartsAt: startsAt,
+      periodEndsAt: addInterval(startsAt, attempt.interval),
     })
     .returning({ id: subscription.id });
   return { orderId: null, subscriptionId: row?.id ?? null };
+};
+
+/**
+ * A renewal payment failed after the period it renews ended: that period is
+ * `past_due`. Inside the period nothing changes yet (the invoice can still
+ * be paid); the renewal pass marks it once the period ends.
+ */
+const markRenewedPastDue = async (
+  tx: Tx,
+  attempt: SelectPaymentAttempt,
+  at: Date,
+) => {
+  if (!attempt.renewsSubscriptionId) return;
+  await tx
+    .update(subscription)
+    .set({ status: "past_due" })
+    .where(
+      and(
+        eq(subscription.id, attempt.renewsSubscriptionId),
+        eq(subscription.status, "active"),
+        lte(subscription.periodEndsAt, at),
+      ),
+    );
 };
 
 /**
@@ -171,15 +269,22 @@ const activate = async (
 const endPeriod = async (tx: Tx, attempt: SelectPaymentAttempt, at: Date) => {
   if (attempt.subscriptionId) {
     const [row] = await tx
-      .select({ periodEndsAt: subscription.periodEndsAt })
+      .select({
+        periodStartsAt: subscription.periodStartsAt,
+        periodEndsAt: subscription.periodEndsAt,
+      })
       .from(subscription)
       .where(eq(subscription.id, attempt.subscriptionId));
     if (row) {
+      // A renewal refunded before it starts ends at its own start, never
+      // before it (an empty period, not a negative one).
+      const endsAt = row.periodEndsAt < at ? row.periodEndsAt : at;
       await tx
         .update(subscription)
         .set({
           status: "canceled",
-          periodEndsAt: row.periodEndsAt < at ? row.periodEndsAt : at,
+          periodEndsAt:
+            endsAt < row.periodStartsAt ? row.periodStartsAt : endsAt,
         })
         .where(eq(subscription.id, attempt.subscriptionId));
     }
@@ -228,6 +333,54 @@ export const lockAttempt = async (tx: Tx, attemptId: string) => {
       throw error;
     });
   return attempt ?? null;
+};
+
+/** Content checks that ran after the identity check passed. */
+const CONTENT_REJECTIONS = new Set(["amount", "currency", "metadata"]);
+
+/**
+ * Payments whose OWN final outcome was verified for this attempt, so they
+ * need no re-fetch. Every ledger row we write, and whether it qualifies:
+ *
+ * | type      | reason                         | skip? | why                                         |
+ * | --------- | ------------------------------ | ----- | ------------------------------------------- |
+ * | failed    | null                           | yes   | the payment failed; Moyasar failures are final |
+ * | voided    | null                           | yes   | voided is final                             |
+ * | refunded  | null, refunded_total >= amount | yes   | fully refunded is final                     |
+ * | refunded  | null, partial total            | no    | can still grow (and would have granted)     |
+ * | confirmed | null                           | no    | a capture pays the attempt; never "settled" here |
+ * | rejected  | amount / currency / metadata   | yes   | identity matched; the content is fixed      |
+ * | rejected  | refund_amount                  | no    | an unusable total may be corrected later    |
+ * | rejected  | payment / invoice              | no    | identity failed: the payment's own outcome  |
+ * |           |                                |       | was never verified (stays in backoff)       |
+ * | rejected  | other_payment / double_payment | no    | written only on a paid attempt, never here  |
+ * | rejected  | invoice:<id> key (expiry path) | no    | not a payment id at all                     |
+ */
+export const settledPaymentIds = async (
+  attempt: SelectPaymentAttempt,
+  reader: Pick<typeof db, "select"> = db,
+) => {
+  const rows = await reader
+    .select({
+      id: paymentEvent.providerPaymentId,
+      type: paymentEvent.type,
+      reason: paymentEvent.reason,
+      refundedTotal: paymentEvent.refundedTotal,
+    })
+    .from(paymentEvent)
+    .where(eq(paymentEvent.attemptId, attempt.id));
+  const settled = new Set<string>();
+  for (const row of rows) {
+    const final =
+      (row.type === "failed" && row.reason === null) ||
+      (row.type === "voided" && row.reason === null) ||
+      (row.type === "refunded" &&
+        row.reason === null &&
+        row.refundedTotal >= attempt.amount) ||
+      (row.type === "rejected" && CONTENT_REJECTIONS.has(row.reason ?? ""));
+    if (final) settled.add(row.id);
+  }
+  return settled;
 };
 
 const fetchInvoiceOrEmpty = async (id: string): Promise<MoyasarInvoice> => {
@@ -346,13 +499,18 @@ const applyTransition = async (
   attempt: SelectPaymentAttempt,
   decision: Transition,
   paymentId: string,
-) => {
+): Promise<{ releasedSeat: boolean }> => {
   const now = new Date();
+  let releasedSeat = false;
   const links =
     decision.effect === "grant"
       ? await activate(tx, attempt, paymentId, now)
       : {};
-  if (decision.effect === "end") await endPeriod(tx, attempt, now);
+  if (decision.effect === "end") {
+    await endPeriod(tx, attempt, now);
+    releasedSeat = await releaseRefundedFoundingSeat(tx, attempt);
+  }
+  if (decision.next === "failed") await markRenewedPastDue(tx, attempt, now);
 
   await tx
     .update(paymentAttempt)
@@ -366,6 +524,7 @@ const applyTransition = async (
     })
     .where(eq(paymentAttempt.id, attempt.id));
   logger.info(`[moyasar] attempt ${attempt.id} -> ${decision.next}`);
+  return { releasedSeat };
 };
 
 export interface ProcessPaymentOptions {
@@ -459,6 +618,98 @@ export type SettleResult =
   | "ignored"
   | "rejected_identity";
 
+const checkoutAttempt = aliasedTable(paymentAttempt, "checkout_attempt");
+const paidPeriod = aliasedTable(subscription, "paid_period");
+const renewedPeriod = aliasedTable(subscription, "renewed_period");
+
+/**
+ * A paid checkout replaced the customer's running period, so any renewal
+ * invoice still open for an earlier-ending period is stale: cancel it at
+ * Moyasar so it can no longer be paid (`activate` would grant nothing for
+ * it anyway). Best effort: a failure is logged, and the reconciliation job
+ * still expires the invoice locally at its deadline.
+ */
+/**
+ * A refund released the workspace's Founding-50 seat (#689): its open
+ * renewal invoices priced at the founding price are canceled at Moyasar,
+ * so none can still be paid at 50% off. Best effort, after the commit
+ * (a provider call never holds a lock): a failure is logged, and the
+ * reconciliation job expires the invoice at its deadline.
+ */
+const cancelFoundingRenewals = async (referenceId: string) => {
+  const open = await db
+    .select({
+      id: paymentAttempt.id,
+      invoiceId: paymentAttempt.providerInvoiceId,
+    })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.provider, BillingProvider.MOYASAR),
+        eq(paymentAttempt.referenceId, referenceId),
+        eq(paymentAttempt.founding, true),
+        isNotNull(paymentAttempt.renewsSubscriptionId),
+        isNotNull(paymentAttempt.providerInvoiceId),
+        inArray(paymentAttempt.status, ["pending", "failed", "rejected"]),
+        isNull(paymentAttempt.expiredAt),
+      ),
+    );
+  for (const renewal of open) {
+    if (!renewal.invoiceId) continue;
+    try {
+      await cancelInvoice(renewal.invoiceId);
+      logger.info(
+        `[moyasar] founding renewal ${renewal.id} canceled: founding seat released`,
+      );
+    } catch (error) {
+      logger.error(
+        `[moyasar] founding renewal ${renewal.id}: cancel failed (${String(error)}); it can still be paid at the founding price until it expires`,
+      );
+    }
+  }
+};
+
+const cancelSupersededRenewals = async (checkoutAttemptId: string) => {
+  const stale = await db
+    .select({
+      id: paymentAttempt.id,
+      invoiceId: paymentAttempt.providerInvoiceId,
+    })
+    .from(paymentAttempt)
+    .innerJoin(
+      renewedPeriod,
+      eq(renewedPeriod.id, paymentAttempt.renewsSubscriptionId),
+    )
+    .innerJoin(
+      checkoutAttempt,
+      eq(checkoutAttempt.referenceId, paymentAttempt.referenceId),
+    )
+    .innerJoin(paidPeriod, eq(paidPeriod.id, checkoutAttempt.subscriptionId))
+    .where(
+      and(
+        eq(checkoutAttempt.id, checkoutAttemptId),
+        eq(paymentAttempt.provider, BillingProvider.MOYASAR),
+        isNotNull(paymentAttempt.providerInvoiceId),
+        inArray(paymentAttempt.status, ["pending", "failed", "rejected"]),
+        isNull(paymentAttempt.expiredAt),
+        lt(renewedPeriod.periodEndsAt, paidPeriod.periodEndsAt),
+      ),
+    );
+  for (const renewal of stale) {
+    if (!renewal.invoiceId) continue;
+    try {
+      await cancelInvoice(renewal.invoiceId);
+      logger.info(
+        `[moyasar] renewal ${renewal.id} canceled: superseded by ${checkoutAttemptId}`,
+      );
+    } catch (error) {
+      logger.warn(
+        `[moyasar] renewal ${renewal.id}: cancel failed (${String(error)}); it expires at its deadline`,
+      );
+    }
+  }
+};
+
 export const processPayment = async (
   paymentId: string,
   { onPaymentEvent, source = "webhook", attemptId }: ProcessPaymentOptions = {},
@@ -493,7 +744,11 @@ export const processPayment = async (
     targetId = target.id;
   }
 
-  return db.transaction(async (tx): Promise<SettleResult> => {
+  /** A paid checkout (not a renewal) that granted a recurring period. */
+  const granted: { checkoutId: string | null } = { checkoutId: null };
+  /** A refund released the workspace's Founding-50 seat (#689). */
+  const released: { referenceId: string | null } = { referenceId: null };
+  const result = await db.transaction(async (tx): Promise<SettleResult> => {
     const attempt = await lockAttempt(tx, targetId);
     if (!attempt?.providerInvoiceId) return "ignored";
 
@@ -570,7 +825,17 @@ export const processPayment = async (
     }
 
     const decision = transition(attempt, facts, payment.id, mismatch);
-    if (decision) await applyTransition(tx, attempt, decision, payment.id);
+    if (decision) {
+      const applied = await applyTransition(tx, attempt, decision, payment.id);
+      if (applied.releasedSeat) released.referenceId = attempt.referenceId;
+    }
+    if (
+      decision?.effect === "grant" &&
+      attempt.interval &&
+      !attempt.renewsSubscriptionId
+    ) {
+      granted.checkoutId = attempt.id;
+    }
 
     const recorded = await recordLedger(
       tx,
@@ -591,4 +856,10 @@ export const processPayment = async (
     }
     return decision ? "applied" : "recorded";
   });
+
+  // After commit: a provider call never holds the attempt lock, and its
+  // failure never undoes the period just granted.
+  if (granted.checkoutId) await cancelSupersededRenewals(granted.checkoutId);
+  if (released.referenceId) await cancelFoundingRenewals(released.referenceId);
+  return result;
 };

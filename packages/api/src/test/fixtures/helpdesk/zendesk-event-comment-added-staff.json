@@ -1,0 +1,45 @@
+{
+  "account_id": 18501212,
+  "detail": {
+    "actor_id": "7489421176190",
+    "assignee_id": "7489421176190",
+    "brand_id": "7489475077758",
+    "created_at": "2025-01-15T06:13:26Z",
+    "custom_status": "7489421192190",
+    "description": "Handed off by the AI assistant.",
+    "external_id": null,
+    "form_id": "7489429056254",
+    "group_id": "7489429060734",
+    "id": "35436",
+    "is_public": false,
+    "organization_id": null,
+    "priority": null,
+    "requester_id": "20978392",
+    "status": "OPEN",
+    "subject": "Chat handoff from Sara",
+    "submitter_id": "20978392",
+    "tags": ["wasil_handoff"],
+    "type": null,
+    "updated_at": "2025-01-15T06:20:41Z",
+    "via": { "channel": "api" }
+  },
+  "event": {
+    "comment": {
+      "author": {
+        "id": "7489421176190",
+        "is_staff": true,
+        "name": "Huda Agent"
+      },
+      "body": "Hi Sara, I have refunded your order. It shows in 3 days.",
+      "html_body": "<div class=\"zd-comment\" dir=\"auto\"><p dir=\"auto\">Hi Sara, I have refunded your order. It shows in 3 days.</p></div>",
+      "id": "8659716099911",
+      "is_public": true
+    },
+    "meta": { "sequence": { "id": 39313930383633353634323835, "position": 1 } }
+  },
+  "id": "2ba2a985-7d94-4a3f-92be-cd330679b6fa",
+  "subject": "zen:ticket:35436",
+  "time": "2025-01-15T06:20:41.962242814Z",
+  "type": "zen:event-type:ticket.comment_added",
+  "zendesk_event_version": "2022-11-06"
+}

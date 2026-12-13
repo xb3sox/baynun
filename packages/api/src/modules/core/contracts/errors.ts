@@ -39,6 +39,13 @@ export class ParserDecompressionBombError extends DomainException {
   }
 }
 
+export class ParserTableRowLimitError extends DomainException {
+  constructor(limit: number) {
+    super("parser.table_row_limit", `File exceeds ${limit} row limit`);
+    this.name = "ParserTableRowLimitError";
+  }
+}
+
 export class ParserTimeoutError extends DomainException {
   constructor(message = "Document parsing timed out") {
     super("parser.timeout", message);

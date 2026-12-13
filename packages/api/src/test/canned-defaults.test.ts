@@ -5,14 +5,18 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 
+import {
+  auth,
+  getDefaultCannedResponses,
+  seedDefaultCannedResponses,
+} from "@workspace/auth/server";
 import { eq } from "@workspace/db";
-import { cannedResponse, organization } from "@workspace/db/schema";
+import { cannedResponse, organization, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-
-import { seedDefaultCannedResponses } from "../modules/inbox/canned-defaults";
 
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const orgIds: string[] = [];
+const userIds: string[] = [];
 
 async function createWorkspace(label: string): Promise<string> {
   const id = `canned_defaults_${label}_${RUN_ID}`;
@@ -37,6 +41,34 @@ describe("Issue #64: default canned responses", () => {
     for (const id of orgIds) {
       await db.delete(organization).where(eq(organization.id, id));
     }
+    for (const id of userIds) {
+      await db.delete(user).where(eq(user.id, id));
+    }
+  });
+
+  it("seeds Arabic replies when Better Auth creates a workspace", async () => {
+    const signUp = await auth.api.signUpEmail({
+      body: {
+        email: `canned-defaults-${RUN_ID}@example.com`,
+        password: "TestPassword123!",
+        name: `Canned defaults ${RUN_ID}`,
+      },
+    });
+    userIds.push(signUp.user.id);
+
+    const created = await auth.api.createOrganization({
+      body: {
+        name: `Canned defaults hook ${RUN_ID}`,
+        slug: `canned-defaults-hook-${RUN_ID}`,
+        userId: signUp.user.id,
+      },
+    });
+    if (!created) throw new Error("expected a workspace");
+    orgIds.push(created.id);
+
+    const expected = await getDefaultCannedResponses("ar");
+    expect(await listFor(created.id)).toEqual(expect.arrayContaining(expected));
+    expect(await listFor(created.id)).toHaveLength(expected.length);
   });
 
   it("seeds Arabic replies once per workspace", async () => {

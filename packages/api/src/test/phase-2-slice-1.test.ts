@@ -26,6 +26,7 @@ import {
 } from "../modules/escalation/webhook";
 import { createUnpdfDocumentParser } from "../modules/knowledge/parser";
 import { retrieveWorkspaceChunks } from "../modules/retrieval/retrieval-service";
+import { drainIngestionJobs } from "./knowledge-worker";
 
 // Built-in handoff is the default when Chatwoot is not configured (as in
 // tests). Select the Chatwoot provider explicitly so this suite keeps covering
@@ -156,11 +157,12 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
       filename: "pricing.csv",
     });
     expect(parsedCsv.extractedTablesCount).toBe(1);
-    expect(parsedCsv.chunks.length).toBe(1);
-    expect(parsedCsv.chunks[0]?.content).toContain(
+    // One chunk per row, so a question about one plan matches that row.
+    expect(parsedCsv.chunks.length).toBe(2);
+    expect(parsedCsv.chunks[1]?.content).toBe(
       "Row 2: Plan: Enterprise | Price: $499 | SLA: 99.99%",
     );
-    expect(parsedCsv.chunks[0]?.tableMarkdown).toContain(
+    expect(parsedCsv.chunks[1]?.tableMarkdown).toContain(
       "| Plan | Price | SLA |",
     );
 
@@ -182,7 +184,7 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         }),
       },
     );
-    expect(mdRes.status).toBe(201);
+    expect(mdRes.status).toBe(202);
 
     const qaRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgId}/agents/${agentId}/sources/inline`,
@@ -206,7 +208,7 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         }),
       },
     );
-    expect(qaRes.status).toBe(201);
+    expect(qaRes.status).toBe(202);
 
     const csvRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgId}/agents/${agentId}/sources/inline`,
@@ -225,15 +227,17 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         }),
       },
     );
-    expect(csvRes.status).toBe(201);
+    expect(csvRes.status).toBe(202);
     const csvOutcome = z
-      .object({
-        sourceId: z.string(),
-        status: z.literal("ready"),
-        totalChunks: z.number(),
-      })
+      .object({ sourceId: z.string(), status: z.literal("queued") })
       .parse(await csvRes.json());
     csvSourceId = csvOutcome.sourceId;
+    // The worker indexes the three queued sources.
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { status: "ready" },
+      { status: "ready" },
+      { status: "ready" },
+    ]);
 
     // Failed re-index on a ready source must preserve live index and chunks
     const badUpdateRes = await appRouter.request(
@@ -254,7 +258,10 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         }),
       },
     );
-    expect(badUpdateRes.status).toBe(422);
+    expect(badUpdateRes.status).toBe(202);
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { sourceId: csvSourceId, status: "failed" },
+    ]);
 
     const [afterFailedUpdate] = await db
       .select({ status: dataSource.status })
@@ -299,15 +306,19 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         }),
       },
     );
-    expect(reindexRes.status).toBe(200);
+    expect(reindexRes.status).toBe(202);
+    expect(await drainIngestionJobs(orgId)).toMatchObject([
+      { sourceId: csvSourceId, status: "ready" },
+    ]);
 
     const dbChunks = await db
       .select()
       .from(documentChunk)
       .where(eq(documentChunk.sourceId, csvSourceId));
-    expect(dbChunks.length).toBe(1);
-    expect(dbChunks[0]?.content).toContain("99.999%");
-    expect(dbChunks[0]?.content).not.toContain("SLA: 99.99%");
+    expect(dbChunks.length).toBe(2);
+    const contents = dbChunks.map((chunk) => chunk.content).join("\n");
+    expect(contents).toContain("99.999%");
+    expect(contents).not.toContain("SLA: 99.99%");
   }, 30_000);
 
   it("P2-07, P2-08, P2-09: enforces visitor tokens, domain allowlist, hosted origin, bundle < 20KB, and resume", async () => {
@@ -441,10 +452,11 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     );
     expect(unknownSlugRes.status).toBe(404);
 
-    const validSlugRes = await appRouter.request(
+    // Slugs are only unique per workspace: a bare slug never resolves (#47).
+    const bareSlugRes = await appRouter.request(
       `${ORIGIN}/api/widget/by-slug/${agentSlug}`,
     );
-    expect(validSlugRes.status).toBe(200);
+    expect(bareSlugRes.status).toBe(404);
 
     const workspaceSlugRes = await appRouter.request(
       `${ORIGIN}/api/widget/by-workspace/${orgSlug}/${agentSlug}`,
@@ -572,6 +584,112 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
       .object({ messages: z.array(z.unknown()) })
       .parse(await deltaRes.json());
     expect(deltaJson.messages.length).toBe(0);
+  }, 30_000);
+
+  it("retries an already-stored visitor message by id without storing it again (#180)", async () => {
+    const widgetOrigin = "https://app.customer.example.com";
+    const question = "Is there a Starter plan SLA?";
+    const firstRes = await appRouter.request(
+      `${ORIGIN}/api/widget/${agentId}/chat/stream`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: widgetOrigin },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: question }],
+        }),
+      },
+    );
+    expect(firstRes.status).toBe(200);
+    const convId = firstRes.headers.get("X-Conversation-Id")!;
+    let token = firstRes.headers.get("X-Visitor-Token")!;
+    const storedId = firstRes.headers.get("X-Visitor-Message-Id")!;
+    expect(storedId).toBeTruthy();
+    await firstRes.text();
+
+    // The stream broke after the visitor message was stored: no reply yet.
+    await db
+      .delete(message)
+      .where(
+        and(
+          eq(message.conversationId, convId),
+          eq(message.senderType, "agent"),
+        ),
+      );
+
+    const retry = (body: Record<string, unknown>, visitorToken = token) =>
+      appRouter.request(`${ORIGIN}/api/widget/${agentId}/chat/stream`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: widgetOrigin,
+          "x-visitor-token": visitorToken,
+        },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: question }],
+          ...body,
+        }),
+      });
+    const rows = () =>
+      db
+        .select({
+          id: message.id,
+          senderType: message.senderType,
+          content: message.content,
+          metadata: message.metadata,
+        })
+        .from(message)
+        .where(eq(message.conversationId, convId));
+
+    // A retry needs its conversation, the visitor token, and a visitor
+    // message of that conversation.
+    expect((await retry({ retryOfMessageId: storedId })).status).toBe(422);
+    expect(
+      (
+        await retry(
+          { conversationId: convId, retryOfMessageId: storedId },
+          "vis_forged:token",
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await retry({
+          conversationId: convId,
+          retryOfMessageId: "msg_not_in_this_conversation",
+        })
+      ).status,
+    ).toBe(404);
+
+    const retried = await retry({
+      conversationId: convId,
+      retryOfMessageId: storedId,
+    });
+    expect(retried.status).toBe(200);
+    expect(retried.headers.get("X-Visitor-Message-Id")).toBe(storedId);
+    token = retried.headers.get("X-Visitor-Token") ?? token;
+    const retriedText = await retried.text();
+
+    const afterRetry = await rows();
+    expect(afterRetry.filter((m) => m.senderType === "visitor")).toHaveLength(
+      1,
+    );
+    const replies = afterRetry.filter((m) => m.senderType === "agent");
+    expect(replies).toHaveLength(1);
+    expect(replies[0]?.metadata).toMatchObject({ replyTo: storedId });
+
+    // Idempotent: the stored reply comes back; nothing is generated again.
+    const again = await retry({
+      conversationId: convId,
+      retryOfMessageId: storedId,
+    });
+    expect(again.status).toBe(200);
+    expect(again.headers.get("X-Visitor-Message-Id")).toBe(storedId);
+    const againText = await again.text();
+    const replyContent = replies[0]!.content;
+    expect(againText).toContain(`"delta":${JSON.stringify(replyContent)}`);
+    expect(retriedText.length).toBeGreaterThan(0);
+    const afterAgain = await rows();
+    expect(afterAgain).toHaveLength(afterRetry.length);
   }, 30_000);
 
   it("P2-10, P2-11, P2-12: enforces honest offline fallback, signed unsubscribe, human reply sync, and repeated handback cycles", async () => {
@@ -800,19 +918,70 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     );
     expect(missingTokenUnsub.status).toBe(401);
 
-    const unsubToken = createUnsubscribeToken(onlineConvId, WEBHOOK_SECRET);
+    const missingTokenGet = await webhookRouter.request(
+      `http://localhost/unsubscribe/${onlineConvId}`,
+      { method: "GET" },
+    );
+    expect(missingTokenGet.status).toBe(401);
+
+    // A token signed with any other key is rejected.
+    const wrongKeyedToken = createHmac("sha256", "not-the-unsubscribe-key")
+      .update(`unsub:${onlineConvId}`)
+      .digest("hex");
+    const wrongKeyedUnsub = await webhookRouter.request(
+      `http://localhost/unsubscribe/${onlineConvId}?token=${wrongKeyedToken}`,
+      { method: "POST" },
+    );
+    expect(wrongKeyedUnsub.status).toBe(401);
+
+    // Links emailed before #47 (webhook-secret signed) still open the confirm
+    // page during the legacy grace period.
+    const legacyToken = createHmac("sha256", WEBHOOK_SECRET)
+      .update(`unsub:${onlineConvId}`)
+      .digest("hex");
+    expect(createUnsubscribeToken(onlineConvId)).not.toBe(legacyToken);
+    const legacyGet = await webhookRouter.request(
+      `http://localhost/unsubscribe/${onlineConvId}?token=${legacyToken}`,
+      { method: "GET" },
+    );
+    expect(legacyGet.status).toBe(200);
+
+    const readEscalatedTo = async () => {
+      const [row] = await db
+        .select({ escalatedTo: conversation.escalatedTo })
+        .from(conversation)
+        .where(eq(conversation.id, onlineConvId));
+      return row?.escalatedTo ?? "";
+    };
+
+    // GET only renders a confirm page (link scanners must not unsubscribe).
+    const unsubToken = createUnsubscribeToken(onlineConvId);
     const getUnsub = await webhookRouter.request(
       `http://localhost/unsubscribe/${onlineConvId}?token=${encodeURIComponent(unsubToken)}`,
       { method: "GET" },
     );
     expect(getUnsub.status).toBe(200);
-    expect(await getUnsub.text()).toContain("unsubscribed");
+    const confirmHtml = await getUnsub.text();
+    expect(confirmHtml).toContain('<form method="post"');
+    expect(confirmHtml).toContain(`token=${encodeURIComponent(unsubToken)}`);
+    expect(await readEscalatedTo()).not.toMatch(/:unsubscribed$/);
 
-    const validUnsub = await webhookRouter.request(
-      `http://localhost/unsubscribe/${onlineConvId}?token=${encodeURIComponent(unsubToken)}`,
-      { method: "POST" },
+    // Through the full app (csrf middleware included): the confirm form's POST
+    // must not 403 even when its Origin differs from the API's own origin
+    // (www vs apex, http vs https behind a proxy). The token is the guard.
+    const validUnsub = await appRouter.request(
+      `http://localhost/api/escalation/unsubscribe/${onlineConvId}?token=${encodeURIComponent(unsubToken)}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          origin: "https://www.customer-mail-link.example",
+        },
+      },
     );
     expect(validUnsub.status).toBe(200);
+    expect(await validUnsub.text()).toContain("unsubscribed");
+    expect(await readEscalatedTo()).toMatch(/:unsubscribed$/);
 
     const secondReplyPayload = JSON.stringify({
       id: `msg_${RUN_ID}_2`,

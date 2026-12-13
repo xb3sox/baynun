@@ -1,0 +1,1 @@
+ALTER TABLE "agent_version" ADD COLUMN "reply_style" text DEFAULT 'mirror' NOT NULL;

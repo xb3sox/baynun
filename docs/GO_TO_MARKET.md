@@ -52,6 +52,8 @@
 | **Agency resellers**       | Salla designers and agencies get a 20% recurring revenue share and a co-branded demo.                                          | From beta        |
 | **Proof content**          | 2 posts (AR/EN): "the store support we automated" and "why our bot says I don't know".                                         | Launch week      |
 
+Post by post, 2027-01-05 → 2027-02-04: [marketing/launch-calendar.md](./marketing/launch-calendar.md) (#507).
+
 ## 5. Launch runbook (2027-01-26)
 
 - **T-7:** #142 go-live checklist green. Status page live. Help center (#353) live. KPI dashboard (#352) live.

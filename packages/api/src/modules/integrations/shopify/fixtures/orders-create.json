@@ -1,0 +1,46 @@
+{
+  "id": 5512345678901,
+  "admin_graphql_api_id": "gid://shopify/Order/5512345678901",
+  "name": "#1001",
+  "order_number": 1001,
+  "email": "sara@example.com",
+  "phone": null,
+  "created_at": "2026-11-20T10:00:00+03:00",
+  "currency": "SAR",
+  "total_price": "149.00",
+  "financial_status": "paid",
+  "fulfillment_status": null,
+  "customer_locale": "en",
+  "order_status_url": "https://demo-store.myshopify.com/68000000000/orders/4c1f2e/authenticate?key=abc123",
+  "customer": {
+    "id": 7812345678901,
+    "email": "sara@example.com",
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "phone": "+966500000001"
+  },
+  "shipping_address": {
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "address1": "King Fahd Road",
+    "city": "Riyadh",
+    "country_code": "SA",
+    "phone": "+966 50 000 0001"
+  },
+  "billing_address": {
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "city": "Riyadh",
+    "country_code": "SA",
+    "phone": null
+  },
+  "line_items": [
+    {
+      "id": 13012345678901,
+      "title": "Oud perfume",
+      "quantity": 1,
+      "price": "149.00"
+    }
+  ],
+  "fulfillments": []
+}

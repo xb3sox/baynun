@@ -17,6 +17,10 @@ const links = [
       { title: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
       { title: "docs.label", href: pathsConfig.marketing.docs.index },
       {
+        title: "marketing:changelog.label",
+        href: pathsConfig.marketing.changelog.index,
+      },
+      {
         title: "marketing:security.label",
         href: pathsConfig.marketing.security,
       },

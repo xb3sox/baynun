@@ -62,3 +62,41 @@ The compose project is now `wasil`, so containers and volumes are named `wasil-*
 - A port is already allocated: set another one in `.env`, re-run `pnpm services:start`, and update the matching URL.
 - Env not loaded in a script: prefix it with `pnpm with-env`.
 - Re-create the bucket or re-apply its CORS policy: `docker compose run --rm s3-init`.
+
+## Updating from TurboStarter
+
+Wasil is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Wasil's history, and every later update conflicts again.
+
+```bash
+# Once per clone
+git remote add upstream https://github.com/turbostarter/core.git
+git remote set-url --push upstream no-push   # never push to upstream
+
+# Each update
+git fetch origin && git fetch upstream
+git switch -c chore/upstream-<version> origin/main
+git merge upstream/main                      # resolve conflicts, then commit
+pnpm install
+pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm audit:deps
+git merge-base --is-ancestor upstream/main HEAD && echo "upstream merged"
+git push -u origin chore/upstream-<version>
+```
+
+- Conflicts: keep Wasil's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Wasil removed (mobile app, `es` locale).
+- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Wasil's version when they conflict.
+- Open the PR into `main` with the `human` label, and never auto-merge it. It must land as a merge commit: a squash merge drops upstream from the history, and the next update starts from the old base again.
+
+### Landing the upstream PR
+
+`main` normally blocks merge commits: the repo allows only squash merges, and `main`'s branch protection has "Require linear history" on, applies it to admins, and requires a PR. Pushing the merge commit straight to `main` is blocked too, so the owner lands it through the PR:
+
+1. Settings → General → Pull Requests: turn on "Allow merge commits".
+2. Settings → Branches → the `main` rule (or the ruleset, if `main` moves to one): turn off "Require linear history".
+3. Merge the PR with "Create a merge commit". Not "Squash and merge".
+4. Turn "Require linear history" back on and "Allow merge commits" back off.
+5. Check that upstream is now in `main`'s history. Run it in the clone you merged from, and do not fetch `upstream` first, so `upstream/main` is still the commit you merged. If this fails, the PR was squashed: the next update starts from the old base again.
+
+```bash
+git fetch origin
+git merge-base --is-ancestor upstream/main origin/main && echo "upstream is in main"
+```

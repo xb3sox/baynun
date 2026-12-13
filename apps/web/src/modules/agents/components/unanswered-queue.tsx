@@ -14,6 +14,7 @@ import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { formatCount } from "~/modules/overview/lib/format";
@@ -139,21 +140,11 @@ export function UnansweredQueue({ agentId }: { agentId: string }) {
       {inquiriesQuery.isPending ? (
         <Skeleton className="h-32 w-full" />
       ) : inquiriesQuery.isError ? (
-        <div
-          role="alert"
-          className="border-destructive/30 flex items-center justify-between gap-3 rounded-lg border p-3"
-        >
-          <p className="text-destructive text-sm">
-            {t("agents.unanswered.error")}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => inquiriesQuery.refetch()}
-          >
-            {t("agents.retry")}
-          </Button>
-        </div>
+        <LoadErrorRow
+          title={t("agents.unanswered.error")}
+          retryLabel={t("agents.retry")}
+          onRetry={() => void inquiriesQuery.refetch()}
+        />
       ) : inquiries.length === 0 ? (
         <p className="bg-card text-muted-foreground rounded-lg border p-4 text-sm">
           {t("agents.unanswered.empty")}

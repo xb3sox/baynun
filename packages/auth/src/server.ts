@@ -25,8 +25,12 @@ import { logger } from "@workspace/shared/logger";
 
 import { env } from "./env";
 import { hooks } from "./hooks";
+import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
-import { syncSubscriptionSeats } from "./lib/server";
+import {
+  getOrganizationMembershipLimit,
+  syncSubscriptionSeats,
+} from "./lib/server";
 import { getUrl, isVerifiedUser, trustedOrigins } from "./lib/utils";
 import { ac, roles } from "./rbac";
 import { AuthProvider, SocialProvider, VerificationType } from "./types";
@@ -130,6 +134,7 @@ export const auth = betterAuth({
     user: hooks.user,
   },
   hooks: {
+    before: twoFactorPolicyBeforeHook,
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/organization/leave") {
         return;
@@ -189,6 +194,9 @@ export const auth = betterAuth({
     organization({
       requireEmailVerificationOnInvitation: true,
       allowUserToCreateOrganization: (user) => isVerifiedUser(user),
+      // Plan member limit (#71), checked on add-member and invite accept.
+      membershipLimit: (_user, organization) =>
+        getOrganizationMembershipLimit(organization.id),
       sendInvitationEmail: async (
         { invitation, inviter, organization },
         request,
@@ -212,6 +220,13 @@ export const auth = betterAuth({
       },
       ac,
       roles,
+      // Inbox teams (issue #478): owners/admins create teams and add members.
+      // A new workspace gets no team, and its last team may be removed.
+      teams: {
+        enabled: true,
+        defaultTeam: { enabled: false },
+        allowRemovingAllTeams: true,
+      },
       organizationHooks: hooks.organization,
     }),
     lastLoginMethod({
@@ -283,4 +298,9 @@ export type Permissions = NonNullable<
 
 export * from "./hooks";
 export * from "./lib/server";
+export {
+  getDefaultCannedResponses,
+  seedDefaultCannedResponses,
+} from "./lib/canned-defaults";
 export { CLIENT_IP_HEADER } from "./lib/rate-limit";
+export { eraseUserSignupAttribution } from "./lib/signup-attribution";

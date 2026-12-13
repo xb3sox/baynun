@@ -1,10 +1,12 @@
 /**
  * Issue #44: cursor conversation reads page in SQL by a (created_at, id)
- * cursor with a LIMIT (reads without a cursor keep the full history), and embedding upserts write one UPDATE … FROM (VALUES …).
+ * cursor with a LIMIT (reads without a cursor keep the full history), served
+ * by the message(conversation_id, created_at, id) index, and embedding
+ * upserts write one UPDATE … FROM (VALUES …).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { inArray } from "@workspace/db";
+import { and, asc, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   conversation,
@@ -19,6 +21,7 @@ import { generateId } from "@workspace/shared/utils";
 import {
   CONVERSATION_PAGE_LIMIT,
   getEnrichedConversationMessages,
+  VISITOR_VISIBLE_SENDER_TYPES,
 } from "../modules/chat/service";
 import { createPgVectorStore } from "../modules/knowledge/vector-store";
 
@@ -184,6 +187,78 @@ describe("Issue #44: full history without a cursor", () => {
     expect(page[0]!.id).toBe(rows[1]!.id);
   });
 });
+
+describe("Issue #44: message(conversation_id, created_at, id) index", () => {
+  it("serves a cursor page in order from the index, cursor included", async () => {
+    // Fresh statistics, so the plan does not depend on when autovacuum last
+    // looked at the shared test table.
+    await db.execute(sql`analyze message`);
+    const plan = await db.transaction(async (tx) => {
+      // Test tables are tiny, so a sequential or bitmap scan can win on cost,
+      // and with a one-row estimate `message_conversation_idx` plus a Sort
+      // costs about the same as reading this index in order. Turn those off:
+      // the only plan left without a disabled node reads the page in order
+      // from an index on (conversation_id, created_at, id).
+      await tx.execute(sql`set local enable_seqscan = off`);
+      await tx.execute(sql`set local enable_bitmapscan = off`);
+      await tx.execute(sql`set local enable_sort = off`);
+      await tx.execute(sql`set local enable_incremental_sort = off`);
+      // The same read as a cursor page of getEnrichedConversationMessages.
+      const page = tx
+        .select()
+        .from(message)
+        .where(
+          and(
+            eq(message.conversationId, "i44-explain"),
+            inArray(message.senderType, [...VISITOR_VISIBLE_SENDER_TYPES]),
+            sql`(${message.createdAt}, ${message.id}) > (select c.created_at, c.id from message c where c.id = ${"i44-explain-cursor"})`,
+          ),
+        )
+        .orderBy(asc(message.createdAt), asc(message.id))
+        .limit(CONVERSATION_PAGE_LIMIT);
+      return tx.execute<{ "QUERY PLAN": unknown }>(
+        sql`explain (format json) ${page}`,
+      );
+    });
+
+    const nodes = planNodes(plan[0]?.["QUERY PLAN"]);
+    // Every index scan in the plan, so a failure names the index it chose.
+    const scans = nodes
+      .filter((node) => node["Index Name"] !== undefined)
+      .map(
+        (node) =>
+          `${String(node["Node Type"])} using ${String(node["Index Name"])}`,
+      );
+    // A bitmap scan loses the index order, so only these serve the page.
+    expect(scans).toContainEqual(
+      expect.stringMatching(
+        /^Index (Only )?Scan using message_conversation_created_id_idx$/,
+      ),
+    );
+    const scan = nodes.find(
+      (node) => node["Index Name"] === "message_conversation_created_id_idx",
+    );
+    expect(String(scan?.["Index Cond"])).toMatch(
+      /conversation_id = .*ROW\(created_at, id\) >/,
+    );
+    const nodeTypes = nodes.map((node) => node["Node Type"]);
+    expect(nodeTypes).not.toContain("Sort");
+    expect(nodeTypes).not.toContain("Incremental Sort");
+  });
+});
+
+/** Every node of an `EXPLAIN (FORMAT JSON)` plan, depth first. */
+function planNodes(explained: unknown): Record<string, unknown>[] {
+  const [root] = explained as [{ Plan: Record<string, unknown> }];
+  const nodes: Record<string, unknown>[] = [];
+  const visit = (node: Record<string, unknown>) => {
+    nodes.push(node);
+    const children = (node.Plans ?? []) as Record<string, unknown>[];
+    children.forEach(visit);
+  };
+  visit(root.Plan);
+  return nodes;
+}
 
 describe("Issue #44: batched embedding upsert", () => {
   const sourceA = `i44-src-a-${RUN_ID}`;

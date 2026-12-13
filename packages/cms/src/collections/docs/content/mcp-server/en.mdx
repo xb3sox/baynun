@@ -1,0 +1,47 @@
+---
+title: Connect an AI assistant (MCP)
+description: Let an AI assistant list your agents, add knowledge and read conversation stats with a scoped API key.
+category: dev
+order: 1
+tags: [mcp, api, ai assistant, api key, pricing]
+status: published
+faq:
+  - q: Can the assistant read my conversations?
+    a: No. It reads counts only (conversations, AI replies, unanswered questions), never message text.
+  - q: How do I stop an assistant?
+    a: Revoke its key in Settings → Integrations. Requests with it are refused straight away.
+  - q: Where are the plans and limits for AI assistants?
+    a: At /pricing.json and /llms.txt on this site.
+---
+
+Wasil runs an MCP (Model Context Protocol) server, so an AI assistant can manage your agents with your permission.
+
+## 1. Create a scoped key
+
+Open **Settings → Integrations → API keys**, name the key and tick only what the assistant needs:
+
+| Permission        | MCP tool                 | What it does                                                                       |
+| ----------------- | ------------------------ | ---------------------------------------------------------------------------------- |
+| `agents:read`     | `list_agents`            | Lists your agents (id, name, status).                                              |
+| `knowledge:write` | `add_knowledge_source`   | Adds a text article to an agent's knowledge.                                       |
+| `stats:read`      | `get_conversation_stats` | Conversations, AI replies and unanswered questions per agent for 7, 30 or 90 days. |
+
+Copy the key: it is shown once. Keys made before permissions existed do not work with MCP; create a new one.
+
+## 2. Add the server to your assistant
+
+- **Address:** `https://<this site>/api/v1/mcp` (streamable HTTP)
+- **Header:** `Authorization: Bearer wasil_…`
+
+The assistant sees only the tools your key allows.
+
+## Limits and audit log
+
+- Each key and each client address may make **30 requests a minute**. Past that the server answers `429`; wait a minute.
+- Adding knowledge counts against your plan's sources, storage and spend cap.
+- Every tool call is written to your workspace audit log (`mcp.tool_called`) with the key, the tool and whether it worked.
+
+## For AI assistants
+
+- Plans and limits: `/pricing.json` and `/llms.txt`
+- Public API: `/api/v1/openapi.json`

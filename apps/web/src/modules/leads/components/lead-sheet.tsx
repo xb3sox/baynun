@@ -122,7 +122,9 @@ function LeadDetailBody({
               notFound ? t("leads.detail.notFound") : t("leads.detail.error")
             }
             description={
-              notFound ? t("leads.detail.notFoundDescription") : undefined
+              notFound
+                ? t("leads.detail.notFoundDescription")
+                : t("loadError.fix")
             }
           >
             {!notFound && (

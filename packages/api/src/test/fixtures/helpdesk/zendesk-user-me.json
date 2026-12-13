@@ -1,0 +1,12 @@
+{
+  "user": {
+    "id": 7489421176190,
+    "url": "https://acme.zendesk.com/api/v2/users/7489421176190.json",
+    "name": "Huda Agent",
+    "email": "agent@acme.test",
+    "role": "admin",
+    "active": true,
+    "verified": true,
+    "created_at": "2024-11-02T09:41:12Z"
+  }
+}

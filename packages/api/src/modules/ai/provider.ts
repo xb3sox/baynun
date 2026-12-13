@@ -1,16 +1,22 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
+import { EMBEDDING_VECTOR_DIMENSIONS } from "@workspace/db/schema";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../env";
+import { canonicalChatModelId, parseChatModelId } from "./model-id";
 import {
   builtInModelPrice,
   DEFAULT_CHAT_MODEL,
   parseModelPrices,
 } from "./pricing";
 
+import type { ChatModelProvider } from "./model-id";
 import type { ModelPrice } from "./pricing";
 import type { EmbeddingModel, LanguageModel } from "ai";
 
@@ -19,7 +25,9 @@ export { DEFAULT_CHAT_MODEL } from "./pricing";
 /**
  * The one place that knows which model provider the platform talks to.
  * Every chat, utility (query rewrite, vision, /api/ai/chat) and embedding
- * call builds its model here; nothing else imports `@ai-sdk/openai`.
+ * call builds its model here; nothing else imports an `@ai-sdk/*` provider.
+ * Per-agent chat models may also be Anthropic's, Google's or a self-hosted
+ * OpenAI-compatible server's (issue #534, `model-id.ts`).
  *
  * "openai" means any OpenAI-compatible API (OpenAI itself, or a gateway /
  * local server at AI_BASE_URL). "offline" is the deterministic local path
@@ -33,8 +41,11 @@ export const OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1";
 export const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 /** The model id the offline deterministic embedder reports. */
 export const OFFLINE_EMBEDDING_MODEL = "deterministic-test-1536";
-/** `document_chunk.embedding` is `vector(1536)`; changing it is a data migration. */
-export const STORED_EMBEDDING_DIMENSIONS = 1536;
+/**
+ * Size of `document_chunk.embedding`; changing it is a data migration
+ * (docs/runbooks/embedding-dimension-migration.md).
+ */
+export const STORED_EMBEDDING_DIMENSIONS = EMBEDDING_VECTOR_DIMENSIONS;
 
 /** OpenAI embedding models that can be stored (migrations may pick these). */
 const OPENAI_EMBEDDING_MODELS = new Set([
@@ -54,6 +65,10 @@ export interface AiEnvInput {
   AI_EMBEDDING_MODEL?: string;
   AI_EMBEDDING_DIMENSIONS?: string | number;
   AI_MODEL_PRICES?: string;
+  ANTHROPIC_API_KEY?: string;
+  GOOGLE_GENERATIVE_AI_API_KEY?: string;
+  AI_COMPAT_BASE_URL?: string;
+  AI_COMPAT_API_KEY?: string;
 }
 
 export interface AiConfig {
@@ -74,6 +89,13 @@ export interface AiConfig {
   modelPrices: ReadonlyMap<string, ModelPrice>;
   /** AI_MODEL_PRICES is set but malformed. */
   modelPricesInvalid: boolean;
+  /** `anthropic:` chat models (issue #534); unset: not offered. */
+  anthropicApiKey: string | undefined;
+  /** `google:` chat models; unset: not offered. */
+  googleApiKey: string | undefined;
+  /** `compat:` chat models (vLLM with Jais or ALLaM); unset: not offered. */
+  compatBaseURL: string | undefined;
+  compatApiKey: string | undefined;
 }
 
 const trimmed = (value: string | undefined) => {
@@ -126,6 +148,10 @@ export function resolveAiConfig(source: AiEnvInput): AiConfig {
     production,
     modelPrices: modelPrices ?? new Map(),
     modelPricesInvalid: modelPrices === null,
+    anthropicApiKey: trimmed(source.ANTHROPIC_API_KEY),
+    googleApiKey: trimmed(source.GOOGLE_GENERATIVE_AI_API_KEY),
+    compatBaseURL: trimmed(source.AI_COMPAT_BASE_URL)?.replace(/\/+$/, ""),
+    compatApiKey: trimmed(source.AI_COMPAT_API_KEY),
   };
 }
 
@@ -152,7 +178,7 @@ export function validateAiConfig(config: AiConfig): string[] {
     errors.push(
       `AI_EMBEDDING_DIMENSIONS=${String(config.embeddingDimensions)} does not match the stored vector column (vector(${STORED_EMBEDDING_DIMENSIONS})). ` +
         `Use an embedding model that returns ${STORED_EMBEDDING_DIMENSIONS} dimensions, or AI_EMBEDDING_PROVIDER=offline. ` +
-        "Changing the stored dimension is a data migration (new column size and re-embedding every chunk).",
+        "Changing the stored dimension is a data migration: docs/runbooks/embedding-dimension-migration.md.",
     );
   }
   return errors;
@@ -183,19 +209,69 @@ export function createAiProvider(
 }
 
 /**
- * A chat model by name. OpenAI itself keeps the Responses API the SDK
- * defaults to; compatible servers (Ollama, vLLM, gateways) get Chat
- * Completions, the endpoint they all implement.
+ * Whether a chat model provider can be called: OpenAI is the platform's
+ * own (its absence is the offline / unconfigured mode); the others need
+ * their key, or the self-hosted server's base URL.
+ */
+export function isModelProviderConfigured(
+  provider: ChatModelProvider,
+  config: AiConfig = aiConfig,
+): boolean {
+  switch (provider) {
+    case "openai":
+      return true;
+    case "anthropic":
+      return !!config.anthropicApiKey;
+    case "google":
+      return !!config.googleApiKey;
+    case "compat":
+      return !!config.compatBaseURL;
+  }
+}
+
+/**
+ * A chat model by (provider-qualified) name. OpenAI itself keeps the
+ * Responses API the SDK defaults to; compatible servers (Ollama, vLLM,
+ * gateways, the `compat:` endpoint) get Chat Completions, the endpoint they
+ * all implement. Throws for a provider that is not configured: the catalog
+ * never offers its models.
  */
 export function resolveLanguageModel(
   modelName: string,
   config: AiConfig = aiConfig,
   options: { fetch?: typeof globalThis.fetch } = {},
 ): LanguageModel {
-  const provider = createAiProvider(config, options);
-  return config.compatibleEndpoint
-    ? provider.chat(modelName)
-    : provider(modelName);
+  const { provider, name } = parseChatModelId(modelName);
+  if (!isModelProviderConfigured(provider, config)) {
+    throw new Error(
+      `Chat model provider "${provider}" is not configured (model ${modelName})`,
+    );
+  }
+  const fetch = options.fetch ? { fetch: options.fetch } : {};
+  switch (provider) {
+    case "anthropic":
+      return createAnthropic({ apiKey: config.anthropicApiKey, ...fetch })(
+        name,
+      );
+    case "google":
+      return createGoogleGenerativeAI({
+        apiKey: config.googleApiKey,
+        ...fetch,
+      })(name);
+    case "compat":
+      return createOpenAICompatible({
+        name: "compat",
+        baseURL: config.compatBaseURL ?? "",
+        apiKey: config.compatApiKey,
+        // Usage in the stream, so self-hosted turns are metered.
+        includeUsage: true,
+        ...fetch,
+      }).chatModel(name);
+    case "openai": {
+      const openai = createAiProvider(config, options);
+      return config.compatibleEndpoint ? openai.chat(name) : openai(name);
+    }
+  }
 }
 
 export function resolveEmbeddingModel(
@@ -260,7 +336,61 @@ export function isSourceEmbeddingCompatible(
   );
 }
 
+/**
+ * Where vectors were embedded, stored next to the model name (issue #199):
+ * the same model name served by another endpoint (another Ollama box, a
+ * gateway) is another embedding space.
+ */
+export interface EmbeddingOrigin {
+  /** "openai" (any OpenAI-compatible API) or "offline" (lexical); null: unknown. */
+  embeddingProvider: string | null;
+  /** The API host for "openai", null offline. Never a key or path. */
+  embeddingEndpoint: string | null;
+}
+
+/** The host (and port) of an API base URL: no credentials, path or query. */
+export function embeddingEndpointHost(baseURL: string): string {
+  try {
+    return new URL(baseURL).host;
+  } catch {
+    return baseURL.trim().toLowerCase();
+  }
+}
+
+/** The origin of vectors the configured embedding provider writes. */
+export interface ConfiguredEmbeddingOrigin extends EmbeddingOrigin {
+  embeddingProvider: "openai" | "offline";
+}
+
+/** The origin new vectors get from the configured embedding provider. */
+export function configuredEmbeddingOrigin(
+  config: AiConfig = aiConfig,
+): ConfiguredEmbeddingOrigin {
+  return isEmbeddingLive(config)
+    ? {
+        embeddingProvider: "openai",
+        embeddingEndpoint: embeddingEndpointHost(config.baseURL),
+      }
+    : { embeddingProvider: "offline", embeddingEndpoint: null };
+}
+
+/**
+ * Stored vectors can be reused or queried only when they came from the
+ * configured provider and endpoint. An unknown origin (null) never matches.
+ */
+export function isConfiguredEmbeddingOrigin(
+  stored: EmbeddingOrigin,
+  config: AiConfig = aiConfig,
+): boolean {
+  const expected = configuredEmbeddingOrigin(config);
+  return (
+    stored.embeddingProvider === expected.embeddingProvider &&
+    stored.embeddingEndpoint === expected.embeddingEndpoint
+  );
+}
+
 const replacedUnpricedModels = new Set<string>();
+const replacedUnconfiguredModels = new Set<string>();
 
 /**
  * The model a chat turn uses. A stored per-version model name (an OpenAI
@@ -274,6 +404,18 @@ export function resolveChatModel(
   config: AiConfig = aiConfig,
 ): string {
   if (config.chatModelPinned || config.compatibleEndpoint || !storedModel) {
+    return config.chatModel;
+  }
+  // Issue #534: a stored model whose provider key was removed since.
+  const { provider } = parseChatModelId(storedModel);
+  if (!isModelProviderConfigured(provider, config)) {
+    if (!replacedUnconfiguredModels.has(storedModel)) {
+      replacedUnconfiguredModels.add(storedModel);
+      logger.warn(
+        { storedModel, provider, model: config.chatModel },
+        "Stored agent model's provider is not configured: the platform model answers",
+      );
+    }
     return config.chatModel;
   }
   // Production never meters a turn at cost 0 (issue #228): a stored model
@@ -292,18 +434,32 @@ export function resolveChatModel(
   return storedModel;
 }
 
-/** A model's price: the operator's (AI_MODEL_PRICES) first, else built in. */
+/**
+ * A model's price: the operator's (AI_MODEL_PRICES) first, else built in.
+ * `openai:gpt-4o` is priced as `gpt-4o`.
+ */
 export function modelPrice(
   model: string,
   config: AiConfig = aiConfig,
 ): ModelPrice | undefined {
-  return config.modelPrices.get(model) ?? builtInModelPrice(model);
+  return (
+    config.modelPrices.get(model) ??
+    config.modelPrices.get(canonicalChatModelId(model)) ??
+    builtInModelPrice(model)
+  );
 }
 
 export const isChatLive = (config: AiConfig = aiConfig) =>
   config.chatProvider === "openai";
 export const isEmbeddingLive = (config: AiConfig = aiConfig) =>
   config.embeddingProvider === "openai";
+/**
+ * Both chat and embeddings run the deterministic offline path on purpose, so
+ * no turn can reach a paid model. The widget chat says so in `X-Ai-Offline`
+ * for the staging load test's spend check (#708).
+ */
+export const isAiOffline = (config: AiConfig = aiConfig) =>
+  config.chatProvider === "offline" && config.embeddingProvider === "offline";
 
 /** Production without a chat provider: a translated 503, never a fake answer. */
 export function assistantNotConfiguredError(): HttpException {

@@ -439,6 +439,21 @@ describe("isSubscriptionActive", () => {
     ).toBe(false);
   });
 
+  it("does not count a period-bound period that has not started yet", () => {
+    const row = {
+      status: SubscriptionStatus.ACTIVE,
+      store: "moyasar",
+      periodEndsAt: new Date(now.getTime() + 60_000),
+    };
+    expect(
+      isSubscriptionActive({
+        ...row,
+        periodStartsAt: new Date(now.getTime() + 1).toISOString(),
+      }),
+    ).toBe(false);
+    expect(isSubscriptionActive({ ...row, periodStartsAt: now })).toBe(true);
+  });
+
   it("keeps provider-renewed subscriptions on status alone", () => {
     expect(
       isSubscriptionActive({

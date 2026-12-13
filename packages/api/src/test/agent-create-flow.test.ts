@@ -13,6 +13,7 @@ import { auth } from "@workspace/auth/server";
 import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent as agentTable,
+  agentVersion,
   aiCostEvent,
   auditEvent,
   customer,
@@ -122,7 +123,8 @@ vi.mock("../modules/knowledge/crawler", async (importOriginal) => {
 });
 
 const ORIGIN = "http://localhost:3000";
-const PREMIUM_MONTHLY_VARIANT = "price_1SnNneF6GIkBZmgVdX4GP7O8";
+const STARTER_MONTHLY_VARIANT = "starter-month-sar";
+const GROWTH_MONTHLY_VARIANT = "growth-month-sar";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const createdOrgIds: string[] = [];
@@ -169,6 +171,11 @@ async function createOrg(label: string, userId: string) {
   });
   if (!org) throw new Error("Failed to create organization");
   createdOrgIds.push(org.id);
+  // These cases test the free plan: end the new workspace's trial (#71).
+  await db
+    .update(organization)
+    .set({ trialEndsAt: null })
+    .where(eq(organization.id, org.id));
   return org.id;
 }
 
@@ -391,6 +398,128 @@ describe("URL-first agent creation API", () => {
     expect(afterBack.latestVersion.refusalPhrase).toBe(
       "I could not verify that from the available sources.",
     );
+  });
+
+  it("limits the model picker to the plan's models (issue #102)", async () => {
+    const { agent } = await create({ name: "Model picker", language: "en" });
+
+    const listed = await call(owner.cookie, `/${orgId}/agents/models`, {
+      method: "GET",
+    });
+    expect(listed.status).toBe(200);
+    const { plan, models, lockedModels, defaultModel } =
+      (await listed.json()) as {
+        plan: string;
+        models: { model: string; creditMultiplier: number }[];
+        lockedModels: { model: string; creditMultiplier: number }[];
+        defaultModel: string;
+      };
+    expect(plan).toBe("free");
+    // Issue #416: the picker shows models above the plan as locked, and the
+    // model that answers when the stored one is off the plan.
+    expect(lockedModels.map((m) => m.model)).toContain("gpt-4o");
+    expect(models.map((m) => m.model)).toContain(defaultModel);
+    expect(models.map((m) => m.model)).toContain("gpt-4o-mini");
+    expect(models.map((m) => m.model)).not.toContain("gpt-4o");
+
+    const refused = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "gpt-4o" },
+    });
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { code: string }).code).toBe(
+      "agent.model_not_in_plan",
+    );
+
+    const allowed = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "gpt-4.1-nano" },
+    });
+    expect(allowed.status).toBe(200);
+    const { version } = (await allowed.json()) as {
+      version: { modelName: string };
+    };
+    expect(version.modelName).toBe("gpt-4.1-nano");
+
+    // Unpublished: the latest version answers.
+    const draftOnly = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "GET",
+    });
+    expect(
+      ((await draftOnly.json()) as { activeModelName: string | null })
+        .activeModelName,
+    ).toBe("gpt-4.1-nano");
+
+    // Published: a model change is a draft until the next release, so the
+    // released version's model is the one that answers (PR #420 review).
+    const published = await call(
+      owner.cookie,
+      `/${orgId}/agents/${agent.id}/releases`,
+      { method: "POST", body: {} },
+    );
+    expect(published.status).toBe(201);
+    const draft = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "gpt-4o-mini" },
+    });
+    expect(draft.status).toBe(200);
+    const afterDraft = await call(
+      owner.cookie,
+      `/${orgId}/agents/${agent.id}`,
+      {
+        method: "GET",
+      },
+    );
+    const detail = (await afterDraft.json()) as {
+      activeModelName: string | null;
+      latestVersion: { modelName: string };
+    };
+    expect(detail.latestVersion.modelName).toBe("gpt-4o-mini");
+    expect(detail.activeModelName).toBe("gpt-4.1-nano");
+
+    // Re-sending the agent's current model with another edit is not a model
+    // change: it is never refused, even when the model is off the plan list.
+    await db
+      .update(agentVersion)
+      .set({ modelName: "gpt-4-turbo" })
+      .where(eq(agentVersion.agentId, agent.id));
+    const unchanged = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "gpt-4-turbo", systemPrompt: "Be brief." },
+    });
+    expect(unchanged.status).toBe(200);
+  });
+
+  it("lists models with their provider and refuses unevaluated ones (issue #534)", async () => {
+    const { agent } = await create({ name: "Providers", language: "en" });
+
+    const listed = await call(owner.cookie, `/${orgId}/agents/models`, {
+      method: "GET",
+    });
+    const { models } = (await listed.json()) as {
+      models: { model: string; provider: string }[];
+    };
+    expect(models.find((m) => m.model === "gpt-4o-mini")?.provider).toBe(
+      "openai",
+    );
+    // No provider key and no recorded golden-set run here: never offered.
+    expect(models.every((m) => m.provider === "openai")).toBe(true);
+    const refused = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "anthropic:claude-haiku-5-5" },
+    });
+    expect(refused.status).toBe(403);
+
+    // The qualified form of an OpenAI model is stored under its bare name.
+    const qualified = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
+      method: "PATCH",
+      body: { modelName: "openai:gpt-4.1-nano" },
+    });
+    expect(qualified.status).toBe(200);
+    const { version } = (await qualified.json()) as {
+      version: { modelName: string };
+    };
+    expect(version.modelName).toBe("gpt-4.1-nano");
   });
 
   it("keeps a deliberately empty question list when switching language", async () => {
@@ -1172,7 +1301,7 @@ describe("URL-first agent creation API", () => {
     expect(source.status).toBe(403);
   });
 
-  it("lets only premium and higher plans hide the Powered by badge", async () => {
+  it("lets only the Growth plan hide the Powered by badge", async () => {
     const { agent } = await create({ name: "Badge", language: "en" });
     const hide = { branding: { showPoweredBy: false } };
     const publicBadge = async () => {
@@ -1218,13 +1347,26 @@ describe("URL-first agent creation API", () => {
     await db.insert(subscription).values({
       customerId,
       externalId: `sub_badge_${RUN_ID}`,
-      variantId: PREMIUM_MONTHLY_VARIANT,
+      variantId: STARTER_MONTHLY_VARIANT,
       status: "active",
       store: "stripe",
       periodStartsAt: new Date(Date.now() - 86_400_000),
       periodEndsAt: new Date(Date.now() + 29 * 86_400_000),
     });
     try {
+      // Starter keeps the badge (#350).
+      const onStarter = await call(
+        owner.cookie,
+        `/${orgId}/agents/${agent.id}`,
+        { method: "PATCH", body: hide },
+      );
+      expect(onStarter.status).toBe(403);
+      expect(await publicBadge()).toBe(true);
+
+      await db
+        .update(subscription)
+        .set({ variantId: GROWTH_MONTHLY_VARIANT })
+        .where(eq(subscription.customerId, customerId));
       const allowed = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
         method: "PATCH",
         body: hide,

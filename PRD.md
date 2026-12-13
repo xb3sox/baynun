@@ -119,14 +119,13 @@ flowchart TD
 
 ## 5. Explicit MVP Exclusions
 
+> **Scope update (2026-12-08, owner decision):** voice and telephony, email, social channels (WhatsApp, Messenger, Instagram) and outbound campaigns are now in scope. Tracked in #21 (Channels & Inbox), #482 (Voice) and #483 (Outbound).
+
 The following capabilities are deferred to post-MVP phases (Phase 2–4):
 
-- Voice and telephony channels (Twilio, WebRTC).
-- Email automation and inbox triage.
-- Social channels (WhatsApp, Facebook Messenger, Instagram DM, Slack bot).
+- Slack bot channel.
 - Native mobile applications (Expo mobile app deferred; focus on web and responsive widget).
 - Autonomous commerce transactions (automatic refunds, order placement without confirmation).
-- Outbound proactive marketing campaigns.
 - Fine-tuning and custom model weight training.
 - Enterprise SSO / SCIM provisioning (SAML/Okta).
 - Regulated healthcare (HIPAA) production environments.

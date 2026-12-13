@@ -1,14 +1,20 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl as getSignedUrlCommand } from "@aws-sdk/s3-request-presigner";
 
+import { listObjectsSchema, storageKeySchema } from "../../lib/schema";
 import { env } from "./env";
 import { s3 } from "./sdk";
 
-import type { GetObjectUrlInput, GetUploadUrlInput } from "../../lib/schema";
+import type {
+  GetObjectUrlInput,
+  GetUploadUrlInput,
+  ListObjectsInput,
+} from "../../lib/schema";
 import type { StorageProviderStrategy } from "../types";
 
 export const strategy = {
@@ -77,5 +83,38 @@ export const strategy = {
     );
 
     return { url };
+  },
+  listObjects: async (input: ListObjectsInput) => {
+    const { prefix } = listObjectsSchema.parse(input);
+    const paths: string[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const page = await s3().send(
+        new ListObjectsV2Command({
+          Bucket: env.S3_BUCKET,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const object of page.Contents ?? []) {
+        if (object.Key) paths.push(object.Key);
+      }
+      continuationToken = page.IsTruncated
+        ? page.NextContinuationToken
+        : undefined;
+    } while (continuationToken);
+
+    return { paths };
+  },
+  // Erase deletes listed keys and row paths, so a ".." inside a filename
+  // must not block it (storageKeySchema, not storagePathSchema).
+  deleteObject: async ({ path }: GetObjectUrlInput) => {
+    await s3().send(
+      new DeleteObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: storageKeySchema.parse(path),
+      }),
+    );
   },
 } satisfies StorageProviderStrategy;

@@ -28,8 +28,10 @@ describe("worker build", () => {
     // preset validates.
     const topLevelInits = bundle.match(/^init_\w+\(\);$/gm) ?? [];
     expect(topLevelInits[0]).toBe("init_startup_guard();");
-    // The PDF parser loads its worker thread file next to the bundle.
+    // The PDF and XLSX parsers load their worker thread files next to the
+    // bundle.
     expect(existsSync(path.join(outdir, "pdf-parse-worker.mjs"))).toBe(true);
+    expect(existsSync(path.join(outdir, "xlsx-parse-worker.mjs"))).toBe(true);
   }, 120_000);
 
   it("declares every package the bundle imports as a production dependency", async () => {

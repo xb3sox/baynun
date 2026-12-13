@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { useQuery } from "@tanstack/react-query";
 import { DefaultChatTransport } from "ai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as z from "zod";
@@ -44,6 +45,7 @@ import { Switch } from "@workspace/ui-web/switch";
 
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
+import { agentBehaviourQuery } from "../behaviour/behaviour";
 import { useApiErrorText } from "../hooks/use-api-error-text";
 import { apiErrorFromChatError } from "../lib/api-error";
 import { correctionDraft } from "../lib/playground";
@@ -79,12 +81,15 @@ type CitationSource = z.infer<typeof messageSourceSchema>;
 
 export function PlaygroundView({
   agentId,
-  suggestions = [],
+  suggestions: suggestionsProp,
   withPanel = false,
   className,
 }: {
   agentId: string;
-  /** Starter questions shown while the conversation is empty. */
+  /**
+   * Starter questions shown while the conversation is empty. The Test tab
+   * leaves it out and shows the agent's saved ones (issue #101).
+   */
   suggestions?: string[];
   /**
    * The agent's Test tab: sources and quick settings beside the chat (a
@@ -107,6 +112,12 @@ export function PlaygroundView({
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
   const storageKey = `wasil:playground:${orgId}:${agentId}`;
+  const behaviourQuery = useQuery({
+    ...agentBehaviourQuery(orgId, agentId),
+    enabled: withPanel && !suggestionsProp && !!orgId,
+  });
+  const suggestions =
+    suggestionsProp ?? behaviourQuery.data?.agent.suggestedPrompts ?? [];
 
   const [input, setInput] = useState("");
   const [strictGrounding, setStrictGrounding] = useState(false);
@@ -365,11 +376,15 @@ export function PlaygroundView({
           <MessageScrollerViewport>
             <MessageScrollerContent className="gap-4 py-2">
               {messagesToDisplay.length === 0 && !isLoading ? (
-                <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center py-12 text-center text-sm">
-                  <Icons.MessageCircle className="mb-2 size-8 opacity-60" />
-                  <p>{t("agents.playgroundEmpty")}</p>
+                <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center text-sm">
+                  <span className="bg-accent text-accent-foreground grid size-11 place-items-center rounded-xl">
+                    <Icons.MessageCircle aria-hidden className="size-5" />
+                  </span>
+                  <p className="max-w-md text-pretty">
+                    {t("agents.playgroundEmpty")}
+                  </p>
                   {suggestions.length > 0 && (
-                    <div className="mt-4 flex flex-col items-center gap-2">
+                    <div className="mt-2 flex flex-col items-center gap-2">
                       <p className="text-foreground text-xs font-medium">
                         {t("agents.suggestionsLabel")}
                       </p>
@@ -381,7 +396,7 @@ export function PlaygroundView({
                               variant="outline"
                               size="sm"
                               dir="auto"
-                              className="h-auto min-h-9 text-start whitespace-normal"
+                              className="h-auto min-h-9 rounded-full px-4 text-start whitespace-normal"
                               onClick={() => submit(question)}
                             >
                               {question}
@@ -502,7 +517,7 @@ export function PlaygroundView({
             disabled={!input.trim() || isLoading}
             onClick={() => submit(input)}
           >
-            <Icons.SendHorizontal className="size-4" />
+            <Icons.SendHorizontal className="size-4 rtl:-scale-x-100" />
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
@@ -573,7 +588,7 @@ export function PlaygroundView({
 
       <aside
         aria-label={t("agents.playgroundPanel")}
-        className="bg-card hidden rounded-lg border p-4 lg:block"
+        className="bg-muted/60 hidden rounded-xl p-4 lg:block"
       >
         {panel("playground-aside")}
       </aside>

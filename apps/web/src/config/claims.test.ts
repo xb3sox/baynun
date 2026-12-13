@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { CLAIM_KEYS, CLAIM_PATTERNS, claimKey, claims } from "./claims";
+import {
+  CLAIM_FEATURES,
+  CLAIM_KEYS,
+  CLAIM_PATTERNS,
+  claimKey,
+  claims,
+} from "./claims";
 
 import type { ClaimFlag, Claims } from "./claims";
 
@@ -11,11 +17,11 @@ interface Tree {
 
 const FLAGS = Object.keys(claims) as ClaimFlag[];
 
-const read = (locale: string) =>
+const read = (locale: string, ns = "marketing") =>
   JSON.parse(
     readFileSync(
       new URL(
-        `../../../../packages/i18n/src/translations/${locale}/marketing.json`,
+        `../../../../packages/i18n/src/translations/${locale}/${ns}.json`,
         import.meta.url,
       ),
       "utf8",
@@ -62,6 +68,28 @@ const rendered = (locale: string, state: Claims) => {
   return renderable(locale, state).filter(([key]) => !replaced.has(key));
 };
 
+/** `WHATSAPP` → `feature.whatsapp`, as the pricing page keys it. */
+const featureKey = (feature: string) =>
+  `feature.${feature.toLowerCase().replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}`;
+
+/** `docs/BRAND.md`, the copy rules AI-drafted posts follow. */
+const brandGuide = () =>
+  readFileSync(new URL("../../../../docs/BRAND.md", import.meta.url), "utf8");
+
+/** The "Social" section of `docs/BRAND.md`. */
+const brandSocialSection = () =>
+  brandGuide()
+    .split(/^## /m)
+    .find((section) => /^\d+\. Social\b/.test(section)) ?? "";
+
+/**
+ * Wording that has the agent hand a conversation to the team by itself when
+ * it can't answer. It doesn't: the refusal is saved and logged as an
+ * unresolved question, and the customer asks for a person instead.
+ */
+const AUTO_HANDOFF =
+  /سأحو\u0651?لك|يحو\u0651?ل المحادثة|I'll connect you|hands? (?:the )?(?:conversation|chat) (?:over|to)/gi;
+
 const allOn = Object.fromEntries(FLAGS.map((flag) => [flag, true])) as Record<
   ClaimFlag,
   boolean
@@ -76,6 +104,15 @@ describe("claims registry", () => {
       pdplReviewed: false,
       hasCustomerProof: false,
     });
+  });
+
+  it("lists every claim in the social rules of BRAND.md", () => {
+    const social = brandSocialSection();
+    expect(FLAGS.filter((flag) => !social.includes(`\`${flag}\``))).toEqual([]);
+  });
+
+  it("never has the agent hand a chat over by itself in BRAND.md", () => {
+    expect(brandGuide().match(AUTO_HANDOFF)).toBeNull();
   });
 
   it("picks the Live variant only when the claim holds", () => {
@@ -131,5 +168,24 @@ describe("claims registry", () => {
         expect(offenders).toEqual([]);
       },
     );
+  });
+
+  describe.each(["ar", "en"])("%s pricing plan copy (billing)", (locale) => {
+    const planStrings = flatten(read(locale, "billing")).filter(([key]) =>
+      /^(plan|feature)\./.test(key),
+    );
+
+    it.each(FLAGS)("renders no %s wording while that claim is off", (flag) => {
+      const gated = new Set(
+        Object.entries(CLAIM_FEATURES)
+          .filter(([, f]) => f === flag)
+          .map(([feature]) => featureKey(feature)),
+      );
+      const offenders = planStrings
+        .filter(([key]) => !gated.has(key))
+        .filter(([, text]) => CLAIM_PATTERNS[flag].test(text))
+        .map(([key]) => key);
+      expect(offenders).toEqual([]);
+    });
   });
 });

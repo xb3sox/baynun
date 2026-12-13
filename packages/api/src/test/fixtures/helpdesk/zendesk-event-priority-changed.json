@@ -1,0 +1,10 @@
+{
+  "account_id": 17839070,
+  "detail": { "id": "35436", "status": "OPEN" },
+  "event": { "current": "HIGH", "previous": null },
+  "id": "6a0e7f5b-1e2d-4f0a-9d11-0c2b9d7a8e33",
+  "subject": "zen:ticket:35436",
+  "time": "2025-01-15T06:40:00.000000000Z",
+  "type": "zen:event-type:ticket.priority_changed",
+  "zendesk_event_version": "2022-11-06"
+}

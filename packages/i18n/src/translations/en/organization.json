@@ -12,8 +12,8 @@
   "settings": {
     "title": "Settings",
     "header": {
-      "title": "Organization settings",
-      "description": "Manage your organization settings and preferences."
+      "title": "Workspace settings",
+      "description": "Your workspace name, logo, time zone and security."
     }
   },
   "invitations": {
@@ -72,11 +72,11 @@
     "title": "Members",
     "header": {
       "title": "Organization members",
-      "description": "Manage your organization members, invitations and roles."
+      "description": "Members, invitations and roles in this workspace."
     },
     "invite": {
       "title": "Invite member",
-      "description": "To add a new member to your organization, send them an invitation.",
+      "description": "Send an invitation to add someone to this workspace.",
       "info": "You can invite multiple members at once.",
       "missingPermission": "You need additional permissions to invite members to this organization.",
       "success_one": "Member invited successfully!",
@@ -102,14 +102,29 @@
       "success": "Member removed successfully!",
       "title": "Remove {{name}}",
       "description": "{{name}} loses access to this workspace right away. To bring them back, you will need to invite them again."
-    }
+    },
+    "inviteCta": "Invite members"
   },
   "name": {
     "edit": {
-      "description": "Please enter your organization name, or a display name you are comfortable with.",
-      "success": "Organization name updated successfully!",
-      "info": "Please use 32 characters at maximum.",
-      "missingPermission": "You need additional permissions to manage your organization's name."
+      "description": "The name your team and your customers see.",
+      "success": "Workspace name updated.",
+      "info": "Up to 32 characters.",
+      "missingPermission": "Only owners and admins can change the workspace name."
+    }
+  },
+  "twoFactorPolicy": {
+    "edit": {
+      "title": "Two-factor authentication",
+      "label": "Require 2FA for owners and admins",
+      "description": "Owners and admins without two-factor authentication are blocked from workspace settings and data until they enable it. Members are not affected.",
+      "enabled": "Two-factor authentication is now required for owners and admins.",
+      "disabled": "Two-factor authentication is no longer required.",
+      "enableYourselfFirst": "Enable two-factor authentication on your own account before requiring it.",
+      "blocked": "This workspace requires two-factor authentication for owners and admins. Enable it to continue.",
+      "enableLink": "Enable two-factor authentication",
+      "info": "Every change is recorded in the audit log.",
+      "missingPermission": "You need additional permissions to change this setting."
     }
   },
   "timeZone": {
@@ -123,43 +138,103 @@
     }
   },
   "logo": {
-    "description": "This is your organization logo.\nClick on the logo to upload a custom one from your files.",
-    "info": "While not required, adding a logo is highly recommended.",
-    "missingPermission": "You need additional permissions to manage your organization's logo.",
+    "description": "Shown next to the workspace name in the dashboard.\nClick the logo to upload an image.",
+    "info": "Optional. A square image works best.",
+    "missingPermission": "Only owners and admins can change the logo.",
     "update": {
-      "success": "Organization logo updated successfully!"
+      "success": "Logo updated."
     },
     "remove": {
-      "success": "Organization logo removed successfully!"
+      "success": "Logo removed."
     }
   },
   "leave": {
-    "title": "Leave organization",
-    "description": "Revoke your access to this organization. Any resources you've added to the organization will remain.",
-    "cta": "Leave organization",
-    "disclaimer": "Are you sure you want to leave this organization?\n\nYou will no longer have access to its resources and will need to be invited again to join.\n\nDo you want to continue?",
-    "success": "You have left the organization successfully!",
-    "cannotLeaveAsOnlyOwner": "To leave this organization, ensure at least one more member has the Owner role."
+    "title": "Leave workspace",
+    "description": "You lose access to this workspace. Agents, sources and conversations you added stay.",
+    "cta": "Leave workspace",
+    "disclaimer": "Leave this workspace?\n\nYou lose access to it right away. To come back, someone must invite you again.",
+    "success": "You left the workspace.",
+    "cannotLeaveAsOnlyOwner": "Make another member an owner before you leave."
   },
   "delete": {
-    "title": "Delete organization",
-    "description": "Permanently remove this organization and all of its contents from the Wasil platform. This action is not reversible, so please continue with caution.",
-    "cta": "Delete organization",
-    "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
-    "success": "Organization deleted successfully!",
+    "title": "Delete workspace",
+    "description": "Deletes this workspace with its agents, knowledge, conversations and members. This can't be undone.",
+    "cta": "Delete workspace",
+    "disclaimer": "Delete this workspace?\n\nIts agents, knowledge, conversations and members will be deleted. This can't be undone.",
+    "success": "Workspace deleted.",
     "blocker": {
-      "missingPermission": "You need additional permissions to delete this organization.",
+      "missingPermission": "Only the workspace owner can delete it.",
       "subscriptions": {
         "title_one": "Active subscription",
         "title_other": "Active subscriptions",
-        "description_one": "This organization has 1 active subscription. Please cancel all subscriptions before deleting.",
-        "description_other": "This organization has {{count}} active subscriptions. Please cancel all subscriptions before deleting."
+        "description_one": "This workspace has 1 active subscription. Cancel it before you delete the workspace.",
+        "description_other": "This workspace has {{count}} active subscriptions. Cancel them before you delete the workspace."
       }
     }
   },
+  "privacy": {
+    "header": {
+      "title": "Data & privacy",
+      "description": "Export your workspace data, choose how long conversations are kept, and find where to erase a contact or the whole workspace."
+    },
+    "retry": "Try again",
+    "export": {
+      "title": "Export workspace data",
+      "description": "Download a copy of your workspace data as one JSON file, for your records or to answer a customer's request for their data.",
+      "includes": "Includes members, invitations, AI agents and their versions, knowledge source details, contacts, conversations and their messages, attachment details, message feedback, leads, appointment requests, WhatsApp opt-outs, unanswered questions, notifications, AI usage and audit events.",
+      "excludes": "Never includes passwords, API keys, webhook secrets, channel tokens or other secrets. Attachment and knowledge files are not included, only their details. Very large sections keep their newest rows, and the file names any section that was cut.",
+      "cta": "Download export",
+      "preparing": "Preparing export...",
+      "done": "Export downloaded",
+      "failed": "The export was not downloaded",
+      "info": "Up to 5 exports an hour, each recorded in the audit log. Store the file securely: it holds your customers' personal data.",
+      "ownerOnly": "Only the workspace owner can export data."
+    },
+    "retention": {
+      "title": "Conversation retention",
+      "description": "Conversations are kept while the workspace is active unless you choose a window. With a window, conversations with no activity for that long are deleted automatically.",
+      "label": "Keep conversations",
+      "options": {
+        "off": "While the workspace is active (default)",
+        "90": "Delete after 90 days without activity",
+        "180": "Delete after 180 days without activity",
+        "365": "Delete after 365 days without activity"
+      },
+      "warningTitle": "This deletes conversations permanently",
+      "warningBody": "Within about an hour of saving, every conversation with no activity in the last {{days}} days is deleted with its messages, attachments and appointment requests. Leads stay, without the conversation. This cannot be undone.",
+      "confirmTitle": "Delete old conversations?",
+      "confirmBody": "Conversations with no activity in the last {{days}} days will be deleted permanently, with their messages, attachments and appointment requests, and the check repeats every hour. This cannot be undone.",
+      "confirm": "Save and delete",
+      "save": "Save",
+      "saved": "Retention window saved",
+      "failed": "The retention window was not saved",
+      "loadError": "Unable to load the retention window",
+      "info": "Every change is recorded in the audit log.",
+      "ownerOnly": "Only the workspace owner can change how long conversations are kept."
+    },
+    "erase": {
+      "title": "Erase data",
+      "description": "Answer one customer's deletion request, or delete everything.",
+      "contactTitle": "Erase one contact",
+      "contactBody": "Open one of the contact's conversations in the inbox and choose Erase contact under the contact details. It deletes the contact with all of their conversations, messages, attachments, leads and appointment requests. Owners and admins can do this.",
+      "contactLink": "Go to the inbox",
+      "workspaceTitle": "Delete the workspace",
+      "workspaceBody": "Deleting the workspace erases all of its data and stored files and removes everyone's access. The audit log and billing and tax records are kept. Only the owner can do this, from the workspace settings.",
+      "workspaceLink": "Go to workspace settings"
+    },
+    "errors": {
+      "forbidden": "Only the workspace owner, with a verified email, can do this.",
+      "twoFactorRequired": "This workspace requires two-factor authentication. Turn it on for your account, then try again.",
+      "rateLimited": "You can export up to 5 times an hour. Try again later.",
+      "notFound": "We couldn't find this workspace.",
+      "confirmationMismatch": "The confirmation did not match. Nothing was changed.",
+      "storageFailed": "Stored files could not be reached. Try again in a few minutes.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
   "billing": {
-    "title": "Organization billing",
-    "description": "Manage your organization's billing settings and subscriptions."
+    "title": "Workspace billing",
+    "description": "Plans, usage, credits and invoices for this workspace."
   },
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
@@ -228,6 +303,304 @@
       "invalidResource": "The resource is invalid.",
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
+    }
+  },
+  "ch": {
+    "title": "Channels",
+    "subtitle": "Connect your agents to your customers' channels",
+    "website": "Your website",
+    "websiteDesc": "Add the widget to your site so the agent answers visitors instantly",
+    "available": "Available",
+    "agentsAvailable": "Agents ready to publish: {{count}}",
+    "pickAgent": "Displayed agent",
+    "copyCode": "Copy code",
+    "snippetAria": "Widget embed code — scrollable region",
+    "copiedToast": "Copied — paste it before the closing body tag of your site",
+    "preview": "Preview widget",
+    "previewHint": "Try chatting from the corner of the screen",
+    "configNote": "To change colors and the welcome message: open the agent → Channels tab.",
+    "noAgents": "No ready agent — create and publish one to show the widget",
+    "goAgents": "Go to agents",
+    "whatsapp": "WhatsApp Business",
+    "whatsappDesc": "Automatic replies to WhatsApp chats via your AI agent",
+    "sandboxBanner": "The connection goes live after Meta Business verification and WhatsApp Cloud API — data here is safe sandbox.",
+    "connectTitle": "Connect a WhatsApp number",
+    "phone": "WhatsApp number",
+    "phonePh": "+9665xxxxxxxx",
+    "displayName": "Display name",
+    "displayNamePh": "e.g. Riyadh Perfumes Store",
+    "connect": "Connect",
+    "connectToast": "Connection request received — your number is pending approval",
+    "pendingApproval": "Pending approval",
+    "simMode": "Sandbox mode",
+    "simNonProd": "Non-production — testing only",
+    "simulator": "Chat simulator",
+    "simulatorSub": "Send a test inbound message and the agent will reply automatically",
+    "simFrom": "Sender number",
+    "simText": "Message text",
+    "simTextPh": "e.g. Hi, I'd like to ask about your prices",
+    "simSend": "Simulate inbound message",
+    "simToast": "A WhatsApp conversation arrived (simulated)",
+    "openInbox": "Open inbox",
+    "disconnect": "Disconnect number",
+    "disconnectTitle": "Disconnect the WhatsApp number?",
+    "disconnectDesc": "Replies to WhatsApp chats will stop until you reconnect.",
+    "disconnectConfirm": "Disconnect",
+    "disconnectedToast": "WhatsApp number disconnected",
+    "invalidPhone": "Enter a valid WhatsApp number starting with the country code",
+    "email": "Email support",
+    "emailDesc": "Turn your support inbox into conversations your agent answers automatically",
+    "emailWebhookUrl": "Webhook URL",
+    "emailWebhookHint": "Point your inbound email provider at this URL with the normalized payload + HMAC signature",
+    "emailWebhookAria": "Email webhook URL — copyable region",
+    "emailSetupTitle": "Setup steps",
+    "emailSetup1": "1. Set EMAIL_WEBHOOK_SECRET in the deployment env — without it the webhook refuses all ingestion.",
+    "emailSetup2": "2. Connect your inbound email provider (forwarding, SES, Postmark…) to POST the normalized payload to the webhook URL with the X-Webhook-Signature header (HMAC-SHA256 of the raw body).",
+    "emailSetup3": "3. For outbound replies set RESEND_API_KEY and EMAIL_FROM — otherwise replies are logged, not delivered.",
+    "emailPartial": "Awaiting send provider",
+    "emailSandboxBanner": "Outbound email needs a mail provider (Resend) — replies are currently logged in sandbox, not actually sent.",
+    "emailHowTitle": "How it works",
+    "emailHow": "A new email opens a conversation titled with its subject; a reply to a previous email continues the same thread. The agent answers automatically, and escalation to your team works as usual.",
+    "emailRoutingNote": "Single-workspace deployments route inbound email to your workspace automatically; multi-workspace deployments register a mailbox per workspace."
+  },
+  "st": {
+    "title": "Settings",
+    "subtitle": "Manage workspace, team, and data",
+    "tabWorkspace": "Workspace",
+    "tabTeam": "Team",
+    "tabData": "Data & Privacy",
+    "tabAudit": "Audit log",
+    "wsTitle": "Workspace details",
+    "wsName": "Workspace name",
+    "wsIndustry": "Industry",
+    "wsWebsite": "Website",
+    "wsDescription": "Description",
+    "wsDescriptionPh": "A short blurb about your business",
+    "wsLocale": "Interface language",
+    "localeAr": "العربية",
+    "localeEn": "English",
+    "save": "Save changes",
+    "savedToast": "Workspace settings saved",
+    "viewerNote": "You have view-only access — editing requires the admin role",
+    "indRetail": "Retail",
+    "indRestaurants": "Restaurants & hospitality",
+    "indRealEstate": "Real estate",
+    "indHealth": "Healthcare",
+    "indEducation": "Education & training",
+    "indServices": "Professional services",
+    "indTech": "Technology & software",
+    "indOther": "Other",
+    "identity": "Identity",
+    "planLabel": "Plan",
+    "timezoneLabel": "Time zone",
+    "timezoneValue": "Asia/Riyadh (Saudi time)",
+    "tzNote": "Your business reports use Riyadh time",
+    "colMember": "Member",
+    "colRole": "Role",
+    "colActions": "Actions",
+    "invite": "Invite member",
+    "inviteTitle": "Invite a new member",
+    "inviteDesc": "Enter their email and pick a role — they'll get a link to activate.",
+    "inviteEmail": "Email",
+    "inviteRole": "Role",
+    "inviteSend": "Send invite",
+    "inviteLinkTitle": "Invite link ready",
+    "inviteLinkHint": "Send the link to your teammate — it activates when they sign up with the same email",
+    "inviteDone": "Done",
+    "inviteToast": "Invite created",
+    "pending": "Pending invites",
+    "noInvites": "No pending invites",
+    "inviteExpiresOn": "Expires {{date}}",
+    "expired": "Expired",
+    "revoke": "Revoke",
+    "revokeToast": "Invite revoked",
+    "roleOwner": "Workspace owner",
+    "roleAdmin": "Workspace admin",
+    "roleAgentManager": "Agent manager",
+    "roleSupportAgent": "Support agent",
+    "roleViewer": "Viewer",
+    "rolesScopeHint": "These roles apply to this workspace only — Wasil staff access is separate.",
+    "roleChangedToast": "Role updated",
+    "transferAction": "Transfer ownership",
+    "transferTitle": "Transfer workspace ownership to {{name}}?",
+    "transferDesc": "They get full owner permissions; you become an admin. Only the new owner can reverse this.",
+    "transferToast": "Ownership transferred — you are now a workspace admin",
+    "removeMember": "Remove member",
+    "removeMemberTitle": "Remove {{name}}?",
+    "removeMemberDesc": "The member will immediately lose access to this workspace.",
+    "removedToast": "Member removed",
+    "retention": "Data retention",
+    "retentionDays": "{{days}} days",
+    "retentionHint": "Conversations and data older than the selected period are deleted automatically",
+    "exportTitle": "Export data",
+    "exportDesc": "Full JSON copy of your workspace data (agents, conversations, leads, appointments)",
+    "exportBtn": "Export my data (JSON)",
+    "exportToast": "Your data copy has been downloaded",
+    "dangerTitle": "Delete all data",
+    "dangerDesc": "Conversations, leads, appointments, and usage data are deleted permanently — no undo.",
+    "dangerType": "Type the workspace name to confirm",
+    "dangerPassword": "Confirm with password",
+    "dangerOwnerOnly": "Deleting all data is restricted to the workspace owner",
+    "dangerConfirm": "Delete permanently",
+    "dangerToast": "All data deleted",
+    "pdpl": "PDPL principles: data minimization, retention limits, deletion rights — final legal text under review.",
+    "colEvent": "Event",
+    "colActor": "Actor",
+    "colRef": "Reference",
+    "colTime": "Time",
+    "actorSystem": "System",
+    "emptyAudit": "No events recorded yet",
+    "webhookTest": "Send test event",
+    "webhookTestOk": "Test event sent",
+    "webhookTestFail": "Test event failed",
+    "audit": {
+      "agent": {
+        "create": "Agent created",
+        "update": "Agent updated",
+        "publish": "Agent published",
+        "pause": "Agent paused",
+        "resume": "Agent resumed",
+        "archive": "Agent archived",
+        "duplicate": "Agent duplicated",
+        "delete": "Agent deleted",
+        "rollback": "Agent version restored"
+      },
+      "knowledge": {
+        "create": "Knowledge source added",
+        "add": "Knowledge source added",
+        "reprocess": "Knowledge source reprocessed",
+        "update": "Knowledge source updated",
+        "delete": "Knowledge source deleted"
+      },
+      "conversation": {
+        "escalate": "Conversation escalated",
+        "assign": "Conversation assigned",
+        "takeover": "Conversation taken over",
+        "resume_ai": "AI replies resumed",
+        "resolve": "Conversation resolved"
+      },
+      "lead": {
+        "create": "Lead captured",
+        "update": "Lead updated"
+      },
+      "appointment": {
+        "create": "Appointment requested",
+        "update": "Appointment updated"
+      },
+      "channel": {
+        "connect": "Channel connected",
+        "disconnect": "Channel disconnected",
+        "simulate": "Inbound message simulated"
+      },
+      "team": {
+        "invite": "Member invited",
+        "role_change": "Member role changed",
+        "remove": "Member removed",
+        "revoke": "Invite revoked"
+      },
+      "org": {
+        "update": "Workspace settings updated"
+      },
+      "billing": {
+        "subscribe": "Plan activated",
+        "plan_change": "Plan changed"
+      },
+      "data": {
+        "export": "Data exported",
+        "delete": "All data deleted"
+      },
+      "demo": {
+        "seed": "Demo data loaded"
+      },
+      "auth": {
+        "login": "Signed in",
+        "register": "Account created"
+      }
+    }
+  },
+  "settingsfix": {
+    "needsAdmin": "Requires admin",
+    "auditLocked": "Audit log is admin-only",
+    "revokeTitle": "Revoke invite?",
+    "revokeDesc": "The link can no longer be used to join.",
+    "webhookDeleted": "Webhook deleted",
+    "integrations": "Integrations",
+    "intHeading": "Connect Wasil to your systems",
+    "intLead": "API keys drive your agents from any system, and signed webhooks stream platform events in real time.",
+    "emailInvalid": "Enter a valid email address",
+    "phoneInvalid": "Enter a valid number with country code, e.g. +9665XXXXXXXX",
+    "localeInstant": "Applies immediately",
+    "nameRequired": "Key name is required",
+    "auditCap": "Showing the latest 100 events",
+    "copyKbdHint": "to copy quickly"
+  },
+  "teams": {
+    "title": "Teams",
+    "description": "Group your staff into teams. Conversations sent to a team are assigned in turn to its available members.",
+    "create": {
+      "label": "Team name",
+      "placeholder": "For example: Sales",
+      "submit": "Create team",
+      "success": "Team created"
+    },
+    "empty": "No teams yet.",
+    "emptyAdminHint": "Create a team, add its members, then choose it as an AI agent's handoff team.",
+    "emptyMemberHint": "Ask a workspace owner or admin to create teams.",
+    "members": "Members",
+    "noMembers": "No members yet.",
+    "addMember": "Add member",
+    "addMemberLabel": "Add a member to {{team}}",
+    "added": "Member added to the team",
+    "removeMember": "Remove {{name}} from {{team}}",
+    "removed": "Member removed from the team",
+    "rename": "Rename",
+    "renameLabel": "New name for {{team}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "renamed": "Team renamed",
+    "delete": "Delete",
+    "deleteLabel": "Delete {{team}}",
+    "deleteConfirm": "Delete “{{team}}”? Its conversations stay in the inbox without a team.",
+    "deleteSubmit": "Delete team",
+    "deleted": "Team deleted",
+    "loadError": "Unable to load teams",
+    "staff": {
+      "title": "Availability and capacity",
+      "description": "Members switch themselves to available in the inbox. Capacity is the most open conversations auto-assignment gives a member; leave it empty for no limit.",
+      "member": "Member",
+      "status": "Status",
+      "online": "Available",
+      "offline": "Away",
+      "open": "Open conversations",
+      "capacity": "Capacity",
+      "capacityLabel": "Capacity for {{name}}",
+      "noLimit": "No limit",
+      "saved": "Capacity saved"
+    },
+    "routing": {
+      "title": "AI handoff routing",
+      "description": "When an AI agent hands a conversation to a teammate, it goes to the agent's team and is assigned there.",
+      "agent": "AI agent",
+      "team": "Team",
+      "teamLabel": "Handoff team for {{agent}}",
+      "none": "No team",
+      "saved": "Handoff team saved",
+      "noAgents": "No AI agents yet."
+    },
+    "retry": "Retry"
+  },
+  "weeklyReport": {
+    "edit": {
+      "title": "Weekly report email",
+      "description": "Each Sunday morning: last week's conversations, resolution rate and top topics. Each owner and admin chooses for themselves.",
+      "enabled": "Email me the weekly report",
+      "language": "Report language",
+      "languages": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "success": "Weekly report settings saved.",
+      "info": "This changes only your own emails."
     }
   }
 }

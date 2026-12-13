@@ -8,6 +8,9 @@
  *
  * - widget / hosted / playground: the stored message is the delivery (the
  *   visitor's next messages read returns it);
+ * - Telegram: stored `pending` and pushed to the chat right after the commit
+ *   (`deliverPendingTelegramReplies`; a failed push is `failed`, and a later
+ *   push of the conversation retries one still `pending`);
  * - WhatsApp: queued through the outbox. Outside the 24-hour window the
  *   approved template the workspace mapped to the action (confirm,
  *   reschedule, cancel; #212) is sent instead. With none, the outbox stores
@@ -40,6 +43,10 @@ import { getTranslation } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
 import { resolveTimeZone } from "@workspace/shared/utils";
 
+import {
+  deliverPendingTelegramReplies,
+  supersedeTelegramNotices,
+} from "../channels/telegram/outbound";
 import { sendWhatsAppMessage } from "../whatsapp/outbox";
 import {
   APPOINTMENT_TEMPLATE_VARIABLES,
@@ -353,8 +360,30 @@ export async function notifyCustomerOfAppointment(
         }),
       };
     }
+    // A Telegram notice still `pending` (a crash after the commit): push it.
+    if (
+      previous.channel === "telegram" &&
+      latest.deliveryStatus === "pending"
+    ) {
+      return {
+        outcome: currentOutcome(previous, latest),
+        afterCommit: async () => ({
+          ...(await pushTelegramNoticeNow(
+            input.workspaceId,
+            appt.conversationId,
+            latest.id,
+          )),
+          repeated: true,
+        }),
+      };
+    }
     return { outcome: currentOutcome(previous, latest) };
   }
+  // A change: an older Telegram notice not pushed yet must not go out.
+  await supersedeTelegramNotices(tx, {
+    conversationId: appt.conversationId,
+    appointmentRequestId: appt.id,
+  });
 
   const [conv] = await tx
     .select({
@@ -382,13 +411,7 @@ export async function notifyCustomerOfAppointment(
     .limit(1);
   if (!conv) return { outcome: outcomeOf(null, "no_channel") };
 
-  const channel: AppointmentNoticeChannel | null = STORED_READ_CHANNELS.has(
-    conv.channel,
-  )
-    ? "widget"
-    : conv.channel === "whatsapp"
-      ? "whatsapp"
-      : null;
+  const channel = noticeChannelOf(conv.channel);
   const email =
     channel === null && isEmailConfigured()
       ? await customerEmail(tx, input.workspaceId, appt)
@@ -473,6 +496,14 @@ export async function notifyCustomerOfAppointment(
     return { outcome };
   }
 
+  if (delivery === "telegram") {
+    return {
+      outcome: outcomeOf("telegram", null),
+      afterCommit: () =>
+        pushTelegramNoticeNow(input.workspaceId, appt.conversationId, saved.id),
+    };
+  }
+
   if (delivery === "email" && email) {
     return {
       outcome: outcomeOf("email", null),
@@ -481,6 +512,15 @@ export async function notifyCustomerOfAppointment(
   }
 
   return { outcome: outcomeOf("widget", null) };
+}
+
+/** The channel that delivers a notice itself; null falls back to email. */
+function noticeChannelOf(
+  channel: string,
+): Exclude<AppointmentNoticeChannel, "email"> | null {
+  if (STORED_READ_CHANNELS.has(channel)) return "widget";
+  if (channel === "whatsapp" || channel === "telegram") return channel;
+  return null;
 }
 
 function agentLanguage(value: string | null): string | undefined {
@@ -535,4 +575,34 @@ async function sendNoticeEmailNow(
     );
   }
   return { ...outcomeOf("email", null), pending: true };
+}
+
+/**
+ * The push to the Telegram chat right after the commit. Never throws: the
+ * action already committed; a notice not pushed now stays `pending` and goes
+ * out with the conversation's next push.
+ */
+async function pushTelegramNoticeNow(
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+): Promise<AppointmentNoticeOutcome> {
+  try {
+    await deliverPendingTelegramReplies({ workspaceId, conversationId });
+    const [current] = await db
+      .select({ deliveryStatus: message.deliveryStatus })
+      .from(message)
+      .where(eq(message.id, messageId))
+      .limit(1);
+    if (current?.deliveryStatus === "sent") return outcomeOf("telegram", null);
+    if (current?.deliveryStatus === "failed") {
+      return outcomeOf(null, "send_failed");
+    }
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error", messageId },
+      "Appointment notice left pending for the next Telegram push",
+    );
+  }
+  return { ...outcomeOf("telegram", null), pending: true };
 }

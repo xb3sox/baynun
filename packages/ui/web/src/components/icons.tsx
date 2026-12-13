@@ -97,6 +97,8 @@ import {
   Circle,
   Minus,
   PanelLeft,
+  Pause,
+  Play,
   RotateCcw,
   Bell,
   Tag,
@@ -113,6 +115,12 @@ import {
   Building2,
   Briefcase,
   Store,
+  Zap,
+  Send,
+  ImageIcon,
+  MousePointerClick,
+  MessagesSquare,
+  Camera,
 } from "lucide-react";
 
 import { Icons as GlobalIcons } from "@workspace/ui/assets";
@@ -131,6 +139,8 @@ export const Icons = {
   CheckSquare,
   ThumbsUp,
   ThumbsDown,
+  Pause,
+  Play,
   RotateCcw,
   Minus,
   PanelLeft,
@@ -233,6 +243,12 @@ export const Icons = {
   Building2,
   Briefcase,
   Store,
+  Zap,
+  Send,
+  ImageIcon,
+  MousePointerClick,
+  MessagesSquare,
+  Camera,
 };
 
 export type Icon = (typeof Icons)[keyof typeof Icons];

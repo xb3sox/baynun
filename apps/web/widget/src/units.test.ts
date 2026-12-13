@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, textOn, toTheme } from "./color";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS, toLang } from "./i18n";
+import { isCountryBlocked } from "./region";
 import {
   clearSession,
   getVisitorId,
@@ -12,7 +13,7 @@ import {
   writeSession,
 } from "./session";
 import { createSseParser } from "./sse";
-import { findAnswer } from "./turn";
+import { findAnswer, storedRetry } from "./turn";
 
 import type { KeyValueStore } from "./session";
 import type { StreamEvent } from "./sse";
@@ -292,6 +293,21 @@ describe("turn recovery", () => {
     expect(findAnswer(twoTabs(), "missing")).toBeUndefined();
     expect(findAnswer(twoTabs(), "r1")).toBeUndefined();
   });
+
+  it("retries a stored turn by id, shown by its stored copy (#180)", () => {
+    const retry = storedRetry(twoTabs(), "a2", true);
+    expect(retry.id).toBe("a2");
+    expect(retry.copy?.id).toBe("a2");
+    // Not read back yet: still retried by id; the local copy stays.
+    expect(storedRetry(twoTabs(), "x9", true)).toEqual({ id: "x9" });
+  });
+
+  it("sends the turn afresh when it was never stored or the session is gone", () => {
+    expect(storedRetry(twoTabs(), undefined, true)).toEqual({});
+    expect(storedRetry(twoTabs(), "a2", false)).toEqual({});
+    // Only a visitor turn stands for the retried turn on screen.
+    expect(storedRetry(twoTabs(), "r1", true).copy).toBeUndefined();
+  });
 });
 
 describe("handoff state", () => {
@@ -321,5 +337,21 @@ describe("handoff state", () => {
     expect(shown).toBe("up");
     const fresh = clock.readStarted();
     expect(clock.isCurrent(fresh)).toBe(true);
+  });
+});
+
+describe("country refusal", () => {
+  it("recognises only the server's country refusal", () => {
+    expect(isCountryBlocked({ code: "common:error.countryBlocked" })).toBe(
+      true,
+    );
+    expect(isCountryBlocked({ code: "widget.origin_not_allowed" })).toBe(false);
+    expect(isCountryBlocked(null)).toBe(false);
+    expect(isCountryBlocked("common:error.countryBlocked")).toBe(false);
+  });
+
+  it("says so in both languages", () => {
+    expect(STRINGS.en.region).toBe("Chat is not available in your region.");
+    expect(STRINGS.ar.region).toBe("المحادثة غير متاحة في منطقتك.");
   });
 });

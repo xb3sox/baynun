@@ -21,8 +21,8 @@ catalog:
   tailwindcss: 4.3.3
   typescript: 7.0.2
   tsx: 4.23.11
-  vitest: 4.1.11
-  "@vitest/coverage-v8": 4.1.11
+  vitest: 4.1.12
+  "@vitest/coverage-v8": 4.1.12
   zod: 4.6.7
   zustand: 5.0.12
 
@@ -57,6 +57,28 @@ overrides:
   "cross-spawn@>=7 <7.1.2": 7.1.2
   "ws@>=8 <8.23.0": 8.23.1
   "dompurify@<3.5.0": 3.5.1
+  # Issue #537: transitive copies, each bounded to the vulnerable major.
+  "fast-uri@>=3 <3.1.9": 3.1.9
+  "ip-address@>=10 <10.7.4": 10.7.7
+  "terser@>=5 <5.51.3": 5.51.4
+  "serialize-javascript@>=7 <7.1.3": 7.1.5
+  # Major bumps under mdx-bundler 10 (issue #541, cms build only): it still pins
+  # remark-mdx-frontmatter ^4 (toml 3, no patched 3.x) and uuid ^9. v6 parses
+  # TOML with smol-toml; mdx-bundler only calls uuid.v4 and the plugin's `name`.
+  "mdx-bundler>remark-mdx-frontmatter": 6.0.0
+  "mdx-bundler>uuid": 11.1.1
+  # Issue #541: glob 13 / minimatch 10 have no patched release in their major.
+  # Every consumer (Sentry bundler plugins, nyc, rimraf, test-exclude, eslint)
+  # only calls glob(), minimatch() and Minimatch#match, which v14 / v11 keep.
+  "glob@>=13 <14.0.6": 14.0.9
+  "minimatch@>=10 <11.0.10": 11.0.10
+  # streamdown 2.5 still lists mermaid ^11 (katex 0.16) but never imports it;
+  # diagrams need the @streamdown/mermaid plugin, which SafeMarkdown does not pass.
+  "streamdown>mermaid@11": 12.4.1
+  # Issue #731: css-what 6/7 advisories (dev only, @svgr/webpack 8 -> svgo 3 and
+  # css-select 5). No patched 6.x/7.x; svgo 4.1 still wants ^7. v8 is ESM-only and
+  # keeps parse/stringify and the selector types; Node >=20.19 require()s it.
+  "css-what@>=6 <8.1.0": 8.1.0
 
 allowBuilds:
   "@sentry/cli": true

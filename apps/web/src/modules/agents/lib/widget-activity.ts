@@ -2,7 +2,21 @@ import * as z from "zod";
 
 const activitySchema = z.object({
   lastConversationAt: z.iso.datetime().nullable(),
+  /** Where the widget last loaded from (allowlisted origins only). */
+  embed: z
+    .object({ origin: z.url(), lastSeenAt: z.iso.datetime() })
+    .nullable()
+    .optional(),
 });
+
+/** "https://shop.example.com:8443" -> "shop.example.com:8443". */
+export function embedDomain(origin: string): string {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin;
+  }
+}
 
 export function widgetActivityQuery(orgId: string, agentId: string) {
   return {

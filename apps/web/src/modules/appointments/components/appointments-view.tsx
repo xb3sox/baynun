@@ -31,7 +31,7 @@ import {
 } from "../lib/state";
 import { useAppointmentAction } from "../lib/use-appointment-action";
 import { ActionDialog } from "./action-dialog";
-import { AppointmentCard } from "./appointment-card";
+import { AppointmentRow } from "./appointment-row";
 
 import type { AppointmentFilters } from "../lib/api";
 import type { AppointmentAction, AppointmentStatus } from "../lib/state";
@@ -238,6 +238,7 @@ function Appointments({
         <AgentEmptyState
           icon={<Icons.TriangleAlert />}
           title={t("appointments.listError")}
+          description={t("loadError.fix")}
         >
           <Button variant="outline" onClick={() => void query.refetch()}>
             {t("records.retry")}
@@ -296,7 +297,7 @@ function Appointments({
               <div className="flex flex-col gap-0.5">
                 <h2
                   id={`appointments-group-${group.id}`}
-                  className="font-heading text-base font-semibold"
+                  className="font-heading text-base leading-normal font-bold"
                 >
                   {t(`appointments.groups.${group.id}.title`)}{" "}
                   <span className="text-muted-foreground font-normal">
@@ -307,19 +308,23 @@ function Appointments({
                   {t(`appointments.groups.${group.id}.description`)}
                 </p>
               </div>
-              <ul className="grid gap-3 2xl:grid-cols-2">
-                {group.items.map((appointment) => (
-                  <AppointmentCard
-                    key={appointment.id}
-                    appointment={appointment}
-                    organizationId={organizationId}
-                    organizationSlug={organizationSlug}
-                    agentName={agentName(appointment.agentId)}
-                    busy={action.isPending}
-                    onAction={onAction}
-                  />
-                ))}
-              </ul>
+              {/* #289: one surface per group, one compact tile row per
+                  appointment; never a wall of multi-button cards. */}
+              <Card className="p-1.5">
+                <ul className="flex flex-col gap-0.5">
+                  {group.items.map((appointment) => (
+                    <AppointmentRow
+                      key={appointment.id}
+                      appointment={appointment}
+                      organizationId={organizationId}
+                      organizationSlug={organizationSlug}
+                      agentName={agentName(appointment.agentId)}
+                      busy={action.isPending}
+                      onAction={onAction}
+                    />
+                  ))}
+                </ul>
+              </Card>
             </section>
           ))}
           {hasNextPage ? (
@@ -356,18 +361,18 @@ function Appointments({
 
 function ListSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="flex flex-col gap-3">
-      {Array.from({ length: 4 }, (_, i) => (
-        <div
-          key={i}
-          className="bg-card flex flex-col gap-3 rounded-lg border p-4"
-        >
-          <Skeleton className="h-5 w-1/3" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-8 w-2/3" />
+    <Card role="status" aria-label={label} className="flex flex-col p-1.5">
+      {Array.from({ length: 5 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 px-2.5 py-2">
+          <Skeleton className="size-10 shrink-0 rounded-lg" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+          <Skeleton className="h-9 w-24 shrink-0" />
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 

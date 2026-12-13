@@ -1,0 +1,1 @@
+ALTER TABLE "agent_version" ADD COLUMN "flows" jsonb DEFAULT '[]'::jsonb NOT NULL;

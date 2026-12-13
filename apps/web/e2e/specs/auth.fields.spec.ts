@@ -4,6 +4,7 @@ import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
 import { installConsentBannerHandler } from "../helpers/consent";
+import { fillPasswordWhenHydrated } from "../helpers/hydration";
 import { watchPageHealth } from "../helpers/page-health";
 
 /** Sign-in fields in Arabic: inline errors and left-to-right codes (#92). */
@@ -50,8 +51,15 @@ test("ar: typed two-factor digits keep left-to-right order", async ({
   );
   await page.goto(localized(pathsConfig.auth.login, "ar"));
 
+  // Password first: it waits for hydration. WebKit hydrates later, and an
+  // email typed before that was reset, so the form never signed in (#381).
+  await fillPasswordWhenHydrated(
+    page,
+    page.locator("#password-login-password"),
+    "placeholder-only",
+    "إظهار كلمة المرور",
+  );
   await page.locator("#password-login-email").fill("someone@example.com");
-  await page.locator("#password-login-password").fill("placeholder-only");
   await page.locator("#password-login-form button[type='submit']").click();
 
   const code = page.getByLabel("الرمز", { exact: true });

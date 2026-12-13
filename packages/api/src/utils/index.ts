@@ -2,6 +2,8 @@ import * as z from "zod";
 
 import type { ClientRequestOptions } from "hono";
 
+export { createInProcessFetch } from "./in-process";
+
 interface JsonResponse<T> {
   ok: boolean;
   json: () => Promise<T>;

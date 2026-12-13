@@ -10,6 +10,7 @@
  */
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -21,19 +22,33 @@ import {
 } from "@workspace/db";
 import {
   agent,
+  agentWidgetEmbed,
   appointmentRequest,
   auditEvent,
   channelConnection,
   contact,
   conversation,
+  conversationAnalysis,
   dataSource,
   lead,
   message,
+  organization,
   unresolvedInquiry,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { resolveTimeZone } from "@workspace/shared/utils";
 
 import { getMonthlyMessageQuota } from "../billing/entitlements";
+import { getSlaReport } from "../inbox/sla";
+import { zonedDay } from "./performance";
+
+/**
+ * Stored quota-exceeded notices are not AI replies (see
+ * countMonthlyAgentCredits). The literal comes first: the worker bundles
+ * this module (issue #512), and its build check reads `from '...'` as an
+ * import.
+ */
+const notQuotaNotice = sql`'true' is distinct from (${message.metadata}->>'quotaExceeded')`;
 
 export const OVERVIEW_PERIODS = [7, 30, 90] as const;
 export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
@@ -46,6 +61,11 @@ const HANDOFF_ACTIONS = [
 ];
 
 const ATTENTION_LIMIT = 5;
+/** Issue #477: topics and follow-up rows shown on Analytics. */
+const TOPICS_LIMIT = 5;
+const FOLLOW_UP_LIMIT = 10;
+/** Most analysed conversations one CSV export lists. */
+export const EXPORT_CONVERSATIONS_LIMIT = 5000;
 /** Failed WhatsApp sends older than this are not surfaced on Home. */
 const FAILED_SEND_WINDOW_DAYS = 30;
 
@@ -76,8 +96,8 @@ export function periodWindow(days: number, now: Date = new Date()) {
 }
 
 /**
- * When a widget conversation last started (the only honest "the widget is
- * being used" signal: the widget does not record the embedding origin).
+ * When a widget conversation last started ("a visitor used the widget";
+ * where it was last loaded from lives in `agent_widget_embed`).
  */
 export async function getLastWidgetConversationAt(
   workspaceId: string,
@@ -121,11 +141,20 @@ async function getSetup(workspaceId: string) {
       previewed: false,
       published: false,
       widgetSeenAt: null,
+      widgetOrigin: null,
+      firstConversationAt: null,
       whatsappConnected: false,
     };
   }
 
-  const [[knowledge], [preview], widgetSeenAt, [whatsapp]] = await Promise.all([
+  const [
+    [knowledge],
+    [preview],
+    widgetSeenAt,
+    [whatsapp],
+    [embed],
+    [firstConversation],
+  ] = await Promise.all([
     db
       .select({
         ready: sql<number>`(count(*) filter (where ${dataSource.status} = 'ready'))::int`,
@@ -167,6 +196,25 @@ async function getSetup(workspaceId: string) {
         ),
       )
       .limit(1),
+    // The widget loaded on an allowed site ("installed"); one row per agent.
+    db
+      .select({ origin: agentWidgetEmbed.origin })
+      .from(agentWidgetEmbed)
+      .where(eq(agentWidgetEmbed.agentId, focus.id))
+      .limit(1),
+    // The first real conversation, on any channel but the playground.
+    db
+      .select({ createdAt: conversation.createdAt })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.workspaceId, workspaceId),
+          eq(conversation.agentId, focus.id),
+          ne(conversation.channel, "playground"),
+        ),
+      )
+      .orderBy(asc(conversation.createdAt))
+      .limit(1),
   ]);
   return {
     agentCount: agents.length,
@@ -178,6 +226,8 @@ async function getSetup(workspaceId: string) {
     previewed: Boolean(preview),
     published: focus.published,
     widgetSeenAt,
+    widgetOrigin: embed?.origin ?? null,
+    firstConversationAt: firstConversation?.createdAt ?? null,
     whatsappConnected: Boolean(whatsapp),
   };
 }
@@ -189,7 +239,12 @@ async function getSetup(workspaceId: string) {
  * later handoff never rewrites a past window), leads, appointment requests
  * and AI replies.
  */
-async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
+export async function getPeriodNumbers(
+  workspaceId: string,
+  from: Date,
+  until: Date,
+  agentId?: string,
+) {
   const handedOff = sql<boolean>`exists (select 1 from ${auditEvent}
     where ${auditEvent.workspaceId} = ${workspaceId}
       and ${auditEvent.resourceType} = 'conversation'
@@ -209,6 +264,7 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
       .where(
         and(
           eq(conversation.workspaceId, workspaceId),
+          agentId ? eq(conversation.agentId, agentId) : undefined,
           ne(conversation.channel, "playground"),
           gte(conversation.createdAt, from),
           lt(conversation.createdAt, until),
@@ -221,6 +277,7 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
       .where(
         and(
           eq(lead.workspaceId, workspaceId),
+          agentId ? eq(lead.agentId, agentId) : undefined,
           gte(lead.createdAt, from),
           lt(lead.createdAt, until),
         ),
@@ -231,6 +288,7 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
       .where(
         and(
           eq(appointmentRequest.workspaceId, workspaceId),
+          agentId ? eq(appointmentRequest.agentId, agentId) : undefined,
           gte(appointmentRequest.createdAt, from),
           lt(appointmentRequest.createdAt, until),
         ),
@@ -239,14 +297,22 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
       .select({
         total: sql<number>`count(*)::int`,
         refused: sql<number>`(count(*) filter (where ${message.isRefusal}))::int`,
+        // Completed model replies only (issue #102): they record their
+        // credits and cost. Static notices (handoff, out-of-hours, refusal
+        // texts) ran no model and count neither credits nor replies here.
+        modelReplies: sql<number>`(count(*) filter (where jsonb_typeof(${message.metadata}->'creditMultiplier') = 'number'))::int`,
+        costUsd: sql<number>`coalesce(sum(case when jsonb_typeof(${message.metadata}->'creditMultiplier') = 'number' and jsonb_typeof(${message.metadata}->'estimatedCostUsd') = 'number' then (${message.metadata}->>'estimatedCostUsd')::numeric else 0 end), 0)::float8`,
+        credits: sql<number>`coalesce(sum(case when jsonb_typeof(${message.metadata}->'creditMultiplier') = 'number' then (${message.metadata}->>'creditMultiplier')::numeric else 0 end), 0)::int`,
       })
       .from(message)
       .innerJoin(conversation, eq(conversation.id, message.conversationId))
       .where(
         and(
           eq(conversation.workspaceId, workspaceId),
+          agentId ? eq(conversation.agentId, agentId) : undefined,
           ne(conversation.channel, "playground"),
           eq(message.senderType, "agent"),
+          notQuotaNotice,
           gte(message.createdAt, from),
           lt(message.createdAt, until),
         ),
@@ -262,6 +328,9 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
       appointments: appointments?.count ?? 0,
       aiReplies: replies?.total ?? 0,
       unanswered: replies?.refused ?? 0,
+      aiModelReplies: replies?.modelReplies ?? 0,
+      aiCostUsd: replies?.costUsd ?? 0,
+      aiCredits: replies?.credits ?? 0,
     },
   };
 }
@@ -271,7 +340,12 @@ async function getPeriodNumbers(workspaceId: string, from: Date, until: Date) {
  * (`csatAt`), not when the conversation started: a rating comes after the
  * conversation is resolved, possibly days later.
  */
-async function getCsat(workspaceId: string, from: Date, until: Date) {
+async function getCsat(
+  workspaceId: string,
+  from: Date,
+  until: Date,
+  agentId?: string,
+) {
   const [row] = await db
     .select({
       up: sql<number>`(count(*) filter (where ${conversation.csatRating} = 'up'))::int`,
@@ -281,6 +355,7 @@ async function getCsat(workspaceId: string, from: Date, until: Date) {
     .where(
       and(
         eq(conversation.workspaceId, workspaceId),
+        agentId ? eq(conversation.agentId, agentId) : undefined,
         ne(conversation.channel, "playground"),
         isNotNull(conversation.csatRating),
         gte(conversation.csatAt, from),
@@ -290,15 +365,161 @@ async function getCsat(workspaceId: string, from: Date, until: Date) {
   return { up: row?.up ?? 0, down: row?.down ?? 0 };
 }
 
+/** Real (non-playground) conversations of the workspace, maybe one agent's. */
+function conversationScope(workspaceId: string, agentId?: string) {
+  return and(
+    eq(conversation.workspaceId, workspaceId),
+    agentId ? eq(conversation.agentId, agentId) : undefined,
+    ne(conversation.channel, "playground"),
+  );
+}
+
+/** The analysis row of a conversation of the same workspace. */
+const analysisJoin = and(
+  eq(conversation.id, conversationAnalysis.conversationId),
+  eq(conversation.workspaceId, conversationAnalysis.workspaceId),
+);
+
+/**
+ * Issue #477: the sentiment split and top topics of the conversations that
+ * started in the window (as the conversation count), and the conversations
+ * still needing a follow-up that were active in it and are not resolved.
+ */
+export async function getInsights(
+  workspaceId: string,
+  from: Date,
+  until: Date,
+  agentId?: string,
+) {
+  const scope = conversationScope(workspaceId, agentId);
+  const started = and(
+    scope,
+    gte(conversation.createdAt, from),
+    lt(conversation.createdAt, until),
+    isNotNull(conversationAnalysis.analyzedAt),
+  );
+  const count = sql<number>`count(*)::int`;
+  const [[split], topics, followUp] = await Promise.all([
+    db
+      .select({
+        analyzed: count,
+        positive: sql<number>`(count(*) filter (where ${conversationAnalysis.sentiment} = 'positive'))::int`,
+        neutral: sql<number>`(count(*) filter (where ${conversationAnalysis.sentiment} = 'neutral'))::int`,
+        negative: sql<number>`(count(*) filter (where ${conversationAnalysis.sentiment} = 'negative'))::int`,
+      })
+      .from(conversationAnalysis)
+      .innerJoin(conversation, analysisJoin)
+      .where(started),
+    db
+      .select({
+        topic: sql<string>`${conversationAnalysis.topic}`,
+        conversations: count,
+      })
+      .from(conversationAnalysis)
+      .innerJoin(conversation, analysisJoin)
+      .where(
+        and(
+          started,
+          isNotNull(conversationAnalysis.topic),
+          ne(conversationAnalysis.topic, ""),
+        ),
+      )
+      .groupBy(conversationAnalysis.topic)
+      .orderBy(desc(count), asc(conversationAnalysis.topic))
+      .limit(TOPICS_LIMIT),
+    db
+      .select({
+        id: conversation.id,
+        title: conversation.title,
+        contactName: contact.name,
+        topic: conversationAnalysis.topic,
+        intent: conversationAnalysis.intent,
+        sentiment: conversationAnalysis.sentiment,
+        lastMessageAt: conversation.lastMessageAt,
+        total: sql<number>`(count(*) over ())::int`,
+      })
+      .from(conversationAnalysis)
+      .innerJoin(conversation, analysisJoin)
+      .leftJoin(
+        contact,
+        and(
+          eq(contact.id, conversation.contactId),
+          eq(contact.workspaceId, workspaceId),
+        ),
+      )
+      .where(
+        and(
+          scope,
+          eq(conversationAnalysis.needsFollowUp, true),
+          ne(conversation.status, "closed"),
+          gte(conversation.lastMessageAt, from),
+          lt(conversation.lastMessageAt, until),
+        ),
+      )
+      .orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
+      .limit(FOLLOW_UP_LIMIT),
+  ]);
+  return {
+    sentiment: {
+      analyzed: split?.analyzed ?? 0,
+      positive: split?.positive ?? 0,
+      neutral: split?.neutral ?? 0,
+      negative: split?.negative ?? 0,
+    },
+    topics,
+    followUp: withTotal(followUp),
+  };
+}
+
+/**
+ * Issue #477: the analysed conversations that started in the window, one
+ * row each with every extracted value, newest first (the CSV export).
+ */
+export async function listAnalyzedConversations(
+  workspaceId: string,
+  from: Date,
+  until: Date,
+  agentId?: string,
+) {
+  return db
+    .select({
+      id: conversation.id,
+      createdAt: conversation.createdAt,
+      channel: conversation.channel,
+      status: conversation.status,
+      priority: conversation.priority,
+      sentiment: conversationAnalysis.sentiment,
+      intent: conversationAnalysis.intent,
+      topic: conversationAnalysis.topic,
+      needsFollowUp: conversationAnalysis.needsFollowUp,
+      fields: conversationAnalysis.fields,
+    })
+    .from(conversationAnalysis)
+    .innerJoin(conversation, analysisJoin)
+    .where(
+      and(
+        conversationScope(workspaceId, agentId),
+        gte(conversation.createdAt, from),
+        lt(conversation.createdAt, until),
+        isNotNull(conversationAnalysis.analyzedAt),
+      ),
+    )
+    .orderBy(desc(conversation.createdAt), desc(conversation.id))
+    .limit(EXPORT_CONVERSATIONS_LIMIT);
+}
+
 async function getActivity(
   workspaceId: string,
   window: ReturnType<typeof periodWindow>,
+  agentId?: string,
 ) {
   const { from, until, keys, previousFrom } = window;
-  const [current, previous, csat] = await Promise.all([
-    getPeriodNumbers(workspaceId, from, until),
-    getPeriodNumbers(workspaceId, previousFrom, from),
-    getCsat(workspaceId, from, until),
+  const [current, previous, csat, insights, sla] = await Promise.all([
+    getPeriodNumbers(workspaceId, from, until, agentId),
+    getPeriodNumbers(workspaceId, previousFrom, from, agentId),
+    getCsat(workspaceId, from, until, agentId),
+    getInsights(workspaceId, from, until, agentId),
+    getSlaReport(workspaceId, from, until, agentId),
   ]);
 
   const byDay = new Map<string, { conversations: number; handedOff: number }>();
@@ -332,6 +553,9 @@ async function getActivity(
     previousTotals: previous.totals,
     channels,
     csat,
+    insights,
+    // Inbox SLA targets met and missed in the period (issue #521).
+    sla,
   };
 }
 
@@ -345,7 +569,18 @@ function withTotal<T extends { total: number }>(rows: T[]) {
 
 async function getAttention(workspaceId: string, now: Date) {
   const total = sql<number>`(count(*) over ())::int`;
-  const [waiting, failedSends, failedSources, unanswered] = await Promise.all([
+  // Appointments are "today" in their own zone (as the Appointments page
+  // shows them): read the few days around now, then keep the local today.
+  const nearFrom = new Date(now.getTime() - 2 * DAY_MS);
+  const nearUntil = new Date(now.getTime() + 2 * DAY_MS);
+  const [
+    waiting,
+    failedSends,
+    failedSources,
+    unanswered,
+    newLeads,
+    todayAppointments,
+  ] = await Promise.all([
     db
       .select({
         id: conversation.id,
@@ -456,26 +691,133 @@ async function getAttention(workspaceId: string, now: Date) {
         desc(unresolvedInquiry.id),
       )
       .limit(ATTENTION_LIMIT),
+    // Issue #291: leads nobody has contacted yet, newest first.
+    db
+      .select({
+        id: lead.id,
+        conversationId: lead.conversationId,
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        createdAt: lead.createdAt,
+        total,
+      })
+      .from(lead)
+      .where(and(eq(lead.workspaceId, workspaceId), eq(lead.status, "new")))
+      .orderBy(desc(lead.createdAt), desc(lead.id))
+      .limit(ATTENTION_LIMIT),
+    // Issue #291: appointments still on around today (filtered below).
+    db
+      .select({
+        id: appointmentRequest.id,
+        conversationId: appointmentRequest.conversationId,
+        service: appointmentRequest.service,
+        startsAt: sql<Date>`${appointmentTime}`.mapWith(
+          appointmentRequest.requestedAt,
+        ),
+        timezone: appointmentRequest.timezone,
+        workspaceTimeZone: organization.timeZone,
+        status: appointmentRequest.status,
+        contactName: contact.name,
+      })
+      .from(appointmentRequest)
+      .leftJoin(
+        organization,
+        eq(organization.id, appointmentRequest.workspaceId),
+      )
+      .leftJoin(
+        contact,
+        and(
+          eq(contact.id, appointmentRequest.contactId),
+          eq(contact.workspaceId, workspaceId),
+        ),
+      )
+      .where(
+        and(
+          eq(appointmentRequest.workspaceId, workspaceId),
+          inArray(appointmentRequest.status, [
+            "requested",
+            "confirmed",
+            "rescheduled",
+          ]),
+          sql`${appointmentTime} >= ${nearFrom.toISOString()}::timestamptz`,
+          sql`${appointmentTime} < ${nearUntil.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(appointmentTime, appointmentRequest.id)
+      .limit(NEAR_APPOINTMENTS_LIMIT),
   ]);
   return {
     waiting: withTotal(waiting),
     failedWhatsApp: withTotal(failedSends),
     failedSources: withTotal(failedSources),
     unanswered: withTotal(unanswered),
+    newLeads: withTotal(newLeads),
+    todayAppointments: appointmentsToday(todayAppointments, now),
   };
 }
 
+/** Enough rows to cover any workspace's appointments in four days. */
+const NEAR_APPOINTMENTS_LIMIT = 500;
+
+/** The appointment's effective time: confirmed, else requested. */
+const appointmentTime = sql<string>`coalesce(${appointmentRequest.confirmedAt}, ${appointmentRequest.requestedAt})`;
+
+/**
+ * Today's appointments, each judged in its own display zone (the stored
+ * zone when valid, else the workspace's, as on the Appointments page).
+ */
+export function appointmentsToday<
+  T extends {
+    startsAt: Date | string;
+    timezone: string;
+    workspaceTimeZone: string | null;
+  },
+>(rows: readonly T[], now: Date) {
+  const today = rows
+    .map(({ workspaceTimeZone, ...row }) => ({
+      ...row,
+      startsAt: new Date(row.startsAt),
+      timezone: resolveTimeZone(row.timezone, workspaceTimeZone),
+    }))
+    .filter(
+      (row) =>
+        zonedDay(row.startsAt, row.timezone) === zonedDay(now, row.timezone),
+    );
+  return { count: today.length, items: today.slice(0, ATTENTION_LIMIT) };
+}
+
+/**
+ * The workspace's agents (id and name, oldest first): the Analytics agent
+ * filter's options, and the check that a filtered agent is this workspace's.
+ */
+export async function listWorkspaceAgents(workspaceId: string) {
+  return db
+    .select({ id: agent.id, name: agent.name })
+    .from(agent)
+    .where(eq(agent.workspaceId, workspaceId))
+    .orderBy(agent.createdAt, agent.id);
+}
+
+/**
+ * Home and Analytics numbers. With `agentId` (issue #105) the period numbers
+ * (totals, series, channels, CSAT) count that agent's conversations only;
+ * setup, attention and the quota stay workspace-wide. The caller checks the
+ * agent belongs to the workspace (every query is workspace-scoped anyway).
+ */
 export async function getWorkspaceOverview(
   workspaceId: string,
   days: OverviewPeriod,
   now: Date = new Date(),
+  agentId?: string,
 ) {
   const window = periodWindow(days, now);
-  const [setup, activity, attention, quota] = await Promise.all([
+  const [setup, activity, attention, quota, agents] = await Promise.all([
     getSetup(workspaceId),
-    getActivity(workspaceId, window),
+    getActivity(workspaceId, window, agentId),
     getAttention(workspaceId, now),
     getMonthlyMessageQuota(workspaceId),
+    listWorkspaceAgents(workspaceId),
   ]);
   return {
     period: {
@@ -485,9 +827,11 @@ export async function getWorkspaceOverview(
       previousFrom: window.previousFrom,
       timeZone: "UTC" as const,
     },
+    filter: { agentId: agentId ?? null },
+    agents,
     setup,
     ...activity,
-    // What the API enforces: agent messages this UTC calendar month.
+    // What the API enforces: AI credits used this UTC calendar month.
     aiReplyQuota: quota,
     attention,
   };
@@ -540,6 +884,7 @@ export async function getAgentStats(workspaceId: string, days: number) {
           eq(conversation.workspaceId, workspaceId),
           ne(conversation.channel, "playground"),
           eq(message.senderType, "agent"),
+          notQuotaNotice,
           inPeriod(message.createdAt),
         ),
       )

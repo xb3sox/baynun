@@ -25,6 +25,9 @@ const baseVersion = (
   temperature: 0.4,
   maxTokens: 1000,
   refusalPhrase: "لا أعرف",
+  replyStyle: "mirror",
+  procedures: [],
+  flows: [],
   createdBy: "u1",
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   ...overrides,
@@ -61,6 +64,23 @@ describe("diffAgentConfigs", () => {
       from: 0.7,
       to: 0.2,
     });
+  });
+
+  it("procedures are part of the version (issue #476)", () => {
+    const procedure = {
+      id: "p1",
+      name: "إرجاع",
+      trigger: "يريد العميل إرجاع منتج",
+      steps: [{ instruction: "اطلب رقم الطلب" }],
+    };
+    const a = baseVersion({ procedures: [procedure] });
+    expect(
+      diffAgentConfigs(a, baseVersion({ procedures: [procedure] })),
+    ).toEqual([]);
+    const b = baseVersion({
+      procedures: [{ ...procedure, steps: [{ instruction: "تحقق من الطلب" }] }],
+    });
+    expect(diffAgentConfigs(a, b).map((d) => d.field)).toEqual(["procedures"]);
   });
 
   it('null, undefined and "" all compare as unset (equal)', () => {

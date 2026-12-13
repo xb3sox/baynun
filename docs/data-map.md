@@ -14,42 +14,163 @@ the existing 6h idempotent sweep (single-flight, multi-instance safe — do not
 regress); per-org cutoff = `Organization.dataRetentionDays` (90 | 180 | 365,
 default 180, tenant-configurable in org settings).
 
+## 0. Current implementation (Drizzle, issue #76)
+
+What is built today. Sections 1–7 below are the legacy contract this one is
+measured against.
+
+### Workspace export — `POST /api/organizations/:id/privacy/export`
+
+- Owners only, as issue #76 specifies (verified email; the workspace 2FA
+  policy applies): the file holds every contact, message, lead and member
+  email. 5 exports per workspace per hour. Audited as
+  `workspace.data_exported` (row counts and truncated section names only, no
+  row content).
+- One JSON file (`wasil-workspace-export-v1`), read in one repeatable-read
+  snapshot, served `no-store` as a download.
+- Every section lists its columns (allowlist), so a new column is never
+  exported by accident. Sections (cap, newest first): workspace, members
+  (name, email, role; 1000), invitations (1000), agents (500), agent versions
+  (500), knowledge sources (metadata only, no chunks or vectors; 5000),
+  contacts (with custom-field values and `email_trusted`; 5000), contact
+  custom-field definitions (500), contact notes (10000), saved contact
+  segments (1000), conversations (1000), messages of the exported
+  conversations (10000), message translations of those conversations
+  (10000), conversation analysis of those conversations (sentiment, intent,
+  topic, outcome, extracted fields; 1000), attachment metadata of those
+  conversations (5000), message feedback (5000), helpdesk tickets (provider
+  and external ticket id; 1000), missions (500) and mission contacts (with
+  pending drafts; 10000), WhatsApp campaigns (500) and campaign recipients
+  (10000), leads (5000), appointment requests (5000), WhatsApp opt-outs
+  (5000), Telegram / Messenger / Instagram opt-outs (5000), unanswered
+  questions (2000), notifications (2000), AI usage events (1000), audit
+  events (500, without chain hashes).
+- A capped section is `true` in `truncated`, and the caps are in `limits`.
+- Never exported: password hashes and auth tables (`account`, `session`,
+  `two_factor`, `passkey`, `verification`), `api_key`, `webhook_endpoint`
+  (signing secret), `channel_connection` (provider tokens), `email_channel`
+  (inbound token hash), `helpdesk_connection` (credentials), Telegram and
+  Meta channel tokens, `workspace_secret`, `organization.metadata`,
+  invitation ids (the accept-link key), storage object keys, embedding
+  vectors. Not exported yet: tool invocations (they can hold third-party API
+  output), labels and canned responses (business content), billing and tax
+  records (billing pages), attachment files.
+
+### Conversation retention
+
+- `organization.conversation_retention_days`: `null` (default) keeps
+  conversations while the workspace is active, as the published privacy
+  policy says; 90, 180 or 365 turns the sweep on. Read by any member at
+  `GET /api/organizations/:id/privacy/retention`; changed by the owner only
+  (`PUT`, audited as `workspace.retention_updated`). Turning on a default for
+  everyone is an owner and legal decision (the policy text changes with it).
+- The worker sweep (`runRetentionSweepLoop`, hourly, 100 per pass, a full
+  batch runs the next pass at once, SKIP LOCKED so replicas can share it)
+  deletes a conversation once every activity is older than the window: its
+  last message time, each message and attachment, and each appointment
+  change. A pending outbound message or an upcoming appointment keeps it.
+- Stored attachment files are deleted first; a thread is deleted only once
+  all its files are gone, so a storage failure leaves it for the next pass.
+  Messages, attachment rows, feedback, labels, Chatwoot links and appointment
+  requests cascade. Leads, tool invocations and unanswered questions keep
+  their row with the conversation link cleared. Each pass that deletes
+  writes `conversation.retention_deleted` (a count) to the audit log.
+- Not swept yet: contacts, leads, notifications, usage events. A versioned
+  bucket keeps old object versions after a delete; keep versioning off or
+  add a lifecycle rule for `workspaces/*/conversations/`.
+
+### Phone calls (issues #526, #529)
+
+- Transcript: each caller utterance and agent reply is a message of the
+  call's inbox thread (`voice` channel), so export, retention and erase
+  treat it like any other conversation.
+- Recording: off by default; an admin turns it on per number
+  (`voice_number.record_calls`, `PATCH …/channels/voice/numbers/:id`,
+  audited as `voice.recording_updated`). Callers hear a recording notice in
+  full before the recorder starts. The audio is one attachment of the
+  call's "call ended" event under
+  `workspaces/<ws>/conversations/<conv>/recordings/` (audited as
+  `voice.call_recorded`), so the retention sweep, contact erase and
+  workspace erase delete it with the thread. The final PDPL position for
+  call audio is recorded in #481.
+
+### Erase
+
+- Contact erase — `POST /api/organizations/:id/privacy/contacts/:contactId/erase`
+  (owners and admins, verified email, body `{ confirm: contactId }`):
+  stored attachment files first, then in one transaction the contact's
+  conversations (messages, attachments, feedback, labels and mappings
+  cascade), the leads and appointment requests linked to the contact or its
+  conversations, their notifications, tool calls and outbound webhook
+  events, unanswered questions quoting the contact, and the contact (its
+  WhatsApp opt-out cascades). Audited as `contact.erased` (counts only).
+- Workspace erase — Better Auth `/organization/delete` (owners): every
+  stored object under the workspace's prefixes, then `workspace.erased` and
+  the organization row (every workspace-scoped table cascades). Audit,
+  billing and tax records are kept.
+
+### Settings screen and legal text
+
+- Settings → Data & privacy (`/dashboard/:slug/settings/privacy`): export
+  download and retention window (owner only; a shorter window asks for
+  confirmation and says what is deleted); any member sees the current
+  window. Contact erase sits in the inbox contact panel (owners and admins,
+  typed confirmation). Workspace erase stays on the Workspace settings page.
+- Privacy policy and DPA drafts (ar + en) name the export, contact erase
+  and the 90 / 180 / 365-day windows; they stay drafts pending legal review.
+
 Legend — **Export**: `✅` in `/api/data/export` payload · `cascade` deleted with
 the org but not exported (non-PII or secret) · `—` not applicable.
 **Retention**: `sweep` = purged past the org cutoff by `retention.ts` ·
 `global` = global hygiene sweep (independent of org settings) · `tenant` =
 kept for the life of the tenant · `session` = bounded by its own expiry.
 
-## 1. Prisma stores (27 models)
+## 1. Prisma stores (27 models, plus the #480 contact tables)
 
-| Model                         | Personal data                                 | Purpose                 | Retention                                                 | Deletion path                                                                          | Export                                               |
-| ----------------------------- | --------------------------------------------- | ----------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `User`                        | email, name, passwordHash, locale, totpSecret | account identity & auth | tenant                                                    | account removal (platform op); org delete leaves users (they may belong to other orgs) | ✅ via memberships (name/email; hash never exported) |
-| `EmailToken`                  | hashed action token                           | verify/reset            | global (expired)                                          | sweep: `deleteMany(expiresAt < now)`                                                   | —                                                    |
-| `Session`                     | session token hash                            | cookie-only auth (D30)  | global (expired) + session expiry                         | sweep: `deleteMany(expiresAt < now)`; revoked on delete-all via logout-all flows       | —                                                    |
-| `Organization`                | name, slug, billing refs, `dataRetentionDays` | tenant root             | tenant                                                    | `delete-all` route (typed confirmation + password re-auth)                             | ✅                                                   |
-| `Membership`                  | role, user link                               | team access             | tenant                                                    | cascade on org delete; revoke route                                                    | ✅                                                   |
-| `Invite`                      | email, role, status                           | team onboarding         | global (PENDING past 7-day expiry)                        | sweep: `deleteMany(status PENDING, expiresAt < now)`                                   | ✅                                                   |
-| `Agent`                       | name, prompts, config                         | product config          | tenant                                                    | cascade on org delete                                                                  | ✅                                                   |
-| `AgentVersion`                | published prompt snapshots                    | version history         | tenant                                                    | cascade (via agent) on org delete                                                      | ✅ (cap 500, declared)                               |
-| `KnowledgeSource`             | title, location (object key / URL)            | ingestion input         | tenant                                                    | cascade on org delete + **stored-object purge (D45 fix)**                              | ✅ (with chunks)                                     |
-| `KnowledgeChunk`              | embedded text content                         | RAG retrieval           | tenant                                                    | cascade (via source)                                                                   | ✅ (via source)                                      |
-| `Contact`                     | name, phone, email, visitorId                 | end-customer identity   | sweep (per-org cutoff)                                    | sweep + cascade on org delete                                                          | ✅                                                   |
-| `Conversation`                | transcript metadata, visitor linkage          | service record          | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 1000, declared)                              |
-| `Message`                     | message content                               | transcript              | sweep (via conversation)                                  | cascade (via conversation)                                                             | ✅ (500/conv, declared)                              |
-| `CannedResponse`              | team-authored text                            | productivity            | tenant                                                    | cascade on org delete                                                                  | cascade (business content, not customer PII)         |
-| `Label` / `ConversationLabel` | tag names                                     | organization            | tenant                                                    | cascade                                                                                | cascade (business content)                           |
-| `Lead`                        | name, phone, email, notes                     | sales pipeline          | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 5000, declared)                              |
-| `AppointmentRequest`          | name, contact, slot                           | booking                 | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 5000, declared)                              |
-| `UsageRecord`                 | metering events                               | billing                 | sweep (per-org cutoff — aggregates are monthly)           | sweep + cascade                                                                        | ✅ (cap 1000, declared)                              |
-| `AnalyticsEvent`              | per-turn analytics                            | product analytics       | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 2000, declared)                              |
-| `AuditEvent`                  | actor actions                                 | compliance record       | **tenant** (deliberate — kept for the life of the tenant) | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
-| `ApiKey`                      | hashed API keys                               | programmatic access     | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
-| `WebhookEndpoint`             | URLs, signing secrets                         | integrations            | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
-| `Notification`                | **contact PII in titles** (lead name/phone)   | escalation inbox        | sweep (per-org cutoff — r2)                               | sweep + cascade                                                                        | ✅ (cap 2000, declared — **D45 fix: was missing**)   |
-| `Job`                         | task payload refs                             | async processing        | global (done/dead pruned)                                 | sweep: `deleteMany(done/dead past window)`                                             | —                                                    |
-| `OutboxEvent`                 | delivery payload refs                         | reliable delivery       | global (pruned)                                           | sweep: `deleteMany(delivered past window)`                                             | —                                                    |
-| `ChannelConnection`           | provider tokens                               | WhatsApp/email channels | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
+| Model                           | Personal data                                 | Purpose                 | Retention                                                 | Deletion path                                                                          | Export                                               |
+| ------------------------------- | --------------------------------------------- | ----------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `User`                          | email, name, passwordHash, locale, totpSecret | account identity & auth | tenant                                                    | account removal (platform op); org delete leaves users (they may belong to other orgs) | ✅ via memberships (name/email; hash never exported) |
+| `EmailToken`                    | hashed action token                           | verify/reset            | global (expired)                                          | sweep: `deleteMany(expiresAt < now)`                                                   | —                                                    |
+| `Session`                       | session token hash                            | cookie-only auth (D30)  | global (expired) + session expiry                         | sweep: `deleteMany(expiresAt < now)`; revoked on delete-all via logout-all flows       | —                                                    |
+| `Organization`                  | name, slug, billing refs, `dataRetentionDays` | tenant root             | tenant                                                    | `delete-all` route (typed confirmation + password re-auth)                             | ✅                                                   |
+| `Membership`                    | role, user link                               | team access             | tenant                                                    | cascade on org delete; revoke route                                                    | ✅                                                   |
+| `Invite`                        | email, role, status                           | team onboarding         | global (PENDING past 7-day expiry)                        | sweep: `deleteMany(status PENDING, expiresAt < now)`                                   | ✅                                                   |
+| `Agent`                         | name, prompts, config                         | product config          | tenant                                                    | cascade on org delete                                                                  | ✅                                                   |
+| `AgentVersion`                  | published prompt snapshots                    | version history         | tenant                                                    | cascade (via agent) on org delete                                                      | ✅ (cap 500, declared)                               |
+| `KnowledgeSource`               | title, location (object key / URL)            | ingestion input         | tenant                                                    | cascade on org delete + **stored-object purge (D45 fix)**                              | ✅ (with chunks)                                     |
+| `KnowledgeChunk`                | embedded text content                         | RAG retrieval           | tenant                                                    | cascade (via source)                                                                   | ✅ (via source)                                      |
+| `Contact`                       | name, phone, email, visitorId, custom fields  | end-customer identity   | sweep (per-org cutoff)                                    | sweep + cascade on org delete                                                          | ✅                                                   |
+| `contact_note` (#480)           | note text, author link                        | team notes on a contact | sweep (via contact)                                       | cascade (via contact, composite FK)                                                    | ✅ (cap 10000, declared)                             |
+| `contact_field` (#480)          | field labels and choices                      | custom-field schema     | tenant                                                    | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
+| `contact_segment` (#480)        | saved filter (may hold a search term)         | saved contact lists     | tenant                                                    | cascade on org delete; contact erase drops segments naming the subject                 | ✅ (cap 1000, declared)                              |
+| `Conversation`                  | transcript metadata, visitor linkage          | service record          | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 1000, declared)                              |
+| `Message`                       | message content                               | transcript              | sweep (via conversation)                                  | cascade (via conversation)                                                             | ✅ (500/conv, declared)                              |
+| `CannedResponse`                | team-authored text                            | productivity            | tenant                                                    | cascade on org delete                                                                  | cascade (business content, not customer PII)         |
+| `Label` / `ConversationLabel`   | tag names                                     | organization            | tenant                                                    | cascade                                                                                | cascade (business content)                           |
+| `custom_status` (#518)          | status names                                  | inbox workflow          | tenant                                                    | cascade on org delete; deleting one clears it from conversations                       | cascade (business content)                           |
+| `Lead`                          | name, phone, email, notes                     | sales pipeline          | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 5000, declared)                              |
+| `AppointmentRequest`            | name, contact, slot                           | booking                 | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 5000, declared)                              |
+| `UsageRecord`                   | metering events                               | billing                 | sweep (per-org cutoff — aggregates are monthly)           | sweep + cascade                                                                        | ✅ (cap 1000, declared)                              |
+| `AnalyticsEvent`                | per-turn analytics                            | product analytics       | sweep (per-org cutoff)                                    | sweep + cascade                                                                        | ✅ (cap 2000, declared)                              |
+| `AuditEvent`                    | actor actions                                 | compliance record       | **tenant** (deliberate — kept for the life of the tenant) | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
+| `ApiKey`                        | hashed API keys                               | programmatic access     | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
+| `WebhookEndpoint`               | URLs, signing secrets                         | integrations            | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
+| `Notification`                  | **contact PII in titles** (lead name/phone)   | escalation inbox        | sweep (per-org cutoff — r2)                               | sweep + cascade                                                                        | ✅ (cap 2000, declared — **D45 fix: was missing**)   |
+| `message_translation` (#516)    | translated message text                       | inbox auto-translate    | sweep (via conversation)                                  | cascade (via conversation / message)                                                   | ✅ (cap 10000, exported conversations)               |
+| `conversation_analysis` (#500)  | sentiment, intent, topic, extracted fields    | inbox analytics         | sweep (via conversation)                                  | cascade (via conversation, composite FK)                                               | ✅ (cap 1000, exported conversations)                |
+| `helpdesk_ticket` (#524)        | external ticket id                            | helpdesk handoff        | sweep (via conversation)                                  | cascade (via conversation)                                                             | ✅ (cap 1000, declared)                              |
+| `helpdesk_connection` (#524)    | account id, encrypted credentials             | helpdesk handoff        | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
+| `mission` (#533, #648)          | goal, opening text, template parameters       | outbound follow-ups     | tenant                                                    | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
+| `mission_contact` (#533)        | contact link, outcome, pending draft text     | outbound follow-ups     | tenant                                                    | cascade (via contact, composite FK) and org delete                                     | ✅ (cap 10000, declared)                             |
+| `whatsapp_campaign` (#558)      | template name and parameters                  | template campaigns      | tenant                                                    | cascade on org delete                                                                  | ✅ (cap 500, declared)                               |
+| `whatsapp_campaign_recipient`   | contact link, send / reply times              | template campaigns      | tenant                                                    | cascade (via contact, composite FK) and org delete                                     | ✅ (cap 10000, declared)                             |
+| `channel_opt_out` (#648)        | contact link, STOP keyword                    | Telegram / Meta consent | tenant                                                    | cascade (via contact) and org delete                                                   | ✅ (cap 5000, declared)                              |
+| `voice_campaign` (#530)         | goal, opening text, calling hours             | outbound calls          | tenant                                                    | cascade on org delete                                                                  | — (not exported yet, as `voice_call`)                |
+| `voice_campaign_contact` (#530) | contact link, phone, call result              | outbound calls          | tenant                                                    | cascade (via contact, composite FK) and org delete                                     | — (not exported yet, as `voice_call`)                |
+| `voice_opt_out` (#530)          | contact link, call consent                    | call consent            | tenant                                                    | cascade (via contact, composite FK) and org delete                                     | — (not exported yet, as `voice_call`)                |
+| `Job`                           | task payload refs                             | async processing        | global (done/dead pruned)                                 | sweep: `deleteMany(done/dead past window)`                                             | —                                                    |
+| `OutboxEvent`                   | delivery payload refs                         | reliable delivery       | global (pruned)                                           | sweep: `deleteMany(delivered past window)`                                             | —                                                    |
+| `ChannelConnection`             | provider tokens                               | WhatsApp/email channels | tenant                                                    | cascade on org delete                                                                  | cascade (**secret — never exported**)                |
 
 ## 2. File & backup stores (outside the DB)
 
@@ -71,6 +192,9 @@ kept for the life of the tenant · `session` = bounded by its own expiry.
 - Secrets never ride the export: password hashes, API keys, webhook signing
   secrets, channel provider tokens.
 - Audited: `DATA_EXPORT` event per call; rate-limited (5/hour per org).
+- Contacts (#480): the export carries `contact.custom_fields`,
+  `contact.email_trusted`, every `contact_note` and `contact_segment`, and the
+  custom-field definitions (`contact_field`) so the values can be read.
 
 ## 4. Delete contract (`/api/data/delete-all`)
 
@@ -84,6 +208,11 @@ kept for the life of the tenant · `session` = bounded by its own expiry.
 - Backups: covered by restore-then-purge (§2) — deleted data persists only in
   the ≤42h bundle window, then rotates out.
 - Audited: `DATA_DELETE` event with the acting user's email (attributable).
+- Contacts (#480): erasing a data subject (#487) deletes their `contact` row;
+  `contact_note` cascades through the composite foreign key, merged
+  duplicates are already folded into the surviving contact, and saved
+  segments whose search term or a condition value holds the subject's name,
+  phone or email are deleted.
 
 ## 5. Retention defaults (customer-facing)
 

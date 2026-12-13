@@ -23,8 +23,13 @@ import { useApiErrorText } from "../hooks/use-api-error-text";
 import { useReasonText } from "../hooks/use-reason-text";
 import { ApiError } from "../lib/api-error";
 import { buildQaContent } from "../lib/knowledge";
-import { addInlineSource, sourcesKey } from "../lib/knowledge-api";
+import {
+  addInlineSource,
+  sourcesKey,
+  updateQaSource,
+} from "../lib/knowledge-api";
 
+import type { QaPair } from "../lib/knowledge-api";
 import type { CorrectionDraft } from "../lib/playground";
 
 interface PairDraft {
@@ -33,43 +38,65 @@ interface PairDraft {
   answer: string;
 }
 
-/** Question and answer pairs the agent should answer word for word. */
+/**
+ * Question and answer pairs the agent should answer word for word. With
+ * `edit`, the form starts from that set's pairs and saves over it.
+ */
 export function KnowledgeQaTab({
   orgId,
   agentId,
   initial,
   onAdded,
+  edit,
 }: {
   orgId: string;
   agentId: string;
   /** Prefills the form, e.g. "Fix this answer" in the playground. */
   initial?: CorrectionDraft;
   onAdded: () => void;
+  edit?: { sourceId: string; pairs: readonly QaPair[] };
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useApiErrorText();
   const reasonText = useReasonText();
-  const nextId = useRef(2);
+  const [pairs, setPairs] = useState<PairDraft[]>(() =>
+    edit?.pairs.length
+      ? edit.pairs.map((pair, index) => ({ id: index + 1, ...pair }))
+      : [
+          {
+            id: 1,
+            question: initial?.question ?? "",
+            answer: initial?.answer ?? "",
+          },
+        ],
+  );
+  const nextId = useRef(pairs.length + 1);
   const [name, setName] = useState(initial?.name ?? "");
-  const [pairs, setPairs] = useState<PairDraft[]>([
-    { id: 1, question: initial?.question ?? "", answer: initial?.answer ?? "" },
-  ]);
   const [errors, setErrors] = useState<{ name?: string; pairs?: string }>({});
   const lastQuestion = useRef<HTMLTextAreaElement>(null);
 
   const add = useMutation({
     mutationFn: (content: string) =>
-      addInlineSource(orgId, agentId, {
-        name: name.trim(),
-        type: "qa",
-        contentType: "application/x-qa+json",
-        content,
-      }),
+      edit
+        ? updateQaSource(orgId, agentId, edit.sourceId, content)
+        : addInlineSource(orgId, agentId, {
+            name: name.trim(),
+            type: "qa",
+            contentType: "application/x-qa+json",
+            content,
+          }),
     onSuccess: async () => {
-      toast.add({ title: t("agents.sources.qa.added"), type: "success" });
-      setName("");
-      setPairs([{ id: nextId.current++, question: "", answer: "" }]);
+      toast.add({
+        title: edit
+          ? t("agents.sources.qa.edit.saved")
+          : t("agents.sources.qa.added"),
+        type: "success",
+      });
+      if (!edit) {
+        setName("");
+        setPairs([{ id: nextId.current++, question: "", answer: "" }]);
+      }
       await queryClient.invalidateQueries({
         queryKey: sourcesKey(orgId, agentId),
       });
@@ -87,7 +114,7 @@ export function KnowledgeQaTab({
   const submit = () => {
     const built = buildQaContent(pairs);
     const next: typeof errors = {};
-    if (!name.trim()) next.name = t("agents.sources.qa.nameError");
+    if (!edit && !name.trim()) next.name = t("agents.sources.qa.nameError");
     if (!built.ok) next.pairs = t(`agents.sources.qa.error.${built.reason}`);
     setErrors(next);
     if (next.name || !built.ok) return;
@@ -103,28 +130,30 @@ export function KnowledgeQaTab({
         if (!add.isPending) submit();
       }}
     >
-      <Field data-invalid={!!errors.name}>
-        <FieldLabel htmlFor="source-qa-name">
-          {t("agents.sources.qa.nameLabel")}
-        </FieldLabel>
-        <Input
-          id="source-qa-name"
-          name="title"
-          dir="auto"
-          maxLength={KNOWLEDGE_MAX_NAME_CHARS}
-          value={name}
-          placeholder={t("agents.sources.qa.namePlaceholder")}
-          aria-invalid={!!errors.name}
-          aria-describedby={errors.name ? "source-qa-name-error" : undefined}
-          onChange={(event) => {
-            setName(event.target.value);
-            if (errors.name) setErrors({ ...errors, name: undefined });
-          }}
-        />
-        {errors.name && (
-          <FieldError id="source-qa-name-error">{errors.name}</FieldError>
-        )}
-      </Field>
+      {!edit && (
+        <Field data-invalid={!!errors.name}>
+          <FieldLabel htmlFor="source-qa-name">
+            {t("agents.sources.qa.nameLabel")}
+          </FieldLabel>
+          <Input
+            id="source-qa-name"
+            name="title"
+            dir="auto"
+            maxLength={KNOWLEDGE_MAX_NAME_CHARS}
+            value={name}
+            placeholder={t("agents.sources.qa.namePlaceholder")}
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "source-qa-name-error" : undefined}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (errors.name) setErrors({ ...errors, name: undefined });
+            }}
+          />
+          {errors.name && (
+            <FieldError id="source-qa-name-error">{errors.name}</FieldError>
+          )}
+        </Field>
+      )}
 
       <ol className="flex flex-col gap-3">
         {pairs.map((pair, index) => (
@@ -217,7 +246,9 @@ export function KnowledgeQaTab({
         <Alert variant="destructive">
           <Icons.TriangleAlert />
           <AlertTitle className="line-clamp-none">
-            {t("agents.sources.qa.failed")}
+            {edit
+              ? t("agents.sources.qa.edit.failed")
+              : t("agents.sources.qa.failed")}
           </AlertTitle>
           <AlertDescription>
             <p dir="auto">
@@ -235,9 +266,13 @@ export function KnowledgeQaTab({
         className="w-full sm:w-fit"
       >
         {add.isPending ? <Spinner aria-hidden /> : <Icons.Plus />}
-        {add.isPending
-          ? t("agents.sources.qa.adding")
-          : t("agents.sources.qa.submit")}
+        {edit
+          ? add.isPending
+            ? t("agents.sources.qa.edit.saving")
+            : t("agents.sources.qa.edit.submit")
+          : add.isPending
+            ? t("agents.sources.qa.adding")
+            : t("agents.sources.qa.submit")}
       </Button>
     </form>
   );

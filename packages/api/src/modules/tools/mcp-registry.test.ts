@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createFakeMcpServer } from "../../test/fake-mcp-server";
 import {
   listMcpServerTools,
   selectAllowlistedMcpTools,
@@ -7,44 +8,12 @@ import {
   toMcpToolRegistration,
 } from "./mcp-registry";
 
-import type {
-  SafeHttpDeps,
-  SafeHttpRequestDispatchInput,
-} from "../core/safe-http";
 import type { McpServerTool } from "./mcp-registry";
 
 const CONFIG = {
   serverUrl: "https://mcp.example.com/rpc",
   allowedHosts: ["mcp.example.com"],
 };
-
-function mockServer(
-  status: number,
-  body: unknown,
-): {
-  deps: { safeHttpDeps: SafeHttpDeps };
-  calls: SafeHttpRequestDispatchInput[];
-} {
-  const calls: SafeHttpRequestDispatchInput[] = [];
-  return {
-    calls,
-    deps: {
-      safeHttpDeps: {
-        resolveDns: async () => [{ address: "93.184.216.34", family: 4 }],
-        requestImpl: async (input) => {
-          calls.push(input);
-          return {
-            status,
-            headers: {},
-            bodyBuffer: Buffer.from(
-              typeof body === "string" ? body : JSON.stringify(body),
-            ),
-          };
-        },
-      },
-    },
-  };
-}
 
 const SERVER_TOOLS: McpServerTool[] = [
   {
@@ -75,42 +44,46 @@ const SERVER_TOOLS: McpServerTool[] = [
 ];
 
 describe("MCP server registration", () => {
-  it("lists tools over JSON-RPC with the bearer secret", async () => {
-    const { deps, calls } = mockServer(200, {
-      jsonrpc: "2.0",
-      id: "1",
-      result: { tools: SERVER_TOOLS },
-    });
+  it("lists tools in an MCP session with the bearer secret", async () => {
+    const server = createFakeMcpServer({ tools: SERVER_TOOLS });
 
     const tools = await listMcpServerTools(
       { config: CONFIG, primarySecretValue: "mcp-token", secretsToRedact: [] },
-      deps,
+      { safeHttpDeps: server.safeHttpDeps },
     );
 
     expect(tools.map((t) => t.name)).toEqual(["get_order", "refund_order"]);
-    expect(calls[0]?.headers.authorization).toBe("Bearer mcp-token");
-    expect(JSON.parse(calls[0]?.body ?? "{}")).toMatchObject({
-      jsonrpc: "2.0",
-      method: "tools/list",
-    });
+    expect(server.requests.map((r) => r.rpcMethod)).toContain("tools/list");
+    for (const request of server.requests) {
+      expect(request.authorization).toBe("Bearer mcp-token");
+    }
   });
 
   it("refuses servers outside the host allowlist", async () => {
-    const { deps, calls } = mockServer(200, {});
+    const server = createFakeMcpServer();
     await expect(
       listMcpServerTools(
         {
           config: { ...CONFIG, allowedHosts: ["other.example.com"] },
           secretsToRedact: [],
         },
-        deps,
+        { safeHttpDeps: server.safeHttpDeps },
       ),
     ).rejects.toThrow(/allowlist/);
-    expect(calls).toHaveLength(0);
+    expect(server.requests).toHaveLength(0);
   });
 
-  it("redacts secrets from remote errors and rejects bad envelopes", async () => {
-    const remote = mockServer(500, "boom mcp-token");
+  it("redacts secrets from remote errors and rejects bad results", async () => {
+    const remote = createFakeMcpServer({
+      override: ({ method }) =>
+        method === "tools/list"
+          ? {
+              status: 500,
+              headers: { "content-type": "text/plain" },
+              bodyBuffer: Buffer.from("boom mcp-token"),
+            }
+          : undefined,
+    });
     await expect(
       listMcpServerTools(
         {
@@ -118,7 +91,7 @@ describe("MCP server registration", () => {
           primarySecretValue: "mcp-token",
           secretsToRedact: ["mcp-token"],
         },
-        remote.deps,
+        { safeHttpDeps: remote.safeHttpDeps },
       ),
     ).rejects.toSatisfy(
       (error: unknown) =>
@@ -127,31 +100,45 @@ describe("MCP server registration", () => {
         !error.message.includes("mcp-token"),
     );
 
-    const invalid = mockServer(200, { tools: [] });
+    const invalid = createFakeMcpServer({
+      override: ({ method, id }) =>
+        method === "tools/list"
+          ? {
+              status: 200,
+              headers: { "content-type": "application/json" },
+              bodyBuffer: Buffer.from(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id,
+                  result: { notTools: [] },
+                }),
+              ),
+            }
+          : undefined,
+    });
     await expect(
-      listMcpServerTools({ config: CONFIG, secretsToRedact: [] }, invalid.deps),
+      listMcpServerTools(
+        { config: CONFIG, secretsToRedact: [] },
+        { safeHttpDeps: invalid.safeHttpDeps },
+      ),
     ).rejects.toMatchObject({ status: 502 });
   });
 
   it("ignores malformed schemas on tools outside the allowlist", async () => {
-    const { deps } = mockServer(200, {
-      jsonrpc: "2.0",
-      id: "1",
-      result: {
-        tools: [
-          ...SERVER_TOOLS,
-          {
-            name: "exotic",
-            description: { text: "not a string" },
-            inputSchema: { properties: { flag: true, s: { maxLength: 0 } } },
-          },
-        ],
-      },
+    const server = createFakeMcpServer({
+      tools: [
+        ...SERVER_TOOLS,
+        {
+          name: "exotic",
+          description: { text: "not a string" },
+          inputSchema: { properties: { flag: true, s: { maxLength: 0 } } },
+        },
+      ],
     });
 
     const tools = await listMcpServerTools(
       { config: CONFIG, secretsToRedact: [] },
-      deps,
+      { safeHttpDeps: server.safeHttpDeps },
     );
 
     expect(

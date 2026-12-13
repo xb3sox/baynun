@@ -66,6 +66,8 @@ export const Layout = async ({
               <Footer
                 origin={origin}
                 supportLabel={t("lifecycleEmail.footer.support")}
+                helpLabel={t("lifecycleEmail.footer.help")}
+                locale={locale}
               />
             )}
           </Container>

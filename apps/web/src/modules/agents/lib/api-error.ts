@@ -66,6 +66,12 @@ export type ApiErrorKind =
   | "sourceLimit"
   | "storageQuota"
   | "spendCap"
+  | "modelNotInPlan"
+  | "scheduleNotInPlan"
+  | "evalNoScenarios"
+  | "evalScenarioLimit"
+  | "evalRunInProgress"
+  | "evalGateFailed"
   | "network"
   | "server";
 
@@ -92,5 +98,30 @@ export function classifyApiError(
   if (code === "knowledge.source_limit_reached") return "sourceLimit";
   if (code === "billing.storage_quota_exceeded") return "storageQuota";
   if (code === "abuse.spend_cap_exceeded") return "spendCap";
+  if (code === "agent.model_not_in_plan") return "modelNotInPlan";
+  if (code === "billing.scheduled_resync_required") return "scheduleNotInPlan";
+  if (code === "eval.no_scenarios") return "evalNoScenarios";
+  if (code === "eval.scenario_limit") return "evalScenarioLimit";
+  if (code === "eval.run_in_progress") return "evalRunInProgress";
+  if (code === "agent.eval_gate_failed") return "evalGateFailed";
   return "server";
+}
+
+/** The API's catch-all answer ("Something went wrong, please try again."). */
+const GENERIC_ERROR_CODES = new Set(["common:error.general", "error.general"]);
+
+/**
+ * The API's own sentence to show instead of the create flow's copy for
+ * `kind`, or null. Only an unmapped (`server`) failure with a specific code
+ * keeps it: the API translated it for the request's locale. The permission
+ * refusal and the catch-all answer say nothing about what to do next, so the
+ * flow's own sentence wins for them.
+ */
+export function specificApiMessage(
+  error: unknown,
+  kind: ApiErrorKind,
+): string | null {
+  if (kind !== "server" || !(error instanceof ApiError)) return null;
+  if (!error.code || GENERIC_ERROR_CODES.has(error.code)) return null;
+  return error.message || null;
 }

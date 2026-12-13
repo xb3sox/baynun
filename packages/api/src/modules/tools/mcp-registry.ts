@@ -1,11 +1,10 @@
 import * as z from "zod";
 
 import { HttpStatusCode } from "@workspace/shared/constants";
-import { generateId, HttpException } from "@workspace/shared/utils";
+import { HttpException } from "@workspace/shared/utils";
 
-import { safeHttpRequest } from "../core/safe-http";
+import { withMcpClient } from "./mcp-client";
 import { toolParameterSchemaZod } from "./schema-builder";
-import { redactSecretValues } from "./secrets-vault";
 
 import type { SafeHttpDeps } from "../core/safe-http";
 import type {
@@ -59,13 +58,9 @@ const mcpServerToolSchema = z
 // ignored, so their (possibly exotic) schemas must not fail the whole list.
 const mcpServerToolEntrySchema = z.object({ name: z.string() }).loose();
 
-const toolsListResponseSchema = z.object({
-  jsonrpc: z.literal("2.0"),
-  result: z
-    .object({ tools: z.array(mcpServerToolEntrySchema).max(500) })
-    .optional(),
-  error: z.object({ message: z.string() }).loose().optional(),
-});
+const toolsListResultSchema = z
+  .object({ tools: z.array(mcpServerToolEntrySchema).max(500) })
+  .loose();
 
 export type McpServerToolEntry = z.infer<typeof mcpServerToolEntrySchema>;
 export type McpServerTool = z.infer<typeof mcpServerToolSchema>;
@@ -80,8 +75,8 @@ export interface McpToolRegistration {
 }
 
 /**
- * Calls the MCP `tools/list` JSON-RPC method on an allowlisted HTTPS server.
- * Uses the same SSRF-guarded transport as tool execution.
+ * Lists an allowlisted HTTPS MCP server's tools (`tools/list`, first page)
+ * in an SDK client session, over the same safe-http transport as tool calls.
  */
 export async function listMcpServerTools(
   input: {
@@ -94,35 +89,10 @@ export async function listMcpServerTools(
   },
   deps: { safeHttpDeps?: SafeHttpDeps } = {},
 ): Promise<McpServerToolEntry[]> {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json",
-  };
-  if (input.primarySecretValue) {
-    if (/[\r\n\0]/.test(input.primarySecretValue)) {
-      throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
-        code: "tool.invalid_headers",
-        message: "Primary secret contains forbidden control characters",
-      });
-    }
-    headers.authorization = `Bearer ${input.primarySecretValue}`;
-  }
-
-  const response = await safeHttpRequest(
+  const result = await withMcpClient(
     {
-      url: input.config.serverUrl,
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: generateId(),
-        method: "tools/list",
-        params: {},
-      }),
-      requireHttps: true,
+      serverUrl: input.config.serverUrl,
       allowedHosts: input.config.allowedHosts,
-      maxRedirects: 0,
-      sameOriginOnly: true,
       timeoutMs: Math.min(
         Math.max(input.config.timeoutMs ?? 8000, 1000),
         15_000,
@@ -131,46 +101,20 @@ export async function listMcpServerTools(
         Math.max(input.config.maxResponseBytes ?? 262_144, 1024),
         1_048_576,
       ),
+      primarySecretValue: input.primarySecretValue,
+      secretsToRedact: input.secretsToRedact,
     },
-    deps.safeHttpDeps,
+    (client, requestOptions) =>
+      // Our own loose schema: one exotic tool outside the allowlist must not
+      // fail the whole list (the SDK's listTools validates every entry).
+      client.request(
+        { method: "tools/list", params: {} },
+        toolsListResultSchema,
+        requestOptions(),
+      ),
+    deps,
   );
-
-  const rawText = response.bodyBuffer.toString("utf8");
-  if (response.status < 200 || response.status >= 300) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.remote_error",
-      message: `MCP server returned HTTP ${response.status}: ${redactSecretValues(rawText, input.secretsToRedact).slice(0, 300)}`,
-    });
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(rawText);
-  } catch {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.invalid_response",
-      message: "MCP server returned non-JSON payload",
-    });
-  }
-
-  const rpc = toolsListResponseSchema.safeParse(parsedJson);
-  if (!rpc.success) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.invalid_response",
-      message: "MCP server returned an invalid tools/list response",
-    });
-  }
-  if (rpc.data.error) {
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "mcp.remote_error",
-      message: redactSecretValues(
-        rpc.data.error.message,
-        input.secretsToRedact,
-      ).slice(0, 300),
-    });
-  }
-
-  return rpc.data.result?.tools ?? [];
+  return result.tools;
 }
 
 /**

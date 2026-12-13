@@ -8,16 +8,16 @@ const APP_FAULT =
   /hydrat|did(?: not|n't) match|Minified React error|Switched to client rendering|Uncaught/i;
 
 /**
- * A fetch the page's own CSP blocked (connect-src): the app talks to a
- * host its policy does not allow, e.g. analytics. Chromium/WebKit "… violates
- * the following Content Security Policy directive: "connect-src …"" or
- * "Refused to connect …", Firefox "Content-Security-Policy: … (connect-src)".
- * Other directives are not checked yet: the E2E user's seeded avatar
- * (avatar.vercel.sh) is outside img-src in a production build.
+ * Anything the page's own CSP blocked, whatever the directive (connect-src,
+ * img-src, frame-src, script-src, ...): the app loads or talks to something
+ * its policy does not allow. Chromium/WebKit "… violates the following
+ * Content Security Policy directive: "img-src …"" or "Refused to connect …",
+ * Firefox "Content-Security-Policy: … (img-src)".
  */
-const isBlockedConnect = (text: string) =>
-  /Content[- ]Security[- ]Policy/i.test(text) &&
-  /connect-src|Refused to connect/i.test(text);
+export const isCspViolation = (text: string) =>
+  /Content[- ]Security[- ]Policy|Refused to (?:connect|load|frame|execute|apply)/i.test(
+    text,
+  );
 
 /**
  * `request.failure().errorText` when the browser itself cancelled the
@@ -322,7 +322,7 @@ export const watchPageHealth = (page: Page): PageHealth => {
   page.on("console", (message) => {
     if (
       message.type() === "error" &&
-      (APP_FAULT.test(message.text()) || isBlockedConnect(message.text()))
+      (APP_FAULT.test(message.text()) || isCspViolation(message.text()))
     ) {
       recorded.push({ text: `console: ${message.text()}`, ...stamp() });
     }

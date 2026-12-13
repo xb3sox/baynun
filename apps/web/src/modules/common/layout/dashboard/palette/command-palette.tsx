@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -19,6 +20,8 @@ import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { useAgents } from "~/modules/common/records/use-workspace-lookups";
+import { automation } from "~/modules/inbox/lib/automation-api";
+import { useRunMacro } from "~/modules/inbox/lib/use-run-macro";
 
 import { filterPaletteEntries, menuToEntries } from "./entries";
 
@@ -42,7 +45,10 @@ interface CommandPaletteProps {
 export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
   const { t, i18n } = useTranslation("common");
   const router = useRouter();
-  const { locale } = useParams<{ locale?: string }>();
+  const { locale, conversationId } = useParams<{
+    locale?: string;
+    conversationId?: string;
+  }>();
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const [query, setQuery] = useState("");
@@ -78,6 +84,14 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
     enabled: hasOpened && !!organization,
   });
 
+  // On an inbox thread the palette also runs macros on it (issue #479).
+  const macroTarget = organization && conversationId ? conversationId : null;
+  const macrosQuery = useQuery({
+    ...automation.queries.macros(organization?.id ?? ""),
+    enabled: hasOpened && !!macroTarget,
+  });
+  const runMacro = useRunMacro(organization?.id ?? "");
+
   const entries = useMemo(() => {
     const translate = (title: string) =>
       isKey(title, i18n, "common") ? t(title) : title;
@@ -92,8 +106,24 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
           group: "agents",
         }))
       : [];
-    return [...pages, ...agents];
-  }, [menu, organization, agentsQuery.agents, i18n, t]);
+    const macros: PaletteEntry[] = macroTarget
+      ? (macrosQuery.data?.macros ?? []).map((macro) => ({
+          id: `macro:${macro.id}`,
+          label: macro.name,
+          href: "",
+          group: "macros",
+        }))
+      : [];
+    return [...pages, ...agents, ...macros];
+  }, [
+    menu,
+    organization,
+    agentsQuery.agents,
+    macroTarget,
+    macrosQuery.data,
+    i18n,
+    t,
+  ]);
 
   const results = useMemo(
     () => filterPaletteEntries(entries, query),
@@ -101,6 +131,17 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
   );
   const pages = results.filter((entry) => entry.group === "navigate");
   const agents = results.filter((entry) => entry.group === "agents");
+  const macros = results.filter((entry) => entry.group === "macros");
+
+  const run = (entry: PaletteEntry) => {
+    toggle(false);
+    if (!organization || !macroTarget) return;
+    runMacro.mutate({
+      organizationId: organization.id,
+      macroId: entry.id.slice("macro:".length),
+      conversationId: macroTarget,
+    });
+  };
 
   const go = (href: string) => {
     toggle(false);
@@ -167,6 +208,25 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
                     className="text-muted-foreground px-2 py-1.5 text-sm"
                   >
                     {t("shell.palette.loadingAgents")}
+                  </p>
+                )}
+              </CommandGroup>
+            )}
+            {macroTarget && (macros.length > 0 || macrosQuery.isPending) && (
+              <CommandGroup heading={t("shell.palette.macros")}>
+                {macros.map((entry) => (
+                  <PaletteItem
+                    key={entry.id}
+                    entry={entry}
+                    onSelect={() => run(entry)}
+                  />
+                ))}
+                {macrosQuery.isPending && hasOpened && (
+                  <p
+                    role="status"
+                    className="text-muted-foreground px-2 py-1.5 text-sm"
+                  >
+                    {t("shell.palette.loadingMacros")}
                   </p>
                 )}
               </CommandGroup>

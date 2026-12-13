@@ -2,6 +2,7 @@ import { SortOrder } from "@workspace/shared/constants";
 
 import {
   allBlogs,
+  allChangelogs,
   allDocs,
   allLegals,
 } from "../../.content-collections/generated";
@@ -17,6 +18,7 @@ export const CollectionType = {
   LEGAL: "legal",
   BLOG: "blog",
   DOCS: "docs",
+  CHANGELOG: "changelog",
 } as const;
 
 export type CollectionType =
@@ -26,6 +28,7 @@ export const content = {
   [CollectionType.LEGAL]: allLegals,
   [CollectionType.BLOG]: allBlogs,
   [CollectionType.DOCS]: allDocs,
+  [CollectionType.CHANGELOG]: allChangelogs,
 } as const;
 
 export type ContentCollection = typeof content;

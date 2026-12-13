@@ -1,6 +1,7 @@
 import * as z from "zod";
 
 import { MemberRole, UserRole } from "../types";
+import { HEARD_FROM_OPTIONS, HEARD_FROM_OTHER_MAX_LENGTH } from "./attribution";
 
 const emailSchema = z.object({
   email: z.email().max(254),
@@ -37,6 +38,9 @@ const changePasswordSchema = z.object({
 const registerSchema = z.object({
   ...emailSchema.shape,
   ...passwordSchema.shape,
+  // Optional signup source (issue #564).
+  heardFrom: z.enum(HEARD_FROM_OPTIONS).optional(),
+  heardFromOther: z.string().trim().max(HEARD_FROM_OTHER_MAX_LENGTH).optional(),
 });
 
 const passwordLoginSchema = z.object({

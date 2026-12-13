@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./api-error";
-import { crawlWebsite, processSource } from "./knowledge-api";
+import {
+  crawlWebsite,
+  fetchQaPairs,
+  processSource,
+  updateQaSource,
+} from "./knowledge-api";
 
 const source = {
   id: "src-1",
@@ -176,6 +181,53 @@ describe("processSource", () => {
     expect(error).toMatchObject({
       status: 422,
       message: "Website could not be read",
+    });
+  });
+});
+
+describe("editing a Q&A set", () => {
+  it("reads the set's pairs and saves the new set over it", async () => {
+    const pairs = [{ question: "Open?", answer: "9 to 5" }];
+    const fetchMock = vi.fn<
+      (url: string, init?: RequestInit) => Promise<Response>
+    >(async (url) =>
+      Response.json(url.endsWith("/qa") ? { pairs } : { status: "ready" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchQaPairs("org-1", "agent-1", "src-qa")).resolves.toEqual(
+      pairs,
+    );
+    await updateQaSource("org-1", "agent-1", "src-qa", JSON.stringify(pairs));
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/organizations/org-1/agents/agent-1/sources/src-qa/qa",
+    );
+    const [saveUrl, saveInit] = fetchMock.mock.calls[1] ?? [];
+    expect(saveUrl).toBe(
+      "/api/organizations/org-1/agents/agent-1/sources/src-qa/resync",
+    );
+    expect(saveInit?.method).toBe("POST");
+    expect(saveInit?.body).toBe(
+      JSON.stringify({ content: JSON.stringify(pairs) }),
+    );
+  });
+
+  it("passes the indexing failure reason on when the save fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { errorMessage: "Invalid Q&A JSON format" },
+          { status: 422 },
+        ),
+      ),
+    );
+    await expect(
+      updateQaSource("org-1", "agent-1", "src-qa", "[]"),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: "Invalid Q&A JSON format",
     });
   });
 });

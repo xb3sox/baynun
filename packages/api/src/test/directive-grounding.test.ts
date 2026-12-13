@@ -188,6 +188,7 @@ describe("Issue #200: acknowledgement for directive-only replies", () => {
     appointment: "APPT-ACK",
     escalate: "ESC-ACK",
     generic: "GENERIC-ACK",
+    unconfirmedTime: "TIME-ACK",
   };
   const resolveReply = createReplyResolver({
     acknowledgements: acks,
@@ -391,13 +392,17 @@ describe("Issue #200: acknowledgement for directive-only replies", () => {
     expect(plain.seen.filter((p) => p.type === "text-delta")).toHaveLength(1);
   });
 
-  it("stream transform, unheld turn: streams incrementally; a late appointment appends the acknowledgement", async () => {
+  it("stream transform, unheld turn: streams a sentence at a time; a late appointment appends the acknowledgement", async () => {
     const run = await streamThrough([
-      ...textPart("a", "We offer", " cleaning."),
+      ...textPart("a", "We offer", " cleaning. We", " open at 9."),
       ...end,
     ]);
     const deltas = run.seen.filter((p) => p.type === "text-delta");
-    expect(deltas.map((p) => p.text)).toEqual(["We offer", " cleaning."]);
+    expect(deltas.map((p) => p.text)).toEqual([
+      "We offer cleaning.",
+      " We open at 9.",
+    ]);
+    expect(run.stored).toBe("We offer cleaning. We open at 9.");
 
     const late = await streamThrough([
       ...textPart("a", "Sure.\n[[APPT]] cleaning | | x"),

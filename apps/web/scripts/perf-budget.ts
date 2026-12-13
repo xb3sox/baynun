@@ -10,9 +10,9 @@
 // - each budgeted route: the client chunks its segments (layouts, error and
 //   not-found boundaries, page) add beyond the two above. The app-level
 //   global-error / global-not-found entries are only fetched when those render,
-//   so they are not counted. This is a per-route increment budget, NOT a
-//   first-load budget: the route's full first load (shared root + root layout +
-//   route) is printed for information but not enforced.
+//   so they are not counted. This is a per-route increment budget.
+// - each route's first load (shared root + root layout + route): enforced as
+//   its own line when the route sets `maxFirstLoadGzipKb`, else only printed.
 // - each budgeted file (the embeddable widget): the file itself.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -29,7 +29,11 @@ const perfBudgetsSchema = z.object({
   sharedRootJs: budgetSchema,
   rootLayoutJs: budgetSchema.extend({ segment: z.string().min(1) }),
   routes: z.array(
-    budgetSchema.extend({ name: z.string().min(1), route: z.string().min(1) }),
+    budgetSchema.extend({
+      name: z.string().min(1),
+      route: z.string().min(1),
+      maxFirstLoadGzipKb: z.number().positive().optional(),
+    }),
   ),
   files: z.array(
     budgetSchema.extend({ name: z.string().min(1), path: z.string().min(1) }),
@@ -44,7 +48,7 @@ export interface BudgetResult {
   gzipBytes: number;
   maxGzipBytes: number;
   isWithinBudget: boolean;
-  /** Routes only: shared root + root layout + route JS. Reported, not enforced. */
+  /** Routes without a first-load budget: shared root + root layout + route JS, reported only. */
   firstLoadGzipBytes?: number;
 }
 
@@ -89,16 +93,21 @@ export const checkBudgets = ({
   return [
     measure("shared root JS", sharedRoot, budgets.sharedRootJs.maxGzipKb),
     measure("root layout JS", rootLayout, budgets.rootLayoutJs.maxGzipKb),
-    ...routes.map(({ name, segments, maxGzipKb }) => {
+    ...routes.flatMap(({ name, segments, maxGzipKb, maxFirstLoadGzipKb }) => {
       const routeFiles = unique(
         Object.entries(segments)
           .filter(([segment]) => !isAppLevelFallback(segment))
           .flatMap(([, files]) => files),
       ).filter((file) => !shared.has(file));
-      return {
-        ...measure(name, routeFiles, maxGzipKb),
-        firstLoadGzipBytes: sumGzip([...shared, ...routeFiles]),
-      };
+      const firstLoadFiles = [...shared, ...routeFiles];
+      const route = measure(name, routeFiles, maxGzipKb);
+      if (maxFirstLoadGzipKb === undefined) {
+        return [{ ...route, firstLoadGzipBytes: sumGzip(firstLoadFiles) }];
+      }
+      return [
+        route,
+        measure(`${name} first load`, firstLoadFiles, maxFirstLoadGzipKb),
+      ];
     }),
     ...budgets.files.map(({ name, path, maxGzipKb }) =>
       measure(name, [join("..", path)], maxGzipKb),
@@ -123,10 +132,15 @@ export const formatReport = (results: BudgetResult[]): string =>
           firstLoadGzipBytes === undefined
             ? ""
             : `  first load ${toKb(firstLoadGzipBytes)} KB gzip (not enforced)`;
-        return `${status} ${name.padEnd(24)} ${size.padStart(24)}  (${files.length} files)${firstLoad}`;
+        return `${status} ${name.padEnd(34)} ${size.padStart(24)}  (${files.length} files)${firstLoad}`;
       },
     )
     .join("\n");
+
+export const readBudgets = (appDir: string): PerfBudgets =>
+  perfBudgetsSchema.parse(
+    JSON.parse(readFileSync(join(appDir, "perf-budgets.json"), "utf8")),
+  );
 
 const readRootMainFiles = (nextDir: string): string[] => {
   const manifest = z
@@ -190,10 +204,7 @@ const memoize = <T>(fn: (key: string) => T) => {
 
 const main = () => {
   const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const budgets = perfBudgetsSchema.parse(
-    JSON.parse(readFileSync(join(appDir, "perf-budgets.json"), "utf8")),
-  );
-  const results = checkBudgets({ appDir, budgets });
+  const results = checkBudgets({ appDir, budgets: readBudgets(appDir) });
   console.log(formatReport(results));
   const over = results.filter((result) => !result.isWithinBudget);
   if (over.length > 0) {

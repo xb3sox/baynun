@@ -8,10 +8,9 @@ import { createDatabase } from "@workspace/db/server";
  * database (not the Hono app) and uses its own small pool: the proxy bundle
  * does not share module state with the route handlers.
  *
- * The agent is resolved exactly as the page's API calls resolve it
- * (`/api/widget/by-workspace/...` and `/api/widget/by-slug/...`): active
- * agents only, and a bare slug shared by several active agents resolves to
- * nothing. Every failure resolves to no agent and no domains, which the
+ * The agent is resolved exactly as the page's API call resolves it
+ * (`/api/widget/by-workspace/...`): active agents only, and a bare slug
+ * (no workspace) resolves to nothing. Every failure resolves to no agent and no domains, which the
  * caller turns into "only the app may frame this page". Nothing is cached,
  * so a removed domain stops framing on the next request.
  */
@@ -69,30 +68,21 @@ const resolveAgentId = async ({
   agentSlug,
   workspaceSlug,
 }: HostedChatTarget) => {
-  const db = database();
-  if (workspaceSlug !== undefined) {
-    const [match] = await db
-      .select({ id: agent.id })
-      .from(agent)
-      .innerJoin(organization, eq(organization.id, agent.workspaceId))
-      .where(
-        and(
-          eq(organization.slug, workspaceSlug),
-          eq(agent.slug, agentSlug),
-          eq(agent.status, "active"),
-        ),
-      )
-      .limit(1);
-    return match?.id ?? null;
-  }
-
-  const matches = await db
+  // A bare slug is not unique across workspaces and never resolves (#47).
+  if (workspaceSlug === undefined) return null;
+  const [match] = await database()
     .select({ id: agent.id })
     .from(agent)
-    .where(and(eq(agent.slug, agentSlug), eq(agent.status, "active")))
-    .limit(2);
-  // Ambiguous: the page shows an error and no tenant's domains are used.
-  return matches.length === 1 ? (matches[0]?.id ?? null) : null;
+    .innerJoin(organization, eq(organization.id, agent.workspaceId))
+    .where(
+      and(
+        eq(organization.slug, workspaceSlug),
+        eq(agent.slug, agentSlug),
+        eq(agent.status, "active"),
+      ),
+    )
+    .limit(1);
+  return match?.id ?? null;
 };
 
 const lookup = async (target: HostedChatTarget): Promise<HostedChatFrame> => {

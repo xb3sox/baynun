@@ -25,7 +25,8 @@ env:
   # encrypted); the CI database is thrown away after the run.
   SECRETS_ENCRYPTION_KEY: ci-e2e-only-not-a-real-secret-key-0123456789
   # Moyasar is the selected billing provider: public, test-format, NON-SECRET
-  # values. The suite never starts a checkout, so no Moyasar call is made.
+  # values. The suite runs the in-app billing sandbox (BILLING_PROVIDER in
+  # apps/web/playwright.config.ts), so no Moyasar call is made.
   MOYASAR_SECRET_KEY: sk_test_ci_not_a_real_key
   MOYASAR_WEBHOOK_SECRET: ci_only_not_a_real_moyasar_webhook_secret
   TURBO_TEAM: ${{ secrets.TURBO_TEAM }}

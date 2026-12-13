@@ -80,3 +80,14 @@
     max-width: 1400px;
   }
 }
+
+/* A scroll row that does not show its scrollbar (filter chips, #287). The
+   row is still fully scrollable by pointer, wheel, keyboard and touch —
+   only the bar itself is hidden. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

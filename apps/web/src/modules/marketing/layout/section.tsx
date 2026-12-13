@@ -50,7 +50,7 @@ export const SectionTitle = ({
     <As
       {...props}
       className={cn(
-        "mt-4 max-w-4xl text-4xl leading-none font-semibold tracking-tighter text-balance md:text-5xl lg:text-6xl",
+        "font-heading mt-4 max-w-4xl text-4xl leading-[1.1] font-bold tracking-[-0.02em] text-balance md:text-5xl rtl:leading-[1.3]",
         props.className,
       )}
     />

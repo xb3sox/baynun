@@ -43,16 +43,22 @@ export async function buildWorker({
       js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
     },
   });
-  // parser.ts starts `new URL("./pdf-parse-worker.mjs", import.meta.url)` as
-  // a worker thread; in the bundle import.meta.url is dist/cli.js.
-  copyFileSync(
-    path.join(
-      workerDir,
-      "../../packages/api/src/modules/knowledge/pdf-parse-worker.mjs",
-    ),
-    path.join(outdir, "pdf-parse-worker.mjs"),
-  );
+  // parser.ts starts `new URL("./pdf-parse-worker.mjs", import.meta.url)` (and
+  // the XLSX one) as a worker thread; in the bundle import.meta.url is
+  // dist/cli.js.
+  for (const file of PARSER_WORKER_FILES) {
+    copyFileSync(
+      path.join(workerDir, "../../packages/api/src/modules/knowledge", file),
+      path.join(outdir, file),
+    );
+  }
 }
+
+/** Worker-thread scripts parser.ts loads next to the bundle. */
+const PARSER_WORKER_FILES = [
+  "pdf-parse-worker.mjs",
+  "xlsx-parse-worker.mjs",
+] as const;
 
 // Bare imports other than @workspace/* stay external when Node's ESM loader
 // can resolve them as written; the rest (CJS deep imports without an

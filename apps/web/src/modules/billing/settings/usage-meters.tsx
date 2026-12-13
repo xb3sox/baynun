@@ -4,6 +4,7 @@ import { useTranslation } from "@workspace/i18n";
 import { Progress, ProgressLabel } from "@workspace/ui-web/progress";
 
 import { formatBytes } from "~/modules/agents/lib/knowledge";
+import { formatSar } from "~/modules/billing/invoices/format";
 import {
   SettingsCard,
   SettingsCardContent,
@@ -17,6 +18,18 @@ export interface WorkspaceUsage {
   readonly agentsCount: number;
   readonly monthlyMessagesUsed: number;
   readonly storageBytesUsed: number;
+  /** Unexpired purchased credits (#412): they extend the monthly allowance. */
+  readonly activeCredits: number;
+  /** Purchased credits not yet spent this period (#413). */
+  readonly creditsRemaining: number;
+  /**
+   * This month's WhatsApp template fees in halalas (#413); null (hidden)
+   * until the owner passes the fees through to workspaces.
+   */
+  readonly whatsappFees?: {
+    readonly messages: number;
+    readonly amount: number;
+  } | null;
 }
 
 export interface WorkspaceLimits {
@@ -44,7 +57,7 @@ export const UsageMeters = ({
       id: "messages",
       label: t("settings.usage.messages"),
       used: usage.monthlyMessagesUsed,
-      limit: limits.maxMonthlyMessages,
+      limit: limits.maxMonthlyMessages + usage.activeCredits,
       format: (value: number) => formatCount(value, locale),
     },
     {
@@ -96,6 +109,36 @@ export const UsageMeters = ({
             </Progress>
           );
         })}
+        <dl className="grid gap-2 text-sm">
+          <div className="flex items-center gap-2">
+            <dt className="font-medium">
+              {t("settings.usage.creditsRemaining")}
+            </dt>
+            <dd
+              className="text-muted-foreground ms-auto tabular-nums"
+              data-testid="billing-credits-remaining"
+            >
+              {formatCount(usage.creditsRemaining, locale)}
+            </dd>
+          </div>
+          {usage.whatsappFees && (
+            <div className="flex items-center gap-2">
+              <dt className="font-medium">
+                {t("settings.usage.whatsappFees")}
+              </dt>
+              <dd
+                className="text-muted-foreground ms-auto tabular-nums"
+                data-testid="billing-whatsapp-fees"
+              >
+                {t("settings.usage.whatsappFeesValue", {
+                  count: usage.whatsappFees.messages,
+                  messages: formatCount(usage.whatsappFees.messages, locale),
+                  amount: formatSar(usage.whatsappFees.amount),
+                })}
+              </dd>
+            </div>
+          )}
+        </dl>
       </SettingsCardContent>
     </SettingsCard>
   );

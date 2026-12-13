@@ -7,12 +7,13 @@ import * as z from "zod";
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
-import { Card } from "@workspace/ui-web/card";
 import { Input } from "@workspace/ui-web/input";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { formatCount } from "~/modules/overview/lib/format";
 
 const analyticsResponseSchema = z.object({
   analytics: z.object({
@@ -50,14 +51,9 @@ const inquiriesResponseSchema = z.object({
   ),
 });
 
-export function AgentOperationalPanel({ agentId }: { agentId: string }) {
-  const { t } = useTranslation("dashboard");
-  const { activeOrganization } = useActiveOrganization();
-  const queryClient = useQueryClient();
-  const orgId = activeOrganization?.id ?? "";
-  const [answersById, setAnswersById] = useState<Record<string, string>>({});
-
-  const analyticsQuery = useQuery({
+/** The agent's analytics; the overview's health row and Advanced share it. */
+export function agentAnalyticsQuery(orgId: string, agentId: string) {
+  return {
     queryKey: ["agent-analytics", orgId, agentId],
     enabled: !!orgId && !!agentId,
     queryFn: async () => {
@@ -68,7 +64,90 @@ export function AgentOperationalPanel({ agentId }: { agentId: string }) {
       if (!res.ok) throw new Error(`Failed to load analytics (${res.status})`);
       return analyticsResponseSchema.parse(await res.json());
     },
-  });
+  };
+}
+
+/** Engineering numbers, shown only under the overview's Advanced section. */
+export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
+  const { t } = useTranslation("dashboard");
+  const { activeOrganization } = useActiveOrganization();
+  const orgId = activeOrganization?.id ?? "";
+  const analyticsQuery = useQuery(agentAnalyticsQuery(orgId, agentId));
+  const metrics = analyticsQuery.data?.analytics;
+  const noData = t("home.metrics.noData");
+
+  return (
+    <div className="space-y-3">
+      <h3 className="text-sm font-semibold">{t("agents.analyticsTitle")}</h3>
+      {analyticsQuery.isPending ? (
+        <Skeleton className="h-20 w-full" />
+      ) : analyticsQuery.isError ? (
+        <LoadErrorRow
+          title={t("agents.analyticsError")}
+          retryLabel={t("agents.retry")}
+          onRetry={() => void analyticsQuery.refetch()}
+        />
+      ) : metrics ? (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="bg-muted/60 rounded-lg p-3">
+            <dt className="text-muted-foreground text-xs">
+              {t("agents.resolutionRate")}
+            </dt>
+            <dd className="text-sm font-semibold tabular-nums">
+              {metrics.resolutionRate !== null
+                ? `${Math.round(metrics.resolutionRate * 100)}%`
+                : noData}
+            </dd>
+          </div>
+          <div className="bg-muted/60 rounded-lg p-3">
+            <dt className="text-muted-foreground text-xs">
+              {t("agents.avgLatency")} / {t("agents.p95Latency")}
+            </dt>
+            <dd className="text-sm font-semibold tabular-nums">
+              {metrics.avgLatencyMs || metrics.p95LatencyMs ? (
+                <bdi>{`${metrics.avgLatencyMs}ms / ${metrics.p95LatencyMs}ms`}</bdi>
+              ) : (
+                noData
+              )}
+            </dd>
+          </div>
+          <div className="bg-muted/60 rounded-lg p-3">
+            <dt className="text-muted-foreground text-xs">
+              {t("agents.totalCost")}
+            </dt>
+            <dd className="text-sm font-semibold tabular-nums">
+              {metrics.totalAgentMessages ? (
+                <bdi>${metrics.totalEstimatedCostUsd.toFixed(4)}</bdi>
+              ) : (
+                noData
+              )}
+            </dd>
+          </div>
+          <div className="bg-muted/60 rounded-lg p-3">
+            <dt className="text-muted-foreground text-xs">
+              {t("agents.totalLeads")}
+            </dt>
+            <dd className="text-sm font-semibold tabular-nums">
+              {metrics.totalConversations || metrics.totalLeads ? (
+                <bdi>{metrics.totalLeads}</bdi>
+              ) : (
+                noData
+              )}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
+/** Open questions the agent could not answer, each answerable inline. */
+export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
+  const { t, i18n } = useTranslation("dashboard");
+  const { activeOrganization } = useActiveOrganization();
+  const queryClient = useQueryClient();
+  const orgId = activeOrganization?.id ?? "";
+  const [answersById, setAnswersById] = useState<Record<string, string>>({});
 
   const inquiriesQuery = useQuery({
     queryKey: ["agent-inquiries", orgId, agentId, "open"],
@@ -123,162 +202,90 @@ export function AgentOperationalPanel({ agentId }: { agentId: string }) {
     },
   });
 
-  const metrics = analyticsQuery.data?.analytics;
   const openInquiries = inquiriesQuery.data?.inquiries ?? [];
-  const noData = t("home.metrics.noData");
 
   return (
-    <Card className="space-y-5 p-4 sm:p-5">
-      <div className="space-y-3">
-        <h2 className="font-semibold">{t("agents.analyticsTitle")}</h2>
-        {analyticsQuery.isPending ? (
-          <Skeleton className="h-20 w-full" />
-        ) : analyticsQuery.isError ? (
-          <div className="border-destructive/30 flex items-center justify-between gap-3 rounded-lg border p-3">
-            <p className="text-destructive text-sm">
-              {t("agents.analyticsError")}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => analyticsQuery.refetch()}
-            >
-              {t("agents.retry")}
-            </Button>
-          </div>
-        ) : metrics ? (
-          <dl className="bg-border grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-4">
-            <div className="bg-card p-3">
-              <dt className="text-muted-foreground text-xs">
-                {t("agents.resolutionRate")}
-              </dt>
-              <dd className="text-sm font-semibold tabular-nums">
-                {metrics.resolutionRate !== null
-                  ? `${Math.round(metrics.resolutionRate * 100)}%`
-                  : noData}
-              </dd>
-            </div>
-            <div className="bg-card p-3">
-              <dt className="text-muted-foreground text-xs">
-                {t("agents.avgLatency")} / {t("agents.p95Latency")}
-              </dt>
-              <dd className="text-sm font-semibold tabular-nums">
-                {metrics.avgLatencyMs || metrics.p95LatencyMs ? (
-                  <bdi>{`${metrics.avgLatencyMs}ms / ${metrics.p95LatencyMs}ms`}</bdi>
-                ) : (
-                  noData
-                )}
-              </dd>
-            </div>
-            <div className="bg-card p-3">
-              <dt className="text-muted-foreground text-xs">
-                {t("agents.totalCost")}
-              </dt>
-              <dd className="text-sm font-semibold tabular-nums">
-                {metrics.totalAgentMessages ? (
-                  <bdi>${metrics.totalEstimatedCostUsd.toFixed(4)}</bdi>
-                ) : (
-                  noData
-                )}
-              </dd>
-            </div>
-            <div className="bg-card p-3">
-              <dt className="text-muted-foreground text-xs">
-                {t("agents.totalLeads")} / {t("agents.openInquiries")}
-              </dt>
-              <dd className="text-sm font-semibold tabular-nums">
-                {metrics.totalConversations ||
-                metrics.totalLeads ||
-                metrics.openInquiries ? (
-                  <bdi>
-                    {metrics.totalLeads} / {metrics.openInquiries}
-                  </bdi>
-                ) : (
-                  noData
-                )}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-      </div>
-
-      <div className="space-y-3">
-        <h2 className="font-semibold">{t("agents.inquiriesTitle")}</h2>
-        {inquiriesQuery.isPending ? (
-          <Skeleton className="h-16 w-full" />
-        ) : inquiriesQuery.isError ? (
-          <div className="border-destructive/30 flex items-center justify-between gap-3 rounded-lg border p-3">
-            <p className="text-destructive text-sm">
-              {t("agents.inquiriesError")}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => inquiriesQuery.refetch()}
-            >
-              {t("agents.retry")}
-            </Button>
-          </div>
-        ) : openInquiries.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("agents.inquiriesEmpty")}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {openInquiries.map((inq) => {
-              const draftAnswer = answersById[inq.id] ?? "";
-              const isRowPending =
-                resolveInquiryMutation.isPending &&
-                resolveInquiryMutation.variables?.inquiryId === inq.id;
-              return (
-                <div
-                  key={inq.id}
-                  className="flex flex-col gap-2 rounded-lg border p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">
-                      {inq.sampleQuestion}
-                    </span>
-                    <Badge variant="secondary">{`${inq.occurrenceCount}x`}</Badge>
-                  </div>
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const trimmed = draftAnswer.trim();
-                      if (!trimmed || isRowPending) return;
-                      resolveInquiryMutation.mutate({
-                        inquiryId: inq.id,
-                        answer: trimmed,
-                      });
-                    }}
-                  >
-                    <Input
-                      value={draftAnswer}
-                      aria-label={inq.sampleQuestion}
-                      placeholder={t("agents.answerPlaceholder")}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setAnswersById((prev) => ({
-                          ...prev,
-                          [inq.id]: value,
-                        }));
-                      }}
-                    />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={!draftAnswer.trim() || isRowPending}
-                    >
-                      {t("agents.resolveToQa")}
-                    </Button>
-                  </form>
+    <section className="flex flex-col gap-4">
+      <h2 className="font-heading text-lg font-semibold">
+        {t("agents.inquiriesTitle")}
+      </h2>
+      {inquiriesQuery.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : inquiriesQuery.isError ? (
+        <LoadErrorRow
+          title={t("agents.inquiriesError")}
+          retryLabel={t("agents.retry")}
+          onRetry={() => void inquiriesQuery.refetch()}
+        />
+      ) : openInquiries.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {t("agents.inquiriesEmpty")}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {openInquiries.map((inq) => {
+            const draftAnswer = answersById[inq.id] ?? "";
+            const isRowPending =
+              resolveInquiryMutation.isPending &&
+              resolveInquiryMutation.variables?.inquiryId === inq.id;
+            return (
+              <li
+                key={inq.id}
+                className="bg-muted/60 flex flex-col gap-3 rounded-xl p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 font-medium break-words">
+                    <bdi>{inq.sampleQuestion}</bdi>
+                  </p>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {t("agents.unanswered.timesAsked", {
+                      count: inq.occurrenceCount,
+                      formatted: formatCount(
+                        inq.occurrenceCount,
+                        i18n.language,
+                      ),
+                    })}
+                  </Badge>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </Card>
+                <form
+                  className="flex flex-col gap-2 sm:flex-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const trimmed = draftAnswer.trim();
+                    if (!trimmed || isRowPending) return;
+                    resolveInquiryMutation.mutate({
+                      inquiryId: inq.id,
+                      answer: trimmed,
+                    });
+                  }}
+                >
+                  <Input
+                    value={draftAnswer}
+                    aria-label={inq.sampleQuestion}
+                    placeholder={t("agents.answerPlaceholder")}
+                    className="bg-card"
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setAnswersById((prev) => ({
+                        ...prev,
+                        [inq.id]: value,
+                      }));
+                    }}
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    disabled={!draftAnswer.trim() || isRowPending}
+                    className="shrink-0"
+                  >
+                    {t("agents.resolveToQa")}
+                  </Button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

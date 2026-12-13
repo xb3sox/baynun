@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import { DatePicker } from "@workspace/ui-web/date-range-picker";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +20,8 @@ import {
   formatDateTime,
   fromZonedInputValue,
   isolate,
+  joinInputValue,
+  splitInputValue,
   timeZoneLabel,
   toZonedInputValue,
 } from "~/modules/common/records/format";
@@ -41,6 +44,28 @@ export interface DialogTarget {
   timeRequired?: boolean;
   /** Opened because another appointment holds this time (ISO instant). */
   conflictTime?: string;
+}
+
+/**
+ * Where focus goes when the dialog closes: the row's control for this action
+ * if it is still there (the primary button), else the row's overflow menu
+ * button (the menu item that opened the dialog is gone with the menu), else
+ * the row itself. `true` keeps the default when the row is gone.
+ */
+export function dialogReturnFocus(
+  appointmentId: string,
+  action: DialogAction,
+  root: ParentNode = document,
+): HTMLElement | true {
+  const row = Array.from(
+    root.querySelectorAll<HTMLElement>("[data-appointment-id]"),
+  ).find((element) => element.dataset.appointmentId === appointmentId);
+  if (!row) return true;
+  const byKey = (key: string) =>
+    Array.from(row.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
+      (element) => element.dataset.focusKey === key,
+    );
+  return byKey(action) ?? byKey("overflow") ?? row;
 }
 
 /** Confirm needs a picker only when there is no time yet; the rest always do. */
@@ -102,12 +127,18 @@ function ActionDialogBody({
   const { t, i18n } = useTranslation("dashboard");
   const { appointment, action } = target;
   const timeZone = appointment.timezone;
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLButtonElement>(null);
   const initial = effectiveTime(appointment);
-  const [value, setValue] = useState(() => {
+  // A localized date picker plus a time field (#287): no native mm/dd/yyyy.
+  const [parts, setParts] = useState(() => {
     const start = target.conflictTime ?? initial;
-    return start ? toZonedInputValue(start, timeZone) : "";
+    return splitInputValue(start ? toZonedInputValue(start, timeZone) : "");
   });
+  const value = joinInputValue(parts.date, parts.time);
+  const change = (next: Partial<typeof parts>) => {
+    setParts((current) => ({ ...current, ...next }));
+    setError(null);
+  };
   const [error, setError] = useState<string | null>(
     target.timeRequired ? t("appointments.timeRequired") : null,
   );
@@ -163,6 +194,7 @@ function ActionDialogBody({
   return (
     <DialogContent
       initialFocus={withTime ? inputRef : undefined}
+      finalFocus={() => dialogReturnFocus(target.appointment.id, action)}
       className="sm:max-w-md"
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
@@ -177,23 +209,39 @@ function ActionDialogBody({
         </DialogHeader>
 
         {withTime ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="appointment-time">
+          <div
+            role="group"
+            aria-labelledby="appointment-time-label"
+            className="flex flex-col gap-2"
+          >
+            <Label id="appointment-time-label" htmlFor="appointment-date">
               {t("appointments.dialog.timeLabel")}
             </Label>
-            <Input
-              ref={inputRef}
-              id="appointment-time"
-              type="datetime-local"
-              value={value}
-              aria-required
-              aria-invalid={error ? true : undefined}
-              aria-describedby="appointment-time-zone appointment-time-error"
-              onChange={(e) => {
-                setValue(e.target.value);
-                setError(null);
-              }}
-            />
+            <div className="flex gap-2">
+              <DatePicker
+                ref={inputRef}
+                id="appointment-date"
+                value={parts.date}
+                onChange={(date) => change({ date })}
+                locale={i18n.language}
+                label={t("appointments.dialog.dateLabel")}
+                placeholder={t("appointments.dialog.datePlaceholder")}
+                aria-invalid={error ? true : undefined}
+                aria-describedby="appointment-time-zone appointment-time-error"
+                className="min-w-0 flex-1"
+              />
+              <Input
+                id="appointment-time"
+                type="time"
+                value={parts.time}
+                aria-label={t("appointments.dialog.timeOnlyLabel")}
+                aria-required
+                aria-invalid={error ? true : undefined}
+                aria-describedby="appointment-time-zone appointment-time-error"
+                onChange={(e) => change({ time: e.target.value })}
+                className="w-32 shrink-0"
+              />
+            </div>
             <p
               id="appointment-time-zone"
               className="text-muted-foreground text-xs"

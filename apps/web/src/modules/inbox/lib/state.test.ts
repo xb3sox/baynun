@@ -5,13 +5,20 @@ import {
   composerModeFor,
   contactLabel,
   deliveryErrorCode,
+  deliveryProviderOf,
+  deliveryThreadOf,
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
+  metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
   systemEventKey,
+  TELEGRAM_THREAD,
+  telegramFailureReasonKey,
+  threadActionLayout,
+  viewCountLabel,
 } from "./state";
 
 describe("inbox state rules", () => {
@@ -57,6 +64,73 @@ describe("inbox state rules", () => {
     expect(replyAccessFor("escalated")).toBe("blocked_external");
   });
 
+  it("keeps child tickets to internal notes (issue #518)", () => {
+    for (const status of [
+      "human_handling",
+      "waiting",
+      "active",
+      "closed",
+      "escalated",
+    ] as const) {
+      expect(replyAccessFor(status, { childTicket: true })).toBe(
+        "blocked_child",
+      );
+    }
+  });
+
+  it("maps merge, child ticket and status refusals (issue #518)", () => {
+    expect(
+      errorKeyFor({ status: 422, code: "inbox.merge_contact_mismatch" }),
+    ).toBe("errorMergeContact");
+    expect(errorKeyFor({ status: 409, code: "inbox.already_merged" })).toBe(
+      "errorAlreadyMerged",
+    );
+    expect(errorKeyFor({ status: 422, code: "inbox.merge_child_ticket" })).toBe(
+      "errorMergeChild",
+    );
+    expect(errorKeyFor({ status: 409, code: "inbox.merge_escalated" })).toBe(
+      "errorMergeEscalated",
+    );
+    expect(errorKeyFor({ status: 422, code: "inbox.child_of_child" })).toBe(
+      "errorChildOfChild",
+    );
+    expect(
+      errorKeyFor({ status: 409, code: "conversation.child_ticket" }),
+    ).toBe("errorChildTicketReply");
+    expect(
+      errorKeyFor({ status: 409, code: "custom_status.name_conflict" }),
+    ).toBe("errorStatusConflict");
+    expect(errorKeyFor({ status: 422, code: "custom_status.limit" })).toBe(
+      "errorStatusLimit",
+    );
+  });
+
+  it("sends staff to Chatwoot for Chatwoot conversations", () => {
+    // Chatwoot hands them to a person; a reply here has no way out.
+    expect(actionsFor("active", "chatwoot")).toEqual({
+      takeover: false,
+      resumeAi: false,
+      resolve: true,
+      reopen: false,
+    });
+    expect(actionsFor("active", "whatsapp").takeover).toBe(true);
+    for (const status of [
+      "active",
+      "waiting",
+      "human_handling",
+      "escalated",
+      "closed",
+    ] as const) {
+      expect(replyAccessFor(status, { channel: "chatwoot" })).toBe(
+        "blocked_chatwoot",
+      );
+    }
+    expect(replyAccessFor("active", { channel: "widget" })).toBe("blocked_ai");
+    expect(
+      errorKeyFor({ status: 409, code: "conversation.chatwoot_managed" }),
+    ).toBe("errorChatwoot");
+  });
+
   it("maps status to the handling state shown on rows", () => {
     expect(handlingStateOf("active")).toBe("ai");
     expect(handlingStateOf("waiting")).toBe("waiting");
@@ -94,6 +168,9 @@ describe("inbox state rules", () => {
     expect(
       errorKeyFor({ status: 409, code: "canned_response.title_conflict" }),
     ).toBe("errorCannedConflict");
+    expect(errorKeyFor({ status: 409, code: "sla.name_conflict" })).toBe(
+      "errorSlaConflict",
+    );
     expect(errorKeyFor({ status: 413, code: "inbox.export_too_large" })).toBe(
       "errorExportTooLarge",
     );
@@ -109,6 +186,13 @@ describe("inbox state rules", () => {
     expect(systemEventKey(visitorText, "user_1")).toBe("reopenStaff");
     expect(systemEventKey(staffText, "user_1")).toBe("reopenStaff");
     expect(systemEventKey("AI replies resumed.", "user_1")).toBe("resumeAi");
+    // A merged conversation reopened by the customer waits for staff (#518).
+    expect(
+      systemEventKey(
+        "Merged conversation reopened by a new visitor message: waiting for a teammate. AI replies paused.",
+        null,
+      ),
+    ).toBe("reopenMerged");
     expect(systemEventKey("something else", null)).toBeUndefined();
   });
 });
@@ -191,6 +275,61 @@ describe("WhatsApp composer and delivery rules", () => {
     ).toBe("none");
   });
 
+  it("re-sends failed Telegram replies, with a confirmation when unconfirmed", () => {
+    const whatsapp = { connectionId: "c1", windowOpen: false, optedOut: true };
+    expect(deliveryThreadOf({ channel: "whatsapp", whatsapp })).toBe(whatsapp);
+    expect(deliveryThreadOf({ channel: "telegram", whatsapp: null })).toBe(
+      TELEGRAM_THREAD,
+    );
+    expect(deliveryThreadOf({ channel: "widget", whatsapp: null })).toBeNull();
+    expect(retryActionFor(failed("blocked"), TELEGRAM_THREAD)).toBe("retry");
+    expect(
+      retryActionFor(failed("delivery_unconfirmed"), TELEGRAM_THREAD),
+    ).toBe("confirm");
+    expect(telegramFailureReasonKey("blocked")).toBe("blocked");
+    expect(telegramFailureReasonKey("unauthorized")).toBe("credentials");
+    expect(telegramFailureReasonKey("channel_disconnected")).toBe("connection");
+    expect(telegramFailureReasonKey("rate_limited")).toBe("rateLimited");
+    expect(telegramFailureReasonKey("delivery_unconfirmed")).toBe(
+      "unconfirmed",
+    );
+    expect(telegramFailureReasonKey("bad_request")).toBe("rejected");
+    expect(telegramFailureReasonKey("provider_error")).toBe("generic");
+    expect(telegramFailureReasonKey("toString")).toBe("generic");
+    expect(telegramFailureReasonKey(null)).toBe("generic");
+  });
+
+  it("re-sends failed Messenger and Instagram replies only inside Meta's window", () => {
+    const open = deliveryThreadOf({
+      channel: "messenger",
+      whatsapp: null,
+      meta: { platform: "messenger", windowOpen: true },
+    });
+    const closed = deliveryThreadOf({
+      channel: "instagram",
+      whatsapp: null,
+      meta: { platform: "instagram", windowOpen: false },
+    });
+    expect(open).toEqual({ windowOpen: true, optedOut: false });
+    expect(retryActionFor(failed("unauthorized"), open)).toBe("retry");
+    expect(retryActionFor(failed("delivery_unconfirmed"), open)).toBe(
+      "confirm",
+    );
+    expect(retryActionFor(failed("unauthorized"), closed)).toBe("none");
+    expect(deliveryProviderOf("messenger")).toBe("meta");
+    expect(deliveryProviderOf("instagram")).toBe("meta");
+    expect(deliveryProviderOf("telegram")).toBe("telegram");
+    expect(deliveryProviderOf("whatsapp")).toBe("whatsapp");
+    expect(metaFailureReasonKey("outside_service_window")).toBe(
+      "outsideWindow",
+    );
+    expect(metaFailureReasonKey("recipient_unavailable")).toBe("unavailable");
+    expect(metaFailureReasonKey("unauthorized")).toBe("credentials");
+    expect(metaFailureReasonKey("channel_disconnected")).toBe("connection");
+    expect(metaFailureReasonKey("provider_error")).toBe("generic");
+    expect(metaFailureReasonKey("constructor")).toBe("generic");
+  });
+
   it("previews a template with the values typed so far", () => {
     expect(renderTemplatePreview("Hi {{1}}, order {{2}}", ["Sara", ""])).toBe(
       "Hi Sara, order {{2}}",
@@ -205,10 +344,52 @@ describe("WhatsApp composer and delivery rules", () => {
       errorKeyFor({ status: 409, code: "whatsapp.outside_service_window" }),
     ).toBe("errorWindowClosed");
     expect(
+      errorKeyFor({ status: 409, code: "meta.outside_service_window" }),
+    ).toBe("errorMetaWindowClosed");
+    expect(
       errorKeyFor({ status: 409, code: "whatsapp.contact_opted_out" }),
     ).toBe("errorOptedOut");
     expect(
       errorKeyFor({ status: 422, code: "whatsapp.template_parameters" }),
     ).toBe("errorTemplate");
+  });
+});
+
+describe("thread action layout (#288)", () => {
+  it("shows one primary and at most two more; the rest go to the menu", () => {
+    expect(threadActionLayout(actionsFor("waiting"), false)).toEqual({
+      primary: "takeover",
+      visible: ["resume-ai", "resolve"],
+      overflow: ["assign-me"],
+    });
+  });
+
+  it("drops actions that do not apply", () => {
+    expect(threadActionLayout(actionsFor("human_handling"), true)).toEqual({
+      primary: "resume-ai",
+      visible: ["resolve"],
+      overflow: [],
+    });
+    expect(threadActionLayout(actionsFor("closed"), false)).toEqual({
+      primary: "reopen",
+      visible: ["assign-me"],
+      overflow: [],
+    });
+  });
+
+  it("has no primary when nothing applies", () => {
+    expect(threadActionLayout(actionsFor("escalated"), true)).toEqual({
+      primary: null,
+      visible: [],
+      overflow: [],
+    });
+  });
+});
+
+describe("viewCountLabel", () => {
+  it("shows the capped server count as 99+", () => {
+    expect(viewCountLabel(0)).toBe("0");
+    expect(viewCountLabel(99)).toBe("99");
+    expect(viewCountLabel(100)).toBe("99+");
   });
 });

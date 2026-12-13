@@ -5,10 +5,18 @@ import { env } from "../../../env";
 interface FooterProps {
   readonly origin: string;
   readonly supportLabel: string;
+  readonly helpLabel: string;
+  readonly locale?: string;
 }
 
-export const Footer = ({ origin, supportLabel }: FooterProps) => {
+export const Footer = ({
+  origin,
+  supportLabel,
+  helpLabel,
+  locale,
+}: FooterProps) => {
   const support = env.CONTACT_EMAIL?.trim();
+  const helpCentre = locale ? `${origin}/${locale}/docs` : `${origin}/docs`;
 
   return (
     <>
@@ -30,6 +38,15 @@ export const Footer = ({ origin, supportLabel }: FooterProps) => {
           </Link>
         </Text>
       )}
+      <Text className="text-muted-foreground leading-normal">
+        <Link
+          href={helpCentre}
+          className="text-muted-foreground"
+          style={{ textDecoration: "underline" }}
+        >
+          {helpLabel}
+        </Link>
+      </Text>
       <Text className="text-muted-foreground max-w-[250px] leading-normal">
         <Link
           href={origin}

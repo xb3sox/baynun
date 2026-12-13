@@ -98,6 +98,14 @@ const queries = {
       queryFn: () =>
         handle(api.organizations[":id"]["time-zone"].$get)({ param: { id } }),
     }),
+  twoFactorPolicy: (id: string) =>
+    queryOptions({
+      queryKey: [KEY, "two-factor-policy", id],
+      queryFn: () =>
+        handle(api.organizations[":id"]["two-factor-policy"].$get)({
+          param: { id },
+        }),
+    }),
   canLeave: ({ id, userId }: { id: string; userId: string | undefined }) =>
     queryOptions({
       queryKey: [KEY, "can-leave", id, userId],
@@ -146,6 +154,20 @@ const mutations = {
       handle(api.organizations[":id"]["time-zone"].$put)({
         param: { id },
         json: { timeZone },
+      }),
+  }),
+  updateTwoFactorPolicy: mutationOptions({
+    mutationKey: [KEY, "two-factor-policy", "update"],
+    mutationFn: ({
+      id,
+      requireTwoFactor,
+    }: {
+      id: string;
+      requireTwoFactor: boolean;
+    }) =>
+      handle(api.organizations[":id"]["two-factor-policy"].$put)({
+        param: { id },
+        json: { requireTwoFactor },
       }),
   }),
   delete: mutationOptions({
@@ -219,6 +241,38 @@ const mutations = {
             },
           },
         ),
+    }),
+  },
+  teams: {
+    create: mutationOptions({
+      mutationKey: [KEY, "teams", "create"],
+      mutationFn: (
+        params: Parameters<typeof authClient.organization.createTeam>[0],
+      ) => authClient.organization.createTeam(params),
+    }),
+    update: mutationOptions({
+      mutationKey: [KEY, "teams", "update"],
+      mutationFn: (
+        params: Parameters<typeof authClient.organization.updateTeam>[0],
+      ) => authClient.organization.updateTeam(params),
+    }),
+    remove: mutationOptions({
+      mutationKey: [KEY, "teams", "remove"],
+      mutationFn: (
+        params: Parameters<typeof authClient.organization.removeTeam>[0],
+      ) => authClient.organization.removeTeam(params),
+    }),
+    addMember: mutationOptions({
+      mutationKey: [KEY, "teams", "add-member"],
+      mutationFn: (
+        params: Parameters<typeof authClient.organization.addTeamMember>[0],
+      ) => authClient.organization.addTeamMember(params),
+    }),
+    removeMember: mutationOptions({
+      mutationKey: [KEY, "teams", "remove-member"],
+      mutationFn: (
+        params: Parameters<typeof authClient.organization.removeTeamMember>[0],
+      ) => authClient.organization.removeTeamMember(params),
     }),
   },
 };

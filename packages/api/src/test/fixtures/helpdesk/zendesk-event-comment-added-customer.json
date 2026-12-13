@@ -1,0 +1,26 @@
+{
+  "account_id": 18501212,
+  "detail": {
+    "actor_id": "20978392",
+    "id": "35436",
+    "is_public": true,
+    "requester_id": "20978392",
+    "status": "OPEN",
+    "subject": "Chat handoff from Sara",
+    "via": { "channel": "mail" }
+  },
+  "event": {
+    "comment": {
+      "author": { "id": "20978392", "is_staff": false, "name": "Sara" },
+      "body": "Thanks, any update?",
+      "id": "8659716099922",
+      "is_public": true
+    },
+    "meta": { "sequence": { "id": 39313930383633353634323835, "position": 1 } }
+  },
+  "id": "6f0a4d6e-0c64-4b8b-9c38-2b1a6f2c5e01",
+  "subject": "zen:ticket:35436",
+  "time": "2025-01-15T06:25:00.000000000Z",
+  "type": "zen:event-type:ticket.comment_added",
+  "zendesk_event_version": "2022-11-06"
+}

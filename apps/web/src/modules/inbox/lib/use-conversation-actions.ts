@@ -6,7 +6,7 @@ import { useTranslation } from "@workspace/i18n";
 import { toast } from "@workspace/ui-web/toast";
 
 import { inbox, InboxApiError } from "./api";
-import { errorKeyFor } from "./state";
+import { errorKeyFor, isReplyCollision } from "./state";
 
 import type { HandoffAction } from "./api";
 
@@ -104,6 +104,16 @@ export function useConversationActions({
     onError: () => undefined,
   });
 
+  // The thread explains a reply collision itself (issue #517): no toast,
+  // just show the other reply.
+  const onSendError = (error: Error) => {
+    if (error instanceof InboxApiError && isReplyCollision(error)) {
+      void refresh();
+      return;
+    }
+    onError(error);
+  };
+
   const send = useMutation({
     ...inbox.mutations.send,
     onSuccess: async (_data, variables) => {
@@ -112,7 +122,7 @@ export function useConversationActions({
       }
       await refresh();
     },
-    onError,
+    onError: onSendError,
   });
 
   const retry = useMutation({
@@ -122,6 +132,15 @@ export function useConversationActions({
       await refresh();
     },
     onError,
+  });
+
+  const approveDraft = useMutation({
+    ...inbox.mutations.approveEmailDraft,
+    onSuccess: async () => {
+      toast.add({ title: t("inbox.emailDraft.sent"), type: "success" });
+      await refresh();
+    },
+    onError: onSendError,
   });
 
   const sendTemplate = useMutation({
@@ -135,9 +154,18 @@ export function useConversationActions({
       void queryClient.invalidateQueries({
         queryKey: [...inbox.key(organizationId), "templates"],
       });
-      onError(error);
+      onSendError(error);
     },
   });
 
-  return { action, assign, markRead, send, retry, sendTemplate, refresh };
+  return {
+    action,
+    assign,
+    markRead,
+    send,
+    retry,
+    approveDraft,
+    sendTemplate,
+    refresh,
+  };
 }

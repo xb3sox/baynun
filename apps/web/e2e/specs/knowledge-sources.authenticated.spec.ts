@@ -133,25 +133,59 @@ test("agent knowledge text: the sheet closes on success and keeps the text and t
   const { slug, agentId } = await createAgent(page, "Text");
   const organization = pathsConfig.dashboard.organization(slug);
 
-  // The embedding provider is not available in CI, so the add call is
-  // answered here; the real indexing path is covered by the API tests.
+  // The embedding provider is not available in CI, so the add call (queued,
+  // 202) and the worker's result are answered here; the real indexing path
+  // is covered by the API tests.
   let fail = true;
+  let adds = 0;
+  const deleted: string[] = [];
   await page.route("**/agents/*/sources/inline", async (route) => {
-    if (fail) {
+    adds += 1;
+    await route.fulfill({
+      status: 202,
+      contentType: "application/json",
+      body: JSON.stringify({
+        jobId: `job-text-${adds}`,
+        sourceId: `mock-text-${adds}`,
+        status: "queued",
+      }),
+    });
+  });
+  await page.route("**/agents/*/sources/mock-text-*", async (route) => {
+    const sourceId = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (route.request().method() === "DELETE") {
+      deleted.push(sourceId);
       await route.fulfill({
-        status: 422,
+        status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          status: "failed",
-          errorMessage: "No extractable text found in document",
-        }),
+        body: JSON.stringify({ deleted: true, sourceId }),
       });
       return;
     }
+    const now = new Date().toISOString();
+    const reason = fail ? "No extractable text found in document" : null;
     await route.fulfill({
-      status: 201,
+      status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ status: "ready", sourceId: "mock-text" }),
+      body: JSON.stringify({
+        source: {
+          id: sourceId,
+          name: "Return policy",
+          type: "text",
+          status: fail ? "failed" : "ready",
+          totalChunks: fail ? 0 : 1,
+          totalTokens: fail ? 0 : 10,
+          createdAt: now,
+          updatedAt: now,
+          metadata: null,
+          lastError: reason,
+        },
+        job: {
+          id: `job-text-${adds}`,
+          status: fail ? "failed" : "completed",
+          error: reason,
+        },
+      }),
     });
   });
 
@@ -183,6 +217,8 @@ test("agent knowledge text: the sheet closes on success and keeps the text and t
       "No readable text was found.",
     );
     await expect(panel.getByLabel("Title")).toHaveValue("Return policy");
+    // The failed source is removed, so a resubmit leaves no failed copy.
+    expect(deleted).toEqual(["mock-text-1"]);
 
     fail = false;
     await panel.getByRole("button", { name: "Add text" }).click();

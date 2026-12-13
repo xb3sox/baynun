@@ -14,9 +14,10 @@ import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-head
 import { InvitationsDataTable } from "~/modules/organization/invitations/data-table/invitations-data-table";
 import { MembersDataTable } from "~/modules/organization/members/data-table/members-data-table";
 import { InviteMember } from "~/modules/organization/members/invite-member";
+import { TeamsPanel } from "~/modules/organization/teams/teams-panel";
 
 export const generateMetadata = getMetadata({
-  title: "organization:members.title",
+  title: "common:team",
   description: "organization:members.header.description",
 });
 
@@ -32,25 +33,23 @@ export default async function MembersPage({
     return notFound();
   }
 
-  const { t } = await getTranslation({ ns: "organization" });
+  const { t } = await getTranslation({ ns: ["organization", "common"] });
 
   return (
     <>
       <SettingsHeading
-        title={t("members.title")}
+        title={t("common:team")}
         description={t("members.header.description")}
+        actions={<InviteMember organizationId={activeOrganization.id} />}
       />
-      <InviteMember organizationId={activeOrganization.id} />
 
-      <Tabs
-        defaultValue="members"
-        className="mt-4 w-full [contain:inline-size]"
-      >
+      <Tabs defaultValue="members" className="w-full [contain:inline-size]">
         <TabsList>
           <TabsTrigger value="members">{t("members.title")}</TabsTrigger>
           <TabsTrigger value="invitations">
             {t("invitations.title")}
           </TabsTrigger>
+          <TabsTrigger value="teams">{t("teams.title")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="members">
@@ -58,6 +57,9 @@ export default async function MembersPage({
         </TabsContent>
         <TabsContent value="invitations">
           <InvitationsDataTable organizationId={activeOrganization.id} />
+        </TabsContent>
+        <TabsContent value="teams">
+          <TeamsPanel organizationId={activeOrganization.id} />
         </TabsContent>
       </Tabs>
     </>

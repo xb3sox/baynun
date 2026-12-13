@@ -29,6 +29,7 @@ import {
   isBlankReply,
   isPromptExampleValue,
   parseDirectives,
+  promisesBookedSlot,
   toAsciiDigits,
 } from "./directives";
 
@@ -194,6 +195,10 @@ export function appointmentFromVisitor(
  *   with a handoff, its notice is added. If the model's prose already
  *   streamed (`streamed`: a turn not held back, see `executeGroundedChatTurn`),
  *   the acknowledgement is appended instead.
+ * - No appointment request, but the prose promises a booked time
+ *   (`promisesBookedSlot`, issue #208): the "times are confirmed by the
+ *   team" correction, the same way (replacing, or appended after the
+ *   sentences the stream already released).
  * - Otherwise, only a reply with no readable text once directives are
  *   stripped is replaced: a handoff gets the "a teammate will reply" notice
  *   alone; a lead the lead acknowledgement; a directive that carried nothing
@@ -234,6 +239,18 @@ export function createReplyResolver(context: {
       return [
         leadAck(parsed),
         acks.appointment,
+        parsed.escalate ? acks.escalate : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" ");
+    }
+    // Prose that promises a booked time with no appointment request (#208):
+    // the stream never released that sentence; this replaces the held reply
+    // or, after released sentences, is appended.
+    if (promisesBookedSlot(parsed.visible)) {
+      return [
+        leadAck(parsed),
+        acks.unconfirmedTime,
         parsed.escalate ? acks.escalate : null,
       ]
         .filter((part): part is string => part !== null)
@@ -378,7 +395,9 @@ export async function applyChatDirectives(
       {
         workspaceId: input.workspaceId,
         conversationId: input.conversationId,
-        event: "escalate",
+        // Chatwoot conversations are handed to the Chatwoot agents (#525):
+        // the bridge opens the conversation there after the turn.
+        event: conv.channel === "chatwoot" ? "external_escalate" : "escalate",
         actor: { type: "system" },
         reason,
       },

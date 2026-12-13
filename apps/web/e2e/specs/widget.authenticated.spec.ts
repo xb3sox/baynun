@@ -26,6 +26,7 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
   const origin = new URL(page.url()).origin;
   const orgId = await organizationId(page, slug);
   let hostServer: ReturnType<typeof createServer> | undefined;
+  let refusedServer: ReturnType<typeof createServer> | undefined;
 
   try {
     const created = await page.request.post(
@@ -66,6 +67,17 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
 
     const launcher = page.getByRole("button", { name: "افتح المحادثة" });
     await expect(launcher).toBeVisible({ timeout: 15_000 });
+
+    // The allowlisted embed is recorded for the Deploy tab (issue #171).
+    const activity = await page.request.get(
+      `/api/organizations/${orgId}/agents/${agent.id}/widget-activity`,
+      { headers: { origin } },
+    );
+    expect(activity.ok()).toBe(true);
+    const { embed } = (await activity.json()) as {
+      embed: { origin: string } | null;
+    };
+    expect(embed?.origin).toBe(hostOrigin);
     // No custom brand colour: the Wasil indigo token, not a server default.
     await expect(launcher).toHaveCSS("background-color", "rgb(57, 80, 151)");
     await launcher.click();
@@ -143,8 +155,34 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(launcher).toBeFocused();
+
+    // Same snippet on a non-allowlisted origin (another port): refused, and
+    // the recorded embed stays on the allowlisted site.
+    refusedServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+    });
+    const refused = refusedServer;
+    await new Promise<void>((resolve) =>
+      refused.listen(0, "127.0.0.1", resolve),
+    );
+    const refusedOrigin = `http://127.0.0.1:${(refused.address() as AddressInfo).port}`;
+    const refusedConfig = page.waitForResponse((res) =>
+      res.url().endsWith(`/api/widget/${agent.id}/config`),
+    );
+    await page.goto(`${refusedOrigin}/`);
+    expect((await refusedConfig).status()).toBe(403);
+    const after = await page.request.get(
+      `${origin}/api/organizations/${orgId}/agents/${agent.id}/widget-activity`,
+      { headers: { origin } },
+    );
+    expect(
+      ((await after.json()) as { embed: { origin: string } | null }).embed
+        ?.origin,
+    ).toBe(hostOrigin);
   } finally {
     hostServer?.close();
+    refusedServer?.close();
     await page.request
       .post("/api/auth/organization/delete", {
         data: { organizationId: orgId },

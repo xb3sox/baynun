@@ -62,7 +62,12 @@ export function CannedPicker({
             role="alert"
             className="flex items-center justify-between gap-2 p-3 text-sm"
           >
-            <span>{t("inbox.canned.loadError")}</span>
+            <div className="flex flex-col gap-0.5">
+              <span>{t("inbox.canned.loadError")}</span>
+              <span className="text-muted-foreground">
+                {t("loadError.fix")}
+              </span>
+            </div>
             <Button type="button" size="xs" variant="outline" onClick={onRetry}>
               {t("inbox.retry")}
             </Button>

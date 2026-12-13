@@ -63,6 +63,14 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
       main.getByTestId("analytics-channels").locator('[data-channel="widget"]'),
     ).toContainText("Website chat");
     await expect(main.locator(".recharts-wrapper")).toBeVisible();
+    // Issue #291: Home's numbers stay on Home; no tile on both pages.
+    for (const homeOnly of [
+      "Leads captured",
+      "Appointment requests",
+      "AI credits this month",
+    ]) {
+      await expect(main.locator("dt", { hasText: homeOnly })).toHaveCount(0);
+    }
 
     await main.getByRole("link", { name: "Last 90 days" }).click();
     await expect(page).toHaveURL(/\?period=90$/);
@@ -76,7 +84,7 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
     await expect(main).toContainText("مقارنة بالأيام الـ7 السابقة");
     await expect(
       main.getByTestId("analytics-channels").locator('[data-channel="widget"]'),
-    ).toContainText("دردشة الموقع");
+    ).toContainText("محادثة الموقع");
     const ticks = main.locator(
       ".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value",
     );

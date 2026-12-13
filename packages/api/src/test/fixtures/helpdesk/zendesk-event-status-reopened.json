@@ -1,0 +1,21 @@
+{
+  "account_id": 17839070,
+  "detail": {
+    "actor_id": "7489421176190",
+    "id": "35436",
+    "requester_id": "20978392",
+    "status": "OPEN",
+    "subject": "Chat handoff from Sara",
+    "via": { "channel": "web_service" }
+  },
+  "event": {
+    "current": "OPEN",
+    "meta": { "sequence": { "id": 39313930383633353634323835, "position": 1 } },
+    "previous": "SOLVED"
+  },
+  "id": "0d3b5e1c-8f7a-4a8e-b0a4-6b1d1f9e7c22",
+  "subject": "zen:ticket:35436",
+  "time": "2025-01-15T07:02:11.105316520Z",
+  "type": "zen:event-type:ticket.status_changed",
+  "zendesk_event_version": "2022-11-06"
+}

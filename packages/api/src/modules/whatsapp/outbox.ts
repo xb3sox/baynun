@@ -50,13 +50,23 @@ import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
 import { env } from "../../env";
+import { interactiveOf, quickRepliesOf } from "../chat/quick-replies";
+import {
+  MISSION_BLOCK_MESSAGES,
+  missionSendBlock,
+} from "../missions/send-guard";
 import { decryptWorkspaceSecret } from "../tools/secrets-vault";
-import { META_OUTSIDE_WINDOW_CODE } from "./graph-provider";
+import {
+  CHOICES_SENT_AS_KEY,
+  META_OUTSIDE_WINDOW_CODE,
+  whatsappChoicesForm,
+} from "./graph-provider";
 import { selectWhatsAppProvider, whatsappSecretAad } from "./provider";
 import { getWhatsAppThreadState } from "./window";
 
 import type { AuditTx } from "../audit/service";
 import type {
+  WhatsAppChoice,
   WhatsAppProvider,
   WhatsAppSendFailure,
   WhatsAppSendResult,
@@ -176,11 +186,16 @@ export type WhatsAppEnqueueResult =
  * reason (staff are notified) and the result says so, so a caller that can
  * still answer its client (the inbox) refuses instead. The worker checks
  * again at send time (a job can wait in backoff past the window).
+ *
+ * `bulk` (campaign sends) puts the job in the low-priority lane: the worker
+ * claims it only when no other job is due, so customer replies never wait
+ * behind a campaign. A re-queue takes the lane of the new request.
  */
 export async function sendWhatsAppMessage(
   tx: AuditTx,
-  input: { workspaceId: string; messageId: string },
+  input: { workspaceId: string; messageId: string; bulk?: boolean },
 ): Promise<WhatsAppEnqueueResult> {
+  const bulk = input.bulk === true;
   const [msg] = await tx
     .select({
       conversationId: message.conversationId,
@@ -217,11 +232,16 @@ export async function sendWhatsAppMessage(
 
   await tx
     .insert(whatsappSendJob)
-    .values({ workspaceId: input.workspaceId, messageId: input.messageId })
+    .values({
+      workspaceId: input.workspaceId,
+      messageId: input.messageId,
+      bulk,
+    })
     .onConflictDoUpdate({
       target: whatsappSendJob.messageId,
       set: {
         status: "queued",
+        bulk,
         callbackId: generateId(),
         attempts: 0,
         nextAttemptAt: sql`now()`,
@@ -232,6 +252,53 @@ export async function sendWhatsAppMessage(
       setWhere: sql`${whatsappSendJob.status} in ('failed', 'done') and ${whatsappSendJob.workspaceId} = ${input.workspaceId}`,
     });
   return { queued: true };
+}
+
+/**
+ * Withdraws queued (not yet claimed) sends of these messages: the job and
+ * its message fail with `code`, no notification (staff stopped them). Used
+ * when a mission is cancelled or a contact's mission ends (#533).
+ */
+export async function withdrawQueuedWhatsAppSends(
+  tx: AuditTx,
+  input: {
+    workspaceId: string;
+    messageIds: string[];
+    code: string;
+    message: string;
+  },
+): Promise<number> {
+  if (input.messageIds.length === 0) return 0;
+  const jobs = await tx
+    .update(whatsappSendJob)
+    .set({ status: "failed", lastError: input.code, completedAt: sql`now()` })
+    .where(
+      and(
+        eq(whatsappSendJob.workspaceId, input.workspaceId),
+        eq(whatsappSendJob.status, "queued"),
+        inArray(whatsappSendJob.messageId, input.messageIds),
+      ),
+    )
+    .returning({ messageId: whatsappSendJob.messageId });
+  for (const job of jobs) {
+    const [msg] = await tx
+      .select({ conversationId: message.conversationId })
+      .from(message)
+      .where(eq(message.id, job.messageId))
+      .limit(1);
+    if (!msg) continue;
+    await failMessage(
+      tx,
+      {
+        workspaceId: input.workspaceId,
+        conversationId: msg.conversationId,
+        messageId: job.messageId,
+      },
+      deliveryError(permanent(input.code, input.message), "system"),
+      { notify: false },
+    );
+  }
+  return jobs.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -302,7 +369,7 @@ const afterMs = (ms: number) =>
 const beforeMs = (ms: number) =>
   sql`now() - make_interval(secs => ${Math.ceil(ms / 1000)})`;
 
-function decryptAccessToken(conn: ConnectionRow): string | null {
+export function decryptAccessToken(conn: ConnectionRow): string | null {
   if (!conn.accessTokenEncrypted) return null;
   try {
     return decryptWorkspaceSecret(
@@ -396,6 +463,10 @@ interface ClaimedSend {
   to: string;
   text: string;
   template: WhatsAppTemplatePayload | null;
+  /** A reply's choices (issues #494, #510). */
+  buttons: WhatsAppChoice[];
+  /** An AI list or cards: sent as a list message. */
+  asList: boolean;
 }
 
 type ClaimResult =
@@ -615,6 +686,23 @@ async function claimJob(
     })
     .where(eq(whatsappSendJob.id, job.id));
 
+  // How the choices go out (issue #510): a typed number is a choice only
+  // after a reply that numbered them.
+  const choices = template ? null : whatsappChoicesOf(msg.metadata);
+  const form = choices
+    ? whatsappChoicesForm(msg.content, choices.buttons, {
+        asList: choices.asList,
+      })
+    : null;
+  if (form) {
+    await tx
+      .update(message)
+      .set({
+        metadata: sql`coalesce(${message.metadata}, '{}'::jsonb) || ${JSON.stringify({ [CHOICES_SENT_AS_KEY]: form })}::jsonb`,
+      })
+      .where(eq(message.id, msg.id));
+  }
+
   return {
     kind: "send",
     send: {
@@ -628,7 +716,35 @@ async function claimJob(
       to: recipient.phone,
       text: msg.content,
       template,
+      ...(choices ?? { buttons: [], asList: false }),
     },
+  };
+}
+
+/**
+ * A reply's choices as WhatsApp sends them: a flow's quick replies, or an AI
+ * reply's buttons, list or cards (issue #510), a card's price and second
+ * line joined on its row.
+ */
+function whatsappChoicesOf(
+  metadata: Record<string, unknown> | null,
+): Pick<ClaimedSend, "buttons" | "asList"> {
+  const interactive = interactiveOf(metadata);
+  if (!interactive) {
+    return { buttons: quickRepliesOf(metadata), asList: false };
+  }
+  return {
+    buttons: interactive.items.map((item) => {
+      const description = [item.price, item.description]
+        .filter(Boolean)
+        .join(" · ");
+      return {
+        id: item.id,
+        label: item.label,
+        ...(description ? { description } : {}),
+      };
+    }),
+    asList: interactive.type !== "buttons",
   };
 }
 
@@ -712,8 +828,10 @@ async function recordSendResult(
 }
 
 /**
- * Claims the next due send job and processes it. Returns null when nothing
- * is due. `options.workspaceId` scopes the claim (tests, targeted drains).
+ * Claims the next due send job and processes it: due non-bulk jobs first
+ * (replies, staff sends), oldest first; campaign (`bulk`) jobs only when none
+ * is due. Returns null when nothing is due. `options.workspaceId` scopes the
+ * claim (tests, targeted drains).
  */
 export async function processNextWhatsAppSendJob(
   deps: WhatsAppOutboxDependencies = {},
@@ -733,7 +851,11 @@ export async function processNextWhatsAppSendJob(
           options.jobId ? eq(whatsappSendJob.id, options.jobId) : undefined,
         ),
       )
-      .orderBy(whatsappSendJob.nextAttemptAt, whatsappSendJob.id)
+      .orderBy(
+        whatsappSendJob.bulk,
+        whatsappSendJob.nextAttemptAt,
+        whatsappSendJob.id,
+      )
       .limit(1)
       .for("update", { skipLocked: true });
     if (!next) return null;
@@ -754,9 +876,13 @@ export async function processNextWhatsAppSendJob(
       conversationId: send.conversationId,
       kind: send.template ? "template" : "text",
     });
+    // Mission messages (#533): cancelled, finished, quiet hours or stale.
+    const blocked = policy ? null : await missionSendBlock(send.messageId);
     result = policy
       ? permanent(policy, POLICY_MESSAGES[policy])
-      : await dispatch(send);
+      : blocked
+        ? permanent(blocked, MISSION_BLOCK_MESSAGES[blocked])
+        : await dispatch(send);
   } catch {
     // Nothing was sent (dispatch never throws): back off and try again.
     result = {
@@ -797,7 +923,13 @@ async function dispatch(send: ClaimedSend): Promise<WhatsAppSendResult> {
           languageCode: send.template.languageCode,
           parameters: send.template.parameters,
         })
-      : await send.provider.sendText({ ...target, text: send.text });
+      : await send.provider.sendText({
+          ...target,
+          text: send.text,
+          ...(send.buttons.length > 0
+            ? { buttons: send.buttons, asList: send.asList }
+            : {}),
+        });
   } catch {
     // A provider bug: the request may have left, so treat it as ambiguous.
     return {

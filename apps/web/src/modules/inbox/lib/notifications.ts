@@ -7,18 +7,36 @@ export type NotificationKind =
   | "lead"
   | "appointment"
   | "sendFailed"
+  | "slaAtRisk"
+  | "slaBreached"
   | "system";
 
-const SEND_FAILED_TITLE = "A WhatsApp message could not be sent";
+/** English titles the API stores for `system` notices, by kind. */
+const SYSTEM_TITLES = new Map<string, NotificationKind>([
+  ["A WhatsApp message could not be sent", "sendFailed"],
+  // Inbox SLA alerts (issue #521); the body is the policy name.
+  ["SLA at risk", "slaAtRisk"],
+  ["SLA breached", "slaBreached"],
+]);
 
 export function notificationKind(item: {
   type: NotificationType;
   title: string;
 }): NotificationKind {
   if (item.type === "system") {
-    return item.title === SEND_FAILED_TITLE ? "sendFailed" : "system";
+    return SYSTEM_TITLES.get(item.title) ?? "system";
   }
   return item.type;
+}
+
+/** Kinds whose body is worth showing under the title (a name, not prose). */
+export function notificationShowsBody(kind: NotificationKind): boolean {
+  return (
+    kind === "lead" ||
+    kind === "appointment" ||
+    kind === "slaAtRisk" ||
+    kind === "slaBreached"
+  );
 }
 
 /**

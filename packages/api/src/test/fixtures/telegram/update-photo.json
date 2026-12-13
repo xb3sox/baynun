@@ -1,0 +1,39 @@
+{
+  "update_id": 918273002,
+  "message": {
+    "message_id": 102,
+    "from": {
+      "id": 512345678,
+      "is_bot": false,
+      "first_name": "Sara",
+      "last_name": "Khalid",
+      "username": "sara_k",
+      "language_code": "ar"
+    },
+    "chat": {
+      "id": 512345678,
+      "first_name": "Sara",
+      "last_name": "Khalid",
+      "username": "sara_k",
+      "type": "private"
+    },
+    "date": 1765270780,
+    "photo": [
+      {
+        "file_id": "AgACAgQAAxkBAAM9Z1dddddddddddddddddddddddddddddddd",
+        "file_unique_id": "AQADv7sxGxs4",
+        "file_size": 1402,
+        "width": 90,
+        "height": 67
+      },
+      {
+        "file_id": "AgACAgQAAxkBAAM9Z1cccccccccccccccccccccccccccccccc",
+        "file_unique_id": "AQADv7sxGxs3",
+        "file_size": 68,
+        "width": 1280,
+        "height": 960
+      }
+    ],
+    "caption": "هل هذا المنتج متوفر؟"
+  }
+}

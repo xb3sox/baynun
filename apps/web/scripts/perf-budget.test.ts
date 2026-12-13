@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { checkBudgets, formatReport } from "./perf-budget";
+import { checkBudgets, formatReport, readBudgets } from "./perf-budget";
 
 import type { PerfBudgets } from "./perf-budget";
 
@@ -111,6 +112,42 @@ describe("checkBudgets", () => {
     expect(formatReport(results)).toMatch(/first load .* \(not enforced\)/);
   });
 
+  it("enforces a route's first load when it has a first-load budget", () => {
+    writeBuild({ pageKb: 10 });
+    const withFirstLoad = (maxFirstLoadGzipKb: number) =>
+      budgets({
+        routes: [
+          {
+            name: "marketing home",
+            route: MARKETING_PAGE,
+            maxGzipKb: 30,
+            maxFirstLoadGzipKb,
+          },
+        ],
+      });
+
+    // runtime (20) + layout (10) + page (10) = ~40 KB first load.
+    const over = checkBudgets({ appDir, budgets: withFirstLoad(35) });
+    const firstLoad = over.find((r) => r.name === "marketing home first load");
+
+    expect(firstLoad?.isWithinBudget).toBe(false);
+    expect(firstLoad?.files).toEqual([
+      "static/chunks/runtime.js",
+      "static/chunks/layout.js",
+      "static/chunks/page.js",
+    ]);
+    expect(over.find((r) => r.name === "marketing home")?.isWithinBudget).toBe(
+      true,
+    );
+    expect(formatReport(over)).not.toMatch(/not enforced/);
+
+    const within = checkBudgets({ appDir, budgets: withFirstLoad(45) });
+    expect(
+      within.find((r) => r.name === "marketing home first load")
+        ?.isWithinBudget,
+    ).toBe(true);
+  });
+
   it("fails a route that grows over its budget", () => {
     writeBuild({ pageKb: 40 });
 
@@ -133,6 +170,12 @@ describe("checkBudgets", () => {
     expect(shared?.isWithinBudget).toBe(false);
   });
 
+  it("throws on a budgets file that does not match the schema", () => {
+    write("perf-budgets.json", JSON.stringify({ sharedRootJs: {} }));
+
+    expect(() => readBudgets(appDir)).toThrow(/maxGzipKb/);
+  });
+
   it("throws when a budgeted route is missing from the build", () => {
     writeBuild({ pageKb: 10 });
 
@@ -146,5 +189,20 @@ describe("checkBudgets", () => {
         }),
       }),
     ).toThrow(/gone/);
+  });
+});
+
+describe("committed perf-budgets.json", () => {
+  const webDir = fileURLToPath(new URL("..", import.meta.url));
+
+  it("ratchets the first load of every budgeted marketing route", () => {
+    const { routes } = readBudgets(webDir);
+
+    expect(routes.length).toBeGreaterThan(0);
+    expect(
+      routes
+        .filter((route) => route.maxFirstLoadGzipKb === undefined)
+        .map((route) => route.name),
+    ).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { getMetadata } from "~/lib/metadata";
+import { AgentBehaviourSettings } from "~/modules/agents/behaviour/behaviour-settings";
 import { AgentNav } from "~/modules/agents/components/agent-nav";
 import { AgentOverviewView } from "~/modules/agents/components/agent-overview-view";
 
@@ -25,6 +26,9 @@ export default async function AgentBehaviourPage({
       </Suspense>
       <Suspense fallback={<Skeleton className="h-48 w-full" />}>
         <AgentOverviewView agentId={agentId} />
+      </Suspense>
+      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+        <AgentBehaviourSettings agentId={agentId} />
       </Suspense>
     </div>
   );

@@ -29,6 +29,25 @@ export const preset = {
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().optional(),
     // "model=input/output,..." USD per 1M tokens (issue #228).
     AI_MODEL_PRICES: z.string().trim().min(1).optional(),
+    // Other chat model providers (issue #534). Each is offered in the model
+    // picker only when set, and only for models with a passing Arabic
+    // golden-set run (modules/ai/golden-gate.ts).
+    ANTHROPIC_API_KEY: z.string().optional(),
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+    // A self-hosted OpenAI-compatible server (vLLM with Jais or ALLaM).
+    AI_COMPAT_BASE_URL: z.string().url().optional(),
+    AI_COMPAT_API_KEY: z.string().optional(),
+    // AI margin report and alerts (#588); see docs/OPERATIONS.md.
+    AI_MARGIN_ALERT_PERCENT: z.coerce.number().min(0).max(100).optional(),
+    AI_MONTHLY_SPEND_CAP_USD: z.coerce.number().positive().optional(),
+    BILLING_SAR_PER_USD: z.coerce.number().positive().optional(),
+    WHATSAPP_TEMPLATE_FEES_USD: z.string().trim().min(1).optional(),
+    // Show WhatsApp template fees on the usage page (#413): owner decision.
+    WHATSAPP_FEES_PASS_THROUGH: z.enum(["true", "false"]).optional(),
+    // The agent whose replies the dialect challenge scoreboard counts (#583).
+    DIALECT_CHALLENGE_AGENT_ID: z.string().trim().min(1).optional(),
+    // ISO time the challenge starts; earlier replies (staff warm-up) don't count.
+    DIALECT_CHALLENGE_STARTS_AT: z.coerce.date().optional(),
     URL: z.string().url().optional(),
     CHATWOOT_WEBHOOK_SECRET: z.string().optional(),
     CHATWOOT_BASE_URL: z.string().url().optional(),
@@ -42,12 +61,38 @@ export const preset = {
     SALLA_CLIENT_ID: z.string().trim().min(1).optional(),
     SALLA_CLIENT_SECRET: z.string().trim().min(16).optional(),
     SALLA_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
+    // Zid app (issue #100). Unset disables the Zid integration; the webhook
+    // secret is the Basic auth password Zid sends with every delivery.
+    ZID_CLIENT_ID: z.string().trim().min(1).optional(),
+    ZID_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    ZID_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
+    // Inbound email (issue #459): the inbound provider signs each delivery.
+    // Unset (both) = the inbound webhook refuses every delivery.
+    EMAIL_INBOUND_SIGNING_SECRET: z.string().trim().min(32).optional(),
+    EMAIL_INBOUND_SENDGRID_PUBLIC_KEY: z.string().trim().min(1).optional(),
+    // Agent web search (issue #509). Unset SearXNG URL: off for every agent.
+    // Crawl4AI reads pages when set; else pages are fetched directly (safe HTTP).
+    WEB_SEARCH_SEARXNG_URL: z.string().url().optional(),
+    WEB_SEARCH_CRAWL4AI_URL: z.string().url().optional(),
+    // USD recorded per lookup (search or page read); 0 for self-hosted.
+    WEB_SEARCH_LOOKUP_COST_USD: z.coerce.number().min(0).max(1).optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
+    // Messenger and Instagram DMs (issue #107): the platform's Meta app.
+    // Unset app id or secret: no OAuth connect, every webhook refused.
+    META_APP_ID: z
+      .string()
+      .trim()
+      .regex(/^\d{5,32}$/)
+      .optional(),
+    META_APP_SECRET: z.string().trim().min(16).optional(),
+    META_WEBHOOK_VERIFY_TOKEN: z.string().trim().min(16).max(256).optional(),
+    // Local development and e2e only: simulated Pages, always off in production.
+    META_SIMULATOR_ENABLED: z.stringbool().optional(),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
     TRUSTED_PROXY_PROVIDER: z
-      .enum(["none", "cloudflare", "vercel", "forwarded"])
+      .enum(["none", "cloudflare", "vercel", "forwarded", "gcp-lb"])
       .optional(),
     /**
      * Test-only: multiplies the global per-IP request limit for E2E runs,

@@ -1,22 +1,39 @@
 import { createHash } from "node:crypto";
 import * as z from "zod";
 
-import { and, asc, desc, eq, gt, inArray, ne, sql } from "@workspace/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  sql,
+} from "@workspace/db";
 import {
   aiCostEvent,
   dataSource,
   dbClockUtc,
   documentChunk,
   ingestionJob,
+  sallaResyncRequest,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
+import {
+  HttpStatusCode,
+  KNOWLEDGE_XLSX_CONTENT_TYPE,
+} from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 import { getSignedUrl } from "@workspace/storage/server";
 
 import {
+  configuredEmbeddingOrigin,
   expectedSourceEmbeddingModel,
+  isConfiguredEmbeddingOrigin,
   isEmbeddingLive,
   resolveSourceEmbeddingModel,
 } from "../ai/provider";
@@ -27,16 +44,27 @@ import {
   isMeteredEmbedding,
 } from "../chat/model-gateway";
 import { assertWorkspaceId } from "../core/contracts";
-import { crawlWebsite } from "./crawler";
+import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
+import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
+import {
+  crawlWebsite,
+  isStorePolicyUrl,
+  STORE_POLICIES_FOCUS,
+} from "./crawler";
+import { migrateAgentEmbeddings } from "./embedding-migration";
+
+export { deleteFinishedMigrationStage } from "./embedding-migration";
 import { createDefaultEmbeddingProvider } from "./embeddings";
 import { createUnpdfDocumentParser } from "./parser";
 
+import type { ConfiguredEmbeddingOrigin } from "../ai/provider";
 import type { StorageExecutor } from "../billing/storage-usage";
 import type {
   IDocumentParser,
   IEmbeddingProvider,
   IVectorStore,
 } from "../core/contracts";
+import type { SQL } from "@workspace/db";
 
 const MAX_ATTEMPTS = 3;
 /** First retry waits this long; each further retry doubles it. */
@@ -59,8 +87,30 @@ export const MAX_SOURCES_PER_AGENT = 50;
 const claimedJobRowSchema = z.object({
   id: z.string(),
   workspace_id: z.string(),
-  source_id: z.string(),
+  source_id: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  type: z.enum(["crawl", "file", "inline", "migrate"]),
+  payload: z.record(z.string(), z.unknown()).nullable(),
   attempts: z.number(),
+});
+
+type ClaimedJob = z.infer<typeof claimedJobRowSchema>;
+
+/** Text an inline job carries for the worker to index. */
+export const inlineJobPayloadSchema = z.object({
+  content: z.string(),
+  name: z.string(),
+  type: z.enum(["file", "url", "text", "qa"]),
+  contentType: z.string(),
+});
+
+export type InlineJobPayload = z.infer<typeof inlineJobPayloadSchema>;
+
+/** The target of a migrate job, and who asked for it. */
+export const migrateJobPayloadSchema = z.object({
+  targetModel: z.string(),
+  targetDimensions: z.number().int().positive(),
+  actorUserId: z.string().optional(),
 });
 
 export interface IndexerDependencies {
@@ -103,6 +153,16 @@ export async function agentEmbeddingModel(
   return latest?.embeddingModel;
 }
 
+/** Sources whose vectors came from this origin (isConfiguredEmbeddingOrigin in SQL). */
+function originCondition(origin: ConfiguredEmbeddingOrigin): SQL | undefined {
+  return and(
+    eq(dataSource.embeddingProvider, origin.embeddingProvider),
+    origin.embeddingEndpoint === null
+      ? isNull(dataSource.embeddingEndpoint)
+      : eq(dataSource.embeddingEndpoint, origin.embeddingEndpoint),
+  );
+}
+
 /** A website source is read by the worker from its seed URL. */
 export function isCrawlSource(source: {
   type: string;
@@ -113,6 +173,48 @@ export function isCrawlSource(source: {
     source.type === "url" &&
     !source.storagePath &&
     typeof source.metadata?.seedUrl === "string"
+  );
+}
+
+/** A store catalog synced from Salla (#99): read by the worker from its API. */
+export function isSallaCatalogSource(source: {
+  type: string;
+  storagePath: string | null;
+  metadata: Record<string, unknown> | null;
+}): boolean {
+  return (
+    source.type === "url" &&
+    !source.storagePath &&
+    source.metadata?.integration === SALLA_SOURCE_INTEGRATION
+  );
+}
+
+/** A store catalog synced from Zid (#100): read by the worker from its API. */
+export function isZidCatalogSource(source: {
+  type: string;
+  storagePath: string | null;
+  metadata: Record<string, unknown> | null;
+}): boolean {
+  return (
+    source.type === "url" &&
+    !source.storagePath &&
+    source.metadata?.integration === ZID_SOURCE_INTEGRATION
+  );
+}
+
+/**
+ * A source the worker reads again from the network (a website or a synced
+ * store), so it can be re-synced by hand or on a schedule.
+ */
+export function isRemoteSource(source: {
+  type: string;
+  storagePath: string | null;
+  metadata: Record<string, unknown> | null;
+}): boolean {
+  return (
+    isCrawlSource(source) ||
+    isSallaCatalogSource(source) ||
+    isZidCatalogSource(source)
   );
 }
 
@@ -142,9 +244,10 @@ export const INGEST_REFUSED = {
 } as const;
 
 /**
- * A workspace gate said no. Trying again cannot help until the workspace
- * changes (next month, a larger plan, freed space), so it is not retried:
- * the source fails with the reason and the person retries it from the list.
+ * A workspace gate said no, or inline text cannot be parsed. Trying again
+ * cannot help until the workspace or the text changes (next month, a larger
+ * plan, freed space, corrected text), so it is not retried: the source fails
+ * with the reason and the person retries it from the list.
  */
 class IngestionRefusedError extends Error {
   override name = "IngestionRefusedError";
@@ -312,6 +415,11 @@ async function crawlSourceContent(
         (await livePlanLimits(source.workspaceId)).maxCrawlPages,
       ),
       signal,
+      // A demo bot (#580) reads the store's FAQ, shipping and returns first.
+      prioritize:
+        source.metadata?.focus === STORE_POLICIES_FOCUS
+          ? isStorePolicyUrl
+          : undefined,
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -356,8 +464,104 @@ async function crawlSourceContent(
   };
 }
 
+/**
+ * Right before a run reads a synced store (Salla or Zid): the product
+ * changes asked for until now are read by it, so their request goes (see
+ * drainSallaResyncRequests). Only while this attempt holds its lease.
+ */
+async function clearSallaResyncRequest(
+  sourceId: string,
+  lease: AttemptLease,
+): Promise<void> {
+  await db.delete(sallaResyncRequest).where(
+    and(
+      eq(sallaResyncRequest.sourceId, sourceId),
+      lease.jobId && lease.leaseAttempt !== undefined
+        ? exists(
+            db
+              .select({ id: ingestionJob.id })
+              .from(ingestionJob)
+              .where(
+                and(
+                  eq(ingestionJob.id, lease.jobId),
+                  eq(ingestionJob.status, "processing"),
+                  eq(ingestionJob.attempts, lease.leaseAttempt),
+                ),
+              ),
+          )
+        : undefined,
+    ),
+  );
+}
+
+/**
+ * Reads a synced store (Salla #99, Zid #100) as one markdown document. A
+ * store that is no longer connected, or that refuses the product read,
+ * fails without retries (reconnecting is the fix); any other store error is
+ * retried like a website that did not answer.
+ */
+async function storeCatalogContent(
+  source: {
+    workspaceId: string;
+    agentId: string;
+    metadata: Record<string, unknown> | null;
+  },
+  signal: AbortSignal | undefined,
+): Promise<{
+  buffer: Buffer;
+  name: string | null;
+  metadata: Record<string, unknown>;
+}> {
+  const { readCatalogSource, failure } =
+    source.metadata?.integration === ZID_SOURCE_INTEGRATION
+      ? await import("../integrations/zid/catalog").then((module) => ({
+          readCatalogSource: module.readZidCatalogSource,
+          failure: module.ZID_CATALOG_FAILURE,
+        }))
+      : await import("../integrations/salla/catalog").then((module) => ({
+          readCatalogSource: module.readSallaCatalogSource,
+          failure: module.SALLA_CATALOG_FAILURE,
+        }));
+  let read: Awaited<ReturnType<typeof readCatalogSource>>;
+  try {
+    read = await readCatalogSource(source.workspaceId, { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (
+      error instanceof Error &&
+      (error.message === failure.disconnected ||
+        error.message === failure.forbidden)
+    ) {
+      throw new IngestionRefusedError(error.message, { cause: error });
+    }
+    throw error instanceof Error && error.message === failure.unreadable
+      ? error
+      : new Error(failure.unreadable, { cause: error });
+  }
+
+  // Early check, before any embedding is paid for; the result transaction
+  // checks again under a lock (assertReadingFitsStorage).
+  await assertWorkspaceCanIngest({
+    workspaceId: source.workspaceId,
+    agentId: source.agentId,
+    storage: {
+      executor: db,
+      previousBytes: metaNumber(source.metadata, "sizeBytes") ?? 0,
+      newBytes: read.buffer.byteLength,
+    },
+  });
+  const origin = read.metadata.origin;
+  return {
+    buffer: read.buffer,
+    // Listed like a website: by the store's address.
+    name: typeof origin === "string" && origin ? origin.slice(0, 255) : null,
+    metadata: read.metadata,
+  };
+}
+
 export interface IngestionOutcome {
-  sourceId: string;
+  /** Null for an agent-wide job (embedding migration). */
+  sourceId: string | null;
   status: "ready" | "failed";
   deduplicated: boolean;
   totalChunks: number;
@@ -389,6 +593,7 @@ function resolveSourceContentType(source: {
   if (source.type === "file") {
     const lowerName = source.name.toLowerCase();
     if (lowerName.endsWith(".csv")) return "text/csv";
+    if (lowerName.endsWith(".xlsx")) return KNOWLEDGE_XLSX_CONTENT_TYPE;
     if (lowerName.endsWith(".json")) return "application/json";
     if (lowerName.endsWith(".md") || lowerName.endsWith(".markdown")) {
       return "text/markdown";
@@ -415,6 +620,7 @@ async function assertLease(
   tx: Transaction,
   jobId: string | undefined,
   leaseAttempt: number | undefined,
+  workspaceId: string | undefined,
 ): Promise<void> {
   if (!jobId || leaseAttempt === undefined) return;
   const [held] = await tx
@@ -425,6 +631,9 @@ async function assertLease(
         eq(ingestionJob.id, jobId),
         eq(ingestionJob.status, "processing"),
         eq(ingestionJob.attempts, leaseAttempt),
+        // The job must still belong to the workspace this run read it in
+        // (a demo claim moves jobs between workspaces).
+        workspaceId ? eq(ingestionJob.workspaceId, workspaceId) : undefined,
       ),
     )
     .for("update");
@@ -442,6 +651,8 @@ function assertNotAbandoned(signal: AbortSignal | undefined): void {
 
 interface AttemptLease {
   jobId?: string;
+  /** The workspace the job was claimed in; the lease holds only there. */
+  workspaceId?: string;
   leaseAttempt?: number;
   signal?: AbortSignal;
 }
@@ -457,7 +668,7 @@ function leasedTransaction<T>(
   writes: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await assertLease(tx, lease.jobId, lease.leaseAttempt);
+    await assertLease(tx, lease.jobId, lease.leaseAttempt, lease.workspaceId);
     const result = await writes(tx);
     assertNotAbandoned(lease.signal);
     return result;
@@ -467,6 +678,7 @@ function leasedTransaction<T>(
 /** Cheap unlocked lease check before more billable work. */
 async function assertLeaseLive(input: {
   jobId?: string;
+  workspaceId?: string;
   leaseAttempt?: number;
   signal?: AbortSignal;
 }): Promise<void> {
@@ -480,6 +692,9 @@ async function assertLeaseLive(input: {
         eq(ingestionJob.id, input.jobId),
         eq(ingestionJob.status, "processing"),
         eq(ingestionJob.attempts, input.leaseAttempt),
+        input.workspaceId
+          ? eq(ingestionJob.workspaceId, input.workspaceId)
+          : undefined,
       ),
     );
   if (!held) throw new LeaseLostError("Ingestion job lease lost");
@@ -497,6 +712,11 @@ export async function processSourceIngestion(
     /** Aborted when the attempt is abandoned; no further billable work. */
     signal?: AbortSignal;
     fileBuffer?: Buffer;
+    /**
+     * Check fileBuffer against today's storage limit before it is saved
+     * (inline text a request queued; a website reading is always checked).
+     */
+    checkStorage?: boolean;
     retryOnFailure?: boolean;
     overrideMeta?: SourceOverrideMetadata;
   },
@@ -573,13 +793,42 @@ export async function processSourceIngestion(
     let fileBuffer = input.fileBuffer;
     /** Size of a fresh website reading; checked again when it is saved. */
     let crawledBytes: number | undefined;
+    /** Size checked against storage under a lock when the result is saved. */
+    let checkedBytes =
+      input.checkStorage && fileBuffer ? fileBuffer.byteLength : undefined;
+    if (checkedBytes !== undefined) {
+      // Early check, before any embedding is paid for.
+      await assertWorkspaceCanIngest({
+        workspaceId,
+        agentId: source.agentId,
+        storage: {
+          executor: db,
+          previousBytes: metaNumber(source.metadata, "sizeBytes") ?? 0,
+          newBytes: checkedBytes,
+        },
+      });
+    }
     if (!fileBuffer && isCrawlSource(source)) {
       const crawled = await crawlSourceContent(source, input.signal);
       fileBuffer = crawled.buffer;
       crawledBytes = crawled.buffer.byteLength;
+      checkedBytes = crawledBytes;
       effectiveSource = {
         ...effectiveSource,
         metadata: { ...effectiveSource.metadata, ...crawled.metadata },
+      };
+    } else if (
+      !fileBuffer &&
+      (isSallaCatalogSource(source) || isZidCatalogSource(source))
+    ) {
+      await clearSallaResyncRequest(source.id, input);
+      const synced = await storeCatalogContent(source, input.signal);
+      fileBuffer = synced.buffer;
+      checkedBytes = synced.buffer.byteLength;
+      effectiveSource = {
+        ...effectiveSource,
+        name: synced.name ?? effectiveSource.name,
+        metadata: { ...effectiveSource.metadata, ...synced.metadata },
       };
     }
 
@@ -592,26 +841,42 @@ export async function processSourceIngestion(
       storageUrl = signed.url;
     }
 
-    const parsed = await parser.parse({
-      workspaceId,
-      sourceId: source.id,
-      fileBuffer,
-      storageUrl,
-      contentType: resolveSourceContentType(effectiveSource),
-      filename: effectiveSource.name,
-      signal: input.signal,
-    });
+    const parsed = await parser
+      .parse({
+        workspaceId,
+        sourceId: source.id,
+        fileBuffer,
+        storageUrl,
+        contentType: resolveSourceContentType(effectiveSource),
+        filename: effectiveSource.name,
+        signal: input.signal,
+      })
+      .catch((error: unknown) => {
+        // Text handed in with the job (inline) reads the same way every
+        // time: a parse failure is final, not worth a retry.
+        if (
+          input.fileBuffer &&
+          error instanceof Error &&
+          !input.signal?.aborted
+        ) {
+          throw new IngestionRefusedError(error.message, { cause: error });
+        }
+        throw error;
+      });
 
-    // Reuse only vectors from the configured embedding space (provenance).
+    // Reuse only vectors from the configured embedding space (provenance):
+    // its model, and the provider and endpoint that served it.
     const expectedModel = !deps.embedder
       ? expectedSourceEmbeddingModel(source.embeddingModel)
       : source.embeddingModel;
+    const origin = configuredEmbeddingOrigin();
 
     if (
       wasAlreadyReady &&
       parsed.contentHash === previousHash &&
       source.embeddingModel === expectedModel &&
-      source.embeddingDimensions === expectedDims
+      source.embeddingDimensions === expectedDims &&
+      (!!deps.embedder || isConfiguredEmbeddingOrigin(source))
     ) {
       await leasedTransaction(input, async (tx) => {
         await tx
@@ -628,7 +893,11 @@ export async function processSourceIngestion(
         if (input.jobId) {
           await tx
             .update(ingestionJob)
-            .set({ status: "completed", completedAt: new Date() })
+            .set({
+              status: "completed",
+              completedAt: new Date(),
+              payload: null,
+            })
             .where(eq(ingestionJob.id, input.jobId));
         }
         if (crawledBytes !== undefined) {
@@ -661,6 +930,7 @@ export async function processSourceIngestion(
           eq(dataSource.status, "ready"),
           eq(dataSource.embeddingDimensions, expectedDims),
           eq(dataSource.embeddingModel, expectedModel),
+          deps.embedder ? undefined : originCondition(origin),
           ne(dataSource.id, source.id),
         ),
       )
@@ -668,8 +938,8 @@ export async function processSourceIngestion(
 
     if (duplicate) {
       const clonedCount = await leasedTransaction(input, async (tx) => {
-        if (crawledBytes !== undefined) {
-          await assertReadingFitsStorage(tx, source, crawledBytes);
+        if (checkedBytes !== undefined) {
+          await assertReadingFitsStorage(tx, source, checkedBytes);
         }
         const existingChunks = await tx
           .select()
@@ -725,6 +995,8 @@ export async function processSourceIngestion(
             contentHash: parsed.contentHash,
             embeddingModel: duplicate.embeddingModel,
             embeddingDimensions: duplicate.embeddingDimensions,
+            embeddingProvider: duplicate.embeddingProvider,
+            embeddingEndpoint: duplicate.embeddingEndpoint,
             totalChunks: existingChunks.length,
             totalTokens: duplicate.totalTokens,
             lastSyncedAt: new Date(),
@@ -734,7 +1006,11 @@ export async function processSourceIngestion(
         if (input.jobId) {
           await tx
             .update(ingestionJob)
-            .set({ status: "completed", completedAt: new Date() })
+            .set({
+              status: "completed",
+              completedAt: new Date(),
+              payload: null,
+            })
             .where(eq(ingestionJob.id, input.jobId));
         }
         if (crawledBytes !== undefined) {
@@ -769,7 +1045,10 @@ export async function processSourceIngestion(
     }
 
     if (parsed.chunks.length === 0) {
-      throw new Error("No extractable text found in document");
+      const message = "No extractable text found in document";
+      throw input.fileBuffer
+        ? new IngestionRefusedError(message)
+        : new Error(message);
     }
 
     const allEmbeddings: Array<{ embedding: number[]; tokenCount: number }> =
@@ -851,8 +1130,8 @@ export async function processSourceIngestion(
 
     // Re-index rule: replace previous chunks atomically only after new embeddings succeed.
     const totalInserted = await leasedTransaction(input, async (tx) => {
-      if (crawledBytes !== undefined) {
-        await assertReadingFitsStorage(tx, source, crawledBytes);
+      if (checkedBytes !== undefined) {
+        await assertReadingFitsStorage(tx, source, checkedBytes);
       }
       await tx
         .delete(documentChunk)
@@ -887,6 +1166,7 @@ export async function processSourceIngestion(
           contentHash: parsed.contentHash,
           embeddingModel: embeddingModelName,
           embeddingDimensions: expectedDims,
+          ...origin,
           totalChunks: insertedCount,
           totalTokens,
           lastSyncedAt: new Date(),
@@ -896,7 +1176,8 @@ export async function processSourceIngestion(
       if (input.jobId) {
         await tx
           .update(ingestionJob)
-          .set({ status: "completed", completedAt: new Date() })
+          // A finished job keeps no copy of the text it indexed.
+          .set({ status: "completed", completedAt: new Date(), payload: null })
           .where(eq(ingestionJob.id, input.jobId));
       }
       if (crawledBytes !== undefined) {
@@ -969,7 +1250,7 @@ export async function processSourceIngestion(
 }
 
 async function markFailed(
-  sourceId: string,
+  sourceId: string | null,
   jobId: string | undefined,
   errorMessage: string,
   retryOnFailure = false,
@@ -978,7 +1259,7 @@ async function markFailed(
   workspaceId?: string,
 ): Promise<boolean> {
   const sourceCond = and(
-    eq(dataSource.id, sourceId),
+    eq(dataSource.id, sourceId ?? ""),
     workspaceId ? eq(dataSource.workspaceId, workspaceId) : undefined,
   );
   if (jobId) {
@@ -1016,6 +1297,8 @@ async function markFailed(
           // with (see isRefreshFailed).
           completedAt: canRetry ? null : dbClockUtc(),
           heartbeatAt: null,
+          // A retry still needs the inline text; a final failure does not.
+          ...(canRetry ? {} : { payload: null }),
           nextAttemptAt: canRetry
             ? new Date(Date.now() + retryDelayMs(job.attempts))
             : null,
@@ -1036,7 +1319,7 @@ async function markFailed(
     });
   }
 
-  if (!preserveReadyStatus) {
+  if (!preserveReadyStatus && sourceId) {
     await db
       .update(dataSource)
       .set({ status: "failed" })
@@ -1063,10 +1346,23 @@ export async function claimAndProcessNextJob(
 
   const claimed = await db.transaction(async (tx) => {
     const rawRows = await tx.execute(sql`
-      SELECT id, workspace_id, source_id, attempts
+      SELECT id, workspace_id, source_id, agent_id, type, payload, attempts
       FROM ingestion_job
       WHERE status = 'queued' AND attempts < ${MAX_ATTEMPTS} ${workspaceFilter}
         AND (next_attempt_at IS NULL OR next_attempt_at <= ${now.toISOString()}::timestamp)
+        -- An agent's migration and the reading of one of its sources never
+        -- run together (the source would keep the old model's vectors).
+        AND NOT EXISTS (
+          SELECT 1
+          FROM ingestion_job AS other
+          LEFT JOIN data_source AS other_source ON other_source.id = other.source_id
+          WHERE other.status = 'processing'
+            AND (other.type = 'migrate') <> (ingestion_job.type = 'migrate')
+            AND COALESCE(other.agent_id, other_source.agent_id) = COALESCE(
+              ingestion_job.agent_id,
+              (SELECT s.agent_id FROM data_source AS s WHERE s.id = ingestion_job.source_id)
+            )
+        )
       ORDER BY created_at ASC
       FOR UPDATE SKIP LOCKED
       LIMIT 1
@@ -1158,17 +1454,7 @@ export async function claimAndProcessNextJob(
       });
   }, options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS);
 
-  const attempt = processSourceIngestion(
-    {
-      workspaceId: claimed.workspace_id,
-      sourceId: claimed.source_id,
-      jobId: claimed.id,
-      leaseAttempt,
-      retryOnFailure: true,
-      signal: abandon.signal,
-    },
-    deps,
-  );
+  const attempt = runClaimedJob(claimed, leaseAttempt, abandon.signal, deps);
   // A hung parser or storage read must not hold the lease (and this worker)
   // forever: past the deadline the attempt is released for a retry, and the
   // lease fence keeps the abandoned run from writing if it ever wakes up.
@@ -1233,6 +1519,187 @@ export async function claimAndProcessNextJob(
   } finally {
     clearTimeout(deadlineTimer);
     clearInterval(heartbeat);
+    if (claimed.source_id) await drainResyncRequestOf(claimed.source_id);
+  }
+}
+
+/**
+ * A product change the store reported while this run read it waits in
+ * `salla_resync_request`: once the run ended it is queued now, instead of
+ * on the next scheduler tick (which would pick it up all the same).
+ */
+async function drainResyncRequestOf(sourceId: string): Promise<void> {
+  try {
+    const { drainSallaResyncRequests } = await import("./schedule");
+    await drainSallaResyncRequests({ sourceId });
+  } catch (error) {
+    logger.error(
+      { sourceId, errorName: error instanceof Error ? error.name : "Error" },
+      "Queueing a Salla re-sync after a run failed",
+    );
+  }
+}
+
+/** Runs one claimed job by its type. */
+async function runClaimedJob(
+  claimed: ClaimedJob,
+  leaseAttempt: number,
+  signal: AbortSignal,
+  deps: IndexerDependencies,
+): Promise<IngestionOutcome> {
+  if (claimed.type === "migrate") {
+    return runMigrateJob(claimed, leaseAttempt, signal, deps);
+  }
+  const lease = {
+    jobId: claimed.id,
+    workspaceId: claimed.workspace_id,
+    leaseAttempt,
+    signal,
+  };
+  const inline =
+    claimed.type === "inline"
+      ? inlineJobPayloadSchema.safeParse(claimed.payload)
+      : undefined;
+  if (!claimed.source_id || inline?.success === false) {
+    const errorMessage = "Ingestion job has nothing to read";
+    await markFailed(
+      claimed.source_id,
+      claimed.id,
+      errorMessage,
+      false,
+      true,
+      leaseAttempt,
+      claimed.workspace_id,
+    );
+    return failedOutcome(claimed.source_id, errorMessage);
+  }
+  const fileBuffer = inline?.data
+    ? Buffer.from(inline.data.content, "utf8")
+    : undefined;
+  return processSourceIngestion(
+    {
+      sourceId: claimed.source_id,
+      ...lease,
+      retryOnFailure: true,
+      ...(inline?.data && fileBuffer
+        ? {
+            fileBuffer,
+            checkStorage: true,
+            overrideMeta: {
+              name: inline.data.name,
+              type: inline.data.type,
+              contentType: inline.data.contentType,
+              sizeBytes: fileBuffer.byteLength,
+            },
+          }
+        : {}),
+    },
+    deps,
+  );
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const cause =
+    error instanceof Error && error.cause !== undefined ? error.cause : error;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "code" in cause &&
+    cause.code === "23505"
+  );
+}
+
+function failedOutcome(
+  sourceId: string | null,
+  errorMessage: string,
+): IngestionOutcome {
+  return {
+    sourceId,
+    status: "failed",
+    deduplicated: false,
+    totalChunks: 0,
+    totalTokens: 0,
+    errorMessage,
+  };
+}
+
+/**
+ * An agent's embedding migration under the same lease as any job: each batch
+ * first checks the lease and today's spend cap, and the final swap commits
+ * only while this attempt still owns the job.
+ */
+async function runMigrateJob(
+  claimed: ClaimedJob,
+  leaseAttempt: number,
+  signal: AbortSignal,
+  deps: IndexerDependencies,
+): Promise<IngestionOutcome> {
+  const lease = {
+    jobId: claimed.id,
+    workspaceId: claimed.workspace_id,
+    leaseAttempt,
+    signal,
+  };
+  const payload = migrateJobPayloadSchema.safeParse(claimed.payload);
+  const agentId = claimed.agent_id;
+  if (!payload.success || !agentId) {
+    const errorMessage = "Migration job has no target";
+    await markFailed(null, claimed.id, errorMessage, false, true, leaseAttempt);
+    return failedOutcome(null, errorMessage);
+  }
+  try {
+    const migration = await migrateAgentEmbeddings(
+      {
+        jobId: claimed.id,
+        workspaceId: claimed.workspace_id,
+        agentId,
+        ...payload.data,
+      },
+      { embedder: deps.embedder },
+      {
+        beforeBatch: async () => {
+          await assertLeaseLive(lease);
+          await assertWorkspaceCanIngest({
+            workspaceId: claimed.workspace_id,
+            agentId,
+            spend: true,
+          });
+        },
+        transaction: (writes) => leasedTransaction(lease, writes),
+      },
+    );
+    return {
+      sourceId: null,
+      status: "ready",
+      deduplicated: false,
+      totalChunks: migration.migratedChunks,
+      totalTokens: 0,
+    };
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error ? error.message : "Embedding migration failed";
+    if (error instanceof LeaseLostError || signal.aborted) {
+      // Whoever abandoned the attempt owns the job now.
+      return failedOutcome(null, errorMessage);
+    }
+    // A refused target or a reached spend cap does not change on a retry; a
+    // source that changed meanwhile, or a provider error, may.
+    const permanent =
+      error instanceof IngestionRefusedError ||
+      (error instanceof HttpException &&
+        error.code !== "knowledge.concurrent_modification");
+    await markFailed(
+      null,
+      claimed.id,
+      errorMessage,
+      !permanent,
+      true,
+      leaseAttempt,
+      claimed.workspace_id,
+    );
+    // Staged vectors of a job that will not run again are removed by the
+    // reaper (deleteFinishedMigrationStage), whichever way the job ended.
+    return failedOutcome(null, errorMessage);
   }
 }
 
@@ -1327,26 +1794,33 @@ export async function ingestInlineKnowledgeSource(input: {
       .update(`${workspaceId}:${targetSourceId}:${incomingHash}`)
       .digest("hex");
 
-    const inheritedModel = await agentEmbeddingModel(
-      workspaceId,
-      input.agentId,
-    );
-    await db.insert(dataSource).values({
-      id: targetSourceId,
-      workspaceId,
-      agentId: input.agentId,
-      type: input.type,
-      name: input.name,
-      status: "pending",
-      ...(inheritedModel ? { embeddingModel: inheritedModel } : {}),
-      contentHash: placeholderHash,
-      syncSchedule: input.syncSchedule,
-      metadata: {
-        contentType: input.contentType,
-        sizeBytes: contentBuffer.byteLength,
-        inline: true,
-        ...input.extraMetadata,
-      },
+    // Under the agent's source lock, so an embedding migration's swap
+    // cannot run between reading the model and saving the source.
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`knowledge-sources:${input.agentId}`}))`,
+      );
+      const inheritedModel = await agentEmbeddingModel(
+        workspaceId,
+        input.agentId,
+      );
+      await tx.insert(dataSource).values({
+        id: targetSourceId,
+        workspaceId,
+        agentId: input.agentId,
+        type: input.type,
+        name: input.name,
+        status: "pending",
+        ...(inheritedModel ? { embeddingModel: inheritedModel } : {}),
+        contentHash: placeholderHash,
+        syncSchedule: input.syncSchedule,
+        metadata: {
+          contentType: input.contentType,
+          sizeBytes: contentBuffer.byteLength,
+          inline: true,
+          ...input.extraMetadata,
+        },
+      });
     });
   }
 
@@ -1355,12 +1829,23 @@ export async function ingestInlineKnowledgeSource(input: {
     .values({
       workspaceId,
       sourceId: targetSourceId,
-      idempotencyKey: `${targetSourceId}:${incomingHash}:${Date.now()}`,
+      idempotencyKey: `${targetSourceId}:${incomingHash}`,
       status: "processing",
       attempts: 1,
       startedAt: new Date(),
     })
-    .returning();
+    .returning()
+    .catch((error: unknown) => {
+      // Another run of the source started since the check above: the
+      // one-active-job index refuses this one.
+      if (isUniqueViolation(error)) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "knowledge.already_indexing",
+          message: "Source is already indexing",
+        });
+      }
+      throw error;
+    });
 
   const outcome = await processSourceIngestion({
     workspaceId,

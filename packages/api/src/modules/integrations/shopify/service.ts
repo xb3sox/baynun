@@ -328,6 +328,54 @@ export async function lookupShopifyOrder(
 }
 
 /**
+ * Subscribes the shop's order webhooks (#532) to `address`, the app's
+ * signed webhook URL. Returns the topics now subscribed: created, or
+ * already subscribed to this address (Shopify answers 422 "has already been
+ * taken"). Any other answer (e.g. the app lacks protected customer data
+ * access for order topics) leaves that topic out.
+ */
+export async function subscribeShopifyOrderWebhooks(
+  input: {
+    shop: string;
+    accessToken: string;
+    address: string;
+    topics: readonly string[];
+  },
+  deps: { safeHttpDeps?: SafeHttpDeps } = {},
+): Promise<string[]> {
+  const shop = normalizeShopDomain(input.shop);
+  const subscribed: string[] = [];
+  for (const topic of input.topics) {
+    const response = await safeHttpRequest(
+      {
+        url: `https://${shop}/admin/api/${SHOPIFY_API_VERSION}/webhooks.json`,
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "x-shopify-access-token": input.accessToken,
+        },
+        body: JSON.stringify({
+          webhook: { topic, address: input.address, format: "json" },
+        }),
+        requireHttps: true,
+        allowedHosts: [shop],
+        maxRedirects: 0,
+        sameOriginOnly: true,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        maxBytes: MAX_RESPONSE_BYTES,
+      },
+      deps.safeHttpDeps,
+    );
+    const alreadySubscribed =
+      response.status === 422 &&
+      /already been taken/i.test(response.bodyBuffer.toString("utf8"));
+    if (response.status === 201 || alreadySubscribed) subscribed.push(topic);
+  }
+  return subscribed;
+}
+
+/**
  * Revokes the app's access token (uninstalls the app from the shop). Returns
  * true when Shopify confirms or the token is already invalid.
  */
@@ -358,6 +406,53 @@ export async function revokeShopifyAccess(
     response.status === 401 ||
     response.status === 404
   );
+}
+
+/**
+ * A 503 for a Shopify webhook that cannot be handled right now (the shop is
+ * locked, or Shopify cannot tell us what we need): Shopify sends it again.
+ */
+export function shopifyRetryLater(message: string): HttpException {
+  return new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+    code: "shopify.retry_later",
+    message,
+  });
+}
+
+/**
+ * Whether the app is still installed on the shop for this token, asked with
+ * `shop.json` (only the shop's id). Only 401 and 404 mean it is not. A 429,
+ * a 5xx or no answer throws `shopifyRetryLater` (503): it does not tell.
+ */
+export async function isShopifyAppInstalled(
+  input: { shop: string; accessToken: string },
+  deps: { safeHttpDeps?: SafeHttpDeps } = {},
+): Promise<boolean> {
+  const shop = normalizeShopDomain(input.shop);
+  const response = await safeHttpRequest(
+    {
+      url: `https://${shop}/admin/api/${SHOPIFY_API_VERSION}/shop.json?fields=id`,
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "x-shopify-access-token": input.accessToken,
+      },
+      requireHttps: true,
+      allowedHosts: [shop],
+      maxRedirects: 0,
+      sameOriginOnly: true,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      maxBytes: MAX_RESPONSE_BYTES,
+    },
+    deps.safeHttpDeps,
+  ).catch(() => {
+    throw shopifyRetryLater("Shopify could not be reached");
+  });
+  if (response.status === 401 || response.status === 404) return false;
+  if (response.status === 429 || response.status >= 500) {
+    throw shopifyRetryLater(`Shopify answered HTTP ${response.status}`);
+  }
+  return true;
 }
 
 function parseJson<T extends z.ZodType>(

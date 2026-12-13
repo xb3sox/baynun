@@ -38,6 +38,7 @@ Also important (P1): anonymous sign-in always on server-side, no CSP or security
 4. [Competitors, parity, pricing](audit/04-competitors.md)
 5. [Copy, marketing, SEO, trust](audit/05-copy-marketing.md)
 6. [Codex review of this audit and the issue plan](audit/06-codex-review.md)
+7. [Security findings register, pre-staging (G12)](audit/07-security-register.md)
 
 ## From findings to work
 

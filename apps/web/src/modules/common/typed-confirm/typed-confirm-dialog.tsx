@@ -37,6 +37,7 @@ export function TypedConfirmDialog({
   phrase: preferredPhrase,
   confirmLabel,
   pending = false,
+  error,
   onConfirm,
 }: {
   trigger?: React.ReactElement;
@@ -47,11 +48,14 @@ export function TypedConfirmDialog({
   phrase: string;
   confirmLabel: string;
   pending?: boolean;
+  /** Why the last attempt failed, shown in the dialog. */
+  error?: string | null;
   onConfirm: () => void;
 }) {
   const { t } = useTranslation("common");
   const inputId = useId();
   const hintId = useId();
+  const errorId = useId();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const open = controlledOpen ?? uncontrolledOpen;
@@ -106,13 +110,22 @@ export function TypedConfirmDialog({
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                aria-describedby={hintId}
+                aria-describedby={error ? `${hintId} ${errorId}` : hintId}
                 disabled={pending}
               />
               <FieldDescription id={hintId}>
                 {t("typedConfirm.hint")}
               </FieldDescription>
             </Field>
+            {error ? (
+              <p
+                id={errorId}
+                role="alert"
+                className="text-destructive mt-3 text-sm"
+              >
+                {error}
+              </p>
+            ) : null}
           </form>
         </ModalBody>
         <ModalFooter>

@@ -10,6 +10,7 @@ import {
   getOrganizationSubscriptionsInputSchema,
   getOrganizationsInputSchema,
 } from "../../../schema";
+import { extractRequestAuditMeta } from "../../audit/service";
 import { getInvitations } from "../../organization/queries/invitations";
 import { getMembers } from "../../organization/queries/members";
 import {
@@ -26,7 +27,9 @@ import {
   getOrganizationSubscriptions,
 } from "./queries";
 
-export const organizationsRouter = new Hono()
+import type { User } from "@workspace/auth";
+
+export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
   .get("/", validate("query", getOrganizationsInputSchema), async (c) =>
     c.json(await getOrganizations(c.req.valid("query"))),
   )
@@ -56,7 +59,12 @@ export const organizationsRouter = new Hono()
       ),
   )
   .delete("/:id", async (c) =>
-    c.json(await deleteOrganization({ id: c.req.param("id") })),
+    c.json(
+      await deleteOrganization({
+        id: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
+      }),
+    ),
   )
   .patch("/:id", validate("json", updateOrganizationSchema), async (c) =>
     c.json(

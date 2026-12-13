@@ -35,3 +35,11 @@ export const authStatePath = path.resolve(
 
 // Default matches docker-compose.yml (MAILPIT_WEB_PORT=18025); set MAILPIT_URL for another port.
 export const mailpitUrl = process.env.MAILPIT_URL ?? "http://localhost:18025";
+
+/**
+ * Test-only inbound email provider key (issue #459): the app under test runs
+ * with it as EMAIL_INBOUND_SIGNING_SECRET, and the suite signs inbound
+ * deliveries with it. A public fixture, never a deployment secret.
+ */
+export const E2E_EMAIL_INBOUND_SIGNING_SECRET =
+  "e2e-only-not-a-real-inbound-email-signing-secret";

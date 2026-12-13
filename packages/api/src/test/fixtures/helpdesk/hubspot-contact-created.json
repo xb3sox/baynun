@@ -1,0 +1,13 @@
+{
+  "id": "601",
+  "properties": {
+    "createdate": "2025-01-15T06:13:20.124Z",
+    "email": "new@example.com",
+    "firstname": "Nora",
+    "hs_object_id": "601",
+    "lastmodifieddate": "2025-01-15T06:13:20.124Z"
+  },
+  "createdAt": "2025-01-15T06:13:20.124Z",
+  "updatedAt": "2025-01-15T06:13:20.124Z",
+  "archived": false
+}

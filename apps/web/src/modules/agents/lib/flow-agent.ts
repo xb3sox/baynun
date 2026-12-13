@@ -1,5 +1,13 @@
 import * as z from "zod";
 
+/** How the agent writes Arabic replies (issue #101); mirrors the API. */
+export const AGENT_REPLY_STYLES = ["mirror", "saudi", "msa"] as const;
+export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
+
+export function isAgentReplyStyle(value: unknown): value is AgentReplyStyle {
+  return AGENT_REPLY_STYLES.some((style) => style === value);
+}
+
 /** The slice of GET /agents/:id the create flow reads. */
 export const flowAgentSchema = z.object({
   agent: z.object({
@@ -9,7 +17,19 @@ export const flowAgentSchema = z.object({
     currentReleaseId: z.string().nullable(),
     suggestedPrompts: z.array(z.string()).nullable(),
   }),
-  latestVersion: z.object({ systemPrompt: z.string() }).nullable(),
+  latestVersion: z
+    .object({
+      systemPrompt: z.string(),
+      replyStyle: z.enum(AGENT_REPLY_STYLES).optional(),
+      /** The stored model; the plan default answers when it is off-plan. */
+      modelName: z.string().optional(),
+    })
+    .nullable(),
+  /**
+   * The model of the version chat answers with: the current release's, so a
+   * model saved on a published agent waits for the next release.
+   */
+  activeModelName: z.string().nullable().optional(),
   modelConfigured: z.boolean().optional(),
   /** "unconfigured": production without a provider, chat answers 503. */
   modelMode: z.enum(["openai", "offline", "unconfigured"]).optional(),

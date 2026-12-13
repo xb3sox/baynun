@@ -75,6 +75,21 @@ export const generateName = (email?: string) => {
   return email?.split("@")[0]?.trim() ?? "Anonymous";
 };
 
+/**
+ * A generated gradient avatar as an inline SVG data URL, stable per name.
+ * Used for seeded users: `data:` is in the web app's img-src, so it renders
+ * under the production CSP without allowing a remote avatar host.
+ */
+export const getPlaceholderAvatar = (name: string) => {
+  let hash = 0;
+  for (const char of name) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  }
+  const hue = hash % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 60%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360} 70% 45%)"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 export const getAllRolesAtOrBelow = (role: MemberRole): MemberRole[] => {
   const idx = hierarchy.indexOf(role);
   if (idx === -1) return [];
@@ -107,3 +122,24 @@ export const toMemberRole = (role: unknown): MemberRole => {
 
   return MemberRole.MEMBER;
 };
+
+/**
+ * Workspace "require 2FA for owners and admins" policy (issue #151): true
+ * when the member must enable TOTP before using org-scoped routes. Members
+ * are never affected. `role` may be a comma-separated Better Auth role list.
+ */
+export const isBlockedByTwoFactorPolicy = ({
+  required,
+  role,
+  twoFactorEnabled,
+}: {
+  required: boolean;
+  role: string;
+  twoFactorEnabled: boolean | null | undefined;
+}): boolean =>
+  required &&
+  !twoFactorEnabled &&
+  role
+    .split(",")
+    .map((value) => toMemberRole(value.trim()))
+    .some((value) => getAllRolesAtOrAbove(MemberRole.ADMIN).includes(value));

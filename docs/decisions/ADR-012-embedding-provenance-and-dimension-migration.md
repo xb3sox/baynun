@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-05). Issue #199 stays open until steps 2 and 3 land; they need a DB migration and the owner's approval.
+Proposed (2026-12-05). Step 1 shipped in #340; steps 2 and 3 are built in the PR for #199 (migration `0060_embedding_origin`, owner review). Operator steps: [`docs/runbooks/embedding-dimension-migration.md`](../runbooks/embedding-dimension-migration.md).
 
 ## Context
 
@@ -16,14 +16,16 @@ Vectors are only comparable with query vectors from the same embedding space. `d
    - A new source inherits the agent's current model (its latest ready source with chunks) instead of the column default, so it is indexed in the same space.
    - Migration in offline mode only accepts `deterministic-test-1536`, so lexical vectors never carry a live model name.
    - Startup keeps refusing an `AI_EMBEDDING_DIMENSIONS` other than the stored column.
-2. **Endpoint provenance (migration).** Add `data_source.embedding_provider` (`offline` | `openai`) and `embedding_endpoint` (normalised `AI_BASE_URL` host, never a key). Backfill: `offline` for `deterministic-test-1536`, else `openai` + `api.openai.com`. Compare all three (provider, endpoint, model) plus dimension in the same two places as step 1.
-3. **Different stored dimension (migration, per agent, resumable).**
-   1. Add a nullable column sized to the new model (for example `embedding_v2 vector(1024)`) and the new dimension in config behind a "migrating" flag; the startup check accepts the old or new size only during the flag.
-   2. Re-embed every chunk per agent in batches (`EMBEDDING_BATCH_SIZE`), reserving spend before each billable batch (`createEmbeddingMeter`, `ai_cost_event`) and checkpointing progress per source; ingestion writes both columns while the flag is on.
-   3. Build the HNSW index on the new column `CONCURRENTLY`; switch retrieval to it once every source of every agent is done.
-   4. Drop the old column and its index, rename the new column, clear the flag; the startup check is again an exact match.
+2. **Endpoint provenance (migration 0058).** `data_source.embedding_provider` (`offline` | `openai`) and `embedding_endpoint` (the `AI_BASE_URL` host with its port, never a key, path or query; null offline). Backfill: `offline` for `deterministic-test-1536`; `openai` + `api.openai.com` for OpenAI's model names; any other name stays null (unknown origin). Ingestion stamps both whenever it stores vectors, the agent migration stamps them at its swap, and reuse (unchanged or duplicate content) and retrieval require provider, endpoint and model to match the configured provider. An unknown origin never matches: re-embed (agent migration or re-read) first.
+3. **Different stored dimension (operator procedure, resumable).** Built as a CLI (`embeddings:dimension`) instead of a "migrating" flag with dual writes, so ingestion and the startup check stay unchanged while it runs:
+   1. `prepare`: a nullable `document_chunk.embedding_next vector(N)`; the plan (model, size, provider, endpoint) is recorded as the column's comment so every step agrees. At most 2,000 dimensions (HNSW on `vector`).
+   2. `backfill`: re-embeds chunks without a new vector, agent by agent in batches, checking the workspace spend cap before each billable batch and recording each batch in `ai_cost_event` (combined price so far minus what was recorded). Resumable; it is run again right before the swap for chunks saved meanwhile.
+   3. `index`: the HNSW index on the new column, `CONCURRENTLY`.
+   4. `swap` (worker stopped): in one transaction, refuses unless every chunk has a new vector, the index is valid and no job is processing; drops the old column and its index, renames the new column and index into place, resizes `embedding_migration_stage`, sets the new `embedding_dimensions` default and labels every source with the plan.
+   5. The stored size stays one constant shared by schema and app (`EMBEDDING_VECTOR_DIMENSIONS`). The release after the swap sets it; its generated `ALTER ... TYPE vector(N)` is a no-op on the swapped table and fails safely on one that was not swapped. The startup check is unchanged: `AI_EMBEDDING_DIMENSIONS` must equal that constant.
 
 ## Consequences
 
 - An agent whose sources came from another provider stops answering from knowledge until re-indexed, instead of answering from wrong neighbours.
-- Steps 2 and 3 are tracked as follow-ups; they touch the schema and need the owner.
+- Deployments that embedded with a non-OpenAI model before 0058 have an unknown origin and must re-embed once.
+- A size change needs a short maintenance window between the swap and the release start: the old release cannot query or write the new size.

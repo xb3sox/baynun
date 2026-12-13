@@ -3,9 +3,12 @@ import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 
 import { Permissions, User } from "@workspace/auth";
+import { PAID_CHECKOUT_ENABLED, findTopUpPackById } from "@workspace/billing";
 import {
+  cancelSubscriptionSchema,
   checkoutSchema,
   getBillingPortalSchema,
+  getCancelOptionsSchema,
   getSummarySchema,
   getUsageSchema,
 } from "@workspace/billing-web/schema";
@@ -18,6 +21,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import {
+  assertOrganizationTwoFactor,
   enforceAuth,
   enforceVerifiedUser,
   enforceOrganizationPermission,
@@ -25,12 +29,22 @@ import {
 } from "../../middleware";
 import { extractRequestAuditMeta } from "../audit/service";
 import { recordBillingAudit } from "./audit";
+import { cancelSubscription, getCancelOptions } from "./cancel";
+import { countActiveCredits, creditsRemaining } from "./credits";
 import {
+  countMonthlyConversations,
+  getOpenRenewal,
   getWorkspaceQuotaUsage,
   resolveBillingStatus,
   resolveWorkspaceEntitlements,
 } from "./entitlements";
 import { onPaymentEvent } from "./payment-events";
+import { billingSandboxRouter } from "./sandbox";
+import { getWorkspaceWhatsAppFees } from "./whatsapp-fees";
+import {
+  billingEmailUnsubscribePath,
+  unsubscribeBillingEmail,
+} from "./win-back";
 import { getTaxInvoice, listTaxInvoices } from "./zatca/invoice";
 
 const enforceAccessToReference = (permissions: Permissions["billing"]) =>
@@ -58,6 +72,12 @@ const enforceAccessToReference = (permissions: Permissions["billing"]) =>
     if (referenceId === user.id) {
       return next();
     }
+
+    // Issue #151: workspace billing is org-scoped too.
+    await assertOrganizationTwoFactor({
+      organizationId: referenceId,
+      userId: user.id,
+    });
 
     return enforceOrganizationPermission({
       organizationId: referenceId,
@@ -87,12 +107,48 @@ export const billingRouter = new Hono()
     enforceAccessToReference(["read"]),
     async (c) => {
       const workspaceId = c.req.valid("query").referenceId ?? c.var.user.id;
-      const [{ plan, limits, customers }, usage] = await Promise.all([
+      const [
+        { plan, limits, customers, trial },
+        quotaUsage,
+        activeCredits,
+        renewal,
+        conversations,
+        whatsappFees,
+      ] = await Promise.all([
         resolveWorkspaceEntitlements(workspaceId),
         getWorkspaceQuotaUsage(workspaceId),
+        countActiveCredits(workspaceId),
+        getOpenRenewal(workspaceId),
+        countMonthlyConversations(workspaceId),
+        getWorkspaceWhatsAppFees(workspaceId),
       ]);
       const billing = await resolveBillingStatus(customers, plan);
-      return c.json({ plan, limits, usage, billing });
+      // Purchased credits (#412) extend the monthly AI allowance as enforced;
+      // the plan allowance is spent first (#413).
+      const usage = {
+        ...quotaUsage,
+        monthlyConversationsUsed: conversations.used,
+        activeCredits,
+        creditsRemaining: creditsRemaining({
+          used: quotaUsage.monthlyMessagesUsed,
+          planLimit: limits.maxMonthlyMessages,
+          credits: activeCredits,
+        }),
+        // Null (line hidden) until the owner passes WhatsApp fees through.
+        whatsappFees,
+      };
+      // The 14-day trial (#71): ISO end and whether it still runs.
+      const trialStatus = trial
+        ? { endsAt: trial.endsAt.toISOString(), isActive: trial.isActive }
+        : null;
+      return c.json({
+        plan,
+        limits,
+        usage,
+        billing,
+        renewal,
+        trial: trialStatus,
+      });
     },
   )
   // Tax invoices: owner/admin only (billing `create`, which members lack),
@@ -166,6 +222,13 @@ export const billingRouter = new Hono()
     enforceAccessToReference(["create"]),
     async (c) => {
       const input = c.req.valid("json");
+      // Plan checkout stays shut until the owner opens payments; top-up packs
+      // (#412) are sold already and stay open.
+      if (!PAID_CHECKOUT_ENABLED && !findTopUpPackById(input.variant.id)) {
+        throw new HttpException(HttpStatusCode.FORBIDDEN, {
+          code: "billing:error.checkoutDisabled",
+        });
+      }
       const result = await web.checkout({ user: c.var.user, ...input });
       await recordBillingAudit({
         referenceId: input.referenceId,
@@ -193,6 +256,59 @@ export const billingRouter = new Hono()
         }),
       ),
   )
+  // Cancel flow (issue #585): the dialog's offers, then the exit survey.
+  .get(
+    "/cancel",
+    validate("query", getCancelOptionsSchema),
+    enforceAuth,
+    enforceAccessToReference(["update", "delete"]),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(await getCancelOptions(c.req.valid("query")));
+    },
+  )
+  .post(
+    "/cancel",
+    validate("json", cancelSubscriptionSchema),
+    enforceAuth,
+    enforceVerifiedUser,
+    enforceAccessToReference(["update", "delete"]),
+    async (c) =>
+      c.json(
+        await cancelSubscription(
+          c.req.valid("json"),
+          c.var.user,
+          extractRequestAuditMeta(c),
+        ),
+      ),
+  )
+  // RFC 8058 one-click target of the win-back email's List-Unsubscribe
+  // (issue #585): mail clients post it without cookies or an Origin, so it
+  // is CSRF-exempt and the signed token is the only authority. Same answer
+  // for a good or bad token.
+  .post("/email/unsubscribe", async (c) => {
+    c.header("Cache-Control", "no-store");
+    await unsubscribeBillingEmail(
+      c.req.query("u")?.slice(0, 64) ?? "",
+      c.req.query("t")?.slice(0, 128) ?? "",
+    );
+    return c.json({ ok: true }, 200);
+  })
+  // A client without one-click support opens the URL: show the page, whose
+  // button posts (so link scanners unsubscribe no one).
+  .get("/email/unsubscribe", (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.redirect(
+      billingEmailUnsubscribePath(
+        c.req.query("locale"),
+        c.req.query("u")?.slice(0, 64) ?? "",
+        c.req.query("t")?.slice(0, 128) ?? "",
+      ),
+      303,
+    );
+  })
   .post(`/webhook/${web.provider}`, (c) =>
     web.webhookHandler(c.req.raw, { onPaymentEvent }),
-  );
+  )
+  // Local/e2e billing sandbox pay page; 404 unless BILLING_PROVIDER=sandbox.
+  .route("/sandbox", billingSandboxRouter);

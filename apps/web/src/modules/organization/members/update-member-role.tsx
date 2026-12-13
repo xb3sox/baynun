@@ -5,11 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
-import {
-  getAllRolesAtOrBelow,
-  MemberRole,
-  updateMemberSchema,
-} from "@workspace/auth";
+import { getAllRolesAtOrBelow, updateMemberSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -41,7 +37,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { organization } from "~/modules/organization/lib/api";
 
-import { useActiveOrganization } from "../hooks/use-active-organization";
+import { usePermission } from "../hooks/use-permission";
 
 import type { Member } from "@workspace/auth";
 
@@ -63,7 +59,7 @@ export const UpdateMemberRoleModal = ({
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const controlled = _open !== undefined;
   const open = controlled ? _open : uncontrolledOpen;
-  const { activeMember } = useActiveOrganization();
+  const { role: activeRole } = usePermission({ member: ["update"] });
 
   const onOpenChange = (nextOpen: boolean) => {
     if (!controlled) {
@@ -91,12 +87,12 @@ export const UpdateMemberRoleModal = ({
     },
   });
 
-  const roles = getAllRolesAtOrBelow(
-    activeMember?.role ?? MemberRole.MEMBER,
-  ).map((role) => ({
-    value: role,
-    label: t(role),
-  }));
+  const roles = (activeRole ? getAllRolesAtOrBelow(activeRole) : []).map(
+    (role) => ({
+      value: role,
+      label: t(role),
+    }),
+  );
 
   return (
     <Modal open={open} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
@@ -119,7 +115,7 @@ export const UpdateMemberRoleModal = ({
             onSubmit={form.handleSubmit((data) =>
               updateMemberRole.mutateAsync({
                 memberId: member.id,
-                role: data.role ?? MemberRole.MEMBER,
+                role: data.role ?? member.role,
               }),
             )}
           >

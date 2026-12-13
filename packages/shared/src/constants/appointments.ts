@@ -44,7 +44,11 @@ export const SLOT_HOLDING_APPOINTMENT_STATUSES = [
 ] as const satisfies readonly AppointmentStatus[];
 
 /** How a staff action's customer notice went (none for `complete`). */
-export type AppointmentNoticeChannel = "widget" | "whatsapp" | "email";
+export type AppointmentNoticeChannel =
+  | "widget"
+  | "whatsapp"
+  | "telegram"
+  | "email";
 export type AppointmentNoticeNotReached =
   | "outside_window"
   | "no_channel"

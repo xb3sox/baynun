@@ -1,0 +1,332 @@
+/**
+ * Per-workspace conversation retention (issue #76, docs/data-map.md §5).
+ *
+ * Off by default: conversations are kept while the workspace is active, as
+ * the published privacy policy says. An owner may choose a window; the
+ * worker then deletes every conversation whose last activity (its last
+ * message, attachment or appointment change) is older than that window,
+ * with its messages and stored attachment files.
+ */
+import * as z from "zod";
+
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  notExists,
+  or,
+  sql,
+} from "@workspace/db";
+import {
+  appointmentRequest,
+  conversation,
+  message,
+  messageAttachment,
+  organization,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { getDeleteUrl } from "@workspace/storage/server";
+
+import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
+
+import type { SQL } from "@workspace/db";
+
+/** Windows an owner can pick, in days; null keeps conversations. */
+export const RETENTION_DAY_OPTIONS = [90, 180, 365] as const;
+
+export type RetentionDays = (typeof RETENTION_DAY_OPTIONS)[number];
+
+export const updateRetentionSchema = z.object({
+  retentionDays: z.literal(RETENTION_DAY_OPTIONS).nullable(),
+});
+
+/** At most this many conversations are deleted per pass (per replica). */
+export const RETENTION_SWEEP_BATCH_SIZE = 100;
+/** Stored files deleted at once during a pass. */
+const OBJECT_DELETE_CONCURRENCY = 8;
+const OBJECT_DELETE_TIMEOUT_MS = 10_000;
+
+export async function getConversationRetentionDays(
+  workspaceId: string,
+): Promise<RetentionDays | null> {
+  const [row] = await db
+    .select({ days: organization.conversationRetentionDays })
+    .from(organization)
+    .where(eq(organization.id, workspaceId))
+    .limit(1);
+  return toRetentionDays(row?.days ?? null);
+}
+
+export async function updateConversationRetentionDays(input: {
+  workspaceId: string;
+  actorId: string;
+  retentionDays: RetentionDays | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}): Promise<RetentionDays | null> {
+  return db.transaction(async (tx) => {
+    // Audit chain, then the organization row: the audit lock order (#736).
+    await acquireWorkspaceAuditLock(tx, input.workspaceId);
+    const [previous] = await tx
+      .select({ days: organization.conversationRetentionDays })
+      .from(organization)
+      .where(eq(organization.id, input.workspaceId))
+      .for("no key update")
+      .limit(1);
+    const from = toRetentionDays(previous?.days ?? null);
+    if (from === input.retentionDays) return from;
+    await tx
+      .update(organization)
+      .set({ conversationRetentionDays: input.retentionDays })
+      .where(eq(organization.id, input.workspaceId));
+    await recordAuditEvent(
+      {
+        workspaceId: input.workspaceId,
+        actorType: "user",
+        actorId: input.actorId,
+        action: "workspace.retention_updated",
+        resourceType: "organization",
+        resourceId: input.workspaceId,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        diff: { from, to: input.retentionDays },
+      },
+      tx,
+    );
+    return input.retentionDays;
+  });
+}
+
+function toRetentionDays(value: number | null): RetentionDays | null {
+  return RETENTION_DAY_OPTIONS.find((days) => days === value) ?? null;
+}
+
+export interface RetentionSweepDependencies {
+  /** Deletes one stored object; resolves once it is gone or never existed. */
+  deleteObject?: (path: string) => Promise<void>;
+  batchSize?: number;
+}
+
+export interface RetentionSweepOptions extends RetentionSweepDependencies {
+  workspaceId?: string;
+  now?: Date;
+  /** Shutdown: no further files are deleted (their threads wait). */
+  signal?: AbortSignal;
+}
+
+export interface RetentionSweepResult {
+  /** Conversations deleted in this pass. */
+  deleted: number;
+  /** Candidates left for a later pass (file not deleted, new activity, busy). */
+  skipped: number;
+  filesDeleted: number;
+}
+
+async function deleteStoredObject(path: string): Promise<void> {
+  const { url } = await getDeleteUrl({ path });
+  const res = await fetch(url, {
+    method: "DELETE",
+    signal: AbortSignal.timeout(OBJECT_DELETE_TIMEOUT_MS),
+  });
+  // S3 answers 204 for a missing key too; 404 is "already gone" elsewhere.
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Stored object delete failed (${res.status})`);
+  }
+}
+
+/**
+ * True for a conversation of a workspace with retention on whose every
+ * activity is older than the window: its last message time, each message
+ * and attachment, and each appointment change. A pending outbound message
+ * or an upcoming appointment also keeps it.
+ */
+function expiredConversation(now: Date): SQL {
+  const nowAt = sql`${now.toISOString()}::timestamp`;
+  const cutoff = sql`${nowAt} - make_interval(days => ${organization.conversationRetentionDays})`;
+  return and(
+    isNotNull(organization.conversationRetentionDays),
+    lt(conversation.lastMessageAt, cutoff),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(
+            eq(message.conversationId, conversation.id),
+            or(
+              gte(message.createdAt, cutoff),
+              eq(message.deliveryStatus, "pending"),
+            ),
+          ),
+        ),
+    ),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(messageAttachment)
+        .where(
+          and(
+            eq(messageAttachment.conversationId, conversation.id),
+            gte(messageAttachment.createdAt, cutoff),
+          ),
+        ),
+    ),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(appointmentRequest)
+        .where(
+          and(
+            eq(appointmentRequest.conversationId, conversation.id),
+            or(
+              gte(appointmentRequest.updatedAt, cutoff),
+              gte(
+                appointmentRequest.requestedAt,
+                sql`${now.toISOString()}::timestamptz`,
+              ),
+            ),
+          ),
+        ),
+    ),
+  )!;
+}
+
+/**
+ * One retention pass. Stored files go first (storage is outside the
+ * transaction): a thread is deleted only once every file of it is gone, so
+ * a storage failure leaves it for the next pass instead of orphaning files.
+ * The rows are then deleted under a row lock after the expiry is checked
+ * again. Messages, attachment rows, feedback, labels and appointment
+ * requests cascade; leads, tool runs and inquiries keep their row with the
+ * link cleared. Several worker instances may run it: locks SKIP LOCKED.
+ */
+export async function sweepExpiredConversations(
+  options: RetentionSweepOptions = {},
+): Promise<RetentionSweepResult> {
+  const now = options.now ?? new Date();
+  const deleteObject = options.deleteObject ?? deleteStoredObject;
+  const expired = expiredConversation(now);
+  const workspaceCond = options.workspaceId
+    ? eq(conversation.workspaceId, options.workspaceId)
+    : undefined;
+
+  const candidates = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .innerJoin(organization, eq(organization.id, conversation.workspaceId))
+    .where(and(expired, workspaceCond))
+    .orderBy(asc(conversation.lastMessageAt), asc(conversation.id))
+    .limit(options.batchSize ?? RETENTION_SWEEP_BATCH_SIZE);
+  if (candidates.length === 0) {
+    return { deleted: 0, skipped: 0, filesDeleted: 0 };
+  }
+  const candidateIds = candidates.map((row) => row.id);
+
+  const files = await db
+    .select({
+      id: messageAttachment.id,
+      conversationId: messageAttachment.conversationId,
+      storagePath: messageAttachment.storagePath,
+    })
+    .from(messageAttachment)
+    .where(inArray(messageAttachment.conversationId, candidateIds));
+
+  const filesGone = new Set<string>();
+  const fileFailed = new Set<string>();
+  for (let i = 0; i < files.length; i += OBJECT_DELETE_CONCURRENCY) {
+    if (options.signal?.aborted) break;
+    await Promise.all(
+      files.slice(i, i + OBJECT_DELETE_CONCURRENCY).map(async (file) => {
+        try {
+          await deleteObject(file.storagePath);
+          filesGone.add(file.id);
+        } catch {
+          fileFailed.add(file.conversationId);
+        }
+      }),
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    const eligible = candidateIds.filter((id) => !fileFailed.has(id));
+    const deletedRows: { id: string; workspaceId: string }[] = [];
+    if (eligible.length > 0) {
+      const locked = await tx
+        .select({ id: conversation.id })
+        .from(conversation)
+        .innerJoin(organization, eq(organization.id, conversation.workspaceId))
+        .where(and(inArray(conversation.id, eligible), expired))
+        .for("update", { of: conversation, skipLocked: true });
+      const lockedIds = locked.map((row) => row.id);
+      // A file added since the files were deleted keeps its thread.
+      const current =
+        lockedIds.length > 0
+          ? await tx
+              .select({
+                id: messageAttachment.id,
+                conversationId: messageAttachment.conversationId,
+              })
+              .from(messageAttachment)
+              .where(inArray(messageAttachment.conversationId, lockedIds))
+          : [];
+      const kept = new Set(
+        current
+          .filter((file) => !filesGone.has(file.id))
+          .map((file) => file.conversationId),
+      );
+      const deletable = lockedIds.filter((id) => !kept.has(id));
+      if (deletable.length > 0) {
+        deletedRows.push(
+          ...(await tx
+            .delete(conversation)
+            .where(inArray(conversation.id, deletable))
+            .returning({
+              id: conversation.id,
+              workspaceId: conversation.workspaceId,
+            })),
+        );
+      }
+    }
+
+    // A row whose file is gone goes too, even where its thread stays.
+    if (filesGone.size > 0) {
+      await tx
+        .delete(messageAttachment)
+        .where(inArray(messageAttachment.id, [...filesGone]));
+    }
+
+    const perWorkspace = new Map<string, number>();
+    for (const row of deletedRows) {
+      perWorkspace.set(
+        row.workspaceId,
+        (perWorkspace.get(row.workspaceId) ?? 0) + 1,
+      );
+    }
+    // Sorted, so concurrent sweeps take audit chain locks in one order.
+    for (const [workspaceId, count] of [...perWorkspace].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      await recordAuditEvent(
+        {
+          workspaceId,
+          actorType: "system",
+          action: "conversation.retention_deleted",
+          resourceType: "organization",
+          resourceId: workspaceId,
+          diff: { conversations: count },
+        },
+        tx,
+      );
+    }
+
+    return {
+      deleted: deletedRows.length,
+      skipped: candidateIds.length - deletedRows.length,
+      filesDeleted: filesGone.size,
+    };
+  });
+}

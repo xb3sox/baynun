@@ -4,12 +4,17 @@
  * Optional: data-lang="ar|en", data-theme="light|dark|auto", data-host="https://APP".
  * Build: `pnpm widget:build` (see ../README.md). Do not edit public/widget.js.
  */
+import { choicesOf, currentChoices, fillChoices } from "./choices";
 import { isHexColor, textOn, toTheme } from "./color";
 import { withDeadline } from "./deadline";
+import { h } from "./dom";
+import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
 import { renderMarkdown } from "./markdown";
 import { checkPre, preErrorOf, preFieldsOf } from "./prechat";
+import { currentQuickReplies, quickRepliesOf } from "./quick-replies";
+import { isCountryBlocked } from "./region";
 import {
   clearSession,
   getStore,
@@ -18,13 +23,19 @@ import {
   SESSION_TTL_MS,
   writeSession,
 } from "./session";
+import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
-import { findAnswer } from "./turn";
+import { findAnswer, storedRetry } from "./turn";
+import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 
+import type { Choices } from "./choices";
 import type { Handling } from "./handoff";
 import type { Lang, Strings } from "./i18n";
 import type { PreError, PreKey, PreValues } from "./prechat";
+import type { QuickReply } from "./quick-replies";
 import type { StoredSession } from "./session";
+import type { SourceRef } from "./sources";
+import type { CallError, CallState } from "./voice";
 
 declare const __WIDGET_CSS__: string;
 
@@ -45,6 +56,8 @@ interface PublicAgent {
   };
   suggestedPrompts?: unknown;
   preChatForm?: unknown;
+  /** Web calls are on (issue #527): speech providers and plan minutes. */
+  voice?: unknown;
 }
 
 interface ServerMessage {
@@ -53,6 +66,9 @@ interface ServerMessage {
   content?: unknown;
   sources?: unknown;
   replyTo?: unknown;
+  buttons?: unknown;
+  interactive?: unknown;
+  suggestions?: unknown;
 }
 
 type Role = "user" | "assistant" | "human";
@@ -62,15 +78,21 @@ interface Msg {
   id?: string;
   role: Role;
   text: string;
-  sources?: string[];
+  sources?: SourceRef[];
   el?: HTMLElement;
   /** For a local user turn: the id the server stored it under. */
   storedId?: string;
   /** For a stored reply: the visitor message it answers. */
   replyTo?: string | null;
+  /** A reply's quick replies: a flow's (#494) or the AI's (#510). */
+  buttons?: QuickReply[];
+  /** An AI reply's list or cards (issue #510), shown instead of buttons. */
+  choices?: Choices | null;
+  /** For a stored AI answer: follow-up replies to offer (issue #101). */
+  suggestions?: string[];
 }
 
-type ErrorKind = "network" | "rate" | "unavailable" | "generic";
+type ErrorKind = "network" | "rate" | "unavailable" | "region" | "generic";
 
 /** A history read that takes longer is abandoned, so the sync queue moves on. */
 const HISTORY_READ_TIMEOUT_MS = 10_000;
@@ -89,18 +111,6 @@ declare global {
 }
 
 // ── DOM helpers ──
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls?: string,
-  attrs?: Record<string, string>,
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  for (const [k, v] of Object.entries(attrs ?? {})) el.setAttribute(k, v);
-  if (text !== undefined) el.textContent = text;
-  return el;
-};
 const icon = (d: string, cls = "") => {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -112,6 +122,9 @@ const icon = (d: string, cls = "") => {
   return svg;
 };
 const X_PATH = "M18 6 6 18M6 6l12 12";
+const PHONE_PATH =
+  "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z";
+const BOOK_PATH = "M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14";
 const THUMB_PATH =
   "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z";
 
@@ -209,6 +222,11 @@ function boot() {
     let pollDelay = POLL_MIN_MS;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let built = false;
+    /** The call button shows only where voice is on and the browser can record. */
+    const voiceOn = agent.voice === true && canCall();
+    let call: { end: () => void } | null = null;
+    /** The live call's id: its plan minutes are billed under it (#755). */
+    let callId = "";
 
     // ── Shell: host element, shadow root, launcher ──
     document.getElementById("wasil-widget-root")?.remove();
@@ -263,6 +281,12 @@ function boot() {
     let log: HTMLElement;
     let typing: HTMLElement;
     let chips: HTMLElement | null = null;
+    /** The latest reply's quick replies, under it in the log. */
+    let quick: HTMLElement;
+    /** Or its list or cards (issue #510), in the same place. */
+    let picks: HTMLElement;
+    /** Follow-up replies under the newest AI answer (issue #101). */
+    let follow: HTMLElement;
     let errRow: HTMLElement;
     let errText: HTMLElement;
     let retryBtn: HTMLButtonElement;
@@ -273,6 +297,9 @@ function boot() {
     let csatBox: HTMLElement;
     let csatText: HTMLElement;
     let humanBtn: HTMLButtonElement;
+    let callBtn: HTMLButtonElement | null = null;
+    let callBar: HTMLElement;
+    let callText: HTMLElement;
     let humanBusy = false;
     const rateBtns: HTMLButtonElement[] = [];
     let retryAction: (() => void) | null = null;
@@ -401,6 +428,19 @@ function boot() {
       log.hidden = form;
       composer.hidden = form;
       if (chips) chips.hidden = form || messages.length > 0;
+      renderFollowUps();
+    }
+
+    function renderFollowUps() {
+      if (!built) return;
+      const list = needsPre()
+        ? []
+        : visibleFollowUps(messages.at(-1), { handling, busy });
+      fillFollowUps(document, follow, list, (text) => {
+        // The chip goes away with the turn: keep focus in the dialog.
+        input.focus();
+        void send(text);
+      });
     }
 
     function build() {
@@ -424,6 +464,17 @@ function boot() {
       });
       closeBtn.appendChild(icon(X_PATH));
       closeBtn.addEventListener("click", close);
+      if (voiceOn) {
+        callBtn = h("button", "close call-btn", {
+          type: "button",
+          "aria-label": t.call,
+          "aria-pressed": "false",
+        });
+        callBtn.appendChild(icon(PHONE_PATH));
+        callBtn.addEventListener("click", () =>
+          call ? endCall() : beginCall(),
+        );
+      }
       const logo = branding.avatarUrl;
       if (typeof logo === "string" && /^https?:\/\//i.test(logo)) {
         // Decorative: the agent name next to it is the accessible title.
@@ -435,7 +486,9 @@ function boot() {
           }),
         );
       }
-      head.append(titles, closeBtn);
+      head.append(titles);
+      if (callBtn) head.append(callBtn);
+      head.append(closeBtn);
 
       banner = h("div", "banner", { role: "status" });
       log = h("div", "log", {
@@ -449,7 +502,11 @@ function boot() {
       typing = h("div", "msg typing", { "aria-hidden": "true" });
       typing.append(h("i"), h("i"), h("i"));
       typing.hidden = true;
-      log.append(greet, typing);
+      quick = h("div", "chips quick", { role: "group", "aria-label": t.quick });
+      quick.hidden = true;
+      picks = h("div", "picks");
+      picks.hidden = true;
+      log.append(greet, quick, picks, typing);
 
       if (prompts.length) {
         chips = h("div", "chips");
@@ -464,6 +521,9 @@ function boot() {
           chips.appendChild(chip);
         }
       }
+
+      follow = h("div", "chips", { role: "group", "aria-label": t.followUps });
+      follow.hidden = true;
 
       errRow = h("div", "err", { role: "alert" });
       errText = h("span");
@@ -532,10 +592,26 @@ function boot() {
       humanBtn = h("button", "ask-human", { type: "button" }, t.human);
       humanBtn.addEventListener("click", () => void askForHuman());
 
+      // The call's status and hang-up (issue #527).
+      callBar = h("div", "call");
+      callText = h("span", "", { role: "status" });
+      const hangUp = h("button", "retry", { type: "button" }, t.endCall);
+      hangUp.addEventListener("click", () => endCall());
+      callBar.append(callText, hangUp);
+      callBar.hidden = true;
+
       live = h("div", "sr", { "aria-live": "polite" });
       panel.append(head, banner, log);
       if (chips) panel.appendChild(chips);
-      panel.append(csatBox, errRow, humanBtn, composer, counter);
+      panel.append(
+        follow,
+        csatBox,
+        errRow,
+        humanBtn,
+        callBar,
+        composer,
+        counter,
+      );
       if (branding.showPoweredBy !== false) {
         panel.appendChild(h("div", "foot", {}, t.powered));
       }
@@ -565,6 +641,7 @@ function boot() {
 
     function close() {
       if (!isOpen) return;
+      endCall();
       isOpen = false;
       panel.hidden = true;
       root.classList.remove("open");
@@ -592,6 +669,11 @@ function boot() {
         first?.focus();
       }
     }
+
+    // Leaving the page hangs up, so the call stops billing.
+    window.addEventListener("pagehide", () => {
+      if (call) endCall();
+    });
 
     root.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen) {
@@ -639,6 +721,7 @@ function boot() {
       for (const btn of rateBtns) {
         btn.setAttribute("aria-pressed", String(btn.dataset.r === csat));
       }
+      renderFollowUps();
     }
 
     /** `text`: the server's own (localized) words for the failure. */
@@ -657,10 +740,43 @@ function boot() {
       log.scrollTop = log.scrollHeight;
     }
 
+    /** Choices under the latest AI reply; gone once the visitor answers. */
+    function updateQuickReplies() {
+      if (!built) return;
+      const rich = currentChoices(messages, busy);
+      const buttons = busy || rich ? [] : currentQuickReplies(messages);
+      fillChoices(
+        document,
+        picks,
+        rich,
+        (label) => {
+          // The choices go away with the turn: keep focus in the dialog.
+          input.focus();
+          void send(label);
+        },
+        { group: t.quick, view: t.view },
+      );
+      quick.textContent = "";
+      quick.hidden = buttons.length === 0;
+      for (const button of buttons) {
+        const btn = h(
+          "button",
+          "chip",
+          { type: "button", dir: "auto" },
+          button.label,
+        );
+        btn.addEventListener("click", () => void send(button.label));
+        quick.appendChild(btn);
+      }
+      // Always right after the newest message.
+      log.insertBefore(quick, typing);
+      log.insertBefore(picks, typing);
+    }
+
     function render(msg: Msg) {
       if (!msg.el) {
         msg.el = h("div", `msg ${msg.role}`);
-        log.insertBefore(msg.el, typing);
+        log.insertBefore(msg.el, quick);
       }
       const el = msg.el;
       el.textContent = "";
@@ -671,12 +787,7 @@ function boot() {
         el.appendChild(renderMarkdown(document, msg.text));
         if (msg.sources?.length) {
           el.appendChild(
-            h(
-              "span",
-              "src",
-              { dir: "auto" },
-              `${t.sources} ${msg.sources.join(" · ")}`,
-            ),
+            sourcePills(msg.sources, t.sources, () => icon(BOOK_PATH)),
           );
         }
       }
@@ -687,6 +798,8 @@ function boot() {
       messages.push(msg);
       if (chips) chips.hidden = true;
       render(msg);
+      updateQuickReplies();
+      renderFollowUps();
       return msg;
     }
 
@@ -709,8 +822,10 @@ function boot() {
     function setBusy(value: boolean) {
       busy = value;
       typing.hidden = !value;
+      updateQuickReplies();
       if (value) scrollDown();
       onInput();
+      renderFollowUps();
     }
 
     function saveSession(res: Response) {
@@ -749,6 +864,7 @@ function boot() {
       clearTimeout(pollTimer);
       for (const msg of messages) msg.el?.remove();
       messages = [];
+      updateQuickReplies();
       updateBanner();
     }
 
@@ -857,6 +973,7 @@ function boot() {
           if (confirmed) m.el?.remove();
           return !confirmed;
         });
+        updateQuickReplies();
         const known = new Set(messages.map((m) => m.id));
         const added: Msg[] = [];
         for (const m of incoming) {
@@ -868,18 +985,22 @@ function boot() {
               : m.senderType === "human"
                 ? "human"
                 : "assistant";
-          const sources = Array.isArray(m.sources)
-            ? [
-                ...new Set(
-                  (m.sources as { sourceName?: unknown }[])
-                    .map((s) => s.sourceName)
-                    .filter((s): s is string => typeof s === "string" && !!s),
-                ),
-              ]
-            : [];
+          const sources = sourceRefs(m.sources, `${host}/${lang}`);
           const replyTo = typeof m.replyTo === "string" ? m.replyTo : null;
+          const buttons = role === "assistant" ? quickRepliesOf(m.buttons) : [];
+          const choices =
+            role === "assistant" ? choicesOf(m.interactive) : null;
           added.push(
-            add({ id: m.id, role, text: m.content, sources, replyTo }),
+            add({
+              id: m.id,
+              role,
+              text: m.content,
+              sources,
+              replyTo,
+              buttons,
+              choices,
+              suggestions: followUpsOf(m.suggestions),
+            }),
           );
         }
         // New replies (e.g. staff) found by polling; not the restored history.
@@ -918,6 +1039,119 @@ function boot() {
     window.addEventListener("offline", updateBanner);
 
     // ── Asking for a person ──
+    // ── Web call (issue #527): talk in turns, replies spoken ──
+    const CALL_TEXT: Record<CallState, string> = {
+      starting: t.callStarting,
+      listening: t.callListening,
+      thinking: t.callThinking,
+      speaking: t.callSpeaking,
+    };
+    const CALL_ERROR: Record<CallError, string> = {
+      denied: t.micDenied,
+      unavailable: t.micUnavailable,
+      failed: t.callFailed,
+      idle: t.callIdle,
+      limit: t.callLimit,
+    };
+
+    function setCallUi(active: boolean, text = "") {
+      callBtn?.setAttribute("aria-pressed", String(active));
+      callBtn?.setAttribute("aria-label", active ? t.endCall : t.call);
+      callBar.hidden = !text;
+      callText.textContent = text;
+      // The hang-up button only while a call runs; an error stays readable.
+      const hangUp = callBar.querySelector("button");
+      if (hangUp) hangUp.hidden = !active;
+    }
+
+    function beginCall() {
+      if (call) return;
+      if (needsPre()) {
+        // Details first, as for a typed message.
+        preInputs[preFields[0]?.key ?? "name"]?.focus();
+        return;
+      }
+      showError(null);
+      const id = newCallId((b) => crypto.getRandomValues(b));
+      callId = id;
+      call = startVoiceCall({
+        // Bound to this call: a turn left over from it never bills the next.
+        transcribe: (audio) => transcribeTurn(id, audio),
+        respond: (text) => speakTurn(id, text),
+        onState: (state) => setCallUi(true, CALL_TEXT[state]),
+        onError: (error) => {
+          call = null;
+          hangUp();
+          setCallUi(false, CALL_ERROR[error]);
+        },
+      });
+    }
+
+    function endCall() {
+      if (!call) return;
+      call.end();
+      call = null;
+      hangUp();
+      setCallUi(false);
+    }
+
+    /** Tells the server the call is over, so billing stops now. */
+    function hangUp() {
+      if (!callId) return;
+      const url = `${api}/voice/calls/${callId}/end`;
+      callId = "";
+      // A beacon still goes out while the page unloads.
+      if (!navigator.sendBeacon?.(url)) {
+        void fetch(url, {
+          method: "POST",
+          credentials: "omit",
+          keepalive: true,
+        }).catch(() => undefined);
+      }
+    }
+
+    async function transcribeTurn(id: string, audio: Blob): Promise<string> {
+      const current = liveSession();
+      const query = new URLSearchParams({ lang, callId: id });
+      if (current) query.set("conversationId", current.conversationId);
+      const res = await fetch(`${api}/voice/transcribe?${query}`, {
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          "Content-Type": audio.type || "application/octet-stream",
+          ...(current ? { "X-Visitor-Token": current.token } : {}),
+        },
+        body: audio,
+      });
+      if (!res.ok) throw await turnFailure(res);
+      const data = (await res.json()) as { text?: unknown };
+      return typeof data.text === "string" ? data.text : "";
+    }
+
+    async function speakTurn(id: string, text: string): Promise<Blob | null> {
+      // A typed turn still streaming: let it finish, then send the words.
+      for (let waited = 0; waited < 30_000; waited += 250) {
+        if (!busy) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const answer = await send(text.slice(0, MAX_CHARS));
+      // Hung up while the reply streamed: nothing more to speak or bill.
+      if (id !== callId) return null;
+      const current = liveSession();
+      if (!answer?.id || !current) return null;
+      const res = await fetch(
+        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}&callId=${id}`,
+        {
+          method: "POST",
+          credentials: "omit",
+          headers: { "X-Visitor-Token": current.token },
+        },
+      );
+      if (res.status === 204) return null;
+      if (!res.ok) throw await turnFailure(res);
+      return res.blob();
+    }
+
     async function askForHuman() {
       const current = liveSession();
       if (!current || humanBusy) return;
@@ -1005,7 +1239,7 @@ function boot() {
     }
 
     // ── Sending ──
-    function post(text: string) {
+    function post(text: string, retryOfMessageId?: string) {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Accept-Language": lang,
@@ -1025,6 +1259,8 @@ function boot() {
             ).join(""),
           ),
           channel: "widget",
+          // A turn already stored (its stream broke): answered by id, not stored again.
+          retryOfMessageId,
           // Pre-chat answers until the server confirms them (a failed save
           // is retried on the next turn).
           visitor: preStored ? undefined : (pre ?? undefined),
@@ -1034,7 +1270,11 @@ function boot() {
       });
     }
 
-    async function send(text: string, pending?: Msg, isRestart = false) {
+    async function send(
+      text: string,
+      pending?: Msg,
+      isRestart = false,
+    ): Promise<Msg | undefined> {
       if (busy || !text || text.length > MAX_CHARS) return;
       if (needsPre()) {
         // No conversation yet and no answers: the form first, then this text.
@@ -1053,13 +1293,17 @@ function boot() {
       updateBanner();
       showError(null);
       const userMsg = pending ?? { role: "user", text };
-      if (!userMsg.el?.isConnected) {
+      // The stored copy already on screen stands for a retried stored turn.
+      const retry = storedRetry(messages, userMsg.storedId, !!liveSession());
+      const retryOf = retry.id;
+      const shown = retry.copy ?? userMsg;
+      if (shown === userMsg && !userMsg.el?.isConnected) {
         userMsg.el = undefined;
         add(userMsg);
       }
-      userMsg.el?.classList.remove("failed");
+      shown.el?.classList.remove("failed");
       const fail = (kind: ErrorKind, canRetry = true, message?: string) => {
-        userMsg.el?.classList.add("failed");
+        shown.el?.classList.add("failed");
         showError(
           kind,
           canRetry ? () => void send(text, userMsg) : undefined,
@@ -1073,7 +1317,7 @@ function boot() {
         // Whether this request carried a session, even if a poll drops it meanwhile.
         const hadSession = !!liveSession();
         try {
-          res = await post(text);
+          res = await post(text, retryOf);
         } catch {
           fail("network");
           return;
@@ -1086,8 +1330,9 @@ function boot() {
           // The stored conversation is gone or its token was rejected: start fresh once.
           expire();
           setBusy(false);
-          await send(text, userMsg, true);
-          return;
+          // A new conversation stores the turn afresh.
+          userMsg.storedId = undefined;
+          return await send(text, userMsg, true);
         }
         if (res.status === 422) {
           const refused = preErrorOf(await res.json().catch(() => null));
@@ -1105,6 +1350,13 @@ function boot() {
             showPreErrors(refused.errors);
             return;
           }
+        }
+        if (
+          res.status === 403 &&
+          isCountryBlocked(await res.json().catch(() => null))
+        ) {
+          fail("region", false);
+          return;
         }
         if (!res.ok || !res.body) {
           fail(
@@ -1182,6 +1434,7 @@ function boot() {
         }
         announce(done ? [done, ...others] : others);
         schedulePoll(true);
+        return answer;
       } finally {
         if (busy) setBusy(false);
       }

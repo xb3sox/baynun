@@ -13,6 +13,10 @@ export const preset = {
     S3_ENDPOINT: z.string(),
     S3_ACCESS_KEY_ID: z.string(),
     S3_SECRET_ACCESS_KEY: z.string(),
+    // Whether objects can be read without a signature. "false" for a private
+    // bucket (GCS with public access prevention): avatars are then served
+    // through the app (/api/avatars/*), which redirects to a signed URL.
+    S3_PUBLIC_READ: z.stringbool().optional().default(true),
   },
 } as const satisfies Preset;
 

@@ -31,6 +31,7 @@
     "dpa": "Data processing agreement",
     "subProcessors": "Sub-processors",
     "updated": "Last updated:",
+    "toc": "On this page",
     "draft": {
       "title": "Draft",
       "description": "This page is under legal review. Its text may change before it is published."
@@ -75,6 +76,9 @@
   "getStarted": "Get started",
   "goToDashboard": "Go to dashboard",
   "shell": {
+    "whatsNew": "What's new",
+    "unreadUpdates": "unread updates",
+    "whatsNewUnread": "What's new (unread updates)",
     "help": "Help and contact",
     "userMenu": "Account menu: {{name}} ({{email}})",
     "switchWorkspace": "Switch workspace",
@@ -85,7 +89,9 @@
       "placeholder": "Search pages and agents...",
       "empty": "Nothing matches your search.",
       "pages": "Pages",
-      "loadingAgents": "Loading agents..."
+      "loadingAgents": "Loading agents...",
+      "macros": "Run a macro on this conversation",
+      "loadingMacros": "Loading macros…"
     }
   },
   "home": "Home",
@@ -204,6 +210,13 @@
   "other": "Other",
   "users": "Users",
   "customers": "Customers",
+  "margins": "AI margins",
+  "waitlist": "Waitlist",
+  "demoAgents": "Demo agents",
+  "health": "Customer health",
+  "cancellations": "Cancellations",
+  "challenge": "Dialect challenge",
+  "contacts": "Contacts",
   "seeRoadmap": "See roadmap",
   "general": "General",
   "notifications": "Notifications",
@@ -291,11 +304,18 @@
     "reference": "Reference:",
     "invalid": "Invalid payload!",
     "tooManyRequests": "Too many messages. Please try again later.",
+    "rateLimited": {
+      "title": "Too many requests",
+      "retryIn": "Too many requests, retry in {{seconds}} s.",
+      "ready": "You can retry now."
+    },
     "notFound": "Not found!",
     "resourceDoesNotExist": "The resource you are looking for does not exist.",
     "unauthorized": "You need to be logged in to access this feature!",
     "forbidden": "You don't have permission to access this feature!",
+    "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
     "assistantNotConfigured": "The assistant is not configured yet: no AI model is connected.",
+    "countryBlocked": "Chat is not available in your region.",
     "file": {
       "image": "Please select an image file.",
       "size": "File size must be less than {{size}}.",
@@ -306,7 +326,8 @@
   "directiveAck": {
     "lead": "Thanks, we have your details and the team will contact you.",
     "appointment": "Your appointment request is received. The team will confirm the time with you.",
-    "generic": "Thanks for your message."
+    "generic": "Thanks for your message.",
+    "unconfirmedTime": "Nothing is booked yet: the team confirms every appointment time with you. Tell us the service and the time you would like, and we will pass on your request."
   },
   "orderStatus": {
     "askPhone": "To check your order, please send the order number and the mobile number used on the order in one message.",
@@ -316,7 +337,9 @@
     "unknownStatus": "status not available yet"
   },
   "chatTurn": {
-    "timedOut": "The assistant took too long to reply. Please send your message again."
+    "timedOut": "The assistant took too long to reply. Please send your message again.",
+    "quotaReached": "Sorry, we can't reply automatically right now. Please try again later.",
+    "webSources": "Sources:"
   },
   "handoff": {
     "teammateWillReply": "Thanks! A teammate will reply here shortly.",
@@ -326,7 +349,10 @@
   },
   "leads": "Leads",
   "appointments": "Appointments",
+  "missions": "Missions",
   "channels": "Channels",
+  "integrations": "Integrations",
+  "automation": "Automation",
   "appointmentNotice": {
     "confirmed": "Your appointment is confirmed for {{time}} ({{zone}}).",
     "confirmedService": "Your appointment for {{service}} is confirmed for {{time}} ({{zone}}).",
@@ -340,6 +366,7 @@
   },
   "workspace": "Workspace",
   "team": "Team",
+  "dataPrivacy": "Data & privacy",
   "typedConfirm": {
     "label": "To confirm, type",
     "hint": "The button unlocks once the text matches exactly. This cannot be undone.",
@@ -348,7 +375,8 @@
   "settingsNavHint": "Choosing a section opens it.",
   "lifecycleEmail": {
     "footer": {
-      "support": "Questions? Write to us at"
+      "support": "Questions? Write to us at",
+      "help": "Help centre"
     },
     "welcome": {
       "subject": "Your Wasil workspace is ready",
@@ -392,6 +420,38 @@
       "body": "We couldn't charge {{amount}} for your {{plan}} plan. Update your payment method to keep your plan active.",
       "cta": "Update payment"
     },
+    "priceChange": {
+      "subject": "Your Wasil plan price changes at renewal",
+      "preview": "Your next period renews at the new price.",
+      "heading": "Your plan price is changing",
+      "body": "Your plan renews on {{date}} at {{amount}} instead of {{previousAmount}}. The new price applies only if you pay the renewal invoice; your current period is not affected.",
+      "cta": "Review renewal"
+    },
+    "renewalNotice": {
+      "subject": "Your Wasil annual plan renews soon",
+      "preview": "Your yearly renewal invoice is ready.",
+      "heading": "Your annual plan renews soon",
+      "body": "Your annual plan ends on {{date}}. Its renewal invoice of {{amount}}, VAT included, is ready on your billing page: pay it to keep your plan. Nothing is charged until you pay it.",
+      "cta": "Review renewal"
+    },
+    "renewalOverdue": {
+      "subject": "Your Wasil renewal is unpaid",
+      "reminderSubject": "Reminder: your Wasil renewal is still unpaid",
+      "finalSubject": "Your Wasil plan moves to Free tomorrow",
+      "preview": "Pay your renewal to keep your plan.",
+      "finalPreview": "Pay today to keep your plan.",
+      "heading": "Your renewal is still unpaid",
+      "finalHeading": "Last day to pay your renewal",
+      "body": "Your renewal invoice of {{amount}} is unpaid. Pay it before {{date}} to keep your plan; after that, your workspace moves to the Free plan.",
+      "cta": "Pay renewal"
+    },
+    "planDowngraded": {
+      "subject": "Your Wasil workspace moved to the Free plan",
+      "preview": "Your renewal was not paid.",
+      "heading": "Your workspace is on the Free plan",
+      "body": "Your renewal was not paid, so your workspace moved to the Free plan and the renewal invoice was canceled. Your data is kept; choose a plan any time to upgrade again.",
+      "cta": "Choose a plan"
+    },
     "paymentReceipt": {
       "subject": "Your Wasil receipt",
       "preview": "Payment received for your {{plan}} plan.",
@@ -413,6 +473,310 @@
       "body": "Someone signed in to your account from {{device}} on {{time}}. If this was you, no action is needed.",
       "note": "If this wasn't you, secure your account now.",
       "cta": "Secure account"
+    },
+    "weeklyReport": {
+      "subject": "Your weekly Wasil report",
+      "preview": "{{conversations}} conversations last week in {{workspace}}.",
+      "heading": "Weekly report: {{workspace}}",
+      "period": "{{period}}, UTC days.",
+      "conversations": "Conversations: {{count}} (the week before: {{previous}})",
+      "resolutionRate": "Resolution rate: {{rate}}",
+      "noResolutionRate": "Resolution rate: no conversations this week",
+      "handedOff": "Handed to your team: {{count}}",
+      "unanswered": "Questions the agent could not answer: {{count}}",
+      "topicsHeading": "Top topics",
+      "noTopics": "No analysed topics this week.",
+      "cta": "Open analytics",
+      "optOut": "You get this email because you are an owner or admin of {{workspace}}.",
+      "optOutLink": "Turn off the weekly report"
+    },
+    "aiMarginAlert": {
+      "subject": "AI margin alert",
+      "preview": "AI costs are eating into revenue in {{period}}.",
+      "heading": "AI margin alert: {{period}}",
+      "intro": "These workspaces are below the {{threshold}} gross margin this month (UTC), after AI and WhatsApp costs:",
+      "workspace": "{{name}}: margin {{margin}}, revenue {{revenue}}, costs {{cost}}",
+      "workspaceNoRevenue": "{{name}}: no revenue, costs {{cost}}",
+      "totalSpend": "Total AI spend this month is {{total}}, past the {{cap}} monthly cap.",
+      "cta": "Open the margin report",
+      "note": "You get this email because you are a platform admin. Each alert is sent once a month."
+    },
+    "healthDigest": {
+      "subject": "Weekly customer health: stores at risk",
+      "preview": "The stores that need help this week ({{week}}).",
+      "heading": "Customer health: {{week}}",
+      "intro": "{{needHelp}} of {{total}} stores score below healthy. The riskiest:",
+      "allHealthy": "Every store scores healthy this week.",
+      "workspace": "{{rank}}. {{name}}: score {{score}}/100",
+      "reason": "{{reason}} (−{{points}})",
+      "cta": "Open the health list",
+      "note": "You get this email because you are a platform admin. It is sent once a week."
+    },
+    "waitlist": {
+      "unsubscribe": "Leave the waitlist",
+      "confirm": {
+        "subject": "Confirm your place on the Wasil waitlist",
+        "preview": "One click and you are on the list.",
+        "heading": "Confirm your email",
+        "body": "You asked to join the Wasil waitlist. Confirm your email so we can tell you when your beta invite is ready.",
+        "note": "If you did not ask for this, ignore this email and you will not hear from us again.",
+        "cta": "Confirm my email"
+      },
+      "invite": {
+        "subject": "Your Wasil beta invite is ready",
+        "preview": "Create your account and connect your store.",
+        "heading": "Your beta invite is here",
+        "body": "You are one of the first stores we are inviting to Wasil. Create your account and connect your store to get started.",
+        "note": "The link opens signup with your email already filled in.",
+        "cta": "Create my account"
+      },
+      "launch": {
+        "subject": "Wasil is now open to every store",
+        "preview": "Create your account and connect your store.",
+        "heading": "Wasil is live",
+        "body": "Thank you for waiting with us. Wasil is now open: create your account and let your agent answer your customers in Arabic.",
+        "note": "You get this email because you joined the Wasil waitlist.",
+        "cta": "Create my account"
+      }
+    },
+    "winBack": {
+      "subject": "Your Wasil assistant is ready when you are",
+      "preview": "Your workspace and knowledge are still here.",
+      "heading": "Come back to Wasil",
+      "body": "You canceled your Wasil plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
+      "note": "This is the only email we send about your cancellation.",
+      "cta": "See plans",
+      "unsubscribe": "Stop these emails"
     }
-  }
+  },
+  "brand": "Wasil AI",
+  "wordmark": "Wasil",
+  "common": {
+    "loading": "Loading…",
+    "jumpToEnd": "Jump to latest message",
+    "save": "Save",
+    "cancel": "Cancel",
+    "create": "Create",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Retry",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "finish": "Finish",
+    "add": "Add",
+    "remove": "Remove",
+    "clear": "Clear",
+    "status": "Status",
+    "actions": "Actions",
+    "close": "Close",
+    "name": "Name",
+    "email": "Email",
+    "phone": "Mobile number",
+    "all": "All",
+    "error": "Something went wrong",
+    "errorDesc": "Check your connection and try again",
+    "success": "Success",
+    "permissions": "You don't have permission for this action",
+    "assignToMe": "Assign to me",
+    "language": "Language",
+    "perMonth": "/month",
+    "internalNote": "Internal note",
+    "copyCode": "Copy code"
+  },
+  "wasilStatus": {
+    "DRAFT": "Draft",
+    "ACTIVE": "Active",
+    "PAUSED": "Paused",
+    "ARCHIVED": "Archived",
+    "READY": "Ready",
+    "PROCESSING": "Processing",
+    "PENDING": "Pending",
+    "FAILED": "Failed",
+    "OPEN": "Open",
+    "AI_HANDLING": "AI handling",
+    "ESCALATED": "Escalated",
+    "HUMAN_HANDLING": "Human handling",
+    "WAITING": "Waiting on customer",
+    "RESOLVED": "Resolved",
+    "NEW": "New",
+    "QUALIFIED": "Qualified",
+    "CONTACTED": "Contacted",
+    "CONVERTED": "Converted",
+    "LOST": "Lost",
+    "REQUESTED": "Requested",
+    "CONFIRMED": "Confirmed",
+    "REJECTED": "Rejected",
+    "CANCELLED": "Cancelled",
+    "COMPLETED": "Completed",
+    "CONNECTED": "Connected",
+    "DISCONNECTED": "Disconnected",
+    "ERROR": "Error"
+  },
+  "priority": {
+    "URGENT": "Urgent",
+    "HIGH": "High",
+    "NORMAL": "Normal",
+    "LOW": "Low"
+  },
+  "nav": {
+    "overview": "Overview",
+    "agents": "AI Agents",
+    "knowledge": "Knowledge",
+    "inbox": "Inbox",
+    "leads": "Leads",
+    "appointments": "Appointments",
+    "analytics": "Analytics",
+    "channels": "Channels",
+    "billing": "Billing & Usage",
+    "settings": "Settings",
+    "help": "Help Center",
+    "mission": "Mission Control",
+    "groupWork": "Operations",
+    "groupIntelligence": "Intelligence",
+    "groupBusiness": "Business",
+    "groupAdmin": "Administration",
+    "contacts": "Contacts"
+  },
+  "cmd": {
+    "open": "Open command menu",
+    "placeholder": "Type a command or search…",
+    "empty": "No matching results",
+    "actions": "Quick actions",
+    "createAgent": "Create a new agent",
+    "createAgentDesc": "Open the step-by-step setup wizard",
+    "openMission": "Open Mission Control",
+    "hintNav": "to navigate",
+    "hintSelect": "to select",
+    "hintClose": "to close",
+    "conversations": "Conversations",
+    "knowledge": "Knowledge",
+    "searching": "Searching…"
+  },
+  "me": {
+    "errorTitle": "Couldn't load your account",
+    "errorDesc": "Check your connection and try again"
+  },
+  "org": {
+    "switched": "Switched to {{name}}",
+    "switching": "Switching workspace…",
+    "switchFailed": "Couldn't switch workspace"
+  },
+  "wasilPlan": {
+    "free": "Free plan"
+  },
+  "toast": {
+    "orgCreated": "Workspace created",
+    "agentCreated": "Agent created",
+    "agentPublished": "Agent is now live and answering customers",
+    "agentPaused": "Automated replies paused",
+    "agentResumed": "Agent resumed",
+    "demoLoaded": "Rich demo data is ready — explore freely",
+    "demoChip": "Demo workspace",
+    "quotaTitle": "Plan usage",
+    "quotaBody": "Monthly message limit reached ({{used}}/{{limit}}) — upgrade to continue"
+  },
+  "banner": {
+    "trialEnded": "Your trial has ended — upgrade to continue",
+    "trialEndsOne": "Your trial ends in 1 day — upgrade to continue",
+    "trialEndsFew": "Your trial ends in {{days}} days — upgrade to continue",
+    "trialEndsMany": "Your trial ends in {{days}} days — upgrade to continue",
+    "quotaTitle": "{{pct}}% of your message quota used"
+  },
+  "notif": {
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "empty": "No new notifications — escalations and new leads will appear here",
+    "a11yBell": "Notifications",
+    "a11yBellUnread": "Notifications — {{count}} unread"
+  },
+  "a11y": {
+    "mainNav": "Main navigation",
+    "toggleSidebar": "Toggle sidebar",
+    "switchLang": "Switch between Arabic and English",
+    "toggleTheme": "Toggle light/dark theme",
+    "userMenu": "User menu",
+    "switchOrg": "Switch workspace",
+    "skipToContent": "Skip to content"
+  },
+  "dt": {
+    "pagination": "Pagination",
+    "columns": "Columns",
+    "rowsPerPage": "Rows per page",
+    "total": "Total {{n}}",
+    "pageOf": "Page {{x}} of {{y}}",
+    "prev": "Previous page",
+    "next": "Next page",
+    "noResults": "No matching results"
+  },
+  "shellfix": {
+    "noAccess": "This section requires a higher role",
+    "forgot": "Forgot your password? Ask your workspace owner to reset it.",
+    "seedTitle": "Load demo data?",
+    "seedDesc": "Adds sample conversations and leads to this workspace",
+    "sidebarSheetDesc": "Displays the navigation sidebar",
+    "orgsLabel": "Workspaces",
+    "createOrgDesc": "Set up a separate workspace for another team or business — you switch to it right after creation.",
+    "themeLight": "Light mode",
+    "themeDark": "Dark mode",
+    "demoRole": "Switch demo role",
+    "demoRoleSwitched": "Switched to {{role}}"
+  },
+  "uifix": {
+    "chat": {
+      "citationSource": "Knowledge source",
+      "citationChunk": "Chunk #{{n}}",
+      "citationRelevance": "{{p}}% match",
+      "citationMore": "Show remaining sources ({{n}})",
+      "citationPrev": "Previous source",
+      "citationNext": "Next source",
+      "citationOf": "Source {{n}} of {{m}}"
+    },
+    "kb": {
+      "searchAgents": "Search agents…",
+      "noAgentsMatch": "No agents match",
+      "hoverHint": "Click to open the full preview"
+    },
+    "pg": {
+      "briefTitle": "Test brief",
+      "briefEmpty": "No instructions yet — add them in the Instructions tab, then test here."
+    }
+  },
+  "healthReasons": {
+    "activation": {
+      "activated": "Gave a cited answer",
+      "notActivated": "No cited answer yet"
+    },
+    "conversations": {
+      "ok": "{{count}} customer conversations in 7 days",
+      "none": "No customer conversations in 7 days",
+      "low": "Few customer conversations: {{count}} in 7 days",
+      "dropped": "Conversations fell from {{previous}} to {{count}} this week"
+    },
+    "handover": {
+      "tooFew": "Too few conversations to rate handovers",
+      "ok": "{{percent}}% of conversations handed to a person",
+      "elevated": "{{percent}}% of conversations handed to a person",
+      "high": "{{percent}}% of conversations handed to a person"
+    },
+    "quota": {
+      "noLimit": "No monthly AI quota",
+      "ok": "{{percent}}% of the monthly AI quota used",
+      "near": "{{percent}}% of the monthly AI quota used",
+      "reached": "Monthly AI quota used up ({{percent}}%)"
+    },
+    "ownerLogin": {
+      "recent": "An owner signed in {{days}} days ago",
+      "idle": "No owner sign-in for {{days}} days",
+      "idleLong": "No owner sign-in for {{days}} days",
+      "unknown": "No owner session on record (signed out): not scored"
+    },
+    "payments": {
+      "ok": "No failed payments",
+      "failed": "Failed payments or past-due subscriptions: {{count}}"
+    }
+  },
+  "dangerZone": "Danger zone"
 }

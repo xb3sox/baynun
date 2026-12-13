@@ -13,6 +13,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 
 import { canManageInbox } from "../lib/labels";
 import { contactPanelCookieString } from "../lib/panel-state";
+import { PresenceProvider } from "../lib/use-presence";
 import { ContactPanel, ContactSheet } from "./contact-panel";
 import { ConversationList } from "./conversation-list";
 import { Notice } from "./notice";
@@ -42,11 +43,28 @@ export function InboxView({
 }) {
   return (
     <AnnouncerProvider>
-      <InboxShell
-        defaultPanelOpen={defaultPanelOpen}
-        panelCookieName={panelCookieName}
-      />
+      <WorkspacePresence>
+        <InboxShell
+          defaultPanelOpen={defaultPanelOpen}
+          panelCookieName={panelCookieName}
+        />
+      </WorkspacePresence>
     </AnnouncerProvider>
+  );
+}
+
+/** Who else is where in the active workspace's inbox, live (issue #517). */
+function WorkspacePresence({ children }: { children: React.ReactNode }) {
+  const { activeOrganization } = useActiveOrganization();
+  const session = authClient.useSession();
+  if (!activeOrganization) return children;
+  return (
+    <PresenceProvider
+      organizationId={activeOrganization.id}
+      currentUserId={session.data?.user.id}
+    >
+      {children}
+    </PresenceProvider>
   );
 }
 
@@ -59,7 +77,7 @@ function InboxShell({
   defaultPanelOpen: boolean;
   panelCookieName: string;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t } = useTranslation(["dashboard", "common"]);
   const params = useParams<{ conversationId?: string }>();
   const router = useRouter();
   const announce = useAnnounce();
@@ -145,6 +163,7 @@ function InboxShell({
           organizationId={activeOrganization.id}
           organizationSlug={activeOrganization.slug}
           selectedId={selectedId}
+          currentUserId={session.data?.user.id}
           canManage={canManage}
           onOpenHelp={() => setHelpOpen(true)}
         />
@@ -156,17 +175,22 @@ function InboxShell({
         )}
       >
         {selectedId ? (
-          <Thread
-            key={selectedId}
-            organizationId={activeOrganization.id}
-            conversationId={selectedId}
-            currentUserId={session.data?.user.id}
-            backHref={paths.inbox.index}
-            canManage={canManage}
-            panelOpen={panelOpen}
-            onTogglePanel={togglePanel}
-            onOpenSheet={() => setSheetOpen(true)}
-          />
+          <>
+            {/* Below lg the list pane (and its h1) is hidden while a
+                conversation is open: keep one h1 on the page (#271). */}
+            <h1 className="sr-only lg:hidden">{t("common:inbox")}</h1>
+            <Thread
+              key={selectedId}
+              organizationId={activeOrganization.id}
+              conversationId={selectedId}
+              currentUserId={session.data?.user.id}
+              backHref={paths.inbox.index}
+              canManage={canManage}
+              panelOpen={panelOpen}
+              onTogglePanel={togglePanel}
+              onOpenSheet={() => setSheetOpen(true)}
+            />
+          </>
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <Notice

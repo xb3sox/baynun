@@ -11,7 +11,9 @@ const viewports = [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
   // Short and wide: the card and the chat panel share the side column.
-  { width: 1024, height: 500 },
+  // Clear of lg (1024px) by more than a scrollbar: WebKit leaves the classic
+  // scrollbar out of media-query width, so at 1024 a scrolling page is < lg.
+  { width: 1080, height: 500 },
 ] as const;
 
 const copy = {

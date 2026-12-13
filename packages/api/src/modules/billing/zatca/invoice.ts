@@ -1,9 +1,9 @@
-import { findPlanByVariantId } from "@workspace/billing";
 import { and, desc, eq, sql } from "@workspace/db";
 import {
   organization,
   paymentAttempt,
   paymentEvent,
+  taxCreditNoteCounter,
   taxInvoice,
   taxInvoiceCounter,
   taxInvoiceLine,
@@ -12,7 +12,7 @@ import {
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
-import { lineText } from "./line-text";
+import { variantLineText } from "./line-text";
 import { getSellerProfile } from "./seller";
 import { buildQrFields, zatcaQrBase64 } from "./tlv";
 import {
@@ -48,24 +48,27 @@ export const qrTimestamp = (date: Date) =>
  * invoice), so concurrent issuers queue and numbers never repeat. A rollback
  * of the caller's transaction rolls the increment back too: no gaps.
  * The clock is read after the lock, so a later number never carries an
- * earlier issue time.
+ * earlier issue time. Credit notes pass their own counter: a separate series.
  */
 export const allocateInvoiceNumber = async (
   tx: BillingTx,
   sellerVatNumber: string,
+  counter:
+    | typeof taxInvoiceCounter
+    | typeof taxCreditNoteCounter = taxInvoiceCounter,
 ) => {
   const [row] = await tx
-    .insert(taxInvoiceCounter)
+    .insert(counter)
     .values({ sellerVatNumber, lastNumber: 1 })
     .onConflictDoUpdate({
-      target: taxInvoiceCounter.sellerVatNumber,
+      target: counter.sellerVatNumber,
       set: {
-        lastNumber: sql`${taxInvoiceCounter.lastNumber} + 1`,
+        lastNumber: sql`${counter.lastNumber} + 1`,
         updatedAt: sql`now()`,
       },
     })
     .returning({
-      sequence: taxInvoiceCounter.lastNumber,
+      sequence: counter.lastNumber,
       lockedAt: sql<string | Date>`clock_timestamp()`,
     });
   if (!row) throw new Error("invoice counter allocation failed");
@@ -138,8 +141,8 @@ export const issueTaxInvoice = async (
     .select({ interval: paymentAttempt.interval })
     .from(paymentAttempt)
     .where(eq(paymentAttempt.id, ledger.attemptId));
-  const descriptions = lineText(
-    findPlanByVariantId(event.variantId).plan?.id ?? null,
+  const descriptions = variantLineText(
+    event.variantId,
     attempt?.interval ?? null,
   );
   const buyerName = await buyerOf(tx, ledger.referenceId);
