@@ -276,6 +276,8 @@ reference page.
   `SettingsHeading`, which shows the settings layout's section tabs below the
   title (`SettingsTabsProvider`; a select on phones). Exceptions: the inbox list pane (its `h1` sits in the
   pane), the hosted chat, and admin pages, which keep `DashboardHeader`.
+  `page-header.test.ts` fails when a dashboard route renders no
+  `PageHeader` (redirect-only pages and the listed exceptions are skipped).
 - **Surfaces:** two card weights only.
   - `raised` (default `Card`): `bg-card` plus a border, for a section.
   - `flat` (`<Card variant="flat">`): `bg-muted/60`, no border, for a tile
