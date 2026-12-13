@@ -300,7 +300,7 @@
         },
         "answer": {
           "label": "Answer",
-          "title": "It answers in your customers' dialect, with its source",
+          "title": "It understands your customers' dialect and answers with its source",
           "body": "Customers write in their own dialect. The agent answers in clear Arabic from your sources, and when they don't cover a question, it is set up to say so instead of guessing.",
           "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
           "dialect": "Gulf dialect",
@@ -323,19 +323,19 @@
           "windowLabel": "Example lead and appointment request captured from chat",
           "lead": {
             "title": "New lead",
-            "name": "Khalid A.",
+            "name": "Khalid",
             "phone": "+966 5• ••• 1234",
             "interest": "Teeth whitening",
             "from": "From the website chat"
           },
           "appointment": {
             "title": "Appointment request",
-            "when": "Tomorrow, 5:30 pm",
+            "when": "Tomorrow at 5:30 pm",
             "service": "Dental check-up"
           },
           "chat": {
-            "q": "Do you do teeth whitening? I'd also like a check-up tomorrow evening. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
-            "a": "Thanks, Khalid. I've passed your details and a check-up request for tomorrow at 5:30 pm to the clinic team. They'll contact you to confirm."
+            "q": "Do you do teeth whitening? I'd also like a dental check-up tomorrow at 5:30 pm. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
+            "a": "Thanks, Khalid. Your request for a dental check-up tomorrow at 5:30 pm is received, and the clinic team will contact you to confirm the time."
           }
         }
       },
