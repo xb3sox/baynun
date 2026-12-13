@@ -16,7 +16,7 @@ import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
-import { agentDetailQuery } from "../lib/agent-detail";
+import { agents } from "../lib/api";
 import { toApiError } from "../lib/api-error";
 import { AGENT_TABS } from "../lib/playground";
 import { AgentStatus } from "./agent-status";
@@ -32,7 +32,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
 
-  const detailQuery = useQuery(agentDetailQuery(orgId, agentId));
+  const detailQuery = useQuery(agents.queries.detail(orgId, agentId));
 
   const publishMutation = useMutation({
     mutationFn: async () => {

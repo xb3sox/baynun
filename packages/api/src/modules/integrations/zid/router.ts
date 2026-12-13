@@ -29,6 +29,7 @@ import {
   readZidCredentials,
   removeZidConnection,
   storeZidTokens,
+  recordZidStoreTakeovers,
   takeOverZidStore,
   ZID_CALLBACK_PATH,
   ZID_WEBHOOK_PATH,
@@ -144,7 +145,11 @@ export const zidPublicRouter = new Hono()
         // loses it first, under the store's lock, so two connects of one
         // store never both keep it. This also takes our token lock.
         await lockZidStore(tx, storeId);
-        await takeOverZidStore(tx, state.workspaceId, storeId);
+        const takeovers = await takeOverZidStore(
+          tx,
+          state.workspaceId,
+          storeId,
+        );
         // A reconnect to another store must not leave the old marker, nor
         // the old store's products, behind.
         const replaced = (await isConnectedToOtherZidStore(
@@ -168,6 +173,8 @@ export const zidPublicRouter = new Hono()
           value: storeId,
           userId,
         });
+        // Takes the audit chains, sorted, before the trial claim (#736).
+        await recordZidStoreTakeovers(tx, state.workspaceId, takeovers);
         // A store that already had a trial does not get another (#669).
         const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
           kind: "zid",

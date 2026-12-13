@@ -48,7 +48,10 @@ import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+} from "../../audit/service";
 import { claimTrialIdentities } from "../../billing/trial-identity";
 import {
   assertAgentInWorkspace,
@@ -78,7 +81,7 @@ import {
   metaThreadKey,
 } from "./secrets";
 
-import type { AuditTx } from "../../audit/service";
+import type { AuditTx, RecordAuditEventInput } from "../../audit/service";
 import type { MetaClient, MetaPage } from "./client";
 import type { MetaAppConfig, MetaOAuthState } from "./config";
 import type { InboundMetaEvent } from "./parse";
@@ -479,11 +482,31 @@ async function writeGrantedPage(
       sql`select pg_advisory_xact_lock(hashtext(${`meta-ig:${instagram.id}`}))`,
     );
   }
+  // The rows this connect may write (the Page's, the Instagram account's
+  // old Page's), locked up front in one order: two workspaces moving each
+  // other's accounts at once would otherwise each update the other's row,
+  // then wait on each other (#692).
+  await tx
+    .select({ id: metaChannel.id })
+    .from(metaChannel)
+    .where(
+      instagram
+        ? or(
+            eq(metaChannel.pageId, page.id),
+            eq(metaChannel.instagramAccountId, instagram.id),
+          )
+        : eq(metaChannel.pageId, page.id),
+    )
+    .orderBy(metaChannel.id)
+    .for("update");
   const [holder] = await tx
     .select()
     .from(metaChannel)
     .where(eq(metaChannel.pageId, page.id))
     .limit(1);
+  // The audit events of what moves away, recorded once this connect's
+  // writes are done (below).
+  const otherAudits: RecordAuditEventInput[] = [];
   let moved = false;
   if (holder && holder.workspaceId !== actor.workspaceId) {
     // Only the row whose dead token was just seen moves: a reconnect there
@@ -497,15 +520,12 @@ async function writeGrantedPage(
       return TAKEN;
     }
     await tx.delete(metaChannel).where(eq(metaChannel.id, holder.id));
-    await recordAuditEvent(
-      {
-        ...systemAudit(holder.workspaceId),
-        action: "meta.page_released",
-        resourceId: holder.id,
-        diff: { pageId: holder.pageId, reason: "token_revoked" },
-      },
-      tx,
-    );
+    otherAudits.push({
+      ...systemAudit(holder.workspaceId),
+      action: "meta.page_released",
+      resourceId: holder.id,
+      diff: { pageId: holder.pageId, reason: "token_revoked" },
+    });
     moved = true;
   }
   const existing = holder && !moved ? holder : null;
@@ -530,21 +550,18 @@ async function writeGrantedPage(
         .update(metaChannel)
         .set({ instagramAccountId: null, instagramUsername: null })
         .where(eq(metaChannel.id, previous.id));
-      await recordAuditEvent(
-        {
-          ...(previous.workspaceId === actor.workspaceId
-            ? auditMeta(actor)
-            : systemAudit(previous.workspaceId)),
-          action: "meta.instagram_moved",
-          resourceId: previous.id,
-          diff: {
-            pageId: previous.pageId,
-            instagramAccountId: instagram.id,
-            reason: "linked_to_another_page",
-          },
+      otherAudits.push({
+        ...(previous.workspaceId === actor.workspaceId
+          ? auditMeta(actor)
+          : systemAudit(previous.workspaceId)),
+        action: "meta.instagram_moved",
+        resourceId: previous.id,
+        diff: {
+          pageId: previous.pageId,
+          instagramAccountId: instagram.id,
+          reason: "linked_to_another_page",
         },
-        tx,
-      );
+      });
       instagramMoved = true;
     }
   }
@@ -585,6 +602,14 @@ async function writeGrantedPage(
         })
         .returning();
   if (!row) throw new Error("Meta channel could not be written");
+  // The audit chains in one order: another takeover (a Shopify, Salla or
+  // Zid connect, another Page) may audit the same workspaces the other way
+  // round (#692). Before the trial claim, which takes this workspace's
+  // chain, then its row (#736).
+  await acquireWorkspaceAuditLocks(tx, [
+    actor.workspaceId,
+    ...otherAudits.map((audit) => audit.workspaceId),
+  ]);
   // Meta's OAuth granted the Page (and linked the Instagram account) and
   // took its webhook subscription: one trial per Page or account (#686).
   const trialEnded = await claimTrialIdentities(tx, actor.workspaceId, [
@@ -593,6 +618,9 @@ async function writeGrantedPage(
       ? [{ kind: "meta_instagram" as const, id: instagram.id }]
       : []),
   ]);
+  for (const audit of otherAudits) {
+    await recordAuditEvent(audit, tx);
+  }
   await recordAuditEvent(
     {
       ...auditMeta(actor),
