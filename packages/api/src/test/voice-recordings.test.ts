@@ -40,11 +40,15 @@ import {
 import { handleInboundCall } from "../modules/voice/call";
 import {
   createFakeCallTransport,
+  createFakeNumberVerifier,
   createFakeSpeechToText,
   createFakeTextToSpeech,
 } from "../modules/voice/fake";
 import { createFakeCallRecorder } from "../modules/voice/fake-recorder";
-import { setVoiceProviders } from "../modules/voice/providers";
+import {
+  setVoiceNumberVerifier,
+  setVoiceProviders,
+} from "../modules/voice/providers";
 import {
   playRecordingNotice,
   RECORDING_NOTICE,
@@ -221,13 +225,18 @@ function saudiNumber(): string {
   return `+9662${RUN_DIGITS}${String(seq).padStart(2, "0")}`;
 }
 
+/** Numbers on our provider account connect without a code (#751). */
+const verifier = createFakeNumberVerifier();
+
 async function connectNumber(owner: Actor, orgId: string, agentId: string) {
+  const phone = saudiNumber();
+  verifier.provision(phone, orgId);
   const { number } = await json<{
     number: { id: string; phoneNumber: string };
   }>(
     call(owner, "POST", numbersPath(orgId), {
       agentId,
-      phoneNumber: saudiNumber(),
+      phoneNumber: phone,
       provider: "sip",
     }),
     201,
@@ -306,6 +315,7 @@ describe("call transcripts and recordings (issue #529)", () => {
   let numberB: { id: string; phoneNumber: string };
 
   beforeAll(async () => {
+    setVoiceNumberVerifier(verifier);
     setVoiceProviders({
       stt: createFakeSpeechToText(),
       tts: createFakeTextToSpeech({ wordDelayMs: 1 }),
@@ -332,6 +342,7 @@ describe("call transcripts and recordings (issue #529)", () => {
 
   afterAll(async () => {
     setVoiceProviders(null);
+    setVoiceNumberVerifier(null);
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }

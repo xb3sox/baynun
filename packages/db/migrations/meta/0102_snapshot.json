@@ -1,5 +1,5 @@
 {
-  "id": "7da5aae7-8ab2-4a43-87da-67c46b84d7bd",
+  "id": "98b6b890-282f-4fa4-af28-4015eae0895c",
   "prevId": "9dc8735a-c8c7-45af-ae3d-f042dc1b9a83",
   "version": "7",
   "dialect": "postgresql",
@@ -16836,14 +16836,44 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'connected'"
+          "default": "'pending'"
         },
-        "record_calls": {
-          "name": "record_calls",
-          "type": "boolean",
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_method": {
+          "name": "verification_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_code_hash": {
+          "name": "verification_code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_sent_at": {
+          "name": "verification_sent_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_expires_at": {
+          "name": "verification_expires_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_attempts": {
+          "name": "verification_attempts",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": 0
         },
         "created_by": {
           "name": "created_by",
