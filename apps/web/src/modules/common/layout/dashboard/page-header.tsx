@@ -36,7 +36,7 @@ export const PageHeader = ({
       <div className="flex min-w-0 items-start gap-3">
         {leading}
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-heading text-2xl font-semibold text-balance sm:text-3xl">
+          <h1 className="font-heading text-2xl font-semibold text-balance wrap-anywhere sm:text-3xl">
             {title}
           </h1>
           {(description || status) && (

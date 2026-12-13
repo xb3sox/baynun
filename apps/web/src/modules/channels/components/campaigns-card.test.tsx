@@ -10,7 +10,7 @@ import type { Connection } from "../lib/api";
 import type { Root } from "react-dom/client";
 
 // The API client reads the app env at import; CI sets no NEXT_PUBLIC_* values.
-vi.mock("../../../../env.config", () => ({ default: {} }));
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

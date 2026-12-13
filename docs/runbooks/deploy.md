@@ -150,7 +150,7 @@ docker run -d --name wasil-worker --restart unless-stopped --stop-timeout 45 \
 ### 4. Post-deploy checks
 
 1. **Production-config guard:** a missing or unsafe setting shows up as `Invalid production configuration (N problems)` with the variable names (never values) in `docker logs`. The **worker** exits at start. The **web** server keeps running, but the guard runs on every request (from `env.config.ts` in the proxy), so every route, `/api/health` included, answers 500 and the container turns `unhealthy`. Fix the env and restart.
-2. **Web health:** `docker inspect --format '{{.State.Health.Status}}' <live web container>` is `healthy`, and from outside `curl -fsS https://<domain>/api/health` returns `{"status":"ok"}`. This is liveness only (it does not touch the database), so also check that `curl -fsS https://<domain>/api/ready` returns `{"status":"ok"}` (database readiness), load `https://<domain>/ar` and sign in once with a test account.
+2. **Web health:** `docker inspect --format '{{.State.Health.Status}}' <live web container>` is `healthy`, and from outside `curl -fsS https://<domain>/api/health` returns `{"status":"ok"}`. This is liveness only (it does not touch the database), so also check that `curl -fsS https://<domain>/api/ready` returns `{"status":"ok"}` (database readiness), load `https://<domain>/ar` and sign in once with a test account. `tooling/github/smoke/smoke.sh https://<domain>` runs the three URL checks (the same script the deploy workflows run); it retries each path for about 2 minutes (`SMOKE_ATTEMPTS`, `SMOKE_INTERVAL`) and exits 1 when one fails.
 3. **Worker:** `docker inspect --format '{{.State.Health.Status}}' wasil-worker` is `healthy` (heartbeat file, about 1 min after start), and `docker logs wasil-worker` shows `Starting Wasil background ingestion worker` (a pgvector older than 0.8.0 stops it before that line with `pgvector <version> is too old`) with none of the alert lines from `go-live.md` [Worker](go-live.md#worker).
 4. **Migrations:** the step 2 status output shows no pending migrations (G4 evidence).
 
@@ -235,7 +235,7 @@ Artifact Registry keeps the 10 most recent versions of each image. Database: mig
 
 ## Local dry run
 
-Run on a developer machine against the local compose stack (Postgres on host port 54329, RustFS S3 on 19000), with the images on their own network and port so the shared compose containers are not touched. Test-format values only, with `URL=http://localhost:<port>` and `ALLOW_LOCAL_PRODUCTION=true` (both containers reach the host through `host.docker.internal`).
+Run on a developer machine against the local compose stack (Postgres on host port 54329, RustFS S3 on 19000), with the images on their own network and port so the shared compose containers are not touched. Test-format values only, with `URL=http://localhost:<port>` and `ALLOW_LOCAL_PRODUCTION=true` (both containers reach the host through `host.docker.internal`). After both containers start, `tooling/github/smoke/smoke.sh http://localhost:<port>` must pass.
 
 Recorded result (2026-12-01, this PR, Docker Desktop on Windows):
 

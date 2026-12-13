@@ -13,6 +13,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { formatCount } from "~/modules/overview/lib/format";
 
 const analyticsResponseSchema = z.object({
   analytics: z.object({
@@ -87,8 +88,8 @@ export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
           onRetry={() => void analyticsQuery.refetch()}
         />
       ) : metrics ? (
-        <dl className="bg-border grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-4">
-          <div className="bg-card p-3">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="bg-muted/60 rounded-lg p-3">
             <dt className="text-muted-foreground text-xs">
               {t("agents.resolutionRate")}
             </dt>
@@ -98,7 +99,7 @@ export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
                 : noData}
             </dd>
           </div>
-          <div className="bg-card p-3">
+          <div className="bg-muted/60 rounded-lg p-3">
             <dt className="text-muted-foreground text-xs">
               {t("agents.avgLatency")} / {t("agents.p95Latency")}
             </dt>
@@ -110,7 +111,7 @@ export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
               )}
             </dd>
           </div>
-          <div className="bg-card p-3">
+          <div className="bg-muted/60 rounded-lg p-3">
             <dt className="text-muted-foreground text-xs">
               {t("agents.totalCost")}
             </dt>
@@ -122,7 +123,7 @@ export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
               )}
             </dd>
           </div>
-          <div className="bg-card p-3">
+          <div className="bg-muted/60 rounded-lg p-3">
             <dt className="text-muted-foreground text-xs">
               {t("agents.totalLeads")}
             </dt>
@@ -142,7 +143,7 @@ export function AgentTechnicalMetrics({ agentId }: { agentId: string }) {
 
 /** Open questions the agent could not answer, each answerable inline. */
 export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
-  const { t } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();
   const queryClient = useQueryClient();
   const orgId = activeOrganization?.id ?? "";
@@ -204,8 +205,10 @@ export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
   const openInquiries = inquiriesQuery.data?.inquiries ?? [];
 
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">{t("agents.inquiriesTitle")}</h2>
+    <section className="flex flex-col gap-4">
+      <h2 className="font-heading text-lg font-semibold">
+        {t("agents.inquiriesTitle")}
+      </h2>
       {inquiriesQuery.isPending ? (
         <Skeleton className="h-16 w-full" />
       ) : inquiriesQuery.isError ? (
@@ -219,22 +222,33 @@ export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
           {t("agents.inquiriesEmpty")}
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="flex flex-col gap-2">
           {openInquiries.map((inq) => {
             const draftAnswer = answersById[inq.id] ?? "";
             const isRowPending =
               resolveInquiryMutation.isPending &&
               resolveInquiryMutation.variables?.inquiryId === inq.id;
             return (
-              <li key={inq.id} className="flex flex-col gap-2 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span dir="auto" className="text-sm font-medium">
-                    {inq.sampleQuestion}
-                  </span>
-                  <Badge variant="secondary">{`${inq.occurrenceCount}×`}</Badge>
+              <li
+                key={inq.id}
+                className="bg-muted/60 flex flex-col gap-3 rounded-xl p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 font-medium break-words">
+                    <bdi>{inq.sampleQuestion}</bdi>
+                  </p>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {t("agents.unanswered.timesAsked", {
+                      count: inq.occurrenceCount,
+                      formatted: formatCount(
+                        inq.occurrenceCount,
+                        i18n.language,
+                      ),
+                    })}
+                  </Badge>
                 </div>
                 <form
-                  className="flex gap-2"
+                  className="flex flex-col gap-2 sm:flex-row"
                   onSubmit={(event) => {
                     event.preventDefault();
                     const trimmed = draftAnswer.trim();
@@ -249,6 +263,7 @@ export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
                     value={draftAnswer}
                     aria-label={inq.sampleQuestion}
                     placeholder={t("agents.answerPlaceholder")}
+                    className="bg-card"
                     onChange={(event) => {
                       const value = event.target.value;
                       setAnswersById((prev) => ({
@@ -259,8 +274,9 @@ export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
                   />
                   <Button
                     type="submit"
-                    size="sm"
+                    variant="outline"
                     disabled={!draftAnswer.trim() || isRowPending}
+                    className="shrink-0"
                   >
                     {t("agents.resolveToQa")}
                   </Button>

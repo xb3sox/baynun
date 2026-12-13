@@ -57,7 +57,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       "Create your agent",
     );
     // No numbers before there is an agent, and none of the template's demo.
-    await expect(page.getByText("Conversations started")).toHaveCount(0);
+    await expect(page.getByTestId("home-metrics")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(DEMO_TEXT);
 
     const agent = await page.request.post(`/api/organizations/${id}/agents`, {
@@ -79,10 +79,23 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await expect(setup.locator('a[href$="/knowledge"]')).toHaveText(
       "Add a source",
     );
-    await expect(page.getByText("Conversations started")).toBeVisible();
-    await expect(
-      page.getByText("Last 7 days: no conversations yet."),
-    ).toBeVisible();
+    // Issue #291: setup and "needs you" side by side, three numbers that
+    // Analytics does not repeat, and no trend chart (that is Analytics).
+    await expect(page.getByTestId("home-needs-you")).toContainText(
+      "Nothing needs you right now.",
+    );
+    const metrics = page.getByTestId("home-metrics");
+    await expect(metrics.locator("dt")).toHaveText([
+      "Leads captured",
+      "Appointment requests",
+      "AI credits this month",
+    ]);
+    await expect(page.getByText("Conversations started")).toHaveCount(0);
+    // The chart loads client-only: let the page settle, or an absent chart
+    // proves nothing.
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("[data-slot=chart-frame]")).toHaveCount(0);
+    await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
 
     await page.getByRole("link", { name: "Last 30 days" }).click();
     await expect(page).toHaveURL(/\?period=30$/);
@@ -100,7 +113,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
 test.describe("mobile (375px), Arabic", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("a populated Home shows the numbers, the chart and its table", async ({
+  test("a populated Home shows the numbers, not the trend chart", async ({
     page,
   }) => {
     const health = watchPageHealth(page);
@@ -135,40 +148,25 @@ test.describe("mobile (375px), Arabic", () => {
         localized(pathsConfig.dashboard.organization(slug).index, "ar"),
       );
       await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-      await expect(
-        page.getByRole("heading", { name: "المحادثات يوميًا" }),
-      ).toBeVisible();
       // Scoped to the page region: while the streamed Home segment is being
       // revealed, its not-yet-moved copy can still sit in a hidden node at the
       // end of <body> (strict-mode violation in Chrome CI run 46354290004).
+      const main = page.getByRole("main");
+      await expect(main.getByTestId("home-metrics")).toBeVisible();
+      await expect(main.getByTestId("home-metrics").locator("dt")).toHaveText([
+        "العملاء المحتملون",
+        "طلبات المواعيد",
+        "رصيد الذكاء الاصطناعي هذا الشهر",
+      ]);
+      // Conversations exist, so zero leads is a real 0, not "no data".
       await expect(
-        page.getByRole("main").getByText(/إجمالي المحادثات 6/),
-      ).toBeVisible();
-      // Nothing in the 7 days before: a delta without a made-up percent.
-      await expect(page.getByRole("main")).toContainText(
-        "لا شيء في الأيام الـ7 السابقة",
-      );
-      // The lazy chart mounts on the client; in Arabic time runs right to
-      // left, so the oldest day's tick sits to the right of today's.
-      await expect(page.locator(".recharts-wrapper")).toBeVisible();
-      const ticks = page.locator(
-        ".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value",
-      );
-      await expect.poll(() => ticks.count()).toBeGreaterThan(1);
-      const tickX = await ticks.evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().x),
-      );
-      expect(tickX.length).toBeGreaterThan(1);
-      expect(tickX[0]!).toBeGreaterThan(tickX.at(-1)!);
-
-      await page.getByText("اعرضها كجدول").click();
-      const rows = page.locator("details table tbody tr");
-      await expect(rows).toHaveCount(7);
-      // Oldest first: 3 days ago had 3, yesterday 1, today 2.
-      const counts = await rows.evaluateAll((trs) =>
-        trs.map((tr) => tr.querySelectorAll("td")[1]?.textContent ?? ""),
-      );
-      expect(counts).toEqual(["0", "0", "0", "3", "0", "1", "2"]);
+        main.getByTestId("home-metrics").locator("dd").first(),
+      ).toHaveText("0");
+      // Trends are on Analytics only.
+      await page.waitForLoadState("networkidle");
+      await expect(main.locator("[data-slot=chart-frame]")).toHaveCount(0);
+      await expect(main.locator(".recharts-wrapper")).toHaveCount(0);
+      await expect(main).not.toContainText("المحادثات الجديدة");
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
       );

@@ -136,3 +136,9 @@ jobs:
       # and their first load, widget). Issue #97.
       - name: ⚖️ Performance budget
         run: pnpm --filter web perf:budget
+
+      # Reads the build above (.next/static): fails when server-only env (the
+      # web env schema, the production guard's sample secrets) reaches a client
+      # chunk. Issue #747.
+      - name: 🔒 Client env check
+        run: pnpm --filter web check:client-env
