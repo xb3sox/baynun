@@ -14,6 +14,11 @@ import { dashboardRoutes } from "../routes";
 // Visual regression (#357): the signed-in key screens of a fresh workspace
 // against their baselines. Update a baseline only in an owner-approved PR.
 
+// A pixel diff is deterministic and toHaveScreenshot already waits for a
+// stable frame: retrying only triples the run and can push the job past its
+// timeout before the *-actual.png artifact is uploaded.
+test.describe.configure({ retries: 0 });
+
 const KEY_SCREENS = new Set([
   "workspace-home",
   "inbox",
