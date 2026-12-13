@@ -9,6 +9,7 @@ import {
   allowedDomain,
   conversation,
   lead,
+  message,
   organization,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -50,6 +51,20 @@ import {
 } from "../chat/service";
 import { isDemoWorkspace } from "../demo/config";
 import { assertDemoAgentLive, consumeDemoChatTurn } from "../demo/service";
+import { getVoiceProviders } from "../voice/providers";
+import { voiceLanguageOf } from "../voice/service";
+import {
+  isWebVoiceAvailable,
+  MAX_WEB_UTTERANCE_BYTES,
+  synthesizeWebReply,
+  endWebCall,
+  meterWebCallTurn,
+  transcribeWebUtterance,
+  WEB_CALL_ID_PATTERN,
+  WEB_VOICE_AUDIO_TYPE,
+  webUtteranceType,
+  webVoiceLanguage,
+} from "../voice/web";
 import { matchesAllowedDomain } from "./allowed-origin";
 import {
   checkPreChatSubmission,
@@ -409,13 +424,17 @@ async function guardAuthenticatedWidgetAction(input: {
 }
 
 async function serializePublicAgent(found: typeof agent.$inferSelect) {
-  const [allowHidePoweredBy, activeVersion] = await Promise.all([
+  const [allowHidePoweredBy, activeVersion, voice] = await Promise.all([
     resolveAllowHidePoweredBy(
       async () =>
         (await resolveWorkspaceEntitlements(found.workspaceId)).limits
           .allowHidePoweredBy,
     ),
     resolveActiveVersion(found),
+    // Demo bots (#580) take no calls: speech is paid per use.
+    isDemoWorkspace(found.workspaceId)
+      ? false
+      : isWebVoiceAvailable(found.workspaceId),
   ]);
   return {
     id: found.id,
@@ -435,7 +454,57 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
     // Only the enabled fields (null when the form is off).
     preChatForm: publicPreChatForm(found.preChatForm),
     businessHoursStatus: evaluateBusinessHours(found.businessHours),
+    // Web call button (issue #527): off until speech providers exist (#481).
+    voice,
   };
+}
+
+/**
+ * The deployment's speech providers for a widget call, or a 503. Plan
+ * minutes are checked per call by `meterWebCallTurn` (#755): a live call
+ * keeps its own reservation even when the plan has none left to give.
+ */
+function requireWebVoice(found: typeof agent.$inferSelect) {
+  const providers = getVoiceProviders();
+  if (!providers || isDemoWorkspace(found.workspaceId)) {
+    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+      code: "voice.unavailable",
+      message: "Voice calls are not available for this agent",
+    });
+  }
+  return providers;
+}
+
+const audioTooLarge = () =>
+  new HttpException(HttpStatusCode.PAYLOAD_TOO_LARGE, {
+    code: "voice.audio_too_large",
+    message: "The recording is too long",
+  });
+
+/** The widget's call id from the query (`callId`), or a 400. */
+function requireCallId(value: string | undefined): string {
+  if (!value || !WEB_CALL_ID_PATTERN.test(value)) {
+    throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+      code: "voice.invalid_call",
+      message: "A call id is required",
+    });
+  }
+  return value;
+}
+
+/** One recorded utterance from the request body, size-checked. */
+async function readUtterance(request: Request): Promise<Uint8Array> {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > MAX_WEB_UTTERANCE_BYTES) throw audioTooLarge();
+  const audio = new Uint8Array(await request.arrayBuffer());
+  if (audio.byteLength > MAX_WEB_UTTERANCE_BYTES) throw audioTooLarge();
+  if (audio.byteLength === 0) {
+    throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+      code: "voice.audio_empty",
+      message: "Nothing was recorded",
+    });
+  }
+  return audio;
 }
 
 /**
@@ -719,6 +788,147 @@ export const widgetRouter = new Hono()
       return response;
     },
   )
+  // Web call (issue #527): one recorded utterance → its words. The widget
+  // sends them as a normal chat turn, so calls get the same agent, knowledge,
+  // tools and limits as typed messages.
+  .post("/:agentId/voice/transcribe", async (c) => {
+    const conversationId = c.req.query("conversationId");
+    const clientIp = extractClientIpFromContext(c);
+    let found: typeof agent.$inferSelect;
+    let rateLimitHeaders: Record<string, string>;
+    if (conversationId) {
+      ({ found, rateLimitHeaders } = await guardAuthenticatedWidgetAction({
+        agentId: c.req.param("agentId") ?? "",
+        conversationId,
+        method: c.req.method,
+        originHeader: c.req.header("origin"),
+        refererHeader: c.req.header("referer"),
+        visitorToken: c.req.header("x-visitor-token") ?? undefined,
+        clientIp,
+        headers: c.req.raw.headers,
+      }));
+    } else {
+      // Before the first turn there is no conversation: limits per IP.
+      found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+      await assertWidgetOriginAllowed(
+        found.id,
+        c.req.method,
+        c.req.header("origin"),
+        c.req.header("referer"),
+      );
+      assertWidgetCountryAllowed(found, c.req.raw.headers);
+      rateLimitHeaders = mergeRateLimitHeaders(
+        await enforceWorkspaceIpRateLimit({
+          workspaceId: found.workspaceId,
+          clientIp,
+        }),
+        await enforceWorkspaceSessionAndQuotaRateLimits({
+          workspaceId: found.workspaceId,
+          sessionKey: clientIp ? `anon:${clientIp}` : null,
+        }),
+      );
+    }
+    const callId = requireCallId(c.req.query("callId"));
+    const providers = requireWebVoice(found);
+    const mimeType = webUtteranceType(c.req.header("content-type"));
+    if (!mimeType) {
+      throw new HttpException(HttpStatusCode.UNSUPPORTED_MEDIA_TYPE, {
+        code: "voice.audio_unsupported",
+        message: "Record as WebM, Ogg or MP4 audio",
+      });
+    }
+    const audio = await readUtterance(c.req.raw);
+    // Plan minutes (#755): metered before any paid speech work.
+    await meterWebCallTurn({
+      workspaceId: found.workspaceId,
+      callId,
+      conversationId: conversationId ?? null,
+    });
+    const text = await transcribeWebUtterance(providers, audio, {
+      language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
+      mimeType,
+      signal: c.req.raw.signal,
+    });
+    for (const [header, value] of Object.entries(rateLimitHeaders)) {
+      c.header(header, value);
+    }
+    return c.json({ text });
+  })
+  // Web call: the stored reply `messageId`, spoken. Only the conversation's
+  // own agent or teammate replies are read, never arbitrary text.
+  .post(
+    "/:agentId/conversations/:conversationId/messages/:messageId/speech",
+    async (c) => {
+      const { found, conv, rateLimitHeaders } =
+        await guardAuthenticatedWidgetAction({
+          agentId: c.req.param("agentId") ?? "",
+          conversationId: c.req.param("conversationId") ?? "",
+          method: c.req.method,
+          originHeader: c.req.header("origin"),
+          refererHeader: c.req.header("referer"),
+          visitorToken: c.req.header("x-visitor-token") ?? undefined,
+          clientIp: extractClientIpFromContext(c),
+          headers: c.req.raw.headers,
+        });
+      const callId = requireCallId(c.req.query("callId"));
+      const providers = requireWebVoice(found);
+      const [reply] = await db
+        .select({ content: message.content })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, c.req.param("messageId") ?? ""),
+            eq(message.conversationId, conv.id),
+            or(
+              eq(message.senderType, "agent"),
+              eq(message.senderType, "human"),
+            ),
+          ),
+        )
+        .limit(1);
+      if (!reply) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.not_found",
+          message: "Reply not found",
+        });
+      }
+      await meterWebCallTurn({
+        workspaceId: found.workspaceId,
+        callId,
+        conversationId: conv.id,
+      });
+      const audio = synthesizeWebReply(providers, reply.content, {
+        language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
+        signal: c.req.raw.signal,
+      });
+      for (const [header, value] of Object.entries(rateLimitHeaders)) {
+        c.header(header, value);
+      }
+      if (!audio) return c.body(null, 204);
+      return c.body(audio, 200, {
+        "Content-Type": WEB_VOICE_AUDIO_TYPE,
+        "Cache-Control": "no-store",
+      });
+    },
+  )
+  // Hang-up (#755): bills the call to now. Sent as a beacon on hang-up or
+  // page exit, so no token: the random call id is the capability.
+  .post("/:agentId/voice/calls/:callId/end", async (c) => {
+    const found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+    await assertWidgetOriginAllowed(
+      found.id,
+      c.req.method,
+      c.req.header("origin"),
+      c.req.header("referer"),
+    );
+    await enforceWorkspaceIpRateLimit({
+      workspaceId: found.workspaceId,
+      clientIp: extractClientIpFromContext(c),
+    });
+    const callId = requireCallId(c.req.param("callId"));
+    const ended = await endWebCall(found.workspaceId, callId);
+    return c.json({ ended });
+  })
   .post("/:agentId/conversations/:conversationId/attachments", async (c) => {
     const { found, conv, rateLimitHeaders } =
       await guardAuthenticatedWidgetAction({

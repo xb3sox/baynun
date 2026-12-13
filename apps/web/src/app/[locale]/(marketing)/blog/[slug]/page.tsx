@@ -8,6 +8,7 @@ import {
   getContentItemBySlug,
   getContentItems,
 } from "@workspace/cms";
+import { formatDate } from "@workspace/i18n";
 import { badgeVariants } from "@workspace/ui-web/badge";
 
 import { appConfig } from "~/config/app";
@@ -77,8 +78,8 @@ export default async function Page({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(jsonLd) }}
       />
-      <SectionHeader className="max-w-3xl">
-        <div className="me-auto flex flex-wrap gap-1 md:gap-1.5">
+      <SectionHeader className="w-full max-w-[65ch] items-start text-start">
+        <div className="flex flex-wrap gap-1 md:gap-1.5">
           {item.tags.map((tag) => (
             <TurboLink
               key={tag}
@@ -89,18 +90,15 @@ export default async function Page({
             </TurboLink>
           ))}
         </div>
-        <SectionTitle as="h1" className="mt-2 text-start">
+        <SectionTitle as="h1" className="mt-2 text-3xl md:text-4xl">
           {item.title}
         </SectionTitle>
-        <div className="text-muted-foreground me-auto flex flex-wrap items-center gap-1.5">
-          <time
-            className="text-muted-foreground"
-            dateTime={item.publishedAt.toISOString()}
-          >
-            {dayjs(item.publishedAt).format("MMMM D, YYYY")}
+        <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm">
+          <time dateTime={item.publishedAt.toISOString()}>
+            {formatDate(item.publishedAt, locale)}
           </time>
 
-          {item.timeToRead && <span>·</span>}
+          {item.timeToRead && <span aria-hidden>·</span>}
           {typeof item.timeToRead !== "undefined" && (
             <span>
               {t("blog.timeToRead", {
@@ -110,11 +108,11 @@ export default async function Page({
           )}
         </div>
 
-        <SectionDescription className="text-start">
+        <SectionDescription className="text-pretty">
           {item.description}
         </SectionDescription>
 
-        <div className="relative -mx-2 mt-4 aspect-[12/8] w-[calc(100%+1rem)]">
+        <div className="relative mt-4 aspect-12/8 w-full">
           <Image
             alt=""
             fill

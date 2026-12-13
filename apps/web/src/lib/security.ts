@@ -299,6 +299,8 @@ export const buildCsp = ({
       ...img,
       ...(remoteImages ? ["https:"] : []),
     ],
+    // Call recordings (issue #529) play from signed object-storage links.
+    ["media-src", "'self'", ...storage],
     ["font-src", "'self'", "data:"],
     ["connect-src", "'self'", ...connect],
     ["frame-src", "'self'", ...(oneTap ? [GOOGLE_GSI] : [])],

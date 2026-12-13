@@ -69,6 +69,15 @@ export type TelegramBot = InferResponseType<
   200
 >["bots"][number];
 
+const voiceNumbers = () => api.organizations[":id"].channels.voice.numbers;
+
+type VoiceNumbersRoute =
+  (typeof api.organizations)[":id"]["channels"]["voice"]["numbers"];
+export type VoiceNumber = InferResponseType<
+  VoiceNumbersRoute["$get"],
+  200
+>["numbers"][number];
+
 const metaChannel = () => api.organizations[":id"].channels.meta;
 
 type MetaPagesRoute =
@@ -156,6 +165,12 @@ const queries = {
       queryKey: [KEY, organizationId, "telegram-bots"],
       queryFn: () =>
         unwrap(telegramBots().$get({ param: { id: organizationId } })),
+    }),
+  voiceNumbers: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "voice-numbers"],
+      queryFn: () =>
+        unwrap(voiceNumbers().$get({ param: { id: organizationId } })),
     }),
   metaPages: (organizationId: string) =>
     queryOptions({
@@ -333,6 +348,75 @@ const mutations = {
       unwrap(
         telegramBots()[":channelId"].$delete({
           param: { id: organizationId, channelId },
+        }),
+      ),
+  }),
+  connectVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "connect-voice-number"],
+    mutationFn: ({
+      organizationId,
+      body,
+    }: {
+      organizationId: string;
+      body: {
+        agentId: string;
+        phoneNumber: string;
+        provider: "sip";
+      };
+    }) =>
+      unwrap(
+        voiceNumbers().$post({ param: { id: organizationId }, json: body }),
+      ),
+  }),
+  // The code sent to a pending number proves the workspace owns it (#760).
+  verifyVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "verify-voice-number"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+      code,
+    }: {
+      organizationId: string;
+      numberId: string;
+      code: string;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].verify.$post({
+          param: { id: organizationId, numberId },
+          json: { code },
+        }),
+      ),
+  }),
+  setVoiceRecording: mutationOptions({
+    mutationKey: [KEY, "set-voice-recording"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+      recordCalls,
+    }: {
+      organizationId: string;
+      numberId: string;
+      recordCalls: boolean;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].$patch({
+          param: { id: organizationId, numberId },
+          json: { recordCalls },
+        }),
+      ),
+  }),
+  disconnectVoiceNumber: mutationOptions({
+    mutationKey: [KEY, "disconnect-voice-number"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+    }: {
+      organizationId: string;
+      numberId: string;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].$delete({
+          param: { id: organizationId, numberId },
         }),
       ),
   }),

@@ -20,6 +20,7 @@ export const CHANNEL_LABELS = {
   instagram: "inbox.channels.instagram",
   email: "inbox.channels.email",
   chatwoot: "inbox.channels.chatwoot",
+  voice: "inbox.channels.voice",
   playground: "inbox.channels.playground",
 } as const;
 

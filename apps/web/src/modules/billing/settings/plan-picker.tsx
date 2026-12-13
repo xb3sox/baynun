@@ -26,6 +26,7 @@ import {
 } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
 
+import type { BillingPlan } from "@workspace/billing";
 import type { PricingPlan } from "~/modules/billing/pricing/plans";
 
 interface PlanPickerProps {
@@ -35,6 +36,12 @@ interface PlanPickerProps {
   readonly canCheckout: boolean;
   /** Read on the server, so server and browser render the same prices. */
   readonly isFoundingOpen: boolean;
+  /**
+   * The plan of the active paid period, if any (#95). Then only higher plans
+   * are offered, through sales: checkout would sell a second period beside
+   * the active one, and Moyasar has no portal to change plans.
+   */
+  readonly currentPlanId?: BillingPlan;
 }
 
 /**
@@ -51,11 +58,17 @@ export const PlanPicker = ({
   referenceId,
   canCheckout,
   isFoundingOpen,
+  currentPlanId,
 }: PlanPickerProps) => {
   const { t, i18n } = useTranslation("billing");
   const router = useRouter();
   const [period, setPeriod] = useState<BillingPeriod>(BillingPeriod.MONTH);
-  const paid = plans.filter((plan) => plan.monthly > 0);
+  const current = plans.find((plan) => plan.id === currentPlanId);
+  const isUpgrade = currentPlanId !== undefined;
+  const isCheckout = canCheckout && !isUpgrade;
+  const paid = plans.filter(
+    (plan) => plan.monthly > 0 && plan.monthly > (current?.monthly ?? 0),
+  );
   const freeMonths = Math.max(0, ...paid.map(freeMonthsPerYear));
   const isYear = period === BillingPeriod.YEAR;
   // A plan without a yearly variant is not offered yearly.
@@ -86,16 +99,32 @@ export const PlanPicker = ({
     },
   ] as const;
 
+  if (!paid.length) {
+    return null;
+  }
+
+  const currentName = current
+    ? isKey(current.name, i18n, "billing")
+      ? t(current.name)
+      : current.name
+    : "";
+
   return (
     <SettingsCard data-testid="billing-plans">
       <SettingsCardHeader>
-        <SettingsCardTitle>{t("settings.plans.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
+        <SettingsCardTitle>
           {t(
-            canCheckout
-              ? "settings.plans.descriptionLive"
-              : "settings.plans.description",
+            isUpgrade ? "settings.plans.upgradeTitle" : "settings.plans.title",
           )}
+        </SettingsCardTitle>
+        <SettingsCardDescription>
+          {isUpgrade
+            ? t("settings.plans.upgradeDescription", { plan: currentName })
+            : t(
+                canCheckout
+                  ? "settings.plans.descriptionLive"
+                  : "settings.plans.description",
+              )}
         </SettingsCardDescription>
       </SettingsCardHeader>
 
@@ -125,7 +154,8 @@ export const PlanPicker = ({
               : plan.variantIds.month;
             const price = priceBreakdown(
               isYear ? (plan.yearly ?? plan.monthly) : plan.monthly,
-              isFoundingOpen && !canCheckout,
+              // Founding 50 is for new customers, not upgrades.
+              isFoundingOpen && !canCheckout && !isUpgrade,
             );
             const name = isKey(plan.name, i18n, "billing")
               ? t(plan.name)
@@ -161,7 +191,7 @@ export const PlanPicker = ({
                   </span>
                 )}
                 <div className="mt-2">
-                  {canCheckout ? (
+                  {isCheckout ? (
                     <Button
                       size="sm"
                       aria-label={t("settings.plans.chooseLabel", {

@@ -11,12 +11,12 @@ import { ArabicProof } from "~/modules/marketing/home/arabic-proof";
 import { FinalCta } from "~/modules/marketing/home/closing";
 import { Faq } from "~/modules/marketing/home/faq";
 import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
+import { Features } from "~/modules/marketing/home/features";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
 import { Deferred } from "~/modules/marketing/home/primitives";
 import { ProofStrip } from "~/modules/marketing/home/proof-strip";
 import { Security } from "~/modules/marketing/home/security";
-import { Trained } from "~/modules/marketing/home/trained";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import { Waitlist } from "~/modules/marketing/waitlist/section";
 
@@ -65,7 +65,7 @@ const JsonLd = async () => {
 /**
  * The landing (#271, direction B "Mirsal", with A's fewer sections): the
  * hero on the night stage with the product scene, the proof strip, Arabic
- * eval proof (#122), trained on your content (the "how it works" target),
+ * eval proof (#122), the feature tabs (#279, the "how it works" target),
  * security (night band), the waitlist (#582), FAQ, final call to action.
  * Pricing stays off the page until it is published (#70).
  *
@@ -85,8 +85,8 @@ export default function HomePage() {
       <Deferred className="[contain-intrinsic-size:auto_62rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_36rem]">
         <ArabicProof />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_106rem] sm:[contain-intrinsic-size:auto_109rem] lg:[contain-intrinsic-size:auto_78rem]">
-        <Trained />
+      <Deferred className="[contain-intrinsic-size:auto_71rem] sm:[contain-intrinsic-size:auto_74rem] lg:[contain-intrinsic-size:auto_62rem]">
+        <Features />
       </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_78rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_46rem]">
         <Security />

@@ -51,6 +51,8 @@
       "title": "Plans",
       "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
       "descriptionLive": "Pay monthly or yearly. Prices are in SAR; VAT is added at checkout.",
+      "upgradeTitle": "Upgrade your plan",
+      "upgradeDescription": "You are on {{plan}}. To move to a bigger plan, talk to us and we will change it for you.",
       "periodLabel": "Billing period",
       "monthly": "Monthly",
       "yearly_zero": "Yearly",

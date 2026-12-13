@@ -21,6 +21,11 @@ import {
   telegramImagePath,
   telegramPartsOf,
 } from "~/modules/channels/lib/telegram";
+import {
+  formatCallDuration,
+  voiceCallEventOf,
+  voiceTransferEventOf,
+} from "~/modules/channels/lib/voice";
 
 import { formatClock } from "../lib/format";
 import {
@@ -33,6 +38,7 @@ import {
   telegramFailureReasonKey,
 } from "../lib/state";
 import { languageName, translatedText } from "../lib/translation";
+import { CallRecording } from "./call-recording";
 import { CollisionNotice } from "./collision-notice";
 
 import type { DeliveryThreadInfo } from "../lib/state";
@@ -83,18 +89,41 @@ export function MessageItem({
 
   if (message.senderType === "system") {
     const systemEvent = systemEventKey(message.content, message.senderRef);
+    const callEvent = voiceCallEventOf(message.metadata);
+    const transferEvent = voiceTransferEventOf(message.metadata);
     return (
-      <Marker className="my-1 justify-center rounded-md px-2">
-        <MarkerIcon>
-          <Icons.Info />
-        </MarkerIcon>
-        <MarkerContent dir="auto" className="text-center">
-          {systemEvent
-            ? t(`inbox.systemEvents.${systemEvent}`)
-            : message.content}
-          <span className="ms-2 tabular-nums">{time}</span>
-        </MarkerContent>
-      </Marker>
+      <>
+        <Marker className="my-1 justify-center rounded-md px-2">
+          <MarkerIcon>
+            <Icons.Info />
+          </MarkerIcon>
+          <MarkerContent dir="auto" className="text-center">
+            {transferEvent
+              ? t(
+                  transferEvent.status === "connected"
+                    ? "inbox.voiceTransfer.connected"
+                    : transferEvent.callbackNumber
+                      ? "inbox.voiceTransfer.callback"
+                      : "inbox.voiceTransfer.noAnswer",
+                  { number: transferEvent.callbackNumber },
+                )
+              : callEvent
+                ? t(`inbox.voiceCall.${callEvent.status}`, {
+                    duration: formatCallDuration(callEvent.durationSeconds),
+                  })
+                : systemEvent
+                  ? t(`inbox.systemEvents.${systemEvent}`)
+                  : message.content}
+            {transferEvent?.summary ? (
+              <span className="text-muted-foreground block" dir="auto">
+                {transferEvent.summary}
+              </span>
+            ) : null}
+            <span className="ms-2 tabular-nums">{time}</span>
+          </MarkerContent>
+        </Marker>
+        {callEvent ? <CallRecording attachments={message.attachments} /> : null}
+      </>
     );
   }
 
