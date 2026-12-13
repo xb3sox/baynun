@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyTargetOf } from "./voice-number-verify";
 import { VoiceNumbersCard } from "./voice-numbers-card";
 
+import type { VoiceVerifyTarget } from "./voice-number-verify";
 import type { Root } from "react-dom/client";
 
 // The API client reads the app env at import; CI sets no NEXT_PUBLIC_* values.
@@ -394,6 +395,27 @@ describe("verifyTargetOf", () => {
       codeSent: true,
       resendAt: 61_000,
     });
+  });
+
+  it("drops the expired flag once a fresh code is sent", () => {
+    // The panel passes its whole (expired) target when resending.
+    const expired: VoiceVerifyTarget = {
+      ...number,
+      numberId: "vn-2",
+      codeSent: false,
+      resendAt: 0,
+      isExpired: true,
+    };
+    expect(
+      verifyTargetOf(
+        {
+          number: { id: "vn-2", verifiedAt: null },
+          verification: { codeSent: true },
+        },
+        expired,
+        1_000,
+      ),
+    ).not.toHaveProperty("isExpired");
   });
 
   it("lets a new code be asked for at once when none went out", () => {

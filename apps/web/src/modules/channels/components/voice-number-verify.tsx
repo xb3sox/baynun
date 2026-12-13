@@ -52,8 +52,10 @@ export function verifyTargetOf(
 ): VoiceVerifyTarget | null {
   if (result.number.verifiedAt) return null;
   const { codeSent } = result.verification;
+  // Only the number itself carries over: a fresh claim is never expired.
   return {
-    ...number,
+    phoneNumber: number.phoneNumber,
+    agentId: number.agentId,
     numberId: result.number.id,
     codeSent,
     resendAt: codeSent ? now + VOICE_CODE_RESEND_MS : 0,
