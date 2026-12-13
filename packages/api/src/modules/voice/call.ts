@@ -9,6 +9,13 @@ import { logger } from "@workspace/shared/logger";
 import { safeErrorInfo } from "../whatsapp/service";
 import { getVoiceProviders } from "./providers";
 import {
+  canConfirmPlayback,
+  isCallRecordingOn,
+  playRecordingNotice,
+  stopRecorder,
+  storeCallRecording,
+} from "./recording";
+import {
   endInboundCall,
   respondToCaller,
   startInboundCall,
@@ -32,6 +39,7 @@ import type {
   TransferTarget,
   VoiceProviders,
 } from "./providers";
+import type { CallRecorder, CallRecording } from "./recording";
 import type {
   InboundCallDecision,
   InboundCallRequest,
@@ -55,6 +63,8 @@ export async function handleInboundCall(input: {
   transport: CallTransport;
   /** Defaults to the deployment's configured providers. */
   providers?: VoiceProviders;
+  /** Records the call when its number has recording on (#529). */
+  recorder?: CallRecorder;
   onEvent?: (event: VoiceSessionEvent) => void;
   /**
    * Staff to ring, in order, when the call needs a person (issue #528).
@@ -87,6 +97,7 @@ export async function handleInboundCall(input: {
   // When the line went down: billing stops here, not after cleanup.
   let endedAt: Date | undefined;
   const language = voiceLanguageOf(foundAgent);
+  let recorder: CallRecorder | null = null;
   const prompts = transferPromptsOf(language);
   // "ai" → (needs a person) → "transferred" or "voicemail" → "done".
   const handoff: { phase: "ai" | "transferred" | "voicemail" | "done" } = {
@@ -147,6 +158,24 @@ export async function handleInboundCall(input: {
   };
 
   try {
+    const transport = input.transport;
+    if (
+      input.recorder &&
+      canConfirmPlayback(transport) &&
+      (await isCallRecordingOn(call))
+    ) {
+      // The caller hears the notice in full before anything is recorded.
+      await playRecordingNotice({
+        providers,
+        transport,
+        language,
+        signal: limit.signal,
+      });
+      if (!limit.signal.aborted) {
+        await input.recorder.start();
+        recorder = input.recorder;
+      }
+    }
     const result = await runVoiceSession({
       providers,
       transport: input.transport,
@@ -205,7 +234,32 @@ export async function handleInboundCall(input: {
     };
   } finally {
     clearTimeout(timer);
+    const recording = recorder
+      ? await stopRecorder(recorder).catch((error: unknown) => {
+          logger.error(
+            { ...safeErrorInfo(error), callId: call.id },
+            "Call recording could not be stopped",
+          );
+          return null;
+        })
+      : null;
     await Promise.allSettled(pending);
     await endInboundCall(call.id, { status, reason }, endedAt);
+    if (recording) await keepRecording(call, recording);
+  }
+}
+
+/** Best effort: a failed upload never fails the call (it is logged). */
+async function keepRecording(
+  call: VoiceCallRow,
+  recording: CallRecording,
+): Promise<void> {
+  try {
+    await storeCallRecording(call, recording);
+  } catch (error) {
+    logger.error(
+      { ...safeErrorInfo(error), callId: call.id },
+      "Call recording could not be stored",
+    );
   }
 }

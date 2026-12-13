@@ -113,6 +113,7 @@ export function serializeVoiceNumber(row: VoiceNumberRow) {
     phoneNumber: row.phoneNumber,
     provider: row.provider,
     status: row.status,
+    recordCalls: row.recordCalls,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

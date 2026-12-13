@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -39,6 +40,9 @@ export const voiceNumber = pgTable(
     // Telephony route the number arrives through, e.g. "sip".
     provider: text().notNull(),
     status: channelConnectionStatusEnum().notNull().default("connected"),
+    // Issue #529: record calls (off by default). On, callers hear a
+    // recording notice first and the audio is kept with the call's thread.
+    recordCalls: boolean().notNull().default(false),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
