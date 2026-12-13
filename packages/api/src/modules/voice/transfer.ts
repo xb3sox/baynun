@@ -132,7 +132,7 @@ export type TransferOutcome =
   | { connected: true; target: TransferTarget }
   | {
       connected: false;
-      reason: "unsupported" | "no_target" | TransferFailure;
+      reason: "unsupported" | "no_target" | "caller_hung_up" | TransferFailure;
     };
 
 type TransferFailure = Extract<TransferResult, { answered: false }>["reason"];
@@ -161,7 +161,10 @@ export async function transferToStaff(
       reason = "failed";
     }
   }
-  return { connected: false, reason };
+  return {
+    connected: false,
+    reason: signal?.aborted ? "caller_hung_up" : reason,
+  };
 }
 
 /**

@@ -93,6 +93,10 @@ export async function handleInboundCall(input: {
     phase: "ai",
   };
   let turn = 0;
+  // Caller utterances heard so far, and how many came before the voicemail
+  // prompt ended (said on hold: kept in the thread, not the voicemail).
+  let heard = 0;
+  let voicemailAfterTurn = Number.POSITIVE_INFINITY;
 
   // The conversation left AI handling (caller asked, or a handoff rule):
   // ring staff; if no one answers, take a voicemail for a callback.
@@ -118,14 +122,28 @@ export async function handleInboundCall(input: {
       summary,
       signal,
     );
-    await logCallTransfer(call, outcome, summary);
+    // The phase moves first: a failed inbox log must not keep the AI
+    // listening on a line staff now own.
     if (outcome.connected) {
       handoff.phase = "transferred";
       controls.end();
-      return null;
+    } else {
+      handoff.phase = "voicemail";
     }
-    handoff.phase = "voicemail";
-    return prompts.voicemail;
+    try {
+      await logCallTransfer(call, outcome, summary);
+    } catch (error) {
+      logger.error(
+        { ...safeErrorInfo(error), callId: call.id },
+        "Voice transfer log failed",
+      );
+    }
+    if (outcome.connected || signal.aborted) return null;
+    // Spoken here, not as the turn's reply: speech while on hold queued
+    // newer turns, which would otherwise drop the prompt.
+    await controls.say(prompts.voicemail);
+    voicemailAfterTurn = heard;
+    return null;
   };
 
   try {
@@ -135,10 +153,13 @@ export async function handleInboundCall(input: {
       language,
       greeting: voiceGreetingOf(foundAgent),
       signal: limit.signal,
-      onEvent: input.onEvent,
+      onEvent: (event) => {
+        if (event.type === "utterance") heard += 1;
+        input.onEvent?.(event);
+      },
       respond: async (utterance, signal, controls) => {
         turn += 1;
-        if (handoff.phase === "voicemail") {
+        if (handoff.phase === "voicemail" && turn > voicemailAfterTurn) {
           await storeVoicemail(call, utterance, turn);
           handoff.phase = "done";
           controls.end({ hangup: true });

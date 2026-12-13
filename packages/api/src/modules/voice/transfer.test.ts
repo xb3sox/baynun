@@ -189,6 +189,33 @@ describe("live call transfer", () => {
     );
   });
 
+  it("keeps speech said on hold out of the voicemail", async () => {
+    const ring: { answer?: () => void } = {};
+    const transport = createFakeCallTransport({
+      answerTransfer: () =>
+        new Promise((resolve) => {
+          ring.answer = () => resolve({ answered: false, reason: "no_answer" });
+        }),
+    });
+    const outcome = handleInboundCall({
+      request,
+      transport,
+      providers: providers(),
+    });
+    transport.say("agent");
+    await vi.waitFor(() => expect(ring.answer).toBeDefined());
+    transport.say("hello?");
+    await new Promise((r) => setTimeout(r, 10));
+    ring.answer?.();
+    await transport.waitForPlayed(words(prompts.voicemail));
+    transport.say("call me back please");
+
+    await outcome;
+    expect(storeVoicemail).toHaveBeenCalledTimes(1);
+    expect(storeVoicemail).toHaveBeenCalledWith(call, "call me back please", 3);
+    expect(transport.played.join(" ")).toContain(words(prompts.thanks));
+  });
+
   it("goes to voicemail when the bridge cannot transfer", async () => {
     const transport = createFakeCallTransport();
     const outcome = handleInboundCall({
@@ -259,7 +286,7 @@ describe("transfer helpers", () => {
         "s",
         aborted,
       ),
-    ).resolves.toEqual({ connected: false, reason: "no_answer" });
+    ).resolves.toEqual({ connected: false, reason: "caller_hung_up" });
     expect(transfer).toHaveBeenCalledTimes(1);
     await expect(transferToStaff(transport, [], "s")).resolves.toEqual({
       connected: false,

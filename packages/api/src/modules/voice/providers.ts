@@ -48,8 +48,10 @@ export interface CallTransport {
   hangup(): void | Promise<void>;
   /**
    * Rings a staff member and, if they answer, bridges the caller to them
-   * (issue #528); `audio` then ends, as the AI is off the line. Resolves
-   * once the target answered or gave up. Optional: a bridge without it
+   * (issue #528); `audio` then ends, as the AI is off the line. The
+   * bridged leg must outlive the AI session, which returns (and stops
+   * billing AI minutes) right after. Resolves once the target answered or
+   * gave up; should give up promptly when `signal` aborts. Optional: a bridge without it
    * sends callers straight to voicemail and a callback request.
    */
   transfer?(

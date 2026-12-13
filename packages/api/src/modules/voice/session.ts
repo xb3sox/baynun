@@ -44,8 +44,8 @@ export interface VoiceSessionControls {
   say(text: string): Promise<void>;
   /**
    * Ends the session after this turn. With `hangup` the call is ended;
-   * without it the line stays up (a transfer took it), and the session
-   * ends when the transport's audio does.
+   * without it the line is left up (a transfer took it): the session
+   * returns at once and the bridged leg lives on in the transport.
    */
   end(options?: { hangup?: boolean }): void;
 }
