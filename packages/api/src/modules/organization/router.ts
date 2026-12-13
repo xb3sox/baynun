@@ -53,6 +53,7 @@ import { overviewRouter } from "../overview/router";
 import { privacyRouter } from "../privacy/router";
 import { apiKeysRouter } from "../public-api/api-keys";
 import { secretsRouter } from "../tools/router";
+import { voiceCampaignRouter } from "../voice/campaigns-router";
 import { voiceChannelRouter } from "../voice/router";
 import { webhooksRouter } from "../webhooks/router";
 import { whatsappRouter } from "../whatsapp/router";
@@ -277,6 +278,7 @@ export const organizationRouter = new Hono()
   .route("/:id/missions", missionsRouter)
   .route("/:id/channels/email", emailChannelRouter)
   .route("/:id/channels/telegram", telegramChannelRouter)
+  .route("/:id/channels/voice/campaigns", voiceCampaignRouter)
   .route("/:id/channels/voice", voiceChannelRouter)
   .route("/:id/channels/meta", metaChannelRouter)
   .route("/:id/channels/chatwoot", chatwootBotRouter)

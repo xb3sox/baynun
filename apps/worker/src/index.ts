@@ -30,6 +30,10 @@ import {
   sweepExpiredConversations,
 } from "@workspace/api/privacy-retention";
 import { sweepTelegramOutbox } from "@workspace/api/telegram-outbox";
+import {
+  getVoiceDialer,
+  runVoiceCampaignPass,
+} from "@workspace/api/voice-campaigns";
 import { deleteStaleWaitlistEntries } from "@workspace/api/waitlist-retention";
 import { dispatchDueWebhookEvents } from "@workspace/api/webhook-outbox";
 import {
@@ -66,6 +70,7 @@ import type { SlaSweepOptions } from "@workspace/api/inbox-sla";
 import type { SourceScheduleDependencies } from "@workspace/api/knowledge-schedule";
 import type { MissionPassResult } from "@workspace/api/missions";
 import type { RetentionSweepDependencies } from "@workspace/api/privacy-retention";
+import type { VoiceCampaignPassResult } from "@workspace/api/voice-campaigns";
 import type { WebhookDeliveryDeps } from "@workspace/api/webhook-outbox";
 import type { WeeklyReportDependencies } from "@workspace/api/weekly-report";
 import type { CampaignPassResult } from "@workspace/api/whatsapp-campaigns";
@@ -96,6 +101,8 @@ const DEFAULT_TELEGRAM_OUTBOX_INTERVAL_MS = 30_000;
 const DEFAULT_CAMPAIGN_INTERVAL_MS = 5_000;
 /** One mission pass (follow-ups, reply judgments) this often when idle. */
 const DEFAULT_MISSION_INTERVAL_MS = 15_000;
+/** One outbound call campaign pass this often when idle. */
+const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
 /** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
 const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
@@ -387,6 +394,12 @@ export interface WorkerLoopOptions {
    * configured (missions judge replies with it).
    */
   missions?: (() => Promise<MissionPassResult>) | null;
+  voiceCampaignIntervalMs?: number;
+  /**
+   * One outbound call campaign pass; null turns it off. Default: on once a
+   * telephony dialer is configured (#481); calls are refused until then.
+   */
+  voiceCampaigns?: (() => Promise<VoiceCampaignPassResult>) | null;
   billingReconcileIntervalMs?: number;
   /** One reconciliation pass; null turns it off. Default: Moyasar if configured. */
   billingReconcile?: (() => Promise<ReconcileResult>) | null;
@@ -504,6 +517,7 @@ export async function startWorkerLoop(
         runSlaSweepLoop(loopOptions),
         runCampaignLoop(loopOptions),
         runMissionLoop(loopOptions),
+        runVoiceCampaignLoop(loopOptions),
         runTelegramOutboxLoop(loopOptions),
         runMetaOutboxLoop(loopOptions),
         runAiMarginAlertLoop(loopOptions),
@@ -851,6 +865,64 @@ export async function runMissionLoop(
   }
 
   return sent;
+}
+
+/**
+ * Outbound call campaigns (issue #530): each pass starts new campaigns, then
+ * places a batch of due calls (inside calling hours, never to an opted-out
+ * contact). A pass that claimed work runs the next at once. Several worker
+ * instances may run it: contacts are claimed with SKIP LOCKED and leased.
+ */
+export async function runVoiceCampaignLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  // The dialer is read on every pass: the #481 bridge may install it after
+  // the worker started. Without one, a pass does nothing (calls refused).
+  const pass =
+    options.voiceCampaigns === undefined
+      ? async (): Promise<VoiceCampaignPassResult> =>
+          getVoiceDialer()
+            ? runVoiceCampaignPass({ workspaceId: options.workspaceId })
+            : {
+                started: 0,
+                claimed: 0,
+                dialed: 0,
+                deferred: 0,
+                finished: 0,
+                failed: 0,
+                completed: 0,
+              }
+      : options.voiceCampaigns;
+  if (!pass) return 0;
+  const intervalMs =
+    options.voiceCampaignIntervalMs ?? DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS;
+  let dialed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await pass();
+      dialed += result.dialed;
+      claimed = result.claimed + result.started;
+      if (claimed > 0 || result.completed > 0) {
+        // Counts only: no ids, numbers or content.
+        logger.info(result, "Voice campaign pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Voice campaign pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return dialed;
 }
 
 /**

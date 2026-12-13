@@ -49,7 +49,7 @@ import {
   executeGroundedChatTurn,
 } from "../chat/service";
 import { recordVisitorMessage } from "../escalation/handoff";
-import { billedVoiceMinutes, getVoiceMinuteQuota } from "./metering";
+import { getVoiceMinuteQuota } from "./metering";
 import { getVoiceNumberVerifier } from "./providers";
 
 export type VoiceNumberRow = typeof voiceNumber.$inferSelect;
@@ -749,6 +749,8 @@ export async function respondToCaller(
     turn: number;
     signal?: AbortSignal;
     waitUntil?: (task: Promise<unknown>) => void;
+    /** An outbound campaign's goal (#530), given to the agent. */
+    outboundGoal?: string;
   },
 ): Promise<string | null> {
   const conversationId = call.conversationId;
@@ -773,6 +775,7 @@ export async function respondToCaller(
       messages: [{ role: "user", content }],
       abortSignal: options.signal,
       waitUntil: options.waitUntil,
+      outboundGoal: options.outboundGoal,
     });
     // The reply is stored (`pending`) when the stream completes.
     await res.text();
@@ -805,69 +808,5 @@ export async function takePendingVoiceReplies(
     .join("\n");
 }
 
-/** English, stored like other system events; the inbox localizes it. */
-function callEndedText(status: VoiceCallRow["status"], seconds: number) {
-  const mm = Math.floor(seconds / 60);
-  const ss = String(seconds % 60).padStart(2, "0");
-  return status === "completed"
-    ? `Call ended after ${mm}:${ss}.`
-    : `Call failed after ${mm}:${ss}.`;
-}
-
-/**
- * Ends a call once: duration from answer to now, minutes billed (rounded
- * up), and a system event in its thread. A second end is a no-op.
- */
-export async function endInboundCall(
-  callId: string,
-  outcome: { status: "completed" | "failed"; reason?: string },
-  now: Date = new Date(),
-): Promise<VoiceCallRow | null> {
-  return db.transaction(async (tx) => {
-    const [current] = await tx
-      .select()
-      .from(voiceCall)
-      .where(and(eq(voiceCall.id, callId), isNull(voiceCall.endedAt)))
-      .for("update")
-      .limit(1);
-    if (!current) return null;
-    const answeredAt = current.answeredAt ?? now;
-    // Every started second counts, so an answered call bills a minute.
-    const durationSeconds = Math.max(
-      0,
-      Math.ceil((now.getTime() - answeredAt.getTime()) / 1000),
-    );
-    const [row] = await tx
-      .update(voiceCall)
-      .set({
-        status: outcome.status,
-        endReason: outcome.reason ?? null,
-        endedAt: now,
-        durationSeconds,
-        billedMinutes: billedVoiceMinutes(durationSeconds),
-      })
-      .where(eq(voiceCall.id, callId))
-      .returning();
-    if (!row) return null;
-    if (row.conversationId) {
-      await tx.insert(message).values({
-        conversationId: row.conversationId,
-        senderType: "system",
-        content: callEndedText(row.status, durationSeconds),
-        metadata: {
-          voiceCall: {
-            callId: row.id,
-            status: row.status,
-            durationSeconds,
-          },
-        },
-        createdAt: sql`clock_timestamp()`,
-      });
-      await tx
-        .update(conversation)
-        .set({ lastMessageAt: now })
-        .where(eq(conversation.id, row.conversationId));
-    }
-    return row;
-  });
-}
+// Ends a call's record; its own module so the worker can use it (#530).
+export { endInboundCall } from "./call-end";
