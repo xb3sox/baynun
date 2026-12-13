@@ -11,7 +11,7 @@ import { useRunMacro } from "./use-run-macro";
 import type { Root } from "react-dom/client";
 
 // The API client reads the app env for its base URL; CI runs without one.
-vi.mock("../../../../env.config", () => ({ default: {} }));
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { count?: number }) =>

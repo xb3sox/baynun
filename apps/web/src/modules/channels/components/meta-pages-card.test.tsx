@@ -9,7 +9,7 @@ import { MetaPagesCard } from "./meta-pages-card";
 import type { Root } from "react-dom/client";
 
 // The API client reads the app env at import; CI sets no NEXT_PUBLIC_* values.
-vi.mock("../../../../env.config", () => ({ default: {} }));
+vi.mock("../../../../env.client", () => ({ default: {} }));
 // The real auth client leaves a session timer that outlives jsdom.
 vi.mock("~/lib/auth/client", () => ({
   authClient: {
