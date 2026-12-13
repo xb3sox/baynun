@@ -260,6 +260,8 @@ describe("VoiceNumbersCard", () => {
         expect(host.textContent).toContain("channels.voice.expired"),
       );
       expect(button("channels.voice.newCode")).toBeDefined();
+      await act(async () => button("channels.voice.newCode")?.click());
+      expect(host.textContent).toContain("channels.voice.verify.expiredBody");
     });
 
     it("rejects a wrong code with a clear error and keeps the step open", async () => {

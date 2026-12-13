@@ -164,7 +164,14 @@ export function VoiceNumbersCard({
                     number={number}
                     agentName={nameOf(number.agentId)}
                     now={now}
-                    onVerify={setVerifying}
+                    onVerify={(target) =>
+                      // Reopening the open number keeps its resend wait.
+                      setVerifying((current) =>
+                        current?.numberId === target.numberId
+                          ? current
+                          : target,
+                      )
+                    }
                   />
                 ))}
               </ul>
@@ -457,6 +464,7 @@ function NumberRow({
                 agentId: number.agentId,
                 // Unknown here (sent before a reload): the API enforces the wait.
                 codeSent: state === "awaitingCode",
+                isExpired: state === "expired",
                 resendAt: 0,
               })
             }

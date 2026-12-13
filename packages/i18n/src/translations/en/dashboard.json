@@ -3244,6 +3244,7 @@
         "title": "Verify the phone number",
         "body": "We sent a 6-digit code to this number by call or text. Enter it to prove the number is yours. Calls are not answered until you do.",
         "notSent": "We could not send a code to this number yet. Ask for a new one in a moment.",
+        "expiredBody": "The last code expired. Send a new one to this number.",
         "codeLabel": "Verification code",
         "codeRequired": "Enter the 6-digit code.",
         "submit": "Verify number",

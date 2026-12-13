@@ -30,6 +30,8 @@ export interface VoiceVerifyTarget {
   agentId: string;
   /** False when no code went out yet: offer a new one at once. */
   codeSent: boolean;
+  /** The claim's code expired: only a new code helps. */
+  isExpired?: boolean;
   /** Epoch ms from which another code may be asked for. */
   resendAt: number;
 }
@@ -115,6 +117,10 @@ export function VerifyNumberPanel({
         onError: (failure) => {
           setCode("");
           setError(errorText(failure));
+          // The field was disabled while checking; give focus back to retype.
+          requestAnimationFrame(() =>
+            document.getElementById("voice-verify-code")?.focus(),
+          );
         },
       },
     );
@@ -162,9 +168,11 @@ export function VerifyNumberPanel({
           <bdi dir="ltr">{target.phoneNumber}</bdi>
         </p>
         <p className="text-muted-foreground text-sm">
-          {target.codeSent
-            ? t("channels.voice.verify.body")
-            : t("channels.voice.verify.notSent")}
+          {target.isExpired
+            ? t("channels.voice.verify.expiredBody")
+            : target.codeSent
+              ? t("channels.voice.verify.body")
+              : t("channels.voice.verify.notSent")}
         </p>
       </div>
 
