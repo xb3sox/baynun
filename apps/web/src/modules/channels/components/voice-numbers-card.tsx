@@ -32,11 +32,21 @@ import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { normalizeVoiceNumber, validateVoiceNumberDraft } from "../lib/voice";
+import {
+  normalizeVoiceNumber,
+  validateVoiceNumberDraft,
+  voiceNumberState,
+} from "../lib/voice";
 import { ConfirmAction } from "./confirm-action";
+import {
+  useNow,
+  VerifyNumberPanel,
+  verifyTargetOf,
+} from "./voice-number-verify";
 
 import type { VoiceNumber } from "../lib/api";
 import type { VoiceNumberDraft, VoiceNumberErrors } from "../lib/voice";
+import type { VoiceVerifyTarget } from "./voice-number-verify";
 
 interface AgentOption {
   id: string;
@@ -49,7 +59,8 @@ const EMPTY: VoiceNumberDraft = { agentId: "", phoneNumber: "" };
  * Phone calls (issue #526): an admin connects a number that reaches Wasil
  * through their SIP trunk and picks the agent that answers. Shows the
  * month's call minutes, and warns when calls cannot be answered (no speech
- * provider on this deployment yet, or no minutes left).
+ * provider on this deployment yet, or no minutes left). A number only
+ * counts as connected once the code sent to it is entered (#760).
  */
 export function VoiceNumbersCard({
   organizationId,
@@ -73,6 +84,9 @@ export function VoiceNumbersCard({
   });
   const numbers = query.data?.numbers ?? [];
   const minutes = query.data?.minutes;
+  const [verifying, setVerifying] = useState<VoiceVerifyTarget | null>(null);
+  // Re-checked every 30 s so a claim shows as expired without a reload.
+  const now = useNow(30_000);
 
   return (
     <SettingsCard>
@@ -109,11 +123,22 @@ export function VoiceNumbersCard({
                 </AlertDescription>
               </Alert>
             ) : null}
-            <ConnectNumberForm
-              organizationId={organizationId}
-              agents={agents}
-              agentsReady={agentsReady}
-            />
+            {verifying ? (
+              <VerifyNumberPanel
+                key={verifying.numberId}
+                organizationId={organizationId}
+                target={verifying}
+                onChange={setVerifying}
+                onClose={() => setVerifying(null)}
+              />
+            ) : (
+              <ConnectNumberForm
+                organizationId={organizationId}
+                agents={agents}
+                agentsReady={agentsReady}
+                onPending={setVerifying}
+              />
+            )}
 
             {query.isPending ? (
               <Skeleton className="h-16 w-full" aria-hidden="true" />
@@ -138,6 +163,8 @@ export function VoiceNumbersCard({
                     organizationId={organizationId}
                     number={number}
                     agentName={nameOf(number.agentId)}
+                    now={now}
+                    onVerify={setVerifying}
                   />
                 ))}
               </ul>
@@ -161,10 +188,13 @@ function ConnectNumberForm({
   organizationId,
   agents,
   agentsReady,
+  onPending,
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
+  /** The number now waits for the code sent to it. */
+  onPending: (target: VoiceVerifyTarget) => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -197,19 +227,35 @@ function ConnectNumberForm({
       document.getElementById(`voice-number-${first}`)?.focus();
       return;
     }
+    const body = {
+      agentId: draft.agentId,
+      phoneNumber: normalizeVoiceNumber(draft.phoneNumber),
+      provider: "sip" as const,
+    };
     connect.mutate(
+      { organizationId, body },
       {
-        organizationId,
-        body: {
-          agentId: draft.agentId,
-          phoneNumber: normalizeVoiceNumber(draft.phoneNumber),
-          provider: "sip",
-        },
-      },
-      {
-        onSuccess: () => {
+        onSuccess: (result) => {
           setDraft(EMPTY);
-          toast.add({ title: t("channels.voice.connected"), type: "success" });
+          const pending = verifyTargetOf(
+            result,
+            {
+              agentId: body.agentId,
+              phoneNumber: result.number.phoneNumber,
+            },
+            Date.now(),
+          );
+          if (!pending) {
+            toast.add({
+              title: t("channels.voice.connected"),
+              type: "success",
+            });
+            return;
+          }
+          if (pending.codeSent) {
+            toast.add({ title: t("channels.voice.codeSent"), type: "success" });
+          }
+          onPending(pending);
         },
         onError: (error) => setFormError(errorText(error)),
       },
@@ -347,10 +393,14 @@ function NumberRow({
   organizationId,
   number,
   agentName,
+  now,
+  onVerify,
 }: {
   organizationId: string;
   number: VoiceNumber;
   agentName: string | undefined;
+  now: number;
+  onVerify: (target: VoiceVerifyTarget) => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -368,6 +418,8 @@ function NumberRow({
     },
   });
 
+  const state = voiceNumberState(number, now);
+
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -376,9 +428,15 @@ function NumberRow({
             {number.phoneNumber}
           </bdi>
           <Badge
-            variant={number.status === "connected" ? "success" : "secondary"}
+            variant={
+              state === "connected"
+                ? "success"
+                : state === "expired"
+                  ? "destructive"
+                  : "secondary"
+            }
           >
-            {t(`channels.status.${number.status}`)}
+            {t(STATE_LABEL[state])}
           </Badge>
         </div>
         <p className="text-muted-foreground text-sm">
@@ -386,33 +444,64 @@ function NumberRow({
           <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
         </p>
       </div>
-      <ConfirmAction
-        trigger={
+      <div className="flex flex-wrap gap-2">
+        {state === "awaitingCode" || state === "expired" ? (
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            disabled={disconnect.isPending}
+            variant={state === "awaitingCode" ? "default" : "outline"}
+            onClick={() =>
+              onVerify({
+                numberId: number.id,
+                phoneNumber: number.phoneNumber,
+                agentId: number.agentId,
+                // Unknown here (sent before a reload): the API enforces the wait.
+                codeSent: state === "awaitingCode",
+                resendAt: 0,
+              })
+            }
           >
-            {disconnect.isPending ? (
-              <Spinner aria-hidden="true" />
-            ) : (
-              <Icons.Plug aria-hidden="true" />
-            )}
-            {t("channels.voice.disconnect")}
+            <Icons.Key aria-hidden="true" />
+            {state === "awaitingCode"
+              ? t("channels.voice.enterCode")
+              : t("channels.voice.newCode")}
           </Button>
-        }
-        title={t("channels.voice.disconnectTitle", {
-          number: number.phoneNumber,
-        })}
-        description={t("channels.voice.disconnectBody")}
-        confirmLabel={t("channels.voice.disconnect")}
-        destructive
-        pending={disconnect.isPending}
-        onConfirm={() =>
-          disconnect.mutate({ organizationId, numberId: number.id })
-        }
-      />
+        ) : null}
+        <ConfirmAction
+          trigger={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disconnect.isPending}
+            >
+              {disconnect.isPending ? (
+                <Spinner aria-hidden="true" />
+              ) : (
+                <Icons.Plug aria-hidden="true" />
+              )}
+              {t("channels.voice.disconnect")}
+            </Button>
+          }
+          title={t("channels.voice.disconnectTitle", {
+            number: number.phoneNumber,
+          })}
+          description={t("channels.voice.disconnectBody")}
+          confirmLabel={t("channels.voice.disconnect")}
+          destructive
+          pending={disconnect.isPending}
+          onConfirm={() =>
+            disconnect.mutate({ organizationId, numberId: number.id })
+          }
+        />
+      </div>
     </li>
   );
 }
+
+const STATE_LABEL = {
+  connected: "channels.status.connected",
+  awaitingCode: "channels.voice.awaitingCode",
+  expired: "channels.voice.expired",
+  disabled: "channels.status.disabled",
+} as const;

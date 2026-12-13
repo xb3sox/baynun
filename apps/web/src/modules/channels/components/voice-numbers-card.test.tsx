@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { verifyTargetOf } from "./voice-number-verify";
 import { VoiceNumbersCard } from "./voice-numbers-card";
 
 import type { Root } from "react-dom/client";
@@ -24,9 +25,8 @@ vi.mock("@workspace/i18n", () => ({
     i18n: { language: "en" },
   }),
 }));
-vi.mock("@workspace/ui-web/toast", () => ({
-  toast: { add: vi.fn<() => void>() },
-}));
+const toastAdd = vi.hoisted(() => vi.fn<(toast: { title: string }) => void>());
+vi.mock("@workspace/ui-web/toast", () => ({ toast: { add: toastAdd } }));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -36,6 +36,8 @@ const NUMBER = {
   phoneNumber: "+966112345678",
   provider: "sip",
   status: "connected",
+  verifiedAt: "2026-12-01T00:00:00.000Z",
+  verificationExpiresAt: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
 };
@@ -54,6 +56,7 @@ describe("VoiceNumbersCard", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
+    toastAdd.mockReset();
     vi.stubGlobal("fetch", fetchMock);
     // jsdom has no matchMedia; the disconnect dialog asks for the breakpoint.
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -66,6 +69,15 @@ describe("VoiceNumbersCard", () => {
       removeListener: () => undefined,
       dispatchEvent: () => false,
     }));
+    // input-otp watches its size; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -146,5 +158,265 @@ describe("VoiceNumbersCard", () => {
         ([, init]) => (init?.method ?? "GET").toUpperCase() === "POST",
       ),
     ).toBe(false);
+  });
+
+  describe("code entry (#760)", () => {
+    const PENDING = {
+      ...NUMBER,
+      status: "pending",
+      verifiedAt: null,
+      verificationExpiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    };
+    const LIST = { minutes: MINUTES, providersConfigured: true };
+
+    interface Call {
+      method: string;
+      url: string;
+      body: unknown;
+    }
+
+    /** Answers by route; records every non-GET call. */
+    const serve = (
+      numbers: unknown[],
+      answers: Record<string, () => Response>,
+    ): Call[] => {
+      const calls: Call[] = [];
+      fetchMock.mockImplementation(async (input, init) => {
+        const request = input instanceof Request ? input : null;
+        const url =
+          input instanceof Request
+            ? input.url
+            : input instanceof URL
+              ? input.href
+              : input;
+        const method = (request?.method ?? init?.method ?? "GET").toUpperCase();
+        if (method === "GET") return Response.json({ numbers, ...LIST });
+        const text = request ? await request.clone().text() : init?.body;
+        calls.push({
+          method,
+          url,
+          body: typeof text === "string" && text ? JSON.parse(text) : null,
+        });
+        const key = Object.keys(answers).find((k) => url.endsWith(k));
+        return key ? answers[key]!() : Response.json({}, { status: 500 });
+      });
+      return calls;
+    };
+
+    const mount = async () => {
+      await act(async () =>
+        root.render(
+          <QueryClientProvider client={new QueryClient()}>
+            <VoiceNumbersCard
+              organizationId="org-1"
+              roleKnown
+              canManage
+              agents={[{ id: "agent-1", name: "Support" }]}
+              agentsReady
+              nameOf={() => "Support"}
+            />
+          </QueryClientProvider>,
+        ),
+      );
+    };
+
+    const button = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+        b.textContent?.includes(label),
+      );
+
+    const typeCode = async (code: string) => {
+      const input = host.querySelector<HTMLInputElement>("#voice-verify-code");
+      expect(input).not.toBeNull();
+      await act(async () => {
+        // React tracks the value; set it the way a typed change does.
+        Reflect.set(HTMLInputElement.prototype, "value", code, input ?? {});
+        input?.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    it("shows a pending number as waiting for its code, not connected", async () => {
+      serve([PENDING], {});
+      await mount();
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain("channels.voice.awaitingCode"),
+      );
+      expect(host.textContent).not.toContain("channels.status.connected");
+      expect(button("channels.voice.enterCode")).toBeDefined();
+    });
+
+    it("shows an expired claim and offers a new code", async () => {
+      serve(
+        [
+          {
+            ...PENDING,
+            verificationExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+          },
+        ],
+        {},
+      );
+      await mount();
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain("channels.voice.expired"),
+      );
+      expect(button("channels.voice.newCode")).toBeDefined();
+    });
+
+    it("rejects a wrong code with a clear error and keeps the step open", async () => {
+      const calls = serve([PENDING], {
+        "/verify": () =>
+          Response.json(
+            { code: "voice.wrong_code", message: "That code is not right" },
+            { status: 422 },
+          ),
+      });
+      await mount();
+      await vi.waitFor(() =>
+        expect(button("channels.voice.enterCode")).toBeDefined(),
+      );
+      await act(async () => button("channels.voice.enterCode")?.click());
+      expect(host.textContent).toContain("channels.voice.verify.title");
+      await typeCode("123456");
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain("channels.errors.voiceWrongCode"),
+      );
+      expect(calls).toEqual([
+        {
+          method: "POST",
+          url: expect.stringContaining(
+            "/api/organizations/org-1/channels/voice/numbers/vn-1/verify",
+          ),
+          body: { code: "123456" },
+        },
+      ]);
+      expect(host.textContent).toContain("channels.voice.verify.title");
+    });
+
+    it("needs all six digits before sending", async () => {
+      const calls = serve([PENDING], {});
+      await mount();
+      await vi.waitFor(() =>
+        expect(button("channels.voice.enterCode")).toBeDefined(),
+      );
+      await act(async () => button("channels.voice.enterCode")?.click());
+      await typeCode("123");
+      await act(async () => button("channels.voice.verify.submit")?.click());
+      expect(host.textContent).toContain("channels.voice.verify.codeRequired");
+      expect(calls).toEqual([]);
+    });
+
+    it("connects the number once the right code is entered", async () => {
+      serve([PENDING], {
+        "/verify": () =>
+          Response.json({
+            number: { ...NUMBER, verifiedAt: "2026-12-13T10:00:00.000Z" },
+          }),
+      });
+      await mount();
+      await vi.waitFor(() =>
+        expect(button("channels.voice.enterCode")).toBeDefined(),
+      );
+      await act(async () => button("channels.voice.enterCode")?.click());
+      await typeCode("654321");
+      await vi.waitFor(() =>
+        expect(toastAdd).toHaveBeenCalledWith(
+          expect.objectContaining({ title: "channels.voice.verify.verified" }),
+        ),
+      );
+      expect(host.textContent).not.toContain("channels.voice.verify.title");
+    });
+
+    it("waits before another code can be sent", async () => {
+      const calls = serve([PENDING], {
+        "/channels/voice/numbers": () =>
+          Response.json(
+            {
+              number: PENDING,
+              verification: {
+                method: "code",
+                codeSent: true,
+                expiresAt: PENDING.verificationExpiresAt,
+              },
+            },
+            { status: 201 },
+          ),
+      });
+      await mount();
+      await vi.waitFor(() =>
+        expect(button("channels.voice.enterCode")).toBeDefined(),
+      );
+      await act(async () => button("channels.voice.enterCode")?.click());
+      const resend = button("channels.voice.verify.resend");
+      expect(resend?.disabled).toBe(false);
+      await act(async () => resend?.click());
+      await vi.waitFor(() =>
+        expect(button("channels.voice.verify.resendIn")?.disabled).toBe(true),
+      );
+      expect(calls).toEqual([
+        {
+          method: "POST",
+          url: expect.stringContaining(
+            "/api/organizations/org-1/channels/voice/numbers",
+          ),
+          body: {
+            agentId: "agent-1",
+            phoneNumber: "+966112345678",
+            provider: "sip",
+          },
+        },
+      ]);
+      expect(toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "channels.voice.codeSent" }),
+      );
+    });
+  });
+});
+
+/** #760: what a connect answer means for the next screen. */
+describe("verifyTargetOf", () => {
+  const number = { agentId: "agent-1", phoneNumber: "+966112345678" };
+
+  it("asks for the code after a code was sent, with a 60 s wait", () => {
+    expect(
+      verifyTargetOf(
+        {
+          number: { id: "vn-1", verifiedAt: null },
+          verification: { codeSent: true },
+        },
+        number,
+        1_000,
+      ),
+    ).toEqual({
+      ...number,
+      numberId: "vn-1",
+      codeSent: true,
+      resendAt: 61_000,
+    });
+  });
+
+  it("lets a new code be asked for at once when none went out", () => {
+    expect(
+      verifyTargetOf(
+        {
+          number: { id: "vn-1", verifiedAt: null },
+          verification: { codeSent: false },
+        },
+        number,
+        1_000,
+      )?.resendAt,
+    ).toBe(0);
+  });
+
+  it("skips the step for a number already proven", () => {
+    expect(
+      verifyTargetOf(
+        {
+          number: { id: "vn-1", verifiedAt: "2026-12-13T10:00:00.000Z" },
+          verification: { codeSent: false },
+        },
+        number,
+        1_000,
+      ),
+    ).toBeNull();
   });
 });
