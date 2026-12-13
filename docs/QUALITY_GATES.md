@@ -105,15 +105,15 @@ Run inside the E2E route matrix (`apps/web/e2e/routes.ts`,
 **Client JS** (`pnpm --filter web build && pnpm --filter web perf:budget`, gzip,
 after the build in `tests.yml`): limits in `apps/web/perf-budgets.json`.
 
-| Budget                        | Limit  | Measured 2026-12-08 | Note                                 |
+| Budget                        | Limit  | Measured 2026-12-12 | Note                                 |
 | :---------------------------- | :----- | :------------------ | :----------------------------------- |
-| Shared root JS                | 190 KB | 174.8 KB            | Target                               |
-| Root `[locale]` layout JS     | 215 KB | 211.1 KB            | Ratchet                              |
-| Marketing home, route JS      | 120 KB | 103.4 KB            | Per-route increment                  |
-| Marketing home, first load    | 495 KB | 489.3 KB            | Ratchet; target 120 KB not met (#97) |
-| Marketing pricing, route JS   | 120 KB | 97.4 KB             | Per-route increment                  |
-| Marketing pricing, first load | 490 KB | 483.3 KB            | Ratchet; target 120 KB not met (#97) |
-| Widget (`public/widget.js`)   | 20 KB  | 13.1 KB             | Target                               |
+| Shared root JS                | 190 KB | 173.9 KB            | Target                               |
+| Root `[locale]` layout JS     | 182 KB | 177.7 KB            | Ratchet                              |
+| Marketing home, route JS      | 120 KB | 100.3 KB            | Per-route increment                  |
+| Marketing home, first load    | 458 KB | 451.9 KB            | Ratchet; target 120 KB not met (#97) |
+| Marketing pricing, route JS   | 120 KB | 98.7 KB             | Per-route increment                  |
+| Marketing pricing, first load | 455 KB | 450.3 KB            | Ratchet; target 120 KB not met (#97) |
+| Widget (`public/widget.js`)   | 20 KB  | 14.8 KB             | Target                               |
 
 A ratchet is the measured value plus about 1 %: it stops growth, and is
 lowered as the bundle is trimmed. Raise it only with a reason in the PR.
