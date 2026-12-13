@@ -223,6 +223,11 @@ export type ChannelsErrorKey =
   | "telegramNotConfigured"
   | "voiceInvalidNumber"
   | "voiceNumberTaken"
+  | "voiceWrongCode"
+  | "voiceCodeExpired"
+  | "voiceTooManyAttempts"
+  | "voiceCodeRecentlySent"
+  | "voiceTooManyClaims"
   | "metaNotConfigured"
   | "metaInvalidState"
   | "chatwootTaken"
@@ -268,6 +273,16 @@ export function channelsErrorKey(
       return "voiceInvalidNumber";
     case "voice.number_taken":
       return "voiceNumberTaken";
+    case "voice.wrong_code":
+      return "voiceWrongCode";
+    case "voice.code_expired":
+      return "voiceCodeExpired";
+    case "voice.too_many_attempts":
+      return "voiceTooManyAttempts";
+    case "voice.code_recently_sent":
+      return "voiceCodeRecentlySent";
+    case "voice.too_many_claims":
+      return "voiceTooManyClaims";
     case "meta.not_configured":
       return "metaNotConfigured";
     case "meta.invalid_state":
