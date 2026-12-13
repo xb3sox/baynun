@@ -176,6 +176,19 @@ export async function handleInboundCall(input: {
         recorder = input.recorder;
       }
     }
+    if (limit.signal.aborted) {
+      // Minutes ran out during the notice: hang up, never start the session.
+      endedAt = new Date();
+      reason = "minutes_exhausted";
+      await transport.hangup();
+      return {
+        answered: true,
+        callId: call.id,
+        status,
+        turns: 0,
+        bargeIns: 0,
+      };
+    }
     const result = await runVoiceSession({
       providers,
       transport: input.transport,

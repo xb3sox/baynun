@@ -126,7 +126,26 @@ export async function playRecordingNotice(input: {
     if (input.signal?.aborted) return;
     await input.transport.play(chunk);
   }
-  await input.transport.drain();
+  await untilAborted(input.transport.drain(), input.signal);
+}
+
+/** Settles with `task`, or as soon as `signal` aborts. */
+async function untilAborted(
+  task: Promise<void>,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  if (!signal) return task;
+  if (signal.aborted) return;
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<void>((resolve) => {
+    onAbort = resolve;
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    await Promise.race([task, aborted]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
 }
 
 /** Stops the recorder, giving up (null) after `timeoutMs`. */

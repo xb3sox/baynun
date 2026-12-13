@@ -45,7 +45,11 @@ import {
 } from "../modules/voice/fake";
 import { createFakeCallRecorder } from "../modules/voice/fake-recorder";
 import { setVoiceProviders } from "../modules/voice/providers";
-import { RECORDING_NOTICE, stopRecorder } from "../modules/voice/recording";
+import {
+  playRecordingNotice,
+  RECORDING_NOTICE,
+  stopRecorder,
+} from "../modules/voice/recording";
 import { fakeAnalysisModel } from "./fake-analysis-model";
 
 import type { FakeCallTransport } from "../modules/voice/fake";
@@ -488,6 +492,26 @@ describe("call transcripts and recordings (issue #529)", () => {
     expect(recorder!.started).toBe(false);
     expect(transport.played.join(" ")).not.toContain("ar-SA:مسجلة");
     expect(await recordingsOf(row.conversationId)).toEqual([]);
+  });
+
+  it("stops waiting for the notice when the call's minutes run out", async () => {
+    const transport = Object.assign(createFakeCallTransport(), {
+      drain: () => new Promise<void>(() => undefined),
+    });
+    const limit = new AbortController();
+    setTimeout(() => limit.abort(), 10);
+    await expect(
+      playRecordingNotice({
+        providers: {
+          stt: createFakeSpeechToText(),
+          tts: createFakeTextToSpeech(),
+        },
+        transport,
+        language: "ar-SA",
+        signal: limit.signal,
+      }),
+    ).resolves.toBeUndefined();
+    expect(limit.signal.aborted).toBe(true);
   });
 
   it("gives up on a recorder that never stops, so the call still ends", async () => {
