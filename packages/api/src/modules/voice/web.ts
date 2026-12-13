@@ -154,13 +154,13 @@ export function webCallBillEnd(
   now: Date,
 ): Date {
   const answeredAt = (row.answeredAt ?? row.startedAt).getTime();
-  return new Date(
-    Math.min(
-      now.getTime(),
-      answeredAt + row.allowedMinutes * 60_000,
-      row.updatedAt.getTime() + WEB_CALL_STALE_MS,
-    ),
-  );
+  const lastTurn = row.updatedAt.getTime();
+  // Abandoned: the same end the quota count and `closeStaleWebCalls` use.
+  const end =
+    now.getTime() - lastTurn >= WEB_CALL_STALE_MS
+      ? lastTurn + WEB_CALL_TAIL_MS
+      : now.getTime();
+  return new Date(Math.min(end, answeredAt + row.allowedMinutes * 60_000));
 }
 
 /** Ends the workspace's abandoned web calls, billed to their last turn. */
@@ -180,11 +180,10 @@ export async function closeStaleWebCalls(
       ),
     );
   for (const row of stale) {
-    const tail = new Date(row.updatedAt.getTime() + WEB_CALL_TAIL_MS);
     await endInboundCall(
       row.id,
       { status: "completed", reason: "abandoned" },
-      webCallBillEnd(row, tail),
+      webCallBillEnd(row, now),
     );
   }
 }

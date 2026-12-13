@@ -427,6 +427,30 @@ describe("web call from the widget (issue #527)", () => {
     });
   });
 
+  it("bills a late hang-up like an abandoned call: last turn plus a minute", async () => {
+    setVoiceProviders(fakeProviders());
+    const late = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: late });
+    const row = await callRow(late);
+    // Topped up to 4 minutes at its last turn, 1:30 in; the hang-up beacon
+    // arrives long after.
+    const answeredAt = new Date(Date.now() - 20 * 60_000);
+    await db
+      .update(voiceCall)
+      .set({
+        answeredAt,
+        allowedMinutes: 4,
+        updatedAt: new Date(answeredAt.getTime() + 90_000),
+      })
+      .where(eq(voiceCall.id, row!.id));
+    await endCall(late);
+    expect(await callRow(late)).toMatchObject({
+      status: "completed",
+      durationSeconds: 150,
+      billedMinutes: 3,
+    });
+  });
+
   it("holds and bills an abandoned call only to its last turn plus a minute", async () => {
     setVoiceProviders(fakeProviders());
     const gone = newCallId();

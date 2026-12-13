@@ -1072,10 +1072,12 @@ function boot() {
         return;
       }
       showError(null);
-      callId = newCallId((b) => crypto.getRandomValues(b));
+      const id = newCallId((b) => crypto.getRandomValues(b));
+      callId = id;
       call = startVoiceCall({
-        transcribe: transcribeTurn,
-        respond: speakTurn,
+        // Bound to this call: a turn left over from it never bills the next.
+        transcribe: (audio) => transcribeTurn(id, audio),
+        respond: (text) => speakTurn(id, text),
         onState: (state) => setCallUi(true, CALL_TEXT[state]),
         onError: (error) => {
           call = null;
@@ -1108,9 +1110,9 @@ function boot() {
       }
     }
 
-    async function transcribeTurn(audio: Blob): Promise<string> {
+    async function transcribeTurn(id: string, audio: Blob): Promise<string> {
       const current = liveSession();
-      const query = new URLSearchParams({ lang, callId });
+      const query = new URLSearchParams({ lang, callId: id });
       if (current) query.set("conversationId", current.conversationId);
       const res = await fetch(`${api}/voice/transcribe?${query}`, {
         method: "POST",
@@ -1126,17 +1128,19 @@ function boot() {
       return typeof data.text === "string" ? data.text : "";
     }
 
-    async function speakTurn(text: string): Promise<Blob | null> {
+    async function speakTurn(id: string, text: string): Promise<Blob | null> {
       // A typed turn still streaming: let it finish, then send the words.
       for (let waited = 0; waited < 30_000; waited += 250) {
         if (!busy) break;
         await new Promise((r) => setTimeout(r, 250));
       }
       const answer = await send(text.slice(0, MAX_CHARS));
+      // Hung up while the reply streamed: nothing more to speak or bill.
+      if (id !== callId) return null;
       const current = liveSession();
       if (!answer?.id || !current) return null;
       const res = await fetch(
-        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}&callId=${callId}`,
+        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}&callId=${id}`,
         {
           method: "POST",
           credentials: "omit",
