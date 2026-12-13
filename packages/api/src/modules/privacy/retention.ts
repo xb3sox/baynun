@@ -31,7 +31,7 @@ import {
 import { db } from "@workspace/db/server";
 import { getDeleteUrl } from "@workspace/storage/server";
 
-import { recordAuditEvent } from "../audit/service";
+import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
 
 import type { SQL } from "@workspace/db";
 
@@ -69,11 +69,13 @@ export async function updateConversationRetentionDays(input: {
   userAgent?: string | null;
 }): Promise<RetentionDays | null> {
   return db.transaction(async (tx) => {
+    // Audit chain, then the organization row: the audit lock order (#736).
+    await acquireWorkspaceAuditLock(tx, input.workspaceId);
     const [previous] = await tx
       .select({ days: organization.conversationRetentionDays })
       .from(organization)
       .where(eq(organization.id, input.workspaceId))
-      .for("update")
+      .for("no key update")
       .limit(1);
     const from = toRetentionDays(previous?.days ?? null);
     if (from === input.retentionDays) return from;

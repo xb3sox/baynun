@@ -15,6 +15,7 @@ import type {
   SpreadRevenue,
   WhatsAppTemplateCount,
 } from "./calc";
+import type { SQL } from "@workspace/db";
 
 /** The pool or a transaction. */
 export type Executor =
@@ -105,10 +106,38 @@ async function getAiCosts(executor: Executor, start: Date, end: Date) {
 }
 
 /** Delivered (charged) template sends on WhatsApp, by template category. */
-async function getWhatsAppTemplateCounts(
+function getWhatsAppTemplateCounts(
   executor: Executor,
   start: Date,
   end: Date,
+): Promise<WhatsAppTemplateCount[]> {
+  return countWhatsAppTemplates(executor, start, end, sql`true`);
+}
+
+/**
+ * One workspace's charged template sends (the usage page, #413). Always
+ * filtered: an empty id is refused, never read as "every workspace".
+ */
+export async function getWorkspaceWhatsAppTemplateCounts(
+  executor: Executor,
+  start: Date,
+  end: Date,
+  workspaceId: string,
+): Promise<WhatsAppTemplateCount[]> {
+  if (!workspaceId) throw new Error("workspaceId is required");
+  return countWhatsAppTemplates(
+    executor,
+    start,
+    end,
+    sql`c.workspace_id = ${workspaceId}`,
+  );
+}
+
+async function countWhatsAppTemplates(
+  executor: Executor,
+  start: Date,
+  end: Date,
+  scope: SQL,
 ): Promise<WhatsAppTemplateCount[]> {
   const rows = await executor.execute<{
     workspaceId: string;
@@ -122,10 +151,12 @@ async function getWhatsAppTemplateCounts(
     join conversation c on c.id = m.conversation_id
     left join whatsapp_template t
       on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
+      and t.workspace_id = c.workspace_id
     where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
       and c.channel = 'whatsapp'
       and m.metadata ? 'whatsappTemplate'
       and m.delivery_status in ('delivered', 'read')
+      and ${scope}
     group by c.workspace_id, t.category
   `);
   return rows.map((row) => ({

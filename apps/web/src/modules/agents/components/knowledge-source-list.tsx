@@ -7,7 +7,6 @@ import { useTranslation } from "@workspace/i18n";
 import { helpCenterPath } from "@workspace/shared/utils";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
-import { Card } from "@workspace/ui-web/card";
 import {
   Dialog,
   DialogContent,
@@ -95,27 +94,25 @@ export function KnowledgeSourceList({
   // against a clock that keeps moving, so a passed time turns into "pending".
   const clock = useClock();
   return (
-    <Card>
-      <ul className="divide-y">
-        {sources.map((source) => (
-          <SourceRow
-            key={source.id}
-            source={source}
-            now={now}
-            clock={clock}
-            retrying={retryingIds.has(source.id)}
-            canSchedule={canSchedule}
-            savingSchedule={savingScheduleIds.has(source.id)}
-            onScheduleChange={onScheduleChange}
-            publishing={publishingIds.has(source.id)}
-            onPublishChange={onPublishChange}
-            onRetry={onRetry}
-            onEdit={onEdit}
-            onDelete={onDelete}
-          />
-        ))}
-      </ul>
-    </Card>
+    <ul className="flex flex-col gap-2">
+      {sources.map((source) => (
+        <SourceRow
+          key={source.id}
+          source={source}
+          now={now}
+          clock={clock}
+          retrying={retryingIds.has(source.id)}
+          canSchedule={canSchedule}
+          savingSchedule={savingScheduleIds.has(source.id)}
+          onScheduleChange={onScheduleChange}
+          publishing={publishingIds.has(source.id)}
+          onPublishChange={onPublishChange}
+          onRetry={onRetry}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -228,7 +225,7 @@ function SourceRow({
   ].filter((part): part is string => part !== null);
 
   return (
-    <li className="flex flex-wrap items-start gap-3 p-4">
+    <li className="bg-muted/60 flex flex-wrap items-start gap-3 rounded-xl p-4">
       <span className="bg-accent text-accent-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
         <Icon aria-hidden className="size-4" />
       </span>
