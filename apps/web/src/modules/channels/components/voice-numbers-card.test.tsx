@@ -39,9 +39,13 @@ const NUMBER = {
   status: "connected",
   verifiedAt: "2026-12-01T00:00:00.000Z",
   verificationExpiresAt: null,
+  recordCalls: false,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
 };
+
+const isPatch = ([, init]: Parameters<typeof fetch>) =>
+  (init?.method ?? "GET").toUpperCase() === "PATCH";
 
 interface List {
   numbers: unknown[];
@@ -126,6 +130,34 @@ describe("VoiceNumbersCard", () => {
     const [input] = fetchMock.mock.calls[0] ?? [];
     const url = input instanceof Request ? input.url : input?.toString();
     expect(url).toContain("/api/organizations/org-1/channels/voice/numbers");
+  });
+
+  it("turns call recording on for a number (#529)", async () => {
+    await render({
+      numbers: [NUMBER],
+      minutes: MINUTES,
+      providersConfigured: true,
+    });
+    const toggle = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[role="switch"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("channels.voice.recordCallsHint");
+    fetchMock.mockResolvedValue(
+      Response.json({ number: { ...NUMBER, recordCalls: true } }),
+    );
+    await act(async () => toggle.click());
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(isPatch)).toBe(true),
+    );
+    const [url, init] = fetchMock.mock.calls.find(isPatch)!;
+    const href =
+      typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+    expect(href).toContain("/channels/voice/numbers/vn-1");
+    const body = typeof init?.body === "string" ? init.body : "";
+    expect(JSON.parse(body)).toEqual({ recordCalls: true });
   });
 
   it("warns when calls cannot be answered", async () => {

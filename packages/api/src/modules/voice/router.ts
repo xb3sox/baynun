@@ -12,6 +12,7 @@ import {
 import { extractRequestAuditMeta } from "../audit/service";
 import { getVoiceMinuteQuota } from "./metering";
 import { getVoiceProviders } from "./providers";
+import { setVoiceNumberRecording } from "./recording";
 import {
   connectVoiceNumber,
   disconnectVoiceNumber,
@@ -38,6 +39,8 @@ const verifySchema = z.object({
     .trim()
     .regex(/^\d{6}$/),
 });
+
+const recordingSchema = z.object({ recordCalls: z.boolean() });
 
 const memberAtLeast =
   (role: MemberRole) =>
@@ -95,6 +98,19 @@ export const voiceChannelRouter = new Hono<{ Variables: { user: User } }>()
         actorOf(c),
         c.req.param("numberId"),
         c.req.valid("json").code,
+      );
+      return c.json({ number: serializeVoiceNumber(row) });
+    },
+  )
+  .patch(
+    "/numbers/:numberId",
+    memberAtLeast(MemberRole.ADMIN),
+    validate("json", recordingSchema),
+    async (c) => {
+      const row = await setVoiceNumberRecording(
+        actorOf(c),
+        c.req.param("numberId"),
+        c.req.valid("json").recordCalls,
       );
       return c.json({ number: serializeVoiceNumber(row) });
     },

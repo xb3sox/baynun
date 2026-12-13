@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -53,6 +54,9 @@ export const voiceNumber = pgTable(
     // An unproven claim frees the number after this.
     verificationExpiresAt: timestamp(),
     verificationAttempts: integer().notNull().default(0),
+    // Issue #529: record calls (off by default). On, callers hear a
+    // recording notice first and the audio is kept with the call's thread.
+    recordCalls: boolean().notNull().default(false),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()

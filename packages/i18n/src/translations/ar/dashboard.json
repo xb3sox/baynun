@@ -2399,7 +2399,8 @@
     },
     "voiceCall": {
       "completed": "انتهت المكالمة · {{duration}}",
-      "failed": "انقطعت المكالمة · {{duration}}"
+      "failed": "انقطعت المكالمة · {{duration}}",
+      "recording": "تسجيل المكالمة"
     },
     "voiceTransfer": {
       "connected": "حُوّلت المكالمة إلى أحد الموظفين",
@@ -3245,6 +3246,10 @@
       "disconnect": "فصل",
       "disconnectTitle": "فصل {{number}}؟",
       "disconnectBody": "لن يرد الوكيل على المكالمات إلى هذا الرقم بعد الآن. تبقى المكالمات السابقة في صندوق الوارد.",
+      "recordCalls": "تسجيل المكالمات",
+      "recordCallsHint": "يسمع المتصل أولاً أن المكالمة مسجلة. يُحفظ التسجيل مع المكالمة في صندوق الوارد ويُحذف معها.",
+      "recordingOn": "صارت المكالمات إلى {{number}} مسجلة",
+      "recordingOff": "توقف تسجيل المكالمات إلى {{number}}",
       "disconnected": "تم فصل رقم الهاتف",
       "minutes": "استُخدمت {{used}} من {{limit}} دقيقة اتصال هذا الشهر",
       "noMinutesTitle": "لم تتبقَّ دقائق اتصال",

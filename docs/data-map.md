@@ -79,6 +79,21 @@ measured against.
   bucket keeps old object versions after a delete; keep versioning off or
   add a lifecycle rule for `workspaces/*/conversations/`.
 
+### Phone calls (issues #526, #529)
+
+- Transcript: each caller utterance and agent reply is a message of the
+  call's inbox thread (`voice` channel), so export, retention and erase
+  treat it like any other conversation.
+- Recording: off by default; an admin turns it on per number
+  (`voice_number.record_calls`, `PATCH …/channels/voice/numbers/:id`,
+  audited as `voice.recording_updated`). Callers hear a recording notice in
+  full before the recorder starts. The audio is one attachment of the
+  call's "call ended" event under
+  `workspaces/<ws>/conversations/<conv>/recordings/` (audited as
+  `voice.call_recorded`), so the retention sweep, contact erase and
+  workspace erase delete it with the thread. The final PDPL position for
+  call audio is recorded in #481.
+
 ### Erase
 
 - Contact erase — `POST /api/organizations/:id/privacy/contacts/:contactId/erase`

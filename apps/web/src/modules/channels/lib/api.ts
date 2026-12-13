@@ -387,6 +387,24 @@ const mutations = {
         }),
       ),
   }),
+  setVoiceRecording: mutationOptions({
+    mutationKey: [KEY, "set-voice-recording"],
+    mutationFn: ({
+      organizationId,
+      numberId,
+      recordCalls,
+    }: {
+      organizationId: string;
+      numberId: string;
+      recordCalls: boolean;
+    }) =>
+      unwrap(
+        voiceNumbers()[":numberId"].$patch({
+          param: { id: organizationId, numberId },
+          json: { recordCalls },
+        }),
+      ),
+  }),
   disconnectVoiceNumber: mutationOptions({
     mutationKey: [KEY, "disconnect-voice-number"],
     mutationFn: ({
