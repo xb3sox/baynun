@@ -31,6 +31,14 @@ const rawHybridRowSchema = z.object({
 export const DEFAULT_VECTOR_DIMENSIONS = EMBEDDING_VECTOR_DIMENSIONS;
 /** Floor for hnsw.ef_search; pgvector's default is 40. */
 const HNSW_EF_SEARCH = 100;
+/**
+ * Tenants with at most this many chunks skip the HNSW walk and are ranked
+ * exactly: cheap at this size, and the result no longer depends on other
+ * tenants' rows in the shared graph (#763). Kept below the 200-chunk tenant
+ * in hybrid-tenant-recall.test.ts so its forced-plan case still walks the
+ * index.
+ */
+const EXACT_SCAN_MAX_ROWS = 100;
 /** Points per UPDATE … FROM (VALUES …) statement. */
 const UPSERT_BATCH_SIZE = 200;
 
@@ -164,6 +172,9 @@ export function createPgVectorStore(
       // the filter, but only up to hnsw.max_scan_tuples, so dense_exact
       // re-runs the leg exactly whenever dense_ann comes back short (the
       // tenant has fewer rows than the limit, or the walk hit its budget).
+      // A tenant with at most EXACT_SCAN_MAX_ROWS chunks skips the walk and
+      // is ranked exactly: an approximate page depends on other tenants'
+      // rows in the graph, so the same query could rank differently.
       // "+ 0" keeps the planner off the HNSW index there: it ranks the
       // tenant's own rows via the (workspace_id, agent_id) index. Relaxed
       // order can be slightly out of order, so ranks re-sort on "distance + 0"
@@ -175,14 +186,23 @@ export function createPgVectorStore(
           sql`SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', ${String(Math.max(candidateLimit, HNSW_EF_SEARCH))}, true)`,
         );
         return tx.execute(sql`
-        WITH dense_ann AS MATERIALIZED (
+        WITH tenant_size AS MATERIALIZED (
+          SELECT count(*) AS n FROM (
+            SELECT 1 FROM document_chunk dc
+            INNER JOIN data_source ds ON ds.id = dc.source_id
+            WHERE ${tenantFilter}
+            LIMIT ${EXACT_SCAN_MAX_ROWS + 1}
+          ) t
+        ),
+        dense_ann AS MATERIALIZED (
           SELECT
             dc.id, dc.source_id, ds.name AS source_name, dc.content,
             dc.page_number, dc.heading, ds.type::text AS source_type,
             dc.embedding <=> ${vectorLiteral}::vector AS distance
           FROM document_chunk dc
           INNER JOIN data_source ds ON ds.id = dc.source_id
-          WHERE ${tenantFilter}
+          WHERE (SELECT n FROM tenant_size) > ${EXACT_SCAN_MAX_ROWS}
+            AND ${tenantFilter}
           ORDER BY dc.embedding <=> ${vectorLiteral}::vector ASC
           LIMIT ${candidateLimit}
         ),
@@ -193,7 +213,10 @@ export function createPgVectorStore(
             (dc.embedding <=> ${vectorLiteral}::vector) + 0 AS distance
           FROM document_chunk dc
           INNER JOIN data_source ds ON ds.id = dc.source_id
-          WHERE (SELECT count(*) FROM dense_ann) < ${candidateLimit}
+          WHERE (
+              (SELECT n FROM tenant_size) <= ${EXACT_SCAN_MAX_ROWS}
+              OR (SELECT count(*) FROM dense_ann) < ${candidateLimit}
+            )
             AND ${tenantFilter}
           ORDER BY (dc.embedding <=> ${vectorLiteral}::vector) + 0 ASC, dc.id
           LIMIT ${candidateLimit}
@@ -233,11 +256,12 @@ export function createPgVectorStore(
             AND COALESCE(d.dense_score, f.dense_score) >= ${Math.max(parsed.scoreThreshold * 0.5, 0.1)}
           )
         -- On a tie a Q&A answer, written for exactly this kind of question,
-        -- comes before free text.
+        -- comes before free text; the id makes any remaining tie stable.
         ORDER BY
           rrf_score DESC,
           (COALESCE(d.source_type, f.source_type) = 'qa') DESC,
-          dense_score DESC
+          dense_score DESC,
+          COALESCE(d.id, f.id)
         LIMIT ${parsed.limit}
       `);
       });
