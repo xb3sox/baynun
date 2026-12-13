@@ -9,6 +9,9 @@ import type {
   SpeechToText,
   TextToSpeech,
   TranscriptEvent,
+  TransferOptions,
+  TransferResult,
+  TransferTarget,
 } from "./providers";
 
 const encoder = new TextEncoder();
@@ -78,9 +81,23 @@ export interface FakeCallTransport extends CallTransport {
   readonly hungUp: boolean;
   /** Resolves once agent audio containing `text` has been played. */
   waitForPlayed(text: string): Promise<void>;
+  /** Transfers asked for, in order (issue #528). */
+  readonly transfers: Array<{ target: TransferTarget; summary: string }>;
 }
 
-export function createFakeCallTransport(): FakeCallTransport {
+export interface FakeCallTransportOptions {
+  /**
+   * How each transfer ends (issue #528); omit for a bridge that cannot
+   * transfer. An answered transfer takes the caller off the AI's line.
+   */
+  answerTransfer?: (
+    target: TransferTarget,
+  ) => TransferResult | Promise<TransferResult>;
+}
+
+export function createFakeCallTransport(
+  options: FakeCallTransportOptions = {},
+): FakeCallTransport {
   const queue: AudioChunk[] = [];
   let ended = false;
   let wake: (() => void) | null = null;
@@ -88,6 +105,8 @@ export function createFakeCallTransport(): FakeCallTransport {
   const watchers: Array<{ text: string; resolve: () => void }> = [];
   let clears = 0;
   let hungUp = false;
+  const transfers: Array<{ target: TransferTarget; summary: string }> = [];
+  const answerTransfer = options.answerTransfer;
 
   const notify = () => {
     wake?.();
@@ -145,5 +164,23 @@ export function createFakeCallTransport(): FakeCallTransport {
       if (played.join(" ").includes(text)) return Promise.resolve();
       return new Promise((resolve) => watchers.push({ text, resolve }));
     },
+    get transfers() {
+      return transfers;
+    },
+    ...(answerTransfer && {
+      async transfer(
+        target: TransferTarget,
+        { summary }: TransferOptions,
+      ): Promise<TransferResult> {
+        transfers.push({ target, summary });
+        const result = await answerTransfer(target);
+        if (result.answered) {
+          // Bridged to the staff member: the AI no longer hears the caller.
+          ended = true;
+          notify();
+        }
+        return result;
+      },
+    }),
   };
 }

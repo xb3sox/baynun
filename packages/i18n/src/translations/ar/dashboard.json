@@ -2400,6 +2400,11 @@
     "voiceCall": {
       "completed": "انتهت المكالمة · {{duration}}",
       "failed": "انقطعت المكالمة · {{duration}}"
+    },
+    "voiceTransfer": {
+      "connected": "حُوّلت المكالمة إلى أحد الموظفين",
+      "callback": "لم يرد أحد على التحويل · اتصل به على {{number}}",
+      "noAnswer": "لم يرد أحد على التحويل · طلب المتصل معاودة الاتصال"
     }
   },
   "records": {
