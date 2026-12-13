@@ -9,10 +9,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { eq, inArray } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
   allowedDomain,
+  message,
   organization,
   user,
   voiceCall,
@@ -25,6 +26,7 @@ import {
   createFakeTextToSpeech,
   fakeAudio,
 } from "../modules/voice/fake";
+import { getVoiceMinuteQuota } from "../modules/voice/metering";
 import { setVoiceProviders } from "../modules/voice/providers";
 
 const AI_TEXT = "We open at **9** in the morning.";
@@ -108,15 +110,31 @@ const RUN_ID = crypto.randomUUID().slice(0, 8);
 const orgIds: string[] = [];
 const userIds: string[] = [];
 
+/** A widget call id: 32 random hex characters. */
+const newCallId = () => crypto.randomUUID().replaceAll("-", "");
+
 const fakeProviders = () => ({
   stt: createFakeSpeechToText(),
   tts: createFakeTextToSpeech(),
 });
 
+/** The `voice_call` row of web call `callId`. */
+async function callRow(callId: string) {
+  const [row] = await db
+    .select()
+    .from(voiceCall)
+    .where(
+      and(eq(voiceCall.provider, "web"), eq(voiceCall.providerCallId, callId)),
+    );
+  return row;
+}
+
 describe("web call from the widget (issue #527)", () => {
   let agentId = "";
   let workspaceId = "";
   const api = () => `${ORIGIN}/api/widget/${agentId}`;
+  /** The call the helpers' turns belong to, unless one is passed. */
+  const defaultCallId = newCallId();
 
   function transcribe(
     audio: Uint8Array,
@@ -125,9 +143,12 @@ describe("web call from the widget (issue #527)", () => {
       conversationId?: string;
       token?: string;
       type?: string;
+      callId?: string | null;
     } = {},
   ) {
     const query = new URLSearchParams({ lang: opts.lang ?? "ar" });
+    const callId = opts.callId === undefined ? defaultCallId : opts.callId;
+    if (callId) query.set("callId", callId);
     if (opts.conversationId) query.set("conversationId", opts.conversationId);
     return appRouter.request(`${api()}/voice/transcribe?${query}`, {
       method: "POST",
@@ -145,9 +166,10 @@ describe("web call from the widget (issue #527)", () => {
     messageId: string,
     token: string,
     lang = "ar",
+    callId = defaultCallId,
   ) {
     return appRouter.request(
-      `${api()}/conversations/${conversationId}/messages/${messageId}/speech?lang=${lang}`,
+      `${api()}/conversations/${conversationId}/messages/${messageId}/speech?lang=${lang}&callId=${callId}`,
       { method: "POST", headers: { origin: SITE, "x-visitor-token": token } },
     );
   }
@@ -320,8 +342,150 @@ describe("web call from the widget (issue #527)", () => {
     expect(text.status).toBe(415);
   });
 
+  function endCall(callId: string) {
+    return appRouter.request(`${api()}/voice/calls/${callId}/end`, {
+      method: "POST",
+      headers: { origin: SITE },
+    });
+  }
+
+  it("bills a web call's minutes like a phone call, in its thread (#755)", async () => {
+    setVoiceProviders(fakeProviders());
+    expect((await transcribe(fakeAudio("hi"), { callId: null })).status).toBe(
+      400,
+    );
+    const callId = newCallId();
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(200);
+    const answered = await callRow(callId);
+    // A small first reservation: an abusive call holds little budget.
+    expect(answered).toMatchObject({
+      workspaceId,
+      status: "in_progress",
+      allowedMinutes: 2,
+      conversationId: null,
+    });
+
+    // The spoken reply joins the call to its conversation.
+    const turn = await chatTurn("When are you open?");
+    const reply = turn.messages.find((m) => m.senderType === "agent");
+    const spoken = await speech(
+      turn.conversationId,
+      reply!.id,
+      turn.token,
+      "ar",
+      callId,
+    );
+    expect(spoken.status).toBe(200);
+    expect((await callRow(callId))?.conversationId).toBe(turn.conversationId);
+
+    // 90 s in, a turn tops the reservation up before it runs out.
+    await db
+      .update(voiceCall)
+      .set({ answeredAt: new Date(Date.now() - 90_000) })
+      .where(eq(voiceCall.id, answered!.id));
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(200);
+    expect((await callRow(callId))?.allowedMinutes).toBe(4);
+
+    // Hanging up bills 2 minutes and notes it in the thread.
+    const ended = await endCall(callId);
+    expect(await ended.json()).toEqual({ ended: true });
+    expect(await callRow(callId)).toMatchObject({
+      status: "completed",
+      billedMinutes: 2,
+    });
+    const notes = await db
+      .select({ content: message.content })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, turn.conversationId),
+          eq(message.senderType, "system"),
+        ),
+      );
+    expect(notes.map((n) => n.content)).toContainEqual(
+      expect.stringMatching(/^Call ended after 1:3\d\.$/),
+    );
+
+    expect(await (await endCall(callId)).json()).toEqual({ ended: false });
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(409);
+  });
+
+  it("never bills a hang-up past the call's reservation", async () => {
+    setVoiceProviders(fakeProviders());
+    const stuck = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: stuck });
+    const row = await callRow(stuck);
+    // The page hid 10 minutes after the last top-up (2 minutes reserved).
+    await db
+      .update(voiceCall)
+      .set({ answeredAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(voiceCall.id, row!.id));
+    await endCall(stuck);
+    expect(await callRow(stuck)).toMatchObject({
+      status: "completed",
+      billedMinutes: 2,
+    });
+  });
+
+  it("bills a late hang-up like an abandoned call: last turn plus a minute", async () => {
+    setVoiceProviders(fakeProviders());
+    const late = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: late });
+    const row = await callRow(late);
+    // Topped up to 4 minutes at its last turn, 1:30 in; the hang-up beacon
+    // arrives long after.
+    const answeredAt = new Date(Date.now() - 20 * 60_000);
+    await db
+      .update(voiceCall)
+      .set({
+        answeredAt,
+        allowedMinutes: 4,
+        updatedAt: new Date(answeredAt.getTime() + 90_000),
+      })
+      .where(eq(voiceCall.id, row!.id));
+    await endCall(late);
+    expect(await callRow(late)).toMatchObject({
+      status: "completed",
+      durationSeconds: 150,
+      billedMinutes: 3,
+    });
+  });
+
+  it("holds and bills an abandoned call only to its last turn plus a minute", async () => {
+    setVoiceProviders(fakeProviders());
+    const gone = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: gone });
+    const before = await getVoiceMinuteQuota(workspaceId);
+    const left = await callRow(gone);
+    const lastTurn = new Date(Date.now() - 10 * 60_000);
+    await db
+      .update(voiceCall)
+      .set({
+        answeredAt: new Date(lastTurn.getTime() - 30_000),
+        updatedAt: lastTurn,
+        allowedMinutes: 30,
+      })
+      .where(eq(voiceCall.id, left!.id));
+    // Counted at what it used (1 + 1 tail), not its reservation, before
+    // anything closes it.
+    const after = await getVoiceMinuteQuota(workspaceId);
+    expect(after.used - before.used).toBe(0);
+
+    // The next web turn in the workspace closes it at its last turn + tail.
+    await transcribe(fakeAudio("hi"), { callId: newCallId() });
+    expect(await callRow(gone)).toMatchObject({
+      status: "completed",
+      endReason: "abandoned",
+      durationSeconds: 90,
+      billedMinutes: 2,
+    });
+  });
+
   it("stops offering calls once the plan's call minutes are used up", async () => {
     setVoiceProviders(fakeProviders());
+    const live = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: live });
+    const liveRow = await callRow(live);
     // Phone calls this month used every minute (one shared budget).
     await db.insert(voiceCall).values({
       workspaceId,
@@ -333,7 +497,25 @@ describe("web call from the widget (issue #527)", () => {
       billedMinutes: 1_000,
     });
     expect((await config()).voice).toBe(false);
-    const res = await transcribe(fakeAudio("hello"));
+    // A new call is refused; a live one keeps what it reserved.
+    const res = await transcribe(fakeAudio("hello"), { callId: newCallId() });
     expect(res.status).toBe(503);
+    expect((await transcribe(fakeAudio("hi"))).status).toBe(200);
+
+    // A live call past its reservation, with nothing left to top up, ends.
+    await db
+      .update(voiceCall)
+      .set({ answeredAt: new Date(Date.now() - 150_000) })
+      .where(eq(voiceCall.id, liveRow!.id));
+    const over = await transcribe(fakeAudio("hi"), { callId: live });
+    expect(over.status).toBe(503);
+    expect(((await over.json()) as { code: string }).code).toBe(
+      "voice.minutes_exhausted",
+    );
+    expect(await callRow(live)).toMatchObject({
+      status: "completed",
+      endReason: "minutes_exhausted",
+      billedMinutes: 2,
+    });
   });
 });

@@ -57,7 +57,10 @@ import {
   isWebVoiceAvailable,
   MAX_WEB_UTTERANCE_BYTES,
   synthesizeWebReply,
+  endWebCall,
+  meterWebCallTurn,
   transcribeWebUtterance,
+  WEB_CALL_ID_PATTERN,
   WEB_VOICE_AUDIO_TYPE,
   webUtteranceType,
   webVoiceLanguage,
@@ -456,14 +459,14 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
   };
 }
 
-/** The deployment's speech providers for a widget call, or a 503. */
-async function requireWebVoice(found: typeof agent.$inferSelect) {
+/**
+ * The deployment's speech providers for a widget call, or a 503. Plan
+ * minutes are checked per call by `meterWebCallTurn` (#755): a live call
+ * keeps its own reservation even when the plan has none left to give.
+ */
+function requireWebVoice(found: typeof agent.$inferSelect) {
   const providers = getVoiceProviders();
-  if (
-    !providers ||
-    isDemoWorkspace(found.workspaceId) ||
-    !(await isWebVoiceAvailable(found.workspaceId))
-  ) {
+  if (!providers || isDemoWorkspace(found.workspaceId)) {
     throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
       code: "voice.unavailable",
       message: "Voice calls are not available for this agent",
@@ -477,6 +480,17 @@ const audioTooLarge = () =>
     code: "voice.audio_too_large",
     message: "The recording is too long",
   });
+
+/** The widget's call id from the query (`callId`), or a 400. */
+function requireCallId(value: string | undefined): string {
+  if (!value || !WEB_CALL_ID_PATTERN.test(value)) {
+    throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+      code: "voice.invalid_call",
+      message: "A call id is required",
+    });
+  }
+  return value;
+}
 
 /** One recorded utterance from the request body, size-checked. */
 async function readUtterance(request: Request): Promise<Uint8Array> {
@@ -814,7 +828,8 @@ export const widgetRouter = new Hono()
         }),
       );
     }
-    const providers = await requireWebVoice(found);
+    const callId = requireCallId(c.req.query("callId"));
+    const providers = requireWebVoice(found);
     const mimeType = webUtteranceType(c.req.header("content-type"));
     if (!mimeType) {
       throw new HttpException(HttpStatusCode.UNSUPPORTED_MEDIA_TYPE, {
@@ -823,6 +838,12 @@ export const widgetRouter = new Hono()
       });
     }
     const audio = await readUtterance(c.req.raw);
+    // Plan minutes (#755): metered before any paid speech work.
+    await meterWebCallTurn({
+      workspaceId: found.workspaceId,
+      callId,
+      conversationId: conversationId ?? null,
+    });
     const text = await transcribeWebUtterance(providers, audio, {
       language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
       mimeType,
@@ -849,7 +870,8 @@ export const widgetRouter = new Hono()
           clientIp: extractClientIpFromContext(c),
           headers: c.req.raw.headers,
         });
-      const providers = await requireWebVoice(found);
+      const callId = requireCallId(c.req.query("callId"));
+      const providers = requireWebVoice(found);
       const [reply] = await db
         .select({ content: message.content })
         .from(message)
@@ -870,6 +892,11 @@ export const widgetRouter = new Hono()
           message: "Reply not found",
         });
       }
+      await meterWebCallTurn({
+        workspaceId: found.workspaceId,
+        callId,
+        conversationId: conv.id,
+      });
       const audio = synthesizeWebReply(providers, reply.content, {
         language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
         signal: c.req.raw.signal,
@@ -884,6 +911,24 @@ export const widgetRouter = new Hono()
       });
     },
   )
+  // Hang-up (#755): bills the call to now. Sent as a beacon on hang-up or
+  // page exit, so no token: the random call id is the capability.
+  .post("/:agentId/voice/calls/:callId/end", async (c) => {
+    const found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+    await assertWidgetOriginAllowed(
+      found.id,
+      c.req.method,
+      c.req.header("origin"),
+      c.req.header("referer"),
+    );
+    await enforceWorkspaceIpRateLimit({
+      workspaceId: found.workspaceId,
+      clientIp: extractClientIpFromContext(c),
+    });
+    const callId = requireCallId(c.req.param("callId"));
+    const ended = await endWebCall(found.workspaceId, callId);
+    return c.json({ ended });
+  })
   .post("/:agentId/conversations/:conversationId/attachments", async (c) => {
     const { found, conv, rateLimitHeaders } =
       await guardAuthenticatedWidgetAction({
