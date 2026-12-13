@@ -29,6 +29,34 @@ export function formatDateTime(
   }).format(new Date(value));
 }
 
+export interface DateTileParts {
+  day: string;
+  month: string;
+  weekday: string;
+  time: string;
+}
+
+/**
+ * The pieces of a slot for a compact row (#289): the day and month for the
+ * date tile, the weekday and time for the line beside it, all in `timeZone`.
+ */
+export function dateTileParts(
+  value: string | Date,
+  locale: string,
+  timeZone?: string,
+): DateTileParts {
+  const date = new Date(value);
+  const zone = timeZone && isValidTimeZone(timeZone) ? { timeZone } : {};
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, ...zone }).format(date);
+  return {
+    day: part({ day: "numeric" }),
+    month: part({ month: "short" }),
+    weekday: part({ weekday: "short" }),
+    time: part({ hour: "numeric", minute: "2-digit" }),
+  };
+}
+
 /** "3 Dec 2026" in the UI language. */
 export function formatDate(value: string | Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(

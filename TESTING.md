@@ -18,7 +18,7 @@ Wasil employs a risk-weighted testing strategy across four distinct layers:
         /───────\
        / RAG Eval\        Ragas / Grounding & Refusal Benchmarks
       /───────────\
-     / Integration \      Hono API + PostgreSQL + Qdrant (Negative Auth)
+     / Integration \      Hono API + PostgreSQL/pgvector (Negative Auth)
     /───────────────\
    /    Unit / Pure  \    Vitest (Parsers, Chunkers, Tokenizers, RBAC)
   ─────────────────────
@@ -44,7 +44,7 @@ Wasil employs a risk-weighted testing strategy across four distinct layers:
   - Explicit tests verifying that a user in Workspace 1 CANNOT read, update, or delete agents, sources, or conversations in Workspace 2.
   - Verification that requests without active session tokens return `401 Unauthorized`.
   - Verification that member-level users cannot trigger `agent.publish` or `apikey.create` (returns `403 Forbidden`).
-- **Vector Filter Tests:** Verify that Qdrant queries without explicit `workspace_id` fail hard before execution.
+- **Vector Filter Tests:** Verify that pgvector queries without explicit `workspace_id` fail hard before execution.
 
 ### 2.3 RAG Evaluation Framework
 

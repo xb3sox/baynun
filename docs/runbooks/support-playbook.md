@@ -305,6 +305,9 @@ saw. Link it in the ticket. Security problems also get the `security` label
 | **S3**   | Broken with a workaround, wrong agent answers with the right sources, Salla or knowledge sync failing, UI or copy bugs                                               | Issue within 1 business day; planned on the board                                                                                                     |
 | **S4**   | How-to questions, feature requests, feedback                                                                                                                         | Answer with a macro; feature requests become issues if new                                                                                            |
 
+- **S1 opens an incident:** the on-call follows the [incident response
+  runbook](incident-response.md) (status page messages in AR and EN, and
+  the personal-data breach process).
 - **Raise the severity** if it touches personal data, payments or more than
   one workspace.
 - **Tell the owner** what happens next and when you will write again. Do

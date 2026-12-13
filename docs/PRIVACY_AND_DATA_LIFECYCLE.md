@@ -15,13 +15,13 @@
 
 ## 1. Data Classification Scheme
 
-| Sensitivity Level  | Data Categories                                          | Storage Location      | Encryption at Rest          | Retention Default                       |
-| :----------------- | :------------------------------------------------------- | :-------------------- | :-------------------------- | :-------------------------------------- |
-| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public       | Standard AES-256            | Indefinite                              |
-| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL            | AWS KMS / AES-256           | Lifetime of tenant                      |
-| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / Qdrant           | AES-256 / SSE-S3            | Tenant configurable (default: 365 days) |
-| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot | Field-level / DB Encryption | 90 days default                         |
-| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL            | Sealed Vault / AES-256-GCM  | Active duration                         |
+| Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                       |
+| :----------------- | :------------------------------------------------------- | :------------------------- | :-------------------------- | :-------------------------------------- |
+| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public            | Standard AES-256            | Indefinite                              |
+| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL                 | AWS KMS / AES-256           | Lifetime of tenant                      |
+| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / PostgreSQL (pgvector) | AES-256 / SSE-S3            | Tenant configurable (default: 365 days) |
+| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot      | Field-level / DB Encryption | 90 days default                         |
+| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL                 | Sealed Vault / AES-256-GCM  | Active duration                         |
 
 ---
 
@@ -44,7 +44,7 @@ When a tenant or visitor requests account or data deletion:
 
 1. **Transactional Data:** Cascade delete triggered via `DELETE FROM organization WHERE id = :workspace_id`.
 2. **Storage Files:** S3 prefix `${workspace_id}/` deleted via batch S3 delete API.
-3. **Vector Embeddings:** Qdrant collection points matching filter `{"workspace_id": :workspace_id}` deleted synchronously.
+3. **Vector Embeddings:** Stored in PostgreSQL (`document_chunk.embedding`, pgvector), so step 1's cascade deletes them in the same transaction. A dedicated vector store (Qdrant) is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
 4. **Chatwoot Mirror:** External contacts and conversations associated with the workspace purged via Chatwoot API.
 5. **Confirmation:** Cryptographic deletion receipt issued recording timestamp and purged record counts.
 

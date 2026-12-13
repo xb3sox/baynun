@@ -22,7 +22,11 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { getAvatarPath } from "../../lib/avatar";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import {
+  acquireWorkspaceEraseGate,
+  extractRequestAuditMeta,
+  recordAuditEvent,
+} from "../audit/service";
 import { sallaEventsOfContact } from "../integrations/salla/events";
 import {
   conversationStoragePrefix,
@@ -403,9 +407,15 @@ export async function eraseWorkspace(input: {
   });
 
   const erased = await db.transaction(async (tx) => {
+    // The audit lock order (#742): the erase gate first, holding nothing.
+    // It waits for an erase of this workspace already running, then out
+    // the transactions that took its audit chain, and makes later ones
+    // fail, so a write holding a row the delete below needs fails at its
+    // audit event instead of waiting on this erase.
+    await acquireWorkspaceEraseGate(tx, workspaceId);
     try {
-      // Locks the workspace's audit chain and row (key share) first, the
-      // order every audit writer uses.
+      // Then the workspace's audit chain and row (key share), the order
+      // every audit writer uses.
       await recordAuditEvent(
         {
           workspaceId,
@@ -419,6 +429,7 @@ export async function eraseWorkspace(input: {
           diff: { via, storedObjects },
         },
         tx,
+        { holdsEraseGate: true },
       );
     } catch (error) {
       // Deleted by a concurrent request after the read above.

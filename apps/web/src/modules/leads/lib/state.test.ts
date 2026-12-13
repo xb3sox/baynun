@@ -4,7 +4,7 @@ import {
   LEAD_STATUSES,
   leadLabel,
   leadPreview,
-  leadStatusVariant,
+  leadStatusTone,
   normalizeNotes,
   notesChanged,
 } from "./state";
@@ -20,12 +20,13 @@ describe("lead status", () => {
     ]);
   });
 
-  it("maps every status to a badge variant", () => {
-    expect(leadStatusVariant("new")).toBe("default");
-    expect(leadStatusVariant("converted")).toBe("success");
-    expect(leadStatusVariant("lost")).toBe("destructive");
+  it("maps every status to one tone of the shared status badge (#289)", () => {
+    expect(leadStatusTone("new")).toBe("info");
+    expect(leadStatusTone("qualified")).toBe("warning");
+    expect(leadStatusTone("converted")).toBe("success");
+    expect(leadStatusTone("lost")).toBe("danger");
     for (const status of LEAD_STATUSES) {
-      expect(leadStatusVariant(status)).toBeTruthy();
+      expect(leadStatusTone(status)).toBeTruthy();
     }
   });
 });

@@ -10,7 +10,10 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../../env";
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+} from "../../audit/service";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
@@ -411,32 +414,66 @@ export async function removeSallaConnection(
   return { sources: sources.length, events: events.length };
 }
 
+/** A workspace that lost the store to the one connecting it now. */
+export interface SallaMerchantTakeover {
+  workspaceId: string;
+  removed: RemovedSallaData;
+}
+
 /**
  * Before `workspaceId` connects the store: a store is connected to one
  * workspace, the one that connected it last, so any other workspace holding
- * it loses the connection, its synced catalog and its store events. Each
- * gets an audit event that names neither the new workspace nor who
- * connected it. Runs under the store's lock (lockSallaMerchant), and leaves
- * the token locks of every workspace involved held, taken in one order.
+ * it loses the connection, its synced catalog and its store events. Runs
+ * under the store's lock (lockSallaMerchant), and leaves the token locks of
+ * every workspace involved held, taken in one order. Audits nothing: the
+ * connect records the takeovers with `recordSallaMerchantTakeovers`, once
+ * its own writes are done.
  */
 export async function takeOverSallaMerchant(
   tx: AuditTx,
   workspaceId: string,
   merchantId: string,
-): Promise<void> {
+): Promise<SallaMerchantTakeover[]> {
   const others = (await lockSallaMerchantOwners(tx, merchantId, workspaceId))
     .map((owner) => owner.workspaceId)
     .filter((id) => id !== workspaceId);
+  const takeovers: SallaMerchantTakeover[] = [];
   for (const other of others) {
-    const removed = await removeSallaConnection(tx, other);
+    takeovers.push({
+      workspaceId: other,
+      removed: await removeSallaConnection(tx, other),
+    });
+  }
+  return takeovers;
+}
+
+/**
+ * The connect's audit events in the workspaces it took the store from,
+ * naming neither the new workspace nor who connected it. Takes the audit
+ * chains of `workspaceId` and of those workspaces first, in one order:
+ * another takeover (of any store, shop or Page) may audit the same
+ * workspaces the other way round (#692). Call it after the connect's other
+ * writes, before its trial claim (which locks the workspace's row, #736)
+ * and its own audit event.
+ */
+export async function recordSallaMerchantTakeovers(
+  tx: AuditTx,
+  workspaceId: string,
+  takeovers: SallaMerchantTakeover[],
+): Promise<void> {
+  await acquireWorkspaceAuditLocks(tx, [
+    workspaceId,
+    ...takeovers.map((takeover) => takeover.workspaceId),
+  ]);
+  for (const takeover of takeovers) {
     await recordAuditEvent(
       {
-        workspaceId: other,
+        workspaceId: takeover.workspaceId,
         actorType: "system",
         action: "integration.salla_disconnected",
         resourceType: "integration",
-        resourceId: other,
-        diff: { reason: "connected_elsewhere", ...removed },
+        resourceId: takeover.workspaceId,
+        diff: { reason: "connected_elsewhere", ...takeover.removed },
       },
       tx,
     );
