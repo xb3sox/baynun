@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   chromeOnly,
@@ -33,6 +33,11 @@ for (const locale of VISUAL_LOCALES) {
           page,
         }, testInfo) => {
           test.skip(!chromeOnly(testInfo), "Chrome baselines only");
+          // A renamed route must fail here, not silently drop its screen.
+          expect(screens.map((route) => route.name).sort()).toEqual(
+            [...KEY_SCREENS].sort(),
+          );
+          test.setTimeout(screens.length * 20_000);
           for (const route of screens) {
             await test.step(route.name, () =>
               expectScreen(page, {

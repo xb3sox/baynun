@@ -427,7 +427,13 @@ function SetupCard({
                       )
                     </span>
                   </h3>
-                  <p className="text-muted-foreground text-sm">{body}</p>
+                  {/* A done step can say when ("… 2 minutes ago"): volatile for visual tests. */}
+                  <p
+                    className="text-muted-foreground text-sm"
+                    data-volatile={step.done || undefined}
+                  >
+                    {body}
+                  </p>
                   {actions.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {actions.map((action, actionIndex) => (

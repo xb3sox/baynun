@@ -23,7 +23,7 @@ const KEY_SCREENS = new Set([
   "agent-knowledge",
   "leads",
   "settings",
-  "chat",
+  "chat-workspace",
 ]);
 
 for (const locale of VISUAL_LOCALES) {
@@ -57,6 +57,10 @@ for (const locale of VISUAL_LOCALES) {
               ...workspace,
               conversationId,
             }).filter((route) => KEY_SCREENS.has(route.name));
+            // A renamed route must fail here, not silently drop its screen.
+            expect(screens.map((route) => route.name).sort()).toEqual(
+              [...KEY_SCREENS].sort(),
+            );
             test.setTimeout(screens.length * 20_000);
             for (const route of screens) {
               await test.step(route.name, () =>
