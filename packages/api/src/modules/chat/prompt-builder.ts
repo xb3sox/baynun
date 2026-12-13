@@ -12,6 +12,7 @@ import {
 import { PROCEDURE_START_TOOL, PROCEDURE_STEP_TOOL } from "./procedures";
 
 import type { VectorSearchResult } from "../core/contracts";
+import type { ClarifyMode } from "./clarify";
 import type { ProcedureView } from "./procedures";
 import type { AgentReplyStyle } from "@workspace/db/schema";
 
@@ -150,6 +151,54 @@ export function buildInteractiveInstructions(): string {
   ].join("\n");
 }
 
+/**
+ * Phone calls (issue #526): the reply is read aloud by text-to-speech, so it
+ * must sound natural when heard. Citation marks are removed before speech.
+ */
+export function buildSpokenReplyInstructions(): string {
+  return [
+    "PHONE CALL (your reply is read aloud to the caller):",
+    "- Answer in one to three short, natural spoken sentences in the caller's dialect. Ask at most one question at a time.",
+    "- No lists, tables, markdown, emojis or links. Say numbers, prices and times the way a person would say them aloud.",
+  ].join("\n");
+}
+
+/**
+ * Clarifying questions (issue #622): when to ask one short question instead
+ * of guessing or refusing, and never twice in a row.
+ */
+export function buildClarifyInstructions(input: {
+  mode: Exclude<ClarifyMode, "off">;
+  /** <context> has only loosely related sources this turn. */
+  weakContext: boolean;
+  /** `ShowChoices` is offered (issue #510). */
+  interactiveChoices?: boolean;
+}): string {
+  if (input.mode === "spent") {
+    return [
+      "CLARIFYING QUESTION:",
+      "- Your previous reply already asked the customer a clarifying question. Do not ask another: answer from <context>, use the refusal phrase, or hand off to a teammate.",
+    ].join("\n");
+  }
+  return [
+    "CLARIFYING QUESTION (one machine-only line; the server removes it before the customer sees the reply):",
+    "- When the customer's message is ambiguous (it could mean two or more different things in <context>, or it is too short or unclear to tell which), ask ONE short clarifying question in the customer's language and register (Arabic, dialect, Arabizi or English) instead of guessing or using the refusal phrase. A clarifying question is not a fact, so rule 4 does not forbid it.",
+    ...(input.weakContext
+      ? [
+          "- The sources in <context> are only loosely related to this message: never answer from them. If they suggest what the customer may mean, ask which one they mean. Otherwise use the refusal phrase.",
+        ]
+      : []),
+    "- Never ask when the message is clear and <context> answers it (answer it), or when it is clearly outside what <context> covers (use the refusal phrase). Never ask for details the customer already gave.",
+    "- Ask at most one question, name the likely options from <context> in it, and state no facts. Then end the reply with this line alone:",
+    "   [[CLARIFY]]",
+    ...(input.interactiveChoices
+      ? [
+          `- Also call ${SHOW_CHOICES_TOOL} with type "buttons" and the 2 or 3 likely options, so the customer can tap one.`,
+        ]
+      : []),
+  ].join("\n");
+}
+
 export function buildGroundedSystemPrompt(input: {
   baseInstructions: string;
   refusalPhrase: string;
@@ -168,6 +217,10 @@ export function buildGroundedSystemPrompt(input: {
   procedures?: ProcedureView;
   /** `ShowChoices` is offered: the channel shows choices (issue #510). */
   interactiveChoices?: boolean;
+  /** Clarifying questions (issue #622); omitted when the setting is off. */
+  clarify?: { mode: Exclude<ClarifyMode, "off">; weakContext: boolean };
+  /** The reply is spoken on a phone call (issue #526). */
+  spokenReplies?: boolean;
 }): string {
   const contextBlocks = input.chunks
     .map((chunk, idx) => {
@@ -212,8 +265,18 @@ export function buildGroundedSystemPrompt(input: {
     ...(input.directives
       ? [buildDirectiveInstructions(input.directives), ""]
       : []),
+    ...(input.clarify
+      ? [
+          buildClarifyInstructions({
+            ...input.clarify,
+            interactiveChoices: input.interactiveChoices,
+          }),
+          "",
+        ]
+      : []),
     ...(input.followUpSuggestions ? [buildFollowUpInstructions(), ""] : []),
     ...(input.interactiveChoices ? [buildInteractiveInstructions(), ""] : []),
+    ...(input.spokenReplies ? [buildSpokenReplyInstructions(), ""] : []),
     "<context>",
     contextBlocks,
     "</context>",

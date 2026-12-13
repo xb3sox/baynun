@@ -37,3 +37,9 @@ apps/web/playwright-report
 .cache
 **/.cache
 **/.content-collections
+
+# google-github-actions/auth credentials (they hold the OIDC request token).
+# The deploy workflows check out into src/ so the file is outside the build
+# context anyway; this is the second guard.
+gha-creds-*.json
+**/gha-creds-*.json

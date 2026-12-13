@@ -9,10 +9,14 @@ import {
   documentChunk,
   organization,
   sallaResyncRequest,
+  shopifyConnection,
+  trialRedemption,
   user,
   workspaceSecret,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+
+import { holdAuditChains } from "./audit-chain-hold";
 
 import type { SafeHttpDeps } from "../modules/core/safe-http";
 
@@ -55,7 +59,20 @@ interface FakeStore {
   orders: Record<string, unknown>[];
 }
 
+/** A store no earlier run connected, so no trial redeemed it yet (#669). */
+const TRIAL_STORE_ID = 100_000_000 + Math.floor(Math.random() * 800_000_000);
+
 const STORES: Record<string, FakeStore> = {
+  "manager-t": {
+    id: TRIAL_STORE_ID,
+    profile: {
+      id: TRIAL_STORE_ID,
+      title: "Trial",
+      url: "https://t.zid.store/",
+    },
+    products: [],
+    orders: [],
+  },
   "manager-a": {
     id: 3001,
     profile: { id: 3001, title: "Ward", url: "https://ward.zid.store/" },
@@ -181,6 +198,8 @@ const { encryptWorkspaceSecret } =
   await import("../modules/tools/secrets-vault");
 const service = await import("../modules/integrations/zid/service");
 const { drainIngestionJobs } = await import("./knowledge-worker");
+const { connectShopifyShop } =
+  await import("../modules/integrations/shopify/connection");
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -321,6 +340,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (orgIds.length) {
+    await db
+      .delete(trialRedemption)
+      .where(inArray(trialRedemption.workspaceId, orgIds));
     await db.delete(organization).where(inArray(organization.id, orgIds));
   }
   if (userIds.length) {
@@ -783,5 +805,161 @@ describe("Zid disconnect and one workspace per store", () => {
     const names = await secretNamesOf(ws.orgId);
     expect(names).toContain(service.zidStoreMarker("3001"));
     expect(names).not.toContain(service.zidStoreMarker("3002"));
+  });
+});
+
+const trialOf = async (workspaceId: string) =>
+  (
+    await db
+      .select({ trialEndsAt: organization.trialEndsAt })
+      .from(organization)
+      .where(eq(organization.id, workspaceId))
+  )[0]?.trialEndsAt;
+
+describe("Zid store trial (#669)", () => {
+  it("ends a new email's trial when its store already had one", async () => {
+    // New emails: Better Auth starts each one's own 14-day trial.
+    const firstOwner = await signIn("trial-1");
+    const newEmail = await signIn("trial-2");
+    const first = await createWorkspace(firstOwner, "t1");
+    const second = await createWorkspace(newEmail, "t2");
+    const firstTrial = await trialOf(first.orgId);
+    expect(firstTrial!.getTime()).toBeGreaterThan(Date.now() + 13 * DAY_MS);
+    expect((await trialOf(second.orgId))!.getTime()).toBeGreaterThan(
+      Date.now() + 13 * DAY_MS,
+    );
+
+    expect((await connect(firstOwner, first.orgId, "manager-t")).status).toBe(
+      302,
+    );
+    expect(await trialOf(first.orgId)).toEqual(firstTrial);
+
+    const before = Date.now();
+    expect((await connect(newEmail, second.orgId, "manager-t")).status).toBe(
+      302,
+    );
+    const ended = await trialOf(second.orgId);
+    expect(ended!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(ended!.getTime()).toBeLessThanOrEqual(Date.now());
+    const [audit] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, second.orgId),
+          eq(auditEvent.action, "integration.zid_connected"),
+        ),
+      );
+    expect(audit?.diff).toEqual({
+      storeId: String(TRIAL_STORE_ID),
+      trialEnded: true,
+    });
+  });
+});
+
+describe("Zid takeovers at once (#692)", () => {
+  /** Which workspace holds each store, by its marker. */
+  const storeOwners = async (storeIds: string[]) =>
+    new Map(
+      (
+        await db
+          .select({
+            name: workspaceSecret.name,
+            workspaceId: workspaceSecret.workspaceId,
+          })
+          .from(workspaceSecret)
+          .where(
+            inArray(
+              workspaceSecret.name,
+              storeIds.map((id) => service.zidStoreMarker(id)),
+            ),
+          )
+      ).map((row) => [row.name, row.workspaceId]),
+    );
+
+  it("lets two workspaces take over each other's stores at once", async () => {
+    const x = await createWorkspace(ownerA, "sx");
+    const y = await createWorkspace(ownerB, "sy");
+    expect((await connect(ownerA, x.orgId, "manager-a")).status).toBe(302);
+    expect((await connect(ownerB, y.orgId, "manager-b")).status).toBe(302);
+
+    // A sanity check, not a regression test for #692 (it passes without
+    // the fix): the sorted token locks already run the two swaps one at a
+    // time, so only the first reaches its audit event while the hold is
+    // on; the second waits behind it on a token lock (waitFor counts it).
+    // The cross-provider test below is the one that proves the fix.
+    const hold = await holdAuditChains([x.orgId, y.orgId]);
+    try {
+      const xTakesY = connect(ownerA, x.orgId, "manager-b");
+      await hold.waitFor(1);
+      const yTakesX = connect(ownerB, y.orgId, "manager-a");
+      await hold.waitFor(2);
+      hold.release();
+      await hold.done;
+      const results = await Promise.all([xTakesY, yTakesX]);
+      expect(results.map((res) => res.status)).toEqual([302, 302]);
+    } finally {
+      hold.release();
+      await hold.done.catch(() => undefined);
+    }
+
+    expect(await storeOwners(["3001", "3002"])).toEqual(
+      new Map([
+        [service.zidStoreMarker("3001"), y.orgId],
+        [service.zidStoreMarker("3002"), x.orgId],
+      ]),
+    );
+  });
+
+  it("takes a store while the other workspace takes a Shopify shop back", async () => {
+    const shop = `zid-cross-${RUN_ID}.myshopify.com`;
+    const w1 = await createWorkspace(ownerA, "c1");
+    const w2 = await createWorkspace(ownerB, "c2");
+    expect((await connect(ownerB, w2.orgId, "manager-a")).status).toBe(302);
+    await connectShopifyShop({
+      workspaceId: w1.orgId,
+      userId: ownerA.id,
+      shop,
+      accessToken: `shpat_${RUN_ID}`,
+      authorizedAt: new Date(),
+    });
+
+    // W1 takes W2's store while W2 takes W1's shop: each disconnects the
+    // other workspace first, then audits its own connect.
+    const hold = await holdAuditChains([w1.orgId, w2.orgId]);
+    try {
+      const zidMove = connect(ownerA, w1.orgId, "manager-a");
+      await hold.waitFor(1);
+      const shopifyMove = connectShopifyShop({
+        workspaceId: w2.orgId,
+        userId: ownerB.id,
+        shop,
+        accessToken: `shpat_${RUN_ID}_2`,
+        authorizedAt: new Date(),
+      });
+      await hold.waitFor(2);
+      hold.release();
+      await hold.done;
+      const results = await Promise.allSettled([zidMove, shopifyMove]);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      expect(
+        results[0]?.status === "fulfilled" ? results[0].value.status : null,
+      ).toBe(302);
+    } finally {
+      hold.release();
+      await hold.done.catch(() => undefined);
+    }
+
+    expect(await storeOwners(["3001"])).toEqual(
+      new Map([[service.zidStoreMarker("3001"), w1.orgId]]),
+    );
+    const [shopOwner] = await db
+      .select({ workspaceId: shopifyConnection.workspaceId })
+      .from(shopifyConnection)
+      .where(eq(shopifyConnection.shop, shop));
+    expect(shopOwner?.workspaceId).toBe(w2.orgId);
   });
 });

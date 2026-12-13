@@ -8,6 +8,7 @@
     "build:widget": "node widget/build.mjs",
     "clean": "git clean -xdf .cache .next .turbo node_modules",
     "dev": "next dev",
+    "check:client-env": "node scripts/client-env-leak.ts",
     "perf:budget": "node scripts/perf-budget.ts",
     "start": "next start",
     "test": "vitest run",

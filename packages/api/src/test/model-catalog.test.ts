@@ -18,7 +18,10 @@ import {
   lockedChatModelsForPlan,
   planDefaultChatModel,
 } from "../modules/ai/model-catalog";
-import { parseChatModelId } from "../modules/ai/model-id";
+import {
+  CHAT_MODEL_PROVIDER_DATA_LOCATION,
+  parseChatModelId,
+} from "../modules/ai/model-id";
 import { modelPrice, resolveAiConfig } from "../modules/ai/provider";
 
 import type { GoldenSetRun } from "../modules/ai/golden-gate";
@@ -62,17 +65,17 @@ describe("plan model picker", () => {
   });
 
   it("opens larger models to paid plans, with their multiplier", () => {
-    for (const plan of [BillingPlan.PREMIUM, BillingPlan.ENTERPRISE]) {
+    for (const plan of [BillingPlan.STARTER, BillingPlan.GROWTH]) {
       expect(isChatModelAllowed("gpt-4o", plan, openai)).toBe(true);
     }
-    const premium = chatModelsForPlan(BillingPlan.PREMIUM, openai);
+    const premium = chatModelsForPlan(BillingPlan.STARTER, openai);
     expect(premium.find((m) => m.model === "gpt-4o")?.creditMultiplier).toBe(
       17,
     );
   });
 
   it("rejects models outside the curated list on every plan", () => {
-    expect(isChatModelAllowed("o1-pro", BillingPlan.ENTERPRISE, openai)).toBe(
+    expect(isChatModelAllowed("o1-pro", BillingPlan.GROWTH, openai)).toBe(
       false,
     );
   });
@@ -83,7 +86,7 @@ describe("plan model picker", () => {
       AI_CHAT_MODEL: "gpt-4.1-nano",
     });
     expect(
-      chatModelsForPlan(BillingPlan.ENTERPRISE, pinned).map((m) => m.model),
+      chatModelsForPlan(BillingPlan.GROWTH, pinned).map((m) => m.model),
     ).toEqual(["gpt-4.1-nano"]);
     const local = resolveAiConfig({
       OPENAI_API_KEY: "k",
@@ -91,9 +94,7 @@ describe("plan model picker", () => {
       AI_CHAT_MODEL: "qwen3:4b",
     });
     expect(isChatModelAllowed("qwen3:4b", BillingPlan.FREE, local)).toBe(true);
-    expect(isChatModelAllowed("gpt-4o", BillingPlan.ENTERPRISE, local)).toBe(
-      false,
-    );
+    expect(isChatModelAllowed("gpt-4o", BillingPlan.GROWTH, local)).toBe(false);
   });
 });
 
@@ -101,9 +102,14 @@ describe("picker extras (issue #416)", () => {
   it("lists the catalog models above the plan, which the picker locks", () => {
     const locked = lockedChatModelsForPlan(BillingPlan.FREE, openai);
     expect(locked).toEqual([
-      { model: "gpt-4o", provider: "openai", creditMultiplier: 17 },
+      {
+        model: "gpt-4o",
+        provider: "openai",
+        dataLocation: "us",
+        creditMultiplier: 17,
+      },
     ]);
-    expect(lockedChatModelsForPlan(BillingPlan.PREMIUM, openai)).toEqual([]);
+    expect(lockedChatModelsForPlan(BillingPlan.STARTER, openai)).toEqual([]);
   });
 
   it("locks nothing when only the platform model is offered", () => {
@@ -134,7 +140,7 @@ describe("fallbackChatModel", () => {
 
 describe("agentChatModel", () => {
   it("keeps a stored model the plan allows", () => {
-    expect(agentChatModel("gpt-4o", BillingPlan.PREMIUM, openai)).toBe(
+    expect(agentChatModel("gpt-4o", BillingPlan.STARTER, openai)).toBe(
       "gpt-4o",
     );
     expect(agentChatModel(undefined, BillingPlan.FREE, openai)).toBe(
@@ -144,7 +150,7 @@ describe("agentChatModel", () => {
 
   it("gives a model outside the catalog or plan the plan default, with a warning", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-    expect(agentChatModel("gpt-4.1", BillingPlan.ENTERPRISE, openai)).toBe(
+    expect(agentChatModel("gpt-4.1", BillingPlan.GROWTH, openai)).toBe(
       "gpt-4o-mini",
     );
     expect(agentChatModel("gpt-4o", BillingPlan.FREE, openai)).toBe(
@@ -247,13 +253,13 @@ describe("provider-qualified catalog (issue #534)", () => {
     expect(
       isChatModelAllowed(
         "anthropic:claude-haiku-5-5",
-        BillingPlan.ENTERPRISE,
+        BillingPlan.GROWTH,
         allProviders,
       ),
     ).toBe(false);
-    expect(
-      ids(chatModelsForPlan(BillingPlan.ENTERPRISE, allProviders)),
-    ).toEqual(expect.not.arrayContaining(["anthropic:claude-haiku-5-5"]));
+    expect(ids(chatModelsForPlan(BillingPlan.GROWTH, allProviders))).toEqual(
+      expect.not.arrayContaining(["anthropic:claude-haiku-5-5"]),
+    );
     expect(
       ids(lockedChatModelsForPlan(BillingPlan.FREE, allProviders)),
     ).toEqual(["gpt-4o"]);
@@ -261,7 +267,7 @@ describe("provider-qualified catalog (issue #534)", () => {
 
   it("offers an evaluated model once its provider is configured", () => {
     const premium = ids(
-      chatModelsForPlan(BillingPlan.PREMIUM, allProviders, evaluated),
+      chatModelsForPlan(BillingPlan.STARTER, allProviders, evaluated),
     );
     expect(premium).toEqual(
       expect.arrayContaining([
@@ -273,7 +279,7 @@ describe("provider-qualified catalog (issue #534)", () => {
     expect(
       isChatModelAllowed(
         "anthropic:claude-haiku-5-5",
-        BillingPlan.PREMIUM,
+        BillingPlan.STARTER,
         allProviders,
         evaluated,
       ),
@@ -291,12 +297,13 @@ describe("provider-qualified catalog (issue #534)", () => {
       ids(lockedChatModelsForPlan(BillingPlan.FREE, allProviders, evaluated)),
     ).toContain("anthropic:claude-haiku-5-5");
     expect(
-      chatModelsForPlan(BillingPlan.PREMIUM, allProviders, evaluated).find(
+      chatModelsForPlan(BillingPlan.STARTER, allProviders, evaluated).find(
         (m) => m.model === "google:gemini-3.5-flash-lite",
       ),
     ).toEqual({
       model: "google:gemini-3.5-flash-lite",
       provider: "google",
+      dataLocation: "global",
       // (0.3 + 2.5) / 0.75 = 3.73, rounded up.
       creditMultiplier: 4,
     });
@@ -304,7 +311,7 @@ describe("provider-qualified catalog (issue #534)", () => {
 
   it("hides the models of providers that are not configured", () => {
     const openaiOnly = ids([
-      ...chatModelsForPlan(BillingPlan.ENTERPRISE, openai, evaluated),
+      ...chatModelsForPlan(BillingPlan.GROWTH, openai, evaluated),
       ...lockedChatModelsForPlan(BillingPlan.FREE, openai, evaluated),
     ]);
     expect(
@@ -313,7 +320,7 @@ describe("provider-qualified catalog (issue #534)", () => {
     expect(
       isChatModelAllowed(
         "anthropic:claude-haiku-5-5",
-        BillingPlan.ENTERPRISE,
+        BillingPlan.GROWTH,
         openai,
         evaluated,
       ),
@@ -326,7 +333,7 @@ describe("provider-qualified catalog (issue #534)", () => {
       AI_COMPAT_BASE_URL: "http://vllm.internal:8000/v1",
     });
     expect(
-      ids(chatModelsForPlan(BillingPlan.ENTERPRISE, unpriced, evaluated)),
+      ids(chatModelsForPlan(BillingPlan.GROWTH, unpriced, evaluated)),
     ).toEqual(
       expect.not.arrayContaining(["compat:inception42/jais-adapted-13b-chat"]),
     );
@@ -334,7 +341,7 @@ describe("provider-qualified catalog (issue #534)", () => {
 
   it("accepts the qualified form of a stored OpenAI name", () => {
     expect(
-      isChatModelAllowed("openai:gpt-4o", BillingPlan.PREMIUM, openai),
+      isChatModelAllowed("openai:gpt-4o", BillingPlan.STARTER, openai),
     ).toBe(true);
     expect(isChatModelAllowed("openai:gpt-4o", BillingPlan.FREE, openai)).toBe(
       false,
@@ -349,12 +356,7 @@ describe("provider-qualified catalog (issue #534)", () => {
       "o1-pro",
     ]) {
       expect(
-        isChatModelAllowed(
-          model,
-          BillingPlan.ENTERPRISE,
-          allProviders,
-          evaluated,
-        ),
+        isChatModelAllowed(model, BillingPlan.GROWTH, allProviders, evaluated),
       ).toBe(false);
     }
   });
@@ -364,7 +366,7 @@ describe("provider-qualified catalog (issue #534)", () => {
     expect(
       agentChatModel(
         "anthropic:claude-haiku-5-5",
-        BillingPlan.PREMIUM,
+        BillingPlan.STARTER,
         openai,
         evaluated,
       ),
@@ -372,11 +374,46 @@ describe("provider-qualified catalog (issue #534)", () => {
     expect(
       agentChatModel(
         "anthropic:claude-haiku-5-5",
-        BillingPlan.PREMIUM,
+        BillingPlan.STARTER,
         allProviders,
         evaluated,
       ),
     ).toBe("anthropic:claude-haiku-5-5");
     warn.mockRestore();
+  });
+});
+
+/** Issue #671: where each provider processes chat data (PDPL). */
+describe("provider data location (issue #671)", () => {
+  it("names where each provider processes chat data", () => {
+    expect(CHAT_MODEL_PROVIDER_DATA_LOCATION).toEqual({
+      openai: "us",
+      anthropic: "us",
+      google: "global",
+      compat: "self_hosted",
+    });
+  });
+
+  it("gives each picker option its provider's data location", () => {
+    const options = [
+      ...chatModelsForPlan(BillingPlan.FREE, openai),
+      ...lockedChatModelsForPlan(BillingPlan.FREE, openai),
+    ];
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options) {
+      expect(option.dataLocation).toBe(
+        CHAT_MODEL_PROVIDER_DATA_LOCATION[option.provider],
+      );
+    }
+  });
+
+  it("claims no location for a custom AI_BASE_URL endpoint", () => {
+    const local = resolveAiConfig({
+      AI_BASE_URL: "http://localhost:11434/v1",
+      AI_CHAT_MODEL: "qwen3:4b",
+    });
+    const [option] = chatModelsForPlan(BillingPlan.FREE, local);
+    expect(option?.model).toBe("qwen3:4b");
+    expect(option?.dataLocation).toBeUndefined();
   });
 });

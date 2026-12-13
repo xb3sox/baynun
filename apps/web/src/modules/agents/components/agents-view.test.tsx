@@ -52,6 +52,8 @@ vi.mock("~/modules/common/turbo-link", () => ({
     </a>
   ),
 }));
+// The real client loads env.client, which validates env vars at import.
+vi.mock("~/lib/api/client", () => ({ api: {} }));
 vi.mock("~/modules/channels/lib/api", () => ({
   channels: {
     queries: {
@@ -62,6 +64,7 @@ vi.mock("~/modules/channels/lib/api", () => ({
   },
 }));
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: ({ queryKey }: { queryKey: readonly string[] }) => {
     if (queryKey[0] === "agents") {
       return {

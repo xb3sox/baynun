@@ -42,6 +42,8 @@ export const preset = {
     AI_MONTHLY_SPEND_CAP_USD: z.coerce.number().positive().optional(),
     BILLING_SAR_PER_USD: z.coerce.number().positive().optional(),
     WHATSAPP_TEMPLATE_FEES_USD: z.string().trim().min(1).optional(),
+    // Show WhatsApp template fees on the usage page (#413): owner decision.
+    WHATSAPP_FEES_PASS_THROUGH: z.enum(["true", "false"]).optional(),
     // The agent whose replies the dialect challenge scoreboard counts (#583).
     DIALECT_CHALLENGE_AGENT_ID: z.string().trim().min(1).optional(),
     // ISO time the challenge starts; earlier replies (staff warm-up) don't count.
@@ -90,7 +92,7 @@ export const preset = {
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
     TRUSTED_PROXY_PROVIDER: z
-      .enum(["none", "cloudflare", "vercel", "forwarded"])
+      .enum(["none", "cloudflare", "vercel", "forwarded", "gcp-lb"])
       .optional(),
     /**
      * Test-only: multiplies the global per-IP request limit for E2E runs,

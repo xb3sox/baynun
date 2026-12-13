@@ -81,6 +81,14 @@ vi.mock("../modules/escalation/handoff", async (importOriginal) => {
   };
 });
 
+// The number check on connect (#669) never reaches Meta: unproven numbers.
+vi.mock("../modules/whatsapp/graph-provider", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../modules/whatsapp/graph-provider")
+  >()),
+  verifyWhatsAppNumber: async () => null,
+}));
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();

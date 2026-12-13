@@ -1,4 +1,6 @@
 import * as z from "zod";
+import ar from "zod/v4/locales/ar.js";
+import en from "zod/v4/locales/en.js";
 
 import { logger } from "@workspace/shared/logger";
 
@@ -60,10 +62,11 @@ export const loadLocaleResources = async (
   };
 };
 
-// Static map: indexing `z.locales` by a runtime key bundles every zod locale.
+// One file per locale (#97): any use of the `z.locales` barrel, even by a
+// static key, bundled all ~50 zod locales (~35 KB gzip) into the root layout.
 const VALIDATION_LOCALES = {
-  ar: z.locales.ar,
-  en: z.locales.en,
+  ar,
+  en,
 } satisfies Record<(typeof config.locales)[number], () => z.core.$ZodConfig>;
 
 export const getValidationLocale = (locale?: string) =>

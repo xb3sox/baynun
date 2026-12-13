@@ -90,7 +90,7 @@ export const badgeEntitlementSchema = z.object({
 
 /**
  * Whether the plan may hide the "Powered by" badge. Unknown means no: the
- * API refuses it anyway (premium and higher only).
+ * API refuses it anyway (Growth plan only, #350).
  */
 export function canHidePoweredBy(
   entitlements: z.infer<typeof badgeEntitlementSchema> | null | undefined,

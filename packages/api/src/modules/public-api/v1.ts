@@ -28,7 +28,10 @@ import {
   PUBLIC_MESSAGE_MAX_CHARS,
   requestWaitUntil,
 } from "../chat/service";
-import { queueInlineKnowledgeSource } from "../knowledge/router";
+import {
+  enqueueInlineSource,
+  inlineSourceInputSchema,
+} from "../knowledge/router";
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -106,8 +109,11 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
   }
 }
 
-/** Per-IP limit first (so bad keys are throttled too), then the key. */
-const enforceApiKey = createMiddleware<{
+/**
+ * Per-IP limit first (so bad keys are throttled too), then the key. Shared
+ * by `/messages` and the MCP server: one budget per key and per IP.
+ */
+export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
   const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
@@ -286,12 +292,16 @@ export const publicV1Router = new Hono()
       requireScope(key, "knowledge:write");
       const body = c.req.valid("json");
       const actor = apiKeyActor(c, key);
-      const queued = await queueInlineKnowledgeSource({
+      const queued = await enqueueInlineSource({
         workspaceId: key.workspaceId,
         agentId: body.agentId,
-        source: { name: body.name, content: body.text, type: "text" },
         actor: { type: actor.type, id: actor.id },
         auditMeta: actor.auditMeta,
+        body: inlineSourceInputSchema.parse({
+          name: body.name,
+          content: body.text,
+          type: "text",
+        }),
       });
       return c.json(
         { sourceId: queued.sourceId, jobId: queued.jobId, status: "queued" },

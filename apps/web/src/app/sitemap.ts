@@ -6,10 +6,12 @@ import {
 } from "@workspace/cms";
 import { config } from "@workspace/i18n";
 
+import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
 import { seoOptions } from "~/lib/metadata";
 import { buildSitemap } from "~/lib/seo";
+import { IS_PRICING_PUBLISHED } from "~/modules/billing/pricing/plans";
 
 import type { MetadataRoute } from "next";
 import type { SitemapRoute } from "~/lib/seo";
@@ -48,8 +50,8 @@ const getContentRoutes = (
 };
 
 /**
- * Every indexable public URL in each language. Noindex pages (pricing note,
- * auth, dashboard, hosted chat, invoices) are left out on purpose.
+ * Every indexable public URL in each language. Noindex pages (pricing until
+ * published, auth, dashboard, hosted chat, invoices) are left out on purpose.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const blogPosts = getContentRoutes(
@@ -63,6 +65,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return buildSitemap(seoOptions, [
     { path: pathsConfig.index, locales: config.locales },
+    ...(IS_PRICING_PUBLISHED
+      ? [{ path: pathsConfig.marketing.pricing, locales: config.locales }]
+      : []),
     { path: pathsConfig.marketing.contact, locales: config.locales },
     { path: pathsConfig.marketing.security, locales: config.locales },
     { path: pathsConfig.marketing.challenge, locales: config.locales },
@@ -86,7 +91,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
         ]
       : []),
     ...getContentRoutes(CollectionType.LEGAL, pathsConfig.marketing.legal),
-    ...comparisons.flatMap(({ slug }) => [
+    // Competitor pages stay out until #124 approves naming competitors.
+    ...(IS_COMPARISONS_PUBLISHED ? comparisons : []).flatMap(({ slug }) => [
       { path: pathsConfig.marketing.compare(slug), locales: config.locales },
       {
         path: pathsConfig.marketing.alternatives(slug),

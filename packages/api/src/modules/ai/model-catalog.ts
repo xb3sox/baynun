@@ -2,7 +2,11 @@ import { BillingPlan } from "@workspace/billing";
 import { logger } from "@workspace/shared/logger";
 
 import { passesGoldenSet } from "./golden-gate";
-import { canonicalChatModelId, parseChatModelId } from "./model-id";
+import {
+  canonicalChatModelId,
+  CHAT_MODEL_PROVIDER_DATA_LOCATION,
+  parseChatModelId,
+} from "./model-id";
 import {
   aiConfig,
   isModelProviderConfigured,
@@ -11,7 +15,7 @@ import {
 } from "./provider";
 
 import type { GoldenSetRun } from "./golden-gate";
-import type { ChatModelProvider } from "./model-id";
+import type { ChatModelDataLocation, ChatModelProvider } from "./model-id";
 import type { AiConfig } from "./provider";
 
 export interface ChatModelEntry {
@@ -41,31 +45,36 @@ export interface ChatModelEntry {
 export const CHAT_MODEL_CATALOG: readonly ChatModelEntry[] = [
   { id: "gpt-4.1-nano", minPlan: BillingPlan.FREE },
   { id: "gpt-4o-mini", minPlan: BillingPlan.FREE },
-  { id: "gpt-4o", minPlan: BillingPlan.PREMIUM },
-  { id: "anthropic:claude-haiku-5-5", minPlan: BillingPlan.PREMIUM },
-  { id: "anthropic:claude-sonnet-5-5", minPlan: BillingPlan.PREMIUM },
-  { id: "google:gemini-3.5-flash-lite", minPlan: BillingPlan.PREMIUM },
+  { id: "gpt-4o", minPlan: BillingPlan.STARTER },
+  { id: "anthropic:claude-haiku-5-5", minPlan: BillingPlan.STARTER },
+  { id: "anthropic:claude-sonnet-5-5", minPlan: BillingPlan.STARTER },
+  { id: "google:gemini-3.5-flash-lite", minPlan: BillingPlan.STARTER },
   // Arabic-first models on a self-hosted vLLM (served under their Hugging
   // Face ids); the operator prices them in AI_MODEL_PRICES.
   {
     id: "compat:humain-ai/ALLaM-7B-Instruct-preview",
-    minPlan: BillingPlan.PREMIUM,
+    minPlan: BillingPlan.STARTER,
   },
   {
     id: "compat:inception42/jais-adapted-13b-chat",
-    minPlan: BillingPlan.PREMIUM,
+    minPlan: BillingPlan.STARTER,
   },
 ];
 
 const PLAN_RANK: Readonly<Record<BillingPlan, number>> = {
   [BillingPlan.FREE]: 0,
-  [BillingPlan.PREMIUM]: 1,
-  [BillingPlan.ENTERPRISE]: 2,
+  [BillingPlan.STARTER]: 1,
+  [BillingPlan.GROWTH]: 2,
 };
 
 export interface ChatModelOption {
   model: string;
   provider: ChatModelProvider;
+  /**
+   * Where the provider processes chat data (issue #671). Absent on a custom
+   * AI_BASE_URL endpoint: Wasil cannot know where it runs.
+   */
+  dataLocation?: ChatModelDataLocation;
   creditMultiplier: number;
 }
 
@@ -112,11 +121,18 @@ function isEntryAvailable(entry: ChatModelEntry, config: AiConfig): boolean {
   );
 }
 
-const toOption = (model: string, config: AiConfig): ChatModelOption => ({
-  model,
-  provider: parseChatModelId(model).provider,
-  creditMultiplier: creditMultiplier(model, config),
-});
+function toOption(model: string, config: AiConfig): ChatModelOption {
+  const { provider } = parseChatModelId(model);
+  const isCustomEndpoint = provider === "openai" && config.compatibleEndpoint;
+  return {
+    model,
+    provider,
+    ...(isCustomEndpoint
+      ? {}
+      : { dataLocation: CHAT_MODEL_PROVIDER_DATA_LOCATION[provider] }),
+    creditMultiplier: creditMultiplier(model, config),
+  };
+}
 
 const cheapestFirst = (a: ChatModelOption, b: ChatModelOption) =>
   a.creditMultiplier - b.creditMultiplier;

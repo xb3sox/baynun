@@ -21,8 +21,12 @@ import type { Context, Next } from "hono";
 export const API_KEY_PREFIX = "wasil_";
 export const API_KEY_SCOPES = [
   "messages:send",
+  // Zapier REST hooks (#495).
   "webhooks:manage",
+  // MCP server (#591).
+  "agents:read",
   "knowledge:write",
+  "stats:read",
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 /**

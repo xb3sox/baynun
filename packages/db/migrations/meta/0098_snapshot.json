@@ -1,5 +1,5 @@
 {
-  "id": "59aae6f0-452a-4bf2-bb93-0f5ef3a3ba6e",
+  "id": "e6ca6ae4-8fe8-4c10-b78f-c308a5349ef7",
   "prevId": "c7b6f2f9-3e6d-4168-84f1-5907b38ed4ae",
   "version": "7",
   "dialect": "postgresql",
@@ -4092,6 +4092,68 @@
           "value": "\"subscription_cancellation\".\"details\" is null or char_length(\"subscription_cancellation\".\"details\") <= 500"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.trial_redemption": {
+      "name": "trial_redemption",
+      "schema": "",
+      "columns": {
+        "identity_hash": {
+          "name": "identity_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "redeemed_at": {
+          "name": "redeemed_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trial_redemption_workspace_idx": {
+          "name": "trial_redemption_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trial_redemption_workspace_id_organization_id_fk": {
+          "name": "trial_redemption_workspace_id_organization_id_fk",
+          "tableFrom": "trial_redemption",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.whatsapp_campaign": {
@@ -12200,14 +12262,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "origin": {
-          "name": "origin",
-          "type": "webhook_endpoint_origin",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'dashboard'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -16708,14 +16762,6 @@
       "values": [
         "order_created",
         "cart_abandoned"
-      ]
-    },
-    "public.webhook_endpoint_origin": {
-      "name": "webhook_endpoint_origin",
-      "schema": "public",
-      "values": [
-        "dashboard",
-        "api"
       ]
     },
     "public.data_source_status": {

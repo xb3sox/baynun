@@ -35,6 +35,7 @@ import {
   metaChannel,
   metaOAuthSelection,
   organization,
+  shopifyConnection,
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -66,9 +67,11 @@ import {
   processAutomationEvent,
   processDueAutomationEvents,
 } from "../modules/inbox/automation-worker";
+import { connectShopifyShop } from "../modules/integrations/shopify/connection";
 import { decryptWorkspaceSecret } from "../modules/tools/secrets-vault";
 import { computeMetaSignature } from "../modules/whatsapp/service";
 import { onError } from "../utils/on-error";
+import { holdAuditChains } from "./audit-chain-hold";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -533,6 +536,15 @@ async function channelOf(pageId: string) {
     .from(metaChannel)
     .where(eq(metaChannel.pageId, pageId));
   return row;
+}
+
+/** Whether the workspace's trial is still running (issue #686). */
+async function isTrialRunning(workspaceId: string) {
+  const [row] = await db
+    .select({ trialEndsAt: organization.trialEndsAt })
+    .from(organization)
+    .where(eq(organization.id, workspaceId));
+  return (row?.trialEndsAt?.getTime() ?? 0) > Date.now();
 }
 
 async function postSigned(
@@ -1399,6 +1411,248 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       } finally {
         setMetaAppConfigForTest(META_CONFIG);
       }
+    });
+  });
+
+  describe("takeovers at once (issue #692)", () => {
+    /** Signs in with `pages` now; the returned confirm ticks them later. */
+    async function selectPages(
+      owner: Actor,
+      orgId: string,
+      agentId: string,
+      pages: GrantedPage[],
+    ) {
+      const back = await signInWithPages(owner, orgId, agentId, pages);
+      expect(back.searchParams.get("meta")).toBe("select");
+      const selectionId = back.searchParams.get("selection")!;
+      return () =>
+        confirmSelection(
+          owner,
+          orgId,
+          selectionId,
+          pages.map((page) => page.id),
+        ).then(({ outcome }) => outcome);
+    }
+
+    /** Runs `first`, then `second` once `first` waits on the hold. */
+    async function runHeld<T, U>(
+      first: () => Promise<T>,
+      second: () => Promise<U>,
+    ): Promise<[PromiseSettledResult<T>, PromiseSettledResult<U>]> {
+      const hold = await holdAuditChains([orgA, orgB]);
+      try {
+        const a = first();
+        await hold.waitFor(1);
+        const b = second();
+        await hold.waitFor(2);
+        hold.release();
+        await hold.done;
+        return await Promise.allSettled([a, b] as const);
+      } finally {
+        hold.release();
+        await hold.done.catch(() => undefined);
+      }
+    }
+
+    it("lets two workspaces move each other's Instagram accounts at once", async () => {
+      const pageX = grantedPage();
+      const pageY = grantedPage();
+      await connectPages(ownerA, orgA, agentA, [pageX]);
+      await connectPages(ownerB, orgB, agentB, [pageY]);
+      // Meta relinked each account to the other workspace's Page.
+      const aRelinks = await selectPages(ownerA, orgA, agentA, [
+        { ...pageX, igId: pageY.igId },
+      ]);
+      const bRelinks = await selectPages(ownerB, orgB, agentB, [
+        { ...pageY, igId: pageX.igId },
+      ]);
+
+      const results = await runHeld(aRelinks, bRelinks);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          expect(result.value).toMatchObject({ refreshed: 1, failed: 0 });
+        }
+      }
+      expect(await channelOf(pageX.id)).toMatchObject({
+        workspaceId: orgA,
+        instagramAccountId: pageY.igId,
+      });
+      expect(await channelOf(pageY.id)).toMatchObject({
+        workspaceId: orgB,
+        instagramAccountId: pageX.igId,
+      });
+      await disconnect(ownerA, orgA, pageX.id);
+      await disconnect(ownerB, orgB, pageY.id);
+    });
+
+    it("lets two workspaces take each other's dead-token Pages at once", async () => {
+      const pageX = grantedPage();
+      const pageY = grantedPage();
+      await connectPages(ownerA, orgA, agentA, [pageX]);
+      await connectPages(ownerB, orgB, agentB, [pageY]);
+      const aTakesY = await selectPages(ownerA, orgA, agentA, [
+        { ...pageY, token: `${pageY.token}fresh` },
+      ]);
+      const bTakesX = await selectPages(ownerB, orgB, agentB, [
+        { ...pageX, token: `${pageX.token}fresh` },
+      ]);
+      // Both old tokens are dead when probed.
+      override("page", "error-invalid-token", 400);
+      override("page", "error-invalid-token", 400);
+
+      const results = await runHeld(aTakesY, bTakesX);
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          expect(result.value).toMatchObject({ connected: 1, failed: 0 });
+        }
+      }
+      expect(await channelOf(pageX.id)).toMatchObject({ workspaceId: orgB });
+      expect(await channelOf(pageY.id)).toMatchObject({ workspaceId: orgA });
+      await disconnect(ownerA, orgA, pageY.id);
+      await disconnect(ownerB, orgB, pageX.id);
+    });
+
+    it("moves an Instagram account while the other workspace takes a Shopify shop", async () => {
+      const shop = `meta-cross-${RUN_ID}.myshopify.com`;
+      await connectShopifyShop({
+        workspaceId: orgB,
+        userId: ownerB.id,
+        shop,
+        accessToken: `shpat_${RUN_ID}`,
+        authorizedAt: new Date(),
+      });
+      const pageX = grantedPage();
+      await connectPages(ownerA, orgA, agentA, [pageX]);
+      // B connects a Page Meta now links A's Instagram account to.
+      const pageY = { ...grantedPage(), igId: pageX.igId };
+      const bRelinks = await selectPages(ownerB, orgB, agentB, [pageY]);
+
+      // A takes B's shop (B's audit chain, then A's) while B takes A's
+      // Instagram account (A's audit chain, then B's).
+      const results = await runHeld(
+        () =>
+          connectShopifyShop({
+            workspaceId: orgA,
+            userId: ownerA.id,
+            shop,
+            accessToken: `shpat_${RUN_ID}_2`,
+            authorizedAt: new Date(),
+          }),
+        bRelinks,
+      );
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      if (results[1].status === "fulfilled") {
+        expect(results[1].value).toMatchObject({ connected: 1, failed: 0 });
+      }
+      const [shopOwner] = await db
+        .select({ workspaceId: shopifyConnection.workspaceId })
+        .from(shopifyConnection)
+        .where(eq(shopifyConnection.shop, shop));
+      expect(shopOwner?.workspaceId).toBe(orgA);
+      expect(await channelOf(pageY.id)).toMatchObject({
+        workspaceId: orgB,
+        instagramAccountId: pageX.igId,
+      });
+      await disconnect(ownerA, orgA, pageX.id);
+      await disconnect(ownerB, orgB, pageY.id);
+      await db
+        .delete(shopifyConnection)
+        .where(eq(shopifyConnection.shop, shop));
+    });
+  });
+
+  describe("trial key (issue #686)", () => {
+    /** A new email's workspace: Better Auth starts its trial. */
+    async function trialWorkspace(label: string) {
+      const owner = await signIn(`trial-${label}`);
+      const orgId = await createOrg(owner, `meta-trial-${label}-${RUN_ID}`);
+      const [row] = await db
+        .insert(agent)
+        .values({
+          workspaceId: orgId,
+          name: label,
+          slug: `meta-trial-${label}`,
+          status: "active",
+        })
+        .returning({ id: agent.id });
+      return { owner, orgId, agentId: row!.id };
+    }
+
+    it("ends a new email's trial on a Page another trial connected; a reconnect keeps it", async () => {
+      const page = grantedPage();
+      const first = await trialWorkspace("p1");
+      expect(await isTrialRunning(first.orgId)).toBe(true);
+      expect(
+        await connectPages(first.owner, first.orgId, first.agentId, [page]),
+      ).toMatchObject({ connected: 1 });
+      // Reconnecting the Page from the same workspace changes nothing.
+      expect(
+        await connectPages(first.owner, first.orgId, first.agentId, [page]),
+      ).toMatchObject({ refreshed: 1 });
+      expect(await isTrialRunning(first.orgId)).toBe(true);
+
+      // The workspace goes; the Page comes back under a new email.
+      await db.delete(organization).where(eq(organization.id, first.orgId));
+      const second = await trialWorkspace("p2");
+      expect(
+        await connectPages(second.owner, second.orgId, second.agentId, [
+          { ...page, igId: metaId("1784") },
+        ]),
+      ).toMatchObject({ connected: 1 });
+      expect(await isTrialRunning(second.orgId)).toBe(false);
+      const row = (await channelOf(page.id))!;
+      const [connected] = await auditsOf(
+        second.orgId,
+        "meta.page_connected",
+        row.id,
+      );
+      expect(connected?.diff).toMatchObject({ trialEnded: true });
+      await disconnect(second.owner, second.orgId, page.id);
+    });
+
+    it("ends it on an Instagram account another trial connected, under a new Page", async () => {
+      const page = grantedPage();
+      const first = await trialWorkspace("i1");
+      await connectPages(first.owner, first.orgId, first.agentId, [page]);
+      await db.delete(organization).where(eq(organization.id, first.orgId));
+
+      const second = await trialWorkspace("i2");
+      const outcome = await connectPages(
+        second.owner,
+        second.orgId,
+        second.agentId,
+        [{ ...grantedPage(), igId: page.igId }],
+      );
+      expect(outcome).toMatchObject({ connected: 1, messengerOnly: 0 });
+      expect(await isTrialRunning(second.orgId)).toBe(false);
+    });
+
+    it("claims nothing for a Page that stays with another workspace", async () => {
+      const page = grantedPage();
+      const holder = await trialWorkspace("t1");
+      await connectPages(holder.owner, holder.orgId, holder.agentId, [page]);
+      const other = await trialWorkspace("t2");
+      // The holder's token still works: the Page is taken, not connected.
+      const outcome = await connectPages(
+        other.owner,
+        other.orgId,
+        other.agentId,
+        [{ ...page, igId: metaId("1784") }],
+      );
+      expect(outcome).toMatchObject({ status: "none", taken: 1 });
+      expect(await isTrialRunning(other.orgId)).toBe(true);
+      await disconnect(holder.owner, holder.orgId, page.id);
     });
   });
 

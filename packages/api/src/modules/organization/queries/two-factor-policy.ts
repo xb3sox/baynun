@@ -11,7 +11,10 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  recordAuditEvent,
+} from "../../audit/service";
 
 export const updateTwoFactorPolicySchema = z.object({
   requireTwoFactor: z.boolean(),
@@ -50,11 +53,13 @@ export async function updateTwoFactorPolicy(input: {
       }
     }
 
+    // Audit chain, then the organization row: the audit lock order (#736).
+    await acquireWorkspaceAuditLock(tx, input.workspaceId);
     const [previous] = await tx
       .select({ requireTwoFactor: organization.requireTwoFactor })
       .from(organization)
       .where(eq(organization.id, input.workspaceId))
-      .for("update")
+      .for("no key update")
       .limit(1);
     if (previous?.requireTwoFactor === input.requireTwoFactor) {
       return input.requireTwoFactor;

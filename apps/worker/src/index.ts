@@ -30,6 +30,10 @@ import {
   sweepExpiredConversations,
 } from "@workspace/api/privacy-retention";
 import { sweepTelegramOutbox } from "@workspace/api/telegram-outbox";
+import {
+  getVoiceDialer,
+  runVoiceCampaignPass,
+} from "@workspace/api/voice-campaigns";
 import { deleteStaleWaitlistEntries } from "@workspace/api/waitlist-retention";
 import { dispatchDueWebhookEvents } from "@workspace/api/webhook-outbox";
 import {
@@ -50,7 +54,10 @@ import {
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "@workspace/db";
 import { dataSource, dbClockUtc, ingestionJob } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { logger } from "@workspace/shared/logger";
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
+
+import { DEFAULT_DRAIN_TIMEOUT_MS } from "./drain";
+import { startHeartbeat } from "./heartbeat";
 
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
@@ -63,6 +70,7 @@ import type { SlaSweepOptions } from "@workspace/api/inbox-sla";
 import type { SourceScheduleDependencies } from "@workspace/api/knowledge-schedule";
 import type { MissionPassResult } from "@workspace/api/missions";
 import type { RetentionSweepDependencies } from "@workspace/api/privacy-retention";
+import type { VoiceCampaignPassResult } from "@workspace/api/voice-campaigns";
 import type { WebhookDeliveryDeps } from "@workspace/api/webhook-outbox";
 import type { WeeklyReportDependencies } from "@workspace/api/weekly-report";
 import type { CampaignPassResult } from "@workspace/api/whatsapp-campaigns";
@@ -93,6 +101,8 @@ const DEFAULT_TELEGRAM_OUTBOX_INTERVAL_MS = 30_000;
 const DEFAULT_CAMPAIGN_INTERVAL_MS = 5_000;
 /** One mission pass (follow-ups, reply judgments) this often when idle. */
 const DEFAULT_MISSION_INTERVAL_MS = 15_000;
+/** One outbound call campaign pass this often when idle. */
+const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
 /** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
 const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
@@ -119,8 +129,6 @@ const DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_HEALTH_DIGEST_INTERVAL_MS = 60 * 60_000;
 /** One win-back email pass (cancels 14 days old, one batch) this often. */
 const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
-/** After SIGTERM (or memory pressure) in-flight work gets this long. */
-const DEFAULT_DRAIN_TIMEOUT_MS = 30_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
 /** Touched while the worker runs; the Docker HEALTHCHECK reads its mtime. */
 export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "wasil-worker.alive");
@@ -326,11 +334,6 @@ export function runWhatsAppOutboxTick(
   return processNextWhatsAppSendJob(deps, options);
 }
 
-/** Driver errors embed query parameters (phone numbers, message text). */
-function safeErrorSummary(error: unknown): { errorName: string } {
-  return { errorName: error instanceof Error ? error.name : "Error" };
-}
-
 /** Outbox backfill + unconfirmed-send sweep; failures are logged only. */
 async function sweepOutboxSafely(options: JobQueueOptions): Promise<void> {
   try {
@@ -391,6 +394,12 @@ export interface WorkerLoopOptions {
    * configured (missions judge replies with it).
    */
   missions?: (() => Promise<MissionPassResult>) | null;
+  voiceCampaignIntervalMs?: number;
+  /**
+   * One outbound call campaign pass; null turns it off. Default: on once a
+   * telephony dialer is configured (#481); calls are refused until then.
+   */
+  voiceCampaigns?: (() => Promise<VoiceCampaignPassResult>) | null;
   billingReconcileIntervalMs?: number;
   /** One reconciliation pass; null turns it off. Default: Moyasar if configured. */
   billingReconcile?: (() => Promise<ReconcileResult>) | null;
@@ -508,6 +517,7 @@ export async function startWorkerLoop(
         runSlaSweepLoop(loopOptions),
         runCampaignLoop(loopOptions),
         runMissionLoop(loopOptions),
+        runVoiceCampaignLoop(loopOptions),
         runTelegramOutboxLoop(loopOptions),
         runMetaOutboxLoop(loopOptions),
         runAiMarginAlertLoop(loopOptions),
@@ -533,6 +543,8 @@ export interface RunWorkerOptions extends WorkerLoopOptions {
   /** Liveness file for the container health check; null turns it off. */
   livenessFile?: string | null;
   livenessIntervalMs?: number;
+  /** `Worker heartbeat` log interval (default 5 min) for Cloud Run alerts. */
+  heartbeatIntervalMs?: number;
 }
 
 /**
@@ -565,6 +577,7 @@ export async function runWorker(
     touchLiveness,
     options.livenessIntervalMs ?? DEFAULT_LIVENESS_INTERVAL_MS,
   );
+  const stopHeartbeat = startHeartbeat(options.heartbeatIntervalMs);
 
   let exitCode = 0;
   const loop = startWorkerLoop({
@@ -603,6 +616,7 @@ export async function runWorker(
     if (!finished) {
       // Shutdown started: stop reporting alive and bound the drain.
       clearInterval(liveness);
+      stopHeartbeat();
       const deadline = new Promise<false>((resolve) => {
         drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
       });
@@ -617,6 +631,7 @@ export async function runWorker(
     }
   } finally {
     clearInterval(liveness);
+    stopHeartbeat();
     clearTimeout(drainTimer);
     options.signal?.removeEventListener("abort", stop);
     try {
@@ -850,6 +865,64 @@ export async function runMissionLoop(
   }
 
   return sent;
+}
+
+/**
+ * Outbound call campaigns (issue #530): each pass starts new campaigns, then
+ * places a batch of due calls (inside calling hours, never to an opted-out
+ * contact). A pass that claimed work runs the next at once. Several worker
+ * instances may run it: contacts are claimed with SKIP LOCKED and leased.
+ */
+export async function runVoiceCampaignLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  // The dialer is read on every pass: the #481 bridge may install it after
+  // the worker started. Without one, a pass does nothing (calls refused).
+  const pass =
+    options.voiceCampaigns === undefined
+      ? async (): Promise<VoiceCampaignPassResult> =>
+          getVoiceDialer()
+            ? runVoiceCampaignPass({ workspaceId: options.workspaceId })
+            : {
+                started: 0,
+                claimed: 0,
+                dialed: 0,
+                deferred: 0,
+                finished: 0,
+                failed: 0,
+                completed: 0,
+              }
+      : options.voiceCampaigns;
+  if (!pass) return 0;
+  const intervalMs =
+    options.voiceCampaignIntervalMs ?? DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS;
+  let dialed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    let claimed = 0;
+    try {
+      const result = await pass();
+      dialed += result.dialed;
+      claimed = result.claimed + result.started;
+      if (claimed > 0 || result.completed > 0) {
+        // Counts only: no ids, numbers or content.
+        logger.info(result, "Voice campaign pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Voice campaign pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return dialed;
 }
 
 /**

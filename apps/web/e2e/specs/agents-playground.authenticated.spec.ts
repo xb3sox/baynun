@@ -150,11 +150,14 @@ test("switching the agent's model changes the credits a Playground reply uses", 
         exact: true,
       });
       await expect(gpt4oMini).toBeChecked();
+      // Each option says where its provider processes chat data (#671).
       await expect(gpt4oMini).toHaveAccessibleDescription(
-        "1× credits per reply",
+        "Data processed in the United States 1× credits per reply",
       );
       await expect(gpt4o).toBeEnabled();
-      await expect(gpt4o).toHaveAccessibleDescription("17× credits per reply");
+      await expect(gpt4o).toHaveAccessibleDescription(
+        "Data processed in the United States 17× credits per reply",
+      );
       await gpt4o.check();
       await attachScreenshot(page, testInfo, "model-picker-gpt-4o");
       await settings.getByRole("button", { name: "Save changes" }).click();

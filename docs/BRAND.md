@@ -42,24 +42,24 @@ rules live in [DESIGN.md](./DESIGN.md).
 ## 4. Look and feel
 
 Calm, precise, warm, and sure of itself. Warm paper and charcoal-navy ink
-with one indigo-ink accent; saffron only as the highlight inside the night
-band. Product evidence over decoration. (Brand B, owner decision
+with one indigo-ink accent; on the night band it brightens to the glow
+(Mirsal, #271). Product evidence over decoration. (Brand B, owner decision
 2026-12-01, #60.)
 
-| Role                            | Light                                                | Dark                     |
-| ------------------------------- | ---------------------------------------------------- | ------------------------ |
-| Paper (background)              | `oklch(0.984 0.004 95)`                              | `oklch(0.185 0.016 250)` |
-| Ink (foreground)                | `oklch(0.235 0.022 252)`                             | `oklch(0.94 0.006 100)`  |
-| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                               | `oklch(0.74 0.11 268)`   |
-| Saffron (night highlight)       | `oklch(0.82 0.13 80)` on the night band, both themes |                          |
-| Success / warning / destructive | green / amber / red at AA                            | lifted for dark          |
-| Info (citations)                | sky `oklch(0.52 0.12 240)`                           | `oklch(0.74 0.11 235)`   |
-| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                  | `oklch(0.26 0.04 268)`   |
+| Role                            | Light                                                 | Dark                     |
+| ------------------------------- | ----------------------------------------------------- | ------------------------ |
+| Paper (background)              | `oklch(0.984 0.004 95)`                               | `oklch(0.185 0.016 250)` |
+| Ink (foreground)                | `oklch(0.235 0.022 252)`                              | `oklch(0.94 0.006 100)`  |
+| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                                | `oklch(0.74 0.11 268)`   |
+| Glow (night accent)             | `oklch(0.68 0.17 276)` on the night band, both themes |                          |
+| Success / warning / destructive | green / amber / red at AA                             | lifted for dark          |
+| Info (citations)                | sky `oklch(0.52 0.12 240)`                            | `oklch(0.74 0.11 235)`   |
+| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                   | `oklch(0.26 0.04 268)`   |
 
 Every listed text pair meets WCAG AA (4.5:1). The indigo button is 7.26:1
 in light and 8.07:1 in dark. DESIGN.md has the full table.
 
-- **Type:** Readex Pro for display headings (Arabic and Latin), IBM Plex
+- **Type:** Alexandria for display headings (Arabic and Latin), IBM Plex
   Sans Arabic (Arabic and UI), Inter (Latin), IBM Plex Mono (IDs, code).
   Arabic line-height 1.75 for text, 1.3 for display. Never letter-space
   Arabic.
@@ -351,7 +351,7 @@ approval covers that post only.
 
 Set Arabic text in Canva, never inside an image or video model: models break
 letter joins, dots and right-to-left order. Generate the image without
-text, then add the words in Canva with the brand fonts (§4: Readex Pro for
+text, then add the words in Canva with the brand fonts (§4: Alexandria for
 headlines, IBM Plex Sans Arabic for body text). Add them to the Canva brand
 kit if they are missing.
 

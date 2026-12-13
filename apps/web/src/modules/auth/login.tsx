@@ -21,6 +21,9 @@ import { AuthHeader } from "./layout/header";
 import { InvitationDisclaimer } from "./layout/invitation-disclaimer";
 
 import type { LoginOption } from "./form/login/constants";
+import type { SocialProvider } from "@workspace/auth";
+
+const NO_SOCIAL_PROVIDERS: readonly SocialProvider[] = [];
 
 const LoginStep = {
   FORM: "form",
@@ -33,12 +36,15 @@ interface LoginFlowProps {
   readonly redirectTo?: string;
   readonly invitationId?: string;
   readonly email?: string;
+  /** Configured on the server; unconfigured providers get no button. */
+  readonly socialProviders?: readonly SocialProvider[];
 }
 
 export const LoginFlow = ({
   redirectTo,
   invitationId,
   email,
+  socialProviders = NO_SOCIAL_PROVIDERS,
 }: LoginFlowProps) => {
   const [step, setStep] = useState<LoginStep>(LoginStep.FORM);
 
@@ -49,6 +55,7 @@ export const LoginFlow = ({
           redirectTo={redirectTo}
           invitationId={invitationId}
           email={email}
+          socialProviders={socialProviders}
           onTwoFactorRedirect={() => setStep(LoginStep.TWO_FACTOR)}
         />
       );
@@ -62,7 +69,13 @@ interface LoginProps extends LoginFlowProps {
 }
 
 const Login = memo<LoginProps>(
-  ({ redirectTo, invitationId, email, onTwoFactorRedirect }) => {
+  ({
+    redirectTo,
+    invitationId,
+    email,
+    socialProviders = NO_SOCIAL_PROVIDERS,
+    onTwoFactorRedirect,
+  }) => {
     const { t } = useTranslation("auth");
     const options = Object.entries(authConfig.providers)
       .filter(
@@ -82,7 +95,7 @@ const Login = memo<LoginProps>(
 
         <div className="flex flex-col gap-2">
           <SocialProviders
-            providers={authConfig.providers.oAuth}
+            providers={socialProviders}
             redirectTo={redirectTo}
             context="signin"
           />
@@ -91,8 +104,7 @@ const Login = memo<LoginProps>(
           )}
         </div>
 
-        {(authConfig.providers.oAuth.length > 0 ||
-          authConfig.providers.passkey) &&
+        {(socialProviders.length > 0 || authConfig.providers.passkey) &&
           options.length > 0 && <FieldSeparator>{t("divider")}</FieldSeparator>}
 
         <div className="flex flex-col gap-2">

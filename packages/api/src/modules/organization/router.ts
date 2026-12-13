@@ -10,7 +10,6 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 import {
   getDeleteUrl,
-  getPublicUrl,
   getUploadUrl,
   getObjectUrlSchema,
 } from "@workspace/storage/server";
@@ -35,6 +34,7 @@ import { appointmentsRouter } from "../appointments/router";
 import { assistantRouter } from "../assistant/router";
 import { auditRouter } from "../audit/router";
 import { extractRequestAuditMeta } from "../audit/service";
+import { getAvatarUrl } from "../avatars/url";
 import { emailChannelRouter } from "../channels/email/router";
 import { metaChannelRouter } from "../channels/meta/router";
 import { telegramChannelRouter } from "../channels/telegram/router";
@@ -53,6 +53,8 @@ import { overviewRouter } from "../overview/router";
 import { privacyRouter } from "../privacy/router";
 import { apiKeysRouter } from "../public-api/api-keys";
 import { secretsRouter } from "../tools/router";
+import { voiceCampaignRouter } from "../voice/campaigns-router";
+import { voiceChannelRouter } from "../voice/router";
 import { webhooksRouter } from "../webhooks/router";
 import { whatsappRouter } from "../whatsapp/router";
 import { generateSlug } from "./queries/generate-slug";
@@ -158,7 +160,7 @@ export const organizationRouter = new Hono()
 
       const [{ url: uploadUrl }, { url: publicUrl }] = await Promise.all([
         getUploadUrl({ path, contentType, contentLength }),
-        getPublicUrl({ path }),
+        getAvatarUrl({ path }),
       ]);
 
       return c.json({ uploadUrl, publicUrl, path });
@@ -276,6 +278,8 @@ export const organizationRouter = new Hono()
   .route("/:id/missions", missionsRouter)
   .route("/:id/channels/email", emailChannelRouter)
   .route("/:id/channels/telegram", telegramChannelRouter)
+  .route("/:id/channels/voice/campaigns", voiceCampaignRouter)
+  .route("/:id/channels/voice", voiceChannelRouter)
   .route("/:id/channels/meta", metaChannelRouter)
   .route("/:id/channels/chatwoot", chatwootBotRouter)
   .route("/:id/channels/helpdesk", helpdeskRouter)

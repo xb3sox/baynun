@@ -41,7 +41,7 @@ vi.mock("@workspace/billing/server", async (importOriginal) => {
     ...actual,
     getCustomersWithPurchasesByReferenceId: async (workspaceId: string) =>
       premiumWorkspaceIds.has(workspaceId)
-        ? [{ entitlements: [{ id: BillingPlan.PREMIUM, active: true }] }]
+        ? [{ entitlements: [{ id: BillingPlan.STARTER, active: true }] }]
         : actual.getCustomersWithPurchasesByReferenceId(workspaceId),
   };
 });

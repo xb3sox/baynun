@@ -41,25 +41,24 @@ const menu = [
         title: "settings",
         href: pathsConfig.dashboard.user.settings.index,
         icon: <Icons.Settings />,
-        menu: [
+        // Stays current (and keeps its breadcrumb) on Security and Billing.
+        exact: false,
+        // Reached through the settings tabs below the page title (#292).
+        pages: [
           {
-            items: [
-              {
-                title: "general",
-                href: pathsConfig.dashboard.user.settings.index,
-                icon: <Icons.Settings />,
-              },
-              {
-                title: "security",
-                href: pathsConfig.dashboard.user.settings.security,
-                icon: <Icons.Lock />,
-              },
-              {
-                title: "billing",
-                href: pathsConfig.dashboard.user.settings.billing,
-                icon: <Icons.CreditCard />,
-              },
-            ],
+            title: "general",
+            href: pathsConfig.dashboard.user.settings.index,
+            icon: <Icons.Settings />,
+          },
+          {
+            title: "security",
+            href: pathsConfig.dashboard.user.settings.security,
+            icon: <Icons.Lock />,
+          },
+          {
+            title: "billing",
+            href: pathsConfig.dashboard.user.settings.billing,
+            icon: <Icons.CreditCard />,
           },
         ],
       },

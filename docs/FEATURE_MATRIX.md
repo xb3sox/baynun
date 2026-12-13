@@ -20,7 +20,7 @@
 | **Analytics & Telemetry**          |    PostHog / GA (`@workspace/analytics`)     |        Custom Wasil Conversation Events        |  Phase 2  |
 | **UI Primitives & Theme**          |      Tailwind v4 (`@workspace/ui-web`)       |       Agent Studio Pages & Chat Widgets        |  Phase 1  |
 | **Document Ingestion (PDF)**       |                     None                     |       PDF Extraction & Semantic Chunking       |  Phase 1  |
-| **Hybrid Vector Retrieval**        |                     None                     |        Qdrant / pgvector Adapter + RRF         |  Phase 1  |
+| **Hybrid Vector Retrieval**        |                     None                     |     pgvector + Postgres FTS Adapter + RRF      |  Phase 1  |
 | **Grounded Streaming Chat**        |          None (Basic AI demo only)           |    Citations, Refusal Protocol, Guardrails     |  Phase 1  |
 | **Testing Playground**             |                     None                     |          Side-by-side Chunk Inspector          |  Phase 1  |
 | **Embeddable Website Widget**      |                     None                     |         Async script + Shadow DOM chat         |  Phase 2  |

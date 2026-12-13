@@ -15,7 +15,7 @@ import type { AgentModelOption, AgentModels } from "../lib/agent-models";
  * their credit multiplier; models above the plan are shown but locked.
  * `liveModel` is the model of the version chat answers with; on a published
  * agent a different pick answers only after the next release. Each model
- * names its provider (issue #534).
+ * names its provider (issue #534) and where it processes chat data (#671).
  */
 export function ModelField({
   idPrefix,
@@ -80,6 +80,15 @@ export function ModelField({
           const lockedId = `${idPrefix}-model-${option.model}-locked`;
           const providerId = `${idPrefix}-model-${option.model}-provider`;
           const providerKey = providerLabelKey(option.provider);
+          const locationId = `${idPrefix}-model-${option.model}-location`;
+          const locationKey = dataLocationLabelKey(option.dataLocation);
+          const describedBy = [
+            option.isLocked && lockedId,
+            locationKey && locationId,
+            creditsId,
+          ]
+            .filter(Boolean)
+            .join(" ");
           return (
             // Same pattern as LanguageField: the wrapping label forwards clicks.
             <FieldLabel
@@ -96,9 +105,7 @@ export function ModelField({
                 aria-labelledby={
                   providerKey ? `${nameId} ${providerId}` : nameId
                 }
-                aria-describedby={
-                  option.isLocked ? `${lockedId} ${creditsId}` : creditsId
-                }
+                aria-describedby={describedBy}
               />
               <span
                 id={nameId}
@@ -116,6 +123,11 @@ export function ModelField({
                 <Badge id={lockedId} variant="outline">
                   {t("agents.create.settings.model.locked")}
                 </Badge>
+              )}
+              {locationKey && (
+                <span id={locationId} className="text-muted-foreground text-xs">
+                  {t(locationKey)}
+                </span>
               )}
               <span
                 id={creditsId}
@@ -163,6 +175,20 @@ function providerLabelKey(provider: string | undefined) {
       return "agents.create.settings.model.provider.google";
     case "compat":
       return "agents.create.settings.model.provider.compat";
+    default:
+      return null;
+  }
+}
+
+/** Where the provider processes chat data (issue #671); null when unknown. */
+function dataLocationLabelKey(location: string | undefined) {
+  switch (location) {
+    case "us":
+      return "agents.create.settings.model.dataLocation.us";
+    case "global":
+      return "agents.create.settings.model.dataLocation.global";
+    case "self_hosted":
+      return "agents.create.settings.model.dataLocation.self_hosted";
     default:
       return null;
   }

@@ -18,6 +18,7 @@ import {
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
 import { useSelectedParam } from "~/modules/common/records/use-selected-param";
 import { useAgents } from "~/modules/common/records/use-workspace-lookups";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
@@ -39,6 +40,7 @@ import { MetaPagesCard } from "./meta-pages-card";
 import { SimulatorPanel } from "./simulator-panel";
 import { StuckSendsPanel } from "./stuck-sends-panel";
 import { TelegramBotsCard } from "./telegram-bots-card";
+import { VoiceNumbersCard } from "./voice-numbers-card";
 
 import type { Connection } from "../lib/api";
 
@@ -58,11 +60,15 @@ export function ChannelsView() {
 }
 
 function ViewSkeleton() {
+  // The settings tabs stay usable while the workspace loads (#292).
   return (
-    <div className="flex w-full flex-col gap-4" aria-hidden="true">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-40 w-full" />
-      <Skeleton className="h-56 w-full" />
+    <div className="flex w-full flex-col gap-4">
+      <Skeleton aria-hidden className="h-8 w-48" />
+      <SettingsTabsSlot />
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-56 w-full" />
+      </div>
     </div>
   );
 }
@@ -238,6 +244,15 @@ function Channels({
       <TelegramBotsCard
         organizationId={organizationId}
         publicUrl={appConfig.url}
+        roleKnown={roleKnown}
+        canManage={canManage}
+        agents={agents}
+        agentsReady={!agentsPending}
+        nameOf={nameOf}
+      />
+
+      <VoiceNumbersCard
+        organizationId={organizationId}
         roleKnown={roleKnown}
         canManage={canManage}
         agents={agents}

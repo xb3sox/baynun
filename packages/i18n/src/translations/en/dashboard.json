@@ -15,7 +15,7 @@
   },
   "home": {
     "heading": "Overview",
-    "description": "What your assistant did and what needs you, from your workspace's real data.",
+    "description": "What needs you today, from your workspace's real data. Trends are in Analytics.",
     "periodLabel": "Period",
     "period": {
       "7": "Last 7 days",
@@ -91,13 +91,14 @@
         "waiting": "Your WhatsApp number is connected. Publish the agent so it answers there.",
         "done": "Your WhatsApp number is connected to the agent.",
         "action": "Connect WhatsApp"
-      }
+      },
+      "complete": "Setup complete: your agent is live.",
+      "completeAction": "Manage agents"
     },
     "metrics": {
       "title": "Activity",
       "noData": "No data yet",
       "conversations": "Conversations started",
-      "conversationsNote": "Website, hosted page and WhatsApp. Playground tests are not counted.",
       "handedOff": "Handed to your team",
       "share": "{{percent}} of conversations started",
       "leads": "Leads captured",
@@ -109,15 +110,11 @@
       "aiRepliesNote": "Your plan's monthly limit: each AI reply uses at least 1 credit; larger models use more. Counted per calendar month (UTC), playground included."
     },
     "chart": {
-      "title": "Conversations per day",
-      "summary": "{{period}}: {{total}} conversations in total. Busiest day: {{day}} ({{count}}).",
-      "summaryEmpty": "{{period}}: no conversations yet.",
-      "showTable": "Show as a table",
       "date": "Day",
       "conversations": "Conversations"
     },
     "attention": {
-      "title": "Needs attention",
+      "title": "Needs you",
       "empty": "Nothing needs you right now.",
       "waiting": "Waiting for a teammate",
       "failedWhatsApp": "WhatsApp messages that failed to send (last 30 days)",
@@ -125,7 +122,12 @@
       "visitor": "Visitor",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your assistant could not answer"
+      "unanswered": "Questions your agent could not answer",
+      "newLeads": "New leads to contact",
+      "openLeads": "Open leads",
+      "todayAppointments": "Today's appointments",
+      "appointment": "Appointment",
+      "openAppointments": "Open appointments"
     },
     "error": {
       "title": "The overview did not load",
@@ -180,7 +182,7 @@
   },
   "analytics": {
     "heading": "Analytics",
-    "description": "How customers reach your assistant and how it copes, from your workspace's real data.",
+    "description": "How customers reach your agent and how it copes, from your workspace's real data.",
     "filter": {
       "agent": "Agent",
       "allAgents": "All agents"
@@ -204,7 +206,8 @@
     },
     "chart": {
       "title": "Conversations and handoffs per day",
-      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team."
+      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team.",
+      "empty": "{{period}}: no conversations to chart yet. They appear here as customers write in."
     },
     "channels": {
       "title": "Conversations by channel",
@@ -251,7 +254,7 @@
     },
     "resolution": {
       "title": "AI resolution rate",
-      "description": "Conversations your assistant resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
+      "description": "Conversations your agent resolved on its own: no teammate took part, the customer was not unhappy and did not come back about the same issue within 7 days.",
       "empty": "No analysed conversation has finished in this period yet. Each conversation is analysed about a minute after it goes quiet.",
       "rate": "Resolved by AI",
       "rateNote": "{{resolved}} of {{settled}} finished conversations whose 7-day return window is over. Conversations still going on are not counted.",
@@ -337,7 +340,7 @@
     "overview": "Overview",
     "knowledge": "Knowledge",
     "playground": "Playground",
-    "publish": "Publish Release",
+    "publish": "Publish release",
     "publishing": "Publishing...",
     "agentStatus": {
       "draft": "Draft",
@@ -409,7 +412,8 @@
     "hostedCsatDown": "Not helpful",
     "hostedCsatThanks": "Thanks for your feedback.",
     "hostedCsatError": "Your rating was not saved. Try again.",
-    "hostedGreeting": "Hi! How can I help you?",
+    "hostedGreeting": "How can I help?",
+    "hostedAiChip": "AI agent",
     "hostedSuggestedHelp": "What can you help me with?",
     "hostedSuggestedContact": "How can I reach a team member?",
     "hostedEmpty": "Ask a question to get started.",
@@ -419,7 +423,7 @@
     "hostedMessageLabel": "Support message",
     "hostedMessagePlaceholder": "Write a message...",
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
-    "analyticsTitle": "Operational Analytics",
+    "analyticsTitle": "Response times and cost",
     "resolutionRate": "Resolution Rate",
     "escalationRate": "Escalation Rate",
     "avgLatency": "Avg Latency",
@@ -427,10 +431,10 @@
     "totalCost": "Estimated Cost",
     "totalLeads": "Captured Leads",
     "openInquiries": "Open Inquiries",
-    "inquiriesTitle": "Unresolved Inquiries",
+    "inquiriesTitle": "Questions waiting for an answer",
     "inquiriesEmpty": "No unresolved inquiries right now.",
-    "resolveToQa": "Add to Knowledge",
-    "answerPlaceholder": "Write verified answer...",
+    "resolveToQa": "Add to knowledge",
+    "answerPlaceholder": "Write the answer customers should get",
     "inquiryResolved": "Added Q&A answer to agent knowledge.",
     "inquiryResolveError": "Failed to add answer to knowledge.",
     "analyticsError": "Failed to load operational analytics.",
@@ -453,7 +457,7 @@
       "logoError": "Enter a link that starts with http:// or https://.",
       "badgeLabel": "Show “Powered by Wasil”",
       "badgeHint": "Shown at the bottom of the chat.",
-      "badgeLocked": "Your plan always shows this badge. Upgrade to Premium to hide it.",
+      "badgeLocked": "Your plan always shows this badge. Upgrade to Growth to hide it.",
       "save": "Save appearance",
       "saving": "Saving...",
       "saved": "Appearance saved",
@@ -545,6 +549,14 @@
         "enableHint": "Written in the customer's language. Not shown after a handoff to your team, outside business hours or when the agent cannot answer.",
         "save": "Save suggested replies",
         "saved": "Suggested replies saved"
+      },
+      "clarify": {
+        "title": "Clarifying questions",
+        "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
+        "enable": "Ask a clarifying question",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "save": "Save clarifying questions",
+        "saved": "Clarifying questions saved"
       },
       "hours": {
         "title": "Business hours",
@@ -1191,6 +1203,11 @@
             "anthropic": "Anthropic",
             "google": "Google",
             "compat": "Self-hosted"
+          },
+          "dataLocation": {
+            "us": "Data processed in the United States",
+            "global": "Data processed in the provider's global regions",
+            "self_hosted": "Data processed on a self-hosted server"
           }
         },
         "saved": "Agent updated",
@@ -1210,7 +1227,7 @@
         "storageQuota": "Your workspace storage is full for this plan. Delete files you no longer need, or upgrade the plan.",
         "spendCap": "Your workspace reached its monthly AI spend limit. It resets at the start of next month (UTC); try again then.",
         "modelNotInPlan": "This model isn't on your plan. Pick another model or upgrade the plan.",
-        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Premium to refresh them on a schedule.",
+        "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Starter to refresh them on a schedule.",
         "network": "We couldn't reach the server. Check your connection and try again.",
         "server": "Something went wrong on our side. Wait a moment, then try again.",
         "secretHost": "The API key {{secret}} can't be sent to {{host}}. A workspace owner must add {{host}} to the key's allowed hosts.",
@@ -1226,6 +1243,7 @@
         "tabsLabel": "How to add knowledge",
         "websiteTab": "Website",
         "textTab": "Paste text",
+        "packTab": "Ramadan & Eid",
         "urlLabel": "Website address",
         "urlPlaceholder": "example.com",
         "urlHint": "We read up to 50 public pages from this site. https:// is added for you.",
@@ -1246,6 +1264,18 @@
           "loadError": "Couldn't check the agent's knowledge.",
           "retry": "Check again"
         }
+      },
+      "pack": {
+        "description": "Ready answers for Ramadan hours, Eid shipping cutoffs, returns, gift wrapping and delivery delays. Fill in your details, then add the pack. Answers from it cite the pack as their source.",
+        "previewLabel": "What your agent will answer (source: {{name}})",
+        "fieldRequired": "Fill this in before adding the pack.",
+        "missing": "Fill in every detail first, so the agent never answers with a blank.",
+        "submit": "Add the pack",
+        "adding": "Adding the pack...",
+        "added": "Pack added",
+        "addedBody": "Added as \"{{name}}\". Edit it any time from Knowledge.",
+        "failed": "Couldn't add the pack",
+        "tooLong": "These details are too long for the pack. Shorten them and try again."
       }
     },
     "sources": {
@@ -1393,7 +1423,7 @@
         "hourly": "Every hour",
         "daily": "Every day",
         "weekly": "Every week",
-        "upgradeHint": "Upgrade to Premium to refresh this website automatically.",
+        "upgradeHint": "Upgrade to Starter to refresh this website automatically.",
         "saved": "Refresh schedule saved"
       },
       "delete": {
@@ -1600,9 +1630,9 @@
     },
     "unanswered": {
       "title": "Unanswered questions",
-      "description": "Questions your assistant could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
+      "description": "Questions your agent could not answer from its knowledge, most asked first. Answer one once and it becomes a Q&A source.",
       "back": "Back to knowledge",
-      "empty": "No open questions. Your assistant had an answer for everything it was asked.",
+      "empty": "No open questions. Your agent had an answer for everything it was asked.",
       "error": "The questions did not load.",
       "timesAsked_one": "Asked {{formatted}} time",
       "timesAsked_other": "Asked {{formatted}} times",
@@ -1764,8 +1794,9 @@
   },
   "inbox": {
     "title": "Inbox",
-    "description": "Reply to customers, take over from the AI and resolve conversations.",
+    "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
+    "settingsMenu": "Inbox settings",
     "searchPlaceholder": "Search name, phone, message",
     "viewsLabel": "Conversation views",
     "views": {
@@ -1815,7 +1846,8 @@
       "instagram": "Instagram",
       "email": "Email",
       "chatwoot": "Chatwoot",
-      "playground": "Playground"
+      "playground": "Playground",
+      "voice": "Phone call"
     },
     "handling": {
       "ai": "AI",
@@ -1826,7 +1858,7 @@
     },
     "senders": {
       "visitor": "Customer",
-      "agent": "AI assistant",
+      "agent": "AI agent",
       "staff": "Team",
       "you": "You",
       "note": "Internal note",
@@ -1835,7 +1867,7 @@
     "actionsLabel": "Conversation actions",
     "actions": {
       "takeover": "Take over",
-      "resumeAi": "Resume AI",
+      "resumeAi": "Give back to agent",
       "resolve": "Resolve",
       "reopen": "Reopen",
       "assignMe": "Assign to me",
@@ -2356,6 +2388,16 @@
       "result": "Updated: {{done}}. Skipped: {{skipped}}.",
       "resultAll": "Updated: {{done}}.",
       "tooMany": "Select up to {{max}} conversations at a time."
+    },
+    "voiceCall": {
+      "completed": "Call ended · {{duration}}",
+      "failed": "Call dropped · {{duration}}",
+      "recording": "Call recording"
+    },
+    "voiceTransfer": {
+      "connected": "Call transferred to a team member",
+      "callback": "No one answered the transfer · call back {{number}}",
+      "noAnswer": "No one answered the transfer · callback requested"
     }
   },
   "records": {
@@ -2711,6 +2753,7 @@
     "visitorWrote": "Visitor wrote: “{{text}}”",
     "received": "Received {{time}}",
     "actionsLabel": "Appointment actions",
+    "moreActions": "More actions",
     "actions": {
       "confirm": "Confirm",
       "reschedule": "Reschedule",
@@ -3160,6 +3203,61 @@
       "unconfiguredTitle": "Telegram cannot reach this Wasil service yet",
       "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Wasil service to set one up.",
       "routingHint": "Each bot is answered by the agent you chose. A bot can be connected to one workspace only."
+    },
+    "voice": {
+      "title": "Phone calls",
+      "description": "Connect a phone number so customers can call your agent and talk to it in Arabic. Calls show up in the inbox with their status and duration.",
+      "restrictedBody": "Only owners and admins can see and manage phone numbers. Ask an admin to connect one.",
+      "loadError": "Unable to load phone numbers.",
+      "listLabel": "Phone numbers",
+      "empty": "No phone number yet.",
+      "formTitle": "Connect a phone number",
+      "fields": {
+        "phoneNumber": "Phone number"
+      },
+      "phoneNumberHint": "The number customers dial, in international format, e.g. +966112345678. It must reach Wasil through your SIP trunk.",
+      "errors": {
+        "agentId": {
+          "required": "Choose the agent that answers."
+        },
+        "phoneNumber": {
+          "required": "Enter the phone number.",
+          "invalid": "Use international format, e.g. +966112345678."
+        }
+      },
+      "connect": "Connect number",
+      "connected": "Phone number connected",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{number}}?",
+      "disconnectBody": "Calls to this number are no longer answered by the agent. Past calls stay in the inbox.",
+      "recordCalls": "Record calls",
+      "recordCallsHint": "Callers first hear that the call is recorded. Recordings are kept with the call in the inbox and deleted with it.",
+      "recordingOn": "Calls to {{number}} are now recorded",
+      "recordingOff": "Calls to {{number}} are no longer recorded",
+      "disconnected": "Phone number disconnected",
+      "minutes": "{{used}} of {{limit}} call minutes used this month",
+      "noMinutesTitle": "No call minutes left",
+      "noMinutesBody": "Calls are not answered until next month or until you upgrade your plan.",
+      "unconfiguredTitle": "Calls are not answered yet",
+      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is.",
+      "awaitingCode": "Waiting for code",
+      "expired": "Code expired",
+      "enterCode": "Enter code",
+      "newCode": "Send a new code",
+      "codeSent": "Verification code sent",
+      "verify": {
+        "title": "Verify the phone number",
+        "body": "We sent a 6-digit code to this number by call or text. Enter it to prove the number is yours. Calls are not answered until you do.",
+        "notSent": "We could not send a code to this number yet. Ask for a new one in a moment.",
+        "expiredBody": "The last code expired. Send a new one to this number.",
+        "codeLabel": "Verification code",
+        "codeRequired": "Enter the 6-digit code.",
+        "submit": "Verify number",
+        "resend": "Send a new code",
+        "resendIn": "Send a new code in {{seconds}} s",
+        "close": "Later",
+        "verified": "Phone number verified and connected"
+      }
     },
     "metaPages": {
       "title": "Facebook Messenger and Instagram",
@@ -3660,7 +3758,14 @@
       "conflict": "That conflicts with an existing connection.",
       "invalid": "Some values are not valid. Check the fields and try again.",
       "rateLimited": "Too many attempts. Wait a minute and try again.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "voiceInvalidNumber": "Enter the number in international format, e.g. +966112345678.",
+      "voiceNumberTaken": "This phone number is already connected.",
+      "voiceWrongCode": "That code is not right. Check it and try again.",
+      "voiceCodeExpired": "This code expired. Ask for a new one.",
+      "voiceTooManyAttempts": "Too many wrong codes. Connect the number again later.",
+      "voiceCodeRecentlySent": "A code was just sent. Wait a minute before asking for another.",
+      "voiceTooManyClaims": "Finish verifying your other numbers first."
     }
   },
   "integrations": {
@@ -3688,10 +3793,12 @@
       "revoked": "Key revoked",
       "revokedBadge": "Revoked",
       "scopes": {
-        "legend": "What this key can do",
-        "messages_send": "Send messages",
-        "webhooks_manage": "Manage webhooks (Zapier triggers)",
-        "knowledge_write": "Add knowledge"
+        "label": "What this key can do",
+        "webhooksManage": "Manage webhooks (Zapier triggers)",
+        "messagesSend": "Send messages to agents",
+        "agentsRead": "List agents (MCP)",
+        "knowledgeWrite": "Add knowledge sources (MCP)",
+        "statsRead": "Read conversation stats (MCP)"
       }
     },
     "webhooks": {

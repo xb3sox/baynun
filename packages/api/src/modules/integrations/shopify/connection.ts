@@ -22,7 +22,11 @@ import { and, eq, like, ne, sql } from "@workspace/db";
 import { shopifyConnection, workspaceSecret } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+} from "../../audit/service";
+import { claimTrialIdentity } from "../../billing/trial-identity";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
@@ -113,8 +117,9 @@ export interface DisconnectShopifyWorkspaceInput {
 /**
  * Stores the workspace's Shopify connection. The newest authorization takes
  * over: every other workspace holding the shop is disconnected. A workspace
- * that connects another shop gives up its previous one. Returns how many
- * workspaces were disconnected.
+ * that connects another shop gives up its previous one. A shop that already
+ * redeemed a trial ends this workspace's running trial (#686). Returns how
+ * many workspaces were disconnected.
  */
 export async function connectShopifyShop(
   input: ConnectShopifyShopInput,
@@ -130,15 +135,28 @@ export async function connectShopifyShop(
           ne(shopifyConnection.workspaceId, input.workspaceId),
         ),
       );
-    let disconnected = 0;
+    // The connection rows of every workspace this connect writes to,
+    // locked up front in one order: two workspaces taking over each
+    // other's shops at once would otherwise each delete the other's row,
+    // then wait on each other (#686).
+    const workspaceIds = [
+      ...new Set([input.workspaceId, ...holders.map((h) => h.workspaceId)]),
+    ].sort();
+    for (const workspaceId of workspaceIds) {
+      await tx
+        .select({ id: shopifyConnection.id })
+        .from(shopifyConnection)
+        .where(eq(shopifyConnection.workspaceId, workspaceId))
+        .for("update");
+    }
+    const disconnected: string[] = [];
     for (const holder of holders) {
-      const removed = await removeShopifyConnection(tx, {
-        workspaceId: holder.workspaceId,
-        shop: input.shop,
-        // No actor or request details: they belong to another workspace.
-        audit: { actorType: "system", diff: { reason: "connected_elsewhere" } },
-      });
-      if (removed !== null) disconnected += 1;
+      const removed = await deleteShopifyConnection(
+        tx,
+        holder.workspaceId,
+        input.shop,
+      );
+      if (removed !== null) disconnected.push(holder.workspaceId);
     }
 
     await tx
@@ -168,6 +186,22 @@ export async function connectShopifyShop(
       value: input.shop,
       userId: input.userId,
     });
+    // The audit chains in one order: another takeover (Salla, Zid, Meta)
+    // may audit the same workspaces the other way round (#692). Before the
+    // trial claim, which takes this workspace's chain, then its row (#736).
+    await acquireWorkspaceAuditLocks(tx, workspaceIds);
+    // The OAuth callback proved the shop: one trial per shop (#686).
+    const trialEnded = await claimTrialIdentity(tx, input.workspaceId, {
+      kind: "shopify",
+      id: input.shop,
+    });
+    for (const workspaceId of disconnected) {
+      // No actor or request details: they belong to another workspace.
+      await recordDisconnected(tx, workspaceId, input.shop, {
+        actorType: "system",
+        diff: { reason: "connected_elsewhere" },
+      });
+    }
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -177,11 +211,11 @@ export async function connectShopifyShop(
         resourceType: "integration",
         resourceId: input.shop,
         ...input.requestMeta,
-        diff: { shop: input.shop },
+        diff: { shop: input.shop, ...(trialEnded ? { trialEnded } : {}) },
       },
       tx,
     );
-    return { disconnected };
+    return { disconnected: disconnected.length };
   });
 }
 

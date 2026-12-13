@@ -7,6 +7,7 @@
 import { choicesOf, currentChoices, fillChoices } from "./choices";
 import { isHexColor, textOn, toTheme } from "./color";
 import { withDeadline } from "./deadline";
+import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
@@ -22,9 +23,10 @@ import {
   SESSION_TTL_MS,
   writeSession,
 } from "./session";
-import { sourceRefs } from "./sources";
+import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
 import { findAnswer, storedRetry } from "./turn";
+import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 
 import type { Choices } from "./choices";
 import type { Handling } from "./handoff";
@@ -33,6 +35,7 @@ import type { PreError, PreKey, PreValues } from "./prechat";
 import type { QuickReply } from "./quick-replies";
 import type { StoredSession } from "./session";
 import type { SourceRef } from "./sources";
+import type { CallError, CallState } from "./voice";
 
 declare const __WIDGET_CSS__: string;
 
@@ -53,6 +56,8 @@ interface PublicAgent {
   };
   suggestedPrompts?: unknown;
   preChatForm?: unknown;
+  /** Web calls are on (issue #527): speech providers and plan minutes. */
+  voice?: unknown;
 }
 
 interface ServerMessage {
@@ -106,18 +111,6 @@ declare global {
 }
 
 // ── DOM helpers ──
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls?: string,
-  attrs?: Record<string, string>,
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  for (const [k, v] of Object.entries(attrs ?? {})) el.setAttribute(k, v);
-  if (text !== undefined) el.textContent = text;
-  return el;
-};
 const icon = (d: string, cls = "") => {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -129,6 +122,9 @@ const icon = (d: string, cls = "") => {
   return svg;
 };
 const X_PATH = "M18 6 6 18M6 6l12 12";
+const PHONE_PATH =
+  "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z";
+const BOOK_PATH = "M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14";
 const THUMB_PATH =
   "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z";
 
@@ -226,6 +222,11 @@ function boot() {
     let pollDelay = POLL_MIN_MS;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let built = false;
+    /** The call button shows only where voice is on and the browser can record. */
+    const voiceOn = agent.voice === true && canCall();
+    let call: { end: () => void } | null = null;
+    /** The live call's id: its plan minutes are billed under it (#755). */
+    let callId = "";
 
     // ── Shell: host element, shadow root, launcher ──
     document.getElementById("wasil-widget-root")?.remove();
@@ -296,6 +297,9 @@ function boot() {
     let csatBox: HTMLElement;
     let csatText: HTMLElement;
     let humanBtn: HTMLButtonElement;
+    let callBtn: HTMLButtonElement | null = null;
+    let callBar: HTMLElement;
+    let callText: HTMLElement;
     let humanBusy = false;
     const rateBtns: HTMLButtonElement[] = [];
     let retryAction: (() => void) | null = null;
@@ -460,6 +464,17 @@ function boot() {
       });
       closeBtn.appendChild(icon(X_PATH));
       closeBtn.addEventListener("click", close);
+      if (voiceOn) {
+        callBtn = h("button", "close call-btn", {
+          type: "button",
+          "aria-label": t.call,
+          "aria-pressed": "false",
+        });
+        callBtn.appendChild(icon(PHONE_PATH));
+        callBtn.addEventListener("click", () =>
+          call ? endCall() : beginCall(),
+        );
+      }
       const logo = branding.avatarUrl;
       if (typeof logo === "string" && /^https?:\/\//i.test(logo)) {
         // Decorative: the agent name next to it is the accessible title.
@@ -471,7 +486,9 @@ function boot() {
           }),
         );
       }
-      head.append(titles, closeBtn);
+      head.append(titles);
+      if (callBtn) head.append(callBtn);
+      head.append(closeBtn);
 
       banner = h("div", "banner", { role: "status" });
       log = h("div", "log", {
@@ -575,10 +592,26 @@ function boot() {
       humanBtn = h("button", "ask-human", { type: "button" }, t.human);
       humanBtn.addEventListener("click", () => void askForHuman());
 
+      // The call's status and hang-up (issue #527).
+      callBar = h("div", "call");
+      callText = h("span", "", { role: "status" });
+      const hangUp = h("button", "retry", { type: "button" }, t.endCall);
+      hangUp.addEventListener("click", () => endCall());
+      callBar.append(callText, hangUp);
+      callBar.hidden = true;
+
       live = h("div", "sr", { "aria-live": "polite" });
       panel.append(head, banner, log);
       if (chips) panel.appendChild(chips);
-      panel.append(follow, csatBox, errRow, humanBtn, composer, counter);
+      panel.append(
+        follow,
+        csatBox,
+        errRow,
+        humanBtn,
+        callBar,
+        composer,
+        counter,
+      );
       if (branding.showPoweredBy !== false) {
         panel.appendChild(h("div", "foot", {}, t.powered));
       }
@@ -608,6 +641,7 @@ function boot() {
 
     function close() {
       if (!isOpen) return;
+      endCall();
       isOpen = false;
       panel.hidden = true;
       root.classList.remove("open");
@@ -635,6 +669,11 @@ function boot() {
         first?.focus();
       }
     }
+
+    // Leaving the page hangs up, so the call stops billing.
+    window.addEventListener("pagehide", () => {
+      if (call) endCall();
+    });
 
     root.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen) {
@@ -747,25 +786,9 @@ function boot() {
         if (msg.role === "human") el.appendChild(h("span", "who", {}, t.team));
         el.appendChild(renderMarkdown(document, msg.text));
         if (msg.sources?.length) {
-          const src = h("span", "src", { dir: "auto" }, `${t.sources} `);
-          msg.sources.forEach((source, index) => {
-            if (index > 0) src.append(" · ");
-            src.append(
-              source.url
-                ? h(
-                    "a",
-                    "",
-                    {
-                      href: source.url,
-                      target: "_blank",
-                      rel: "noopener noreferrer",
-                    },
-                    source.name,
-                  )
-                : source.name,
-            );
-          });
-          el.appendChild(src);
+          el.appendChild(
+            sourcePills(msg.sources, t.sources, () => icon(BOOK_PATH)),
+          );
         }
       }
       scrollDown();
@@ -1016,6 +1039,119 @@ function boot() {
     window.addEventListener("offline", updateBanner);
 
     // ── Asking for a person ──
+    // ── Web call (issue #527): talk in turns, replies spoken ──
+    const CALL_TEXT: Record<CallState, string> = {
+      starting: t.callStarting,
+      listening: t.callListening,
+      thinking: t.callThinking,
+      speaking: t.callSpeaking,
+    };
+    const CALL_ERROR: Record<CallError, string> = {
+      denied: t.micDenied,
+      unavailable: t.micUnavailable,
+      failed: t.callFailed,
+      idle: t.callIdle,
+      limit: t.callLimit,
+    };
+
+    function setCallUi(active: boolean, text = "") {
+      callBtn?.setAttribute("aria-pressed", String(active));
+      callBtn?.setAttribute("aria-label", active ? t.endCall : t.call);
+      callBar.hidden = !text;
+      callText.textContent = text;
+      // The hang-up button only while a call runs; an error stays readable.
+      const hangUp = callBar.querySelector("button");
+      if (hangUp) hangUp.hidden = !active;
+    }
+
+    function beginCall() {
+      if (call) return;
+      if (needsPre()) {
+        // Details first, as for a typed message.
+        preInputs[preFields[0]?.key ?? "name"]?.focus();
+        return;
+      }
+      showError(null);
+      const id = newCallId((b) => crypto.getRandomValues(b));
+      callId = id;
+      call = startVoiceCall({
+        // Bound to this call: a turn left over from it never bills the next.
+        transcribe: (audio) => transcribeTurn(id, audio),
+        respond: (text) => speakTurn(id, text),
+        onState: (state) => setCallUi(true, CALL_TEXT[state]),
+        onError: (error) => {
+          call = null;
+          hangUp();
+          setCallUi(false, CALL_ERROR[error]);
+        },
+      });
+    }
+
+    function endCall() {
+      if (!call) return;
+      call.end();
+      call = null;
+      hangUp();
+      setCallUi(false);
+    }
+
+    /** Tells the server the call is over, so billing stops now. */
+    function hangUp() {
+      if (!callId) return;
+      const url = `${api}/voice/calls/${callId}/end`;
+      callId = "";
+      // A beacon still goes out while the page unloads.
+      if (!navigator.sendBeacon?.(url)) {
+        void fetch(url, {
+          method: "POST",
+          credentials: "omit",
+          keepalive: true,
+        }).catch(() => undefined);
+      }
+    }
+
+    async function transcribeTurn(id: string, audio: Blob): Promise<string> {
+      const current = liveSession();
+      const query = new URLSearchParams({ lang, callId: id });
+      if (current) query.set("conversationId", current.conversationId);
+      const res = await fetch(`${api}/voice/transcribe?${query}`, {
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          "Content-Type": audio.type || "application/octet-stream",
+          ...(current ? { "X-Visitor-Token": current.token } : {}),
+        },
+        body: audio,
+      });
+      if (!res.ok) throw await turnFailure(res);
+      const data = (await res.json()) as { text?: unknown };
+      return typeof data.text === "string" ? data.text : "";
+    }
+
+    async function speakTurn(id: string, text: string): Promise<Blob | null> {
+      // A typed turn still streaming: let it finish, then send the words.
+      for (let waited = 0; waited < 30_000; waited += 250) {
+        if (!busy) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const answer = await send(text.slice(0, MAX_CHARS));
+      // Hung up while the reply streamed: nothing more to speak or bill.
+      if (id !== callId) return null;
+      const current = liveSession();
+      if (!answer?.id || !current) return null;
+      const res = await fetch(
+        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}&callId=${id}`,
+        {
+          method: "POST",
+          credentials: "omit",
+          headers: { "X-Visitor-Token": current.token },
+        },
+      );
+      if (res.status === 204) return null;
+      if (!res.ok) throw await turnFailure(res);
+      return res.blob();
+    }
+
     async function askForHuman() {
       const current = liveSession();
       if (!current || humanBusy) return;
@@ -1134,7 +1270,11 @@ function boot() {
       });
     }
 
-    async function send(text: string, pending?: Msg, isRestart = false) {
+    async function send(
+      text: string,
+      pending?: Msg,
+      isRestart = false,
+    ): Promise<Msg | undefined> {
       if (busy || !text || text.length > MAX_CHARS) return;
       if (needsPre()) {
         // No conversation yet and no answers: the form first, then this text.
@@ -1192,8 +1332,7 @@ function boot() {
           setBusy(false);
           // A new conversation stores the turn afresh.
           userMsg.storedId = undefined;
-          await send(text, userMsg, true);
-          return;
+          return await send(text, userMsg, true);
         }
         if (res.status === 422) {
           const refused = preErrorOf(await res.json().catch(() => null));
@@ -1295,6 +1434,7 @@ function boot() {
         }
         announce(done ? [done, ...others] : others);
         schedulePoll(true);
+        return answer;
       } finally {
         if (busy) setBusy(false);
       }

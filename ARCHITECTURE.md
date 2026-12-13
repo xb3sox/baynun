@@ -19,17 +19,17 @@
 
 ## 2. Selected Architecture & Primary Component Decisions
 
-| System Area          | Selected Component                                                                               | Rejected Alternatives                        | Justification                                                                                                                                         |
-| :------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **SaaS Foundation**  | TurboStarter Core                                                                                | Custom build, third-party BaaS               | Battle-tested Better Auth, RBAC, multi-provider billing, S3 storage, and accessible UI already verified in repo.                                      |
-| **API Framework**    | Hono 4 (`packages/api`)                                                                          | Express, Fastify, NestJS                     | High performance, native edge/node support, RPC typing, existing Hono router structure.                                                               |
-| **Transactional DB** | PostgreSQL 18 + Drizzle ORM                                                                      | Prisma, TypeORM, MongoDB                     | Native in TurboStarter Core; type-safe SQL, fast migrations, strong ACID guarantees.                                                                  |
-| **Vector Storage**   | **`pgvector` (`pgvector/pgvector:pg18`) + Postgres FTS** behind `IVectorStore` (Qdrant deferred) | Pinecone, Milvus, Weaviate                   | Single-DB ACID deletes and backups for MVP; hybrid dense + `tsvector` RRF; Qdrant behind `IVectorStore` when scale requires.                          |
-| **Document Parser**  | **Pure-TS Parser (Phase 1) ➔ Containerized Docling (Phase 2)**                                   | In-process Python bindings, Unstructured API | In-process Python violates container boundaries; Docling container provides state-of-the-art table/reading order extraction behind `IDocumentParser`. |
-| **Model Gateway**    | Vercel AI SDK (`ai`)                                                                             | LiteLLM container, raw provider SDKs         | Already installed in monorepo; standardizes streaming, tool calling, and multi-provider fallbacks with zero extra infrastructure.                     |
-| **Human Escalation** | **Chatwoot Community Edition** via REST/Webhooks                                                 | Custom live chat desk, Intercom closed API   | MIT-licensed open-core helpdesk; seamless bidirectional handover without maintaining custom chat agent apps.                                          |
-| **AI Observability** | **Langfuse** via OpenTelemetry                                                                   | Custom DB logging, proprietary SaaS          | Open-core MIT license, purpose-built for LLM tracing, prompt versioning, and cost tracking with PII redaction.                                        |
-| **Tool Execution**   | **Controlled MCP (Approved & Permissioned Only)**                                                | Unconstrained tool agents, arbitrary plugins | Strict permission boundaries, admin approval gates, typed Zod schemas, and sandboxed execution.                                                       |
+| System Area          | Selected Component                                                                                                                                                    | Rejected Alternatives                        | Justification                                                                                                                                         |
+| :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **SaaS Foundation**  | TurboStarter Core                                                                                                                                                     | Custom build, third-party BaaS               | Battle-tested Better Auth, RBAC, multi-provider billing, S3 storage, and accessible UI already verified in repo.                                      |
+| **API Framework**    | Hono 4 (`packages/api`)                                                                                                                                               | Express, Fastify, NestJS                     | High performance, native edge/node support, RPC typing, existing Hono router structure.                                                               |
+| **Transactional DB** | PostgreSQL 18 + Drizzle ORM                                                                                                                                           | Prisma, TypeORM, MongoDB                     | Native in TurboStarter Core; type-safe SQL, fast migrations, strong ACID guarantees.                                                                  |
+| **Vector Storage**   | **`pgvector` (`pgvector/pgvector:pg18`) + Postgres FTS** behind `IVectorStore` (Qdrant deferred, [ADR-004](docs/decisions/ADR-004-vector-retrieval-hybrid-search.md)) | Pinecone, Milvus, Weaviate                   | Single-DB ACID deletes and backups for MVP; hybrid dense + `tsvector` RRF; Qdrant behind `IVectorStore` when scale requires.                          |
+| **Document Parser**  | **Pure-TS Parser (Phase 1) ➔ Containerized Docling (Phase 2)**                                                                                                        | In-process Python bindings, Unstructured API | In-process Python violates container boundaries; Docling container provides state-of-the-art table/reading order extraction behind `IDocumentParser`. |
+| **Model Gateway**    | Vercel AI SDK (`ai`)                                                                                                                                                  | LiteLLM container, raw provider SDKs         | Already installed in monorepo; standardizes streaming, tool calling, and multi-provider fallbacks with zero extra infrastructure.                     |
+| **Human Escalation** | **Chatwoot Community Edition** via REST/Webhooks                                                                                                                      | Custom live chat desk, Intercom closed API   | MIT-licensed open-core helpdesk; seamless bidirectional handover without maintaining custom chat agent apps.                                          |
+| **AI Observability** | **Langfuse** via OpenTelemetry                                                                                                                                        | Custom DB logging, proprietary SaaS          | Open-core MIT license, purpose-built for LLM tracing, prompt versioning, and cost tracking with PII redaction.                                        |
+| **Tool Execution**   | **Controlled MCP (Approved & Permissioned Only)**                                                                                                                     | Unconstrained tool agents, arbitrary plugins | Strict permission boundaries, admin approval gates, typed Zod schemas, and sandboxed execution.                                                       |
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TB
 
     subgraph DomainCore ["Domain Core & Product-Owned Adapters"]
         ModelGateway["IModelGateway\n(Vercel AI SDK)"]
-        RetrievalEngine["IVectorStore & IReranker\n(Qdrant Hybrid + RRF)"]
+        RetrievalEngine["IVectorStore & IReranker\n(pgvector + FTS Hybrid + RRF)"]
         ParserAdapter["IDocumentParser\n(TypeScript / Docling)"]
         EscalationAdapter["IEscalationProvider\n(Chatwoot API)"]
         TraceAdapter["ITraceProvider\n(Langfuse / OTEL)"]
@@ -67,7 +67,7 @@ flowchart TB
 
     subgraph DataStorage ["Data & Storage Layer"]
         PostgresDB[("PostgreSQL 18\n(Drizzle ORM)")]
-        QdrantDB[("Vector Storage\n(Qdrant Hybrid)")]
+        VectorDB[("Vector Storage\n(pgvector in PostgreSQL)")]
         S3Storage[("S3 Blob Storage\n(@workspace/storage)")]
     end
 
@@ -86,7 +86,7 @@ flowchart TB
     EscalationRouter --> EscalationAdapter
 
     ModelGateway --> OpenAI
-    RetrievalEngine --> QdrantDB
+    RetrievalEngine --> VectorDB
     ParserAdapter --> DoclingService
     ParserAdapter --> S3Storage
     EscalationAdapter --> ChatwootDesk
@@ -113,7 +113,7 @@ flowchart TB
 3. **Trusted Enclave (Application Core & Repositories):**
    - Server-side domain handlers running in Node 24.
    - Parameterized PostgreSQL queries with non-nullable `workspace_id`.
-   - Mandatory vector pre-filters passed to Qdrant.
+   - Mandatory `workspace_id` / `agent_id` filters on every pgvector query.
 4. **Isolated Worker Enclave:**
    - Standalone Docling container parsing untrusted files with strict CPU and memory limits.
 
@@ -131,7 +131,7 @@ sequenceDiagram
     participant API as Hono API
     participant S3 as S3 Storage
     participant Parser as IDocumentParser (Docling)
-    participant Qdrant as IVectorStore (Qdrant)
+    participant Vec as IVectorStore (pgvector)
     participant DB as PostgreSQL (Drizzle)
 
     Admin->>Web: Uploads knowledge file (e.g. PDF)
@@ -146,7 +146,7 @@ sequenceDiagram
     Parser->>Parser: Extract text, tables, structure & chunk
     Parser-->>API: Chunks array with metadata & page numbers
     API->>API: Generate embeddings via IEmbeddingProvider
-    API->>Qdrant: Upsert vectors with mandatory workspace_id filter
+    API->>Vec: Write embeddings to document_chunk with mandatory workspace_id filter
     API->>DB: Upsert document_chunks & update ingestion_job (status: completed)
     API-->>Web: Ingestion complete & ready for retrieval
 ```
@@ -159,7 +159,7 @@ sequenceDiagram
     actor Customer as Website Visitor
     participant Widget as Wasil Widget
     participant API as Hono Public Chat API
-    participant Qdrant as IVectorStore (Qdrant)
+    participant Vec as IVectorStore (pgvector)
     participant Gateway as IModelGateway
     participant Trace as ITraceProvider (Langfuse)
     participant DB as PostgreSQL
@@ -168,8 +168,8 @@ sequenceDiagram
     Widget->>API: POST /api/widget/chat (stream: true)
     API->>API: Validate Origin domain against agent allowed_domains
     API->>API: Resolve agent published release & prompt template
-    API->>Qdrant: Hybrid query (dense + sparse BM25) with {workspace_id, agent_id}
-    Qdrant-->>API: Top matching chunks with similarity scores
+    API->>Vec: Hybrid query (dense HNSW + Postgres FTS, RRF) with {workspace_id, agent_id}
+    Vec-->>API: Top matching chunks with similarity scores
     alt No chunk with dense relevance score >= 0.25
         API->>Widget: Stream polite refusal: "I could not verify that from the available sources."
         API->>Trace: Record ungrounded refusal event
@@ -190,7 +190,7 @@ Wasil implements standard OpenTelemetry (OTEL) instrumentation across all infere
 
 ```mermaid
 flowchart LR
-    SpanReq["chat.request Span"] --> SpanRet["vector.retrieve Span\n(dense + sparse latency)"]
+    SpanReq["chat.request Span"] --> SpanRet["vector.retrieve Span\n(dense + FTS latency)"]
     SpanReq --> SpanModel["model.generate Span\n(TTFT, tokens, cost)"]
     SpanReq --> SpanGuard["guardrail.evaluate Span\n(grounding score, refusal)"]
     SpanReq --> SpanDB["db.persist Span"]
@@ -205,7 +205,7 @@ flowchart LR
 - `gen_ai.usage.input_tokens`: Prompt token count.
 - `gen_ai.usage.output_tokens`: Completion token count.
 - `gen_ai.usage.cost_usd`: Calculated USD cost per turn.
-- `db.system`: `qdrant`.
+- `db.system`: `pgvector`.
 - `db.vector.retrieval_ms`: Duration of hybrid search.
 - `db.vector.matches_count`: Number of chunks above threshold.
 - `error.type` & `error.message`: Standardized error telemetry.

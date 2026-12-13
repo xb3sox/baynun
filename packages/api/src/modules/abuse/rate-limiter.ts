@@ -19,7 +19,8 @@ export type TrustedProxyProvider =
   | "none"
   | "cloudflare"
   | "vercel"
-  | "forwarded";
+  | "forwarded"
+  | "gcp-lb";
 
 export interface RateLimitBucketSpec {
   scope: RateLimitScope;
@@ -123,15 +124,37 @@ function validateSingleIp(value: string | null | undefined): string | null {
   return trimmed && isIP(trimmed) !== 0 ? trimmed : null;
 }
 
-function extractRightmostValidIp(headerValue: string | null): string | null {
+function validForwardedHops(headerValue: string | null): string[] {
   if (!headerValue) {
-    return null;
+    return [];
   }
-  const validHops = headerValue
+  return headerValue
     .split(",")
     .map((part) => part.trim())
     .filter((part) => part.length > 0 && isIP(part) !== 0);
+}
+
+function extractRightmostValidIp(headerValue: string | null): string | null {
+  const validHops = validForwardedHops(headerValue);
   return validHops[validHops.length - 1] ?? null;
+}
+
+/**
+ * Google Cloud external Application Load Balancer: it appends
+ * `<client IP>, <load balancer IP>` to X-Forwarded-For, so the client is the
+ * second hop from the right (anything further left was sent by the client).
+ * Fewer than two hops means the request did not come through the load
+ * balancer, so no hop is trusted (the caller falls back to the socket). Only
+ * safe when Cloud Run ingress is internal + load balancer: a request sent
+ * straight to the service could otherwise choose this hop.
+ */
+function extractGcpLoadBalancerClientIp(
+  headerValue: string | null,
+): string | null {
+  const validHops = validForwardedHops(headerValue);
+  return validHops.length >= 2
+    ? (validHops[validHops.length - 2] ?? null)
+    : null;
 }
 
 function extractSocketRemoteAddress(c: Context): string | null {
@@ -156,7 +179,7 @@ function extractSocketRemoteAddress(c: Context): string | null {
 // to trust ("none" = socket address only), so the IP limit is never guessed.
 if (env.NODE_ENV === NodeEnv.PRODUCTION && !env.TRUSTED_PROXY_PROVIDER) {
   throw new Error(
-    'TRUSTED_PROXY_PROVIDER must be set in production ("none", "cloudflare", "vercel" or "forwarded").',
+    'TRUSTED_PROXY_PROVIDER must be set in production ("none", "cloudflare", "vercel", "forwarded" or "gcp-lb").',
   );
 }
 
@@ -210,6 +233,11 @@ export function extractClientIp(
     const realIp = validateSingleIp(headers.get("x-real-ip"));
     if (realIp) {
       return realIp;
+    }
+  } else if (provider === "gcp-lb") {
+    const lbIp = extractGcpLoadBalancerClientIp(headers.get("x-forwarded-for"));
+    if (lbIp) {
+      return lbIp;
     }
   } else if (provider === "forwarded") {
     const forwardedIp = extractRightmostValidIp(headers.get("x-forwarded-for"));

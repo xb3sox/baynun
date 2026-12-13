@@ -18,6 +18,7 @@
     "./telegram-outbox": "./src/modules/channels/telegram/outbound.ts",
     "./whatsapp-campaigns": "./src/modules/whatsapp/campaigns.ts",
     "./missions": "./src/modules/missions/worker.ts",
+    "./voice-campaigns": "./src/modules/voice/campaign-pass.ts",
     "./webhook-outbox": "./src/modules/webhooks/outbox.ts",
     "./webhook-events": "./src/modules/webhooks/events.ts",
     "./appointment-email-outbox": "./src/modules/appointments/notice-email.ts",
@@ -39,6 +40,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "billing:backfill-store-identities": "tsx src/modules/billing/store-identity-backfill-cli.ts",
     "embeddings:dimension": "tsx src/modules/knowledge/dimension-migration-cli.ts",
     "eval:ar": "tsx src/modules/evaluations/run-arabic-eval-cli.ts",
     "eval:handoff": "tsx src/modules/evaluations/run-handoff-eval-cli.ts",

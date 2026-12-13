@@ -27,10 +27,16 @@ const lifecycle = {
     amount: "SAR 99.00",
     renewsOn: "5 January 2027",
   },
+  [EmailTemplate.RENEWAL_NOTICE]: {
+    url: URL,
+    amount: "1,713.50 SAR",
+    renewsOn: "5 January 2027",
+  },
   [EmailTemplate.RENEWAL_OVERDUE]: {
     url: URL,
     amount: "99.00 SAR",
     downgradesOn: "12 January 2027",
+    stage: "first",
   },
   [EmailTemplate.PLAN_DOWNGRADED]: { url: URL },
   [EmailTemplate.EXPORT_READY]: { url: URL, expiresOn: "12 December 2026" },
@@ -123,6 +129,41 @@ describe("lifecycle email templates", () => {
     expect(ar.subject).not.toBe(en.subject);
     expect(ar.subject).toMatch(/\p{Script=Arabic}/u);
   });
+});
+
+describe("renewal dunning (issue #670)", () => {
+  const STAGES = ["first", "reminder", "final"] as const;
+  const variables = (stage: (typeof STAGES)[number]) => ({
+    url: URL,
+    amount: "99.00 SAR",
+    downgradesOn: "12 January 2027",
+    stage,
+  });
+
+  it.each(LOCALES)(
+    "$locale has a distinct subject per notice, within the standard",
+    async ({ locale }) => {
+      const rendered = await Promise.all(
+        STAGES.map((stage) =>
+          getTemplate({
+            id: EmailTemplate.RENEWAL_OVERDUE,
+            locale,
+            variables: variables(stage),
+          }),
+        ),
+      );
+      const subjects = rendered.map((r) => r.subject);
+      expect(new Set(subjects).size).toBe(STAGES.length);
+      for (const { subject, text } of rendered) {
+        expect(subject.length).toBeLessThanOrEqual(60);
+        expect(subject).not.toMatch(/[!！.]$|!|\{\{/);
+        expect(text).toContain("12 January 2027");
+        expect(text).toContain(URL);
+      }
+      // The final notice says it is the last chance.
+      expect(rendered[2]!.text).not.toBe(rendered[0]!.text);
+    },
+  );
 });
 
 describe("existing templates", () => {

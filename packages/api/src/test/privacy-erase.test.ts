@@ -97,8 +97,15 @@ import {
   teamMember,
   telegramChannel,
   toolInvocation,
+  mission,
+  missionContact,
   unresolvedInquiry,
   user,
+  voiceCall,
+  voiceCampaign,
+  voiceCampaignContact,
+  voiceNumber,
+  voiceOptOut,
   webhookDelivery,
   webhookEndpoint,
   whatsappCampaign,
@@ -110,8 +117,6 @@ import {
   whatsappTemplate,
   workspaceAbuseConfig,
   workspaceSecret,
-  mission,
-  missionContact,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -222,6 +227,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   notification: ERASED,
   notification_read: ERASED,
   channel_connection: ERASED,
+  // Proven store identities (#689): keyed HMACs of a Salla / Zid store or a
+  // WhatsApp number; cascade with the workspace.
+  store_identity: ERASED,
   // A Chatwoot Agent Bot's credentials (issue #525), no contact data:
   // cascades from the workspace (and its agent).
   chatwoot_bot_connection: ERASED,
@@ -241,6 +249,16 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
   telegram_channel: ERASED,
+  // Phone calls (issue #526): numbers and calls cascade from the workspace;
+  // a contact erase blanks the caller number of its calls (billing stays).
+  voice_number: ERASED,
+  voice_call: ERASED,
+  // Outbound call campaigns (issue #530): cascade from the workspace; a
+  // contact erase takes its campaign rows and call consent (cascade) and
+  // blanks the number of its outbound calls.
+  voice_campaign: ERASED,
+  voice_campaign_contact: ERASED,
+  voice_opt_out: ERASED,
   // A connected Facebook Page (issue #107): its encrypted Page token and
   // public Page / Instagram account names; cascades from the workspace.
   meta_channel: ERASED,
@@ -321,6 +339,12 @@ const GLOBAL_TABLES = [
   // The weekly customer health digest's claim per ISO week (#586):
   // platform-wide, no workspace or personal data.
   "health_digest",
+  // Store identities that had a trial (#669): a keyed HMAC of the store or
+  // number id and the redeeming workspace, set null when it is deleted.
+  "trial_redemption",
+  // Founding-50 seats (#689): a seat number, the plan and dates, and the
+  // holding workspace, set null when it is deleted (the seat stays taken).
+  "founding_seat",
 ];
 
 type Ws = "a" | "b";
@@ -463,6 +487,8 @@ interface BaseFixture {
   connectionId: string;
   campaignId: string;
   missionId: string;
+  voiceCampaignId: string;
+  voiceNumberId: string;
   helpdeskConnectionId: string;
   telegramChannelId: string;
   labelId: string;
@@ -486,6 +512,10 @@ async function seedWorkspace(
 
   t(organization, workspaceId);
   t(schema.member, workspaceId, "organization_id");
+
+  const identityHash = `identity-${tag}`;
+  await db.insert(schema.storeIdentity).values({ workspaceId, identityHash });
+  t(schema.storeIdentity, identityHash, "identity_hash");
 
   const invitationId = generateId();
   await db.insert(invitation).values({
@@ -1135,6 +1165,67 @@ async function seedWorkspace(
     .returning();
   t(telegramChannel, telegramBot!.id);
 
+  const [voiceLine] = await db
+    .insert(voiceNumber)
+    .values({
+      workspaceId,
+      agentId,
+      phoneNumber: `+9661${String(Math.random()).slice(2, 11)}`,
+      provider: "sip",
+    })
+    .returning();
+  t(voiceNumber, voiceLine!.id);
+  const [voiceCallRow] = await db
+    .insert(voiceCall)
+    .values({
+      workspaceId,
+      voiceNumberId: voiceLine!.id,
+      provider: "sip",
+      providerCallId: `call-${tag}`,
+      fromNumber: "+966500000099",
+      toNumber: voiceLine!.phoneNumber,
+      status: "completed",
+    })
+    .returning();
+  t(voiceCall, voiceCallRow!.id);
+  const [voiceCampaignRow] = await db
+    .insert(voiceCampaign)
+    .values({
+      workspaceId,
+      name: `Calls ${tag}`,
+      goal: "Books a visit",
+      openingText: `Hello from ${tag}`,
+      voiceNumberId: voiceLine!.id,
+      segmentId: segment!.id,
+      maxAttempts: 2,
+      retryAfterMinutes: 60,
+      callingDays: [0, 1, 2, 3, 4, 6],
+      createdBy: ownerId,
+    })
+    .returning();
+  t(voiceCampaign, voiceCampaignRow!.id);
+  const [voiceCampaignContactRow] = await db
+    .insert(voiceCampaignContact)
+    .values({
+      workspaceId,
+      campaignId: voiceCampaignRow!.id,
+      contactId: baseContact!.id,
+      phone: "+966500000098",
+      nextCallAt: new Date(),
+    })
+    .returning();
+  t(voiceCampaignContact, voiceCampaignContactRow!.id);
+  const [voiceConsent] = await db
+    .insert(voiceOptOut)
+    .values({
+      workspaceId,
+      contactId: baseContact!.id,
+      eventAt: new Date(),
+      source: "staff",
+    })
+    .returning();
+  t(voiceOptOut, voiceConsent!.id);
+
   const [metaPage] = await db
     .insert(metaChannel)
     .values({
@@ -1495,6 +1586,8 @@ async function seedWorkspace(
     connectionId: connection!.id,
     campaignId: campaign!.id,
     missionId: missionRow!.id,
+    voiceCampaignId: voiceCampaignRow!.id,
+    voiceNumberId: voiceLine!.id,
     helpdeskConnectionId: helpdesk!.id,
     telegramChannelId: telegramBot!.id,
     labelId: labelRow!.id,
@@ -1512,6 +1605,8 @@ const TARGET = {
 
 interface TargetFixture {
   contactId: string;
+  /** An outbound call to the target (#530): kept, its number blanked. */
+  outboundCallId: string;
   conversationIds: string[];
   objects: string[];
 }
@@ -2045,6 +2140,40 @@ async function seedTargetContact(
     .returning();
   t(missionContact, missionContactRow!.id);
 
+  // A call campaign calling the target (#530): their result row and call
+  // consent go with them; the outbound call stays for billing, its callee
+  // number blanked.
+  const [voiceCampaignContactRow] = await db
+    .insert(voiceCampaignContact)
+    .values({
+      workspaceId,
+      campaignId: fixture.voiceCampaignId,
+      contactId,
+      phone: TARGET.phone,
+      nextCallAt: new Date(),
+    })
+    .returning();
+  t(voiceCampaignContact, voiceCampaignContactRow!.id);
+  const [voiceConsent] = await db
+    .insert(voiceOptOut)
+    .values({ workspaceId, contactId, eventAt: new Date(), source: "call" })
+    .returning();
+  t(voiceOptOut, voiceConsent!.id);
+  const [outboundCall] = await db
+    .insert(voiceCall)
+    .values({
+      workspaceId,
+      voiceNumberId: fixture.voiceNumberId,
+      contactId,
+      direction: "outbound",
+      provider: "fake",
+      providerCallId: `outbound-target-${RUN_ID}`,
+      fromNumber: "+966110000001",
+      toNumber: TARGET.phone,
+      status: "rejected",
+    })
+    .returning();
+
   const [eventSend] = await db
     .insert(whatsappEventSend)
     .values({
@@ -2115,6 +2244,7 @@ async function seedTargetContact(
 
   return {
     contactId,
+    outboundCallId: outboundCall!.id,
     conversationIds,
     objects: [objectPath, orphanPath, earlierPath],
   };
@@ -2302,6 +2432,18 @@ describe("contact erase", () => {
         `workspaces/${workspaceB}/conversations/x/attachments/forged.png`,
       ),
     ).toBe(true);
+  });
+
+  it("blanks the callee number of the contact's outbound calls (#530)", async () => {
+    const [row] = await db
+      .select()
+      .from(voiceCall)
+      .where(eq(voiceCall.id, targetA.outboundCallId));
+    expect(row).toMatchObject({
+      toNumber: "erased",
+      fromNumber: "+966110000001",
+      contactId: null,
+    });
   });
 
   it("records one audit event with counts and no personal data", async () => {

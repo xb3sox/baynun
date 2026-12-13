@@ -474,7 +474,7 @@ export async function assertWorkspaceStorageQuota(
   }
 }
 
-/** An hourly, daily or weekly source re-sync needs premium or higher. */
+/** An hourly, daily or weekly source re-sync needs Starter or higher. */
 export async function assertWorkspaceCanScheduleResync(workspaceId: string) {
   const { plan, limits } = await resolveWorkspaceEntitlements(workspaceId);
   if (!limits.allowScheduledResync) {
@@ -485,7 +485,7 @@ export async function assertWorkspaceCanScheduleResync(workspaceId: string) {
   }
 }
 
-/** Hiding the widget's "Powered by" badge needs premium or higher. */
+/** Hiding the widget's "Powered by" badge needs the Growth plan (#350). */
 export async function assertWorkspaceCanHidePoweredBy(workspaceId: string) {
   const { plan, limits } = await resolveWorkspaceEntitlements(workspaceId);
   if (!limits.allowHidePoweredBy) {

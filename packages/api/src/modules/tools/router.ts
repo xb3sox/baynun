@@ -143,6 +143,7 @@ const mcpToolConfigSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(15_000).optional(),
   maxResponseBytes: z.number().int().min(1024).max(262_144).optional(),
   secretId: z.string().min(1).max(128).optional(),
+  responseSchema: toolParameterSchemaZod.optional(),
 });
 
 const httpActionToolConfigSchema = z.object({
@@ -157,6 +158,7 @@ const httpActionToolConfigSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(15_000).optional(),
   maxResponseBytes: z.number().int().min(1024).max(262_144).optional(),
   secretId: z.string().min(1).max(128).optional(),
+  responseSchema: toolParameterSchemaZod.optional(),
 });
 
 const registerMcpServerSchema = z.object({

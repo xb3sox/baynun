@@ -67,7 +67,7 @@ const uploadUrlInputSchema = z.object({
 
 const syncScheduleValueSchema = z.enum(["manual", "hourly", "daily", "weekly"]);
 
-const inlineSourceInputSchema = z.object({
+export const inlineSourceInputSchema = z.object({
   name: z.string().trim().min(1).max(KNOWLEDGE_MAX_NAME_CHARS),
   type: z.enum(["text", "qa", "file"]).default("text"),
   contentType: z
@@ -414,24 +414,23 @@ async function queueExistingSource(input: {
   };
 }
 
-export type InlineKnowledgeSourceInput = z.input<
-  typeof inlineSourceInputSchema
->;
-
-/**
- * Adds (or replaces) a text source and queues its ingestion: plan, spend
- * and storage checks, the per-agent source limit and an audit entry. Used
- * by the dashboard and by the public API (`POST /api/v1/knowledge/text`).
- */
-export async function queueInlineKnowledgeSource(input: {
+export interface EnqueueInlineSourceInput {
   workspaceId: string;
   agentId: string;
-  source: InlineKnowledgeSourceInput;
+  /** Who asked: a dashboard user, or an API key (recorded as "system"). */
   actor: { type: "user" | "system"; id: string };
   auditMeta: { ipAddress: string | null; userAgent: string | null };
-}): Promise<{ jobId: string; sourceId: string }> {
-  const { workspaceId, agentId } = input;
-  const body = inlineSourceInputSchema.parse(input.source);
+  body: z.output<typeof inlineSourceInputSchema>;
+}
+
+/**
+ * Adds (or replaces the text of) a pasted source and queues its reading.
+ * Shared by the dashboard route and the MCP server (#591).
+ */
+export async function enqueueInlineSource(
+  input: EnqueueInlineSourceInput,
+): Promise<{ jobId: string; sourceId: string }> {
+  const { workspaceId, agentId, body } = input;
 
   await assertAgentInWorkspace(workspaceId, agentId);
   await assertScheduleAllowed(workspaceId, body.syncSchedule);
@@ -549,7 +548,7 @@ export async function queueInlineKnowledgeSource(input: {
       },
       tx,
     );
-    return result;
+    return { jobId: result.jobId, sourceId: result.sourceId };
   });
 }
 
@@ -873,12 +872,12 @@ export const knowledgeRouter = new Hono()
       })(c, next),
     validate("json", inlineSourceInputSchema),
     async (c) => {
-      const queued = await queueInlineKnowledgeSource({
+      const queued = await enqueueInlineSource({
         workspaceId: c.req.param("id") ?? "",
         agentId: c.req.param("agentId") ?? "",
-        source: c.req.valid("json"),
         actor: { type: "user", id: c.var.user.id },
         auditMeta: extractRequestAuditMeta(c),
+        body: c.req.valid("json"),
       });
 
       return c.json(

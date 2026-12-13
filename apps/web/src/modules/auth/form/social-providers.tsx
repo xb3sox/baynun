@@ -13,13 +13,13 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 
-import envConfig from "../../../../env.config";
+import envConfig from "../../../../env.client";
 import { auth } from "../lib/api";
 
 import type { Icon } from "@workspace/ui-web/icons";
 
 interface SocialProvidersProps {
-  readonly providers: SocialProviderType[];
+  readonly providers: readonly SocialProviderType[];
   readonly redirectTo?: string;
   readonly context?: "signin" | "signup";
 }
@@ -101,9 +101,11 @@ export const SocialProviders = memo<SocialProvidersProps>(
   ({ providers, redirectTo = pathsConfig.dashboard.user.index, context }) => {
     const signIn = useMutation(auth.mutations.signIn.social);
 
+    if (providers.length === 0) return null;
+
     return (
       <div className="flex flex-wrap gap-2">
-        {Object.values(providers).map((provider) => (
+        {providers.map((provider) => (
           <SocialProvider
             key={provider}
             provider={provider}

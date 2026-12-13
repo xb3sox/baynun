@@ -369,7 +369,7 @@ const afterMs = (ms: number) =>
 const beforeMs = (ms: number) =>
   sql`now() - make_interval(secs => ${Math.ceil(ms / 1000)})`;
 
-function decryptAccessToken(conn: ConnectionRow): string | null {
+export function decryptAccessToken(conn: ConnectionRow): string | null {
   if (!conn.accessTokenEncrypted) return null;
   try {
     return decryptWorkspaceSecret(

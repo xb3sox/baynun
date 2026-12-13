@@ -16,7 +16,7 @@ import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
-import { agentDetailQuery } from "../lib/agent-detail";
+import { agents } from "../lib/api";
 import { toApiError } from "../lib/api-error";
 import { AGENT_TABS } from "../lib/playground";
 import { AgentStatus } from "./agent-status";
@@ -32,7 +32,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
 
-  const detailQuery = useQuery(agentDetailQuery(orgId, agentId));
+  const detailQuery = useQuery(agents.queries.detail(orgId, agentId));
 
   const publishMutation = useMutation({
     mutationFn: async () => {
@@ -124,11 +124,15 @@ export function AgentNav({ agentId }: { agentId: string }) {
         </Button>
       }
     >
-      <nav aria-label={t("agents.navLabel")} className="overflow-x-auto">
+      {/* The inline end fades so a clipped tab reads as "scroll for more". */}
+      <nav
+        aria-label={t("agents.navLabel")}
+        className="overflow-x-auto ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
+      >
         <div
           className={cn(
             tabsListVariants({ variant: "line" }),
-            "min-w-full justify-start px-1 pt-1",
+            "min-w-full justify-start ps-1 pe-8 pt-1",
           )}
         >
           {links.map((item) => {

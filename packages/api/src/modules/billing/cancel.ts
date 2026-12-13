@@ -4,7 +4,11 @@
  * then the provider stops the renewal. The answer is stored per period, so
  * the win-back email and the admin KPI read it.
  */
-import { findDowngradeVariant, isSubscriptionActive } from "@workspace/billing";
+import {
+  addVat,
+  findDowngradeVariant,
+  isSubscriptionActive,
+} from "@workspace/billing";
 import * as web from "@workspace/billing-web/server";
 import { and, eq } from "@workspace/db";
 import {
@@ -79,7 +83,8 @@ const downgradeOffer = async (
   return {
     variantId: variant.id,
     planId: target.plan.id,
-    amount: target.cost,
+    // What the renewal charges: the pre-VAT plan price plus VAT.
+    amount: addVat(target.cost),
     currency: ("currency" in variant ? variant.currency : "sar").toUpperCase(),
     interval: "interval" in variant ? variant.interval : null,
   };
