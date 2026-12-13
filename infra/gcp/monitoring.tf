@@ -30,7 +30,7 @@ locals {
 }
 
 # ---------------------------------------------------------------------------
-# Notification channels (addresses come from staging.tfvars, never committed).
+# Notification channels (addresses come from <environment>.tfvars, never committed).
 
 resource "google_monitoring_notification_channel" "email" {
   for_each = toset(var.alert_emails)

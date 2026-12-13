@@ -10,7 +10,8 @@
 #            Secret Manager role, but it can deploy code that runs as web,
 #            worker or migrate, which do read secrets: treat it as able to
 #            reach them, and guard it with WIF's main-only condition and the
-#            `staging` environment's protection rules.
+#            GitHub environment's protection rules (`staging`, or
+#            `Production` with the owner as required reviewer).
 
 resource "google_service_account" "web" {
   account_id   = "${local.name}-web"

@@ -36,7 +36,7 @@ See [Environment](runbooks/deploy.md#environment) in the deploy runbook: the ful
 
 ## 3. Deployment procedure
 
-See [Deploy steps](runbooks/deploy.md#deploy-steps) and [Rollback](runbooks/deploy.md#rollback). The root `docker-compose.yml` is the local development stack only.
+See [Deploy steps](runbooks/deploy.md#deploy-steps) and [Rollback](runbooks/deploy.md#rollback). The root `docker-compose.yml` is the local development stack only. Production deploys only through `CD / Deploy production` (`.github/workflows/deploy-production.yml`, GCP me-central2, owner approval in the `Production` environment); the old Vercel workflow is removed. `CI / Docker images` builds both images on pull requests without pushing them.
 
 ---
 
