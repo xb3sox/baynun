@@ -46,7 +46,38 @@ export interface CallTransport {
   clearPlayback(): void | Promise<void>;
   /** Ends the call from our side. */
   hangup(): void | Promise<void>;
+  /**
+   * Rings a staff member and, if they answer, bridges the caller to them
+   * (issue #528); `audio` then ends, as the AI is off the line. The
+   * bridged leg must outlive the AI session, which returns (and stops
+   * billing AI minutes) right after. Resolves once the target answered or
+   * gave up; should give up promptly when `signal` aborts. Optional: a bridge without it
+   * sends callers straight to voicemail and a callback request.
+   */
+  transfer?(
+    target: TransferTarget,
+    options: TransferOptions,
+  ): Promise<TransferResult>;
 }
+
+/** Who a live call is handed to (issue #528). */
+export type TransferTarget =
+  /** A staff phone, dialled out (E.164). */
+  | { kind: "phone"; number: string }
+  /** A staff member's browser (the dashboard's call softphone). */
+  | { kind: "browser"; userId: string };
+
+export interface TransferOptions {
+  /** Short summary of the call, whispered or shown to the staff member. */
+  summary: string;
+  /** How long to ring before giving up. */
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+export type TransferResult =
+  | { answered: true }
+  | { answered: false; reason: "no_answer" | "busy" | "failed" };
 
 export interface VoiceProviders {
   stt: SpeechToText;

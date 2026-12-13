@@ -4,6 +4,7 @@ import {
   formatCallDuration,
   validateVoiceNumberDraft,
   voiceCallEventOf,
+  voiceTransferEventOf,
 } from "./voice";
 
 describe("validateVoiceNumberDraft", () => {
@@ -44,5 +45,51 @@ describe("voiceCallEventOf", () => {
     ).toEqual({ status: "completed", durationSeconds: 61 });
     expect(voiceCallEventOf({ voiceCall: { status: "ringing" } })).toBeNull();
     expect(voiceCallEventOf(null)).toBeNull();
+  });
+});
+
+describe("voiceTransferEventOf", () => {
+  it("reads a connected transfer and its summary", () => {
+    expect(
+      voiceTransferEventOf({
+        voiceTransfer: {
+          callId: "c",
+          status: "connected",
+          target: { kind: "browser", userId: "u" },
+          summary: "+966500000001 · “agent”",
+        },
+      }),
+    ).toEqual({
+      status: "connected",
+      summary: "+966500000001 · “agent”",
+      callbackNumber: null,
+    });
+  });
+
+  it("reads an unanswered transfer's callback number", () => {
+    expect(
+      voiceTransferEventOf({
+        voiceTransfer: {
+          status: "no_answer",
+          callback: { number: "+966500000001" },
+          summary: "s",
+        },
+      }),
+    ).toEqual({
+      status: "no_answer",
+      summary: "s",
+      callbackNumber: "+966500000001",
+    });
+    expect(
+      voiceTransferEventOf({
+        voiceTransfer: { status: "no_answer", callback: null },
+      }),
+    ).toEqual({ status: "no_answer", summary: "", callbackNumber: null });
+  });
+
+  it("ignores anything else", () => {
+    expect(voiceTransferEventOf({ voiceTransfer: { status: "x" } })).toBeNull();
+    expect(voiceTransferEventOf({ voiceCall: {} })).toBeNull();
+    expect(voiceTransferEventOf("nope")).toBeNull();
   });
 });
