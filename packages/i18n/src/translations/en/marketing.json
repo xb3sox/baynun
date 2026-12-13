@@ -74,15 +74,16 @@
     },
     "hero": {
       "eyebrow": "AI customer service, Arabic first",
-      "title": "Your customers ask. Wasil answers in Arabic.",
+      "title": "Customers ask. Wasil answers in Arabic.",
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
         "free": "Free to start",
         "noCard": "No card needed",
-        "languages": "Arabic and English"
+        "languages": "Arabic and English",
+        "noCode": "No coding"
       },
-      "lede": "Answers your website visitors from your own content, shows its sources, and lets your team take over any conversation."
+      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation."
     },
     "demo": {
       "label": "Example conversation with a store's website agent",
@@ -100,7 +101,15 @@
       "handoff": "In your team's inbox: waiting for a team member, automatic replies paused.",
       "caption": "Illustrative example with sample data, not a real customer conversation.",
       "thinking": "Checking the store's content",
-      "replay": "Replay the example"
+      "replay": "Replay the example",
+      "try": "Try a question",
+      "presets": {
+        "delivery": "Delivery time",
+        "gift": "Gift wrapping",
+        "person": "Talk to a person"
+      },
+      "pause": "Pause the example",
+      "play": "Play the example"
     },
     "how": {
       "stepLabel": "Step {{step}}",
