@@ -88,4 +88,4 @@ design-audit/
 crash.log
 *.tfvars
 !*.tfvars.example
-infra/**/backend.hcl
+infra/**/backend*.hcl

@@ -31,7 +31,7 @@ Vectors live in Postgres with pgvector, so backing up Postgres backs up the vect
 | #   | Item                                  | Who           | Pass criterion                                                                                                                                                                                                                                                         | Status             | Evidence |
 | --- | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- |
 | G1  | Hosting, region, domain chosen        | Owner         | #135 closed: host + region recorded, DNS access, secrets in the host's secret manager; its Postgres offers **pgvector 0.8.0 or later** (#463)                                                                                                                          | blocked-on-owner   |          |
-| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied (README steps 1 to 8) and a `CD / Deploy staging` run that **deployed** (not skipped) and passed its smoke test on `STAGING_URL`                                                                                                                   | blocked-on-owner   |          |
+| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied for staging and production (README) and a `CD / Deploy staging` run plus an owner-approved `CD / Deploy production` run that **deployed** (not skipped) and passed the smoke test                                                                  | blocked-on-owner   |          |
 | G3  | Production-config guard passes        | Owner → Agent | Web build, web start and worker start succeed with `NODE_ENV=production` and the real secrets (guard: `packages/api/src/production-config.ts`); no `Invalid production configuration` line; the worker start's **pgvector 0.8.0** minimum check passes (#463)          | blocked-on-staging |          |
 | G4  | Migrations applied                    | Owner → Agent | The migrate job's log shows `(none)` under `Pending migrations:` and `pgvector: <version> (minimum 0.8.0)` ([recipe](#migrations))                                                                                                                                     | blocked-on-staging |          |
 | G5  | Postgres backup + timed restore drill | Owner → Agent | Backups and PITR are on (RPO < 1 h); a timed restore to a recent point finishes inside the RTO (30 min) and the [restore checks](#postgres-backup-and-restore-drill) pass                                                                                              | blocked-on-staging |          |
@@ -67,13 +67,13 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Owner):** close #135 with the production project, region and domain. Confirm Cloud Run services, **worker pools** and jobs, Cloud SQL and Certificate Manager are offered in me-central2 (`infra/gcp/README.md`, "Before you start").
 - **Evidence:** the #135 closing comment.
 - **Repo covers:** region default `me-central2` and per-environment naming in [`infra/gcp/variables.tf`](../../infra/gcp/variables.tf); pgvector minimum enforced by the migrate job ([`infra/gcp/run.tf`](../../infra/gcp/run.tf)) and `db:status` (`packages/db/src/pgvector.ts`).
-- **Missing:** production is not as code yet: no production tfvars or deploy workflow (#706). Worker-pool availability in me-central2: **owner to confirm**.
+- **Missing:** worker-pool availability in me-central2: **owner to confirm**. Production is as code (`infra/gcp/production.tfvars.example`, `deploy-production.yml`) but not applied.
 
 ### G2 Staging + deploy pipeline
 
-- **Do (Owner):** `infra/gcp/README.md` "First-time apply", steps 1 to 8 (state bucket, two applies, DB user, HMAC key, secret values, DNS, GitHub `staging` environment and variables). **Do (Agent):** after the owner says it is done, open the latest `CD / Deploy staging` run and check that the `🚀 Deploy staging` job ran (not `skipped`) and its smoke step passed.
-- **Evidence:** run link with the job summary (web revision, digests); `gcloud certificate-manager certificates describe wasil-staging-web --location me-central2` showing `ACTIVE`.
-- **Repo covers:** [`infra/gcp/`](../../infra/gcp/README.md), [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml), smoke action [`tooling/github/smoke`](../../tooling/github/smoke), [`deploy.md`](deploy.md).
+- **Do (Owner):** `infra/gcp/README.md` "First-time apply", steps 1 to 8 (state bucket, two applies, DB user, HMAC key, secret values, DNS, GitHub `staging` environment and variables). Then `infra/gcp/README.md` "Production" in the production project (`Production` environment with the owner as required reviewer, `PRODUCTION_*` variables). **Do (Agent):** after the owner says it is done, open the latest `CD / Deploy staging` run and check that the `🚀 Deploy staging` job ran (not `skipped`) and its smoke step passed; then the owner runs `CD / Deploy production` with that run's commit SHA and approves it, and the agent checks the same for `🚀 Deploy production`.
+- **Evidence:** both run links with their job summaries (web revision, digests); `gcloud certificate-manager certificates describe wasil-<env>-web --location me-central2` showing `ACTIVE` in each project.
+- **Repo covers:** [`infra/gcp/`](../../infra/gcp/README.md), [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml), [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (manual, `Production` approval, staging-deployed SHA only), smoke action [`tooling/github/smoke`](../../tooling/github/smoke), [`deploy.md`](deploy.md#production-on-gcp).
 - **Missing:** not applied (owner). `.terraform.lock.hcl` to commit from the first real `terraform init` (Agent, after the owner shares it).
 
 ### G3 Production-config guard
@@ -100,7 +100,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
   5. Delete the clone: `gcloud sql instances delete wasil-staging-drill-<date>`.
 - **Evidence:** outputs of 1 and 2, the `time` line of 3 (RTO < 30 min, plus the time to a working app), the check outputs of 4, the delete of 5.
 - **Repo covers:** daily backups (7 kept), PITR (7 days of logs), backups in me-central2: [`infra/gcp/main.tf`](../../infra/gcp/main.tf) (`backup_configuration`); checks in the recipe below.
-- **Missing:** the checks as one read-only command, including the full referenced-object check (#703). Production retention: **owner to confirm** (#706 proposes 14 backups).
+- **Missing:** the checks as one read-only command, including the full referenced-object check (#703). Production retention: 14 daily backups and 7 days of PITR in `infra/gcp/production.tfvars.example`; **owner to confirm**.
 
 ### G6 Bucket backup + restore drill
 
@@ -183,8 +183,8 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 - **Do (Owner):** see [Rollback plan](#rollback-plan): on staging, time `gcloud run services update-traffic wasil-staging-web --region me-central2 --to-revisions <previous-revision>=100` plus `gcloud run worker-pools deploy wasil-staging-worker --region me-central2 --image <previous-worker-image>`, then the smoke checks.
 - **Evidence:** commands, timings and `curl -fsS https://<domain>/api/ready` after the rollback.
-- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) (`⏪ Roll back`); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)).
-- **Missing:** a production rollback path (#706).
+- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) and [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (`⏪ Roll back`, the same step); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)). Production rollback by hand: the same commands on `wasil-production-*` ([`deploy.md`](deploy.md#production-on-gcp)).
+- **Missing:** nothing in code; the rehearsal on staging (owner).
 
 ### G23, G24 Status page and on-call
 
@@ -279,15 +279,35 @@ Rules:
 - The target server must have the `vector` extension available (the pgvector image has it); the dump recreates it (first created in `0016_tearful_power_man.sql`).
 - The restored copy holds real customer data: restrict access to it and to the escrowed key, and delete it after the drill.
 
-Checks after the restore (all must pass, paste the output as evidence):
+Checks after the restore: one read-only command (#703) that exits 0 only when every check passes. Paste its output as evidence:
 
 ```bash
-pnpm --filter @workspace/db db:status   # same secret-store DATABASE_URL as above; under "Pending migrations:" expect "(none)"
-psql "$RESTORE_URL" -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
-# expect 5 rows, each with tgenabled = 'O' (enabled)
-psql "$RESTORE_URL" -c "SELECT tgrelid::regclass AS table_name, tgname, tgenabled FROM pg_trigger WHERE tgname IN ('tax_invoice_append_only','tax_invoice_line_append_only','tax_invoice_line_with_invoice','tax_credit_note_append_only','audit_event_append_only') ORDER BY tgname;"
-psql "$RESTORE_URL" -c "SELECT (SELECT count(*) FROM organization) AS organizations, (SELECT count(*) FROM tax_invoice) AS invoices, (SELECT count(*) FROM audit_event) AS audit_events;"
+# same secret-store DATABASE_URL as above, plus the S3_* settings of the restored (drill) bucket
+pnpm --filter @workspace/db restore:check
 ```
+
+It checks, without writing to the database or the bucket (its connection is read-only):
+
+- no pending migrations, and pgvector 0.8.0 or later (the `db:status` logic);
+- the five append-only triggers exist and are enabled: `tax_invoice_append_only`, `tax_invoice_line_append_only`, `tax_invoice_line_with_invoice`, `tax_credit_note_append_only`, `audit_event_append_only`;
+- every non-null `data_source.storage_path` and `message_attachment.storage_path` is in the bucket (paged `ListObjectsV2` per top-level folder, not one request per row); it prints the count checked and every missing key. A key referenced only by a `pending` knowledge source (an upload that was abandoned before the file arrived) is printed as a warning and does not fail the check; any other missing key does;
+- row counts for `organization`, `tax_invoice` and `audit_event` (compare with the counts kept with the dump).
+
+It never prints the connection string or keys. On GCP, Cloud SQL has no public IP, so run it as a one-off Cloud Run job in the VPC from the migrate image (the worker Dockerfile's `migrate` target, which holds `packages/db` and its dependencies), with the **restore copy's** `DATABASE_URL` and the drill bucket's credentials in their own Secret Manager secrets (never the production ones, never on the command line):
+
+```bash
+gcloud run jobs deploy wasil-staging-restore-check \
+  --region="$REGION" --image="$MIGRATE_IMAGE" \
+  --service-account="<a runtime account that can read only the secrets below>" \
+  --network=wasil-staging --subnet=wasil-staging-run --vpc-egress=private-ranges-only \
+  --max-retries=0 --task-timeout=900s \
+  --command=node --args=--import,tsx,src/scripts/restore-check.ts \
+  --set-env-vars=S3_BUCKET="$DRILL_BUCKET",S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto \
+  --set-secrets=DATABASE_URL=restore-check-database-url:latest,S3_ACCESS_KEY_ID=restore-check-s3-key-id:latest,S3_SECRET_ACCESS_KEY=restore-check-s3-secret:latest
+gcloud run jobs execute wasil-staging-restore-check --region="$REGION" --wait   # fails when the check fails
+```
+
+Locally or from any host that reaches the database, the same image runs it with `docker run --rm -e DATABASE_URL -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY <migrate-image> node --import tsx src/scripts/restore-check.ts`.
 
 Then start a staging web instance against the restored database, with the app role's full `DATABASE_URL` (password included) injected from the secret store, since the app does not read `~/.pgpass`. With the escrowed key, the restored database's stored tool secrets and WhatsApp tokens become usable, and the tool executor can send them to external URLs, so first: make the instance reachable only by the drill operators (no public DNS; VPN or an IP allowlist), and block its outbound network traffic except to the restore database and the drill bucket. It must also be **isolated from production integrations**: no live Moyasar, WhatsApp or email keys, the worker stopped, and **no production S3 credentials**. Before starting it, copy the objects into a separate drill bucket and point `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` at that bucket, with credentials that can reach only that bucket. Use the escrowed `SECRETS_ENCRYPTION_KEY` (G7). Sign in, open a conversation and a knowledge source, and, signed in as an owner of a workspace with audit events, call `GET /api/organizations/<workspaceId>/audit/verify`: a valid chain proves the key matches (the audit hashes are keyed from `SECRETS_ENCRYPTION_KEY`, as is the vault for WhatsApp tokens and tool secrets). Record: dump size, restore wall-clock time, total time to a working app.
 
@@ -316,7 +336,7 @@ On any other provider:
 4. Delete the object in the staging bucket, restore it (previous version, or copy back from the backup bucket), and confirm the restored object's checksum matches and the knowledge source opens in the dashboard.
 5. Record the restore time, the method and the tool used.
 
-Coordinate the two recovery points. Rows point at object keys: a database newer than the bucket backup can reference objects that are missing, and a bucket newer than the database holds orphan objects (harmless). An object deleted after the database's recovery point is also missing from a newer bucket snapshot, so restore every object as it existed at the database's recovery point (with versioning, those versions; with a scheduled copy, a copy taken at or after that point, which still lacks objects deleted in between), Before reopening traffic, check **every** referenced object, not a sample: export the object keys from `data_source.storage_path` (non-null) and `message_attachment.storage_path` in the restored database, list the restored bucket, and confirm none is missing. When a scheduled copy cannot cover the database's recovery point, restore the database to a point covered by the bucket copy instead, so both match.
+Coordinate the two recovery points. Rows point at object keys: a database newer than the bucket backup can reference objects that are missing, and a bucket newer than the database holds orphan objects (harmless). An object deleted after the database's recovery point is also missing from a newer bucket snapshot, so restore every object as it existed at the database's recovery point (with versioning, those versions; with a scheduled copy, a copy taken at or after that point, which still lacks objects deleted in between), Before reopening traffic, check **every** referenced object, not a sample: run `restore:check` (see [Postgres](#postgres-backup-and-restore-drill)) against the restored database and bucket; it lists every `data_source.storage_path` (non-null) and `message_attachment.storage_path` key missing from the bucket and fails if there is one (keys of `pending` sources, abandoned uploads, are warnings only). When a scheduled copy cannot cover the database's recovery point, restore the database to a point covered by the bucket copy instead, so both match.
 
 ### Error tracking
 
@@ -486,11 +506,11 @@ G27 evidence for the scan path: the run link, the artifact, and the register com
 
 ### Rollback plan
 
-Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-central2)); production has no deploy path yet (#706), and `CI / Publish / Web` still targets Vercel and is not the deploy path under ADR-011. The plan to rehearse on staging (G21):
+Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-central2)); production deploys only through `CD / Deploy production` ([`deploy-production.yml`](../../.github/workflows/deploy-production.yml), [`deploy.md`](deploy.md#production-on-gcp)), whose automatic rollback is the same step as staging's. The plan to rehearse on staging (G21):
 
 1. **Keep the previous release deployable:** tag every image with the commit SHA; keep at least the last 3 (Artifact Registry keeps the last 10, `infra/gcp/main.tf`). Cloud Run keeps old web revisions, so the web rollback is a traffic switch.
 2. **Code rollback:** redeploy the previous web and worker images together. On Google Cloud: `gcloud run services update-traffic wasil-<env>-web --region me-central2 --to-revisions <previous-revision>=100` and `gcloud run worker-pools deploy wasil-<env>-worker --region me-central2 --image <previous-worker-image>` (the same commands the deploy workflow's `⏪ Roll back` step runs on a failed deploy; it prints both values as `Previous web revision` and `Previous worker image`). When the release's migrations were checked as compatible with the previous image (see [Migrations](#migrations)), the database is **not** rolled back.
-3. **Bad or incompatible migration, or data corruption:** put the web app in maintenance (stop traffic at the proxy) and stop the worker so nothing writes; restore into a new database (G5 recipe, here on the production database server, with the application role present so owners and grants are recreated) and, if needed, the objects into a **new, separate bucket** at a matching point (see [S3](#s3-bucket-backup-and-restore)), never in place over the live bucket; verify access **as the application role** (the two `APP_URL` checks in G5) and run the full referenced-object check from [S3](#s3-bucket-backup-and-restore) (every `data_source.storage_path` and `message_attachment.storage_path` key present in the recovered bucket; if any is missing, traffic stays closed); switch `DATABASE_URL` and the `S3_*` settings together while writes are still stopped; keep the original database and bucket untouched as the fallback pair until the incident is closed; start the previous images; reopen traffic. Accept the data loss window (RPO) and say so in the incident note. Never run a destructive migration as a rollback.
+3. **Bad or incompatible migration, or data corruption:** put the web app in maintenance (stop traffic at the proxy) and stop the worker so nothing writes; restore into a new database (G5 recipe, here on the production database server, with the application role present so owners and grants are recreated) and, if needed, the objects into a **new, separate bucket** at a matching point (see [S3](#s3-bucket-backup-and-restore)), never in place over the live bucket; verify access **as the application role** (the two `APP_URL` checks in G5) and run `restore:check` against the restored database and the recovered bucket (every referenced object must be present, abandoned `pending` uploads excepted; if it fails, traffic stays closed); switch `DATABASE_URL` and the `S3_*` settings together while writes are still stopped; keep the original database and bucket untouched as the fallback pair until the incident is closed; start the previous images; reopen traffic. Accept the data loss window (RPO) and say so in the incident note. Never run a destructive migration as a rollback.
 4. **Feature-level off switch:** leaving the ZATCA seller profile incomplete stops invoice generation (`docs/OPERATIONS.md` section 3). Do not unset `MOYASAR_SECRET_KEY` on the worker to stop reconciliation: the production guard then refuses to start the worker.
 5. Record the rollback time in the G21 evidence.
 
@@ -501,7 +521,7 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 - Restore checks are copy-paste SQL; no single read-only command, and the referenced-object check is manual (#703).
 - No staging security scan yet (#704).
 - Sentry is not wired; PostHog is the only error tracker (owner to confirm, see the scope note).
-- Staging deploy is automated but not applied (#134 owner steps); production has no deploy workflow or tfvars (#706).
+- Staging deploy is automated but not applied (#134 owner steps); production has its tfvars example and deploy workflow (`deploy-production.yml`) but is not applied.
 - `db:status` exits 0 even with pending migrations, so it cannot gate a deploy script by itself (the Cloud Run migrate job works around it with `grep`).
 - No severity labels yet; the `security` label exists (proposal in [Security findings process](#security-findings-process)).
 - On a Postgres with pgvector older than 0.8.0 every knowledge-backed chat turn fails (#463). `db:status` and the worker start stop on it, but the web start does not check, so run `db:status` on every deploy. The compose image (`pgvector/pgvector:pg18`) is recent enough; a host-installed Postgres may not be.

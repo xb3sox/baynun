@@ -15,13 +15,13 @@ variable "region" {
 }
 
 variable "environment" {
-  description = "Environment name, used in resource names (wasil-<environment>-*). The deploy workflow expects \"staging\"."
+  description = "Environment name, used in resource names (wasil-<environment>-*) and the deploy workflow WIF accepts (deploy-<environment>.yml): \"staging\" or \"production\"."
   type        = string
   default     = "staging"
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{1,14}$", var.environment))
-    error_message = "Use 2-15 lowercase letters, digits or hyphens."
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "Use \"staging\" or \"production\": each has its own deploy workflow (.github/workflows/deploy-<environment>.yml)."
   }
 }
 
@@ -56,7 +56,7 @@ variable "github_repository_id" {
 }
 
 variable "github_environment" {
-  description = "GitHub Actions environment whose jobs may deploy (the workflow uses `environment: staging`)."
+  description = "GitHub Actions environment whose jobs may deploy: \"staging\" for deploy-staging.yml, \"Production\" (owner as required reviewer) for deploy-production.yml."
   type        = string
   default     = "staging"
 }
@@ -137,6 +137,11 @@ variable "db_pitr_days" {
   description = "Days of write-ahead log kept for point-in-time recovery (1-7)."
   type        = number
   default     = 7
+
+  validation {
+    condition     = var.db_pitr_days >= 1 && var.db_pitr_days <= 7
+    error_message = "Cloud SQL keeps 1 to 7 days of write-ahead log."
+  }
 }
 
 variable "deletion_protection" {
@@ -172,7 +177,7 @@ variable "network_cidrs" {
 }
 
 variable "alert_emails" {
-  description = "Email addresses that get every alert (monitoring.tf). Keep them in staging.tfvars, never in the repository."
+  description = "Email addresses that get every alert (monitoring.tf). Keep them in <environment>.tfvars, never in the repository."
   type        = list(string)
   default     = []
 
@@ -183,7 +188,7 @@ variable "alert_emails" {
 }
 
 variable "alert_sms" {
-  description = "Optional phone numbers (E.164, e.g. +9665XXXXXXXX) that get every alert by SMS. Keep them in staging.tfvars, never in the repository."
+  description = "Optional phone numbers (E.164, e.g. +9665XXXXXXXX) that get every alert by SMS. Keep them in <environment>.tfvars, never in the repository."
   type        = list(string)
   default     = []
 

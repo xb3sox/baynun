@@ -28,6 +28,7 @@ import {
   canUseNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
+import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { RecordsApiError } from "~/modules/common/records/errors";
 import { formatDate, formatDateTime } from "~/modules/common/records/format";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
@@ -122,17 +123,13 @@ function Contact(props: ContactProps) {
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
       {back}
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight">
-          <bdi>{contactLabel(detail, t("contacts.guest"))}</bdi>
-        </h1>
-        <WhatsAppBadge status={detail.whatsappStatus} />
-        <p className="text-muted-foreground w-full text-sm">
-          {t("contacts.detail.added", {
-            date: formatDate(detail.createdAt, i18n.language),
-          })}
-        </p>
-      </header>
+      <PageHeader
+        title={<bdi>{contactLabel(detail, t("contacts.guest"))}</bdi>}
+        description={t("contacts.detail.added", {
+          date: formatDate(detail.createdAt, i18n.language),
+        })}
+        status={<WhatsAppBadge status={detail.whatsappStatus} />}
+      />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <DetailsCard key={detail.updatedAt} {...props} detail={detail} />

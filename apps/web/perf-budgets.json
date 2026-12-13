@@ -1,18 +1,18 @@
 {
   "sharedRootJs": { "maxGzipKb": 190 },
-  "rootLayoutJs": { "segment": "src/app/[locale]/layout", "maxGzipKb": 215 },
+  "rootLayoutJs": { "segment": "src/app/[locale]/layout", "maxGzipKb": 182 },
   "routes": [
     {
       "name": "marketing home route",
       "route": "/[locale]/(marketing)/page",
       "maxGzipKb": 120,
-      "maxFirstLoadGzipKb": 495
+      "maxFirstLoadGzipKb": 458
     },
     {
       "name": "marketing pricing route",
       "route": "/[locale]/(marketing)/pricing/page",
       "maxGzipKb": 120,
-      "maxFirstLoadGzipKb": 490
+      "maxFirstLoadGzipKb": 455
     }
   ],
   "files": [{ "name": "widget", "path": "public/widget.js", "maxGzipKb": 20 }]

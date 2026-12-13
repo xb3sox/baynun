@@ -39,7 +39,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
 import { AppearanceCard } from "../appearance/appearance-card";
-import { agentDetailQuery } from "../lib/agent-detail";
+import { agents } from "../lib/api";
 import {
   buildEmbedSnippet,
   buildHostedChatUrl,
@@ -638,7 +638,7 @@ export function DeployView({ agentId }: { agentId: string }) {
     serverOrigin,
   );
 
-  const agentQuery = useQuery(agentDetailQuery(orgId, agentId));
+  const agentQuery = useQuery(agents.queries.detail(orgId, agentId));
 
   const permission = usePermission({ agent: ["update"] });
   const canEdit = permission.allowed;
