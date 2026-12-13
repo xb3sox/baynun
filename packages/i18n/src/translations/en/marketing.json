@@ -403,7 +403,7 @@
     "faqTitle": "Questions",
     "toCompare": "See the full comparison",
     "toAlternatives": "Moving from {{name}}? See the steps",
-    "disclaimer": "{{name}} is a trademark of its owner. We read these facts on its public pages on the dates shown; they may have changed since."
+    "disclaimer": "{{name}} is a trademark of its owner. Wasil is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since."
   },
   "helpCenter": {
     "title": "{{name}} Help Center",
