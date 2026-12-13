@@ -18,7 +18,7 @@
     "./telegram-outbox": "./src/modules/channels/telegram/outbound.ts",
     "./whatsapp-campaigns": "./src/modules/whatsapp/campaigns.ts",
     "./missions": "./src/modules/missions/worker.ts",
-    "./voice-campaigns": "./src/modules/voice/campaigns.ts",
+    "./voice-campaigns": "./src/modules/voice/campaign-pass.ts",
     "./webhook-outbox": "./src/modules/webhooks/outbox.ts",
     "./appointment-email-outbox": "./src/modules/appointments/notice-email.ts",
     "./billing-reconcile": "./src/modules/billing/reconcile.ts",
