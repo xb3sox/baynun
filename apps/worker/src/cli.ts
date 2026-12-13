@@ -2,12 +2,19 @@ import "@workspace/api/startup-guard";
 import { setOtelServiceName } from "@workspace/api/lib/otel";
 import { checkPgvectorVersion } from "@workspace/db/pgvector";
 import { db } from "@workspace/db/server";
+import { captureException, flush } from "@workspace/monitoring-web/server";
 import { logger } from "@workspace/shared/logger";
 
 import { drainTimeoutFromEnv } from "./drain";
+import { isErrorTrackingEnabled, startErrorTracking } from "./error-tracking";
 import { runWorker } from "./index";
 
 setOtelServiceName("wasil-worker");
+
+// Error-level log lines go to PostHog when NEXT_PUBLIC_POSTHOG_KEY is set (#702).
+const errorTracking = startErrorTracking(
+  isErrorTrackingEnabled() ? { captureException, flush } : null,
+);
 
 async function main() {
   const controller = new AbortController();
@@ -37,6 +44,7 @@ async function main() {
       { pgvectorVersion: pgvector.version, minimum: pgvector.minimum },
       pgvector.problem,
     );
+    await errorTracking.flush(drainTimeoutFromEnv());
     await db.$client.end({ timeout: 5 });
     process.exit(1);
   }
@@ -46,6 +54,7 @@ async function main() {
     signal: controller.signal,
     drainTimeoutMs: drainTimeoutFromEnv(),
     closePool: () => db.$client.end({ timeout: 5 }),
+    flushErrors: errorTracking.flush,
   });
   logger.info({ exitCode }, "Wasil ingestion worker stopped");
   // A job stuck past the drain deadline would keep the process alive.
@@ -57,5 +66,7 @@ main().catch((error: unknown) => {
     { errorName: error instanceof Error ? error.name : "Error" },
     "Ingestion worker exited with error",
   );
-  process.exit(1);
+  void errorTracking
+    .flush(drainTimeoutFromEnv())
+    .finally(() => process.exit(1));
 });

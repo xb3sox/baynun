@@ -13,6 +13,8 @@ export interface MonitoringProviderServerStrategy extends Omit<
   MonitoringProviderStrategy,
   "identify"
 > {
+  /** Sends pending events, waiting at most timeoutMs (worker drain, #702). */
+  flush: (timeoutMs: number) => Promise<void>;
   onRequestError: (
     error: unknown,
     errorRequest: Readonly<{
