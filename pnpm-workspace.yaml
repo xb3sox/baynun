@@ -62,13 +62,19 @@ overrides:
   "ip-address@>=10 <10.7.4": 10.7.7
   "terser@>=5 <5.51.3": 5.51.4
   "serialize-javascript@>=7 <7.1.3": 7.1.5
-  "minimatch@>=11 <11.0.10": 11.0.10
-  "glob@>=13 <13.0.7": 13.0.7
   # Major bumps under mdx-bundler 10 (issue #541, cms build only): it still pins
   # remark-mdx-frontmatter ^4 (toml 3, no patched 3.x) and uuid ^9. v6 parses
   # TOML with smol-toml; mdx-bundler only calls uuid.v4 and the plugin's `name`.
   "mdx-bundler>remark-mdx-frontmatter": 6.0.0
   "mdx-bundler>uuid": 11.1.1
+  # Issue #541: glob 13 / minimatch 10 have no patched release in their major.
+  # Every consumer (Sentry bundler plugins, nyc, rimraf, test-exclude, eslint)
+  # only calls glob(), minimatch() and Minimatch#match, which v14 / v11 keep.
+  "glob@>=13 <14.0.6": 14.0.9
+  "minimatch@>=10 <11.0.10": 11.0.10
+  # streamdown 2.5 still lists mermaid ^11 (katex 0.16) but never imports it;
+  # diagrams need the @streamdown/mermaid plugin, which SafeMarkdown does not pass.
+  "streamdown>mermaid@11": 12.4.1
 
 allowBuilds:
   "@sentry/cli": true

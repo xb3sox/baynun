@@ -1,3 +1,4 @@
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
@@ -147,6 +148,7 @@ export function Metric({
   note,
   delta,
   empty,
+  className,
   children,
 }: {
   label: string;
@@ -155,10 +157,11 @@ export function Metric({
   delta?: { delta: Delta; label: string } | null;
   /** Shown instead of a zero when there is no data yet (never zeros as data). */
   empty?: string | null;
+  className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <Card variant="flat" className="flex flex-col gap-1 p-4">
+    <Card variant="flat" className={cn("flex flex-col gap-1 p-4", className)}>
       <dt className="text-muted-foreground text-sm">{label}</dt>
       {empty ? (
         <dd className="text-muted-foreground flex min-h-8 items-center text-sm">

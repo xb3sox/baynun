@@ -18,6 +18,8 @@ name: Agent / Build
 # Guardrails: owner-written issues only; owner comments only; exact command
 # allowlist (no auto mode); no edits under .github/; no merge commands; pinned
 # actions; one job at a time; turn and time caps.
+# The allowlist is not the boundary (`node` and `pnpm` run any code): branch
+# protection on main is (PR + required checks, admins included, no force push).
 #
 # Rollout week 1: the agent opens PRs but never merges or enables auto-merge;
 # the owner merges every PR.
@@ -173,6 +175,14 @@ jobs:
       # Exchanged by the action for the Claude GitHub App's short-lived token.
       id-token: write
     steps:
+      # Audit only: records every outbound host this job reaches (job summary),
+      # blocks nothing. Switch to `egress-policy: block` with an allowlist once
+      # a few runs show the real set.
+      - name: 🛡️ Audit network egress
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: ✅ Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -239,7 +249,7 @@ jobs:
             --max-turns 200
             --permission-mode acceptEdits
             --allowedTools "Read,Glob,Grep,Edit,Write,Task,TodoWrite,Bash(pnpm *),Bash(SKIP_ENV_VALIDATION=1 pnpm *),Bash(git status*),Bash(git diff*),Bash(git log*),Bash(git show*),Bash(git add *),Bash(git commit *),Bash(git checkout *),Bash(git switch *),Bash(git branch *),Bash(git fetch *),Bash(git rebase origin/main),Bash(git push -u origin *),Bash(git push origin *),Bash(gh issue view *),Bash(gh issue comment *),Bash(gh issue edit *),Bash(gh pr create *),Bash(gh pr view *),Bash(gh pr edit *),Bash(gh pr comment *),Bash(gh pr checks *),Bash(gh pr diff *),Bash(node *),Bash(curl -s http://localhost:*),Bash(sleep *),Bash(kill *),Bash(ls *),Bash(mkdir *)"
-            --disallowedTools "Edit(.github/**),Write(.github/**),Bash(gh pr merge *),Bash(git push * main*),Bash(git push --force*),Bash(gh secret *),Bash(gh api *)"
+            --disallowedTools "Edit(.github/**),Write(.github/**),Bash(gh pr merge *),Bash(git push * main*),Bash(git push --force*),Bash(git push -f*),Bash(git push --delete*),Bash(git push -d *),Bash(git push --mirror*),Bash(git push --all*),Bash(git push --tags*),Bash(git push * --force*),Bash(git push * -f*),Bash(git push * --delete*),Bash(git push * -d *),Bash(git push * +*),Bash(git push * :*),Bash(git push * --mirror*),Bash(git push * --all*),Bash(git push * --tags*),Bash(gh secret *),Bash(gh api *)"
           prompt: |
             You are the single unattended agent for ${{ github.repository }}, running in
             GitHub Actions (Ubuntu). Talk ultra short.
