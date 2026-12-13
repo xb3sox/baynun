@@ -108,3 +108,35 @@ export function getVoiceProviders(): VoiceProviders | null {
 export function setVoiceProviders(providers: VoiceProviders | null): void {
   override = providers;
 }
+
+/**
+ * Proves a workspace owns a phone number before calls to it are routed
+ * (issue #751). The telephony stack chosen in #481 implements it; tests use
+ * `createFakeNumberVerifier`. With none configured, claims stay pending.
+ */
+export interface VoiceNumberVerifier {
+  readonly name: string;
+  /**
+   * True when our own provider account holds the number FOR this workspace
+   * (bought or ported for it), never merely for any workspace.
+   */
+  isProvisioned(
+    phoneNumber: string,
+    options: { workspaceId: string; provider: string },
+  ): Promise<boolean>;
+  /** Sends a one-time code to the number, by call or SMS. */
+  sendCode(phoneNumber: string, code: string): Promise<void>;
+}
+
+let verifierOverride: VoiceNumberVerifier | null = null;
+
+export function getVoiceNumberVerifier(): VoiceNumberVerifier | null {
+  return verifierOverride;
+}
+
+/** Tests (and the #481 bridge at boot) install the verifier here. */
+export function setVoiceNumberVerifier(
+  verifier: VoiceNumberVerifier | null,
+): void {
+  verifierOverride = verifier;
+}

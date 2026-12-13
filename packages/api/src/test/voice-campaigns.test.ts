@@ -39,10 +39,14 @@ import {
 import { createFakeVoiceDialer, setVoiceDialer } from "../modules/voice/dialer";
 import {
   createFakeCallTransport,
+  createFakeNumberVerifier,
   createFakeSpeechToText,
   createFakeTextToSpeech,
 } from "../modules/voice/fake";
-import { setVoiceProviders } from "../modules/voice/providers";
+import {
+  setVoiceNumberVerifier,
+  setVoiceProviders,
+} from "../modules/voice/providers";
 import { fakeAnalysisModel } from "./fake-analysis-model";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
@@ -212,6 +216,7 @@ describe("outbound AI call campaigns (issue #530)", () => {
   let orgB: string;
   let numberA: { id: string; phoneNumber: string };
   let numberB: string;
+  let unverifiedA: string;
   let segmentA: string;
   let segmentB: string;
   let campaignId: string;
@@ -240,6 +245,9 @@ describe("outbound AI call campaigns (issue #530)", () => {
       tts: createFakeTextToSpeech(),
     });
     setVoiceDialer(dialer);
+    // Numbers on the fake provider account are proven on connect (#751).
+    const verifier = createFakeNumberVerifier();
+    setVoiceNumberVerifier(verifier);
     owner = await signIn("owner");
     member = await signIn("member");
     orgA = await createOrg(owner, `vcamp-a-${RUN_ID}`);
@@ -254,11 +262,15 @@ describe("outbound AI call campaigns (issue #530)", () => {
         { workspaceId: orgB, name: "B", slug: "vcamp-b", status: "active" },
       ])
       .returning();
+    const phoneA = phone("11");
+    const phoneB = phone("12");
+    verifier.provision(phoneA, orgA);
+    verifier.provision(phoneB, orgB);
     numberA = (
       await json<{ number: { id: string; phoneNumber: string } }>(
         call(owner, "POST", numbersPath(orgA), {
           agentId: agentA!.id,
-          phoneNumber: phone("11"),
+          phoneNumber: phoneA,
           provider: "sip",
         }),
         201,
@@ -268,7 +280,18 @@ describe("outbound AI call campaigns (issue #530)", () => {
       await json<{ number: { id: string } }>(
         call(owner, "POST", numbersPath(orgB), {
           agentId: agentB!.id,
-          phoneNumber: phone("12"),
+          phoneNumber: phoneB,
+          provider: "sip",
+        }),
+        201,
+      )
+    ).number.id;
+    // Not on the provider account: waits for its code, never calls out.
+    unverifiedA = (
+      await json<{ number: { id: string } }>(
+        call(owner, "POST", numbersPath(orgA), {
+          agentId: agentA!.id,
+          phoneNumber: phone("13"),
           provider: "sip",
         }),
         201,
@@ -327,6 +350,7 @@ describe("outbound AI call campaigns (issue #530)", () => {
   afterAll(async () => {
     setVoiceProviders(null);
     setVoiceDialer(null);
+    setVoiceNumberVerifier(null);
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
@@ -368,6 +392,10 @@ describe("outbound AI call campaigns (issue #530)", () => {
       ).toBe(422);
       expect(await statusOf({ ...input(), voiceNumberId: numberB })).toBe(404);
       expect(await statusOf({ ...input(), segmentId: segmentB })).toBe(404);
+      // A number not yet proven to be the workspace's never calls out.
+      expect(await statusOf({ ...input(), voiceNumberId: unverifiedA })).toBe(
+        409,
+      );
     });
 
     it("lets only admins start one, audited", async () => {

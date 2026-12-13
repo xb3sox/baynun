@@ -12,6 +12,7 @@ import {
 import { extractRequestAuditMeta } from "../audit/service";
 import { getVoiceMinuteQuota } from "./metering";
 import { getVoiceProviders } from "./providers";
+import { setVoiceNumberRecording } from "./recording";
 import {
   connectVoiceNumber,
   disconnectVoiceNumber,
@@ -19,6 +20,7 @@ import {
   listVoiceNumbers,
   serializeVoiceCall,
   serializeVoiceNumber,
+  verifyVoiceNumber,
   VOICE_NUMBER_PROVIDERS,
 } from "./service";
 
@@ -30,6 +32,15 @@ const connectSchema = z.object({
   phoneNumber: z.string().trim().min(6).max(32),
   provider: z.enum(VOICE_NUMBER_PROVIDERS),
 });
+
+const verifySchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
+});
+
+const recordingSchema = z.object({ recordCalls: z.boolean() });
 
 const memberAtLeast =
   (role: MemberRole) =>
@@ -71,8 +82,37 @@ export const voiceChannelRouter = new Hono<{ Variables: { user: User } }>()
     memberAtLeast(MemberRole.ADMIN),
     validate("json", connectSchema),
     async (c) => {
-      const row = await connectVoiceNumber(actorOf(c), c.req.valid("json"));
-      return c.json({ number: serializeVoiceNumber(row) }, 201);
+      const { row, verification } = await connectVoiceNumber(
+        actorOf(c),
+        c.req.valid("json"),
+      );
+      return c.json({ number: serializeVoiceNumber(row), verification }, 201);
+    },
+  )
+  .post(
+    "/numbers/:numberId/verify",
+    memberAtLeast(MemberRole.ADMIN),
+    validate("json", verifySchema),
+    async (c) => {
+      const row = await verifyVoiceNumber(
+        actorOf(c),
+        c.req.param("numberId"),
+        c.req.valid("json").code,
+      );
+      return c.json({ number: serializeVoiceNumber(row) });
+    },
+  )
+  .patch(
+    "/numbers/:numberId",
+    memberAtLeast(MemberRole.ADMIN),
+    validate("json", recordingSchema),
+    async (c) => {
+      const row = await setVoiceNumberRecording(
+        actorOf(c),
+        c.req.param("numberId"),
+        c.req.valid("json").recordCalls,
+      );
+      return c.json({ number: serializeVoiceNumber(row) });
     },
   )
   .delete("/numbers/:numberId", memberAtLeast(MemberRole.ADMIN), async (c) => {

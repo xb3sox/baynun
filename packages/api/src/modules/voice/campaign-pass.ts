@@ -367,6 +367,8 @@ async function liveNumber(tx: AuditTx | typeof db, row: CampaignRow) {
         eq(voiceNumber.id, row.voiceNumberId),
         eq(voiceNumber.workspaceId, row.workspaceId),
         eq(voiceNumber.status, "connected"),
+        // Only a number proven to be the workspace's calls out (#751).
+        isNotNull(voiceNumber.verifiedAt),
       ),
     )
     .limit(1);

@@ -193,7 +193,11 @@ export async function createVoiceCampaign(
   }
   const row = await db.transaction(async (tx) => {
     const [number] = await tx
-      .select({ id: voiceNumber.id, status: voiceNumber.status })
+      .select({
+        id: voiceNumber.id,
+        status: voiceNumber.status,
+        verifiedAt: voiceNumber.verifiedAt,
+      })
       .from(voiceNumber)
       .where(
         and(
@@ -203,8 +207,12 @@ export async function createVoiceCampaign(
       )
       .limit(1);
     if (!number) throw notFound("Phone number");
-    if (number.status !== "connected") {
-      throw conflict("voice.number_disabled", "The phone number is disabled");
+    // Calls go out only from a number proven to be the workspace's (#751).
+    if (number.status !== "connected" || !number.verifiedAt) {
+      throw conflict(
+        "voice.number_disabled",
+        "The phone number is disabled or not verified",
+      );
     }
     const [segment] = await tx
       .select({ id: contactSegment.id })

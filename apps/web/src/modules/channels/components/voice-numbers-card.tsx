@@ -19,6 +19,7 @@ import {
 } from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
+import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
 import {
@@ -367,6 +368,28 @@ function NumberRow({
       toast.add({ title: errorText(error), type: "error" });
     },
   });
+  // Issue #529: recording is off until an admin turns it on.
+  const recording = useMutation({
+    ...channels.mutations.setVoiceRecording,
+    onSuccess: async (_data, variables) => {
+      toast.add({
+        title: t(
+          variables.recordCalls
+            ? "channels.voice.recordingOn"
+            : "channels.voice.recordingOff",
+          { number: number.phoneNumber },
+        ),
+        type: "success",
+      });
+      await queryClient.invalidateQueries({
+        queryKey: channels.queries.voiceNumbers(organizationId).queryKey,
+      });
+    },
+    onError: (error) => {
+      toast.add({ title: errorText(error), type: "error" });
+    },
+  });
+  const switchId = `voice-record-${number.id}`;
 
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -385,6 +408,30 @@ function NumberRow({
           {t("channels.whatsapp.routedTo")}{" "}
           <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
         </p>
+        <div className="flex items-start gap-2">
+          <Switch
+            id={switchId}
+            checked={number.recordCalls}
+            disabled={recording.isPending}
+            aria-describedby={`${switchId}-hint`}
+            onCheckedChange={(recordCalls) =>
+              recording.mutate({
+                organizationId,
+                numberId: number.id,
+                recordCalls,
+              })
+            }
+          />
+          <div className="flex flex-col gap-0.5">
+            <Label htmlFor={switchId}>{t("channels.voice.recordCalls")}</Label>
+            <p
+              id={`${switchId}-hint`}
+              className="text-muted-foreground text-xs"
+            >
+              {t("channels.voice.recordCallsHint")}
+            </p>
+          </div>
+        </div>
       </div>
       <ConfirmAction
         trigger={

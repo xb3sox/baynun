@@ -2391,7 +2391,8 @@
     },
     "voiceCall": {
       "completed": "Call ended · {{duration}}",
-      "failed": "Call dropped · {{duration}}"
+      "failed": "Call dropped · {{duration}}",
+      "recording": "Call recording"
     },
     "voiceTransfer": {
       "connected": "Call transferred to a team member",
@@ -3229,6 +3230,10 @@
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{number}}?",
       "disconnectBody": "Calls to this number are no longer answered by the agent. Past calls stay in the inbox.",
+      "recordCalls": "Record calls",
+      "recordCallsHint": "Callers first hear that the call is recorded. Recordings are kept with the call in the inbox and deleted with it.",
+      "recordingOn": "Calls to {{number}} are now recorded",
+      "recordingOff": "Calls to {{number}} are no longer recorded",
       "disconnected": "Phone number disconnected",
       "minutes": "{{used}} of {{limit}} call minutes used this month",
       "noMinutesTitle": "No call minutes left",
