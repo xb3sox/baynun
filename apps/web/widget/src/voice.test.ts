@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CALL_LIMIT,
+  callErrorOf,
   canCall,
   createEndpointer,
   levelOf,
   micErrorOf,
+  newCallId,
   recorderType,
+  turnFailure,
 } from "./voice";
 
 function FakeRecorder() {}
@@ -61,5 +65,32 @@ describe("widget web call (issue #527)", () => {
     expect(endpoint(0.5, 0)).toBe("speaking");
     expect(endpoint(0.5, 2900)).toBe("speaking");
     expect(endpoint(0.5, 3000)).toBe("done");
+  });
+});
+
+const res = (code: string) =>
+  new Response(JSON.stringify({ code }), { status: 503 });
+
+describe("web call minutes (issue #755)", () => {
+  it("makes a 32-hex call id from random bytes", () => {
+    const id = newCallId((b) => b.fill(171));
+    expect(id).toBe("ab".repeat(16));
+    expect(id).toMatch(/^[a-f0-9]{32}$/);
+  });
+
+  it("ends the call with the time-limit message when minutes ran out", () => {
+    expect(
+      callErrorOf(Object.assign(new Error("503"), { name: CALL_LIMIT })),
+    ).toBe("limit");
+    expect(callErrorOf(new Error("500"))).toBe("failed");
+  });
+
+  it("reads minutes used up from a turn's 503", async () => {
+    expect(callErrorOf(await turnFailure(res("voice.minutes_exhausted")))).toBe(
+      "limit",
+    );
+    expect(callErrorOf(await turnFailure(res("voice.unavailable")))).toBe(
+      "failed",
+    );
   });
 });

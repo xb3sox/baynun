@@ -26,6 +26,33 @@ type AudioWindow = Window & {
 const audioContextOf = (win: Window) =>
   (win as AudioWindow).AudioContext ?? (win as AudioWindow).webkitAudioContext;
 
+/** A new call id (32 hex characters); the server bills minutes per id. */
+export function newCallId(random: (bytes: Uint8Array) => Uint8Array): string {
+  return Array.from(random(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+/** Name of the error a turn throws when the plan's call minutes ran out. */
+export const CALL_LIMIT = "CallLimit";
+
+/** A failed turn's error; minutes used up (#755) ends the call as "limit". */
+export async function turnFailure(res: Response): Promise<Error> {
+  const body = (await res.json().catch(() => null)) as {
+    code?: unknown;
+  } | null;
+  const error = new Error(String(res.status));
+  if (body?.code === "voice.minutes_exhausted") error.name = CALL_LIMIT;
+  return error;
+}
+
+/** How a failed turn ends the call. */
+export function callErrorOf(error: unknown): CallError {
+  return (error as { name?: unknown } | null)?.name === CALL_LIMIT
+    ? "limit"
+    : "failed";
+}
+
 /**
  * Whether this browser can hold a call: HTTPS, a microphone, a recorder and
  * Web Audio (to hear when the visitor stops talking).
@@ -71,7 +98,7 @@ export interface EndpointerOptions {
  * before any speech never ends it.
  */
 export function createEndpointer(options: EndpointerOptions = {}) {
-  const threshold = options.threshold ?? 0.03;
+  const threshold = options.threshold ?? 0.015;
   const silenceMs = options.silenceMs ?? 1200;
   const maxMs = options.maxMs ?? 30_000;
   let startedAt: number | null = null;
@@ -257,6 +284,6 @@ export function startVoiceCall(deps: VoiceCallDeps): { end: () => void } {
     }
   };
 
-  run().catch(() => fail("failed"));
+  run().catch((error: unknown) => fail(callErrorOf(error)));
   return { end };
 }

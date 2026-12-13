@@ -26,7 +26,7 @@ import {
 import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
 import { findAnswer, storedRetry } from "./turn";
-import { canCall, startVoiceCall } from "./voice";
+import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 
 import type { Choices } from "./choices";
 import type { Handling } from "./handoff";
@@ -225,6 +225,8 @@ function boot() {
     /** The call button shows only where voice is on and the browser can record. */
     const voiceOn = agent.voice === true && canCall();
     let call: { end: () => void } | null = null;
+    /** The live call's id: its plan minutes are billed under it (#755). */
+    let callId = "";
 
     // ── Shell: host element, shadow root, launcher ──
     document.getElementById("wasil-widget-root")?.remove();
@@ -668,6 +670,11 @@ function boot() {
       }
     }
 
+    // Leaving the page hangs up, so the call stops billing.
+    window.addEventListener("pagehide", () => {
+      if (call) endCall();
+    });
+
     root.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen) {
         e.stopPropagation();
@@ -1065,12 +1072,14 @@ function boot() {
         return;
       }
       showError(null);
+      callId = newCallId((b) => crypto.getRandomValues(b));
       call = startVoiceCall({
         transcribe: transcribeTurn,
         respond: speakTurn,
         onState: (state) => setCallUi(true, CALL_TEXT[state]),
         onError: (error) => {
           call = null;
+          hangUp();
           setCallUi(false, CALL_ERROR[error]);
         },
       });
@@ -1080,12 +1089,28 @@ function boot() {
       if (!call) return;
       call.end();
       call = null;
+      hangUp();
       setCallUi(false);
+    }
+
+    /** Tells the server the call is over, so billing stops now. */
+    function hangUp() {
+      if (!callId) return;
+      const url = `${api}/voice/calls/${callId}/end`;
+      callId = "";
+      // A beacon still goes out while the page unloads.
+      if (!navigator.sendBeacon?.(url)) {
+        void fetch(url, {
+          method: "POST",
+          credentials: "omit",
+          keepalive: true,
+        }).catch(() => undefined);
+      }
     }
 
     async function transcribeTurn(audio: Blob): Promise<string> {
       const current = liveSession();
-      const query = new URLSearchParams({ lang });
+      const query = new URLSearchParams({ lang, callId });
       if (current) query.set("conversationId", current.conversationId);
       const res = await fetch(`${api}/voice/transcribe?${query}`, {
         method: "POST",
@@ -1096,7 +1121,7 @@ function boot() {
         },
         body: audio,
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await turnFailure(res);
       const data = (await res.json()) as { text?: unknown };
       return typeof data.text === "string" ? data.text : "";
     }
@@ -1111,7 +1136,7 @@ function boot() {
       const current = liveSession();
       if (!answer?.id || !current) return null;
       const res = await fetch(
-        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}`,
+        `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages/${encodeURIComponent(answer.id)}/speech?lang=${lang}&callId=${callId}`,
         {
           method: "POST",
           credentials: "omit",
@@ -1119,7 +1144,7 @@ function boot() {
         },
       );
       if (res.status === 204) return null;
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await turnFailure(res);
       return res.blob();
     }
 

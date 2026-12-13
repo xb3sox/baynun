@@ -9,10 +9,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { eq, inArray } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
   allowedDomain,
+  message,
   organization,
   user,
   voiceCall,
@@ -108,15 +109,31 @@ const RUN_ID = crypto.randomUUID().slice(0, 8);
 const orgIds: string[] = [];
 const userIds: string[] = [];
 
+/** A widget call id: 32 random hex characters. */
+const newCallId = () => crypto.randomUUID().replaceAll("-", "");
+
 const fakeProviders = () => ({
   stt: createFakeSpeechToText(),
   tts: createFakeTextToSpeech(),
 });
 
+/** The `voice_call` row of web call `callId`. */
+async function callRow(callId: string) {
+  const [row] = await db
+    .select()
+    .from(voiceCall)
+    .where(
+      and(eq(voiceCall.provider, "web"), eq(voiceCall.providerCallId, callId)),
+    );
+  return row;
+}
+
 describe("web call from the widget (issue #527)", () => {
   let agentId = "";
   let workspaceId = "";
   const api = () => `${ORIGIN}/api/widget/${agentId}`;
+  /** The call the helpers' turns belong to, unless one is passed. */
+  const defaultCallId = newCallId();
 
   function transcribe(
     audio: Uint8Array,
@@ -125,9 +142,12 @@ describe("web call from the widget (issue #527)", () => {
       conversationId?: string;
       token?: string;
       type?: string;
+      callId?: string | null;
     } = {},
   ) {
     const query = new URLSearchParams({ lang: opts.lang ?? "ar" });
+    const callId = opts.callId === undefined ? defaultCallId : opts.callId;
+    if (callId) query.set("callId", callId);
     if (opts.conversationId) query.set("conversationId", opts.conversationId);
     return appRouter.request(`${api()}/voice/transcribe?${query}`, {
       method: "POST",
@@ -145,9 +165,10 @@ describe("web call from the widget (issue #527)", () => {
     messageId: string,
     token: string,
     lang = "ar",
+    callId = defaultCallId,
   ) {
     return appRouter.request(
-      `${api()}/conversations/${conversationId}/messages/${messageId}/speech?lang=${lang}`,
+      `${api()}/conversations/${conversationId}/messages/${messageId}/speech?lang=${lang}&callId=${callId}`,
       { method: "POST", headers: { origin: SITE, "x-visitor-token": token } },
     );
   }
@@ -318,6 +339,112 @@ describe("web call from the widget (issue #527)", () => {
     expect(big.status).toBe(413);
     const text = await transcribe(fakeAudio("hi"), { type: "text/plain" });
     expect(text.status).toBe(415);
+  });
+
+  function endCall(callId: string) {
+    return appRouter.request(`${api()}/voice/calls/${callId}/end`, {
+      method: "POST",
+      headers: { origin: SITE },
+    });
+  }
+
+  it("bills a web call's minutes like a phone call, in its thread (#755)", async () => {
+    setVoiceProviders(fakeProviders());
+    expect((await transcribe(fakeAudio("hi"), { callId: null })).status).toBe(
+      400,
+    );
+    const callId = newCallId();
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(200);
+    const answered = await callRow(callId);
+    expect(answered).toMatchObject({
+      workspaceId,
+      status: "in_progress",
+      allowedMinutes: 30,
+      conversationId: null,
+    });
+
+    // The spoken reply joins the call to its conversation.
+    const turn = await chatTurn("When are you open?");
+    const reply = turn.messages.find((m) => m.senderType === "agent");
+    const spoken = await speech(
+      turn.conversationId,
+      reply!.id,
+      turn.token,
+      "ar",
+      callId,
+    );
+    expect(spoken.status).toBe(200);
+    expect((await callRow(callId))?.conversationId).toBe(turn.conversationId);
+
+    // Answered 90 s ago: hanging up bills 2 minutes.
+    await db
+      .update(voiceCall)
+      .set({ answeredAt: new Date(Date.now() - 90_000) })
+      .where(eq(voiceCall.id, answered!.id));
+    const ended = await endCall(callId);
+    expect(await ended.json()).toEqual({ ended: true });
+    const done = await callRow(callId);
+    expect(done).toMatchObject({ status: "completed", billedMinutes: 2 });
+    const notes = await db
+      .select({ content: message.content })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, turn.conversationId),
+          eq(message.senderType, "system"),
+        ),
+      );
+    expect(notes.map((n) => n.content)).toContainEqual(
+      expect.stringMatching(/^Call ended after 1:3\d\.$/),
+    );
+
+    expect(await (await endCall(callId)).json()).toEqual({ ended: false });
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(409);
+  });
+
+  it("ends a call at its reserved minutes and closes abandoned calls", async () => {
+    setVoiceProviders(fakeProviders());
+    const long = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: long });
+    const reserved = await callRow(long);
+    await db
+      .update(voiceCall)
+      .set({
+        answeredAt: new Date(
+          Date.now() - reserved!.allowedMinutes * 60_000 - 1_000,
+        ),
+      })
+      .where(eq(voiceCall.id, reserved!.id));
+    const over = await transcribe(fakeAudio("hi"), { callId: long });
+    expect(over.status).toBe(503);
+    expect(((await over.json()) as { code: string }).code).toBe(
+      "voice.minutes_exhausted",
+    );
+    expect(await callRow(long)).toMatchObject({
+      status: "completed",
+      endReason: "minutes_exhausted",
+      billedMinutes: reserved!.allowedMinutes,
+    });
+
+    // A tab closed mid-call: billed to its last turn, 2 minutes after answer.
+    const gone = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: gone });
+    const left = await callRow(gone);
+    const lastTurn = new Date(Date.now() - 10 * 60_000);
+    await db
+      .update(voiceCall)
+      .set({
+        answeredAt: new Date(lastTurn.getTime() - 120_000),
+        updatedAt: lastTurn,
+      })
+      .where(eq(voiceCall.id, left!.id));
+    await transcribe(fakeAudio("hi"), { callId: newCallId() });
+    expect(await callRow(gone)).toMatchObject({
+      status: "completed",
+      endReason: "abandoned",
+      durationSeconds: 120,
+      billedMinutes: 2,
+    });
   });
 
   it("stops offering calls once the plan's call minutes are used up", async () => {
