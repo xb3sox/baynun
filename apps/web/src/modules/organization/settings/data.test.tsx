@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The API client reads the app env at import; in jsdom it uses the page origin.
-vi.mock("../../../../env.config", () => ({ default: {} }));
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("../hooks/use-active-organization", () => ({
   useActiveOrganization: () => state.member,
 }));

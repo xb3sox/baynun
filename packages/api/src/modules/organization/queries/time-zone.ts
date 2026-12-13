@@ -9,7 +9,10 @@ import { organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isValidTimeZone, resolveTimeZone } from "@workspace/shared/utils";
 
-import { recordAuditEvent } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  recordAuditEvent,
+} from "../../audit/service";
 
 export const updateWorkspaceTimeZoneSchema = z.object({
   timeZone: z
@@ -40,11 +43,13 @@ export async function updateWorkspaceTimeZone(input: {
 }): Promise<string> {
   const timeZone = resolveTimeZone(input.timeZone);
   return db.transaction(async (tx) => {
+    // Audit chain, then the organization row: the audit lock order (#736).
+    await acquireWorkspaceAuditLock(tx, input.workspaceId);
     const [previous] = await tx
       .select({ timeZone: organization.timeZone })
       .from(organization)
       .where(eq(organization.id, input.workspaceId))
-      .for("update")
+      .for("no key update")
       .limit(1);
     if (previous?.timeZone === timeZone) return timeZone;
     await tx

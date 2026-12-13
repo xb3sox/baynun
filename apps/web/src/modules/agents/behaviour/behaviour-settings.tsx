@@ -68,14 +68,14 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
   return (
     <div className="flex flex-col gap-6">
       <StarterPromptsEditor
-        key={JSON.stringify(prompts)}
+        key={`prompts-${JSON.stringify(prompts)}`}
         orgId={orgId}
         agentId={agentId}
         saved={prompts}
         canEdit={canEdit}
       />
       <FollowUpsEditor
-        key={String(followUps)}
+        key={`follow-ups-${String(followUps)}`}
         orgId={orgId}
         agentId={agentId}
         saved={followUps}
@@ -89,14 +89,14 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
         canEdit={canEdit}
       />
       <BusinessHoursEditor
-        key={JSON.stringify(hours)}
+        key={`hours-${JSON.stringify(hours)}`}
         orgId={orgId}
         agentId={agentId}
         saved={hours}
         canEdit={canEdit}
       />
       <PromptVariablesEditor
-        key={JSON.stringify(variables)}
+        key={`variables-${JSON.stringify(variables)}`}
         orgId={orgId}
         agentId={agentId}
         saved={variables}
@@ -110,7 +110,7 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
         canEdit={canEdit}
       />
       <AnalysisSettingsEditor
-        key={JSON.stringify(analysis)}
+        key={`analysis-${JSON.stringify(analysis)}`}
         orgId={orgId}
         agentId={agentId}
         saved={analysis}

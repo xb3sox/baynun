@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { comparisons, getComparison, localize } from "@workspace/cms";
 
+import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getMetadata } from "~/lib/metadata";
 import { ComparisonPage } from "~/modules/marketing/compare/comparison";
@@ -16,7 +17,8 @@ interface PageParams {
 /** Wasil vs a competitor: a dated, sourced fact table and an FAQ (#123). */
 export default async function Page({ params }: PageParams) {
   const { slug, locale } = await params;
-  const comparison = getComparison(slug);
+  // Hidden until competitor naming is approved (#124).
+  const comparison = IS_COMPARISONS_PUBLISHED ? getComparison(slug) : null;
 
   if (!comparison) {
     return notFound();
@@ -28,12 +30,15 @@ export default async function Page({ params }: PageParams) {
 }
 
 export function generateStaticParams() {
-  return comparisons.map(({ slug }) => ({ slug }));
+  return IS_COMPARISONS_PUBLISHED
+    ? comparisons.map(({ slug }) => ({ slug }))
+    : [];
 }
 
 export async function generateMetadata({ params }: PageParams) {
   const { slug, locale } = await params;
-  const comparison = getComparison(slug);
+  // Hidden until competitor naming is approved (#124).
+  const comparison = IS_COMPARISONS_PUBLISHED ? getComparison(slug) : null;
 
   if (!comparison) {
     return notFound();

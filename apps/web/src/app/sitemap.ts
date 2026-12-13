@@ -6,6 +6,7 @@ import {
 } from "@workspace/cms";
 import { config } from "@workspace/i18n";
 
+import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
 import { seoOptions } from "~/lib/metadata";
@@ -90,7 +91,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
         ]
       : []),
     ...getContentRoutes(CollectionType.LEGAL, pathsConfig.marketing.legal),
-    ...comparisons.flatMap(({ slug }) => [
+    // Competitor pages stay out until #124 approves naming competitors.
+    ...(IS_COMPARISONS_PUBLISHED ? comparisons : []).flatMap(({ slug }) => [
       { path: pathsConfig.marketing.compare(slug), locales: config.locales },
       {
         path: pathsConfig.marketing.alternatives(slug),
