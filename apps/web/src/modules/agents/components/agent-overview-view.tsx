@@ -21,7 +21,7 @@ import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { formatCount } from "~/modules/overview/lib/format";
 
-import { agentDetailQuery } from "../lib/agent-detail";
+import { agents } from "../lib/api";
 import { knowledgeFreshness } from "../lib/knowledge";
 import { fetchSources, sourcesKey } from "../lib/knowledge-api";
 import { AgentEmptyState } from "./agent-empty-state";
@@ -43,7 +43,7 @@ export function AgentOverviewView({ agentId }: { agentId: string }) {
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
 
-  const query = useQuery(agentDetailQuery(orgId, agentId));
+  const query = useQuery(agents.queries.detail(orgId, agentId));
 
   if (!orgId || query.isLoading) {
     return <Skeleton className="h-48 w-full" />;
@@ -79,7 +79,7 @@ export function AgentOverviewView({ agentId }: { agentId: string }) {
         <AccordionItem value="advanced">
           <AccordionTrigger className="py-4 hover:no-underline">
             <span className="flex flex-col gap-1 text-start">
-              <span className="font-semibold">
+              <span className="font-heading font-semibold">
                 {t("agents.health.advanced")}
               </span>
               <span className="text-muted-foreground text-sm font-normal">
@@ -182,9 +182,11 @@ function AgentHealth({
   );
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-semibold">{t("agents.health.title")}</h2>
-      <dl className="bg-border grid gap-px overflow-hidden rounded-lg border sm:grid-cols-3">
+    <section className="flex flex-col gap-4">
+      <h2 className="font-heading text-lg font-semibold">
+        {t("agents.health.title")}
+      </h2>
+      <dl className="grid gap-2 sm:grid-cols-3">
         <HealthItem
           label={t("agents.health.answers")}
           hint={t("agents.health.answersHint")}
@@ -239,7 +241,7 @@ function AgentHealth({
               {t("agents.health.freshnessFailed")}
             </span>
           ) : (
-            <span className="text-base">
+            <span className="text-lg">
               {freshness.kind === "synced"
                 ? t("agents.health.freshnessSynced", {
                     time: formatRelativeTime(freshness.at, i18n.language),
@@ -277,11 +279,13 @@ function HealthItem({
   children: ReactNode;
 }) {
   return (
-    <div className="bg-card flex flex-col gap-1 p-4">
+    <div className="bg-muted/60 flex flex-col gap-1 rounded-xl p-4">
       <dt className="text-muted-foreground text-sm">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{children}</dd>
+      <dd className="font-heading text-3xl font-semibold tabular-nums">
+        {children}
+      </dd>
       {hint && <dd className="text-muted-foreground text-xs">{hint}</dd>}
-      {action && <dd>{action}</dd>}
+      {action && <dd className="mt-auto pt-1">{action}</dd>}
     </div>
   );
 }

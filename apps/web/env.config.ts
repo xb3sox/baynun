@@ -8,7 +8,8 @@ import { preset as api } from "@workspace/api/env";
 import { preset as i18n } from "@workspace/i18n/env";
 import { envConfig, NodeEnv } from "@workspace/shared/constants";
 import { castStringToBool } from "@workspace/shared/schema";
-import { ThemeColor, ThemeMode } from "@workspace/ui";
+
+import { client } from "./env.client";
 
 export default defineEnv({
   ...envConfig,
@@ -36,31 +37,7 @@ export default defineEnv({
    * For them to be exposed to the client, prefix them with `NEXT_PUBLIC_`.
    */
   clientPrefix: "NEXT_PUBLIC_",
-  client: {
-    NEXT_PUBLIC_AUTH_PASSWORD: castStringToBool.optional().default(true),
-    NEXT_PUBLIC_AUTH_MAGIC_LINK: castStringToBool.optional().default(false),
-    NEXT_PUBLIC_AUTH_EMAIL_OTP: castStringToBool.optional().default(false),
-    NEXT_PUBLIC_AUTH_PASSKEY: castStringToBool.optional().default(true),
-    NEXT_PUBLIC_AUTH_ANONYMOUS: castStringToBool.optional().default(false),
-    NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID: z.string().optional().default(""),
-
-    NEXT_PUBLIC_PRODUCT_NAME: z.string(),
-    NEXT_PUBLIC_URL: z.url(),
-    NEXT_PUBLIC_DEFAULT_LOCALE: z.string().optional().default("ar"),
-    NEXT_PUBLIC_THEME_MODE: z
-      .enum(ThemeMode)
-      .optional()
-      .default(ThemeMode.SYSTEM),
-    NEXT_PUBLIC_THEME_COLOR: z
-      .enum(ThemeColor)
-      // Old preset names (orange, blue, ...) fall back to the single theme.
-      .catch(ThemeColor.WASIL)
-      // Outermost, so SKIP_ENV_VALIDATION (which only reads the top-level default)
-      // still yields the theme instead of undefined (issue #30).
-      .default(ThemeColor.WASIL),
-
-    NEXT_PUBLIC_C15T_BACKEND_URL: z.url().optional(),
-  },
+  client,
   /**
    * Destructure all variables from `process.env` to make sure they aren't tree-shaken away.
    */

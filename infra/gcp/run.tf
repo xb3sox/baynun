@@ -1,7 +1,7 @@
 # Cloud Run: the web service, the worker pool and the migration job.
 #
 # Terraform owns their configuration (env, secrets, network, scaling); the
-# deploy workflow (.github/workflows/deploy-staging.yml) owns the image and
+# deploy workflow (.github/workflows/deploy-<environment>.yml) owns the image and
 # the traffic split, so those are ignored here after creation.
 #
 # Created only with services_enabled = true: a revision cannot start while a

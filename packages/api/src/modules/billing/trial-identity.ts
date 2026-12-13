@@ -8,6 +8,7 @@ import {
 } from "@workspace/db/schema";
 
 import { env } from "../../env";
+import { acquireWorkspaceAuditLock } from "../audit/service";
 
 import type { AuditTx } from "../audit/service";
 
@@ -102,12 +103,19 @@ export const claimTrialIdentities = async (
 ): Promise<boolean> => {
   if (identities.length === 0) return false;
   await recordStoreIdentities(tx, workspaceId, identities, now);
+  // The caller audits this workspace next: its audit chain before its row,
+  // the audit lock order (#736). A connect that audits several workspaces
+  // takes all their chains, sorted, before this claim, so this is a no-op.
+  await acquireWorkspaceAuditLock(tx, workspaceId);
   const [workspace] = await tx
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)
     .where(eq(organization.id, workspaceId))
-    // Not FOR UPDATE: a takeover's audit event in another workspace holds
-    // that workspace's row FOR KEY SHARE, which this must not wait on.
+    // FOR NO KEY UPDATE (the update below changes no key): unlike FOR
+    // UPDATE, it does not wait on the FOR KEY SHARE an audit event in this
+    // workspace holds on the row. Claims of one workspace still wait on
+    // each other. It orders nothing across workspaces: a takeover's
+    // connect locks the rows and audit chains it touches, sorted (#692).
     .for("no key update")
     .limit(1);
   if (!workspace?.trialEndsAt) return false;

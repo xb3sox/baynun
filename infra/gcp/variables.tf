@@ -15,13 +15,13 @@ variable "region" {
 }
 
 variable "environment" {
-  description = "Environment name, used in resource names (wasil-<environment>-*). The deploy workflow expects \"staging\"."
+  description = "Environment name, used in resource names (wasil-<environment>-*) and the deploy workflow WIF accepts (deploy-<environment>.yml): \"staging\" or \"production\"."
   type        = string
   default     = "staging"
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{1,14}$", var.environment))
-    error_message = "Use 2-15 lowercase letters, digits or hyphens."
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "Use \"staging\" or \"production\": each has its own deploy workflow (.github/workflows/deploy-<environment>.yml)."
   }
 }
 
@@ -56,7 +56,7 @@ variable "github_repository_id" {
 }
 
 variable "github_environment" {
-  description = "GitHub Actions environment whose jobs may deploy (the workflow uses `environment: staging`)."
+  description = "GitHub Actions environment whose jobs may deploy: \"staging\" for deploy-staging.yml, \"Production\" (owner as required reviewer) for deploy-production.yml."
   type        = string
   default     = "staging"
 }
@@ -137,6 +137,11 @@ variable "db_pitr_days" {
   description = "Days of write-ahead log kept for point-in-time recovery (1-7)."
   type        = number
   default     = 7
+
+  validation {
+    condition     = var.db_pitr_days >= 1 && var.db_pitr_days <= 7
+    error_message = "Cloud SQL keeps 1 to 7 days of write-ahead log."
+  }
 }
 
 variable "deletion_protection" {
@@ -169,4 +174,38 @@ variable "network_cidrs" {
     proxy_only  = "10.10.2.0/23"
     private_svc = "10.20.0.0/20"
   }
+}
+
+variable "alert_emails" {
+  description = "Email addresses that get every alert (monitoring.tf). Keep them in <environment>.tfvars, never in the repository."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for e in var.alert_emails : can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))])
+    error_message = "Use plain email addresses."
+  }
+}
+
+variable "alert_sms" {
+  description = "Optional phone numbers (E.164, e.g. +9665XXXXXXXX) that get every alert by SMS. Keep them in <environment>.tfvars, never in the repository."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for n in var.alert_sms : can(regex("^\\+[1-9][0-9]{6,14}$", n))])
+    error_message = "Use E.164 numbers, e.g. +966500000000."
+  }
+}
+
+variable "db_max_connections" {
+  description = "Cloud SQL max_connections, for the 80% connections alert. 100 is the Cloud SQL default for db_tier's 3.75 GB of memory; change both together."
+  type        = number
+  default     = 100
+}
+
+variable "worker_heartbeat_alert" {
+  description = "Alert when the worker writes no `Worker heartbeat` line for 15 min. Turn on once a worker build with the heartbeat (#700) is deployed; before that it guards nothing."
+  type        = bool
+  default     = false
 }

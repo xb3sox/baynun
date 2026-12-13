@@ -48,16 +48,22 @@ const cases = [
     answer: "ليس بعد.",
     privacyFaq: "كيف تتعاملون مع بياناتي؟",
     privacyLink: "سياسة الخصوصية",
+    tabs: ["التدريب", "الإجابة", "التحويل", "العملاء المحتملون"],
+    lead: "عميل محتمل جديد",
+    soon: "قريبًا",
   },
   {
     locale: "en",
     dir: "ltr",
-    h1: "Your customers ask. Wasil answers in Arabic.",
+    h1: "Customers ask. Wasil answers in Arabic.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
     answer: "Not yet.",
     privacyFaq: "How do you handle my data?",
     privacyLink: "privacy policy",
+    tabs: ["Train", "Answer", "Hand off", "Leads"],
+    lead: "New lead",
+    soon: "Coming soon",
   },
 ] as const;
 
@@ -70,6 +76,9 @@ for (const {
   answer,
   privacyFaq,
   privacyLink,
+  tabs,
+  lead,
+  soon,
 } of cases) {
   // Own test without the shared beforeEach: the watcher must see the first
   // document load of a fresh context.
@@ -209,6 +218,41 @@ for (const {
         "href",
         localized(pathsConfig.marketing.legal("privacy-policy"), locale),
       );
+    });
+
+    // #279: one tab list over the product windows, keyboard-operable in
+    // both directions; every panel is server-rendered.
+    test("feature tabs swap the product window from the keyboard", async ({
+      page,
+    }) => {
+      const section = page.locator("#how-it-works");
+      const list = section.getByRole("tablist");
+      await list.scrollIntoViewIfNeeded();
+      await expect(list.getByRole("tab")).toHaveText([...tabs]);
+
+      const first = list.getByRole("tab", { name: tabs[0] });
+      const last = list.getByRole("tab", { name: tabs[3] });
+      await expect(first).toHaveAttribute("aria-selected", "true");
+      await expect(section.getByText(lead)).toBeHidden();
+
+      await first.focus();
+      await page.keyboard.press("End");
+      await expect(last).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(last).toHaveAttribute("aria-selected", "true");
+      await expect(section.getByText(lead)).toBeVisible();
+
+      // The "next" arrow follows the reading direction.
+      await page.keyboard.press("Home");
+      await page.keyboard.press(dir === "rtl" ? "ArrowLeft" : "ArrowRight");
+      const answerTab = list.getByRole("tab", { name: tabs[1] });
+      await expect(answerTab).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(answerTab).toHaveAttribute("aria-selected", "true");
+      // WhatsApp stays "coming soon" until the claim is live (#112).
+      await expect(
+        section.getByRole("tabpanel").getByText(soon, { exact: true }),
+      ).toBeVisible();
     });
 
     // Sections below the hero render lazily (content-visibility: auto); hash
