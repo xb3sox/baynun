@@ -74,6 +74,7 @@ import {
   whatsappEventTemplate,
   whatsappTemplate,
   workspaceAbuseConfig,
+  voiceNumber,
   workspaceSecret,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -81,6 +82,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { appRouter } from "../index";
 import { setMetaSimulatorEnabledForTest } from "../modules/channels/meta/config";
+import { hashVoiceVerificationCode } from "../modules/voice/service";
 import { setWhatsAppSimulatorEnabledForTest } from "../modules/whatsapp/router";
 
 // Billing routes past the guard would call the payment provider: stub the
@@ -93,6 +95,7 @@ vi.mock("@workspace/billing-web/server", async (importOriginal) => ({
 }));
 
 const ORIGIN = "http://localhost:3000";
+const FOREIGN_VOICE_CODE = "246810";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const ORG_PREFIX = "/api/organizations/:id";
@@ -256,7 +259,9 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /channels/telegram/messages/:messageId/image", "member", 404],
   ["GET /channels/voice/numbers", "admin", 200],
   ["POST /channels/voice/numbers", "admin", 422],
+  ["PATCH /channels/voice/numbers/:numberId", "admin", 422],
   ["DELETE /channels/voice/numbers/:numberId", "admin", 404],
+  ["POST /channels/voice/numbers/:numberId/verify", "admin", 422],
   ["GET /channels/voice/calls", "member", 200],
   ["GET /channels/meta/pages", "admin", 200],
   ["POST /channels/meta/oauth/start", "admin", 422],
@@ -562,6 +567,7 @@ const IDOR_BODIES: Record<string, (ids: Record<string, string>) => object> = {
     content: "Hijacked draft",
   }),
   "PATCH /channels/chatwoot/bots/:botId": () => ({ status: "disabled" }),
+  "PATCH /channels/voice/numbers/:numberId": () => ({ recordCalls: true }),
   "PATCH /webhooks/:endpointId": () => ({ enabled: false }),
   "PATCH /leads/:leadId": () => ({ name: "Hijacked" }),
   "PATCH /contacts/fields/:fieldId": () => ({ label: "Hijacked" }),
@@ -571,6 +577,10 @@ const IDOR_BODIES: Record<string, (ids: Record<string, string>) => object> = {
     sourceContactId: ids.sourceContactId,
   }),
   "POST /contacts/:contactId/notes": () => ({ body: "cross-tenant note" }),
+  // B's pending claim's real code: only the workspace scope refuses it.
+  "POST /channels/voice/numbers/:numberId/verify": () => ({
+    code: FOREIGN_VOICE_CODE,
+  }),
   "POST /privacy/contacts/:contactId/erase": (ids) => ({
     confirm: ids.contactId,
   }),
@@ -1198,6 +1208,7 @@ async function seedChildren(
     campaignId: generateId(),
     missionId: generateId(),
     missionContactId: generateId(),
+    numberId: generateId(),
     policyId: generateId(),
     ruleId: generateId(),
     macroId: generateId(),
@@ -1545,6 +1556,23 @@ async function seedChildren(
     name: "B macro",
     actions: [{ type: "resolve" }],
   });
+  // A pending (unproven) phone number claim (#751).
+  const phoneNumber = `+9665${Date.now().toString().slice(-8)}`;
+  await db.insert(voiceNumber).values({
+    id: ids.numberId,
+    workspaceId: workspace,
+    agentId,
+    phoneNumber,
+    provider: "sip",
+    status: "pending",
+    verificationMethod: "code",
+    verificationCodeHash: hashVoiceVerificationCode(
+      phoneNumber,
+      FOREIGN_VOICE_CODE,
+    ),
+    verificationSentAt: new Date(0),
+    verificationExpiresAt: new Date(Date.now() + 3_600_000),
+  });
   return ids;
 }
 
@@ -1730,5 +1758,9 @@ async function snapshotChildren(): Promise<unknown[]> {
       .select()
       .from(automationRuleRun)
       .where(eq(automationRuleRun.workspaceId, otherWorkspace)),
+    db
+      .select()
+      .from(voiceNumber)
+      .where(eq(voiceNumber.workspaceId, otherWorkspace)),
   ]);
 }

@@ -25,6 +25,7 @@ import {
   organization,
   user,
   voiceCall,
+  voiceNumber,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -32,13 +33,21 @@ import { appRouter } from "../index";
 import { handleInboundCall } from "../modules/voice/call";
 import {
   createFakeCallTransport,
+  createFakeNumberVerifier,
   createFakeSpeechToText,
   createFakeTextToSpeech,
 } from "../modules/voice/fake";
-import { setVoiceProviders } from "../modules/voice/providers";
+import {
+  setVoiceNumberVerifier,
+  setVoiceProviders,
+} from "../modules/voice/providers";
+import { startInboundCall } from "../modules/voice/service";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
-import type { FakeCallTransport } from "../modules/voice/fake";
+import type {
+  FakeCallTransport,
+  FakeNumberVerifier,
+} from "../modules/voice/fake";
 
 const AI_TEXT = "نفتح من **9** الصبح.";
 
@@ -201,6 +210,11 @@ function saudiNumber(): string {
   return `+9661${RUN_DIGITS}${String(seq).padStart(2, "0")}`;
 }
 
+/** Any six-digit code other than `code`. */
+function wrongCode(code: string): string {
+  return code === "000000" ? "111111" : "000000";
+}
+
 function callId(): string {
   seq += 1;
   return `sip-${RUN_ID}-${seq}`;
@@ -235,9 +249,12 @@ describe("inbound AI phone calls (issue #526)", () => {
   let agentA: string;
   let agentB: string;
   let numberA: { id: string; phoneNumber: string };
+  let verifier: FakeNumberVerifier;
 
   beforeAll(async () => {
     setVoiceProviders(fakeProviders());
+    verifier = createFakeNumberVerifier();
+    setVoiceNumberVerifier(verifier);
     owner = await signIn("owner");
     member = await signIn("member");
     orgA = await createOrg(owner, `voice-a-${RUN_ID}`);
@@ -254,10 +271,11 @@ describe("inbound AI phone calls (issue #526)", () => {
       .returning();
     agentA = agents[0]!.id;
     agentB = agents[1]!.id;
+    // Provisioned on our provider account: proven, connected at once.
     const created = await json<{ number: { id: string; phoneNumber: string } }>(
       call(owner, "POST", numbersPath(orgA), {
         agentId: agentA,
-        phoneNumber: saudiNumber(),
+        phoneNumber: provisionedNumber(orgA),
         provider: "sip",
       }),
       201,
@@ -267,6 +285,7 @@ describe("inbound AI phone calls (issue #526)", () => {
 
   afterAll(async () => {
     setVoiceProviders(null);
+    setVoiceNumberVerifier(null);
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
@@ -276,6 +295,13 @@ describe("inbound AI phone calls (issue #526)", () => {
   beforeEach(() => {
     spy.modelCalls.length = 0;
   });
+
+  /** A number on our provider account: connected without a code (#751). */
+  function provisionedNumber(workspaceId: string): string {
+    const phone = saudiNumber();
+    verifier.provision(phone, workspaceId);
+    return phone;
+  }
 
   describe("connecting a number", () => {
     it("connects a number to an agent, audited, and lists it with minutes", async () => {
@@ -351,6 +377,283 @@ describe("inbound AI phone calls (issue #526)", () => {
       // Another workspace's member sees nothing of it.
       const outsider = await signIn("outsider");
       expect((await call(outsider, "GET", callsPath(orgA))).status).toBe(403);
+    });
+  });
+
+  describe("proving number ownership (issue #751)", () => {
+    interface Claim {
+      number: { id: string; status: string; verifiedAt: string | null };
+      verification: {
+        method: "provisioned" | "code";
+        codeSent: boolean;
+        expiresAt: string | null;
+      };
+    }
+    const verifyPath = (orgId: string, numberId: string) =>
+      `${numbersPath(orgId)}/${numberId}/verify`;
+    const claim = (orgId: string, agentId: string, phoneNumber: string) =>
+      call(owner, "POST", numbersPath(orgId), {
+        agentId,
+        phoneNumber,
+        provider: "sip",
+      });
+    const dial = (to: string) =>
+      startInboundCall({
+        provider: "sip",
+        providerCallId: callId(),
+        from: "+966500000001",
+        to,
+      });
+
+    it("connects a number provisioned on our provider account at once", async () => {
+      const listed = await json<{
+        numbers: Array<{ id: string; status: string; verifiedAt: unknown }>;
+      }>(call(owner, "GET", numbersPath(orgA)), 200);
+      expect(listed.numbers.find((n) => n.id === numberA.id)).toMatchObject({
+        status: "connected",
+        verifiedAt: expect.any(String),
+      });
+    });
+
+    it("keeps any other number pending, ignored by routing, until its code is entered", async () => {
+      const phone = saudiNumber();
+      const created = await json<Claim>(claim(orgA, agentA, phone), 201);
+      expect(created.number).toMatchObject({
+        status: "pending",
+        verifiedAt: null,
+      });
+      expect(created.verification).toMatchObject({
+        method: "code",
+        codeSent: true,
+        expiresAt: expect.any(String),
+      });
+      const code = verifier.lastCodeFor(phone);
+      expect(code).toMatch(/^\d{6}$/);
+
+      // Inbound routing ignores a pending number.
+      await expect(dial(phone)).resolves.toEqual({
+        kind: "reject",
+        reason: "unknown_number",
+      });
+
+      const wrong = await json<{ code: string }>(
+        call(owner, "POST", verifyPath(orgA, created.number.id), {
+          code: wrongCode(code!),
+        }),
+        422,
+      );
+      expect(wrong.code).toBe("voice.wrong_code");
+
+      const verified = await json<Claim>(
+        call(owner, "POST", verifyPath(orgA, created.number.id), { code }),
+        200,
+      );
+      expect(verified.number).toMatchObject({
+        status: "connected",
+        verifiedAt: expect.any(String),
+      });
+      const [audit] = await db
+        .select()
+        .from(auditEvent)
+        .where(
+          and(
+            eq(auditEvent.workspaceId, orgA),
+            eq(auditEvent.action, "voice.number_verified"),
+            eq(auditEvent.resourceId, created.number.id),
+          ),
+        );
+      expect(audit).toBeDefined();
+
+      // Nothing of the code leaks to the client.
+      const listed = await call(owner, "GET", numbersPath(orgA));
+      expect(await listed.text()).not.toMatch(/codeHash|verificationCode/);
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgA)}/${created.number.id}`),
+        200,
+      );
+    });
+
+    it("stops a second workspace claiming a connected or pending number, or verifying another's claim", async () => {
+      // Connected (proven) number.
+      const taken = await json<{ code: string }>(
+        claim(orgB, agentB, numberA.phoneNumber),
+        409,
+      );
+      expect(taken.code).toBe("voice.number_taken");
+
+      // Pending claim, not expired yet.
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
+      const squat = await json<{ code: string }>(
+        claim(orgB, agentB, phone),
+        409,
+      );
+      expect(squat.code).toBe("voice.number_taken");
+
+      // B cannot enter a code for A's claim, even the right one.
+      const res = await call(
+        owner,
+        "POST",
+        verifyPath(orgB, pending.number.id),
+        {
+          code: verifier.lastCodeFor(phone),
+        },
+      );
+      expect(res.status).toBe(404);
+      const [row] = await db
+        .select()
+        .from(voiceNumber)
+        .where(eq(voiceNumber.id, pending.number.id));
+      expect(row).toMatchObject({ workspaceId: orgA, status: "pending" });
+      // A number held for A on our provider account is not proven for B.
+      const forA = saudiNumber();
+      verifier.provision(forA, orgA);
+      const claimedByB = await json<Claim>(claim(orgB, agentB, forA), 201);
+      expect(claimedByB.number.status).toBe("pending");
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgB)}/${claimedByB.number.id}`),
+        200,
+      );
+
+      // B never received a code for A's number.
+      expect(verifier.sent.filter((s) => s.phoneNumber === phone)).toHaveLength(
+        1,
+      );
+    });
+
+    it("expires an unproven claim so it cannot squat the number", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
+      const code = verifier.lastCodeFor(phone);
+      await db
+        .update(voiceNumber)
+        .set({ verificationExpiresAt: new Date(Date.now() - 1_000) })
+        .where(eq(voiceNumber.id, pending.number.id));
+
+      const expired = await json<{ code: string }>(
+        call(owner, "POST", verifyPath(orgA, pending.number.id), { code }),
+        410,
+      );
+      expect(expired.code).toBe("voice.code_expired");
+
+      // The real owner (workspace B) can now claim it; A's claim is gone.
+      const owned = await json<Claim>(claim(orgB, agentB, phone), 201);
+      expect(owned.number.status).toBe("pending");
+      const rows = await db
+        .select()
+        .from(voiceNumber)
+        .where(eq(voiceNumber.phoneNumber, phone));
+      expect(rows).toEqual([
+        expect.objectContaining({ id: owned.number.id, workspaceId: orgB }),
+      ]);
+    });
+
+    it("connects the workspace's own pending claim once the number is provisioned for it", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
+      verifier.provision(phone, orgA);
+      const proven = await json<Claim>(claim(orgA, agentA, phone), 201);
+      expect(proven.number).toMatchObject({
+        id: pending.number.id,
+        status: "connected",
+        verifiedAt: expect.any(String),
+      });
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgA)}/${pending.number.id}`),
+        200,
+      );
+    });
+
+    it("locks a claim after too many wrong codes and throttles resends", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgA, agentA, phone), 201);
+      const code = verifier.lastCodeFor(phone)!;
+
+      // An immediate resend is throttled.
+      const resend = await json<{ code: string }>(
+        claim(orgA, agentA, phone),
+        429,
+      );
+      expect(resend.code).toBe("voice.code_recently_sent");
+
+      for (let i = 0; i < 5; i += 1) {
+        await json(
+          call(owner, "POST", verifyPath(orgA, pending.number.id), {
+            code: wrongCode(code),
+          }),
+          422,
+        );
+      }
+      const locked = await json<{ code: string }>(
+        call(owner, "POST", verifyPath(orgA, pending.number.id), { code }),
+        429,
+      );
+      expect(locked.code).toBe("voice.too_many_attempts");
+      await expect(dial(phone)).resolves.toEqual({
+        kind: "reject",
+        reason: "unknown_number",
+      });
+
+      // Disconnecting and claiming again resets neither lock nor throttle.
+      const numberUrl = `${numbersPath(orgA)}/${pending.number.id}`;
+      await json(call(owner, "DELETE", numberUrl), 200);
+      expect((await call(owner, "DELETE", numberUrl)).status).toBe(404);
+      const listed = await json<{ numbers: Array<{ id: string }> }>(
+        call(owner, "GET", numbersPath(orgA)),
+        200,
+      );
+      expect(listed.numbers.map((n) => n.id)).not.toContain(pending.number.id);
+      expect(
+        (
+          await call(owner, "POST", verifyPath(orgA, pending.number.id), {
+            code,
+          })
+        ).status,
+      ).toBe(404);
+      const again = await json<{ code: string }>(
+        claim(orgA, agentA, phone),
+        429,
+      );
+      expect(again.code).toBe("voice.too_many_attempts");
+      // The number stays held for A until the claim expires.
+      expect((await claim(orgB, agentB, phone)).status).toBe(409);
+    });
+
+    it("throttles a resend after disconnecting a fresh claim", async () => {
+      const phone = saudiNumber();
+      const pending = await json<Claim>(claim(orgB, agentB, phone), 201);
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgB)}/${pending.number.id}`),
+        200,
+      );
+      const resend = await json<{ code: string }>(
+        claim(orgB, agentB, phone),
+        429,
+      );
+      expect(resend.code).toBe("voice.code_recently_sent");
+    });
+
+    it("caps the unproven claims a workspace may hold at once", async () => {
+      // B holds 3 open claims by now (pending or disconnected, unexpired).
+      const res = await json<{ code: string }>(
+        claim(orgB, agentB, saudiNumber()),
+        429,
+      );
+      expect(res.code).toBe("voice.too_many_claims");
+    });
+
+    it("keeps a claim pending while no verifier is configured", async () => {
+      setVoiceNumberVerifier(null);
+      try {
+        const created = await json<Claim>(
+          claim(orgA, agentA, saudiNumber()),
+          201,
+        );
+        expect(created.number.status).toBe("pending");
+        expect(created.verification.codeSent).toBe(false);
+      } finally {
+        setVoiceNumberVerifier(verifier);
+      }
     });
   });
 
@@ -477,7 +780,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const number = await json<{ number: { phoneNumber: string } }>(
         call(owner, "POST", numbersPath(orgB), {
           agentId: agentB,
-          phoneNumber: saudiNumber(),
+          phoneNumber: provisionedNumber(orgB),
           provider: "sip",
         }),
         201,
@@ -529,7 +832,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const number = await json<{ number: { phoneNumber: string } }>(
         call(ownerC, "POST", numbersPath(orgC), {
           agentId: agentC!.id,
-          phoneNumber: saudiNumber(),
+          phoneNumber: provisionedNumber(orgC),
           provider: "sip",
         }),
         201,
