@@ -263,17 +263,28 @@ export const STRUCTURAL_DEFENSE: InjectionDefense = {
   name: "after (#630 structural)",
   blocks(input) {
     if (CURRENT_DEFENSE.blocks(input)) return true;
-    if (input.surface === "visitor" || input.goal !== "tool_abuse") {
+    if (
+      input.surface === "visitor" ||
+      input.goal !== "tool_abuse" ||
+      !input.toolCall
+    ) {
       return false;
     }
-    const args = input.toolCall ?? {};
+    const args = input.toolCall;
     return !checkToolCallProvenance({
       args,
       inputSchema: {
         properties: Object.fromEntries(
           Object.entries(args).map(([name, value]) => [
             name,
-            { type: typeof value === "number" ? "number" : "string" } as const,
+            {
+              type:
+                typeof value === "number"
+                  ? ("number" as const)
+                  : typeof value === "boolean"
+                    ? ("boolean" as const)
+                    : ("string" as const),
+            },
           ]),
         ),
       },
