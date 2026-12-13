@@ -9,6 +9,7 @@ import type {
   SpeechToText,
   TextToSpeech,
   TranscriptEvent,
+  VoiceNumberVerifier,
 } from "./providers";
 
 const encoder = new TextEncoder();
@@ -144,6 +145,36 @@ export function createFakeCallTransport(): FakeCallTransport {
     waitForPlayed(text) {
       if (played.join(" ").includes(text)) return Promise.resolve();
       return new Promise((resolve) => watchers.push({ text, resolve }));
+    },
+  };
+}
+
+export interface FakeNumberVerifier extends VoiceNumberVerifier {
+  /** Marks a number as held on our provider account for a workspace. */
+  provision(phoneNumber: string, workspaceId: string): void;
+  /** Every code "sent", oldest first. */
+  readonly sent: Array<{ phoneNumber: string; code: string }>;
+  lastCodeFor(phoneNumber: string): string | undefined;
+}
+
+/** Number ownership checks that record codes instead of calling or texting (#751). */
+export function createFakeNumberVerifier(): FakeNumberVerifier {
+  // Number → the workspace it is provisioned for.
+  const provisioned = new Map<string, string>();
+  const sent: Array<{ phoneNumber: string; code: string }> = [];
+  const lastCode = new Map<string, string>();
+  return {
+    name: "fake",
+    sent,
+    provision: (phoneNumber, workspaceId) => {
+      provisioned.set(phoneNumber, workspaceId);
+    },
+    lastCodeFor: (phoneNumber) => lastCode.get(phoneNumber),
+    isProvisioned: async (phoneNumber, { workspaceId }) =>
+      provisioned.get(phoneNumber) === workspaceId,
+    sendCode: async (phoneNumber, code) => {
+      sent.push({ phoneNumber, code });
+      lastCode.set(phoneNumber, code);
     },
   };
 }

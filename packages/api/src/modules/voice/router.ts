@@ -19,6 +19,7 @@ import {
   listVoiceNumbers,
   serializeVoiceCall,
   serializeVoiceNumber,
+  verifyVoiceNumber,
   VOICE_NUMBER_PROVIDERS,
 } from "./service";
 
@@ -29,6 +30,13 @@ const connectSchema = z.object({
   agentId: z.string().trim().min(1).max(128),
   phoneNumber: z.string().trim().min(6).max(32),
   provider: z.enum(VOICE_NUMBER_PROVIDERS),
+});
+
+const verifySchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
 });
 
 const memberAtLeast =
@@ -71,8 +79,24 @@ export const voiceChannelRouter = new Hono<{ Variables: { user: User } }>()
     memberAtLeast(MemberRole.ADMIN),
     validate("json", connectSchema),
     async (c) => {
-      const row = await connectVoiceNumber(actorOf(c), c.req.valid("json"));
-      return c.json({ number: serializeVoiceNumber(row) }, 201);
+      const { row, verification } = await connectVoiceNumber(
+        actorOf(c),
+        c.req.valid("json"),
+      );
+      return c.json({ number: serializeVoiceNumber(row), verification }, 201);
+    },
+  )
+  .post(
+    "/numbers/:numberId/verify",
+    memberAtLeast(MemberRole.ADMIN),
+    validate("json", verifySchema),
+    async (c) => {
+      const row = await verifyVoiceNumber(
+        actorOf(c),
+        c.req.param("numberId"),
+        c.req.valid("json").code,
+      );
+      return c.json({ number: serializeVoiceNumber(row) });
     },
   )
   .delete("/numbers/:numberId", memberAtLeast(MemberRole.ADMIN), async (c) => {
