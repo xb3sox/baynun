@@ -157,14 +157,16 @@ describe("REST hooks and business webhook events (issue #495)", () => {
     return created.secret;
   }
 
-  async function newConversation(): Promise<string> {
+  async function newConversation(
+    channel: "widget" | "playground" = "widget",
+  ): Promise<string> {
     const [row] = await db
       .insert(conversation)
       .values({
         workspaceId: orgA,
         agentId: agentA,
         visitorId: `rh-${crypto.randomUUID()}`,
-        channel: "widget",
+        channel,
         status: "active",
       })
       .returning({ id: conversation.id });
@@ -419,6 +421,42 @@ describe("REST hooks and business webhook events (issue #495)", () => {
       workspaceId: orgA,
       data: { agentId: agentA },
     });
+  });
+
+  it("keeps playground leads and handoffs silent", async () => {
+    const hook = await subscribe([
+      "lead.created",
+      "conversation.handed_off",
+      "conversation.resolved",
+    ]);
+    const conversationId = await newConversation("playground");
+    await db.transaction((tx) =>
+      upsertConversationLead(tx, {
+        workspaceId: orgA,
+        agentId: agentA,
+        conversationId,
+        visitorId: "rh-playground",
+        channel: "playground",
+        lead: { email: `playground-${RUN_ID}@example.com` },
+        capture: { by: "pre_chat" },
+      }),
+    );
+    for (const event of ["escalate", "close"] as const) {
+      await transitionConversation({
+        workspaceId: orgA,
+        conversationId,
+        event,
+        actor: { type: "user", id: owner.id },
+      });
+    }
+
+    for (const type of [
+      "lead.created",
+      "conversation.handed_off",
+      "conversation.resolved",
+    ]) {
+      expect(await eventsOf(hook.id, type)).toEqual([]);
+    }
   });
 
   it("maps transitions to events", () => {

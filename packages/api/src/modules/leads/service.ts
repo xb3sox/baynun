@@ -19,7 +19,10 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import { leadCreatedEventData } from "../webhooks/events";
-import { enqueueWebhookEvent } from "../webhooks/outbox";
+import {
+  enqueueWebhookEvent,
+  isWebhookSilentChannel,
+} from "../webhooks/outbox";
 
 import type { AuditTx } from "../audit/service";
 import type { LeadDirective } from "../chat/directives";
@@ -384,11 +387,13 @@ export async function upsertConversationLead(
     },
     tx,
   );
-  await enqueueWebhookEvent(tx, {
-    workspaceId: input.workspaceId,
-    type: "lead.created",
-    data: { ...leadCreatedEventData(inserted) },
-  });
+  if (!isWebhookSilentChannel(input.channel)) {
+    await enqueueWebhookEvent(tx, {
+      workspaceId: input.workspaceId,
+      type: "lead.created",
+      data: { ...leadCreatedEventData(inserted) },
+    });
+  }
   return { leadId: inserted.id, created: true };
 }
 

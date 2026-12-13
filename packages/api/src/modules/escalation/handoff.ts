@@ -42,7 +42,10 @@ import { HttpException } from "@workspace/shared/utils";
 import { recordAuditEvent } from "../audit/service";
 import { routeHandoff } from "../inbox/assignment";
 import { endSlaCycle, startSlaCycle } from "../inbox/sla";
-import { enqueueWebhookEvent } from "../webhooks/outbox";
+import {
+  enqueueWebhookEvent,
+  isWebhookSilentChannel,
+} from "../webhooks/outbox";
 import { STAFF_REOPEN_MESSAGE, SYSTEM_MESSAGES } from "./system-messages";
 
 import type { AuditTx } from "../audit/service";
@@ -220,7 +223,7 @@ async function applyLockedTransition(
 
   // Outbox events commit (or roll back) with the transition itself.
   const webhookType = webhookEventFor(from, to);
-  if (webhookType && updated) {
+  if (webhookType && updated && !isWebhookSilentChannel(updated.channel)) {
     await enqueueWebhookEvent(tx, {
       workspaceId: input.workspaceId,
       type: webhookType,

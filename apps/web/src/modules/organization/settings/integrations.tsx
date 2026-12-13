@@ -338,13 +338,6 @@ function ApiKeysCard({
                 {t("integrations.keys.create")}
               </Button>
             </div>
-            <Button
-              type="submit"
-              disabled={!name.trim() || scopes.length === 0 || create.isPending}
-            >
-              <Icons.Plus aria-hidden="true" />
-              {t("integrations.keys.create")}
-            </Button>
             <ScopePicker value={scopes} onChange={setScopes} />
           </form>
         ) : null}

@@ -265,6 +265,15 @@ const SILENT_CONVERSATION_CHANNELS: ReadonlySet<string> = new Set([
   "api",
 ]);
 
+/**
+ * Playground chats are staff tests: none of their events (new conversation,
+ * lead, handoff, resolve) reach subscribers, so a test cannot create a real
+ * CRM lead or page the support team.
+ */
+export function isWebhookSilentChannel(channel: string): boolean {
+  return channel === "playground";
+}
+
 /** Queues `conversation.created` in the caller's transaction. */
 export async function enqueueConversationCreated(
   executor: Executor,
