@@ -70,6 +70,8 @@ describe("VoiceNumbersCard", () => {
       removeListener: () => undefined,
       dispatchEvent: () => false,
     }));
+    // input-otp probes the caret position from a timer; jsdom lacks this.
+    Reflect.set(document, "elementFromPoint", () => null);
     // input-otp watches its size; jsdom has no ResizeObserver.
     vi.stubGlobal(
       "ResizeObserver",
