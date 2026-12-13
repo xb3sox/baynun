@@ -279,15 +279,35 @@ Rules:
 - The target server must have the `vector` extension available (the pgvector image has it); the dump recreates it (first created in `0016_tearful_power_man.sql`).
 - The restored copy holds real customer data: restrict access to it and to the escrowed key, and delete it after the drill.
 
-Checks after the restore (all must pass, paste the output as evidence):
+Checks after the restore: one read-only command (#703) that exits 0 only when every check passes. Paste its output as evidence:
 
 ```bash
-pnpm --filter @workspace/db db:status   # same secret-store DATABASE_URL as above; under "Pending migrations:" expect "(none)"
-psql "$RESTORE_URL" -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
-# expect 5 rows, each with tgenabled = 'O' (enabled)
-psql "$RESTORE_URL" -c "SELECT tgrelid::regclass AS table_name, tgname, tgenabled FROM pg_trigger WHERE tgname IN ('tax_invoice_append_only','tax_invoice_line_append_only','tax_invoice_line_with_invoice','tax_credit_note_append_only','audit_event_append_only') ORDER BY tgname;"
-psql "$RESTORE_URL" -c "SELECT (SELECT count(*) FROM organization) AS organizations, (SELECT count(*) FROM tax_invoice) AS invoices, (SELECT count(*) FROM audit_event) AS audit_events;"
+# same secret-store DATABASE_URL as above, plus the S3_* settings of the restored (drill) bucket
+pnpm --filter @workspace/db restore:check
 ```
+
+It checks, without writing to the database or the bucket (its connection is read-only):
+
+- no pending migrations, and pgvector 0.8.0 or later (the `db:status` logic);
+- the five append-only triggers exist and are enabled: `tax_invoice_append_only`, `tax_invoice_line_append_only`, `tax_invoice_line_with_invoice`, `tax_credit_note_append_only`, `audit_event_append_only`;
+- every non-null `data_source.storage_path` and `message_attachment.storage_path` is in the bucket (paged `ListObjectsV2` per top-level folder, not one request per row); it prints the count checked and every missing key. A key referenced only by a `pending` knowledge source (an upload that was abandoned before the file arrived) is printed as a warning and does not fail the check; any other missing key does;
+- row counts for `organization`, `tax_invoice` and `audit_event` (compare with the counts kept with the dump).
+
+It never prints the connection string or keys. On GCP, Cloud SQL has no public IP, so run it as a one-off Cloud Run job in the VPC from the migrate image (the worker Dockerfile's `migrate` target, which holds `packages/db` and its dependencies), with the **restore copy's** `DATABASE_URL` and the drill bucket's credentials in their own Secret Manager secrets (never the production ones, never on the command line):
+
+```bash
+gcloud run jobs deploy wasil-staging-restore-check \
+  --region="$REGION" --image="$MIGRATE_IMAGE" \
+  --service-account="<a runtime account that can read only the secrets below>" \
+  --network=wasil-staging --subnet=wasil-staging-run --vpc-egress=private-ranges-only \
+  --max-retries=0 --task-timeout=900s \
+  --command=node --args=--import,tsx,src/scripts/restore-check.ts \
+  --set-env-vars=S3_BUCKET="$DRILL_BUCKET",S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto \
+  --set-secrets=DATABASE_URL=restore-check-database-url:latest,S3_ACCESS_KEY_ID=restore-check-s3-key-id:latest,S3_SECRET_ACCESS_KEY=restore-check-s3-secret:latest
+gcloud run jobs execute wasil-staging-restore-check --region="$REGION" --wait   # fails when the check fails
+```
+
+Locally or from any host that reaches the database, the same image runs it with `docker run --rm -e DATABASE_URL -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY <migrate-image> node --import tsx src/scripts/restore-check.ts`.
 
 Then start a staging web instance against the restored database, with the app role's full `DATABASE_URL` (password included) injected from the secret store, since the app does not read `~/.pgpass`. With the escrowed key, the restored database's stored tool secrets and WhatsApp tokens become usable, and the tool executor can send them to external URLs, so first: make the instance reachable only by the drill operators (no public DNS; VPN or an IP allowlist), and block its outbound network traffic except to the restore database and the drill bucket. It must also be **isolated from production integrations**: no live Moyasar, WhatsApp or email keys, the worker stopped, and **no production S3 credentials**. Before starting it, copy the objects into a separate drill bucket and point `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` at that bucket, with credentials that can reach only that bucket. Use the escrowed `SECRETS_ENCRYPTION_KEY` (G7). Sign in, open a conversation and a knowledge source, and, signed in as an owner of a workspace with audit events, call `GET /api/organizations/<workspaceId>/audit/verify`: a valid chain proves the key matches (the audit hashes are keyed from `SECRETS_ENCRYPTION_KEY`, as is the vault for WhatsApp tokens and tool secrets). Record: dump size, restore wall-clock time, total time to a working app.
 
@@ -316,7 +336,7 @@ On any other provider:
 4. Delete the object in the staging bucket, restore it (previous version, or copy back from the backup bucket), and confirm the restored object's checksum matches and the knowledge source opens in the dashboard.
 5. Record the restore time, the method and the tool used.
 
-Coordinate the two recovery points. Rows point at object keys: a database newer than the bucket backup can reference objects that are missing, and a bucket newer than the database holds orphan objects (harmless). An object deleted after the database's recovery point is also missing from a newer bucket snapshot, so restore every object as it existed at the database's recovery point (with versioning, those versions; with a scheduled copy, a copy taken at or after that point, which still lacks objects deleted in between), Before reopening traffic, check **every** referenced object, not a sample: export the object keys from `data_source.storage_path` (non-null) and `message_attachment.storage_path` in the restored database, list the restored bucket, and confirm none is missing. When a scheduled copy cannot cover the database's recovery point, restore the database to a point covered by the bucket copy instead, so both match.
+Coordinate the two recovery points. Rows point at object keys: a database newer than the bucket backup can reference objects that are missing, and a bucket newer than the database holds orphan objects (harmless). An object deleted after the database's recovery point is also missing from a newer bucket snapshot, so restore every object as it existed at the database's recovery point (with versioning, those versions; with a scheduled copy, a copy taken at or after that point, which still lacks objects deleted in between), Before reopening traffic, check **every** referenced object, not a sample: run `restore:check` (see [Postgres](#postgres-backup-and-restore-drill)) against the restored database and bucket; it lists every `data_source.storage_path` (non-null) and `message_attachment.storage_path` key missing from the bucket and fails if there is one (keys of `pending` sources, abandoned uploads, are warnings only). When a scheduled copy cannot cover the database's recovery point, restore the database to a point covered by the bucket copy instead, so both match.
 
 ### Error tracking
 
@@ -490,7 +510,7 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 
 1. **Keep the previous release deployable:** tag every image with the commit SHA; keep at least the last 3 (Artifact Registry keeps the last 10, `infra/gcp/main.tf`). Cloud Run keeps old web revisions, so the web rollback is a traffic switch.
 2. **Code rollback:** redeploy the previous web and worker images together. On Google Cloud: `gcloud run services update-traffic wasil-<env>-web --region me-central2 --to-revisions <previous-revision>=100` and `gcloud run worker-pools deploy wasil-<env>-worker --region me-central2 --image <previous-worker-image>` (the same commands the deploy workflow's `⏪ Roll back` step runs on a failed deploy; it prints both values as `Previous web revision` and `Previous worker image`). When the release's migrations were checked as compatible with the previous image (see [Migrations](#migrations)), the database is **not** rolled back.
-3. **Bad or incompatible migration, or data corruption:** put the web app in maintenance (stop traffic at the proxy) and stop the worker so nothing writes; restore into a new database (G5 recipe, here on the production database server, with the application role present so owners and grants are recreated) and, if needed, the objects into a **new, separate bucket** at a matching point (see [S3](#s3-bucket-backup-and-restore)), never in place over the live bucket; verify access **as the application role** (the two `APP_URL` checks in G5) and run the full referenced-object check from [S3](#s3-bucket-backup-and-restore) (every `data_source.storage_path` and `message_attachment.storage_path` key present in the recovered bucket; if any is missing, traffic stays closed); switch `DATABASE_URL` and the `S3_*` settings together while writes are still stopped; keep the original database and bucket untouched as the fallback pair until the incident is closed; start the previous images; reopen traffic. Accept the data loss window (RPO) and say so in the incident note. Never run a destructive migration as a rollback.
+3. **Bad or incompatible migration, or data corruption:** put the web app in maintenance (stop traffic at the proxy) and stop the worker so nothing writes; restore into a new database (G5 recipe, here on the production database server, with the application role present so owners and grants are recreated) and, if needed, the objects into a **new, separate bucket** at a matching point (see [S3](#s3-bucket-backup-and-restore)), never in place over the live bucket; verify access **as the application role** (the two `APP_URL` checks in G5) and run `restore:check` against the restored database and the recovered bucket (every referenced object must be present, abandoned `pending` uploads excepted; if it fails, traffic stays closed); switch `DATABASE_URL` and the `S3_*` settings together while writes are still stopped; keep the original database and bucket untouched as the fallback pair until the incident is closed; start the previous images; reopen traffic. Accept the data loss window (RPO) and say so in the incident note. Never run a destructive migration as a rollback.
 4. **Feature-level off switch:** leaving the ZATCA seller profile incomplete stops invoice generation (`docs/OPERATIONS.md` section 3). Do not unset `MOYASAR_SECRET_KEY` on the worker to stop reconciliation: the production guard then refuses to start the worker.
 5. Record the rollback time in the G21 evidence.
 
