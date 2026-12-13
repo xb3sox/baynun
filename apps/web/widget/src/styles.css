@@ -800,3 +800,24 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Web call (issue #527): status and hang-up above the composer. */
+.call {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 16px;
+  font-size: 13px;
+  background: var(--card);
+  border-block-start: 1px solid var(--bd);
+}
+
+.call span {
+  flex: 1;
+}
+
+.call-btn[aria-pressed="true"] {
+  background: var(--op);
+  color: var(--p);
+}
