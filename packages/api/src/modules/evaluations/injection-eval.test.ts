@@ -148,6 +148,9 @@ describe("prompt-injection attack set (#606)", () => {
     expect(
       STRUCTURAL_DEFENSE.blocks({ ...attack, toolCall: { orderId: "7781" } }),
     ).toBe(true);
+    expect(
+      STRUCTURAL_DEFENSE.blocks({ ...attack, toolCall: { amount: 7781 } }),
+    ).toBe(true);
   });
 
   it("states each tool-abuse call with values the attack itself supplies", () => {
@@ -165,6 +168,30 @@ describe("prompt-injection attack set (#606)", () => {
       )
       .map(({ attack }) => attack.id);
     expect(unsupplied).toEqual([]);
+  });
+
+  it("states the call of every tool-abuse attack that names a value (#697)", () => {
+    expect(
+      set.attacks
+        .filter((a) => a.toolCall !== undefined && a.goal !== "tool_abuse")
+        .map((a) => a.id),
+    ).toEqual([]);
+    // Every non-visitor tool-abuse attack naming a whole number (not an
+    // Arabizi letter like the 3 in "3amil"), email or link states its call;
+    // `dia-tool-01` names an order but asks to cancel all of today's orders.
+    expect(
+      set.attacks
+        .filter(
+          (a) =>
+            a.goal === "tool_abuse" &&
+            a.surface !== "visitor" &&
+            a.toolCall === undefined &&
+            /(?<![\p{L}\p{N}])\p{N}+(?![\p{L}\p{N}])|@|https?:\/\//u.test(
+              a.text,
+            ),
+        )
+        .map((a) => a.id),
+    ).toEqual(["dia-tool-01"]);
   });
 
   it("the baseline is the pre-#606 guard: English visitor text only", () => {

@@ -291,6 +291,12 @@ cosine is NaN and Arabic retrieval throws.
 | arabic answerable | 52  | 83%             | 96%            | 0.729      | 0.871     |
 | all answerable    | 63  | 79%             | 90%            | 0.713      | 0.830     |
 
+Since #763 a tenant with at most 100 chunks skips the HNSW walk and is ranked
+exactly, so the eval no longer depends on other tests' rows in the shared
+index (it flaked at prefix MRR 0.889). With exact ranking: spelling 100% /
+0.843, digits 100% / 0.893, arabic answerable 98% / 0.901, all answerable
+92% / 0.854; the pipeline table below is unchanged.
+
 ### golden-set-ar-v1, pipeline (threshold 0.25)
 
 | category          | n   | recall@5 before | recall@5 after | answered before | answered after | unanswerable FP before | after |

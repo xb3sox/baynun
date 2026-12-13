@@ -89,6 +89,12 @@ describe("action results as parsed data (#630)", () => {
         declaredFieldValues(body, { responseSchema: empty, kind }),
       ).toEqual([]);
     }
+    expect(
+      shapeActionResult(
+        { structuredContent: body },
+        { responseSchema: empty, kind: "mcp" },
+      ),
+    ).toEqual({});
   });
 
   it("names the data envelope and its notice", () => {
