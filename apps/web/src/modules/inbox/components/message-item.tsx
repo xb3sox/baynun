@@ -21,6 +21,10 @@ import {
   telegramImagePath,
   telegramPartsOf,
 } from "~/modules/channels/lib/telegram";
+import {
+  formatCallDuration,
+  voiceCallEventOf,
+} from "~/modules/channels/lib/voice";
 
 import { formatClock } from "../lib/format";
 import {
@@ -83,15 +87,20 @@ export function MessageItem({
 
   if (message.senderType === "system") {
     const systemEvent = systemEventKey(message.content, message.senderRef);
+    const callEvent = voiceCallEventOf(message.metadata);
     return (
       <Marker className="my-1 justify-center rounded-md px-2">
         <MarkerIcon>
           <Icons.Info />
         </MarkerIcon>
         <MarkerContent dir="auto" className="text-center">
-          {systemEvent
-            ? t(`inbox.systemEvents.${systemEvent}`)
-            : message.content}
+          {callEvent
+            ? t(`inbox.voiceCall.${callEvent.status}`, {
+                duration: formatCallDuration(callEvent.durationSeconds),
+              })
+            : systemEvent
+              ? t(`inbox.systemEvents.${systemEvent}`)
+              : message.content}
           <span className="ms-2 tabular-nums">{time}</span>
         </MarkerContent>
       </Marker>
