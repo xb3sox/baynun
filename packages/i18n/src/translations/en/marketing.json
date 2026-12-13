@@ -112,27 +112,6 @@
       "pause": "Pause the example",
       "play": "Play the example"
     },
-    "how": {
-      "stepLabel": "Step {{step}}",
-      "steps": {
-        "paste": {
-          "title": "Paste your website link",
-          "description": "Wasil reads your site's pages and builds the agent's knowledge from them. You can add PDF files as well.",
-          "field": "Your website"
-        },
-        "preview": {
-          "title": "Preview it before you publish",
-          "description": "Ask it what your customers ask, and check the sources behind its answers before anyone else sees them.",
-          "q": "Do you deliver on Fridays?",
-          "a": "Yes, deliveries run every day including Friday, from 4 to 10 pm."
-        },
-        "embed": {
-          "title": "Embed it on your site",
-          "description": "Publish the agent, add your site's domain to its allowed list, then add one script tag to your site. The chat widget supports Arabic, right-to-left layout and dark mode.",
-          "codeLabel": "The one line you paste"
-        }
-      }
-    },
     "grounded": {
       "panel": "Knowledge sources",
       "sources": {
@@ -318,11 +297,67 @@
         }
       }
     },
-    "trained": {
-      "title": "It learns from your site and files. Its answers can show their source.",
-      "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. When your sources don't cover a question, it is set up to say so instead of guessing.",
-      "previewLabel": "Example preview: an answer with its source, and a question the sources don't cover",
-      "unsureQ": "Do you deliver to Bahrain?"
+    "features": {
+      "title": "Train it once. It answers, hands over and keeps your leads.",
+      "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
+      "tabsLabel": "What Wasil does",
+      "tabs": {
+        "train": {
+          "label": "Train",
+          "title": "It learns from your site and files",
+          "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. Publish it with one line of code.",
+          "windowLabel": "Example: knowledge sources being read and the embed code",
+          "field": "Your website",
+          "codeLabel": "The one line you paste"
+        },
+        "answer": {
+          "label": "Answer",
+          "title": "It understands your customers' dialect and answers with its source",
+          "body": "Customers write in their own dialect. The agent answers in clear Arabic from your sources, and when they don't cover a question, it is set up to say so instead of guessing.",
+          "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
+          "dialect": "Gulf dialect",
+          "q": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
+          "a": "التوصيل داخل الرياض خلال 1-2 يوم، والرسوم 20 ر.س، ومجاني للطلبات فوق 300 ر.س.",
+          "gloss": "In English: “How long does delivery to Riyadh take, and is there a fee?”",
+          "unsureQ": "Do you deliver to Bahrain?"
+        },
+        "handoff": {
+          "label": "Hand off",
+          "title": "Your team takes over when a customer asks for a person",
+          "body": "When a customer asks for a person, the conversation waits in your team's inbox and automatic replies pause until someone takes it over.",
+          "windowLabel": "Example: a customer asks for a person and the conversation waits in your team's inbox",
+          "a": "Sure. I've passed your conversation to the team, and someone will reply here."
+        },
+        "leads": {
+          "label": "Leads",
+          "title": "From a question in chat to a lead your team follows up",
+          "body": "When a visitor leaves a phone number or email in chat, the agent can save them as a lead. When they ask for an appointment and give the service and a time that suits them, it can record an appointment request, and your team decides whether to confirm it.",
+          "windowLabel": "Example lead and appointment request captured from chat",
+          "lead": {
+            "title": "New lead",
+            "name": "Khalid",
+            "phone": "+966 5• ••• 1234",
+            "interest": "Teeth whitening",
+            "from": "From the website chat"
+          },
+          "appointment": {
+            "title": "Appointment request",
+            "when": "Tomorrow at 5:30 pm",
+            "service": "Dental check-up"
+          },
+          "chat": {
+            "q": "Do you do teeth whitening? I'd also like a dental check-up tomorrow at 5:30 pm. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
+            "a": "Thanks, Khalid. Your request for a dental check-up tomorrow at 5:30 pm is received, and the clinic team will contact you to confirm the time."
+          }
+        }
+      },
+      "channels": {
+        "label": "Channels",
+        "website": "Website chat",
+        "whatsapp": "WhatsApp",
+        "available": "Available now",
+        "soon": "Coming soon"
+      }
     },
     "security": {
       "title": "Each business's data stays its own, and you decide what the agent sees.",
