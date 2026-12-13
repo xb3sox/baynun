@@ -51,6 +51,8 @@ export const conversationChannelEnum = pgEnum("conversation_channel", [
   // Facebook Page and Instagram professional account DMs (issue #107).
   "messenger",
   "instagram",
+  // Inbound phone calls answered by the agent (issue #526).
+  "voice",
 ]);
 
 // Who is answering the visitor: the AI agent or a staff member (built-in inbox).

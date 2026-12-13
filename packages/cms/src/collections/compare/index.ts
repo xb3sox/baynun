@@ -54,7 +54,7 @@ export interface Comparison {
 
 const CHATBASE_PRICING: FactSource = {
   url: "https://www.chatbase.co/pricing",
-  retrievedAt: "2026-12-05",
+  retrievedAt: "2026-12-13",
 };
 
 const CHATBASE_FAQ: FactSource = {
@@ -81,8 +81,8 @@ const chatbase: Comparison = {
       en: "Chatbase alternative for Arabic customer service",
     },
     description: {
-      ar: "تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم انقل وكيلك إلى واصل في خطوات قليلة.",
-      en: "Looking for a Chatbase alternative? Compare the sourced facts, then move your agent to Wasil in a few steps.",
+      ar: "تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في واصل.",
+      en: "Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Wasil.",
     },
   },
   rows: [
@@ -95,8 +95,8 @@ const chatbase: Comparison = {
       },
       competitor: {
         value: {
-          ar: "Hobby بـ 40 دولارًا شهريًا، وBasic بـ 150 دولارًا، وBusiness بـ 500 دولار عند الدفع الشهري (أقل بـ 20% عند الدفع السنوي)، وEnterprise بسعر مخصص. تجربة لمدة 7 أيام.",
-          en: "Hobby US$40/month, Basic US$150/month, Business US$500/month billed monthly (20% less billed yearly); Enterprise is custom. 7-day trial.",
+          ar: "عند الدفع الشهري: خطة Hobby بـ40 دولارًا أمريكيًا في الشهر، وخطة Basic بـ150، وخطة Business بـ500. وعند الدفع السنوي: 32 و120 و400 دولارًا في الشهر (خصم 20%). خطة Enterprise بسعر مخصص، وتجربة لمدة 7 أيام.",
+          en: "Billed monthly: Hobby US$40/month, Basic US$150/month, Business US$500/month. Billed yearly: US$32, US$120 and US$400/month (20% off). Enterprise is custom. 7-day trial.",
         },
         source: CHATBASE_PRICING,
       },
@@ -155,8 +155,8 @@ const chatbase: Comparison = {
       },
       competitor: {
         value: {
-          ar: "تذكر صفحة الأسئلة الشائعة أن البيانات مخزّنة على خوادم AWS ومشفّرة أثناء النقل والتخزين، ولا تذكر منطقة الاستضافة.",
-          en: "Its FAQ says data is stored on AWS servers, encrypted in transit and at rest; it doesn't name a hosting region.",
+          ar: "تذكر صفحة الأسئلة الشائعة أن البيانات مخزّنة على خوادم AWS ومشفّرة أثناء النقل والتخزين، ولم نجد منطقة الاستضافة في تلك الصفحة.",
+          en: "Its FAQ says data is stored on AWS servers, encrypted in transit and at rest. We didn't find a hosting region on that page.",
         },
         source: CHATBASE_FAQ,
       },
@@ -214,8 +214,8 @@ const chatbase: Comparison = {
         en: "Do I need to export anything from Chatbase?",
       },
       answer: {
-        ar: "لا يلزم. يتعلّم واصل من رابط موقعك وملفات PDF، فتبدأ من المصادر نفسها التي درّبت عليها وكيلك.",
-        en: "No. Wasil learns from your website link and PDF files, so you start from the same sources you trained your agent on.",
+        ar: "لا يلزم تصدير شيء للبدء. يتعلّم واصل من رابط موقعك وملفات PDF، فتبدأ من المصادر نفسها التي درّبت عليها وكيلك. ولا تنتقل سجلات المحادثات والإعدادات من Chatbase.",
+        en: "No export is needed to start. Wasil learns from your website link and PDF files, so you start from the same sources you trained your agent on. Your Chatbase conversation history and settings don't move over.",
       },
     },
     {

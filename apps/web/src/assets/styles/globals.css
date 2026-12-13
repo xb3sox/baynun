@@ -37,7 +37,16 @@ html:not(:lang(ar)) {
      scroll into view (`--dir` flips it: from the right in RTL), only where
      scroll-driven animations exist.
    Reduced motion, print, or no support: none of this runs, the final state
-   stays. Nothing loops. */
+   stays. Only the hero scene loops (#278), with a pause control; a preset
+   question shifts its timeline by --shift. `?motion=force` (dev only, set as
+   data-motion on the stage) plays the chat timeline under reduced motion so
+   the owner can review it. */
+[data-at],
+[data-typed],
+[data-thinking] {
+  --t: calc(var(--at, 0ms) + var(--shift, 0ms));
+}
+
 @media screen and (prefers-reduced-motion: no-preference) {
   .word-rise > span {
     display: inline-block;
@@ -46,26 +55,26 @@ html:not(:lang(ar)) {
   }
 
   [data-live] [data-at] {
-    animation: chat-pop 420ms var(--ease-wasil) var(--at, 0ms) both;
+    animation: chat-pop 420ms var(--ease-wasil) var(--t) both;
   }
 
   [data-live] [data-typed] > span {
     animation: word-in 260ms var(--ease-wasil)
-      calc(var(--at, 0ms) + var(--i, 0) * 55ms) both;
+      calc(var(--t) + var(--i, 0) * 55ms) both;
   }
 
   [data-live] [data-thinking] {
-    animation: thinking 0.8s var(--ease-wasil) var(--at, 0ms) both;
+    animation: thinking 0.8s var(--ease-wasil) var(--t) both;
   }
 
   [data-live] [data-thinking] > span:nth-child(-n + 3) {
-    animation: thinking-dot 0.4s ease-in-out var(--at, 0ms) 2;
+    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
   }
   [data-live] [data-thinking] > span:nth-child(2) {
-    animation-delay: calc(var(--at, 0ms) + 0.13s);
+    animation-delay: calc(var(--t) + 0.13s);
   }
   [data-live] [data-thinking] > span:nth-child(3) {
-    animation-delay: calc(var(--at, 0ms) + 0.26s);
+    animation-delay: calc(var(--t) + 0.26s);
   }
 
   /* Bars grow from their baseline; meters fill from the inline start. */
@@ -84,6 +93,31 @@ html:not(:lang(ar)) {
       animation-timeline: view();
       animation-range: entry 0% entry 70%;
     }
+  }
+}
+
+@media screen {
+  [data-live][data-motion="force"] [data-at] {
+    animation: chat-pop 420ms var(--ease-wasil) var(--t) both;
+  }
+
+  [data-live][data-motion="force"] [data-typed] > span {
+    animation: word-in 260ms var(--ease-wasil)
+      calc(var(--t) + var(--i, 0) * 55ms) both;
+  }
+
+  [data-live][data-motion="force"] [data-thinking] {
+    animation: thinking 0.8s var(--ease-wasil) var(--t) both;
+  }
+
+  [data-live][data-motion="force"] [data-thinking] > span:nth-child(-n + 3) {
+    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
+  }
+  [data-live][data-motion="force"] [data-thinking] > span:nth-child(2) {
+    animation-delay: calc(var(--t) + 0.13s);
+  }
+  [data-live][data-motion="force"] [data-thinking] > span:nth-child(3) {
+    animation-delay: calc(var(--t) + 0.26s);
   }
 }
 

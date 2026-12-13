@@ -27,6 +27,7 @@ import {
   removeSallaConnection,
   sallaConnectedAt,
   storeTokens,
+  recordSallaMerchantTakeovers,
   takeOverSallaMerchant,
   upsertSecret,
   deleteSallaSecrets,
@@ -141,7 +142,11 @@ export const sallaPublicRouter = new Hono()
         // loses it first, under the store's lock, so two connects of one
         // store never both keep it. This also takes our token lock.
         await lockSallaMerchant(tx, merchantId);
-        await takeOverSallaMerchant(tx, state.workspaceId, merchantId);
+        const takeovers = await takeOverSallaMerchant(
+          tx,
+          state.workspaceId,
+          merchantId,
+        );
         // A reconnect to another store must not leave the old marker, nor
         // the old store's products and customers, behind.
         const replaced = (await isConnectedToOtherStore(
@@ -165,6 +170,8 @@ export const sallaPublicRouter = new Hono()
           value: merchantId,
           userId,
         });
+        // Takes the audit chains, sorted, before the trial claim (#736).
+        await recordSallaMerchantTakeovers(tx, state.workspaceId, takeovers);
         // A store that already had a trial does not get another (#669).
         const trialEnded = await claimTrialIdentity(tx, state.workspaceId, {
           kind: "salla",

@@ -152,6 +152,18 @@ export function buildInteractiveInstructions(): string {
 }
 
 /**
+ * Phone calls (issue #526): the reply is read aloud by text-to-speech, so it
+ * must sound natural when heard. Citation marks are removed before speech.
+ */
+export function buildSpokenReplyInstructions(): string {
+  return [
+    "PHONE CALL (your reply is read aloud to the caller):",
+    "- Answer in one to three short, natural spoken sentences in the caller's dialect. Ask at most one question at a time.",
+    "- No lists, tables, markdown, emojis or links. Say numbers, prices and times the way a person would say them aloud.",
+  ].join("\n");
+}
+
+/**
  * Clarifying questions (issue #622): when to ask one short question instead
  * of guessing or refusing, and never twice in a row.
  */
@@ -207,6 +219,8 @@ export function buildGroundedSystemPrompt(input: {
   interactiveChoices?: boolean;
   /** Clarifying questions (issue #622); omitted when the setting is off. */
   clarify?: { mode: Exclude<ClarifyMode, "off">; weakContext: boolean };
+  /** The reply is spoken on a phone call (issue #526). */
+  spokenReplies?: boolean;
 }): string {
   const contextBlocks = input.chunks
     .map((chunk, idx) => {
@@ -262,6 +276,7 @@ export function buildGroundedSystemPrompt(input: {
       : []),
     ...(input.followUpSuggestions ? [buildFollowUpInstructions(), ""] : []),
     ...(input.interactiveChoices ? [buildInteractiveInstructions(), ""] : []),
+    ...(input.spokenReplies ? [buildSpokenReplyInstructions(), ""] : []),
     "<context>",
     contextBlocks,
     "</context>",

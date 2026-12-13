@@ -41,8 +41,9 @@ for (const { locale, h1, plans, cta, yearly } of cases) {
     for (const name of plans) {
       await expect(main.getByRole("heading", { level: 2, name })).toBeVisible();
     }
-    // Paid checkout is not open: paid plans point to the contact page.
-    await expect(main.getByRole("link", { name: cta })).toHaveCount(2);
+    // Paid checkout is not open: paid plans point to the contact page,
+    // plus the "Questions about a plan?" band below the comparison (#294).
+    await expect(main.getByRole("link", { name: cta })).toHaveCount(3);
 
     const text = await page.locator("body").innerText();
     expect(text).toMatch(CURRENCY_AMOUNT);

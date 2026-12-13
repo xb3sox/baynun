@@ -46,6 +46,28 @@ export interface DialogTarget {
   conflictTime?: string;
 }
 
+/**
+ * Where focus goes when the dialog closes: the row's control for this action
+ * if it is still there (the primary button), else the row's overflow menu
+ * button (the menu item that opened the dialog is gone with the menu), else
+ * the row itself. `true` keeps the default when the row is gone.
+ */
+export function dialogReturnFocus(
+  appointmentId: string,
+  action: DialogAction,
+  root: ParentNode = document,
+): HTMLElement | true {
+  const row = Array.from(
+    root.querySelectorAll<HTMLElement>("[data-appointment-id]"),
+  ).find((element) => element.dataset.appointmentId === appointmentId);
+  if (!row) return true;
+  const byKey = (key: string) =>
+    Array.from(row.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
+      (element) => element.dataset.focusKey === key,
+    );
+  return byKey(action) ?? byKey("overflow") ?? row;
+}
+
 /** Confirm needs a picker only when there is no time yet; the rest always do. */
 export function needsTime(action: DialogAction): boolean {
   return action === "confirm" || action === "reschedule";
@@ -172,6 +194,7 @@ function ActionDialogBody({
   return (
     <DialogContent
       initialFocus={withTime ? inputRef : undefined}
+      finalFocus={() => dialogReturnFocus(target.appointment.id, action)}
       className="sm:max-w-md"
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">

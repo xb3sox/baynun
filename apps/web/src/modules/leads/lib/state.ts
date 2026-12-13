@@ -1,4 +1,5 @@
 import type { LeadSummary } from "./types";
+import type { StatusTone } from "~/modules/common/records/status-badge";
 
 export type LeadStatus = LeadSummary["status"];
 
@@ -10,23 +11,16 @@ export const LEAD_STATUSES = [
   "lost",
 ] as const satisfies readonly LeadStatus[];
 
-type BadgeVariant =
-  | "default"
-  | "secondary"
-  | "outline"
-  | "success"
-  | "destructive";
-
-const STATUS_VARIANT = {
-  new: "default",
-  contacted: "secondary",
-  qualified: "outline",
+const STATUS_TONE = {
+  new: "info",
+  contacted: "neutral",
+  qualified: "warning",
   converted: "success",
-  lost: "destructive",
-} satisfies Record<LeadStatus, BadgeVariant>;
+  lost: "danger",
+} satisfies Record<LeadStatus, StatusTone>;
 
-export function leadStatusVariant(status: LeadStatus): BadgeVariant {
-  return STATUS_VARIANT[status];
+export function leadStatusTone(status: LeadStatus): StatusTone {
+  return STATUS_TONE[status];
 }
 
 /** Name, then company, email, phone, and finally the fallback. */

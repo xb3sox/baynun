@@ -1,4 +1,5 @@
 import { cn } from "@workspace/ui";
+import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { getTranslation } from "~/lib/i18n";
@@ -16,14 +17,26 @@ const SOURCES = [
 /** When the customer asks for a person; the inbox row follows it. */
 const HANDOFF_AT = 4300;
 
+/** Full timeline (~5.2s) plus a hold on the final state, then it loops. */
+const LOOP_MS = 9000;
+
+/** "Try a question" presets (#278): which exchange each one replays. */
+const PRESETS = [
+  { key: "delivery", shift: 0 },
+  { key: "gift", shift: -2300 },
+  { key: "person", shift: -3900 },
+] as const;
+
 /**
  * The hero's product scene (#271, Mirsal): one real-size composite on the
  * night stage. The knowledge sources and the team inbox sit at the inline
  * start; the website chat (on paper, as on a customer's site) answers with
  * its source, says when it cannot verify, and hands over, and the inbox row
  * turns to waiting. Server-rendered in its final state (the poster); after
- * load the CSS timeline replays it once. Reduced motion keeps the poster.
- * Phones show the chat only.
+ * load the CSS timeline loops (question → source → answer → handoff), with a
+ * pause control. Preset questions replay one scripted exchange: an example,
+ * not a live AI call. Reduced motion keeps the poster. Phones show the chat
+ * only.
  */
 export const HeroScene = async () => {
   const { t } = await getTranslation({ ns: ["marketing", "dashboard"] });
@@ -59,11 +72,14 @@ export const HeroScene = async () => {
     <figure className="relative flex flex-col gap-4">
       <ChatStage
         trigger="load"
+        loop={LOOP_MS}
         replayLabel={t("landing.demo.replay")}
+        pauseLabel={t("landing.demo.pause")}
+        playLabel={t("landing.demo.play")}
         replayClassName="-bottom-11 end-0 sm:-bottom-12"
       >
         {/* Each panel names itself; phones show the chat panel only. */}
-        <div className="bg-card grid grid-cols-1 gap-3 rounded-t-2xl border border-b-0 p-2.5 pb-0 shadow-[0_24px_48px_-16px_rgb(4_6_20/0.55)] sm:gap-4 sm:p-4 sm:pb-0 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="bg-card grid grid-cols-1 gap-3 rounded-t-2xl border border-b-0 p-2.5 pb-0 shadow-(--elevation-lg) sm:gap-4 sm:p-4 sm:pb-0 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <div className="hidden min-w-0 flex-col gap-4 md:flex">
             {/* 1. Knowledge sources */}
             <div
@@ -112,6 +128,7 @@ export const HeroScene = async () => {
                   <li
                     key={row.key}
                     data-at={row.isWaiting ? "" : undefined}
+                    data-scene={row.isWaiting ? "person" : undefined}
                     style={row.isWaiting ? at(HANDOFF_AT + 500) : undefined}
                     className={cn(
                       "flex flex-col gap-0.5 rounded-lg px-3 py-2.5 text-sm",
@@ -167,9 +184,15 @@ export const HeroScene = async () => {
             </div>
 
             <ol className="flex flex-col gap-3 px-4 py-5 sm:px-5">
-              <Customer label={customer} text={t("landing.demo.q1")} ms={0} />
+              <Customer
+                label={customer}
+                text={t("landing.demo.q1")}
+                ms={0}
+                scene="delivery"
+              />
               <Agent
                 label={agent}
+                scene="delivery"
                 thinking={thinking}
                 text={t("landing.demo.a1")}
                 ms={400}
@@ -185,9 +208,11 @@ export const HeroScene = async () => {
                 label={customer}
                 text={t("landing.demo.q2")}
                 ms={2300}
+                scene="gift"
               />
               <Agent
                 label={agent}
+                scene="gift"
                 thinking={thinking}
                 text={t("landing.demo.a2")}
                 ms={2700}
@@ -196,9 +221,11 @@ export const HeroScene = async () => {
                 label={customer}
                 text={t("landing.demo.q3")}
                 ms={3900}
+                scene="person"
               />
               <li
                 data-at
+                data-scene="person"
                 style={at(HANDOFF_AT)}
                 className="bg-secondary text-secondary-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-xs"
               >
@@ -209,6 +236,34 @@ export const HeroScene = async () => {
                 <span>{t("landing.demo.handoff")}</span>
               </li>
             </ol>
+
+            {/* Try it: replays one scripted exchange (an example, not live AI). */}
+            <div
+              role="group"
+              aria-label={t("landing.demo.try")}
+              className="mt-auto flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:px-5"
+            >
+              <span className="text-muted-foreground text-xs font-medium">
+                {t("landing.demo.try")}
+              </span>
+              {PRESETS.map(({ key, shift }) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-preset={key}
+                  data-shift={shift}
+                  aria-pressed="false"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                    className:
+                      "aria-pressed:bg-accent aria-pressed:text-accent-foreground h-8 rounded-full text-xs",
+                  })}
+                >
+                  {t(`landing.demo.presets.${key}`)}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </ChatStage>
