@@ -139,6 +139,7 @@ export function serializeVoiceNumber(row: VoiceNumberRow) {
     phoneNumber: row.phoneNumber,
     provider: row.provider,
     status: row.status,
+    recordCalls: row.recordCalls,
     verifiedAt: row.verifiedAt,
     verificationExpiresAt: row.verifiedAt ? null : row.verificationExpiresAt,
     createdAt: row.createdAt,
