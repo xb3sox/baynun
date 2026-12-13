@@ -749,6 +749,8 @@ export async function respondToCaller(
     turn: number;
     signal?: AbortSignal;
     waitUntil?: (task: Promise<unknown>) => void;
+    /** An outbound campaign's goal (#530), given to the agent. */
+    outboundGoal?: string;
   },
 ): Promise<string | null> {
   const conversationId = call.conversationId;
@@ -773,6 +775,7 @@ export async function respondToCaller(
       messages: [{ role: "user", content }],
       abortSignal: options.signal,
       waitUntil: options.waitUntil,
+      outboundGoal: options.outboundGoal,
     });
     // The reply is stored (`pending`) when the stream completes.
     await res.text();

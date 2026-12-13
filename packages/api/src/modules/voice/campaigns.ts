@@ -48,7 +48,7 @@ import { runVoiceSession } from "./session";
 import type { AuditTx } from "../audit/service";
 import type { CallTransport, VoiceProviders } from "./providers";
 import type { VoiceActor } from "./service";
-import type { VoiceSessionEvent } from "./session";
+import type { VoiceSessionControls, VoiceSessionEvent } from "./session";
 import type { LanguageModel } from "ai";
 
 export {
@@ -490,8 +490,9 @@ export async function answerOutboundCall(
 
 /**
  * One callee utterance: a request to stop calls is recorded at once (the
- * contact is opted out of calls, the reply says goodbye and `onStop` ends
- * the call); anything else is answered like an inbound caller.
+ * contact is opted out of calls, the goodbye is spoken even if overtaken
+ * and the session hangs up, taking no further turn); anything else is
+ * answered like an inbound caller, toward the campaign's goal.
  */
 export async function respondToCallee(
   answered: AnsweredOutboundCall,
@@ -500,12 +501,17 @@ export async function respondToCallee(
     turn: number;
     signal?: AbortSignal;
     waitUntil?: (task: Promise<unknown>) => void;
-    onStop: () => void;
+    controls: Pick<VoiceSessionControls, "end">;
   },
 ): Promise<string | null> {
   const { call, foundAgent } = answered;
   if (!isCallOptOutRequest(utterance) || !call.conversationId) {
-    return respondToCaller(call, foundAgent, utterance, options);
+    return respondToCaller(call, foundAgent, utterance, {
+      turn: options.turn,
+      signal: options.signal,
+      waitUntil: options.waitUntil,
+      outboundGoal: answered.campaign.goal,
+    });
   }
   const now = new Date();
   await recordVisitorMessage({
@@ -545,7 +551,7 @@ export async function respondToCallee(
     deliveryStatus: "sent",
     metadata: { channel: "voice", voice: { callId: call.id } },
   });
-  options.onStop();
+  options.controls.end({ hangup: true });
   return goodbye;
 }
 
@@ -615,25 +621,23 @@ export async function handleOutboundCall(input: {
       language: voiceLanguageOf(answered.foundAgent),
       greeting: answered.opening,
       signal: limit.signal,
-      onEvent: (event) => {
-        input.onEvent?.(event);
-        // The goodbye after a stop request was spoken: hang up.
-        if (event.type === "reply" && stopRequested) limit.abort();
-      },
-      respond: (utterance, signal) =>
+      onEvent: input.onEvent,
+      respond: (utterance, signal, controls) =>
         respondToCallee(answered, utterance, {
           turn: ++turn,
           signal,
           waitUntil: (task) => pending.push(task),
-          onStop: () => {
-            stopRequested = true;
+          controls: {
+            end: (options) => {
+              stopRequested = true;
+              controls.end(options);
+            },
           },
         }),
     });
     endedAt = new Date();
-    if (limit.signal.aborted) {
-      reason = stopRequested ? "contact_opted_out" : "minutes_exhausted";
-    }
+    if (stopRequested) reason = "contact_opted_out";
+    else if (limit.signal.aborted) reason = "minutes_exhausted";
   } catch (error) {
     endedAt = new Date();
     status = "failed";

@@ -53,6 +53,8 @@ import type { StreamGenerationInput } from "../modules/core/contracts";
 
 const AI_TEXT = "أكيد، عندنا مواعيد بكرة.";
 
+const spy = vi.hoisted(() => ({ prompts: [] as string[] }));
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();
@@ -60,28 +62,31 @@ vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
     ...actual,
     createDefaultModelGateway: () => ({
       calculateCost: () => 0.001,
-      streamText: async (input: StreamGenerationInput) => ({
-        toUIMessageStreamResponse: () =>
-          actual.createStaticStreamResponse(AI_TEXT, async () => {
-            await input.onFinish?.({
-              model: input.model,
-              text: AI_TEXT,
-              promptTokens: 10,
-              completionTokens: 5,
-              durationMs: 1,
-              ttftMs: 1,
-            });
+      streamText: async (input: StreamGenerationInput) => {
+        spy.prompts.push(JSON.stringify(input));
+        return {
+          toUIMessageStreamResponse: () =>
+            actual.createStaticStreamResponse(AI_TEXT, async () => {
+              await input.onFinish?.({
+                model: input.model,
+                text: AI_TEXT,
+                promptTokens: 10,
+                completionTokens: 5,
+                durationMs: 1,
+                ttftMs: 1,
+              });
+            }),
+          textStream: (async function* () {
+            yield AI_TEXT;
+          })(),
+          getMetrics: async () => ({
+            promptTokens: 10,
+            completionTokens: 5,
+            estimatedCostUsd: 0.001,
+            latencyMs: 1,
           }),
-        textStream: (async function* () {
-          yield AI_TEXT;
-        })(),
-        getMetrics: async () => ({
-          promptTokens: 10,
-          completionTokens: 5,
-          estimatedCostUsd: 0.001,
-          latencyMs: 1,
-        }),
-      }),
+        };
+      },
     }),
   };
 });
@@ -485,6 +490,10 @@ describe("outbound AI call campaigns (issue #530)", () => {
       const outcome = await done;
       expect(outcome).toMatchObject({ answered: true, status: "completed" });
 
+      // The agent was told the campaign's goal for this call.
+      expect(spy.prompts.at(-1)).toContain(
+        "<call_goal>The customer books a visit</call_goal>",
+      );
       const booker = await rowOf("booker");
       expect(booker).toMatchObject({ status: "goal_reached", answered: true });
       const [placed] = await db
@@ -526,9 +535,15 @@ describe("outbound AI call campaigns (issue #530)", () => {
       const callId = (await rowOf("stopper")).lastCallId!;
       const done = handleOutboundCall({ callId, transport, model: judge() });
       await transport.waitForPlayed("توقف");
+      const modelCalls = spy.prompts.length;
+      // A second utterance right after the stop request: the goodbye is
+      // still spoken, the call ends, and no agent turn answers it.
       transport.say("لا تتصلون علي مرة ثانية");
+      transport.say("وش اسم الشركة؟");
       await done;
+      expect(transport.played.join(" ")).toContain("السلامة");
       expect(transport.hungUp).toBe(true);
+      expect(spy.prompts.length).toBe(modelCalls);
       expect(await rowOf("stopper")).toMatchObject({
         status: "opted_out",
         answered: true,
