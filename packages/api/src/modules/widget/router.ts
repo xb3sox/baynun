@@ -459,14 +459,14 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
   };
 }
 
-/** The deployment's speech providers for a widget call, or a 503. */
-async function requireWebVoice(found: typeof agent.$inferSelect) {
+/**
+ * The deployment's speech providers for a widget call, or a 503. Plan
+ * minutes are checked per call by `meterWebCallTurn` (#755): a live call
+ * keeps its own reservation even when the plan has none left to give.
+ */
+function requireWebVoice(found: typeof agent.$inferSelect) {
   const providers = getVoiceProviders();
-  if (
-    !providers ||
-    isDemoWorkspace(found.workspaceId) ||
-    !(await isWebVoiceAvailable(found.workspaceId))
-  ) {
+  if (!providers || isDemoWorkspace(found.workspaceId)) {
     throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
       code: "voice.unavailable",
       message: "Voice calls are not available for this agent",
@@ -829,7 +829,7 @@ export const widgetRouter = new Hono()
       );
     }
     const callId = requireCallId(c.req.query("callId"));
-    const providers = await requireWebVoice(found);
+    const providers = requireWebVoice(found);
     const mimeType = webUtteranceType(c.req.header("content-type"));
     if (!mimeType) {
       throw new HttpException(HttpStatusCode.UNSUPPORTED_MEDIA_TYPE, {
@@ -871,7 +871,7 @@ export const widgetRouter = new Hono()
           headers: c.req.raw.headers,
         });
       const callId = requireCallId(c.req.query("callId"));
-      const providers = await requireWebVoice(found);
+      const providers = requireWebVoice(found);
       const [reply] = await db
         .select({ content: message.content })
         .from(message)

@@ -16,7 +16,12 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { WIDGET_BODY_LIMIT_BYTES } from "../abuse/body-limit";
-import { getVoiceMinuteQuota } from "./metering";
+import {
+  getVoiceMinuteQuota,
+  WEB_CALL_PROVIDER,
+  WEB_CALL_STALE_MS,
+  WEB_CALL_TAIL_MS,
+} from "./metering";
 import { getVoiceProviders } from "./providers";
 import { endInboundCall, MAX_CALL_MINUTES } from "./service";
 import { toSpeakableText } from "./speakable";
@@ -117,15 +122,13 @@ export function synthesizeWebReply(
 /** The widget's call id: 32 hex characters, random per call. */
 export const WEB_CALL_ID_PATTERN = /^[a-f0-9]{32}$/;
 
-/** Telephony-free route marker on `voice_call` rows from the widget. */
-export const WEB_CALL_PROVIDER = "web";
+export { WEB_CALL_PROVIDER, WEB_CALL_STALE_MS, WEB_CALL_TAIL_MS };
 
 /**
- * A call with no turn for this long was abandoned (tab closed, network
- * gone): it ends at its last activity. The widget ends an idle call well
- * before this (about a minute of silence).
+ * Minutes a web call reserves at a time, topped up as it goes: an
+ * unanswered or abusive call holds little of the plan's budget.
  */
-export const WEB_CALL_STALE_MS = 5 * 60_000;
+export const WEB_CALL_RESERVE_MINUTES = 2;
 
 const minutesExhausted = () =>
   new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
@@ -133,13 +136,40 @@ const minutesExhausted = () =>
     message: "No call minutes are left this month",
   });
 
+const callEnded = () =>
+  new HttpException(HttpStatusCode.CONFLICT, {
+    code: "voice.call_ended",
+    message: "This call has ended",
+  });
+
+/**
+ * When a web call stops billing if it ends at `now`: never past its
+ * reservation, nor past its last turn plus the tail once abandoned.
+ */
+export function webCallBillEnd(
+  row: Pick<
+    VoiceCallRow,
+    "answeredAt" | "startedAt" | "allowedMinutes" | "updatedAt"
+  >,
+  now: Date,
+): Date {
+  const answeredAt = (row.answeredAt ?? row.startedAt).getTime();
+  return new Date(
+    Math.min(
+      now.getTime(),
+      answeredAt + row.allowedMinutes * 60_000,
+      row.updatedAt.getTime() + WEB_CALL_STALE_MS,
+    ),
+  );
+}
+
 /** Ends the workspace's abandoned web calls, billed to their last turn. */
 export async function closeStaleWebCalls(
   workspaceId: string,
   now: Date = new Date(),
 ): Promise<void> {
   const stale = await db
-    .select({ id: voiceCall.id, updatedAt: voiceCall.updatedAt })
+    .select()
     .from(voiceCall)
     .where(
       and(
@@ -150,20 +180,21 @@ export async function closeStaleWebCalls(
       ),
     );
   for (const row of stale) {
+    const tail = new Date(row.updatedAt.getTime() + WEB_CALL_TAIL_MS);
     await endInboundCall(
       row.id,
       { status: "completed", reason: "abandoned" },
-      row.updatedAt,
+      webCallBillEnd(row, tail),
     );
   }
 }
 
 /**
- * Meters one turn of web call `callId` before any paid speech work: the
- * first turn answers the call and reserves up to `MAX_CALL_MINUTES` of the
- * plan's minutes left (shared with phone calls, under the same lock); later
- * turns keep it alive. Refused (503) once the minutes are used up, and a
- * call past its reservation is ended.
+ * Meters one turn of web call `callId` before any paid speech work. The
+ * first turn answers the call; each turn keeps it alive and, near the end
+ * of its reservation, reserves `WEB_CALL_RESERVE_MINUTES` more of the
+ * plan's minutes left (shared with phone calls, under the same lock), up to
+ * `MAX_CALL_MINUTES`. Refused (503) once no minute is left: the call ends.
  */
 export async function meterWebCallTurn(input: {
   workspaceId: string;
@@ -186,6 +217,7 @@ export async function meterWebCallTurn(input: {
           eq(voiceCall.providerCallId, input.callId),
         ),
       )
+      .for("update")
       .limit(1);
     if (current && current.workspaceId !== input.workspaceId) {
       throw new HttpException(HttpStatusCode.NOT_FOUND, {
@@ -193,15 +225,17 @@ export async function meterWebCallTurn(input: {
         message: "Call not found",
       });
     }
-    if (current?.endedAt) {
-      throw new HttpException(HttpStatusCode.CONFLICT, {
-        code: "voice.call_ended",
-        message: "This call has ended",
-      });
-    }
-    if (!current) {
+    if (current?.endedAt) throw callEnded();
+    const reserve = async (held: number) => {
       const quota = await getVoiceMinuteQuota(input.workspaceId, now, tx);
-      const allowedMinutes = Math.min(quota.remaining, MAX_CALL_MINUTES);
+      return Math.min(
+        quota.remaining,
+        WEB_CALL_RESERVE_MINUTES,
+        MAX_CALL_MINUTES - held,
+      );
+    };
+    if (!current) {
+      const allowedMinutes = await reserve(0);
       if (allowedMinutes <= 0) throw minutesExhausted();
       const [row] = await tx
         .insert(voiceCall)
@@ -215,6 +249,7 @@ export async function meterWebCallTurn(input: {
           status: "in_progress",
           startedAt: now,
           answeredAt: now,
+          updatedAt: now,
           allowedMinutes,
         })
         .returning();
@@ -223,26 +258,33 @@ export async function meterWebCallTurn(input: {
     }
     const answeredAt = current.answeredAt ?? current.startedAt;
     const elapsedMs = now.getTime() - answeredAt.getTime();
-    if (elapsedMs >= current.allowedMinutes * 60_000) {
+    let allowedMinutes = current.allowedMinutes;
+    // Less than a minute left: top up before this turn's speech work.
+    if (elapsedMs + 60_000 > allowedMinutes * 60_000) {
+      allowedMinutes += Math.max(0, await reserve(allowedMinutes));
+    }
+    if (elapsedMs >= allowedMinutes * 60_000) {
       return { row: current, exhausted: true };
     }
     // Activity keeps the call alive (`updatedAt`); the thread joins once known.
     const [row] = await tx
       .update(voiceCall)
       .set({
+        allowedMinutes,
         durationSeconds: Math.max(0, Math.ceil(elapsedMs / 1000)),
         conversationId: current.conversationId ?? input.conversationId ?? null,
+        updatedAt: now,
       })
-      .where(eq(voiceCall.id, current.id))
+      .where(and(eq(voiceCall.id, current.id), isNull(voiceCall.endedAt)))
       .returning();
-    return { row: row ?? current, exhausted: false };
+    if (!row) throw callEnded();
+    return { row, exhausted: false };
   });
   if (result.exhausted) {
-    const answeredAt = result.row.answeredAt ?? result.row.startedAt;
     await endInboundCall(
       result.row.id,
       { status: "completed", reason: "minutes_exhausted" },
-      new Date(answeredAt.getTime() + result.row.allowedMinutes * 60_000),
+      webCallBillEnd(result.row, now),
     );
     throw minutesExhausted();
   }
@@ -256,7 +298,7 @@ export async function endWebCall(
   now: Date = new Date(),
 ): Promise<boolean> {
   const [row] = await db
-    .select({ id: voiceCall.id })
+    .select()
     .from(voiceCall)
     .where(
       and(
@@ -268,5 +310,9 @@ export async function endWebCall(
     )
     .limit(1);
   if (!row) return false;
-  return !!(await endInboundCall(row.id, { status: "completed" }, now));
+  return !!(await endInboundCall(
+    row.id,
+    { status: "completed" },
+    webCallBillEnd(row, now),
+  ));
 }

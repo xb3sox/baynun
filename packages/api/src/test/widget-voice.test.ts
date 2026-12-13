@@ -26,6 +26,7 @@ import {
   createFakeTextToSpeech,
   fakeAudio,
 } from "../modules/voice/fake";
+import { getVoiceMinuteQuota } from "../modules/voice/metering";
 import { setVoiceProviders } from "../modules/voice/providers";
 
 const AI_TEXT = "We open at **9** in the morning.";
@@ -356,10 +357,11 @@ describe("web call from the widget (issue #527)", () => {
     const callId = newCallId();
     expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(200);
     const answered = await callRow(callId);
+    // A small first reservation: an abusive call holds little budget.
     expect(answered).toMatchObject({
       workspaceId,
       status: "in_progress",
-      allowedMinutes: 30,
+      allowedMinutes: 2,
       conversationId: null,
     });
 
@@ -376,15 +378,21 @@ describe("web call from the widget (issue #527)", () => {
     expect(spoken.status).toBe(200);
     expect((await callRow(callId))?.conversationId).toBe(turn.conversationId);
 
-    // Answered 90 s ago: hanging up bills 2 minutes.
+    // 90 s in, a turn tops the reservation up before it runs out.
     await db
       .update(voiceCall)
       .set({ answeredAt: new Date(Date.now() - 90_000) })
       .where(eq(voiceCall.id, answered!.id));
+    expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(200);
+    expect((await callRow(callId))?.allowedMinutes).toBe(4);
+
+    // Hanging up bills 2 minutes and notes it in the thread.
     const ended = await endCall(callId);
     expect(await ended.json()).toEqual({ ended: true });
-    const done = await callRow(callId);
-    expect(done).toMatchObject({ status: "completed", billedMinutes: 2 });
+    expect(await callRow(callId)).toMatchObject({
+      status: "completed",
+      billedMinutes: 2,
+    });
     const notes = await db
       .select({ content: message.content })
       .from(message)
@@ -402,53 +410,58 @@ describe("web call from the widget (issue #527)", () => {
     expect((await transcribe(fakeAudio("hi"), { callId })).status).toBe(409);
   });
 
-  it("ends a call at its reserved minutes and closes abandoned calls", async () => {
+  it("never bills a hang-up past the call's reservation", async () => {
     setVoiceProviders(fakeProviders());
-    const long = newCallId();
-    await transcribe(fakeAudio("hi"), { callId: long });
-    const reserved = await callRow(long);
+    const stuck = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: stuck });
+    const row = await callRow(stuck);
+    // The page hid 10 minutes after the last top-up (2 minutes reserved).
     await db
       .update(voiceCall)
-      .set({
-        answeredAt: new Date(
-          Date.now() - reserved!.allowedMinutes * 60_000 - 1_000,
-        ),
-      })
-      .where(eq(voiceCall.id, reserved!.id));
-    const over = await transcribe(fakeAudio("hi"), { callId: long });
-    expect(over.status).toBe(503);
-    expect(((await over.json()) as { code: string }).code).toBe(
-      "voice.minutes_exhausted",
-    );
-    expect(await callRow(long)).toMatchObject({
+      .set({ answeredAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(voiceCall.id, row!.id));
+    await endCall(stuck);
+    expect(await callRow(stuck)).toMatchObject({
       status: "completed",
-      endReason: "minutes_exhausted",
-      billedMinutes: reserved!.allowedMinutes,
+      billedMinutes: 2,
     });
+  });
 
-    // A tab closed mid-call: billed to its last turn, 2 minutes after answer.
+  it("holds and bills an abandoned call only to its last turn plus a minute", async () => {
+    setVoiceProviders(fakeProviders());
     const gone = newCallId();
     await transcribe(fakeAudio("hi"), { callId: gone });
+    const before = await getVoiceMinuteQuota(workspaceId);
     const left = await callRow(gone);
     const lastTurn = new Date(Date.now() - 10 * 60_000);
     await db
       .update(voiceCall)
       .set({
-        answeredAt: new Date(lastTurn.getTime() - 120_000),
+        answeredAt: new Date(lastTurn.getTime() - 30_000),
         updatedAt: lastTurn,
+        allowedMinutes: 30,
       })
       .where(eq(voiceCall.id, left!.id));
+    // Counted at what it used (1 + 1 tail), not its reservation, before
+    // anything closes it.
+    const after = await getVoiceMinuteQuota(workspaceId);
+    expect(after.used - before.used).toBe(0);
+
+    // The next web turn in the workspace closes it at its last turn + tail.
     await transcribe(fakeAudio("hi"), { callId: newCallId() });
     expect(await callRow(gone)).toMatchObject({
       status: "completed",
       endReason: "abandoned",
-      durationSeconds: 120,
+      durationSeconds: 90,
       billedMinutes: 2,
     });
   });
 
   it("stops offering calls once the plan's call minutes are used up", async () => {
     setVoiceProviders(fakeProviders());
+    const live = newCallId();
+    await transcribe(fakeAudio("hi"), { callId: live });
+    const liveRow = await callRow(live);
     // Phone calls this month used every minute (one shared budget).
     await db.insert(voiceCall).values({
       workspaceId,
@@ -460,7 +473,25 @@ describe("web call from the widget (issue #527)", () => {
       billedMinutes: 1_000,
     });
     expect((await config()).voice).toBe(false);
-    const res = await transcribe(fakeAudio("hello"));
+    // A new call is refused; a live one keeps what it reserved.
+    const res = await transcribe(fakeAudio("hello"), { callId: newCallId() });
     expect(res.status).toBe(503);
+    expect((await transcribe(fakeAudio("hi"))).status).toBe(200);
+
+    // A live call past its reservation, with nothing left to top up, ends.
+    await db
+      .update(voiceCall)
+      .set({ answeredAt: new Date(Date.now() - 150_000) })
+      .where(eq(voiceCall.id, liveRow!.id));
+    const over = await transcribe(fakeAudio("hi"), { callId: live });
+    expect(over.status).toBe(503);
+    expect(((await over.json()) as { code: string }).code).toBe(
+      "voice.minutes_exhausted",
+    );
+    expect(await callRow(live)).toMatchObject({
+      status: "completed",
+      endReason: "minutes_exhausted",
+      billedMinutes: 2,
+    });
   });
 });
