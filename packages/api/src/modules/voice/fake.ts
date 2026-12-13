@@ -1,0 +1,149 @@
+/**
+ * Fake speech providers and call transport (issue #526): deterministic,
+ * offline stand-ins used by tests and local development, so no test ever
+ * calls a paid speech provider.
+ */
+import type {
+  AudioChunk,
+  CallTransport,
+  SpeechToText,
+  TextToSpeech,
+  TranscriptEvent,
+} from "./providers";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/**
+ * Speech-to-text that "hears" the text frames are made of: each audio
+ * chunk is UTF-8 text. `"~"` means the caller started speaking; any other
+ * chunk is one finished utterance.
+ */
+export function createFakeSpeechToText(): SpeechToText {
+  return {
+    name: "fake",
+    async *transcribe(audio, options): AsyncIterable<TranscriptEvent> {
+      for await (const chunk of audio) {
+        if (options.signal?.aborted) return;
+        const text = decoder.decode(chunk);
+        if (text === FAKE_SPEECH_STARTED) {
+          yield { type: "speech_started" };
+          continue;
+        }
+        yield { type: "speech_started" };
+        yield { type: "partial", text };
+        yield { type: "final", text, language: options.language };
+      }
+    },
+  };
+}
+
+/** Marks the start of caller speech in fake audio. */
+export const FAKE_SPEECH_STARTED = "~";
+
+/** Fake caller audio for an utterance (or speech start). */
+export function fakeAudio(text: string): AudioChunk {
+  return encoder.encode(text);
+}
+
+/**
+ * Text-to-speech that yields one chunk per word (`"<lang>:<word>"`), giving
+ * a pause between words so barge-in can cut a reply off mid-sentence.
+ */
+export function createFakeTextToSpeech(
+  options: { wordDelayMs?: number } = {},
+): TextToSpeech {
+  const delay = options.wordDelayMs ?? 0;
+  return {
+    name: "fake",
+    async *synthesize(text, { language, signal }) {
+      for (const word of text.split(/\s+/).filter(Boolean)) {
+        if (signal?.aborted) return;
+        if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+        if (signal?.aborted) return;
+        yield encoder.encode(`${language}:${word}`);
+      }
+    },
+  };
+}
+
+/** A call driven by the test: push caller audio, read what was played. */
+export interface FakeCallTransport extends CallTransport {
+  /** Sends caller audio (text, see `createFakeSpeechToText`). */
+  say(text: string): void;
+  /** The caller hangs up: the audio stream ends. */
+  hangUpCaller(): void;
+  readonly played: string[];
+  readonly clears: number;
+  readonly hungUp: boolean;
+  /** Resolves once agent audio containing `text` has been played. */
+  waitForPlayed(text: string): Promise<void>;
+}
+
+export function createFakeCallTransport(): FakeCallTransport {
+  const queue: AudioChunk[] = [];
+  let ended = false;
+  let wake: (() => void) | null = null;
+  const played: string[] = [];
+  const watchers: Array<{ text: string; resolve: () => void }> = [];
+  let clears = 0;
+  let hungUp = false;
+
+  const notify = () => {
+    wake?.();
+    wake = null;
+  };
+
+  async function* audio(): AsyncIterable<AudioChunk> {
+    while (true) {
+      const next = queue.shift();
+      if (next) {
+        yield next;
+        continue;
+      }
+      if (ended) return;
+      await new Promise<void>((r) => (wake = r));
+    }
+  }
+
+  return {
+    audio: audio(),
+    play(chunk) {
+      const text = decoder.decode(chunk);
+      played.push(text);
+      for (const w of watchers.splice(0)) {
+        if (played.join(" ").includes(w.text)) w.resolve();
+        else watchers.push(w);
+      }
+    },
+    clearPlayback() {
+      clears += 1;
+    },
+    hangup() {
+      hungUp = true;
+      ended = true;
+      notify();
+    },
+    say(text) {
+      queue.push(fakeAudio(text));
+      notify();
+    },
+    hangUpCaller() {
+      ended = true;
+      notify();
+    },
+    get played() {
+      return played;
+    },
+    get clears() {
+      return clears;
+    },
+    get hungUp() {
+      return hungUp;
+    },
+    waitForPlayed(text) {
+      if (played.join(" ").includes(text)) return Promise.resolve();
+      return new Promise((resolve) => watchers.push({ text, resolve }));
+    },
+  };
+}

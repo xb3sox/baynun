@@ -179,5 +179,6 @@ export const DEMO_WORKSPACE_ENTITLEMENTS: PlanEntitlements = {
   allowScheduledResync: false,
   allowHidePoweredBy: false,
   maxMonthlyWebLookups: 0,
+  maxMonthlyVoiceMinutes: 0,
   defaultMonthlySpendCapUsd: 30,
 };

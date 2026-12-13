@@ -1,0 +1,629 @@
+/**
+ * Issue #526: inbound AI phone calls. Real HTTP through Hono with Better
+ * Auth sessions for the owner screens; calls run end to end through
+ * `handleInboundCall` with FAKE speech-to-text, text-to-speech and call
+ * transport (no telephony or speech provider is ever reached). The model
+ * gateway and retrieval are mocked (no AI calls).
+ */
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { auth } from "@workspace/auth/server";
+import { and, asc, eq, inArray } from "@workspace/db";
+import {
+  agent,
+  auditEvent,
+  conversation,
+  message,
+  organization,
+  user,
+  voiceCall,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+
+import { appRouter } from "../index";
+import { handleInboundCall } from "../modules/voice/call";
+import {
+  createFakeCallTransport,
+  createFakeSpeechToText,
+  createFakeTextToSpeech,
+} from "../modules/voice/fake";
+import { setVoiceProviders } from "../modules/voice/providers";
+
+import type { StreamGenerationInput } from "../modules/core/contracts";
+import type { FakeCallTransport } from "../modules/voice/fake";
+
+const AI_TEXT = "نفتح من **9** الصبح.";
+
+const spy = vi.hoisted(() => ({
+  modelCalls: [] as StreamGenerationInput[],
+}));
+
+vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../modules/chat/model-gateway")>();
+  return {
+    ...actual,
+    createDefaultModelGateway: () => ({
+      calculateCost: () => 0.001,
+      streamText: async (input: StreamGenerationInput) => {
+        spy.modelCalls.push(input);
+        return {
+          toUIMessageStreamResponse: () =>
+            actual.createStaticStreamResponse(AI_TEXT, async () => {
+              await input.onFinish?.({
+                model: input.model,
+                text: AI_TEXT,
+                promptTokens: 10,
+                completionTokens: 5,
+                durationMs: 1,
+                ttftMs: 1,
+              });
+            }),
+          textStream: (async function* () {
+            yield AI_TEXT;
+          })(),
+          getMetrics: async () => ({
+            promptTokens: 10,
+            completionTokens: 5,
+            estimatedCostUsd: 0.001,
+            latencyMs: 1,
+          }),
+        };
+      },
+    }),
+  };
+});
+
+vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../modules/retrieval/retrieval-service")
+    >();
+  return {
+    ...actual,
+    retrieveWorkspaceChunks: async () => ({
+      chunks: [
+        {
+          chunkId: "chunk-fake",
+          score: 0.99,
+          denseScore: 0.99,
+          content: "Opening hours: 9 to 5.",
+          sourceId: "src-fake",
+        },
+      ],
+      maxDenseScore: 0.99,
+      retrievalMs: 1,
+    }),
+  };
+});
+
+// Object storage is empty and in memory: a contact erase lists and deletes
+// nothing, and no S3 is needed.
+vi.mock("@workspace/storage/server", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@workspace/storage/server")>();
+  return {
+    ...actual,
+    listObjects: async () => ({ paths: [] }),
+    deleteObject: async () => undefined,
+  };
+});
+
+type Json = Record<string, unknown>;
+
+const ORIGIN = "http://localhost:3000";
+const PASSWORD = "TestPassword123!";
+const RUN_ID = crypto.randomUUID().slice(0, 8);
+const RUN_DIGITS = `${Date.now()}`.slice(-7);
+const userIds: string[] = [];
+const orgIds: string[] = [];
+let seq = 0;
+
+interface Actor {
+  id: string;
+  cookie: string;
+}
+
+async function signIn(label: string): Promise<Actor> {
+  const email = `voice-${label}-${RUN_ID}@example.com`;
+  const signUp = await auth.api.signUpEmail({
+    body: { email, password: PASSWORD, name: label },
+  });
+  userIds.push(signUp.user.id);
+  await db
+    .update(user)
+    .set({ emailVerified: true })
+    .where(eq(user.id, signUp.user.id));
+  const res = await appRouter.request(`${ORIGIN}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN },
+    body: JSON.stringify({ email, password: PASSWORD }),
+  });
+  const cookie = res.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .filter((entry) => !entry?.includes("session_data"))
+    .join("; ");
+  return { id: signUp.user.id, cookie };
+}
+
+function call(actor: Actor, method: string, path: string, body?: unknown) {
+  return Promise.resolve(
+    appRouter.request(`${ORIGIN}${path}`, {
+      method,
+      headers: {
+        cookie: actor.cookie,
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body:
+        method === "GET" || method === "DELETE"
+          ? undefined
+          : JSON.stringify(body ?? {}),
+    }),
+  );
+}
+
+async function json<T = Json>(
+  res: Response | Promise<Response>,
+  status: number,
+): Promise<T> {
+  const r = await res;
+  const text = await r.text();
+  expect({ status: r.status, text }).toMatchObject({ status });
+  return JSON.parse(text) as T;
+}
+
+async function createOrg(owner: Actor, slug: string): Promise<string> {
+  const { id } = await json<{ id: string }>(
+    call(owner, "POST", "/api/auth/organization/create", { name: slug, slug }),
+    200,
+  );
+  orgIds.push(id);
+  return id;
+}
+
+const numbersPath = (orgId: string) =>
+  `/api/organizations/${orgId}/channels/voice/numbers`;
+const callsPath = (orgId: string) =>
+  `/api/organizations/${orgId}/channels/voice/calls`;
+
+function saudiNumber(): string {
+  seq += 1;
+  return `+9661${RUN_DIGITS}${String(seq).padStart(2, "0")}`;
+}
+
+function callId(): string {
+  seq += 1;
+  return `sip-${RUN_ID}-${seq}`;
+}
+
+const fakeProviders = () => ({
+  stt: createFakeSpeechToText(),
+  tts: createFakeTextToSpeech({ wordDelayMs: 2 }),
+});
+
+function startCall(
+  to: string,
+  transport: FakeCallTransport,
+  opts: { from?: string; providerCallId?: string } = {},
+) {
+  return handleInboundCall({
+    request: {
+      provider: "sip",
+      providerCallId: opts.providerCallId ?? callId(),
+      from: opts.from ?? "+966500000001",
+      to,
+    },
+    transport,
+  });
+}
+
+describe("inbound AI phone calls (issue #526)", () => {
+  let owner: Actor;
+  let member: Actor;
+  let orgA: string;
+  let orgB: string;
+  let agentA: string;
+  let agentB: string;
+  let numberA: { id: string; phoneNumber: string };
+
+  beforeAll(async () => {
+    setVoiceProviders(fakeProviders());
+    owner = await signIn("owner");
+    member = await signIn("member");
+    orgA = await createOrg(owner, `voice-a-${RUN_ID}`);
+    orgB = await createOrg(owner, `voice-b-${RUN_ID}`);
+    await auth.api.addMember({
+      body: { organizationId: orgA, userId: member.id, role: "member" },
+    });
+    const agents = await db
+      .insert(agent)
+      .values([
+        { workspaceId: orgA, name: "A", slug: "voice-a", status: "active" },
+        { workspaceId: orgB, name: "B", slug: "voice-b", status: "active" },
+      ])
+      .returning();
+    agentA = agents[0]!.id;
+    agentB = agents[1]!.id;
+    const created = await json<{ number: { id: string; phoneNumber: string } }>(
+      call(owner, "POST", numbersPath(orgA), {
+        agentId: agentA,
+        phoneNumber: saudiNumber(),
+        provider: "sip",
+      }),
+      201,
+    );
+    numberA = created.number;
+  }, 60_000);
+
+  afterAll(async () => {
+    setVoiceProviders(null);
+    if (orgIds.length) {
+      await db.delete(organization).where(inArray(organization.id, orgIds));
+    }
+    if (userIds.length) await db.delete(user).where(inArray(user.id, userIds));
+  });
+
+  beforeEach(() => {
+    spy.modelCalls.length = 0;
+  });
+
+  describe("connecting a number", () => {
+    it("connects a number to an agent, audited, and lists it with minutes", async () => {
+      const listed = await json<{
+        numbers: Array<{ id: string; agentId: string; provider: string }>;
+        minutes: { used: number; limit: number; remaining: number };
+        providersConfigured: boolean;
+      }>(call(owner, "GET", numbersPath(orgA)), 200);
+      expect(listed.numbers).toEqual([
+        expect.objectContaining({
+          id: numberA.id,
+          agentId: agentA,
+          provider: "sip",
+        }),
+      ]);
+      // A new workspace is on the trial (Growth limits).
+      expect(listed.minutes.limit).toBe(1_000);
+      expect(listed.providersConfigured).toBe(true);
+
+      const [audit] = await db
+        .select()
+        .from(auditEvent)
+        .where(
+          and(
+            eq(auditEvent.workspaceId, orgA),
+            eq(auditEvent.action, "voice.number_connected"),
+          ),
+        );
+      expect(audit?.resourceId).toBe(numberA.id);
+    });
+
+    it("refuses a malformed number, a taken number and another workspace's agent", async () => {
+      const bad = await json<{ code: string }>(
+        call(owner, "POST", numbersPath(orgA), {
+          agentId: agentA,
+          phoneNumber: "0112345678",
+          provider: "sip",
+        }),
+        422,
+      );
+      expect(bad.code).toBe("voice.invalid_number");
+
+      const taken = await json<{ code: string }>(
+        call(owner, "POST", numbersPath(orgB), {
+          agentId: agentB,
+          phoneNumber: numberA.phoneNumber,
+          provider: "sip",
+        }),
+        409,
+      );
+      expect(taken.code).toBe("voice.number_taken");
+
+      const res = await call(owner, "POST", numbersPath(orgB), {
+        agentId: agentA,
+        phoneNumber: saudiNumber(),
+        provider: "sip",
+      });
+      expect(res.status).toBe(404);
+    });
+
+    it("lets only admins manage numbers; members read calls", async () => {
+      expect((await call(member, "GET", numbersPath(orgA))).status).toBe(403);
+      expect(
+        (
+          await call(member, "POST", numbersPath(orgA), {
+            agentId: agentA,
+            phoneNumber: saudiNumber(),
+            provider: "sip",
+          })
+        ).status,
+      ).toBe(403);
+      expect((await call(member, "GET", callsPath(orgA))).status).toBe(200);
+      // Another workspace's member sees nothing of it.
+      const outsider = await signIn("outsider");
+      expect((await call(outsider, "GET", callsPath(orgA))).status).toBe(403);
+    });
+  });
+
+  describe("answering a call", () => {
+    it("greets, answers from knowledge, records the call in the inbox and meters minutes", async () => {
+      const transport = createFakeCallTransport();
+      const done = startCall(numberA.phoneNumber, transport, {
+        from: "+966 50 000 0002",
+      });
+      await transport.waitForPlayed("ar-SA:أساعدك؟");
+      transport.say("متى تفتحون؟");
+      await transport.waitForPlayed("ar-SA:الصبح");
+      transport.hangUpCaller();
+      const outcome = await done;
+      expect(outcome).toMatchObject({
+        answered: true,
+        status: "completed",
+        turns: 1,
+      });
+      if (!outcome.answered) throw new Error("not answered");
+
+      // Spoken without markdown.
+      expect(transport.played.join(" ")).toContain(
+        "ar-SA:نفتح ar-SA:من ar-SA:9 ar-SA:الصبح.",
+      );
+      // The agent got the phone-call style instructions.
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(JSON.stringify(spy.modelCalls[0])).toContain("PHONE CALL");
+
+      const [row] = await db
+        .select()
+        .from(voiceCall)
+        .where(eq(voiceCall.id, outcome.callId));
+      expect(row).toMatchObject({
+        workspaceId: orgA,
+        voiceNumberId: numberA.id,
+        status: "completed",
+        fromNumber: "+966500000002",
+        toNumber: numberA.phoneNumber,
+      });
+      expect(row!.endedAt).not.toBeNull();
+      // Any started minute is billed.
+      expect(row!.billedMinutes).toBe(1);
+
+      const [conv] = await db
+        .select()
+        .from(conversation)
+        .where(eq(conversation.id, row!.conversationId!));
+      expect(conv).toMatchObject({ channel: "voice", agentId: agentA });
+      const thread = await db
+        .select()
+        .from(message)
+        .where(eq(message.conversationId, conv!.id))
+        .orderBy(asc(message.createdAt), asc(message.id));
+      expect(
+        thread.map((m) => [m.senderType, m.content, m.deliveryStatus]),
+      ).toEqual([
+        ["visitor", "متى تفتحون؟", expect.anything()],
+        ["agent", AI_TEXT, "sent"],
+        [
+          "system",
+          expect.stringMatching(/^Call ended after 0:\d\d\.$/),
+          "sent",
+        ],
+      ]);
+      expect(thread[2]!.metadata).toMatchObject({
+        voiceCall: { callId: row!.id, status: "completed" },
+      });
+
+      // Listed for staff with status and duration; minutes counted.
+      const calls = await json<{
+        calls: Array<{ id: string; status: string; durationSeconds: number }>;
+      }>(call(member, "GET", callsPath(orgA)), 200);
+      expect(calls.calls[0]).toMatchObject({
+        id: row!.id,
+        status: "completed",
+        durationSeconds: row!.durationSeconds,
+      });
+      const listed = await json<{ minutes: { used: number } }>(
+        call(owner, "GET", numbersPath(orgA)),
+        200,
+      );
+      expect(listed.minutes.used).toBeGreaterThanOrEqual(1);
+    });
+
+    it("lets the caller interrupt the agent (barge-in)", async () => {
+      const transport = createFakeCallTransport();
+      const done = startCall(numberA.phoneNumber, transport);
+      await transport.waitForPlayed("ar-SA:أهلاً");
+      // The caller talks over the greeting.
+      transport.say("~");
+      transport.say("سؤال");
+      await transport.waitForPlayed("ar-SA:الصبح");
+      transport.hangUpCaller();
+      const outcome = await done;
+      expect(outcome).toMatchObject({ answered: true, bargeIns: 1 });
+      expect(transport.clears).toBe(1);
+      expect(transport.played).not.toContain("ar-SA:أساعدك؟");
+    });
+
+    it("refuses calls to unknown numbers and redelivered calls", async () => {
+      const unknown = createFakeCallTransport();
+      await expect(startCall(saudiNumber(), unknown)).resolves.toEqual({
+        answered: false,
+        reason: "unknown_number",
+      });
+      expect(unknown.hungUp).toBe(true);
+
+      const providerCallId = callId();
+      const first = createFakeCallTransport();
+      const firstDone = startCall(numberA.phoneNumber, first, {
+        providerCallId,
+      });
+      await first.waitForPlayed("ar-SA:أهلاً");
+      const again = createFakeCallTransport();
+      await expect(
+        startCall(numberA.phoneNumber, again, { providerCallId }),
+      ).resolves.toEqual({ answered: false, reason: "duplicate" });
+      first.hangUpCaller();
+      await firstDone;
+    });
+
+    it("refuses calls once the plan's minutes are used up", async () => {
+      const number = await json<{ number: { phoneNumber: string } }>(
+        call(owner, "POST", numbersPath(orgB), {
+          agentId: agentB,
+          phoneNumber: saudiNumber(),
+          provider: "sip",
+        }),
+        201,
+      );
+      await db.insert(voiceCall).values({
+        workspaceId: orgB,
+        provider: "sip",
+        providerCallId: callId(),
+        fromNumber: "+966500000003",
+        toNumber: number.number.phoneNumber,
+        status: "completed",
+        durationSeconds: 60_000,
+        billedMinutes: 1_000,
+        endedAt: new Date(),
+      });
+      const transport = createFakeCallTransport();
+      await expect(
+        startCall(number.number.phoneNumber, transport),
+      ).resolves.toEqual({ answered: false, reason: "no_minutes" });
+      expect(transport.played).toEqual([]);
+
+      const rejected = await db
+        .select()
+        .from(voiceCall)
+        .where(
+          and(
+            eq(voiceCall.workspaceId, orgB),
+            eq(voiceCall.status, "rejected"),
+          ),
+        );
+      expect(rejected).toEqual([
+        expect.objectContaining({ endReason: "no_minutes", billedMinutes: 0 }),
+      ]);
+    });
+
+    it("reserves minutes per call so concurrent calls cannot overspend", async () => {
+      // A fresh owner: the trial (1,000 minutes) is one per person.
+      const ownerC = await signIn("owner-c");
+      const orgC = await createOrg(ownerC, `voice-c-${RUN_ID}`);
+      const [agentC] = await db
+        .insert(agent)
+        .values({
+          workspaceId: orgC,
+          name: "C",
+          slug: "voice-c",
+          status: "active",
+        })
+        .returning();
+      const number = await json<{ number: { phoneNumber: string } }>(
+        call(ownerC, "POST", numbersPath(orgC), {
+          agentId: agentC!.id,
+          phoneNumber: saudiNumber(),
+          provider: "sip",
+        }),
+        201,
+      );
+      // The trial allows 1,000 minutes: 30 are left, one call's reservation.
+      await db.insert(voiceCall).values({
+        workspaceId: orgC,
+        provider: "sip",
+        providerCallId: callId(),
+        fromNumber: "+966500000004",
+        toNumber: number.number.phoneNumber,
+        status: "completed",
+        billedMinutes: 970,
+        endedAt: new Date(),
+      });
+      const first = createFakeCallTransport();
+      const firstDone = startCall(number.number.phoneNumber, first);
+      await first.waitForPlayed("ar-SA:أهلاً");
+      const second = createFakeCallTransport();
+      await expect(
+        startCall(number.number.phoneNumber, second),
+      ).resolves.toEqual({ answered: false, reason: "no_minutes" });
+      first.hangUpCaller();
+      const outcome = await firstDone;
+      if (!outcome.answered) throw new Error("not answered");
+      const [row] = await db
+        .select()
+        .from(voiceCall)
+        .where(eq(voiceCall.id, outcome.callId));
+      expect(row).toMatchObject({ allowedMinutes: 30, billedMinutes: 1 });
+    });
+
+    it("blanks the caller number when the contact is erased, keeping minutes", async () => {
+      const transport = createFakeCallTransport();
+      const done = startCall(numberA.phoneNumber, transport, {
+        from: "+966500000077",
+      });
+      await transport.waitForPlayed("ar-SA:أهلاً");
+      transport.hangUpCaller();
+      const outcome = await done;
+      if (!outcome.answered) throw new Error("not answered");
+      const [before] = await db
+        .select()
+        .from(voiceCall)
+        .where(eq(voiceCall.id, outcome.callId));
+      await json(
+        call(
+          owner,
+          "POST",
+          `/api/organizations/${orgA}/privacy/contacts/${before!.contactId}/erase`,
+          { confirm: before!.contactId },
+        ),
+        200,
+      );
+      const [after] = await db
+        .select()
+        .from(voiceCall)
+        .where(eq(voiceCall.id, outcome.callId));
+      expect(after).toMatchObject({
+        fromNumber: "erased",
+        contactId: null,
+        conversationId: null,
+        billedMinutes: before!.billedMinutes,
+      });
+    });
+
+    it("refuses calls while no speech provider is configured", async () => {
+      setVoiceProviders(null);
+      try {
+        const transport = createFakeCallTransport();
+        await expect(
+          startCall(numberA.phoneNumber, transport),
+        ).resolves.toEqual({ answered: false, reason: "not_configured" });
+      } finally {
+        setVoiceProviders(fakeProviders());
+      }
+    });
+
+    it("stops answering after the number is disconnected", async () => {
+      await json(
+        call(owner, "DELETE", `${numbersPath(orgA)}/${numberA.id}`),
+        200,
+      );
+      const transport = createFakeCallTransport();
+      await expect(startCall(numberA.phoneNumber, transport)).resolves.toEqual({
+        answered: false,
+        reason: "unknown_number",
+      });
+      // Past calls keep their history.
+      const calls = await json<{ calls: unknown[] }>(
+        call(owner, "GET", callsPath(orgA)),
+        200,
+      );
+      expect(calls.calls.length).toBeGreaterThan(0);
+    });
+  });
+});
