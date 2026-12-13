@@ -1,0 +1,1 @@
+ALTER TABLE "voice_number" ADD COLUMN "record_calls" boolean DEFAULT false NOT NULL;
