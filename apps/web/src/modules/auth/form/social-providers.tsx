@@ -13,7 +13,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 
-import envConfig from "../../../../env.config";
+import envConfig from "../../../../env.client";
 import { auth } from "../lib/api";
 
 import type { Icon } from "@workspace/ui-web/icons";

@@ -2,6 +2,12 @@ locals {
   name       = "wasil-${var.environment}"
   public_url = "https://${var.domain}"
 
+  # The only GitHub workflow WIF accepts (wif.tf), and the prefix of the
+  # repository variables it reads (outputs.tf): staging keeps the unprefixed
+  # names, any other environment gets <ENVIRONMENT>_ (PRODUCTION_GCP_PROJECT_ID).
+  deploy_workflow = "deploy-${var.environment}.yml"
+  github_prefix   = var.environment == "staging" ? "" : "${upper(var.environment)}_"
+
   # Settings every runtime (web, worker) and the web image build share.
   # Secrets never go here: they come from Secret Manager (secrets.tf).
   base_env = {
@@ -17,9 +23,12 @@ locals {
   worker_env = merge(local.base_env, {
     # Cloud Run stops an instance about 10 s after SIGTERM.
     WORKER_DRAIN_MS = "8000"
+    # One JSON line per log entry with `severity`, for Cloud Logging (#700).
+    LOG_FORMAT = "json"
   }, var.app_env)
   web_env = merge(local.base_env, {
     NEXT_PUBLIC_URL = local.public_url
+    LOG_FORMAT      = "json"
   }, var.app_env, var.web_env)
 }
 
@@ -30,6 +39,7 @@ resource "google_project_service" "apis" {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "monitoring.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
     "servicenetworking.googleapis.com",

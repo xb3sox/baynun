@@ -76,7 +76,7 @@ export const DeleteOrganization = ({
               pathsConfig.dashboard.organization(activeOrganization.slug)
                 .settings.billing
             }
-            className="text-primary underline-offset-4 hover:underline"
+            className="text-primary underline underline-offset-4"
           >
             {t("billing.title")}
           </TurboLink>

@@ -143,7 +143,9 @@ function CountryAccessEditor({
   return (
     <Card>
       <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-semibold">{t("agents.countryAccess.title")}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("agents.countryAccess.title")}
+        </h3>
         <CardDescription>
           {t("agents.countryAccess.description")}
         </CardDescription>
