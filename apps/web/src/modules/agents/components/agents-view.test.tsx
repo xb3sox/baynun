@@ -52,7 +52,7 @@ vi.mock("~/modules/common/turbo-link", () => ({
     </a>
   ),
 }));
-// The real client loads env.config, which validates env vars at import.
+// The real client loads env.client, which validates env vars at import.
 vi.mock("~/lib/api/client", () => ({ api: {} }));
 vi.mock("~/modules/channels/lib/api", () => ({
   channels: {
