@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { api } from "~/lib/api/client";
+
 import { savedAnalysisSettingsSchema } from "../analysis/analysis";
 import { toApiError } from "../lib/api-error";
 import { savedProcedureSchema } from "./procedures";
@@ -71,8 +73,8 @@ export function agentBehaviourQuery(orgId: string, agentId: string) {
     queryKey: ["agent-behaviour", orgId, agentId],
     enabled: !!orgId && !!agentId,
     queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        credentials: "include",
+      const res = await api.organizations[":id"].agents[":agentId"].$get({
+        param: { id: orgId, agentId },
       });
       if (!res.ok) throw await toApiError(res);
       return agentBehaviourSchema.parse(await res.json());
