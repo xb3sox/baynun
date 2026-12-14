@@ -13,7 +13,7 @@ const cases = [
     locale: "ar",
     ogLocale: "ar_SA",
     alternateOgLocale: "en_US",
-    title: "وكيل ذكي لخدمة العملاء بالعربية على موقعك | واصل",
+    title: "وكيل ذكي لخدمة العملاء بالعربية على موقعك | بَيْنُون",
     description:
       "أنشئ وكيلًا ذكيًا من رابط موقعك. يرد على عملائك بالعربية والإنجليزية من محتواك أنت، ويمكنه أن يبيّن مصادره، ويستطيع فريقك التدخل وتولّي المحادثة.",
   },
@@ -21,7 +21,7 @@ const cases = [
     locale: "en",
     ogLocale: "en_US",
     alternateOgLocale: "ar_SA",
-    title: "Arabic AI customer service agent for your website | Wasil",
+    title: "Arabic AI customer service agent for your website | Baynun",
     description:
       "Create an AI agent from your website link. It answers your customers in Arabic and English from your own content, can show its sources, and your team can step in and take over a conversation.",
   },
