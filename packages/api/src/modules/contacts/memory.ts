@@ -11,8 +11,13 @@
  * through tenant-qualified cascading FKs. Ships dark behind
  * CONTACT_MEMORY_ENABLED.
  */
-import { and, desc, eq, ne, sql } from "@workspace/db";
-import { contact, contactMemory, conversation } from "@workspace/db/schema";
+import { and, desc, eq, inArray, ne, sql } from "@workspace/db";
+import {
+  contact,
+  contactMemory,
+  conversation,
+  conversationAnalysis,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { NodeEnv } from "@workspace/shared/constants";
 import { generateId } from "@workspace/shared/utils";
@@ -48,12 +53,24 @@ const identifiedContactSql = sql`(${contact.phone} is not null
   or (${contact.emailTrusted} and ${contact.email} is not null))`;
 
 /**
+ * Who may READ memory: stricter than writing. A phone call's caller id can
+ * be spoofed, so calls read none; on the widget only a verified website
+ * identity counts (a shared browser must not get a merged contact's).
+ */
+const memoryReaderSql = sql`(case ${conversation.channel}
+  when 'voice' then false
+  when 'widget' then ${contact.externalId} is not null
+  else ${identifiedContactSql} end)`;
+
+/**
  * The conversation's contact when it is identified (and memory is on);
  * null otherwise.
  */
 export async function identifiedContactOf(
   workspaceId: string,
   conversationId: string,
+  /** Check the stricter read rule (prompt), not the write rule. */
+  forReading = false,
 ): Promise<string | null> {
   if (!isContactMemoryEnabled()) return null;
   const [row] = await db
@@ -70,7 +87,7 @@ export async function identifiedContactOf(
       and(
         eq(conversation.id, conversationId),
         eq(conversation.workspaceId, workspaceId),
-        identifiedContactSql,
+        forReading ? memoryReaderSql : identifiedContactSql,
       ),
     )
     .limit(1);
@@ -90,7 +107,8 @@ export interface ContactReflectionInput {
 /**
  * Stores (or refreshes) the conversation's reflection. Skipped when the
  * conversation no longer belongs to that contact (re-linked or erased
- * meanwhile), so a reflection never lands on the wrong person.
+ * meanwhile), so a reflection never lands on the wrong person, and when
+ * staff deleted its memory (a deletion sticks).
  */
 export async function storeContactReflection(
   tx: AuditTx,
@@ -112,6 +130,9 @@ export async function storeContactReflection(
     where ${conversation.id} = ${input.conversationId}
       and ${conversation.workspaceId} = ${input.workspaceId}
       and ${conversation.contactId} = ${input.contactId}
+      and not exists (select 1 from ${conversationAnalysis}
+        where ${conversationAnalysis.conversationId} = ${input.conversationId}
+          and ${conversationAnalysis.memoryForgotten})
     on conflict (conversation_id) do update set
       contact_id = excluded.contact_id,
       happened = excluded.happened,
@@ -138,7 +159,11 @@ export async function loadPromptMemory(
   workspaceId: string,
   conversationId: string,
 ): Promise<PromptMemory[]> {
-  const contactId = await identifiedContactOf(workspaceId, conversationId);
+  const contactId = await identifiedContactOf(
+    workspaceId,
+    conversationId,
+    true,
+  );
   if (!contactId) return [];
   return db
     .select({
@@ -214,8 +239,26 @@ export async function deleteContactMemory(
           memoryId ? eq(contactMemory.id, memoryId) : undefined,
         ),
       )
-      .returning({ id: contactMemory.id });
+      .returning({
+        id: contactMemory.id,
+        conversationId: contactMemory.conversationId,
+      });
     if (memoryId && deleted.length === 0) throw notFound("Memory");
+    // A later re-analysis of these conversations must not write it again.
+    if (deleted.length > 0) {
+      await tx
+        .update(conversationAnalysis)
+        .set({ memoryForgotten: true })
+        .where(
+          and(
+            eq(conversationAnalysis.workspaceId, actor.workspaceId),
+            inArray(
+              conversationAnalysis.conversationId,
+              deleted.map((row) => row.conversationId),
+            ),
+          ),
+        );
+    }
     await recordAuditEvent(
       {
         workspaceId: actor.workspaceId,

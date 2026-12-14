@@ -243,9 +243,18 @@ function normalizeFieldValue(
   }
 }
 
+/** A value after a secret's name ("password is X", "OTP: 4829", "رمز 1234"). */
+const NAMED_SECRET =
+  /((?:\b(?:password|passcode|passwd|pass|pin|otp|cvv|cvc|code|iban|token)\b|كلمة\s+(?:ال)?(?:سر|مرور)|الرمز|رمز|كود|الكود)\s*(?:is|was|:|=|هو|هي)?\s*)\S+/giu;
+/** Card expiry dates (MM/YY, MM/YYYY). */
+const EXPIRY =
+  /(?<![\p{N}/])(?:0?[1-9]|1[0-2])\s?\/\s?(?:\d{4}|\d{2})(?![\p{N}/])/gu;
+
 /** One reflection part: single-spaced, secrets and contact details cut. */
 export function normalizeReflectionPart(value: string): string {
   return redactContactDetails(scrubPii(value.normalize("NFKC")))
+    .replace(NAMED_SECRET, "$1[REDACTED]")
+    .replace(EXPIRY, "[REDACTED]")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, REFLECTION_PART_MAX)

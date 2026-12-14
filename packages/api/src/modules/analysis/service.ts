@@ -48,6 +48,7 @@ import { checkWorkspaceSpendCap } from "../abuse/service";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { deliverPendingChannelReplies } from "../channels/push";
+import { detectVisitorInjection } from "../chat/injection-guard";
 import { calculateModelCostUsd } from "../chat/model-gateway";
 import {
   identifiedContactOf,
@@ -613,10 +614,14 @@ async function analyzeConversation(
   const modelName = deps.modelName ?? aiConfig.utilityModel;
   // Per-contact memory (issue #603): the same call reflects on the
   // conversation for an identified contact; anonymous visitors get none.
-  const memoryContactId = await identifiedContactOf(
-    claimed.workspaceId,
-    claimed.id,
+  // A visitor turn the injection guard flags (#606) could be reworded
+  // into a reflection that reads like an instruction: no memory then.
+  const hasFlaggedTurn = transcript.some(
+    (line) => line.role === "visitor" && detectVisitorInjection(line.content),
   );
+  const memoryContactId = hasFlaggedTurn
+    ? null
+    : await identifiedContactOf(claimed.workspaceId, claimed.id);
   const result = await extractConversationAnalysis({
     model: deps.model ?? resolveLanguageModel(modelName),
     language,
