@@ -141,7 +141,10 @@ export function createGoogleKeyResolver(
     // An unknown kid (rotation, or a forged token) refetches at most once
     // per interval, and concurrent callers share one request.
     const mayRefetch = now() - lastFetchAt >= KEYS_REFETCH_INTERVAL_MS;
-    if (isStale || (!keys.has(kid) && mayRefetch)) {
+    // Every refetch is throttled, a stale or failed one too (only the
+    // first fetch is not), so an outage at Google never means a fetch per
+    // push.
+    if ((isStale || !keys.has(kid)) && mayRefetch) {
       inFlight ??= load()
         .catch(() => undefined)
         .finally(() => {

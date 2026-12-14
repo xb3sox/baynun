@@ -487,6 +487,20 @@ describe("Gmail push verification", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("throttles refetches while Google's certs endpoint is failing", async () => {
+    let clock = NOW;
+    const { fetch, calls } = fakeFetch({
+      "https://www.googleapis.com/oauth2/v3/certs": { status: 503, body: {} },
+    });
+    const resolve = createGoogleKeyResolver(fetch, () => clock);
+    expect(await resolve("key-1")).toBe(null);
+    for (let i = 0; i < 5; i += 1) expect(await resolve("key-1")).toBe(null);
+    expect(calls).toHaveLength(1);
+    clock += 61_000;
+    await resolve("key-1");
+    expect(calls).toHaveLength(2);
+  });
+
   it("parses the mailbox and history id from the Pub/Sub envelope", () => {
     const data = Buffer.from(
       JSON.stringify({ emailAddress: "Support@Shop.example", historyId: 9876 }),
