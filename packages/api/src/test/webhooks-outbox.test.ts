@@ -500,6 +500,55 @@ describe("outbound webhooks (issue #75)", () => {
     }
   });
 
+  it("holds events queued for a REST hook once ZAPIER_ENABLED turns off (issue #771)", async () => {
+    setZapierEnabledForTest(true);
+    onTestFinished(() => setZapierEnabledForTest(null));
+    const hook = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/zap-off`,
+    );
+    await db
+      .update(webhookEndpoint)
+      .set({ origin: "api" })
+      .where(eq(webhookEndpoint.id, hook.endpoint.id));
+    const settings = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/settings-off`,
+    );
+    try {
+      // Queued while the app was on...
+      await enqueueWebhookEvent(db, {
+        workspaceId: orgA,
+        type: "lead.created",
+        data: { leadId: "lead-queued" },
+      });
+      // ...and the flag turned off before the worker ran.
+      setZapierEnabledForTest(false);
+      const { sent, deps } = receiver([200]);
+      const result = await dispatchDueWebhookEvents(
+        { workspaceId: orgA },
+        deps(new Date(Date.now() + 1000)),
+      );
+
+      expect(sent.map((r) => r.url)).toEqual([
+        `https://hooks.example.com/${RUN_ID}/settings-off`,
+      ]);
+      expect(result).toMatchObject({ claimed: 2, delivered: 1 });
+      // Held without spending an attempt, like a disabled endpoint.
+      const [held] = await db
+        .select()
+        .from(outboxEvent)
+        .where(eq(outboxEvent.endpointId, hook.endpoint.id));
+      expect(held).toMatchObject({ status: "pending", attempts: 0 });
+    } finally {
+      await db
+        .delete(webhookEndpoint)
+        .where(
+          inArray(webhookEndpoint.id, [hook.endpoint.id, settings.endpoint.id]),
+        );
+    }
+  });
+
   it("keeps a slow batch leased and ignores writes from a lost lease", async () => {
     const { endpoint } = await createEndpoint();
     await enqueueWebhookEvent(db, {

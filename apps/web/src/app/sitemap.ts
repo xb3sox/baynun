@@ -9,6 +9,7 @@ import { config } from "@workspace/i18n";
 import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isContentHidden } from "~/lib/flagged-content";
 import { seoOptions } from "~/lib/metadata";
 import { buildSitemap } from "~/lib/seo";
 import { IS_PRICING_PUBLISHED } from "~/modules/billing/pricing/plans";
@@ -31,6 +32,7 @@ const getContentRoutes = (
     });
 
     for (const item of items) {
+      if (isContentHidden(collection, item.slug)) continue;
       const entry = bySlug.get(item.slug) ?? {
         locales: [],
         modified: new Date(0),

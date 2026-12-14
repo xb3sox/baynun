@@ -9,6 +9,7 @@ import {
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isContentHidden } from "~/lib/flagged-content";
 import { getTranslation } from "~/lib/i18n";
 import { buildBreadcrumbJsonLd, toJsonLdScript } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
@@ -38,7 +39,7 @@ export default async function Page({ params }: PageParams) {
     locale,
   });
 
-  if (!item) {
+  if (!item || isContentHidden(CollectionType.DOCS, item.slug)) {
     return notFound();
   }
 
@@ -96,9 +97,9 @@ export default async function Page({ params }: PageParams) {
 }
 
 export function generateStaticParams() {
-  const slugs = getContentItems({ collection: CollectionType.DOCS }).items.map(
-    ({ slug }) => slug,
-  );
+  const slugs = getContentItems({ collection: CollectionType.DOCS })
+    .items.map(({ slug }) => slug)
+    .filter((slug) => !isContentHidden(CollectionType.DOCS, slug));
   return [...new Set(slugs)].map((slug) => ({ slug }));
 }
 
@@ -110,7 +111,7 @@ export async function generateMetadata({ params }: PageParams) {
     locale,
   });
 
-  if (!item) {
+  if (!item || isContentHidden(CollectionType.DOCS, item.slug)) {
     return notFound();
   }
 

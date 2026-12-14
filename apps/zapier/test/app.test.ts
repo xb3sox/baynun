@@ -229,6 +229,31 @@ describe("Wasil Zapier app (issue #495)", () => {
     ).resolves.toEqual([]);
   });
 
+  it("triggers once per event id, however often it is delivered (issue #771)", async () => {
+    const delivery = signedBundle({
+      id: "evt_once",
+      type: "lead.created",
+      createdAt: "2026-12-08T10:00:00.000Z",
+      workspaceId: "ws_fixture",
+      data: { leadId: "lead_1" },
+    });
+    const z = run(delivery);
+    const perform = trigger("new_lead").operation.perform;
+    await expect(perform(z, delivery)).resolves.toEqual([
+      expect.objectContaining({ id: "evt_once" }),
+    ]);
+    // A retry or a replay inside the signature window: nothing new.
+    await expect(perform(z, delivery)).resolves.toEqual([]);
+    // Another Zap on the same event still gets it.
+    const other = {
+      ...delivery,
+      subscribeData: { id: "hook_other", secret: "whsec_fixture" },
+    };
+    await expect(perform(z, other)).resolves.toEqual([
+      expect.objectContaining({ id: "evt_once" }),
+    ]);
+  });
+
   it.each(Object.entries(HOOK_TRIGGERS))(
     "%s lists a sample for %s, matching the API and its static sample",
     async (key, event) => {

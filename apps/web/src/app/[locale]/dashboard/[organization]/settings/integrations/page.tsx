@@ -13,6 +13,8 @@ import {
 } from "~/modules/common/layout/dashboard/nav/config";
 import { IntegrationsView } from "~/modules/organization/settings/integrations";
 
+import env from "../../../../../../../env.config";
+
 export const generateMetadata = getMetadata({
   title: "common:integrations",
   description: "dashboard:integrations.description",
@@ -42,5 +44,5 @@ export default async function IntegrationsPage({
     return redirect(pathsConfig.dashboard.organization(organization).index);
   }
 
-  return <IntegrationsView />;
+  return <IntegrationsView isZapierEnabled={env.ZAPIER_ENABLED === true} />;
 }
