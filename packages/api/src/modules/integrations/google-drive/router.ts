@@ -35,7 +35,7 @@ import {
 import {
   connectGoogleDrive,
   disconnectGoogleDrive,
-  readGoogleDriveRefreshToken,
+  readGoogleDriveStatus,
   readOwnGoogleDriveGrant,
 } from "./connection";
 import {
@@ -56,6 +56,12 @@ const MAX_FILES_PER_IMPORT = 20;
 
 let driveEnabledTestOverride: boolean | null = null;
 let driveHttpDepsForTest: GoogleDriveHttpDeps = {};
+let pickerConfigForTest: PickerConfig | null = null;
+
+interface PickerConfig {
+  apiKey: string;
+  appId: string;
+}
 
 /** The Drive connector (issue #513) ships dark: on only with the flag. */
 export function isGoogleDriveKnowledgeEnabled(): boolean {
@@ -68,10 +74,12 @@ export function isGoogleDriveKnowledgeEnabled(): boolean {
 export function setGoogleDriveKnowledgeForTest(input: {
   enabled?: boolean | null;
   httpDeps?: GoogleDriveHttpDeps;
+  picker?: PickerConfig | null;
 }): void {
   if (env.NODE_ENV === NodeEnv.PRODUCTION) return;
   if (input.enabled !== undefined) driveEnabledTestOverride = input.enabled;
   if (input.httpDeps) driveHttpDepsForTest = input.httpDeps;
+  if (input.picker !== undefined) pickerConfigForTest = input.picker;
 }
 
 /** While the flag is off, every Drive route answers like a missing one. */
@@ -150,6 +158,24 @@ function readCallback(query: Record<string, string>) {
 }
 
 /**
+ * Google Picker (issue #822): the browser key and the Cloud project number
+ * the picked files are granted to. Unset: no picker.
+ */
+function getPickerConfig(): PickerConfig {
+  if (pickerConfigForTest) return pickerConfigForTest;
+  if (!env.GOOGLE_DRIVE_PICKER_API_KEY || !env.GOOGLE_DRIVE_APP_ID) {
+    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+      code: "google_drive.unconfigured",
+      message: "Google Picker is not configured",
+    });
+  }
+  return {
+    apiKey: env.GOOGLE_DRIVE_PICKER_API_KEY,
+    appId: env.GOOGLE_DRIVE_APP_ID,
+  };
+}
+
+/**
  * A fresh access token for the workspace's grant, for its connecting user,
  * and the grant's revision (see `connectorImportGuard`).
  */
@@ -186,7 +212,7 @@ export const googleDriveCallbackRouter = new Hono().get(
         message: "Google Drive OAuth was started by a different user",
       });
     }
-    const { refreshToken } = await exchangeGoogleDriveCode(
+    const { refreshToken, scope } = await exchangeGoogleDriveCode(
       { ...config, code },
       driveHttpDepsForTest,
     );
@@ -194,6 +220,7 @@ export const googleDriveCallbackRouter = new Hono().get(
       workspaceId: state.workspaceId,
       userId,
       refreshToken,
+      scope,
       requestMeta: extractRequestAuditMeta(c),
     });
     return c.redirect(
@@ -231,11 +258,17 @@ export const googleDriveRouter = new Hono()
       }),
     });
   })
-  .get("/", async (c) => {
-    const refreshToken = await readGoogleDriveRefreshToken(
+  .get("/", async (c) =>
+    c.json(await readGoogleDriveStatus(c.req.param("id") ?? "")),
+  )
+  // Google Picker (issue #822); never cached.
+  .post("/picker", async (c) => {
+    const session = await googleDrivePickerSession(
       c.req.param("id") ?? "",
+      c.var.user.id,
     );
-    return c.json({ isConnected: refreshToken !== null });
+    c.header("Cache-Control", "no-store");
+    return c.json(session);
   })
   .get("/files", validate("query", filesQuerySchema), async (c) => {
     const { accessToken } = await requireGrant(
@@ -315,6 +348,32 @@ export const googleDriveRouter = new Hono()
     // app, which would break the same account in their other workspaces.
     return c.json({ disconnected: true, sources: removed.sources });
   });
+
+/**
+ * What the browser needs to open Google Picker: a short-lived access token
+ * of the connecting user's own `drive.file` grant. A `drive.readonly` grant
+ * (before #822) is refused: its token reads the whole Drive.
+ */
+export async function googleDrivePickerSession(
+  workspaceId: string,
+  userId: string,
+): Promise<PickerConfig & { accessToken: string }> {
+  const picker = getPickerConfig();
+  // Checked before a token is minted.
+  const grant = await readOwnGoogleDriveGrant(workspaceId, userId);
+  if (!grant) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
+  if (!grant.isFileScoped) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      code: "google_drive.reconnect_required",
+      message: "Connect Google Drive again to pick files",
+    });
+  }
+  const accessToken = await refreshGoogleDriveAccessToken(
+    { ...getDriveConfig(), refreshToken: grant.refreshToken },
+    driveHttpDepsForTest,
+  );
+  return { accessToken, ...picker };
+}
 
 /**
  * Which files one import reads (at most MAX_FILES_PER_IMPORT): the picked

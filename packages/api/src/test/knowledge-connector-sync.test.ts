@@ -17,6 +17,7 @@ import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
 import { connectGoogleDrive } from "../modules/integrations/google-drive/connection";
+import { GOOGLE_DRIVE_SCOPE } from "../modules/integrations/google-drive/service";
 import {
   CONNECTOR_SYNC_FAILURE,
   isConnectorSource,
@@ -204,6 +205,7 @@ describe("Issue #513: connector sources re-sync", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//due",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     const longAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
     const [due] = await db

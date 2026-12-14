@@ -1547,8 +1547,10 @@
           "connectedToast": "تم ربط Google Drive",
           "choose": "اختيار الملفات",
           "pickTitle": "اختيار ملفات Drive",
-          "pickDescription": "مستندات Google والملفات النصية التي يمكنك فتحها. استورد مجلدًا لإضافة ملفاته.",
-          "empty": "لم يُعثر على مستندات Google أو ملفات نصية."
+          "pickDescription": "الملفات التي اخترتها في Google Drive. لا يُشارَك إلا ما تختاره؛ لإضافة ملفات مجلد افتحه في Google Drive واخترها.",
+          "empty": "لم تختر شيئًا بعد. اختر ملفات أو مجلدات في Google Drive.",
+          "reconnectNotice": "أصبح Google Drive يطلب منك اختيار كل ملف أو مجلد. أعد الربط ثم اختر ملفاتك من جديد لتبقى متزامنة.",
+          "reconnect": "إعادة الربط"
         },
         "errors": {
           "notYours": "لا يختار ملفات Google Drive إلا العضو الذي ربطه.",
