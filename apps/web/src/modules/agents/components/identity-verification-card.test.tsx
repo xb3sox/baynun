@@ -92,13 +92,14 @@ describe("identity verification card (#514)", () => {
   });
 
   it("rotates only after a confirm, then shows the new secret", async () => {
+    // Like the API: the stored secret is whatever the last rotation made.
+    let stored = SECRET;
     fetchMock.mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       const method =
         input instanceof Request ? input.method : (init?.method ?? "GET");
-      return url.endsWith("/rotate") && method === "POST"
-        ? Response.json({ secret: ROTATED })
-        : Response.json({ secret: SECRET });
+      if (url.endsWith("/rotate") && method === "POST") stored = ROTATED;
+      return Response.json({ secret: stored });
     });
     await render(true);
     await act(async () => button("agents.identity.rotate").click());
@@ -108,6 +109,19 @@ describe("identity verification card (#514)", () => {
     expect(urlOf(fetchMock.mock.calls[0])).toContain(
       "/api/organizations/org-1/widget-identity/rotate",
     );
+  });
+
+  it("refetches on each reveal, so another admin's rotation shows", async () => {
+    let stored = SECRET;
+    fetchMock.mockImplementation(async () => Response.json({ secret: stored }));
+    await render(true);
+    await act(async () => button("agents.identity.reveal").click());
+    await settle(() => expect(host.textContent).toContain(SECRET));
+
+    stored = ROTATED; // rotated elsewhere
+    await act(async () => button("agents.identity.hide").click());
+    await act(async () => button("agents.identity.reveal").click());
+    await settle(() => expect(host.textContent).toContain(ROTATED));
   });
 
   it("tells members it is for admins and loads nothing", async () => {

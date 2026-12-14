@@ -48,8 +48,6 @@ export function IdentityVerificationCard({
   const query = useQuery({
     queryKey: secretKey(orgId),
     enabled: !!orgId && canManage && isRevealed,
-    // Changes only by rotating, which writes the new one into the cache.
-    staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
       const res = await api.organizations[":id"]["widget-identity"].$get({
         param: { id: orgId },
@@ -93,7 +91,11 @@ export function IdentityVerificationCard({
               isError={query.isError}
               secret={query.data}
               onReveal={() => setIsRevealed(true)}
-              onHide={() => setIsRevealed(false)}
+              onHide={() => {
+                setIsRevealed(false);
+                // Another admin may rotate it meanwhile: reveal fetches afresh.
+                queryClient.removeQueries({ queryKey: secretKey(orgId) });
+              }}
               onRetry={() => void query.refetch()}
             />
             {isConfirming ? (
