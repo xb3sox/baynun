@@ -1155,6 +1155,13 @@ interface GroundedChatTurnInput {
   ) => Promise<Buffer | undefined>;
   /** Called with the stored visitor message id once this turn is recorded. */
   onVisitorMessageStored?: (messageId: string) => void;
+  /**
+   * Runs once the conversation exists, before the contact's memory is read
+   * (issue #603): the widget links a verified identity here, so a new
+   * conversation's first reply already knows the returning contact. A
+   * failure answers without memory.
+   */
+  beforeMemoryLoad?: (conversationId: string) => Promise<void>;
 }
 
 /**
@@ -2180,6 +2187,14 @@ async function runGroundedChatTurn(
   const screenedChunks = screenRetrievedChunks(retrieval.chunks);
   // An identified contact's reflections from earlier conversations (#603).
   // A failed read answers without memory.
+  if (input.beforeMemoryLoad) {
+    await input.beforeMemoryLoad(convId).catch((error: unknown) => {
+      logger.error(
+        { error, workspaceId: input.workspaceId, conversationId: convId },
+        "Linking the contact before reading its memory failed",
+      );
+    });
+  }
   promptMemory =
     input.channel === "playground"
       ? []

@@ -805,6 +805,20 @@ export const widgetRouter = new Hono()
               conversationId: body.conversationId,
               attachmentIds: body.attachmentIds,
               messages: body.messages,
+              // A new conversation is linked before its first prompt, so a
+              // returning verified user's memory is read (issue #603).
+              beforeMemoryLoad:
+                verifiedUserId && !body.conversationId
+                  ? async (conversationId) => {
+                      isIdentityLinked =
+                        (await linkVerifiedIdentity({
+                          workspaceId: found.workspaceId,
+                          agentId: found.id,
+                          conversationId,
+                          externalId: verifiedUserId,
+                        })) === "linked";
+                    }
+                  : undefined,
             });
       // Text parts only: reasoning, tool and metadata parts stay server-side.
       const response = toPublicChatResponse(turnResponse);
