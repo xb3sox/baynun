@@ -27,7 +27,7 @@
 ## 2. Pricing (pending #350)
 
 - Free / Starter SAR 149 / Growth SAR 449. The plan is a conversation quota with a soft cap (#106).
-- **Founding-50:** 50% off, locked for life, for stores that sign before 2027-02-01.
+- **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
 - Show the VAT treatment clearly on the pricing page (#115).
 
 ## 3. Sales: outreach with a demo bot
