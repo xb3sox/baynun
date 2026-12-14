@@ -24,5 +24,8 @@ export const strategy = {
       // that it will also get attached to your source maps,
     });
   },
+  flush: async (timeoutMs) => {
+    await Sentry.flush(timeoutMs);
+  },
   onRequestError: Sentry.captureRequestError,
 } satisfies MonitoringProviderServerStrategy;

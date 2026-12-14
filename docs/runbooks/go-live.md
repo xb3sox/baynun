@@ -37,7 +37,7 @@ Vectors live in Postgres with pgvector, so backing up Postgres backs up the vect
 | G5  | Postgres backup + timed restore drill | Owner → Agent | Backups and PITR are on (RPO < 1 h); a timed restore to a recent point finishes inside the RTO (30 min) and the [restore checks](#postgres-backup-and-restore-drill) pass                                                                                              | blocked-on-staging |          |
 | G6  | Bucket backup + restore drill         | Owner → Agent | Bucket versioning is on; one deleted test object is restored byte-identical and its knowledge source opens again ([recipe](#s3-bucket-backup-and-restore))                                                                                                             | blocked-on-staging |          |
 | G7  | `SECRETS_ENCRYPTION_KEY` escrowed     | Owner         | The key is stored outside the host (second secret store or offline) and its SHA-256 matches the one in Secret Manager. Without it, restored WhatsApp tokens and tool secrets cannot be decrypted and the audit chain's keyed hashes cannot be verified                 | blocked-on-owner   |          |
-| G8  | Error tracking on (PostHog)           | Owner → Agent | `NEXT_PUBLIC_POSTHOG_KEY` set at build and runtime; a browser test error and a server-side test error from staging both show up in PostHog error tracking; an alert rule routes to a human ([recipe](#error-tracking))                                                 | blocked-on-owner   |          |
+| G8  | Error tracking on (PostHog)           | Owner → Agent | `NEXT_PUBLIC_POSTHOG_KEY` set at build and runtime; a browser, a server-side and a worker test error from staging all show up in PostHog error tracking; an alert rule routes to a human ([recipe](#error-tracking))                                                   | blocked-on-owner   |          |
 | G9  | Uptime alerts on health and ready     | Owner         | External monitor polls `GET /api/health` and `GET /api/ready` every 1 min, alerts a human after 2 failures; a test alert was received for each ([recipe](#uptime-alerts))                                                                                              | blocked-on-staging |          |
 | G10 | Worker running and alerting           | Owner → Agent | Worker pool running one instance; seeded work completes (a knowledge file indexes, a staged WhatsApp send leaves the outbox, with Moyasar a pending payment is reconciled); a forced worker error and a stopped worker each raise an alert ([recipe](#worker))         | blocked-on-staging |          |
 | G11 | Load test at target                   | Agent         | Proposed target met as **successful** (2xx) RPS per route: 50 RPS mixed for 10 min, 429 < 1 %, 5xx < 0.1 %, non-chat p95 < 500 ms; on the real model, chat first streamed text p95 < 800 ms and complete turn p95 < 3.5 s ([recipe](#load-test))                       | blocked-on-staging |          |
@@ -346,13 +346,14 @@ What is wired today (checked in code):
 - It is **off when `NEXT_PUBLIC_POSTHOG_KEY` is unset or empty** (made optional in #249). The production guard does not check it, so a deployment without the key starts normally and reports nothing. That is why G8 is a manual gate.
 - `NEXT_PUBLIC_POSTHOG_HOST` defaults to `https://us.i.posthog.com`; set it to the region the owner chooses (EU or self-hosted may matter for data residency, #135). It is a `NEXT_PUBLIC_` value, so it is baked in at **build** time as well as read at runtime: set both before `next build`.
 - **Sentry** code exists in `packages/monitoring/web/src/providers/sentry/` but is not selected, and its variables are not in `turbo.json`. Using Sentry instead of PostHog is a code change (switch the provider exports and add `NEXT_PUBLIC_SENTRY_DSN` to `turbo.json`), not a setting.
-- The **worker** does not send errors to PostHog: it writes them with the shared console logger (`console.error`, so stderr). Worker failures are covered by G10 (container health + log alerts), not by G8.
+- The **worker** sends every error-level log line (reconciliation, outbox sweeps, loop crash, unhandled rejection, ...) to the same PostHog project, tagged `service: worker` (`apps/worker/src/error-tracking.ts`, #702), when `NEXT_PUBLIC_POSTHOG_KEY` is set in its runtime env (Terraform copies the `NEXT_PUBLIC_POSTHOG_*` entries of `web_env` into the worker). Only the `safeErrorSummary` name and a sanitized log message are sent; pending events are flushed during the drain (`WORKER_DRAIN_MS`). Its log alerts (G10) stay as they are.
 
 Pass evidence for G8 (links or screenshots from PostHog error tracking):
 
 1. **Browser:** from the console on a staging page, `setTimeout(() => { throw new Error("go-live G8 test") })`.
 2. **Server:** an API exception on staging. There is no test-error route; the simplest trigger is during the restore drill (G5) or a planned maintenance window on staging: make the database unreachable for a moment and call a database-backed route such as `GET /api/widget/<agentId>/config`, which then fails with a 500 through the API error handler.
-3. **Alert:** a PostHog alert on new errors or error spikes, routed to a human.
+3. **Worker:** a worker error on staging, for example a Moyasar reconciliation pass with a revoked test key in staging, or a database outage as in step 2 (the worker logs `Wasil worker loop crashed` or a pass failure). The exception shows up in PostHog with `service: worker` and no message bodies, tokens or customer data.
+4. **Alert:** a PostHog alert on new errors or error spikes, routed to a human.
 
 ### Uptime alerts
 
@@ -516,7 +517,7 @@ Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-ce
 
 ## Known gaps (follow-ups, not blocking this runbook)
 
-- Worker errors are logged only; they do not reach PostHog (#702). Worker logs are plain text and Cloud Run does not use the worker's `HEALTHCHECK` (#700).
+- Worker logs are plain text and Cloud Run does not use the worker's `HEALTHCHECK` (#700).
 - No uptime checks or alert policies as code (#701).
 - Restore checks are copy-paste SQL; no single read-only command, and the referenced-object check is manual (#703).
 - No staging security scan yet (#704).
