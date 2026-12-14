@@ -98,7 +98,15 @@ const ARABIC_NAME = translator("ar")("agents.create.language.ar");
  * the Arabic UI, is what the i18n parity test and the fixme below catch.
  */
 const expectTranslated = async (page: Page, locale: Locale) => {
-  const text = await page.locator("body").innerText();
+  // Code samples (the identity verification snippet's `user.id`) are not
+  // copy: their text is left out.
+  const text = await page.evaluate(() => {
+    let body = document.body.innerText;
+    for (const code of document.querySelectorAll<HTMLElement>("pre, code")) {
+      body = body.replace(code.innerText, "");
+    }
+    return body;
+  });
   expect(text, "a translation key is shown instead of copy").not.toMatch(
     RAW_KEY,
   );
