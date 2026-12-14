@@ -80,6 +80,7 @@ export const expectScreen = async (
   await page.addStyleTag({ content: CAPTURE_STYLE });
   await settle(page);
   if (runId) await normalizeRunId(page, runId);
+  await fixVolatileText(page);
 
   await expect
     .soft(page)
@@ -136,6 +137,27 @@ const settle = async (page: Page) => {
 };
 
 /** Replaces a run's random id in text and fields so captures match. */
+/**
+ * A mask hides a volatile value but keeps its size, and "7:05" or "now" is
+ * not as wide as "11:58" or "1 minute ago": a fixed text keeps every mask
+ * the same size from run to run. Then two frames, so it is painted.
+ */
+const fixVolatileText = (page: Page) =>
+  page.evaluate(async (selector) => {
+    for (const element of document.querySelectorAll(selector)) {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const nodes: Node[] = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const node of nodes) {
+        if (node.textContent?.trim()) node.textContent = "0000";
+      }
+    }
+    await document.fonts.ready;
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }, VOLATILE);
+
 const normalizeRunId = (page: Page, runId: string) =>
   page.evaluate((id) => {
     const walker = document.createTreeWalker(
