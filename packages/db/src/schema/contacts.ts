@@ -139,6 +139,21 @@ export const contactSegment = pgTable(
   ],
 );
 
+/**
+ * The workspace's widget identity secret (issue #514): the website signs its
+ * user id with it (HMAC-SHA256) so the widget's identity can be trusted.
+ * Stored only as a secrets-vault envelope; rotating replaces it, so every
+ * signature made with the old one stops verifying.
+ */
+export const widgetIdentitySecret = pgTable("widget_identity_secret", {
+  workspaceId: text()
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  secretEncrypted: text().notNull(),
+  createdAt: timestamp().notNull().defaultNow(),
+  rotatedAt: timestamp(),
+});
+
 export const contactFieldRelations = relations(contactField, ({ one }) => ({
   workspace: one(organization, {
     fields: [contactField.workspaceId],
