@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { api } from "~/lib/api/client";
+
 import { ApiError, toApiError } from "../../lib/api-error";
 
 import type { ActionPayload } from "./action-draft";
@@ -78,33 +80,28 @@ export const invocationsKey = (orgId: string, agentId: string) =>
   ["agent-action-calls", orgId, agentId] as const;
 export const secretsKey = (orgId: string) => ["vault-secrets", orgId] as const;
 
-const toolsBase = (orgId: string, agentId: string) =>
-  `/api/organizations/${orgId}/agents/${agentId}/tools`;
+/** The agent's tools API, through the typed client (#97). */
+const tools = () => api.organizations[":id"].agents[":agentId"].tools;
 
-const json = {
-  credentials: "include",
-  headers: { "content-type": "application/json" },
-} as const;
+/** The workspace secrets vault, through the typed client (#97). */
+const secrets = () => api.organizations[":id"].secrets;
 
 /** The API refused for lack of permission (or membership). */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-async function send<T>(
-  url: string,
-  init: RequestInit,
+async function parse<T>(
+  res: { ok: boolean; status: number; json: () => Promise<unknown> },
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const res = await fetch(url, init);
   if (!res.ok) throw await toApiError(res);
   return schema.parse(await res.json());
 }
 
 export async function fetchActions(orgId: string, agentId: string) {
-  const data = await send(
-    toolsBase(orgId, agentId),
-    { credentials: "include" },
+  const data = await parse(
+    await tools().$get({ param: { id: orgId, agentId } }),
     z.object({ tools: z.array(actionSchema) }),
   );
   return data.tools.filter((tool) => tool.kind === "http_action");
@@ -115,9 +112,8 @@ export async function createAction(
   agentId: string,
   payload: ActionPayload,
 ) {
-  return send(
-    toolsBase(orgId, agentId),
-    { ...json, method: "POST", body: JSON.stringify(payload) },
+  return parse(
+    await tools().$post({ param: { id: orgId, agentId }, json: payload }),
     z.object({ tool: actionSchema }),
   );
 }
@@ -128,9 +124,11 @@ export async function setActionEnabled(
   toolId: string,
   enabled: boolean,
 ) {
-  return send(
-    `${toolsBase(orgId, agentId)}/${toolId}`,
-    { ...json, method: "PATCH", body: JSON.stringify({ enabled }) },
+  return parse(
+    await tools()[":toolId"].$patch({
+      param: { id: orgId, agentId, toolId },
+      json: { enabled },
+    }),
     z.object({ tool: actionSchema }),
   );
 }
@@ -140,9 +138,10 @@ export async function deleteAction(
   agentId: string,
   toolId: string,
 ) {
-  return send(
-    `${toolsBase(orgId, agentId)}/${toolId}`,
-    { credentials: "include", method: "DELETE" },
+  return parse(
+    await tools()[":toolId"].$delete({
+      param: { id: orgId, agentId, toolId },
+    }),
     z.object({ deleted: z.boolean() }),
   );
 }
@@ -154,9 +153,11 @@ export async function invokeAction(
   toolId: string,
   args: Record<string, unknown>,
 ) {
-  return send(
-    `${toolsBase(orgId, agentId)}/${toolId}/invoke`,
-    { ...json, method: "POST", body: JSON.stringify({ args }) },
+  return parse(
+    await tools()[":toolId"].invoke.$post({
+      param: { id: orgId, agentId, toolId },
+      json: { args },
+    }),
     invokeResultSchema,
   );
 }
@@ -167,27 +168,31 @@ export async function decideInvocation(
   invocationId: string,
   decision: "approve" | "reject",
 ) {
-  return send(
-    `${toolsBase(orgId, agentId)}/invocations/${invocationId}/${decision}`,
-    { ...json, method: "POST", body: JSON.stringify({}) },
+  const invocation = tools().invocations[":invocationId"];
+  const request = { param: { id: orgId, agentId, invocationId }, json: {} };
+  return parse(
+    await (decision === "approve"
+      ? invocation.approve.$post(request)
+      : invocation.reject.$post(request)),
     z.object({ invocation: invocationSchema, result: z.unknown().optional() }),
   );
 }
 
 /** HTTP action calls only, filtered by the API before its 100-row limit. */
 export async function fetchInvocations(orgId: string, agentId: string) {
-  const data = await send(
-    `${toolsBase(orgId, agentId)}/invocations?kind=http_action`,
-    { credentials: "include" },
+  const data = await parse(
+    await tools().invocations.$get({
+      param: { id: orgId, agentId },
+      query: { kind: "http_action" },
+    }),
     z.object({ invocations: z.array(invocationSchema) }),
   );
   return data.invocations;
 }
 
 export async function fetchSecrets(orgId: string) {
-  const data = await send(
-    `/api/organizations/${orgId}/secrets`,
-    { credentials: "include" },
+  const data = await parse(
+    await secrets().$get({ param: { id: orgId } }),
     z.object({ secrets: z.array(secretSchema) }),
   );
   return data.secrets;
@@ -200,13 +205,11 @@ export async function createSecret(
   value: string,
   allowedHosts: string[],
 ) {
-  return send(
-    `/api/organizations/${orgId}/secrets`,
-    {
-      ...json,
-      method: "POST",
-      body: JSON.stringify({ name, value, allowedHosts }),
-    },
+  return parse(
+    await secrets().$post({
+      param: { id: orgId },
+      json: { name, value, allowedHosts },
+    }),
     z.object({ secret: secretSchema }),
   );
 }
@@ -217,9 +220,11 @@ export async function updateSecretHosts(
   secretId: string,
   allowedHosts: string[],
 ) {
-  return send(
-    `/api/organizations/${orgId}/secrets/${secretId}`,
-    { ...json, method: "PATCH", body: JSON.stringify({ allowedHosts }) },
+  return parse(
+    await secrets()[":secretId"].$patch({
+      param: { id: orgId, secretId },
+      json: { allowedHosts },
+    }),
     z.object({ secret: secretSchema }),
   );
 }
@@ -241,22 +246,22 @@ export const MAX_WEB_SEARCH_DOMAINS = 20;
 export const webSearchKey = (orgId: string, agentId: string) =>
   ["agent-web-search", orgId, agentId] as const;
 
-export function fetchWebSearch(orgId: string, agentId: string) {
-  return send(
-    `${toolsBase(orgId, agentId)}/web-search`,
-    { credentials: "include" },
+export async function fetchWebSearch(orgId: string, agentId: string) {
+  const webSearch = tools()["web-search"];
+  return parse(
+    await webSearch.$get({ param: { id: orgId, agentId } }),
     webSearchSchema,
   );
 }
 
-export function saveWebSearch(
+export async function saveWebSearch(
   orgId: string,
   agentId: string,
   settings: { enabled: boolean; domains: string[] },
 ) {
-  return send(
-    `${toolsBase(orgId, agentId)}/web-search`,
-    { ...json, method: "PUT", body: JSON.stringify(settings) },
+  const webSearch = tools()["web-search"];
+  return parse(
+    await webSearch.$put({ param: { id: orgId, agentId }, json: settings }),
     webSearchSchema,
   );
 }

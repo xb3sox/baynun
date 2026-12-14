@@ -1,0 +1,370 @@
+import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import * as z from "zod";
+
+import {
+  HttpStatusCode,
+  KNOWLEDGE_MAX_INLINE_CHARS,
+  KNOWLEDGE_MAX_NAME_CHARS,
+  NodeEnv,
+} from "@workspace/shared/constants";
+import { HttpException } from "@workspace/shared/utils";
+
+import { env } from "../../../env";
+import {
+  enforceAuth,
+  enforceOrganizationPermission,
+  enforceVerifiedUserOnWrites,
+  validate,
+} from "../../../middleware";
+import { extractRequestAuditMeta } from "../../audit/service";
+import { enqueueInlineSource } from "../../knowledge/router";
+import {
+  createConnectorState,
+  verifyConnectorState,
+} from "../connector-oauth-state";
+import {
+  connectorImportGuard,
+  connectorNotConnected,
+  findConnectorSource,
+  removeConnectorSource,
+} from "../knowledge-connector";
+import {
+  connectGoogleDrive,
+  disconnectGoogleDrive,
+  readGoogleDriveRefreshToken,
+  readOwnGoogleDriveGrant,
+} from "./connection";
+import {
+  buildGoogleDriveAuthorizeUrl,
+  driveIdSchema,
+  exchangeGoogleDriveCode,
+  GOOGLE_DRIVE_CONNECTOR,
+  listGoogleDriveFiles,
+  readGoogleDriveFile,
+  refreshGoogleDriveAccessToken,
+} from "./service";
+
+import type { GoogleDriveHttpDeps } from "./service";
+
+const CALLBACK_PATH = "/api/integrations/google-drive/callback";
+/** Files one import request reads; each becomes one knowledge source. */
+const MAX_FILES_PER_IMPORT = 20;
+
+let driveEnabledTestOverride: boolean | null = null;
+let driveHttpDepsForTest: GoogleDriveHttpDeps = {};
+
+/** The Drive connector (issue #513) ships dark: on only with the flag. */
+export function isGoogleDriveKnowledgeEnabled(): boolean {
+  return (
+    (driveEnabledTestOverride ?? env.GOOGLE_DRIVE_KNOWLEDGE_ENABLED) === true
+  );
+}
+
+/** Test hooks; ignored in production. */
+export function setGoogleDriveKnowledgeForTest(input: {
+  enabled?: boolean | null;
+  httpDeps?: GoogleDriveHttpDeps;
+}): void {
+  if (env.NODE_ENV === NodeEnv.PRODUCTION) return;
+  if (input.enabled !== undefined) driveEnabledTestOverride = input.enabled;
+  if (input.httpDeps) driveHttpDepsForTest = input.httpDeps;
+}
+
+/** While the flag is off, every Drive route answers like a missing one. */
+const requireDriveEnabled = createMiddleware(async (c, next) => {
+  if (!isGoogleDriveKnowledgeEnabled()) return c.notFound();
+  await next();
+});
+
+const callbackQuerySchema = z.object({
+  code: z.string().min(1).max(2048),
+  state: z.string().min(1).max(2048),
+});
+
+const filesQuerySchema = z.object({ folderId: driveIdSchema.optional() });
+
+const importSchema = z
+  .object({
+    agentId: z.string().trim().min(1).max(128),
+    fileIds: z.array(driveIdSchema).max(MAX_FILES_PER_IMPORT).default([]),
+    /** A folder: its Docs and text files (not subfolders) are imported. */
+    folderId: driveIdSchema.optional(),
+  })
+  .refine((body) => body.fileIds.length > 0 || body.folderId, {
+    message: "Pick files or a folder",
+  });
+
+interface DriveAppConfig {
+  clientId: string;
+  clientSecret: string;
+  baseUrl: string;
+  redirectUri: string;
+}
+
+function getDriveConfig(): DriveAppConfig {
+  if (
+    !env.GOOGLE_DRIVE_CLIENT_ID ||
+    !env.GOOGLE_DRIVE_CLIENT_SECRET ||
+    !env.URL
+  ) {
+    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+      code: "google_drive.unconfigured",
+      message: "Google Drive app credentials are not configured",
+    });
+  }
+  const baseUrl = env.URL.replace(/\/+$/, "");
+  return {
+    clientId: env.GOOGLE_DRIVE_CLIENT_ID,
+    clientSecret: env.GOOGLE_DRIVE_CLIENT_SECRET,
+    baseUrl,
+    redirectUri: `${baseUrl}${CALLBACK_PATH}`,
+  };
+}
+
+function readCallback(query: Record<string, string>) {
+  const config = getDriveConfig();
+  const parsed = callbackQuerySchema.safeParse(query);
+  if (!parsed.success) {
+    throw new HttpException(HttpStatusCode.BAD_REQUEST, {
+      code: "google_drive.invalid_callback",
+      message: "Google callback is missing its code or state",
+    });
+  }
+  const state = verifyConnectorState(
+    parsed.data.state,
+    config.clientSecret,
+    "google_drive",
+  );
+  return { config, state, code: parsed.data.code };
+}
+
+/**
+ * A fresh access token for the workspace's grant, for its connecting user,
+ * and the grant's revision (see `connectorImportGuard`).
+ */
+async function requireGrant(
+  workspaceId: string,
+  userId: string,
+): Promise<{ accessToken: string; revision: string }> {
+  const grant = await readOwnGoogleDriveGrant(workspaceId, userId);
+  if (!grant) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
+  const config = getDriveConfig();
+  const accessToken = await refreshGoogleDriveAccessToken(
+    { ...config, refreshToken: grant.refreshToken },
+    driveHttpDepsForTest,
+  );
+  return { accessToken, revision: grant.revision };
+}
+
+/** Browser redirect target registered as the Google OAuth redirect URI. */
+export const googleDriveCallbackRouter = new Hono().get(
+  "/callback",
+  requireDriveEnabled,
+  enforceAuth,
+  (c, next) =>
+    enforceOrganizationPermission({
+      organizationId: readCallback(c.req.query()).state.workspaceId,
+      permissions: { knowledge: ["create"] },
+    })(c, next),
+  async (c) => {
+    const { config, state, code } = readCallback(c.req.query());
+    const userId = c.var.user.id;
+    if (state.userId !== userId) {
+      throw new HttpException(HttpStatusCode.FORBIDDEN, {
+        code: "google_drive.invalid_state",
+        message: "Google Drive OAuth was started by a different user",
+      });
+    }
+    const { refreshToken } = await exchangeGoogleDriveCode(
+      { ...config, code },
+      driveHttpDepsForTest,
+    );
+    await connectGoogleDrive({
+      workspaceId: state.workspaceId,
+      userId,
+      refreshToken,
+      requestMeta: extractRequestAuditMeta(c),
+    });
+    return c.redirect(
+      `${config.baseUrl}/dashboard?google_drive=connected`,
+      302,
+    );
+  },
+);
+
+/** Workspace-scoped Drive endpoints: /organizations/:id/integrations/google-drive */
+export const googleDriveRouter = new Hono()
+  .use(requireDriveEnabled)
+  .use(enforceAuth, enforceVerifiedUserOnWrites)
+  .use((c, next) =>
+    enforceOrganizationPermission({
+      organizationId: c.req.param("id"),
+      permissions: { knowledge: ["create"] },
+    })(c, next),
+  )
+  .post("/authorize", async (c) => {
+    const config = getDriveConfig();
+    const state = createConnectorState(
+      { workspaceId: c.req.param("id") ?? "", userId: c.var.user.id },
+      config.clientSecret,
+    );
+    return c.json({
+      url: buildGoogleDriveAuthorizeUrl({
+        clientId: config.clientId,
+        redirectUri: config.redirectUri,
+        state,
+      }),
+    });
+  })
+  .get("/", async (c) => {
+    const refreshToken = await readGoogleDriveRefreshToken(
+      c.req.param("id") ?? "",
+    );
+    return c.json({ isConnected: refreshToken !== null });
+  })
+  .get("/files", validate("query", filesQuerySchema), async (c) => {
+    const { accessToken } = await requireGrant(
+      c.req.param("id") ?? "",
+      c.var.user.id,
+    );
+    const files = await listGoogleDriveFiles(
+      accessToken,
+      c.req.valid("query"),
+      driveHttpDepsForTest,
+    );
+    return c.json({ files });
+  })
+  .post("/import", validate("json", importSchema), async (c) => {
+    const workspaceId = c.req.param("id") ?? "";
+    const { agentId, fileIds, folderId } = c.req.valid("json");
+    // One grant for the whole request; each source is added only while the
+    // workspace still holds it.
+    const { accessToken, revision } = await requireGrant(
+      workspaceId,
+      c.var.user.id,
+    );
+    const ids = new Set(fileIds);
+    if (folderId) {
+      const children = await listGoogleDriveFiles(
+        accessToken,
+        { folderId },
+        driveHttpDepsForTest,
+      );
+      for (const child of children) {
+        if (!child.isFolder) ids.add(child.id);
+      }
+    }
+    const results: ImportResult[] = [];
+    for (const fileId of [...ids].slice(0, MAX_FILES_PER_IMPORT)) {
+      try {
+        results.push(
+          await importFile({
+            workspaceId,
+            agentId,
+            fileId,
+            accessToken,
+            revision,
+            userId: c.var.user.id,
+            auditMeta: extractRequestAuditMeta(c),
+          }),
+        );
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        results.push({
+          fileId,
+          status: "failed",
+          code: error.code ?? "google_drive.import_failed",
+        });
+      }
+    }
+    return c.json(
+      { results, skipped: Math.max(0, ids.size - MAX_FILES_PER_IMPORT) },
+      202,
+    );
+  })
+  .delete("/", async (c) => {
+    const workspaceId = c.req.param("id") ?? "";
+    const removed = await disconnectGoogleDrive({
+      workspaceId,
+      userId: c.var.user.id,
+      requestMeta: extractRequestAuditMeta(c),
+    });
+    if (!removed) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
+    // Not revoked at Google: a revoke ends the user's whole grant to this
+    // app, which would break the same account in their other workspaces.
+    return c.json({ disconnected: true, sources: removed.sources });
+  });
+
+type ImportResult =
+  | { fileId: string; status: "queued"; sourceId: string; jobId: string }
+  | { fileId: string; status: "empty" | "removed" }
+  | { fileId: string; status: "failed"; code: string };
+
+/**
+ * Reads one file and queues it as a knowledge source, under the connection
+ * lock and only while the workspace holds the grant the file was read with:
+ * an import racing a disconnect (or reconnect) never re-creates removed
+ * sources. An emptied file removes its source the same way.
+ */
+async function importFile(input: {
+  workspaceId: string;
+  agentId: string;
+  fileId: string;
+  accessToken: string;
+  revision: string;
+  userId: string;
+  auditMeta: { ipAddress: string | null; userAgent: string | null };
+}): Promise<ImportResult> {
+  const file = await readGoogleDriveFile(
+    input.accessToken,
+    input.fileId,
+    driveHttpDepsForTest,
+  );
+  // Importing a file again replaces the text of its source.
+  const sourceId = await findConnectorSource(GOOGLE_DRIVE_CONNECTOR, {
+    workspaceId: input.workspaceId,
+    agentId: input.agentId,
+    externalId: file.id,
+  });
+  if (!file.content) {
+    // A file emptied in Drive takes its old text out of knowledge too.
+    const isRemoved =
+      sourceId !== undefined &&
+      (await removeConnectorSource(GOOGLE_DRIVE_CONNECTOR, {
+        workspaceId: input.workspaceId,
+        sourceId,
+        revision: input.revision,
+        userId: input.userId,
+        auditMeta: input.auditMeta,
+      }));
+    return { fileId: file.id, status: isRemoved ? "removed" : "empty" };
+  }
+  const queued = await enqueueInlineSource({
+    workspaceId: input.workspaceId,
+    agentId: input.agentId,
+    actor: { type: "user", id: input.userId },
+    auditMeta: input.auditMeta,
+    body: {
+      name: file.name.slice(0, KNOWLEDGE_MAX_NAME_CHARS),
+      type: "text",
+      contentType:
+        file.mimeType === "text/markdown" ? "text/markdown" : "text/plain",
+      content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
+      sourceId,
+    },
+    // Added only while the workspace still holds this grant.
+    guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId, {
+      revision: input.revision,
+      newItem: sourceId
+        ? undefined
+        : { agentId: input.agentId, externalId: file.id },
+    }),
+    extraMetadata: {
+      integration: GOOGLE_DRIVE_CONNECTOR.integration,
+      externalId: file.id,
+      externalUrl: file.url,
+    },
+  });
+  return { fileId: file.id, status: "queued", ...queued };
+}

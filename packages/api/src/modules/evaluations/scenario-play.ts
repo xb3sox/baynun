@@ -28,7 +28,8 @@ export type EvalScenarioInput = Pick<
   | "expectedAnswer"
   | "openingMessage"
   | "maxTurns"
->;
+> &
+  Partial<Pick<IAgentEvalScenario, "customerTurns">>;
 
 /** The agent's side of one turn, with the checks the scorer needs. */
 export interface AgentReply {

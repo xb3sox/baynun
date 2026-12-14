@@ -1,0 +1,16 @@
+{
+  "object": "page",
+  "id": "1a2b3c4d-0000-4000-8000-000000000001",
+  "url": "https://www.notion.so/Return-policy-1a2b3c4d000040008000000000000001",
+  "last_edited_time": "2026-11-30T09:00:00.000Z",
+  "properties": {
+    "Name": {
+      "id": "title",
+      "type": "title",
+      "title": [
+        { "type": "text", "plain_text": "Return " },
+        { "type": "text", "plain_text": "policy" }
+      ]
+    }
+  }
+}

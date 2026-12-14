@@ -10,6 +10,13 @@ import { ApiError } from "../../lib/api-error";
 import { ActionsView } from "./actions-view";
 
 import type { ActionInvocation, AgentAction } from "../lib/actions-api";
+import type { AppRouter } from "@workspace/api";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 const state = vi.hoisted(() => ({
   role: "member",

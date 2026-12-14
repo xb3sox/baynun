@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { processDueAbandonedCarts } from "@workspace/api/abandoned-carts";
 import { runAiMarginAlertPass } from "@workspace/api/ai-margin-alerts";
 import { sweepNoticeEmails } from "@workspace/api/appointment-email-outbox";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/api/billing-provider";
@@ -63,6 +64,7 @@ import { logger, safeErrorSummary } from "@workspace/shared/logger";
 import { DEFAULT_DRAIN_TIMEOUT_MS, flushBudgetMs } from "./drain";
 import { startHeartbeat } from "./heartbeat";
 
+import type { AbandonedCartPassResult } from "@workspace/api/abandoned-carts";
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
 import type { ReconcileResult } from "@workspace/api/billing-reconcile";
@@ -135,6 +137,8 @@ const DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_HEALTH_DIGEST_INTERVAL_MS = 60 * 60_000;
 /** One win-back email pass (cancels 14 days old, one batch) this often. */
 const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
+/** One abandoned-cart reminder pass (a small batch of due carts) this often. */
+const DEFAULT_ABANDONED_CART_INTERVAL_MS = 60_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
 /** Touched while the worker runs; the Docker HEALTHCHECK reads its mtime. */
 export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "wasil-worker.alive");
@@ -471,6 +475,13 @@ export interface WorkerLoopOptions {
    * except in a worker scoped to one workspace (the pass is platform-wide).
    */
   winBack?: (() => Promise<WinBackPassResult>) | null;
+  abandonedCartIntervalMs?: number;
+  /**
+   * One abandoned-cart reminder pass (issue #535); null turns it off.
+   * Default: on, except in a worker scoped to one workspace (the pass is
+   * platform-wide).
+   */
+  abandonedCarts?: (() => Promise<AbandonedCartPassResult>) | null;
   /** Called once when RSS exceeds maxRssMb; every loop then stops. */
   onMemoryPressure?: () => void;
 }
@@ -539,6 +550,7 @@ export async function startWorkerLoop(
         runAiMarginAlertLoop(loopOptions),
         runHealthDigestLoop(loopOptions),
         runWinBackLoop(loopOptions),
+        runAbandonedCartLoop(loopOptions),
       ]),
     ]);
     return {
@@ -1681,4 +1693,51 @@ export async function runWinBackLoop(
   }
 
   return sent;
+}
+
+/**
+ * Abandoned-cart reminders (issue #535): carts whose owner's delay has
+ * passed get their one WhatsApp reminder, queued through the outbox. Each
+ * cart is locked while handled, so several workers never send one twice.
+ */
+export async function runAbandonedCartLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.abandonedCarts === undefined
+      ? options.workspaceId
+        ? null
+        : () => processDueAbandonedCarts()
+      : options.abandonedCarts;
+  if (!pass) return 0;
+  const intervalMs =
+    options.abandonedCartIntervalMs ?? DEFAULT_ABANDONED_CART_INTERVAL_MS;
+  let reminded = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await pass();
+      reminded += result.reminded;
+      if (result.reminded + result.skipped > 0) {
+        // Counts only: no workspace ids or phones.
+        logger.info(result, "Abandoned-cart reminder pass");
+      }
+    } catch (error) {
+      logger.error(
+        safeErrorSummary(error),
+        "Abandoned-cart reminder pass failed",
+      );
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return reminded;
 }

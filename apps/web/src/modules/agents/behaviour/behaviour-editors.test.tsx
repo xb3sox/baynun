@@ -11,8 +11,15 @@ import { FollowUpsEditor } from "./follow-ups-editor";
 import { PromptVariablesEditor } from "./prompt-variables-editor";
 import { StarterPromptsEditor } from "./starter-prompts-editor";
 
+import type { AppRouter } from "@workspace/api";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
@@ -99,7 +106,7 @@ describe("agent behaviour editors", () => {
     await act(async () => button("agents.behaviour.prompts.save").click());
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/organizations/org-1/agents/agent-1",
+      "http://localhost/api/organizations/org-1/agents/agent-1",
       expect.anything(),
     );
     expect(sentBody()).toEqual({

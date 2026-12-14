@@ -1,0 +1,30 @@
+{
+  "event": "abandoned.cart",
+  "merchant": 1305146709,
+  "created_at": "Tue Dec 01 2026 13:05:00 GMT+0300",
+  "data": {
+    "id": 9900001,
+    "total": { "amount": 230.5, "currency": "SAR" },
+    "subtotal": { "amount": 210, "currency": "SAR" },
+    "checkout_url": "https://ward.example/checkout/9900001",
+    "age_in_minutes": 30,
+    "created_at": {
+      "date": "2026-12-01 12:35:00.000000",
+      "timezone": "Asia/Riyadh"
+    },
+    "updated_at": {
+      "date": "2026-12-01 13:05:00.000000",
+      "timezone": "Asia/Riyadh"
+    },
+    "customer": {
+      "id": 9,
+      "name": "Sara Ali",
+      "mobile": "555555555",
+      "mobile_code": "+966",
+      "email": "sara@example.com",
+      "country": "SA",
+      "city": "Riyadh"
+    },
+    "items": [{ "id": 1, "product_id": 101, "quantity": 1 }]
+  }
+}

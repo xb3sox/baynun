@@ -25,6 +25,7 @@
     "./appointment-email-outbox": "./src/modules/appointments/notice-email.ts",
     "./billing-reconcile": "./src/modules/billing/reconcile.ts",
     "./billing-provider": "./src/modules/billing/provider.ts",
+    "./abandoned-carts": "./src/modules/whatsapp/abandoned-carts.ts",
     "./billing-win-back": "./src/modules/billing/win-back.ts",
     "./conversation-analysis": "./src/modules/analysis/service.ts",
     "./privacy-retention": "./src/modules/privacy/retention.ts",
