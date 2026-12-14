@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import {
+  GATE,
   evaluateGate,
   expectationFailures,
   isG11Run,
@@ -245,6 +247,7 @@ await test("a quota-exceeded or refused turn is told apart from a real answer", 
       {
         headers: {
           "content-type": "text/event-stream",
+          "x-ai-offline": "true",
           "x-conversation-id": `c${chats}`,
           "x-visitor-token": "t",
           ...(chats === 1
@@ -278,6 +281,7 @@ await test("refused and broken turns stay out of the chat latency and first-text
     return new Response(body, {
       headers: {
         "content-type": "text/event-stream",
+        "x-ai-offline": "true",
         "x-conversation-id": `c${chats}`,
         "x-visitor-token": "t",
         ...(kind === "refusal" ? { "x-refusal": "true" } : {}),
@@ -321,6 +325,7 @@ await test("a run sends the mix, threads the visitor session and summarises it",
         {
           headers: {
             "content-type": "text/event-stream",
+            "x-ai-offline": "true",
             "x-conversation-id": id,
             "x-visitor-token": `tok-${id}`,
           },
@@ -512,9 +517,12 @@ await test("below 50 RPS or the minimum duration a run is a smoke run, not G11 (
   assert.equal(isG11Run({ model: "real", rps: 50, durationS: 60 }), true);
 });
 
-await test("the model probe needs X-Ai-Offline for offline runs and its absence for real ones (#708)", async () => {
+/** @param {string | URL | Request} url */
+const urlOf = (url) => (url instanceof Request ? url.url : url.toString());
+
+await test("the model probe reads X-Ai-Offline from widget config, never a chat turn (#741)", async () => {
   const options = parseOptions([...REQUIRED, "--model", "offline"]);
-  /** @type {RequestInit[]} */
+  /** @type {{ url: string, init: RequestInit }[]} */
   const sent = [];
   const reply =
     (
@@ -522,25 +530,29 @@ await test("the model probe needs X-Ai-Offline for offline runs and its absence 
       /** @type {Record<string, string>} */ headers,
     ) =>
     /** @type {typeof fetch} */
-    async (_url, init) => {
-      sent.push(init ?? {});
-      return new Response("data: [DONE]\n\n", { status, headers });
+    async (url, init) => {
+      sent.push({ url: urlOf(url), init: init ?? {} });
+      return new Response("{}", { status, headers });
     };
   const offline = await probeModel(options, {
     fetchImpl: reply(200, { "x-ai-offline": "true" }),
   });
   assert.equal(offline.pass, true);
-  const body = sent[0]?.body;
-  assert.equal(typeof body, "string");
-  assert.equal(JSON.parse(/** @type {string} */ (body)).messages.length, 1);
   assert.equal(
-    new Headers(sent[0]?.headers).get("origin"),
+    new URL(sent[0]?.url ?? "").pathname,
+    "/api/widget/agent_1/config",
+  );
+  assert.equal(sent[0]?.init.method ?? "GET", "GET");
+  assert.equal(sent[0]?.init.body, undefined);
+  assert.equal(
+    new Headers(sent[0]?.init.headers).get("origin"),
     "https://shop.example",
   );
 
   const live = await probeModel(options, { fetchImpl: reply(200, {}) });
   assert.equal(live.pass, false);
   assert.match(live.message, /AI_CHAT_PROVIDER=offline/);
+  assert.ok(sent.every((s) => !s.url.includes("/chat/")));
 
   const broken = await probeModel(options, {
     fetchImpl: reply(403, { "x-ai-offline": "true" }),
@@ -560,4 +572,138 @@ await test("the model probe needs X-Ai-Offline for offline runs and its absence 
     ).pass,
     false,
   );
+});
+
+/**
+ * A chat mock whose turns answer with or without `X-Ai-Offline`.
+ * @param {(turn: number) => boolean} isOffline
+ */
+const offlineChat = (isOffline) => {
+  let chats = 0;
+  return /** @type {typeof fetch} */ (
+    async (url) => {
+      if (!new URL(urlOf(url)).pathname.endsWith("/chat/stream")) {
+        return new Response("{}", { status: 200 });
+      }
+      chats += 1;
+      return new Response(
+        `${frame({ type: "text-delta", delta: "hi" })}data: [DONE]\n\n`,
+        {
+          headers: {
+            "content-type": "text/event-stream",
+            "x-conversation-id": `c${chats}`,
+            "x-visitor-token": "t",
+            ...(isOffline(chats) ? { "x-ai-offline": "true" } : {}),
+          },
+        },
+      );
+    }
+  );
+};
+
+await test("an offline runner fails the gate and stops on a chat 2xx without X-Ai-Offline (#741)", async () => {
+  const options = parseOptions([...REQUIRED, "--rps", "50", "--duration", "1"]);
+  const report = await runLoad(options, {
+    fetchImpl: offlineChat((turn) => turn !== 2),
+    tickMs: 5,
+  });
+  assert.equal(report.routes.chat.liveTurns, 1);
+  assert.equal(report.gate.pass, false);
+  assert.match(report.gate.failures.join("\n"), /X-Ai-Offline/);
+  // It stopped early: a full second at 50 RPS sends 50 requests.
+  const sent = Object.values(report.routes).reduce((n, r) => n + r.sent, 0);
+  assert.ok(sent < 50, `sent ${sent} after a live turn`);
+});
+
+await test("a live turn cancels its stream and aborts requests in flight (#741)", async () => {
+  let cancelled = false;
+  let aborted = 0;
+  /** @type {typeof fetch} */
+  const fetchImpl = async (url, init) => {
+    const path = new URL(urlOf(url)).pathname;
+    if (path.endsWith("/chat/stream")) {
+      const body = new ReadableStream({
+        cancel: () => {
+          cancelled = true;
+        },
+      });
+      return new Response(body, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    }
+    // Other routes hang until the stop aborts them.
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        aborted += 1;
+        reject(init.signal?.reason);
+      });
+    });
+  };
+  const options = parseOptions([...REQUIRED, "--rps", "50", "--duration", "5"]);
+  const started = Date.now();
+  const report = await runLoad(options, { fetchImpl, tickMs: 5 });
+  assert.ok(Date.now() - started < 2000, "the run did not stop early");
+  assert.equal(cancelled, true);
+  assert.ok(aborted > 0);
+  assert.equal(report.routes.chat.liveTurns, 1);
+  assert.equal(report.routes.config.failed, 0);
+});
+
+await test("a real-model runner does not need X-Ai-Offline (#741)", async () => {
+  const options = parseOptions([
+    ...REQUIRED,
+    "--rps",
+    "20",
+    "--duration",
+    "1",
+    "--model",
+    "real",
+  ]);
+  const report = await runLoad(options, {
+    fetchImpl: offlineChat(() => false),
+    tickMs: 5,
+  });
+  assert.equal(report.routes.chat.liveTurns, 0);
+  assert.equal(report.routes.chat.ok, 2);
+});
+
+await test("merge sums live turns and fails on them (#741)", () => {
+  const part = passingReport();
+  part.routes.chat = route(5, { liveTurns: 2 });
+  const merged = mergeReports([
+    { ...part, rps: 25, runId: "a", startedAt: "2026-01-01T00:00:00.000Z" },
+    {
+      ...passingReport(),
+      rps: 25,
+      runId: "b",
+      startedAt: "2026-01-01T00:00:00.000Z",
+    },
+  ]);
+  assert.equal(merged.routes.chat.liveTurns, 2);
+  assert.match(merged.gate.failures.join("\n"), /X-Ai-Offline/);
+});
+
+await test("the workflow plan and isG11Run share the G11 thresholds (#741)", async () => {
+  const workflow = await readFile(
+    new URL(
+      "../../../.github/workflows/load-test-staging.yml",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(workflow, new RegExp(`r >= ${GATE.targetRps}\\b`));
+  assert.match(
+    workflow,
+    new RegExp(`min_duration=${GATE.minDurationS.offline}\\b`),
+  );
+  assert.match(
+    workflow,
+    new RegExp(`min_duration=${GATE.minDurationS.real}\\b`),
+  );
+  // Inputs have two decimals: 49.99 is a smoke run in both places.
+  assert.equal(
+    isG11Run({ model: "offline", rps: 49.99, durationS: 600 }),
+    false,
+  );
+  assert.equal(isG11Run({ model: "offline", rps: 50, durationS: 600 }), true);
 });

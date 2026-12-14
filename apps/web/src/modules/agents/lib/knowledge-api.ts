@@ -75,19 +75,13 @@ const uploadUrlSchema = z.object({
 export const sourcesKey = (orgId: string, agentId: string) =>
   ["sources", orgId, agentId] as const;
 
-const base = (orgId: string, agentId: string) =>
-  `/api/organizations/${orgId}/agents/${agentId}/sources`;
+const sources = () => api.organizations[":id"].agents[":agentId"].sources;
 
-const json = {
-  credentials: "include",
-  headers: { "content-type": "application/json" },
-} as const;
+const source = () => sources()[":sourceId"];
 
 /** The agent's sources, through the typed API client (#97). */
 export async function fetchSources(orgId: string, agentId: string) {
-  const res = await api.organizations[":id"].agents[":agentId"].sources.$get({
-    param: { id: orgId, agentId },
-  });
+  const res = await sources().$get({ param: { id: orgId, agentId } });
   if (!res.ok) throw await toApiError(res);
   return (await res.json()).sources;
 }
@@ -99,13 +93,13 @@ async function requestSourceStatus(
   sourceId: string,
   options: { jobId?: string; signal?: AbortSignal } = {},
 ) {
-  const query = options.jobId
-    ? `?${new URLSearchParams({ jobId: options.jobId })}`
-    : "";
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}${query}`, {
-    credentials: "include",
-    signal: options.signal,
-  });
+  const res = await source().$get(
+    {
+      param: { id: orgId, agentId, sourceId },
+      query: options.jobId ? { jobId: options.jobId } : {},
+    },
+    { init: { signal: options.signal } },
+  );
   if (!res.ok) throw await toApiError(res);
   return singleSourceSchema.parse(await res.json());
 }
@@ -215,12 +209,10 @@ export async function crawlWebsite(
   url: string,
   signal?: AbortSignal,
 ): Promise<CrawlResult> {
-  const res = await fetch(`${base(orgId, agentId)}/crawl`, {
-    ...json,
-    method: "POST",
-    body: JSON.stringify({ url }),
-    signal,
-  });
+  const res = await sources().crawl.$post(
+    { param: { id: orgId, agentId }, json: { url } },
+    { init: { signal } },
+  );
   if (!res.ok) throw await toApiError(res);
   const queued = queuedSchema.parse(await res.json());
   const { source, superseded } = await waitForJob(
@@ -258,10 +250,9 @@ export async function addInlineSource(
   agentId: string,
   input: InlineSourceInput,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/inline`, {
-    ...json,
-    method: "POST",
-    body: JSON.stringify(input),
+  const res = await sources().inline.$post({
+    param: { id: orgId, agentId },
+    json: input,
   });
   if (!res.ok) throw await toApiError(res);
   const queued = queuedSchema.parse(await res.json());
@@ -293,8 +284,8 @@ export async function fetchQaPairs(
   agentId: string,
   sourceId: string,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}/qa`, {
-    credentials: "include",
+  const res = await source().qa.$get({
+    param: { id: orgId, agentId, sourceId },
   });
   if (!res.ok) throw await toApiError(res);
   return qaPairsSchema.parse(await res.json()).pairs;
@@ -310,10 +301,9 @@ export async function updateQaSource(
   sourceId: string,
   content: string,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}/resync`, {
-    ...json,
-    method: "POST",
-    body: JSON.stringify({ content }),
+  const res = await source().resync.$post({
+    param: { id: orgId, agentId, sourceId },
+    json: { content },
   });
   if (!res.ok) throw await toApiError(res);
 }
@@ -323,14 +313,13 @@ export async function requestUpload(
   agentId: string,
   file: { name: string; size: number; contentType: KnowledgeUploadType },
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/upload-url`, {
-    ...json,
-    method: "POST",
-    body: JSON.stringify({
+  const res = await sources()["upload-url"].$post({
+    param: { id: orgId, agentId },
+    json: {
       filename: file.name,
       contentType: file.contentType,
       sizeBytes: file.size,
-    }),
+    },
   });
   if (!res.ok) throw await toApiError(res);
   return uploadUrlSchema.parse(await res.json());
@@ -398,11 +387,10 @@ export async function requestProcessing(
   sourceId: string,
   signal?: AbortSignal,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}/process`, {
-    method: "POST",
-    credentials: "include",
-    signal,
-  });
+  const res = await source().process.$post(
+    { param: { id: orgId, agentId, sourceId } },
+    { init: { signal } },
+  );
   if (!res.ok) throw await toApiError(res);
   return queuedSchema.parse(await res.json());
 }
@@ -439,10 +427,9 @@ export async function updateSourceSchedule(
   sourceId: string,
   syncSchedule: SyncSchedule,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}/schedule`, {
-    ...json,
-    method: "PATCH",
-    body: JSON.stringify({ syncSchedule }),
+  const res = await source().schedule.$patch({
+    param: { id: orgId, agentId, sourceId },
+    json: { syncSchedule },
   });
   if (!res.ok) throw await toApiError(res);
 }
@@ -452,9 +439,8 @@ export async function deleteSource(
   agentId: string,
   sourceId: string,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}`, {
-    method: "DELETE",
-    credentials: "include",
+  const res = await source().$delete({
+    param: { id: orgId, agentId, sourceId },
   });
   if (!res.ok) throw await toApiError(res);
 }
@@ -466,10 +452,9 @@ export async function setSourcePublished(
   sourceId: string,
   published: boolean,
 ) {
-  const res = await fetch(`${base(orgId, agentId)}/${sourceId}/publish`, {
-    ...json,
-    method: "PATCH",
-    body: JSON.stringify({ published }),
+  const res = await source().publish.$patch({
+    param: { id: orgId, agentId, sourceId },
+    json: { published },
   });
   if (!res.ok) throw await toApiError(res);
 }

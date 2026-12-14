@@ -1461,6 +1461,22 @@
         "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
         "generic": "Processing failed. Try again, or delete the source and add it again."
       },
+      "health": {
+        "title_one": "1 source may hurt your agent's answers",
+        "title_other": "{{count}} sources may hurt your agent's answers",
+        "unreadable": {
+          "reason": "Almost no readable text was found, for example a scanned PDF or an image.",
+          "fix": "Upload a version with selectable text, or paste the text as an article."
+        },
+        "duplicate": {
+          "reason": "Almost the same text as “{{name}}”.",
+          "fix": "Delete one of the two, so the agent reads one version."
+        },
+        "conflicting": {
+          "reason": "Gives a different value than “{{name}}” for the same fact.",
+          "fix": "Correct the outdated source so both agree, or delete it."
+        }
+      },
       "filter": {
         "searchLabel": "Search sources",
         "searchPlaceholder": "Search by name",

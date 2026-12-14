@@ -9,7 +9,8 @@ import { createDatabase } from "./server";
 import type { PgvectorVersionCheck } from "./pgvector";
 
 /**
- * Triggers that keep tax documents and the audit log append-only. A restore
+ * Triggers that keep tax documents and the audit log append-only, and the
+ * organisation data region fixed (#659). A restore
  * must bring every one of them back enabled (#703, go-live G5).
  */
 export const APPEND_ONLY_TRIGGERS = [
@@ -18,6 +19,7 @@ export const APPEND_ONLY_TRIGGERS = [
   { name: "tax_invoice_line_with_invoice", table: "tax_invoice_line" },
   { name: "tax_credit_note_append_only", table: "tax_credit_note" },
   { name: "audit_event_append_only", table: "audit_event" },
+  { name: "organization_region_fixed", table: "organization" },
 ] as const;
 
 /** Tables whose row counts are compared with the source after a restore. */
