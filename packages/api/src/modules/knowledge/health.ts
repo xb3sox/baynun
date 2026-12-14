@@ -193,8 +193,9 @@ function toNumber(text: string): string {
   const plain = /^\d{1,3}(?:,\d{3})+$/.test(text)
     ? text.replace(/,/g, "")
     : text.replace(",", ".");
-  // Long digit runs (phone, account numbers) stay exact strings.
-  if (plain.replace(".", "").length > 15) return plain;
+  // Identifiers stay exact: a leading zero ("0012", "05…") or a long digit
+  // run (phone, account numbers) is meaningful, unlike in "0.5".
+  if (/^0\d/.test(plain) || plain.replace(".", "").length > 15) return plain;
   const value = Number(plain);
   return Number.isFinite(value) ? String(value) : plain;
 }

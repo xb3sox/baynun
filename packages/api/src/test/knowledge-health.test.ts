@@ -324,6 +324,17 @@ describe("checkKnowledgeHealth edge cases", () => {
     expect(results.every((r) => r.status === "healthy")).toBe(true);
   });
 
+  it("keeps leading zeros in identifiers", () => {
+    const results = checkKnowledgeHealth([
+      text("a", ["Account number: 0012345678", PARAGRAPH_RETURNS], [], "file"),
+      text("b", ["Account number: 12345678", PARAGRAPH_SHIPPING], [], "file"),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([
+      "conflicting",
+      "conflicting",
+    ]);
+  });
+
   it("handles no sources", () => {
     expect(checkKnowledgeHealth([])).toEqual([]);
   });
