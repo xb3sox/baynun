@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
 import * as z from "zod";
 
-import { HttpStatusCode } from "@workspace/shared/constants";
+import { BRAND, HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../env";
@@ -26,7 +26,7 @@ const MAX_SEARCH_BYTES = 512 * 1024;
 const MAX_PAGE_BYTES = 1024 * 1024;
 /** More `site:` operators than this make a poor query; results are filtered anyway. */
 const MAX_SITE_OPERATORS = 5;
-const USER_AGENT = "WasilBot/1.0 (+https://wasil.ai)";
+const USER_AGENT = `${BRAND.name}Bot/1.0 (+${BRAND.url})`;
 
 /** ASCII host names with a dot and an alphabetic (or punycode) TLD. */
 const DOMAIN_PATTERN =

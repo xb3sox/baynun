@@ -1,7 +1,7 @@
 /** @import { Bundle, WasilEvent, Z, ZapierRequestOptions } from "./types" */
 
 /** Wasil's production address (the same in every Zapier app version). */
-export const BASE_URL = "https://app.wasil.ai";
+export const BASE_URL = "https://app.baynun.com";
 
 /**
  * @param {string} path Under `/api/v1`, starting with `/`.

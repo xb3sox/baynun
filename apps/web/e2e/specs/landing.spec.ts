@@ -59,7 +59,7 @@ const cases = [
   {
     locale: "ar",
     dir: "rtl",
-    h1: "عملاؤك يسألون، وواصل يجيب بالعربية",
+    h1: "عملاؤك يسألون، وبَيْنُون يجيب بالعربية",
     cta: "أنشئ وكيلك",
     faq: "هل يعمل على واتساب؟",
     answer: "ليس بعد.",
@@ -72,7 +72,7 @@ const cases = [
   {
     locale: "en",
     dir: "ltr",
-    h1: "Customers ask. Wasil answers in Arabic.",
+    h1: "Customers ask. Baynun answers in Arabic.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
     answer: "Not yet.",

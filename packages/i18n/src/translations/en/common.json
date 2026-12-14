@@ -2,7 +2,7 @@
   "docs": {
     "label": "Help centre",
     "title": "How can we help?",
-    "description": "Short guides to setting up Wasil, adding your content and putting your agent on your website.",
+    "description": "Short guides to setting up Baynun, adding your content and putting your agent on your website.",
     "searchLabel": "Search the help centre",
     "searchPlaceholder": "For example: embed code",
     "search": "Search",
@@ -379,14 +379,14 @@
       "help": "Help centre"
     },
     "welcome": {
-      "subject": "Your Wasil workspace is ready",
+      "subject": "Your Baynun workspace is ready",
       "preview": "Add a source so your agent can start answering.",
       "heading": "Your workspace is ready",
       "body": "Add your website link or a file so your agent can answer customers from it. Then publish it on your site.",
       "cta": "Add a source"
     },
     "trialEnding": {
-      "subject": "Your Wasil trial ends soon",
+      "subject": "Your Baynun trial ends soon",
       "preview": "Choose a plan to keep automatic replies on.",
       "heading": "Your trial ends on {{date}}",
       "body": "After that date, automatic replies pause until you choose a plan. Your sources and conversations stay saved.",
@@ -414,30 +414,30 @@
       "cta": "Open conversation"
     },
     "paymentFailed": {
-      "subject": "Your Wasil payment didn't go through",
+      "subject": "Your Baynun payment didn't go through",
       "preview": "Update your payment method to keep your plan active.",
       "heading": "Your payment didn't go through",
       "body": "We couldn't charge {{amount}} for your {{plan}} plan. Update your payment method to keep your plan active.",
       "cta": "Update payment"
     },
     "priceChange": {
-      "subject": "Your Wasil plan price changes at renewal",
+      "subject": "Your Baynun plan price changes at renewal",
       "preview": "Your next period renews at the new price.",
       "heading": "Your plan price is changing",
       "body": "Your plan renews on {{date}} at {{amount}} instead of {{previousAmount}}. The new price applies only if you pay the renewal invoice; your current period is not affected.",
       "cta": "Review renewal"
     },
     "renewalNotice": {
-      "subject": "Your Wasil annual plan renews soon",
+      "subject": "Your Baynun annual plan renews soon",
       "preview": "Your yearly renewal invoice is ready.",
       "heading": "Your annual plan renews soon",
       "body": "Your annual plan ends on {{date}}. Its renewal invoice of {{amount}}, VAT included, is ready on your billing page: pay it to keep your plan. Nothing is charged until you pay it.",
       "cta": "Review renewal"
     },
     "renewalOverdue": {
-      "subject": "Your Wasil renewal is unpaid",
-      "reminderSubject": "Reminder: your Wasil renewal is still unpaid",
-      "finalSubject": "Your Wasil plan moves to Free tomorrow",
+      "subject": "Your Baynun renewal is unpaid",
+      "reminderSubject": "Reminder: your Baynun renewal is still unpaid",
+      "finalSubject": "Your Baynun plan moves to Free tomorrow",
       "preview": "Pay your renewal to keep your plan.",
       "finalPreview": "Pay today to keep your plan.",
       "heading": "Your renewal is still unpaid",
@@ -446,28 +446,28 @@
       "cta": "Pay renewal"
     },
     "planDowngraded": {
-      "subject": "Your Wasil workspace moved to the Free plan",
+      "subject": "Your Baynun workspace moved to the Free plan",
       "preview": "Your renewal was not paid.",
       "heading": "Your workspace is on the Free plan",
       "body": "Your renewal was not paid, so your workspace moved to the Free plan and the renewal invoice was canceled. Your data is kept; choose a plan any time to upgrade again.",
       "cta": "Choose a plan"
     },
     "paymentReceipt": {
-      "subject": "Your Wasil receipt",
+      "subject": "Your Baynun receipt",
       "preview": "Payment received for your {{plan}} plan.",
       "heading": "Payment received",
       "body": "We received {{amount}} for your {{plan}} plan on {{date}}.",
       "cta": "View receipt"
     },
     "exportReady": {
-      "subject": "Your Wasil export is ready",
+      "subject": "Your Baynun export is ready",
       "preview": "Your file is ready to download.",
       "heading": "Your export is ready",
       "body": "Your file is ready to download. The link expires on {{date}}.",
       "cta": "Download export"
     },
     "securityAlert": {
-      "subject": "New sign-in to your Wasil account",
+      "subject": "New sign-in to your Baynun account",
       "preview": "Check this sign-in if it wasn't you.",
       "heading": "New sign-in to your account",
       "body": "Someone signed in to your account from {{device}} on {{time}}. If this was you, no action is needed.",
@@ -475,7 +475,7 @@
       "cta": "Secure account"
     },
     "weeklyReport": {
-      "subject": "Your weekly Wasil report",
+      "subject": "Your weekly Baynun report",
       "preview": "{{conversations}} conversations last week in {{workspace}}.",
       "heading": "Weekly report: {{workspace}}",
       "period": "{{period}}, UTC days.",
@@ -515,42 +515,42 @@
     "waitlist": {
       "unsubscribe": "Leave the waitlist",
       "confirm": {
-        "subject": "Confirm your place on the Wasil waitlist",
+        "subject": "Confirm your place on the Baynun waitlist",
         "preview": "One click and you are on the list.",
         "heading": "Confirm your email",
-        "body": "You asked to join the Wasil waitlist. Confirm your email so we can tell you when your beta invite is ready.",
+        "body": "You asked to join the Baynun waitlist. Confirm your email so we can tell you when your beta invite is ready.",
         "note": "If you did not ask for this, ignore this email and you will not hear from us again.",
         "cta": "Confirm my email"
       },
       "invite": {
-        "subject": "Your Wasil beta invite is ready",
+        "subject": "Your Baynun beta invite is ready",
         "preview": "Create your account and connect your store.",
         "heading": "Your beta invite is here",
-        "body": "You are one of the first stores we are inviting to Wasil. Create your account and connect your store to get started.",
+        "body": "You are one of the first stores we are inviting to Baynun. Create your account and connect your store to get started.",
         "note": "The link opens signup with your email already filled in.",
         "cta": "Create my account"
       },
       "launch": {
-        "subject": "Wasil is now open to every store",
+        "subject": "Baynun is now open to every store",
         "preview": "Create your account and connect your store.",
-        "heading": "Wasil is live",
-        "body": "Thank you for waiting with us. Wasil is now open: create your account and let your agent answer your customers in Arabic.",
-        "note": "You get this email because you joined the Wasil waitlist.",
+        "heading": "Baynun is live",
+        "body": "Thank you for waiting with us. Baynun is now open: create your account and let your agent answer your customers in Arabic.",
+        "note": "You get this email because you joined the Baynun waitlist.",
         "cta": "Create my account"
       }
     },
     "winBack": {
-      "subject": "Your Wasil assistant is ready when you are",
+      "subject": "Your Baynun assistant is ready when you are",
       "preview": "Your workspace and knowledge are still here.",
-      "heading": "Come back to Wasil",
-      "body": "You canceled your Wasil plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
+      "heading": "Come back to Baynun",
+      "body": "You canceled your Baynun plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
       "note": "This is the only email we send about your cancellation.",
       "cta": "See plans",
       "unsubscribe": "Stop these emails"
     }
   },
-  "brand": "Wasil AI",
-  "wordmark": "Wasil",
+  "brand": "Baynun AI",
+  "wordmark": "Baynun",
   "common": {
     "loading": "Loading…",
     "jumpToEnd": "Jump to latest message",
