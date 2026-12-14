@@ -81,6 +81,16 @@ export const expectScreen = async (
   await settle(page);
   if (runId) await normalizeRunId(page, runId);
   await fixVolatileText(page);
+  // Baseline job only: the visible text per screen, so two passes that
+  // differ show which text changed (pixels alone do not say).
+  if (process.env.VISUAL_TEXT_LOG === "1") {
+    const text = await page.evaluate(() =>
+      document.body.innerText.replace(/\s+/g, " ").trim(),
+    );
+    console.log(
+      `[visual-text] ${route.name}-${locale}-${theme}-${viewport}: ${text}`,
+    );
+  }
 
   await expect
     .soft(page)
