@@ -900,7 +900,10 @@ function boot() {
 
     function forgetVisitor() {
       visitorGen += 1;
-      if (session) expire();
+      // Also with no session yet (a first message that failed): the old
+      // user's messages leave the screen either way. Not "expired" for B.
+      expire();
+      expired = false;
       pre = null;
       held = null;
       preForm?.remove();
@@ -1354,6 +1357,10 @@ function boot() {
       expired = false;
       updateBanner();
       showError(null);
+      // This turn belongs to the site's user now; a switch mid-turn (noticed
+      // by any later read) makes the rest of it stale.
+      const gen = visitorGen;
+      const isStale = () => gen !== visitorGen;
       const userMsg = pending ?? { role: "user", text };
       // The stored copy already on screen stands for a retried stored turn.
       const retry = storedRetry(messages, userMsg.storedId, !!liveSession());
@@ -1365,12 +1372,11 @@ function boot() {
       }
       shown.el?.classList.remove("failed");
       const fail = (kind: ErrorKind, canRetry = true, message?: string) => {
+        if (isStale()) return;
         shown.el?.classList.add("failed");
         showError(
           kind,
-          canRetry
-            ? retryAs(visitorGen, () => void send(text, userMsg))
-            : undefined,
+          canRetry ? retryAs(gen, () => void send(text, userMsg)) : undefined,
           message,
         );
       };
@@ -1395,6 +1401,7 @@ function boot() {
         ) {
           // The stored conversation is gone, its token was rejected, or it
           // belongs to another signed-in user (#514): start fresh once.
+          if (isStale()) return;
           expire();
           setBusy(false);
           // A new conversation stores the turn afresh.
@@ -1449,13 +1456,15 @@ function boot() {
         let complete = false;
         let frame = 0;
         const parse = createSseParser((event) => {
+          // A user switch mid-stream: the rest of A's answer is not shown.
+          if (isStale()) return;
           if (event.type === "text-delta" && typeof event.delta === "string") {
             reply ??= add({ role: "assistant", text: "" });
             reply.text += event.delta;
             typing.hidden = true;
             frame ||= requestAnimationFrame(() => {
               frame = 0;
-              if (reply) render(reply);
+              if (reply && !isStale()) render(reply);
             });
           } else if (event.type === "error") {
             broken = true;
@@ -1481,13 +1490,15 @@ function boot() {
         // A body that ends without [DONE] was cut off mid-answer.
         if (!complete) broken = true;
         cancelAnimationFrame(frame);
-        if (reply) render(reply);
+        if (reply && !isStale()) render(reply);
         // Still busy while reconciling, so a second send cannot interleave.
         typing.hidden = true;
         // A failure the server reported is shown now, not after the history
         // read (bounded by HISTORY_READ_TIMEOUT_MS).
         if (failed) fail("generic", true, failed);
         const added = (await sync(true)) ?? [];
+        // The site's user changed during this turn: nothing of it is shown.
+        if (isStale()) return;
         // This turn's stored answer, whichever read (this one or a poll) fetched it.
         const answer = findAnswer(messages, userMsg.storedId);
         const done = reply && !broken ? reply : answer;

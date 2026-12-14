@@ -242,6 +242,53 @@ test("a failed message's retry does not survive a user switch", async ({
   // B clicks the retry A left behind: nothing of A's goes out as B.
   await retry.click();
   await expect(retry).toBeHidden();
+  await expect(page.getByText("A only")).toHaveCount(0);
   await page.waitForTimeout(300);
+  expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
+});
+
+test("a reply still streaming at a user switch leaves nothing of A's behind", async ({
+  page,
+}) => {
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const streams = await stubSiteAndApi(page, {
+    preChat: false,
+    onStream: async (route) => {
+      await released;
+      // Cut off mid-answer: no done event.
+      await route.fulfill({
+        headers: {
+          ...CORS,
+          "content-type": "text/event-stream",
+          "X-Conversation-Id": "conv-1",
+          "X-Visitor-Token": "token-1",
+        },
+        body: 'data: {"type":"text-delta","delta":"Half"}\n\n',
+      });
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "A streaming");
+  await expect.poll(() => streams.length).toBe(1);
+
+  await page.evaluate(() => {
+    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
+      .WasilWidgetConfig;
+    if (config) config.identity = { userId: "user-b", signature: "bb" };
+  });
+  release?.();
+
+  // The turn's own follow-up read notices the switch: no retry of A's text
+  // is offered to B, and A's messages are gone.
+  await expect(page.getByText("A streaming")).toHaveCount(0, {
+    timeout: 10_000,
+  });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
+  await expect(page.getByText("Half")).toHaveCount(0);
   expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
 });
