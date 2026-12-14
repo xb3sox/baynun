@@ -83,22 +83,35 @@ These are **targets**, not measured gates. They need a staging host and a load t
 
 ### 3.5 UX gates (#357)
 
-Run inside the E2E route matrix (`apps/web/e2e/routes.ts`,
-`helpers/a11y.ts`: every route × ar/en × light/dark × 375/1440) in
-`e2e-web.yml`. Command: `pnpm --filter web exec playwright test e2e/specs/a11y.spec.ts e2e/specs/a11y.authenticated.spec.ts`.
+Run inside the E2E route matrix (`apps/web/e2e/routes.ts`; checks in
+`helpers/a11y.ts` and `helpers/ux-gates.ts`) in `e2e-web.yml`, on every pull
+request (Chrome) and on `main` (Chrome, Firefox, Safari). Every public and
+dashboard route is checked; a failing route fails the job.
 
-| Gate                | Threshold                                                                                                                                                                                               | Status              |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------ |
-| Accessibility       | axe WCAG 2.2 A/AA: 0 violations (any impact)                                                                                                                                                            | In CI (#96)         |
-| Target size         | 0 targets < 24 px (axe `target-size`, WCAG 2.5.8)                                                                                                                                                       | In CI (part of axe) |
-| Layout              | 0 horizontal overflow at 375 and 1440                                                                                                                                                                   | In CI               |
-| Locale              | `lang` and `dir` match the locale; theme class matches                                                                                                                                                  | In CI               |
-| i18n                | 0 Latin UI words on `/ar` pages outside the allow-list (brand, file formats, key names)                                                                                                                 | In CI (all routes)  |
-| Reduced motion      | landing (ar, en): 0 transform animations under `prefers-reduced-motion: reduce`                                                                                                                         | In CI               |
-| Visual regression   | 12 key screens × ar/en × light/dark × 390/1440 (`e2e/specs/visual*.spec.ts`, Chrome): 0 differing pixels (per-pixel colour `threshold` 0.02); dates, relative times, footer year and app version masked | In CI               |
-| Token drift         | no new off-token colours, radii or font sizes per route                                                                                                                                                 | Planned (#357)      |
-| 320 px / 200 % zoom | reflow with no clipping                                                                                                                                                                                 | Planned (#357)      |
-| Performance         | LCP ≤ 2.5 s, CLS ≤ 0.1, INP ≤ 200 ms (mobile)                                                                                                                                                           | Partial (#97), §3.6 |
+Command (app running, or let Playwright start it):
+`pnpm with-env pnpm --filter web exec playwright test e2e/specs/a11y.spec.ts e2e/specs/a11y.authenticated.spec.ts`
+
+| Gate              | Threshold                                                                                                                                                         | Where                                      | Status              |
+| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------- | :------------------ |
+| Accessibility     | axe WCAG 2.2 A/AA: 0 violations of any impact (stricter than 0 critical / 0 serious)                                                                              | matrix: ar/en × light/dark × 375/1440      | In CI (#96)         |
+| Target size       | 0 targets < 24 px (axe `target-size`, WCAG 2.5.8)                                                                                                                 | matrix                                     | In CI (part of axe) |
+| Layout            | 0 horizontal overflow                                                                                                                                             | matrix                                     | In CI               |
+| Reflow            | 0 horizontal scroll and 0 text cut off at the viewport edge at 320 px (WCAG 1.4.10) and at 200 % zoom (640 × 450 CSS px, 1.4.4)                                   | ar/en × {320, zoom200}                     | In CI               |
+| Locale            | `lang` and `dir` match the locale; theme class matches                                                                                                            | matrix                                     | In CI               |
+| i18n              | 0 Latin UI words on `/ar` outside the allow-list (`ARABIC_LATIN_ALLOWED`: brand, file formats, key names)                                                         | matrix, ar                                 | In CI               |
+| Reduced motion    | 0 transform / translate / scale / rotate animations under `prefers-reduced-motion: reduce`, after scrolling every scene into view                                 | ar/en × {320, 1440}, every route           | In CI               |
+| Token drift       | 0 colours, corner radii or font sizes outside the design tokens beyond the route's committed baseline (`e2e/token-baselines/`)                                    | matrix, Chromium                           | In CI               |
+| Visual regression | 12 key screens × ar/en × light/dark × 390/1440: 0 differing pixels (per-pixel colour `threshold` 0.02); dates, relative times, footer year and app version masked | `e2e/specs/visual*.spec.ts`, Chrome (#389) | In CI               |
+| Performance       | LCP ≤ 2.5 s, CLS ≤ 0.1, INP ≤ 200 ms (mobile)                                                                                                                     | Lighthouse                                 | Partial (#97), §3.6 |
+
+**Token drift baseline.** A value counts as on-token when a CSS custom
+property on the page resolves to it (in the current theme); square, pill and
+circle corners are ignored. Each route's off-token values today are the
+baseline, so only new ones fail. Recording adds to the files (a late-loading
+section is in one run and not the next), so record two or three times; delete
+a file to start it over. Refresh after an intended design change, in an
+owner-approved PR:
+`E2E_UPDATE_TOKENS=1 pnpm with-env pnpm --filter web exec playwright test e2e/specs/a11y.spec.ts e2e/specs/a11y.authenticated.spec.ts --project='chrome*' -g "routes fit"`
 
 Visual baselines live in `apps/web/e2e/__screenshots__/` and come from CI (Chrome on Linux, `ubuntu-24.04`): add the `update-visual-baselines` label to a PR and `visual-baselines.yml` renders them read-only, checks they are stable, and commits the changed PNGs to the branch. Retrigger CI after that commit (a bot push starts no workflow) and review the PNG diff. Change them only in an owner-approved PR. The Founding-50 block on `/pricing` closes on 2027-02-01 (`FOUNDING_OFFER.signBefore`): the `pricing-*` baselines must be regenerated then.
 

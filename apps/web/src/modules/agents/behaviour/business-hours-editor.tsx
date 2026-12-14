@@ -110,7 +110,7 @@ export function BusinessHoursEditor({
           if (result.patch) mutation.mutate({ businessHours: result.patch });
         }}
       >
-        <fieldset disabled={!canEdit} className="flex flex-col gap-5">
+        <fieldset disabled={!canEdit} className="flex min-w-0 flex-col gap-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
               <Label htmlFor={`${ID}-enabled`}>
@@ -158,7 +158,7 @@ export function BusinessHoursEditor({
           </Field>
 
           <fieldset
-            className="flex flex-col gap-2"
+            className="flex min-w-0 flex-col gap-2"
             aria-describedby={error ? `${ID}-error` : undefined}
           >
             <legend className="mb-2 text-sm font-medium">
@@ -200,11 +200,14 @@ export function BusinessHoursEditor({
                         const isInvalid =
                           error?.invalidSlots.includes(index) ?? false;
                         return (
-                          <div key={index} className="flex items-center gap-2">
+                          <div
+                            key={index}
+                            className="flex max-w-full min-w-0 items-center gap-2"
+                          >
                             <Input
                               type="time"
                               dir="ltr"
-                              className="w-32"
+                              className="w-32 min-w-0"
                               value={slot.startTime}
                               aria-label={t("agents.behaviour.hours.opensAt", {
                                 day: dayName,
@@ -220,7 +223,7 @@ export function BusinessHoursEditor({
                             <Input
                               type="time"
                               dir="ltr"
-                              className="w-32"
+                              className="w-32 min-w-0"
                               value={slot.endTime}
                               aria-label={t("agents.behaviour.hours.closesAt", {
                                 day: dayName,
