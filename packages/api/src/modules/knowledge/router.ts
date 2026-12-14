@@ -9,6 +9,7 @@ import {
   eq,
   getTableColumns,
   inArray,
+  lt,
   or,
   sql,
 } from "@workspace/db";
@@ -45,6 +46,7 @@ import { assertAgentInWorkspace } from "../chat/service";
 import { canonicalizeUrl, resolveCrawlSeed } from "./crawler";
 import { assertEmbeddingMigrationTarget } from "./embedding-migration";
 import { publicFailureReason } from "./failure-reason";
+import { checkKnowledgeHealth, HEALTH_MAX_CHUNKS } from "./health";
 import {
   isPublishableSource,
   publishSourceInputSchema,
@@ -630,6 +632,72 @@ export const knowledgeRouter = new Hono()
               : null,
           };
         }),
+      });
+    },
+  )
+  .get(
+    "/health",
+    (c, next) =>
+      enforceMembership({
+        organizationId: c.req.param("id") ?? "",
+      })(c, next),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
+      await assertAgentInWorkspace(workspaceId, agentId);
+
+      // Only ready sources hold the text the agent answers from; a failed
+      // one already says why on its lastError.
+      const sources = await db
+        .select({
+          id: dataSource.id,
+          name: dataSource.name,
+          type: dataSource.type,
+        })
+        .from(dataSource)
+        .where(
+          and(
+            eq(dataSource.workspaceId, workspaceId),
+            eq(dataSource.agentId, agentId),
+            eq(dataSource.status, "ready"),
+          ),
+        )
+        .orderBy(desc(dataSource.createdAt));
+
+      const chunks = sources.length
+        ? await db
+            .select({
+              sourceId: documentChunk.sourceId,
+              content: documentChunk.content,
+            })
+            .from(documentChunk)
+            .where(
+              and(
+                eq(documentChunk.workspaceId, workspaceId),
+                inArray(
+                  documentChunk.sourceId,
+                  sources.map((source) => source.id),
+                ),
+                // Only each source's start is checked: a bounded read.
+                lt(documentChunk.chunkIndex, HEALTH_MAX_CHUNKS),
+              ),
+            )
+            .orderBy(asc(documentChunk.sourceId), asc(documentChunk.chunkIndex))
+        : [];
+      const chunksBySource = new Map<string, string[]>();
+      for (const chunk of chunks) {
+        const list = chunksBySource.get(chunk.sourceId) ?? [];
+        list.push(chunk.content);
+        chunksBySource.set(chunk.sourceId, list);
+      }
+
+      return c.json({
+        sources: checkKnowledgeHealth(
+          sources.map((source) => ({
+            ...source,
+            chunks: chunksBySource.get(source.id) ?? [],
+          })),
+        ),
       });
     },
   )
