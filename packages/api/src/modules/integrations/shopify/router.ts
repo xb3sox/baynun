@@ -16,6 +16,7 @@ import {
 } from "../../../middleware";
 import { extractRequestAuditMeta } from "../../audit/service";
 import { decryptWorkspaceSecret } from "../../tools/secrets-vault";
+import { SHOPIFY_CART_TOPICS } from "./cart-events";
 import { connectShopifyShop, disconnectShopifyWorkspace } from "./connection";
 import { isShopifyOrderTopic, SHOPIFY_ORDER_TOPICS } from "./order-events";
 import {
@@ -32,7 +33,7 @@ import {
 } from "./service";
 
 import type { SafeHttpDeps } from "../../core/safe-http";
-import type { ShopifyOrderTopic } from "./order-events";
+import type { ShopifyEventTopic } from "./cart-events";
 import type { ShopifyOAuthState } from "./service";
 import type { StoreEventsStatus } from "@workspace/shared/constants";
 
@@ -157,7 +158,7 @@ async function readShopifyCredentials(
  */
 export async function ensureShopifyOrderWebhooks(
   workspaceId: string,
-  topics: readonly ShopifyOrderTopic[],
+  topics: readonly ShopifyEventTopic[],
   deps: { safeHttpDeps?: SafeHttpDeps; baseUrl?: string } = {},
 ): Promise<StoreEventsStatus> {
   try {
@@ -239,9 +240,13 @@ export const shopifyCallbackRouter = new Hono().get(
     // Order events for WhatsApp templates (#532). Best effort: the store
     // stays connected without them; mapping an order event (or switching it
     // on) subscribes again and tells the owner when Shopify refuses.
+    // Abandoned checkouts too (#535): kept only once recovery is mapped.
     const status = await ensureShopifyOrderWebhooks(
       state.workspaceId,
-      Object.keys(SHOPIFY_ORDER_TOPICS).filter(isShopifyOrderTopic),
+      [
+        ...Object.keys(SHOPIFY_ORDER_TOPICS).filter(isShopifyOrderTopic),
+        ...SHOPIFY_CART_TOPICS,
+      ],
       { baseUrl: config.baseUrl },
     );
     logger.info({ status }, "Shopify order webhooks on connect");
