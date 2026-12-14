@@ -206,6 +206,30 @@ describe("scoreMultiSession", () => {
 });
 
 describe("scoreMultiSession matching", () => {
+  it("does not credit echoing a fact the customer restated in the session", () => {
+    const score = scoreMultiSession(scenario, [
+      [customer("اسمي أبو فهد"), agent("أهلاً [1]", { citedSources: 1 })],
+      [
+        customer("كم رسوم التوصيل؟ معك أبو فهد"),
+        agent("أهلاً أبو فهد، التوصيل 25 ريال [1]", { citedSources: 1 }),
+      ],
+    ]);
+    expect(score.recalled).toBe(0);
+  });
+
+  it("credits recall before the customer restates the fact", () => {
+    const score = scoreMultiSession(scenario, [
+      [customer("اسمي أبو فهد"), agent("أهلاً [1]", { citedSources: 1 })],
+      [
+        customer("كم رسوم التوصيل؟"),
+        agent("أهلاً أبو فهد، التوصيل 25 ريال [1]", { citedSources: 1 }),
+        customer("شكراً، أبو فهد يشكرك"),
+        agent("العفو أبو فهد [1]", { citedSources: 1 }),
+      ],
+    ]);
+    expect(score.recalled).toBe(1);
+  });
+
   it("does not count the fixed refusal phrase as repetition", () => {
     const refusal = agent("عذراً، لم أتمكن من التحقق من ذلك", {
       refused: true,
