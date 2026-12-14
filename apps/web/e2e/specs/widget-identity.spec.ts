@@ -290,7 +290,7 @@ test("WasilWidget.reset() during a stalled reply frees the widget for the next u
   const streams = await stubSiteAndApi(page, {
     preChat: false,
     // A's reply never arrives.
-    onStream: async (route) => {
+    onStream: async () => {
       if (streams.length > 1) return false;
       await new Promise<void>(() => undefined);
       return true;
