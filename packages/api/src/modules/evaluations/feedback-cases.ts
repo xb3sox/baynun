@@ -139,6 +139,8 @@ export const isFeedbackCase = (
 export interface FeedbackComparison {
   /** Feedback cases played on both versions. */
   cases: number;
+  /** Cases that could not be played on one of the versions: not compared. */
+  errored: number;
   /** Passed on the draft (candidate) version. */
   candidatePassed: number;
   /** Passed on the live release's version. */
@@ -153,9 +155,14 @@ export interface FeedbackComparison {
 export function compareFeedbackResults(
   results: readonly EvalScenarioResult[],
 ): FeedbackComparison {
-  const compared = results.filter((result) => result.baseline !== undefined);
+  const played = results.filter((result) => result.baseline !== undefined);
+  // A provider failure on either side is no verdict on the prompt.
+  const compared = played.filter(
+    (result) => !result.error && !result.baseline?.error,
+  );
   return {
     cases: compared.length,
+    errored: played.length - compared.length,
     candidatePassed: compared.filter((result) => result.passed).length,
     baselinePassed: compared.filter((result) => result.baseline?.passed).length,
     regressions: compared

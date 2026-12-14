@@ -415,7 +415,12 @@ export async function executeEvalRun(input: {
           ? { passed: false, error: baseline.error }
           : { passed: baseline.passed };
       }
-      results.push(result);
+      // Privacy (issue #611): a feedback case's chat is never stored with
+      // the run, so erasing the conversation (which erases the case) leaves
+      // none of the customer's words behind.
+      results.push(
+        isFeedbackCase(scenario) ? { ...result, transcript: [] } : result,
+      );
     }
     const passedCount = results.filter((result) => result.passed).length;
     await finishRun(run.id, {

@@ -176,7 +176,7 @@ export function FeedbackComparisonCard({
   comparison: FeedbackComparison;
 }) {
   const { t } = useTranslation("dashboard");
-  if (comparison.cases === 0) return null;
+  if (comparison.cases + comparison.errored === 0) return null;
   return (
     <div className="bg-card flex flex-col gap-2 rounded-lg border p-4 text-sm">
       <p className="font-medium">
@@ -191,6 +191,11 @@ export function FeedbackComparisonCard({
           total: comparison.cases,
         })}
       </p>
+      {comparison.errored > 0 && (
+        <p className="text-muted-foreground text-xs">
+          {t("agents.evals.feedback.errored", { errored: comparison.errored })}
+        </p>
+      )}
       {comparison.changedFields.length > 0 && (
         <p className="text-muted-foreground text-xs">
           {t("agents.evals.feedback.changed", {

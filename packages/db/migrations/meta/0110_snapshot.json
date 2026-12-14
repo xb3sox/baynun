@@ -1,5 +1,5 @@
 {
-  "id": "dad02359-7834-4699-a53f-8c0110b20cd6",
+  "id": "8de5a73f-90ba-4522-a716-83723d0519d2",
   "prevId": "742147b4-1e98-4da0-ad95-58007e2382e4",
   "version": "7",
   "dialect": "postgresql",
@@ -10861,6 +10861,21 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_eval_scenario_source_conversation_idx": {
+          "name": "agent_eval_scenario_source_conversation_idx",
+          "columns": [
+            {
+              "expression": "source_conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

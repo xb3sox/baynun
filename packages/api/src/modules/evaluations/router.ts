@@ -124,6 +124,13 @@ const canPublish = (c: Context, next: Next) =>
     permissions: { agent: ["publish"] },
   })(c, next);
 
+function caseExists(): HttpException {
+  return new HttpException(HttpStatusCode.CONFLICT, {
+    code: "eval.case_exists",
+    message: "This conversation is already a test case",
+  });
+}
+
 function scenarioNotFound(): HttpException {
   return new HttpException(HttpStatusCode.NOT_FOUND, {
     code: "error.not_found",
@@ -146,12 +153,15 @@ function scenarioScope(workspaceId: string, agentId: string, id: string) {
 async function insertScenarioUnderLimit(
   tx: Tx,
   values: typeof agentEvalScenario.$inferInsert,
+  /** Runs under the lock, before the insert (e.g. a duplicate check). */
+  beforeInsert?: () => Promise<void>,
 ) {
   await tx
     .select({ id: agent.id })
     .from(agent)
     .where(eq(agent.id, values.agentId))
     .for("update");
+  await beforeInsert?.();
   const [existing] = await tx
     .select({ n: count() })
     .from(agentEvalScenario)
@@ -315,41 +325,43 @@ export const evalsRouter = new Hono()
           message: "The conversation has no customer messages to replay",
         });
       }
-      const scenario = await db.transaction(async (tx) => {
-        const [saved] = await tx
-          .select({ id: agentEvalScenario.id })
-          .from(agentEvalScenario)
-          .where(
-            and(
-              eq(agentEvalScenario.workspaceId, workspaceId),
-              eq(agentEvalScenario.sourceConversationId, source.id),
-            ),
-          )
-          .limit(1);
-        if (saved) {
-          throw new HttpException(HttpStatusCode.CONFLICT, {
-            code: "eval.case_exists",
-            message: "This conversation is already a test case",
-          });
-        }
-        return insertScenarioUnderLimit(tx, {
-          workspaceId,
-          agentId: found.id,
-          name:
-            body.name ??
-            `${verdict === "good" ? "👍" : "👎"} ${firstTurn.slice(0, 80)}`,
-          persona: `A real customer (conversation rated ${verdict}); their messages are replayed as sent.`,
-          dialect: body.dialect ?? guessDialect(customerTurns),
-          goal: firstTurn.slice(0, 500),
-          expectedOutcome: body.expectedOutcome,
-          expectedAnswer: body.expectedAnswer,
-          openingMessage: firstTurn,
-          maxTurns: customerTurns.length,
-          customerTurns,
-          sourceConversationId: source.id,
-          createdBy: c.var.user.id,
+      const scenario = await db
+        .transaction((tx) =>
+          insertScenarioUnderLimit(
+            tx,
+            {
+              workspaceId,
+              agentId: found.id,
+              name:
+                body.name ??
+                `${verdict === "good" ? "👍" : "👎"} ${firstTurn.slice(0, 80)}`,
+              persona: `A real customer (conversation rated ${verdict}); their messages are replayed as sent.`,
+              dialect: body.dialect ?? guessDialect(customerTurns),
+              goal: firstTurn.slice(0, 500),
+              expectedOutcome: body.expectedOutcome,
+              expectedAnswer: body.expectedAnswer,
+              openingMessage: firstTurn,
+              maxTurns: customerTurns.length,
+              customerTurns,
+              sourceConversationId: source.id,
+              createdBy: c.var.user.id,
+            },
+            // Under the agent lock: two saves at once cannot both pass.
+            async () => {
+              const [saved] = await tx
+                .select({ id: agentEvalScenario.id })
+                .from(agentEvalScenario)
+                .where(eq(agentEvalScenario.sourceConversationId, source.id))
+                .limit(1);
+              if (saved) throw caseExists();
+            },
+          ),
+        )
+        .catch((error: unknown) => {
+          // The unique index is the last word (e.g. another agent's save).
+          if (isUniqueViolation(error)) throw caseExists();
+          throw error;
         });
-      });
       return c.json({ scenario, verdict }, 201);
     },
   )
@@ -628,3 +640,10 @@ export const evalsRouter = new Hono()
     });
     return c.json({ blockPublishOnFailedEval });
   });
+
+function isUniqueViolation(error: unknown): boolean {
+  const code =
+    (error as { code?: unknown; cause?: { code?: unknown } } | null)?.cause
+      ?.code ?? (error as { code?: unknown } | null)?.code;
+  return code === "23505";
+}

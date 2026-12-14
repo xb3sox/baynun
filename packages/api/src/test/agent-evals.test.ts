@@ -862,6 +862,7 @@ describe("simulated-customer tests (issue #511)", () => {
           baselineVersionNumber: z.number(),
           changedFields: z.array(z.string()),
           cases: z.number(),
+          errored: z.number(),
           candidatePassed: z.number(),
           baselinePassed: z.number(),
           regressions: z.array(z.string()),
@@ -870,17 +871,16 @@ describe("simulated-customer tests (issue #511)", () => {
       })
       .parse(await res.json());
     expect(detail.run.baselineVersionId).toBe(live!.versionId);
-    expect(detail.feedbackComparison.cases).toBe(2);
+    expect(
+      detail.feedbackComparison.cases + detail.feedbackComparison.errored,
+    ).toBe(2);
     expect(detail.feedbackComparison.changedFields).toContain("systemPrompt");
     const replayed = detail.run.results.find(
       (result) => result.scenarioId === savedCase.id,
     );
     expect(replayed?.baseline).toBeDefined();
-    expect(
-      replayed?.transcript
-        .filter((turn) => turn.role === "customer")
-        .map((turn) => turn.content),
-    ).toEqual(savedCase.customerTurns);
+    // Privacy: a feedback case's chat is not kept with the run.
+    expect(replayed?.transcript).toEqual([]);
     // Simulated scenarios are not compared.
     expect(
       detail.run.results.filter((result) => result.baseline === undefined),

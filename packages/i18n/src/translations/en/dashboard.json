@@ -1813,7 +1813,8 @@
         "regressions": "Broken by the draft:",
         "fixes": "Fixed by the draft:",
         "livePassed": "Live: passed",
-        "liveFailed": "Live: failed"
+        "liveFailed": "Live: failed",
+        "errored": "Not compared (couldn't be played): {{errored}}"
       }
     }
   },

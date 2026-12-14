@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { generateId } from "@workspace/shared/utils";
@@ -126,7 +127,13 @@ export const agentEvalScenario = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (t) => [index("agent_eval_scenario_agent_idx").on(t.workspaceId, t.agentId)],
+  (t) => [
+    index("agent_eval_scenario_agent_idx").on(t.workspaceId, t.agentId),
+    // A conversation is saved as one test case at most (issue #611).
+    uniqueIndex("agent_eval_scenario_source_conversation_idx").on(
+      t.sourceConversationId,
+    ),
+  ],
 );
 
 export const agentEvalRun = pgTable(

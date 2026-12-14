@@ -12,6 +12,7 @@ import {
 import { createScriptedCustomerSimulator, runScenario } from "./scenario-play";
 
 import type { AgentResponder, EvalScenarioInput } from "./scenario-play";
+import type { EvalScenarioResult } from "@workspace/db/schema";
 
 const noSignals = {
   ownerRating: null,
@@ -179,6 +180,7 @@ describe("feedback cases replay and compare (issue #611)", () => {
     }
     expect(compareFeedbackResults(results)).toEqual({
       cases: 2,
+      errored: 0,
       candidatePassed: 1,
       baselinePassed: 1,
       regressions: ["Refund window"],
@@ -186,23 +188,37 @@ describe("feedback cases replay and compare (issue #611)", () => {
     });
   });
 
-  it("compares only results played on both versions", () => {
+  it("compares only results played on both versions, without errors", () => {
+    const base = {
+      scenarioId: "s",
+      dialect: "english",
+      expectedOutcome: "declined",
+      goalReached: true,
+      grounded: true,
+      handedOff: false,
+      passed: true,
+      transcript: [],
+    } satisfies Omit<EvalScenarioResult, "name">;
     expect(
       compareFeedbackResults([
+        { ...base, name: "Simulated" },
+        // A provider failure on the live side is no fix by the draft.
         {
-          scenarioId: "s",
-          name: "Simulated",
-          dialect: "english",
-          expectedOutcome: "declined",
-          goalReached: true,
-          grounded: true,
-          handedOff: false,
-          passed: true,
-          transcript: [],
+          ...base,
+          name: "Live errored",
+          baseline: { passed: false, error: "The chat could not be played" },
+        },
+        {
+          ...base,
+          name: "Draft errored",
+          passed: false,
+          error: "The chat could not be played",
+          baseline: { passed: true },
         },
       ]),
     ).toEqual({
       cases: 0,
+      errored: 2,
       candidatePassed: 0,
       baselinePassed: 0,
       regressions: [],

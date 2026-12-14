@@ -87,6 +87,7 @@ export const feedbackComparisonSchema = z.object({
   baselineVersionNumber: z.number().int(),
   changedFields: z.array(z.string()),
   cases: z.number().int(),
+  errored: z.number().int(),
   candidatePassed: z.number().int(),
   baselinePassed: z.number().int(),
   regressions: z.array(z.string()),
