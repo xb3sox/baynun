@@ -773,6 +773,25 @@ const cannedRoute = () => api.organizations[":id"].inbox["canned-responses"];
 const slaRoute = () => api.organizations[":id"]["sla-policies"];
 
 const manageMutations = {
+  /** Issue #611: the workspace's good (up) / bad (down) mark; null clears. */
+  rateConversation: mutationOptions({
+    mutationKey: [KEY, "rate"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      ownerRating,
+    }: {
+      organizationId: string;
+      conversationId: string;
+      ownerRating: "up" | "down" | null;
+    }) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[":conversationId"].$patch({
+          param: conversationParam(organizationId, conversationId),
+          json: { ownerRating },
+        }),
+      ),
+  }),
   addLabel: mutationOptions({
     mutationKey: [KEY, "add-label"],
     mutationFn: ({

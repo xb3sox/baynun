@@ -257,6 +257,7 @@ export function ScenarioFormDialog({
             </FieldLabel>
             <Textarea
               id="eval-opening"
+              disabled={draft.replayed}
               dir="auto"
               rows={2}
               maxLength={1000}
@@ -266,7 +267,9 @@ export function ScenarioFormDialog({
               }
             />
             <FieldDescription>
-              {t("agents.evals.form.openingHint")}
+              {draft.replayed
+                ? t("agents.evals.form.replayedHint")
+                : t("agents.evals.form.openingHint")}
             </FieldDescription>
           </Field>
 
@@ -277,6 +280,7 @@ export function ScenarioFormDialog({
             <Select
               items={turnItems}
               value={String(draft.maxTurns)}
+              disabled={draft.replayed}
               onValueChange={(next) => {
                 const turns = Number(next);
                 if (Number.isInteger(turns) && turns >= 1) {

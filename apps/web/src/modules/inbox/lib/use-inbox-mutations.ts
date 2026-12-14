@@ -56,6 +56,13 @@ export function useInboxMutations(organizationId: string) {
   const toastError = (error: Error) =>
     toast.add({ title: message(error), type: "error" });
 
+  const rateConversation = useMutation({
+    ...inbox.mutations.rateConversation,
+    onSuccess: async () => {
+      await refreshConversations();
+    },
+    onError: toastError,
+  });
   const addLabel = useMutation({
     ...inbox.mutations.addLabel,
     onSuccess: async () => {
@@ -174,6 +181,7 @@ export function useInboxMutations(organizationId: string) {
   });
 
   return {
+    rateConversation,
     addLabel,
     removeLabel,
     createLabel,

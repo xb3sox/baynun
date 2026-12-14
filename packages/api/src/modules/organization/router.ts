@@ -45,6 +45,7 @@ import { helpdeskRouter } from "../escalation/helpdesk-router";
 import { automationRouter } from "../inbox/automation-router";
 import { inboxRouter } from "../inbox/router";
 import { slaRouter } from "../inbox/sla-router";
+import { notionRouter } from "../integrations/notion/router";
 import { sallaRouter } from "../integrations/salla/router";
 import { shopifyRouter } from "../integrations/shopify/router";
 import { zidRouter } from "../integrations/zid/router";
@@ -276,6 +277,7 @@ export const organizationRouter = new Hono()
   .route("/:id/integrations/salla", sallaRouter)
   .route("/:id/integrations/zid", zidRouter)
   .route("/:id/integrations/shopify", shopifyRouter)
+  .route("/:id/integrations/notion", notionRouter)
   .route("/:id/whatsapp", whatsappRouter)
   .route("/:id/missions", missionsRouter)
   .route("/:id/channels/email/mailboxes", mailboxChannelRouter)

@@ -71,6 +71,20 @@ describe("scenario drafts", () => {
     });
   });
 
+  it("leaves a replayed case's opening message and turns to the customer (issue #611)", () => {
+    const payload = scenarioPayload({
+      ...emptyScenarioDraft(),
+      name: "Rated bad",
+      persona: "A real customer",
+      goal: "Hours?",
+      openingMessage: "Hours?",
+      maxTurns: 2,
+      replayed: true,
+    });
+    expect(payload).not.toHaveProperty("openingMessage");
+    expect(payload).not.toHaveProperty("maxTurns");
+  });
+
   it("round-trips a stored scenario", () => {
     expect(
       draftFromScenario({
@@ -93,6 +107,7 @@ describe("scenario drafts", () => {
       expectedAnswer: "",
       openingMessage: "هلا",
       maxTurns: 2,
+      replayed: false,
     });
   });
 

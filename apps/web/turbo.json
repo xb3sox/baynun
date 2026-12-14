@@ -69,6 +69,8 @@
         "AI_CHAT_MODEL",
         "AI_UTILITY_MODEL",
         "AI_MODEL_PRICES",
+        "AI_CASCADE_MODEL",
+        "AI_CASCADE_AGENT_IDS",
         "AI_MARGIN_ALERT_PERCENT",
         "AI_MONTHLY_SPEND_CAP_USD",
         "BILLING_SAR_PER_USD",
