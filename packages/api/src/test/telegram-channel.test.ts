@@ -34,8 +34,10 @@ import {
   inboxMacro,
   message,
   organization,
+  outboxEvent,
   telegramChannel,
   user,
+  webhookEndpoint,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -685,6 +687,52 @@ describe("Issue #522: Telegram channel", () => {
 
       // The same chat never leaks into workspace B.
       expect(await telegramThread(orgB, chatId)).toBeNull();
+    });
+
+    it("emits conversation.created once for a new chat (issue #495)", async () => {
+      const [hook] = await db
+        .insert(webhookEndpoint)
+        .values({
+          workspaceId: orgA,
+          url: "https://hooks.example.com/telegram",
+          events: ["conversation.created"],
+          encryptedSecret: "unused",
+        })
+        .returning({ id: webhookEndpoint.id });
+      try {
+        const chatId = nextChatId();
+        const update = recordedUpdate("update-text", { chatId });
+        expect((await postUpdate(botA.id, update, botA.secret)).status).toBe(
+          200,
+        );
+        // A later message in the same chat is not a new conversation.
+        const next = recordedUpdate("update-text", { chatId });
+        expect((await postUpdate(botA.id, next, botA.secret)).status).toBe(200);
+
+        const thread = await telegramThread(orgA, chatId);
+        const events = await db
+          .select({ body: outboxEvent.body })
+          .from(outboxEvent)
+          .where(
+            and(
+              eq(outboxEvent.endpointId, hook!.id),
+              eq(outboxEvent.type, "conversation.created"),
+            ),
+          );
+        expect(
+          events.map((e) => (JSON.parse(e.body) as { data: unknown }).data),
+        ).toEqual([
+          {
+            conversationId: thread!.conversation.id,
+            agentId: agentA,
+            channel: "telegram",
+          },
+        ]);
+      } finally {
+        await db
+          .delete(webhookEndpoint)
+          .where(eq(webhookEndpoint.id, hook!.id));
+      }
     });
 
     it("adds a message to the conversation another was merged into (issue #518)", async () => {

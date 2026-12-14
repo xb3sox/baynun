@@ -42,6 +42,10 @@ import { HttpException } from "@workspace/shared/utils";
 import { recordAuditEvent } from "../audit/service";
 import { routeHandoff } from "../inbox/assignment";
 import { endSlaCycle, startSlaCycle } from "../inbox/sla";
+import {
+  enqueueWebhookEvent,
+  isWebhookSilentChannel,
+} from "../webhooks/outbox";
 import { STAFF_REOPEN_MESSAGE, SYSTEM_MESSAGES } from "./system-messages";
 
 import type { AuditTx } from "../audit/service";
@@ -170,7 +174,7 @@ async function applyLockedTransition(
   const isEscalation =
     input.event === "escalate" || input.event === "external_escalate";
 
-  await tx
+  const [updated] = await tx
     .update(conversation)
     .set({
       ...input.patch,
@@ -187,7 +191,11 @@ async function applyLockedTransition(
         eq(conversation.id, input.conversationId),
         eq(conversation.workspaceId, input.workspaceId),
       ),
-    );
+    )
+    .returning({
+      agentId: conversation.agentId,
+      channel: conversation.channel,
+    });
 
   await tx.insert(message).values({
     conversationId: input.conversationId,
@@ -213,6 +221,26 @@ async function applyLockedTransition(
     tx,
   );
 
+  // Outbox events commit (or roll back) with the transition itself.
+  const webhookType = webhookEventFor(from, to);
+  if (webhookType && updated && !isWebhookSilentChannel(updated.channel)) {
+    await enqueueWebhookEvent(tx, {
+      workspaceId: input.workspaceId,
+      type: webhookType,
+      data: {
+        conversationId: input.conversationId,
+        agentId: updated.agentId,
+        channel: updated.channel,
+        from,
+        to,
+        reason:
+          webhookType === "conversation.handed_off"
+            ? (input.reason ?? null)
+            : null,
+      },
+    });
+  }
+
   // Built-in handoff (issue #478): route to the agent's default team.
   if (input.event === "escalate" || input.event === "reopen_merged") {
     await routeHandoff(tx, {
@@ -230,6 +258,21 @@ async function applyLockedTransition(
   else await endSlaCycle(tx, cycle);
 
   return { from, to };
+}
+
+/**
+ * The webhook a transition emits: AI → human is a handoff (staff taking
+ * over a waiting conversation is not a second one); any close resolves.
+ */
+export function webhookEventFor(
+  from: ConversationStatus,
+  to: ConversationStatus,
+): "conversation.handed_off" | "conversation.resolved" | null {
+  if (to === "closed") return "conversation.resolved";
+  if (from === "active" && handlingModeFor(to) === "human") {
+    return "conversation.handed_off";
+  }
+  return null;
 }
 
 /**

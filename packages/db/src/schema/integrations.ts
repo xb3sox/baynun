@@ -24,6 +24,11 @@ import { dataSource } from "./knowledge";
  * retried with exponential backoff, dead-lettered after a maximum number of
  * attempts).
  */
+export const webhookEndpointOriginEnum = pgEnum("webhook_endpoint_origin", [
+  "dashboard",
+  "api",
+]);
+
 export const webhookEndpoint = pgTable(
   "webhook_endpoint",
   {
@@ -39,6 +44,11 @@ export const webhookEndpoint = pgTable(
     encryptedSecret: text().notNull(),
     enabled: boolean().notNull().default(true),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    /**
+     * Where the endpoint was added. Durable, unlike `createdBy` (nulled when
+     * the user is deleted): an API key only removes `api` endpoints.
+     */
+    origin: webhookEndpointOriginEnum().notNull().default("dashboard"),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()

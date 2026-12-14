@@ -37,10 +37,31 @@ import type { InferResponseType } from "hono/client";
 const KEY = "integrations";
 const OPENAPI_PATH = "/api/v1/openapi.json";
 
+/** Mirrors `WEBHOOK_EVENT_TYPES` in `@workspace/api`. */
+const WEBHOOK_EVENTS = [
+  "message.created",
+  "conversation.created",
+  "conversation.handed_off",
+  "conversation.resolved",
+  "lead.created",
+] as const;
+type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+const EVENT_LABELS = {
+  "message.created": "integrations.webhooks.events.message_created",
+  "conversation.created": "integrations.webhooks.events.conversation_created",
+  "conversation.handed_off":
+    "integrations.webhooks.events.conversation_handed_off",
+  "conversation.resolved": "integrations.webhooks.events.conversation_resolved",
+  "lead.created": "integrations.webhooks.events.lead_created",
+} as const satisfies Record<WebhookEvent, string>;
+
 const keysRoute = () => api.organizations[":id"]["api-keys"];
 
+/** Mirrors `API_KEY_SCOPES` in `@workspace/api`. */
 const API_KEY_SCOPE_OPTIONS = [
   "messages:send",
+  "webhooks:manage",
   "agents:read",
   "knowledge:write",
   "stats:read",
@@ -48,6 +69,7 @@ const API_KEY_SCOPE_OPTIONS = [
 type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number];
 const SCOPE_LABEL_KEYS = {
   "messages:send": "messagesSend",
+  "webhooks:manage": "webhooksManage",
   "agents:read": "agentsRead",
   "knowledge:write": "knowledgeWrite",
   "stats:read": "statsRead",
@@ -156,6 +178,54 @@ function ShownOnce({ title, value }: { title: string; value: string }) {
   );
 }
 
+function ChoiceGroup<T extends string>({
+  legend,
+  options,
+  selected,
+  onChange,
+}: {
+  legend: string;
+  options: { value: T; label: string }[];
+  selected: T[];
+  onChange: (next: T[]) => void;
+}) {
+  const groupId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map((option) => {
+          const id = `${groupId}-${option.value}`;
+          return (
+            <div key={option.value} className="flex min-h-9 items-center gap-2">
+              <Checkbox
+                id={id}
+                checked={selected.includes(option.value)}
+                onCheckedChange={(checked) =>
+                  onChange(
+                    checked
+                      ? [...selected, option.value]
+                      : selected.filter((value) => value !== option.value),
+                  )
+                }
+              />
+              <Label
+                htmlFor={id}
+                className="flex flex-col items-start gap-0 font-normal"
+              >
+                <span>{option.label}</span>
+                <code dir="ltr" className="text-muted-foreground text-xs">
+                  {option.value}
+                </code>
+              </Label>
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 function LoadError({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation("dashboard");
   return (
@@ -241,7 +311,7 @@ function ApiKeysCard({
       <SettingsCardContent className="flex flex-col gap-4">
         {canManage ? (
           <form
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
               if (name.trim() && scopes.length > 0) {
@@ -249,23 +319,25 @@ function ApiKeysCard({
               }
             }}
           >
-            <div className="flex min-w-48 flex-1 flex-col gap-1.5">
-              <Label htmlFor={nameId}>{t("integrations.keys.name")}</Label>
-              <Input
-                id={nameId}
-                value={name}
-                maxLength={100}
-                placeholder={t("integrations.keys.namePlaceholder")}
-                onChange={(event) => setName(event.target.value)}
-              />
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+                <Label htmlFor={nameId}>{t("integrations.keys.name")}</Label>
+                <Input
+                  id={nameId}
+                  value={name}
+                  maxLength={100}
+                  placeholder={t("integrations.keys.namePlaceholder")}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={!name.trim() || !scopes.length || create.isPending}
+              >
+                <Icons.Plus aria-hidden="true" />
+                {t("integrations.keys.create")}
+              </Button>
             </div>
-            <Button
-              type="submit"
-              disabled={!name.trim() || scopes.length === 0 || create.isPending}
-            >
-              <Icons.Plus aria-hidden="true" />
-              {t("integrations.keys.create")}
-            </Button>
             <ScopePicker value={scopes} onChange={setScopes} />
           </form>
         ) : null}
@@ -413,6 +485,7 @@ function WebhooksCard({
   const queryClient = useQueryClient();
   const urlId = useId();
   const [url, setUrl] = useState("");
+  const [events, setEvents] = useState<WebhookEvent[]>(["message.created"]);
   const [created, setCreated] = useState<string | null>(null);
   const queryKey = [KEY, organizationId, "webhooks"];
   const query = useQuery({
@@ -427,7 +500,7 @@ function WebhooksCard({
       unwrap(
         hooksRoute().$post({
           param: { id: organizationId },
-          json: { url: endpointUrl, events: ["message.created"] },
+          json: { url: endpointUrl, events },
         }),
       ),
     onSuccess: (data) => {
@@ -457,29 +530,43 @@ function WebhooksCard({
       <SettingsCardContent className="flex flex-col gap-4">
         {canManage ? (
           <form
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (url.trim()) create.mutate(url.trim());
+              if (url.trim() && events.length) create.mutate(url.trim());
             }}
           >
-            <div className="flex min-w-48 flex-1 flex-col gap-1.5">
-              <Label htmlFor={urlId}>{t("integrations.webhooks.url")}</Label>
-              <Input
-                id={urlId}
-                type="url"
-                dir="ltr"
-                inputMode="url"
-                value={url}
-                maxLength={2048}
-                placeholder="https://example.com/webhooks/wasil"
-                onChange={(event) => setUrl(event.target.value)}
-              />
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+                <Label htmlFor={urlId}>{t("integrations.webhooks.url")}</Label>
+                <Input
+                  id={urlId}
+                  type="url"
+                  dir="ltr"
+                  inputMode="url"
+                  value={url}
+                  maxLength={2048}
+                  placeholder="https://example.com/webhooks/wasil"
+                  onChange={(event) => setUrl(event.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={!url.trim() || !events.length || create.isPending}
+              >
+                <Icons.Plus aria-hidden="true" />
+                {t("integrations.webhooks.add")}
+              </Button>
             </div>
-            <Button type="submit" disabled={!url.trim() || create.isPending}>
-              <Icons.Plus aria-hidden="true" />
-              {t("integrations.webhooks.add")}
-            </Button>
+            <ChoiceGroup
+              legend={t("integrations.webhooks.events.legend")}
+              options={WEBHOOK_EVENTS.map((event) => ({
+                value: event,
+                label: t(EVENT_LABELS[event]),
+              }))}
+              selected={events}
+              onChange={setEvents}
+            />
           </form>
         ) : null}
         {created ? (

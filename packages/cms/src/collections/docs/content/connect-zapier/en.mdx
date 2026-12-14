@@ -1,0 +1,54 @@
+---
+title: Connect Wasil to Zapier, Make or n8n
+description: Send new conversations, leads and handoffs to thousands of apps, and let other apps message your agent or add to its knowledge, without code.
+category: dev
+order: 1
+tags: [zapier, make, n8n, integrations, webhooks, api, automation]
+status: published
+faq:
+  - q: Are the triggers instant?
+    a: Yes. Wasil sends each event the moment it happens (a webhook), so Zapier does not wait for its next check.
+  - q: Which events can start an automation?
+    a: New conversation, new lead, conversation handed off to your team, and conversation resolved. A new AI reply (message.created) is also available as a webhook.
+  - q: What happens when I turn a Zap off?
+    a: Zapier removes its webhook from Wasil. It also disappears from Settings → Integrations.
+  - q: Is there a limit?
+    a: A workspace can have up to 10 webhook endpoints, and the API accepts 30 requests a minute per key.
+---
+
+## Before you start
+
+1. In Wasil, open **Settings → Integrations** (workspace owner only).
+2. Under **API keys**, create a key and tick the scopes your automation needs:
+   - **Send messages** (`messages:send`) to message an agent.
+   - **Manage webhooks (Zapier triggers)** (`webhooks:manage`) for instant triggers.
+   - **Add knowledge** (`knowledge:write`) to add text to an agent.
+3. Copy the key. It starts with `wasil_` and is shown only once.
+
+## Zapier
+
+1. In Zapier, create a Zap and search for **Wasil**.
+2. When asked to sign in, paste your API key. The connection is named after your workspace.
+3. Pick a trigger:
+   - **New Conversation**
+   - **New Lead** (name, email, phone, interest)
+   - **Conversation Handed Off** (from the AI to your team)
+   - **Conversation Resolved**
+4. Or pick an action:
+   - **Send Message**: asks an agent and returns its answer.
+   - **Add Text to Knowledge**: adds a new source to an agent; it is indexed within minutes.
+
+Turning the Zap on subscribes it to Wasil; turning it off unsubscribes it.
+
+## Make and n8n
+
+Both work with the same API. Use an HTTP module (Make) or HTTP Request node (n8n) with the header `Authorization: Bearer wasil_…`.
+
+- **Instant triggers:** create a "Custom webhook" (Make) or "Webhook" node (n8n), copy its HTTPS URL, then either add it in **Settings → Integrations → Webhooks**, or call `POST /api/v1/hooks` with `{ "url": "<your URL>", "events": ["lead.created"] }`.
+- **Send a message:** `POST /api/v1/messages` with `{ "publicId": "<agent id>", "message": "…" }`.
+- **Add knowledge:** `POST /api/v1/knowledge/text` with `{ "agentId": "<agent id>", "name": "…", "text": "…" }`.
+- **List agents:** `GET /api/v1/agents`.
+
+Every event arrives as `{ id, type, createdAt, workspaceId, data }`. Use `id` to ignore repeats. To check that a request really came from Wasil, verify the `X-Wasil-Signature` header with the signing secret shown when the webhook was created.
+
+The full contract is at `/api/v1/openapi.json`.

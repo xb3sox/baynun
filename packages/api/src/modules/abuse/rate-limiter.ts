@@ -544,6 +544,25 @@ export const GLOBAL_IP_LIMIT_PER_MINUTE = 300;
  */
 export const SIGNED_WEBHOOK_IP_LIMIT_PER_MINUTE = 6000;
 
+/**
+ * Public API calls per sender address and minute when they carry a Wasil
+ * API key. Zapier calls for every customer from one shared pool of
+ * addresses; each call is limited per key behind this guard (and failed
+ * keys per address), so these get their own bucket too. Lower than the
+ * signed-webhook bucket: a key is checked against the database.
+ */
+export const API_KEY_IP_LIMIT_PER_MINUTE = 3000;
+
+const API_KEY_PREFIX_PATTERN = /^Bearer\s+wasil_/i;
+
+/** `/api/v1/*` (incl. the MCP server) with a `Bearer wasil_…` key. */
+export function isApiKeyRequest(c: Context): boolean {
+  return (
+    c.req.path.startsWith("/api/v1/") &&
+    API_KEY_PREFIX_PATTERN.test(c.req.header("authorization") ?? "")
+  );
+}
+
 /** Webhook POSTs that are verified by an HMAC signature over the body. */
 const SIGNED_WEBHOOK_PATHS = new Set([
   "/api/channels/meta/webhook",
@@ -583,6 +602,7 @@ export function createGlobalIpRateLimitMiddleware(
   options: {
     limit?: number;
     signedWebhookLimit?: number;
+    apiKeyLimit?: number;
     windowMs?: number;
   } = {},
 ) {
@@ -595,6 +615,7 @@ export function createGlobalIpRateLimitMiddleware(
     );
   const signedWebhookLimit =
     options.signedWebhookLimit ?? SIGNED_WEBHOOK_IP_LIMIT_PER_MINUTE;
+  const apiKeyLimit = options.apiKeyLimit ?? API_KEY_IP_LIMIT_PER_MINUTE;
   const windowMs = options.windowMs ?? 60_000;
 
   return createMiddleware(async (c, next) => {
@@ -606,16 +627,13 @@ export function createGlobalIpRateLimitMiddleware(
 
     // Fails open: a coarse flood guard in front of every route. The limiters
     // that protect auth, public chat and AI spend sit behind it and fail closed.
-    const signed = isSignedWebhookRequest(c);
+    const bucket = isSignedWebhookRequest(c)
+      ? { key: `signed-webhook:ip:${ipKey}`, limit: signedWebhookLimit }
+      : isApiKeyRequest(c)
+        ? { key: `api-key:ip:${ipKey}`, limit: apiKeyLimit }
+        : { key: `global:ip:${ipKey}`, limit };
     const outcome = await checkAndConsumeRateLimits(
-      [
-        {
-          scope: "ip",
-          key: signed ? `signed-webhook:ip:${ipKey}` : `global:ip:${ipKey}`,
-          limit: signed ? signedWebhookLimit : limit,
-          windowMs,
-        },
-      ],
+      [{ scope: "ip", ...bucket, windowMs }],
       Date.now(),
       "open",
     );

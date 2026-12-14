@@ -41,6 +41,7 @@ import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../tools/secrets-vault";
+import { enqueueConversationCreated } from "../webhooks/outbox";
 import { recordCampaignReply } from "./campaigns";
 import { CHOICES_SENT_AS_KEY } from "./graph-provider";
 import { applyOptKeyword, classifyOptKeyword, consentTimeOf } from "./opt-out";
@@ -480,9 +481,20 @@ async function findOrCreateConversation(
   conn: ConnectionRow,
   contactId: string,
 ): Promise<string> {
-  const thread = await db.transaction((tx) =>
-    findOrCreateWhatsAppThread(tx, conn, contactId),
-  );
+  const thread = await db.transaction(async (tx) => {
+    const found = await findOrCreateWhatsAppThread(tx, conn, contactId);
+    // A customer's new thread is a webhook event (#495), in the same
+    // transaction; campaign and mission sends open threads without one.
+    if (found.created) {
+      await enqueueConversationCreated(tx, {
+        workspaceId: conn.workspaceId,
+        conversationId: found.id,
+        agentId: conn.agentId,
+        channel: "whatsapp",
+      });
+    }
+    return found;
+  });
   return thread.id;
 }
 
