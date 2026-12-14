@@ -33,6 +33,7 @@ import {
 import { toast } from "@workspace/ui-web/toast";
 
 import { claims } from "~/config/claims";
+import { api } from "~/lib/api/client";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
@@ -51,9 +52,9 @@ import {
 import {
   addAgentDomain,
   agentDomainsKey,
-  agentDomainsUrl,
   DomainRequestError,
   fetchAgentDomains,
+  removeAgentDomain,
 } from "../lib/domains-api";
 import {
   DEFAULT_PRE_CHAT_SETTING,
@@ -216,20 +217,8 @@ function DomainsCard({
   });
 
   const removeMutation = useMutation({
-    mutationFn: async (domainId: string) => {
-      const res = await fetch(
-        `${agentDomainsUrl(orgId, agentId)}/${domainId}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-        },
-      );
-      if (!res.ok) {
-        throw new DomainRequestError(
-          res.status === 403 ? "domainForbidden" : "domainError",
-        );
-      }
-    },
+    mutationFn: (domainId: string) =>
+      removeAgentDomain(orgId, agentId, domainId),
     onSuccess: async () => {
       toast.add({ title: t("agents.deploy.domainRemoved"), type: "success" });
       await queryClient.invalidateQueries({ queryKey });
@@ -377,8 +366,8 @@ function PreChatFormCard({
     queryKey: ["agent-pre-chat", orgId, agentId],
     enabled: !!orgId && !!agentId,
     queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        credentials: "include",
+      const res = await api.organizations[":id"].agents[":agentId"].$get({
+        param: { id: orgId, agentId },
       });
       if (!res.ok) throw new Error(`Failed to load agent (${res.status})`);
       return (
@@ -427,11 +416,9 @@ function PreChatFormEditor({
 
   const mutation = useMutation({
     mutationFn: async (preChatForm: PreChatSetting) => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ preChatForm }),
+      const res = await api.organizations[":id"].agents[":agentId"].$patch({
+        param: { id: orgId, agentId },
+        json: { preChatForm },
       });
       if (!res.ok) throw new Error(`Failed to save (${res.status})`);
     },
