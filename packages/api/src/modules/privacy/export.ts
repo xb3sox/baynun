@@ -20,6 +20,7 @@ import {
   channelOptOut,
   contact,
   contactField,
+  contactMemory,
   contactNote,
   contactSegment,
   conversation,
@@ -60,6 +61,7 @@ export const WORKSPACE_EXPORT_LIMITS = {
   contacts: 5000,
   contactFields: 500,
   contactNotes: 10_000,
+  contactMemory: 10_000,
   contactSegments: 1000,
   conversations: 1000,
   messages: 10_000,
@@ -293,6 +295,26 @@ async function readSections(
       .orderBy(desc(contactNote.createdAt), desc(contactNote.id))
       .limit(limits.contactNotes + 1),
     limits.contactNotes,
+  );
+
+  // Per-contact memory (issue #603): model output about a person.
+  const contactMemoryRows = capped(
+    await tx
+      .select({
+        id: contactMemory.id,
+        contactId: contactMemory.contactId,
+        conversationId: contactMemory.conversationId,
+        happened: contactMemory.happened,
+        why: contactMemory.why,
+        nextStep: contactMemory.nextStep,
+        createdAt: contactMemory.createdAt,
+        updatedAt: contactMemory.updatedAt,
+      })
+      .from(contactMemory)
+      .where(eq(contactMemory.workspaceId, workspaceId))
+      .orderBy(desc(contactMemory.updatedAt), desc(contactMemory.id))
+      .limit(limits.contactMemory + 1),
+    limits.contactMemory,
   );
 
   const contactSegments = capped(
@@ -803,6 +825,7 @@ async function readSections(
       contacts,
       contactFields,
       contactNotes,
+      contactMemory: contactMemoryRows,
       contactSegments,
       conversations,
       messages,

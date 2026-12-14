@@ -45,6 +45,7 @@ import {
   chatwootBotConnection,
   contact,
   contactField,
+  contactMemory,
   contactNote,
   contactSegment,
   conversation,
@@ -335,6 +336,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /contacts/:contactId/merge", "admin", 422],
   ["POST /contacts/:contactId/notes", "member", 422],
   ["DELETE /contacts/:contactId/notes/:noteId", "member", 404],
+  ["DELETE /contacts/:contactId/memory", "admin", 404],
+  ["DELETE /contacts/:contactId/memory/:memoryId", "admin", 404],
   ["GET /appointments", "member", 200],
   ["GET /appointments/:appointmentId", "member", 404],
   ["POST /appointments/:appointmentId/:action", "member", 404],
@@ -1245,6 +1248,7 @@ async function seedChildren(
     runId: generateId(),
     sourceContactId: generateId(),
     noteId: generateId(),
+    memoryId: generateId(),
     fieldId: generateId(),
     segmentId: generateId(),
     campaignId: generateId(),
@@ -1542,6 +1546,15 @@ async function seedChildren(
     contactId: ids.contactId,
     body: "Workspace B's note",
   });
+  await db.insert(contactMemory).values({
+    id: ids.memoryId,
+    workspaceId: workspace,
+    contactId: ids.contactId,
+    conversationId: ids.conversationId,
+    happened: "Workspace B's reflection",
+    why: "Tenancy matrix",
+    nextStep: "None",
+  });
   await db.insert(contactField).values({
     id: ids.fieldId,
     workspaceId: workspace,
@@ -1778,6 +1791,10 @@ async function snapshotChildren(): Promise<unknown[]> {
       .select()
       .from(contactNote)
       .where(eq(contactNote.workspaceId, otherWorkspace)),
+    db
+      .select()
+      .from(contactMemory)
+      .where(eq(contactMemory.workspaceId, otherWorkspace)),
     db
       .select()
       .from(contactField)

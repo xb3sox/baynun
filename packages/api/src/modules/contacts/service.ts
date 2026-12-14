@@ -17,6 +17,7 @@ import {
   channelConnection,
   contact,
   contactField,
+  contactMemory,
   contactNote,
   contactSegment,
   conversation,
@@ -51,6 +52,7 @@ import {
 } from "./fields";
 import { contactFilterSql } from "./filters";
 import { normalizeContactEmail, normalizeContactPhone } from "./identity";
+import { listContactMemory } from "./memory";
 
 import type { AuditTx } from "../audit/service";
 import type { StaffActor } from "../leads/service";
@@ -582,6 +584,7 @@ export async function getContact(workspaceId: string, contactId: string) {
     notes,
     whatsapp,
     labels,
+    memory,
   ] = await Promise.all([
     db
       .select({
@@ -714,6 +717,7 @@ export async function getContact(workspaceId: string, contactId: string) {
         ),
       )
       .orderBy(asc(label.name)),
+    listContactMemory(workspaceId, contactId),
   ]);
 
   return {
@@ -731,6 +735,7 @@ export async function getContact(workspaceId: string, contactId: string) {
       eventAt: row.eventAt,
     })),
     labels,
+    memory,
   };
 }
 
@@ -1204,6 +1209,15 @@ export async function mergeContacts(
         ),
       )
       .returning({ id: contactNote.id });
+    await tx
+      .update(contactMemory)
+      .set({ contactId: targetId })
+      .where(
+        and(
+          eq(contactMemory.workspaceId, ws),
+          eq(contactMemory.contactId, sourceId),
+        ),
+      );
     // Consent: per connection the latest keyword wins (#143).
     await tx.execute(sql`
       update ${whatsappOptOut} as t
