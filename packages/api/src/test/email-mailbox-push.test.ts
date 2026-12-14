@@ -709,6 +709,28 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(isLockedMeanwhile).toBe(true);
   }, 15_000);
 
+  it("never lets mailbox locks exhaust the connection pool", async () => {
+    // More concurrent syncs than the pool has connections (10), each
+    // querying through the pool while it holds its lock: without a bound
+    // on lock holders, every connection holds a lock and waits forever.
+    let active = 0;
+    let peak = 0;
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        withMailboxLock(`pool-${RUN_ID}-${i}`, async () => {
+          active += 1;
+          peak = Math.max(peak, active);
+          await db.select({ id: emailMailbox.id }).from(emailMailbox).limit(1);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          active -= 1;
+          return i;
+        }),
+      ),
+    );
+    expect(results).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(peak).toBeLessThanOrEqual(2);
+  }, 20_000);
+
   it("gets past a Gmail history record holding more messages than the cap", async () => {
     await db
       .update(emailMailbox)
