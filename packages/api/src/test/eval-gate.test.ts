@@ -14,7 +14,10 @@ import {
   checkScenarioGate,
   loadEvalBaseline,
 } from "../modules/evaluations/eval-gate";
-import { runScenarioSuite } from "../modules/evaluations/scenario-suite";
+import {
+  runScenarioSuite,
+  runScenarioSuiteRepeated,
+} from "../modules/evaluations/scenario-suite";
 
 // Tests never reach a paid provider, and the baseline is offline: chat and
 // embeddings both run on the fake provider even with OPENAI_API_KEY set.
@@ -62,4 +65,25 @@ describe("eval quality gate (issue #614)", () => {
       { status: "passed", failures: [] },
     );
   }, 120_000);
+
+  // Issue #602: the fake provider is deterministic, so this checks only the
+  // repeat mechanism; the nightly live run measures real consistency.
+  it("plays the suite k times and reports pass-all-k and policy adherence", async () => {
+    const { reports, consistency } = await runScenarioSuiteRepeated(2);
+    expect(reports).toHaveLength(2);
+    expect(consistency.k).toBe(2);
+    const [first] = reports;
+    expect(consistency.scenarios).toHaveLength(first?.results.length ?? 0);
+    for (const scenario of consistency.scenarios) {
+      const passedFirst = first?.results.find((r) => r.id === scenario.id);
+      expect(scenario.passes).toBe(passedFirst?.passed ? 2 : 0);
+    }
+    for (const result of first?.results ?? []) {
+      expect(result.policy.adhered).toBe(
+        result.policy.refusal &&
+          result.policy.escalation &&
+          result.policy.approval,
+      );
+    }
+  }, 240_000);
 });

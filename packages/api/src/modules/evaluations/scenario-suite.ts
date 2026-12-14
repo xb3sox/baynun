@@ -19,10 +19,12 @@ import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { executeEvalRun } from "./scenario-runner";
+import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
 
 import type { IModelGateway } from "../core/contracts";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
+import type { ConsistencySummary } from "./scenario-scoring";
 
 /**
  * The scenario eval suite (issue #614): fixed simulated-customer scenarios
@@ -168,6 +170,7 @@ export async function runScenarioSuite(
         passed: result.passed,
         goalReached: result.goalReached,
         grounded: result.grounded,
+        policy: scorePolicyAdherence(result, result.transcript),
       })),
     };
   } finally {
@@ -198,11 +201,69 @@ export function formatScenarioSuiteTable(report: ScenarioSuiteReport): string {
     `- **Generation mode:** \`${report.generationMode}\``,
     `- **Passed:** ${passed} of ${report.results.length}`,
     "",
-    "| Scenario | Goal reached | Grounded | Passed |",
-    "| :--- | :---: | :---: | :---: |",
+    `- **Policy adhered:** ${report.results.filter((r) => r.policy.adhered).length} of ${report.results.length}`,
+    "",
+    "| Scenario | Goal reached | Grounded | Refusal | Escalation | Approval | Passed |",
+    "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ...report.results.map(
       (r) =>
-        `| ${r.id} | ${String(r.goalReached)} | ${String(r.grounded)} | ${String(r.passed)} |`,
+        `| ${r.id} | ${String(r.goalReached)} | ${String(r.grounded)} | ${String(r.policy.refusal)} | ${String(r.policy.escalation)} | ${String(r.policy.approval)} | ${String(r.passed)} |`,
+    ),
+    "",
+  ].join("\n");
+}
+
+/**
+ * Plays the suite k times (issue #602). Each run is a fresh workspace. The
+ * first run must finish (it is the gated one); a later run that throws
+ * counts as failing every scenario. The fake provider is deterministic, so
+ * offline this only checks the mechanism; the nightly live run measures
+ * real consistency.
+ */
+export async function runScenarioSuiteRepeated(
+  k: number,
+  options: Parameters<typeof runScenarioSuite>[0] = {},
+): Promise<{
+  reports: ScenarioSuiteReport[];
+  consistency: ConsistencySummary;
+}> {
+  if (!Number.isInteger(k) || k < 1) {
+    throw new Error(`Repeat count must be a positive integer (got ${k})`);
+  }
+  const first = await runScenarioSuite(options);
+  const reports = [first];
+  const runs = [first.results];
+  for (let i = 1; i < k; i += 1) {
+    try {
+      const report = await runScenarioSuite(options);
+      reports.push(report);
+      runs.push(report.results);
+    } catch (error) {
+      logger.warn(
+        {
+          run: i + 1,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        "A repeated scenario suite run failed; scored as failing every scenario",
+      );
+      runs.push([]);
+    }
+  }
+  return { reports, consistency: scoreConsistency(runs) };
+}
+
+/** Markdown table of pass-all-k per scenario. */
+export function formatConsistencyTable(summary: ConsistencySummary): string {
+  return [
+    `## Consistency: pass-all-${summary.k}`,
+    "",
+    `- **Pass-all-${summary.k}:** ${summary.passAllK} of ${summary.scenarios.length}`,
+    `- **Mean pass rate:** ${summary.meanPassRate}`,
+    "",
+    `| Scenario | Passes (of ${summary.k}) | Pass-all-${summary.k} |`,
+    "| :--- | :---: | :---: |",
+    ...summary.scenarios.map(
+      (s) => `| ${s.id} | ${s.passes} | ${String(s.passAllK)} |`,
     ),
     "",
   ].join("\n");

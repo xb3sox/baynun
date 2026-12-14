@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import * as z from "zod";
 
 import type { ArabicBenchmarkReport, ArabicSliceScore } from "./golden-arabic";
+import type { PolicyAdherence } from "./scenario-scoring";
 
 /**
  * Quality gates (issue #614): the Saudi dialect benchmark and the scenario
@@ -71,6 +72,8 @@ export interface ScenarioSuiteResult {
   passed: boolean;
   goalReached: boolean;
   grounded: boolean;
+  /** Refusal, escalation and approval rules (issue #602). */
+  policy: PolicyAdherence;
 }
 
 export interface ScenarioSuiteReport {
