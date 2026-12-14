@@ -5,6 +5,7 @@ import { checkRoute, openRoute, pinTheme } from "../helpers/a11y";
 import {
   checkReducedMotion,
   checkReflow,
+  recordMotion,
   UX_VIEWPORTS,
   tokenBaseline,
 } from "../helpers/ux-gates";
@@ -27,26 +28,29 @@ for (const { locale, dir } of MATRIX_LOCALES) {
         });
 
         test("public routes fit the viewport", async ({ page }, testInfo) => {
-          test.setTimeout(publicRoutes.length * 20_000);
+          test.setTimeout(publicRoutes.length * 30_000);
           await pinTheme(page, theme);
           const tokens = tokenBaseline(
             testInfo,
             `public-${locale}-${theme}-${viewport.name}`,
           );
-          for (const route of publicRoutes) {
-            await test.step(route.name, () =>
-              checkRoute(page, testInfo, {
-                locale,
-                dir,
-                theme,
-                viewport: viewport.name,
-                route,
-                checkLatin: true,
-                tokens,
-              }),
-            );
+          try {
+            for (const route of publicRoutes) {
+              await test.step(route.name, () =>
+                checkRoute(page, testInfo, {
+                  locale,
+                  dir,
+                  theme,
+                  viewport: viewport.name,
+                  route,
+                  checkLatin: true,
+                  tokens,
+                }),
+              );
+            }
+          } finally {
+            tokens.save();
           }
-          tokens.save();
         });
       });
     }
@@ -139,7 +143,8 @@ for (const { locale } of MATRIX_LOCALES) {
       });
 
       test("public routes reflow and stay still", async ({ page }) => {
-        test.setTimeout(publicRoutes.length * 15_000);
+        await page.addInitScript(recordMotion);
+        test.setTimeout(publicRoutes.length * 30_000);
         for (const route of publicRoutes) {
           await test.step(route.name, async () => {
             const label = `${locale}-${viewport.name}-${route.name}`;

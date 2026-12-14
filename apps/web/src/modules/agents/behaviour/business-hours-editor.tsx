@@ -202,12 +202,12 @@ export function BusinessHoursEditor({
                         return (
                           <div
                             key={index}
-                            className="flex max-w-full min-w-0 items-center gap-2"
+                            className="flex flex-wrap items-center gap-2"
                           >
                             <Input
                               type="time"
                               dir="ltr"
-                              className="w-32 min-w-0"
+                              className="w-32"
                               value={slot.startTime}
                               aria-label={t("agents.behaviour.hours.opensAt", {
                                 day: dayName,
@@ -223,7 +223,7 @@ export function BusinessHoursEditor({
                             <Input
                               type="time"
                               dir="ltr"
-                              className="w-32 min-w-0"
+                              className="w-32"
                               value={slot.endTime}
                               aria-label={t("agents.behaviour.hours.closesAt", {
                                 day: dayName,

@@ -9,37 +9,37 @@
       "oklab(0.983998 -0.000358224 0.00400752 / 0.8)",
       "oklab(0.999994 0.0000455678 0.0000200868 / 0.4)"
     ],
-    "radii": [],
+    "radii": ["16px", "20px", "8px"],
     "fontSizes": ["44px", "76px"]
   },
   "pricing": {
     "colors": ["oklab(0.983998 -0.000358224 0.00400752 / 0.8)"],
-    "radii": [],
+    "radii": ["20px", "8px"],
     "fontSizes": []
   },
   "contact": {
     "colors": ["oklab(0.983998 -0.000358224 0.00400752 / 0.8)"],
-    "radii": [],
+    "radii": ["8px"],
     "fontSizes": []
   },
   "blog": {
     "colors": ["oklab(0.983998 -0.000358224 0.00400752 / 0.8)"],
-    "radii": [],
+    "radii": ["8px"],
     "fontSizes": []
   },
   "docs": {
     "colors": ["oklab(0.983998 -0.000358224 0.00400752 / 0.8)"],
-    "radii": [],
+    "radii": ["16px", "8px"],
     "fontSizes": []
   },
   "docs-add-knowledge": {
     "colors": ["oklab(0.983998 -0.000358224 0.00400752 / 0.8)"],
-    "radii": [],
+    "radii": ["16px", "8px"],
     "fontSizes": []
   },
   "login": {
     "colors": [],
-    "radii": [],
+    "radii": ["4px"],
     "fontSizes": []
   },
   "register": {

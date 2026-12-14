@@ -5,6 +5,7 @@ import { seedContactConversation } from "../helpers/database";
 import {
   checkReducedMotion,
   checkReflow,
+  recordMotion,
   tokenBaseline,
   UX_VIEWPORTS,
 } from "../helpers/ux-gates";
@@ -34,25 +35,28 @@ for (const { locale, dir } of MATRIX_LOCALES) {
           await pinTheme(page, theme);
           await withWorkspace(page, "a11y", async (workspace) => {
             const routes = await seedRoutes(page, workspace);
-            test.setTimeout(routes.length * 20_000);
+            test.setTimeout(routes.length * 30_000);
             const tokens = tokenBaseline(
               testInfo,
               `dashboard-${locale}-${theme}-${viewport.name}`,
             );
-            for (const route of routes) {
-              await test.step(route.name, () =>
-                checkRoute(page, testInfo, {
-                  locale,
-                  dir,
-                  theme,
-                  viewport: viewport.name,
-                  route,
-                  checkLatin: true,
-                  tokens,
-                }),
-              );
+            try {
+              for (const route of routes) {
+                await test.step(route.name, () =>
+                  checkRoute(page, testInfo, {
+                    locale,
+                    dir,
+                    theme,
+                    viewport: viewport.name,
+                    route,
+                    checkLatin: true,
+                    tokens,
+                  }),
+                );
+              }
+            } finally {
+              tokens.save();
             }
-            tokens.save();
           });
         });
       });
@@ -71,9 +75,10 @@ for (const { locale } of MATRIX_LOCALES) {
       });
 
       test("dashboard routes reflow and stay still", async ({ page }) => {
+        await page.addInitScript(recordMotion);
         await withWorkspace(page, "ux", async (workspace) => {
           const routes = await seedRoutes(page, workspace);
-          test.setTimeout(routes.length * 15_000);
+          test.setTimeout(routes.length * 30_000);
           for (const route of routes) {
             await test.step(route.name, async () => {
               const label = `${locale}-${viewport.name}-${route.name}`;

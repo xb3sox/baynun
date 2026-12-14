@@ -190,9 +190,6 @@ export const checkRoute = async (
     expect.soft(latin, `${label}: Latin text in Arabic`).toEqual([]);
   }
 
-  // Token drift (#357): no colour, radius or font size beyond the baseline.
-  await tokens?.check(page, route, label);
-
   // A very tall page can exceed the full-page capture limit: fall back to
   // the viewport rather than fail the route.
   const screenshot = await page
@@ -202,4 +199,8 @@ export const checkRoute = async (
     body: screenshot,
     contentType: "image/png",
   });
+
+  // Token drift (#357): no colour, radius or font size beyond the baseline.
+  // Last: it settles running animations, which changes the page.
+  await tokens?.check(page, route, label);
 };

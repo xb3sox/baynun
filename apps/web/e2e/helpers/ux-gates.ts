@@ -2,8 +2,16 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 import type { MatrixRoute } from "../routes";
+
+declare global {
+  interface Window {
+    /** Moving animations started on this document, from `recordMotion`. */
+    __uxMotion?: string[];
+  }
+}
 
 /**
  * UX gates (#357) that run beside `checkRoute`: reflow at 320 px and 200 %
@@ -53,7 +61,7 @@ const settle = async (page: Page) => {
  * No horizontal scroll, and no visible text cut off at the viewport's
  * inline edges (content hidden by `overflow-x: clip` on the page). Text in a
  * strip the user can scroll sideways (tabs, filters), or truncated inside a
- * box that fits the viewport, does not count.
+ * box narrower than the viewport, does not count.
  */
 export const checkReflow = async (page: Page, label: string) => {
   await settle(page);
@@ -82,22 +90,28 @@ export const checkReflow = async (page: Page, label: string) => {
         continue;
       }
       // Not cut off by the viewport: in a strip the user can scroll sideways
-      // (tabs, filters), or clipped on purpose (`truncate`) by a box that
-      // itself fits the viewport.
+      // (tabs, filters), or clipped on purpose (`truncate`) by a box narrower
+      // than the viewport. A full-width clipping box (a hero, `body`) is the
+      // viewport edge itself, so it does not excuse the text.
       let container: Element | null = element;
-      while (container && container !== document.body) {
+      let isExcused = false;
+      while (container) {
         const overflow = getComputedStyle(container).overflowX;
         const box = container.getBoundingClientRect();
         if (
           overflow === "auto" ||
           overflow === "scroll" ||
-          (overflow !== "visible" && box.left >= -1 && box.right <= width + 1)
+          (overflow !== "visible" &&
+            box.width < width - 1 &&
+            box.left >= -1 &&
+            box.right <= width + 1)
         ) {
+          isExcused = true;
           break;
         }
         container = container.parentElement;
       }
-      if (container && container !== document.body) continue;
+      if (isExcused) continue;
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) {
         if (rect.width === 0) continue;
@@ -126,47 +140,104 @@ export const checkReflow = async (page: Page, label: string) => {
 };
 
 /**
- * Animations that still move (transform, translate, scale, rotate) under
- * `prefers-reduced-motion: reduce`, after scrolling every scroll-triggered
- * scene into view once.
+ * Init script: records every animation that moves (transform, translate,
+ * scale, rotate) as it starts (CSS animations, CSS transitions and
+ * `Element.animate`), so a short entrance that has already ended by the
+ * time the page is checked still counts. Add before the first navigation.
+ */
+export const recordMotion = () => {
+  const moved: string[] = [];
+  window.__uxMotion = moved;
+  const MOVING = new Set(["transform", "translate", "scale", "rotate"]);
+  const note = (animation: Animation) => {
+    const effect = animation.effect;
+    if (!(effect instanceof KeyframeEffect)) return;
+    // Scroll-driven animations report a percentage duration: any non-zero
+    // one counts as motion.
+    const raw = effect.getComputedTiming().duration ?? 0;
+    const duration =
+      typeof raw === "number" ? raw : Number.parseFloat(String(raw));
+    if (!Number.isNaN(duration) && duration <= 1) return;
+    const props = effect.getKeyframes().flatMap((frame) => Object.keys(frame));
+    if (props.some((prop) => MOVING.has(prop))) {
+      const target = effect.target;
+      moved.push(
+        target instanceof Element
+          ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}`
+          : "unknown",
+      );
+    }
+  };
+  const onStart = (event: Event) => {
+    if (event.target instanceof Element) {
+      for (const animation of event.target.getAnimations()) note(animation);
+    }
+  };
+  document.addEventListener("animationstart", onStart, true);
+  document.addEventListener("transitionstart", onStart, true);
+  // oxlint-disable-next-line typescript/unbound-method -- called with Reflect.apply
+  const { animate } = Element.prototype;
+  Element.prototype.animate = function (
+    this: Element,
+    keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ) {
+    const animation = Reflect.apply(animate, this, [keyframes, options]);
+    if (animation instanceof Animation) note(animation);
+    return animation;
+  };
+};
+
+/**
+ * Animations that move under `prefers-reduced-motion: reduce`: those
+ * `recordMotion` saw start and those still running, after scrolling every
+ * scroll-triggered scene into view once (the window and any inner scroller,
+ * as the dashboard scrolls its main column).
  */
 export const findMovingAnimations = async (page: Page) => {
   await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += 600) {
-      window.scrollTo(0, y);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    window.scrollTo(0, 0);
-  });
-  return page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((animation) => {
-        const effect = animation.effect;
-        if (!(effect instanceof KeyframeEffect)) return false;
-        // Scroll-driven animations (`.reveal`) report a percentage
-        // duration, not milliseconds: any non-zero one counts as motion.
-        const raw = effect.getComputedTiming().duration ?? 0;
-        const duration =
-          typeof raw === "number" ? raw : Number.parseFloat(String(raw));
-        const moves = Number.isNaN(duration) || duration > 1;
-        const props = effect
-          .getKeyframes()
-          .flatMap((frame) => Object.keys(frame));
+    const scrollers = [
+      document.scrollingElement ?? document.documentElement,
+      ...[...document.body.querySelectorAll("*")].filter((element) => {
+        const overflow = getComputedStyle(element).overflowY;
         return (
-          moves &&
-          props.some((prop) =>
-            ["transform", "translate", "scale", "rotate"].includes(prop),
-          )
+          (overflow === "auto" || overflow === "scroll") &&
+          element.clientHeight > 200 &&
+          element.scrollHeight > element.clientHeight + 50
         );
-      })
-      .map((animation) => {
-        const target = (animation.effect as KeyframeEffect).target;
-        return target instanceof Element
-          ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}`
-          : "unknown";
       }),
-  );
+    ];
+    for (const scroller of scrollers) {
+      for (let y = 0; y < scroller.scrollHeight; y += 600) {
+        scroller.scrollTop = y;
+        // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      scroller.scrollTop = 0;
+    }
+  });
+  return page.evaluate(() => {
+    const MOVING = new Set(["transform", "translate", "scale", "rotate"]);
+    const running = document.getAnimations().flatMap((animation) => {
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect)) return [];
+      const raw = effect.getComputedTiming().duration ?? 0;
+      const duration =
+        typeof raw === "number" ? raw : Number.parseFloat(String(raw));
+      const moves = Number.isNaN(duration) || duration > 1;
+      const props = effect
+        .getKeyframes()
+        .flatMap((frame) => Object.keys(frame));
+      if (!moves || !props.some((prop) => MOVING.has(prop))) return [];
+      const target = effect.target;
+      return [
+        target instanceof Element
+          ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}`
+          : "unknown",
+      ];
+    });
+    return [...new Set([...(window.__uxMotion ?? []), ...running])];
+  });
 };
 
 /** Reduced motion: no movement on the route. */
@@ -184,7 +255,16 @@ export interface RouteTokens {
   fontSizes: string[];
 }
 
-type TokenBaseline = Record<string, RouteTokens>;
+const tokenBaselineSchema = z.record(
+  z.string(),
+  z.object({
+    colors: z.array(z.string()),
+    radii: z.array(z.string()),
+    fontSizes: z.array(z.string()),
+  }),
+);
+
+type TokenBaseline = z.infer<typeof tokenBaselineSchema>;
 
 /**
  * Computed colours, corner radii and font sizes of visible elements that no
@@ -224,7 +304,9 @@ export const collectOffTokenValues = async (
             if (property.startsWith("--")) names.add(property);
           }
         }
-        if ("cssRules" in rule) readRules((rule as CSSGroupingRule).cssRules);
+        if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) {
+          readRules(rule.cssRules);
+        }
       }
     };
     for (const sheet of document.styleSheets) {
@@ -235,24 +317,41 @@ export const collectOffTokenValues = async (
       }
     }
 
-    // Resolve every token in place, so theme (`.dark`) values apply.
+    // Resolve every token in place, so theme (`.dark`) values apply. A token
+    // of the wrong type is invalid there: the probe then inherits the
+    // wrapper's sentinel (colour, font size) or falls back to 0px (radius),
+    // which are skipped. Radii come from `--radius*` and font sizes from
+    // `--text-*`, so a spacing or width token does not pass as either.
+    const SENTINEL_COLOR = "rgb(1, 2, 3)";
+    const SENTINEL_SIZE = "3.21px";
+    const wrapper = document.createElement("div");
+    wrapper.style.position = "absolute";
+    wrapper.style.visibility = "hidden";
+    wrapper.style.color = SENTINEL_COLOR;
+    wrapper.style.fontSize = SENTINEL_SIZE;
     const probe = document.createElement("div");
-    probe.style.position = "absolute";
-    probe.style.visibility = "hidden";
-    document.body.append(probe);
+    wrapper.append(probe);
+    document.body.append(wrapper);
     const tokenColors = new Set<string>();
     const tokenRadii = new Set<string>();
     const tokenFontSizes = new Set<string>();
     const probeStyle = getComputedStyle(probe);
     for (const name of names) {
       probe.style.color = `var(${name})`;
-      probe.style.borderTopLeftRadius = `var(${name})`;
-      probe.style.fontSize = `var(${name})`;
-      tokenColors.add(probeStyle.color);
-      tokenRadii.add(probeStyle.borderTopLeftRadius);
-      tokenFontSizes.add(probeStyle.fontSize);
+      if (probeStyle.color !== SENTINEL_COLOR)
+        tokenColors.add(probeStyle.color);
+      if (name.startsWith("--radius")) {
+        probe.style.borderTopLeftRadius = `var(${name})`;
+        tokenRadii.add(probeStyle.borderTopLeftRadius);
+      }
+      if (name.startsWith("--text-")) {
+        probe.style.fontSize = `var(${name})`;
+        if (probeStyle.fontSize !== SENTINEL_SIZE) {
+          tokenFontSizes.add(probeStyle.fontSize);
+        }
+      }
     }
-    probe.remove();
+    wrapper.remove();
 
     const colors = new Set<string>();
     const radii = new Set<string>();
@@ -333,9 +432,10 @@ export const tokenBaseline = (testInfo: TestInfo, name: string) => {
   const isUpdating = process.env.E2E_UPDATE_TOKENS === "1";
   const file = path.join(baselineDir, `${name}.json`);
   const baseline: TokenBaseline = existsSync(file)
-    ? (JSON.parse(readFileSync(file, "utf8")) as TokenBaseline)
+    ? tokenBaselineSchema.parse(JSON.parse(readFileSync(file, "utf8")))
     : {};
-  const recorded: TokenBaseline = {};
+  // Routes this run does not reach keep their entries.
+  const recorded: TokenBaseline = { ...baseline };
 
   return {
     check: async (page: Page, route: MatrixRoute, label: string) => {
