@@ -1,4 +1,5 @@
 import { findPlanByVariantId, findTopUpPackById } from "@workspace/billing";
+import { BRAND } from "@workspace/shared/constants";
 
 import type { BillingPlan } from "@workspace/billing";
 
@@ -32,20 +33,23 @@ export const lineText = (
 ): { ar: string; en: string } => {
   const plan = planId && isPlan(planId) ? PLAN_NAMES[planId] : null;
   const period = interval && isInterval(interval) ? INTERVALS[interval] : null;
-  const ar = plan ? `باقة واصل ${plan.ar}` : "واصل";
-  const en = plan ? `Wasil ${plan.en} plan` : "Wasil";
+  const ar = plan ? `باقة ${BRAND.nameAr} ${plan.ar}` : BRAND.nameAr;
+  const en = plan ? `${BRAND.name} ${plan.en} plan` : BRAND.name;
   return period
     ? {
         ar: `اشتراك ${period.ar} في ${ar}`,
         en: `${en}, ${period.en} subscription`,
       }
-    : { ar: plan ? ar : "اشتراك واصل", en: plan ? en : "Wasil subscription" };
+    : {
+        ar: plan ? ar : `اشتراك ${BRAND.nameAr}`,
+        en: plan ? en : `${BRAND.name} subscription`,
+      };
 };
 
 /** A top-up pack (#412) buys message credits, not a plan period. */
 export const TOP_UP_LINE_TEXT = {
-  ar: "رصيد رسائل واصل",
-  en: "Wasil message credits",
+  ar: `رصيد رسائل ${BRAND.nameAr}`,
+  en: `${BRAND.name} message credits`,
 } as const;
 
 /** Line text for the purchased variant: a top-up pack or a plan variant. */

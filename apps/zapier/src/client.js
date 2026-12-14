@@ -39,7 +39,7 @@ export function addApiKey(request, _z, bundle) {
  */
 export function flattenEvent(body) {
   if (!isWasilEvent(body)) {
-    throw new Error("Wasil sent a body that is not a webhook event");
+    throw new Error("Baynun sent a body that is not a webhook event");
   }
   return {
     ...body.data,

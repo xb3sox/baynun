@@ -4,6 +4,7 @@ import * as z from "zod";
 import { and, desc, eq } from "@workspace/db";
 import { outboxEvent, webhookEndpoint } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { BRAND } from "@workspace/shared/constants";
 
 import {
   enforceAuth,
@@ -150,7 +151,7 @@ export const webhooksRouter = new Hono()
       workspaceId,
       type: "webhook.test",
       endpointId: found.id,
-      data: { message: "Test delivery from Wasil" },
+      data: { message: `Test delivery from ${BRAND.name}` },
     });
     return c.json({ eventId }, 202);
   })

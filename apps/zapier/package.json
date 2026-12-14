@@ -2,7 +2,7 @@
   "name": "@workspace/zapier",
   "version": "1.0.0",
   "private": true,
-  "description": "Wasil for Zapier: instant triggers (REST hooks) and actions on the public API v1",
+  "description": "Baynun for Zapier: instant triggers (REST hooks) and actions on the public API v1",
   "type": "module",
   "main": "index.js",
   "scripts": {

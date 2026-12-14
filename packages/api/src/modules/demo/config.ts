@@ -1,6 +1,7 @@
 import { isIPv6 } from "node:net";
 
 import { BillingPlan, getPlanEntitlements } from "@workspace/billing";
+import { BRAND } from "@workspace/shared/constants";
 
 import type { PlanEntitlements } from "@workspace/billing";
 
@@ -11,7 +12,7 @@ import type { PlanEntitlements } from "@workspace/billing";
  */
 export const DEMO_WORKSPACE_ID = "wasil_demo";
 export const DEMO_WORKSPACE_SLUG = "wasil-demo-bots";
-export const DEMO_WORKSPACE_NAME = "Wasil demo bots";
+export const DEMO_WORKSPACE_NAME = `${BRAND.name} demo bots`;
 
 export const isDemoWorkspace = (workspaceId: string) =>
   workspaceId === DEMO_WORKSPACE_ID;
