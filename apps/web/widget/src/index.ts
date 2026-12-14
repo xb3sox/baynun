@@ -922,6 +922,9 @@ function boot() {
       sendAbort?.abort();
       sendAbort = null;
       if (busy) setBusy(false);
+      // Their pending rating or handoff request no longer blocks the next user.
+      csatBusy = false;
+      humanBusy = false;
       // Also with no session yet (a first message that failed): the old
       // user's messages leave the screen either way. Not "expired" for B.
       expire();
@@ -1268,10 +1271,7 @@ function boot() {
             signal: AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS),
           },
         );
-        if (gen !== visitorGen) {
-          humanBusy = false;
-          return;
-        }
+        if (gen !== visitorGen) return;
         if (!res.ok) throw new Error(String(res.status));
         statusClock.wrote();
         handling = "waiting";
@@ -1282,8 +1282,8 @@ function boot() {
         await sync();
         schedulePoll(true);
       } catch {
-        humanBusy = false;
         if (gen !== visitorGen) return;
+        humanBusy = false;
         updateBanner();
         showError(
           "generic",
@@ -1341,7 +1341,8 @@ function boot() {
       } catch {
         if (gen === visitorGen) showError("network", retry);
       } finally {
-        csatBusy = false;
+        // A stale request must not unlock a newer user's rating.
+        if (gen === visitorGen) csatBusy = false;
       }
     }
 
