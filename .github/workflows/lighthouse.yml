@@ -7,7 +7,7 @@ name: CI / Lighthouse
 # version: a CI-only tool, not a dependency of the repo.
 on:
   pull_request:
-    branches: ["*"]
+    branches: ["**"]
   push:
     branches: ["main"]
   merge_group:
