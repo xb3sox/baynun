@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { createMailboxMailClient, decodeEncodedWords } from "./mail-api";
+import {
+  buildReplyMime,
+  createMailboxMailClient,
+  decodeEncodedWords,
+} from "./mail-api";
 
 import type { MailboxFetch } from "./providers";
 
@@ -446,5 +450,192 @@ describe("Outlook mail client", () => {
     expect(await client.getMessage("tok", "d1")).toBe(null);
     await client.stopPush("tok", "sub-1");
     expect(calls.at(-1)?.method).toBe("DELETE");
+  });
+});
+
+function headersOf(mime: string): Map<string, string> {
+  // Unfolded: a continuation line joins the one before it.
+  const head = (mime.split("\r\n\r\n")[0] ?? "").replace(/\r\n(?=[ \t])/g, "");
+  return new Map(
+    head.split("\r\n").map((line) => {
+      const colon = line.indexOf(":");
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
+    }),
+  );
+}
+
+describe("reply MIME", () => {
+  const reply = {
+    from: "support@shop.example",
+    to: "sara@customer.example",
+    subject: "Re: Opening hours?",
+    text: "We open at 9.\nSee you!",
+    messageId: "<r1@shop.example>",
+    inReplyTo: "<abc@customer.example>",
+    references: ["<root@customer.example>", "<abc@customer.example>"],
+  };
+
+  it("carries our Message-ID and the thread's In-Reply-To / References", () => {
+    const mime = buildReplyMime(reply, new Date(NOW));
+    const headers = headersOf(mime);
+    expect(headers.get("from")).toBe("support@shop.example");
+    expect(headers.get("to")).toBe("sara@customer.example");
+    expect(headers.get("subject")).toBe("Re: Opening hours?");
+    expect(headers.get("message-id")).toBe("<r1@shop.example>");
+    expect(headers.get("in-reply-to")).toBe("<abc@customer.example>");
+    expect(headers.get("references")).toBe(
+      "<root@customer.example> <abc@customer.example>",
+    );
+    expect(headers.get("auto-submitted")).toBe(undefined);
+    expect(headers.get("content-transfer-encoding")).toBe("base64");
+    const body = mime.split("\r\n\r\n")[1] ?? "";
+    expect(
+      Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8"),
+    ).toBe("We open at 9.\nSee you!");
+  });
+
+  it("encodes a non-ASCII subject and never lets a header break a line", () => {
+    const mime = buildReplyMime(
+      {
+        ...reply,
+        subject: "Re: مواعيد\r\nBcc: victim@evil.example",
+      },
+      new Date(NOW),
+    );
+    const headers = headersOf(mime);
+    expect(headers.has("bcc")).toBe(false);
+    expect(headers.get("subject")).toMatch(/^=\?UTF-8\?B\?/);
+    expect(decodeEncodedWords(headers.get("subject") ?? "")).toBe(
+      "Re: مواعيد Bcc: victim@evil.example",
+    );
+    expect(() =>
+      buildReplyMime({ ...reply, to: "not an address" }, new Date(NOW)),
+    ).toThrow("Invalid reply address");
+    // A recipient carrying a header is refused outright.
+    expect(() =>
+      buildReplyMime(
+        { ...reply, to: "sara@customer.example\r\nBcc: victim@evil.example" },
+        new Date(NOW),
+      ),
+    ).toThrow("Invalid reply address");
+  });
+
+  it("keeps every line within RFC 5322's 998 characters on a long thread", () => {
+    const references = Array.from(
+      { length: 50 },
+      (_, i) => `<${"x".repeat(150)}.${i}@mail.gmail.example>`,
+    );
+    const subject = `Re: ${"مواعيد العمل ".repeat(200)}`;
+    const mime = buildReplyMime(
+      { ...reply, subject, references },
+      new Date(NOW),
+    );
+    for (const line of mime.split("\r\n")) {
+      expect(line.length).toBeLessThanOrEqual(998);
+    }
+    const headers = headersOf(mime);
+    expect(headers.get("references")?.split(" ")).toEqual(references);
+    const words = headers.get("subject")?.split(" ") ?? [];
+    expect(words.length).toBeGreaterThan(1);
+    for (const word of words) expect(word.length).toBeLessThanOrEqual(75);
+    // Capped, and decodes back to the start of the subject.
+    expect(decodeEncodedWords(headers.get("subject") ?? "")).toBe(
+      Array.from(
+        new Intl.Segmenter("und", { granularity: "grapheme" }).segment(
+          subject.trim(),
+        ),
+        (part) => part.segment,
+      )
+        .slice(0, 900)
+        .join(""),
+    );
+  });
+
+  it("refuses 8-bit or control bytes in an address or Message-ID", () => {
+    expect(() =>
+      buildReplyMime({ ...reply, to: "sára@customer.example" }, new Date(NOW)),
+    ).toThrow("Invalid reply address");
+    expect(() =>
+      buildReplyMime({ ...reply, messageId: "<r\u0000@x>" }, new Date(NOW)),
+    ).toThrow("Invalid reply Message-ID");
+  });
+
+  it("files a Gmail reply in the thread of the message it answers", async () => {
+    const { fetch, calls } = fakeFetch({
+      [`GET ${GMAIL}/messages?`]: {
+        body: { messages: [{ id: "m1", threadId: "t-42" }] },
+      },
+      [`POST ${GMAIL}/messages/send`]: { body: { id: "sent-1" } },
+    });
+    await createMailboxMailClient("gmail", {}, fetch).sendMessage(
+      "tok",
+      "MIME",
+      {
+        inReplyTo: "<abc@customer.example>",
+      },
+    );
+    expect(decodeURIComponent(calls[0]?.url ?? "")).toContain(
+      "q=rfc822msgid:abc@customer.example",
+    );
+    expect(calls[1]?.body).toEqual({
+      raw: Buffer.from("MIME").toString("base64url"),
+      threadId: "t-42",
+    });
+  });
+
+  it("still sends a Gmail reply when its thread cannot be found", async () => {
+    const { fetch, calls } = fakeFetch({
+      [`GET ${GMAIL}/messages?`]: { status: 500, body: {} },
+      [`POST ${GMAIL}/messages/send`]: { body: { id: "sent-1" } },
+    });
+    await createMailboxMailClient("gmail", {}, fetch).sendMessage(
+      "tok",
+      "MIME",
+      {
+        inReplyTo: "<abc@customer.example>",
+      },
+    );
+    expect(calls[1]?.body).toEqual({
+      raw: Buffer.from("MIME").toString("base64url"),
+    });
+  });
+
+  it("sends through Gmail as raw base64url", async () => {
+    const { fetch, calls } = fakeFetch({
+      [`POST ${GMAIL}/messages/send`]: { body: { id: "sent-1" } },
+    });
+    await createMailboxMailClient("gmail", {}, fetch).sendMessage(
+      "tok",
+      "MIME",
+    );
+    expect(calls[0]?.body).toEqual({
+      raw: Buffer.from("MIME").toString("base64url"),
+    });
+  });
+
+  it("sends through Graph's sendMail as base64 MIME text", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetch: MailboxFetch = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(null, { status: 202 });
+    };
+    await createMailboxMailClient("outlook", {}, fetch).sendMessage(
+      "tok",
+      "MIME",
+    );
+    expect(calls[0]?.url).toBe(`${GRAPH}/me/sendMail`);
+    expect(new Headers(calls[0]?.init.headers).get("content-type")).toBe(
+      "text/plain",
+    );
+    expect(calls[0]?.init.body).toBe(Buffer.from("MIME").toString("base64"));
+  });
+
+  it("surfaces a provider refusal as an error", async () => {
+    const { fetch } = fakeFetch({
+      [`POST ${GMAIL}/messages/send`]: { status: 403, body: {} },
+    });
+    await expect(
+      createMailboxMailClient("gmail", {}, fetch).sendMessage("tok", "MIME"),
+    ).rejects.toMatchObject({ code: "http_error", status: 403 });
   });
 });

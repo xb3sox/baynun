@@ -32,6 +32,7 @@ import { executeGroundedChatTurn } from "../../chat/service";
 import { recordVisitorMessage } from "../../escalation/handoff";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
+import { mailboxSenderFor } from "./mailbox/send";
 import { replySubject } from "./parse";
 
 import type { RateLimitBucketSpec } from "../../abuse/rate-limiter";
@@ -548,7 +549,10 @@ export async function sendEmailReply(
   }
 
   try {
-    await (deps.send ?? defaultSender)({
+    // A connected Gmail / Outlook mailbox sends as itself (#523).
+    const send =
+      (await mailboxSenderFor(meta.channelId)) ?? deps.send ?? defaultSender;
+    await send({
       to: meta.to,
       subject: meta.subject,
       text: content,

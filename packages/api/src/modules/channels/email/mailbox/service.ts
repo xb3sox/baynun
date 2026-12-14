@@ -183,7 +183,8 @@ export function serializeMailbox(row: EmailMailboxRow) {
 }
 
 /**
- * Deletes the mailbox and its tokens; the inbox and its conversations stay.
+ * Deletes the mailbox and its tokens and pauses its inbox; the inbox and
+ * its conversations stay.
  * False when no such mailbox is in the workspace.
  */
 export async function disconnectMailbox(
@@ -202,6 +203,18 @@ export async function disconnectMailbox(
       )
       .returning();
     if (!deleted) return false;
+    // The inbox is paused, not deleted: its drafts were written for the
+    // mailbox and must not leave from the platform's address instead. An
+    // admin can turn it back on as a forwarding inbox.
+    await tx
+      .update(emailChannel)
+      .set({ status: "disabled" })
+      .where(
+        and(
+          eq(emailChannel.id, deleted.emailChannelId),
+          eq(emailChannel.workspaceId, workspaceId),
+        ),
+      );
     await recordAuditEvent(
       {
         workspaceId,

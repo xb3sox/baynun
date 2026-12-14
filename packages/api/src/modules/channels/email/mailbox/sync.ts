@@ -2,9 +2,8 @@
  * Push for connected mailboxes (issue #523): registering and renewing the
  * Gmail watch / Graph subscription, and turning a verified push into stored
  * email on the mailbox's inbox. From there it is the email channel's flow:
- * conversation threading and the agent's answer, kept as a draft for staff
- * approval (replies through the mailbox are a later slice, so a pushed
- * email is never auto-sent through the platform's own mail transport).
+ * conversation threading and the agent's answer, by the inbox's reply mode
+ * (a draft for approval, or sent), sent from the mailbox itself (send.ts).
  */
 import { and, asc, eq, isNull, lt, or, sql } from "@workspace/db";
 import { emailChannel, emailMailbox } from "@workspace/db/schema";
@@ -12,115 +11,26 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { runEmailAiTurn, storeInboundEmail } from "../service";
-import { getMailboxOAuthConfig } from "./config";
-import { createMailboxMailClient, GRAPH_SINCE_PREFIX } from "./mail-api";
-import { createMailboxAdapter, isMailboxProviderError } from "./providers";
+import { accessTokenFor, clientsFor, logFailure, runDetached } from "./clients";
+import { GRAPH_SINCE_PREFIX } from "./mail-api";
+import { isMailboxProviderError } from "./providers";
 import { hashGraphClientState, verifyGraphClientState } from "./push-auth";
 import { disconnectMailbox as deleteMailbox } from "./service";
-import { decryptMailboxTokens, ensureFreshMailboxTokens } from "./tokens";
+import { decryptMailboxTokens } from "./tokens";
 
-import type { EmailChannelRow, EmailSender } from "../service";
-import type {
-  MailboxOAuthClient,
-  MailboxOAuthConfig,
-  MailboxProvider,
-} from "./config";
-import type { MailboxMailClient, MailboxPushTargets } from "./mail-api";
-import type { MailboxAdapter } from "./providers";
+import type { EmailChannelRow } from "../service";
+import type { MailboxRuntime } from "./clients";
+import type { MailboxMailClient } from "./mail-api";
 import type { GraphNotification } from "./push-auth";
 import type { EmailMailboxRow } from "./service";
 import type { SQL } from "@workspace/db";
 
-/** Provider clients and the background runner; tests pass fixtures. */
-export interface MailboxRuntime {
-  adapterFor?: (client: MailboxOAuthClient) => MailboxAdapter;
-  mailClientFor?: (
-    provider: MailboxProvider,
-    targets: MailboxPushTargets,
-  ) => MailboxMailClient;
-  /** Runs post-ack work (fetching mail, AI turns). */
-  schedule?: (task: () => Promise<void>) => void;
-  send?: EmailSender;
-}
+export type { MailboxRuntime } from "./clients";
 
 /** Renew push this long before it expires. */
 const RENEW_AHEAD_MS = 24 * 60 * 60 * 1000;
 const MAINTENANCE_BATCH = 50;
 const MAX_MESSAGES_PER_SYNC = 50;
-
-function logFailure(error: unknown, message: string, mailboxId?: string) {
-  logger.error(
-    {
-      mailboxId,
-      code: isMailboxProviderError(error) ? error.code : undefined,
-      status: isMailboxProviderError(error) ? error.status : undefined,
-      error: (error as Error)?.name,
-    },
-    message,
-  );
-}
-
-const runDetached = (task: () => Promise<void>) => {
-  void task().catch((error: unknown) =>
-    logFailure(error, "Mailbox task failed"),
-  );
-};
-
-interface Clients {
-  config: MailboxOAuthConfig;
-  adapter: MailboxAdapter;
-  mail: MailboxMailClient;
-}
-
-function clientsFor(
-  row: Pick<EmailMailboxRow, "provider">,
-  runtime: MailboxRuntime,
-): Clients | null {
-  const config = getMailboxOAuthConfig();
-  const client = config?.clients[row.provider];
-  if (!config || !client) return null;
-  const adapterFor = runtime.adapterFor ?? ((c) => createMailboxAdapter(c));
-  const mailClientFor =
-    runtime.mailClientFor ?? ((p, t) => createMailboxMailClient(p, t));
-  return {
-    config,
-    adapter: adapterFor(client),
-    mail: mailClientFor(row.provider, {
-      gmailTopic: config.push?.gmail?.topic,
-      outlookNotificationUrl: config.push?.outlookNotificationUrl,
-    }),
-  };
-}
-
-/**
- * A usable access token, persisting a refresh. A revoked grant disables
- * the mailbox (`token_revoked`) and returns null.
- */
-async function accessTokenFor(
-  row: EmailMailboxRow,
-  adapter: MailboxAdapter,
-): Promise<string | null> {
-  try {
-    const fresh = await ensureFreshMailboxTokens(row, adapter);
-    if (fresh.updated) {
-      await db
-        .update(emailMailbox)
-        .set(fresh.updated)
-        .where(eq(emailMailbox.id, row.id));
-    }
-    return fresh.accessToken;
-  } catch (error) {
-    if (isMailboxProviderError(error) && error.code === "invalid_grant") {
-      await db
-        .update(emailMailbox)
-        .set({ status: "disabled", disabledReason: "token_revoked" })
-        .where(eq(emailMailbox.id, row.id));
-      logger.warn({ mailboxId: row.id }, "Mailbox access was revoked");
-      return null;
-    }
-    throw error;
-  }
-}
 
 /** One sync or push registration per mailbox at a time, across instances. */
 async function withMailboxLock<T>(
@@ -267,8 +177,8 @@ export async function syncMailbox(
       )
       .limit(1);
     if (!inbox || inbox.status === "disabled") return 0;
-    // Draft only until replies are sent through the mailbox itself.
-    const channel = { ...inbox, replyMode: "draft" as const };
+    // The inbox's own reply mode: replies go out through the mailbox.
+    const channel = inbox;
 
     let stored = 0;
     let cursor = listed.cursor;

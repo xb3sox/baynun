@@ -18,7 +18,7 @@ import {
 } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { and, eq, inArray } from "@workspace/db";
+import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   conversation,
@@ -31,11 +31,15 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { setMailboxRuntimeForTest } from "../modules/channels/email/mailbox/clients";
 import {
   setMailboxOAuthConfigForTest,
   setMailboxOAuthEnabledForTest,
 } from "../modules/channels/email/mailbox/config";
-import { createMailboxMailClient } from "../modules/channels/email/mailbox/mail-api";
+import {
+  createMailboxMailClient,
+  decodeEncodedWords,
+} from "../modules/channels/email/mailbox/mail-api";
 import { createMailboxAdapter } from "../modules/channels/email/mailbox/providers";
 import { hashGraphClientState } from "../modules/channels/email/mailbox/push-auth";
 import { createMailboxOAuthRouter } from "../modules/channels/email/mailbox/router";
@@ -45,6 +49,7 @@ import {
   syncMailbox,
 } from "../modules/channels/email/mailbox/sync";
 import { encryptMailboxTokens } from "../modules/channels/email/mailbox/tokens";
+import { sendEmailReply } from "../modules/channels/email/service";
 import { onError } from "../utils/on-error";
 
 import type { MailboxOAuthClient } from "../modules/channels/email/mailbox/config";
@@ -181,7 +186,29 @@ const fixtures = {
   }>,
   /** Extra Gmail messages by id: a status alone fails the fetch. */
   gmailMessages: {} as Record<string, { status: number } | { text: string }>,
+  /** Replies the mailboxes sent, as the MIME they carried. */
+  sent: [] as Array<{
+    provider: "gmail" | "outlook";
+    mime: string;
+    threadId?: string;
+  }>,
+  sendFails: false,
 };
+
+/** A fake request's body (the clients only send strings). */
+function bodyText(init: RequestInit): string {
+  return typeof init.body === "string" ? init.body : "";
+}
+
+/** One MIME header by name (headers are single lines). */
+function mimeHeader(mime: string, name: string): string | undefined {
+  // Unfolded: a continuation line joins the one before it.
+  const head = (mime.split("\r\n\r\n")[0] ?? "").replace(/\r\n(?=[ \t])/g, "");
+  const line = head
+    .split("\r\n")
+    .find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`));
+  return line?.slice(name.length + 1).trim();
+}
 
 function gmailMessageBody(id: string, text: string) {
   return {
@@ -239,6 +266,10 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
       ? reply({ error: { code: fixture.status } }, fixture.status)
       : reply(gmailMessageBody(extra, fixture.text));
   }
+  if (url.startsWith(`${gmail}/messages?`) && method === "GET") {
+    // Thread lookup by the Message-ID a reply answers.
+    return reply({ messages: [{ id: "gm1", threadId: `thread-${RUN_ID}` }] });
+  }
   if (url === `${gmail}/watch`) {
     return reply({
       historyId: "500",
@@ -246,6 +277,30 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
     });
   }
   if (url === `${gmail}/stop`) return reply(undefined, 204);
+  if (url === `${gmail}/messages/send` && method === "POST") {
+    if (fixtures.sendFails) return reply({ error: { code: 500 } }, 500);
+    const { raw, threadId } = JSON.parse(bodyText(init)) as {
+      raw: string;
+      threadId?: string;
+    };
+    fixtures.sent.push({
+      provider: "gmail",
+      threadId,
+      mime: Buffer.from(raw, "base64url").toString("utf8"),
+    });
+    return reply({ id: "sent-1", threadId: "t1" });
+  }
+  if (
+    url === "https://graph.microsoft.com/v1.0/me/sendMail" &&
+    method === "POST"
+  ) {
+    if (fixtures.sendFails) return reply({ error: { code: "x" } }, 503);
+    fixtures.sent.push({
+      provider: "outlook",
+      mime: Buffer.from(bodyText(init), "base64").toString("utf8"),
+    });
+    return reply(undefined, 202);
+  }
   const graph = "https://graph.microsoft.com/v1.0";
   if (url.startsWith(`${graph}/me/mailFolders('inbox')/messages/delta`)) {
     return reply({
@@ -460,6 +515,8 @@ describe("Issue #523: mailbox push ingest", () => {
         pushSubscriptionId: `sub-${RUN_ID}`,
       }));
     setMailboxOAuthEnabledForTest(true);
+    // Replies the email service sends go through these fixtures too.
+    setMailboxRuntimeForTest(runtime);
     setMailboxOAuthConfigForTest({
       baseUrl: ORIGIN,
       stateSecret: `state-${RUN_ID}-0123456789abcdef`,
@@ -480,6 +537,8 @@ describe("Issue #523: mailbox push ingest", () => {
     fixtures.refreshFails = false;
     fixtures.gmailHistory = [{ id: "125", messages: ["gm1"] }];
     fixtures.gmailMessages = {};
+    fixtures.sent = [];
+    fixtures.sendFails = false;
     spy.sent.length = 0;
   });
 
@@ -491,6 +550,7 @@ describe("Issue #523: mailbox push ingest", () => {
   afterAll(async () => {
     setMailboxOAuthEnabledForTest(null);
     setMailboxOAuthConfigForTest(undefined);
+    setMailboxRuntimeForTest(null);
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
@@ -543,7 +603,7 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(fixtures.requests).toEqual([]);
   });
 
-  it("stores new Gmail mail on the inbox and drafts the agent's answer", async () => {
+  it("stores new Gmail mail and, in an auto inbox, replies from the mailbox", async () => {
     const res = await post("/push/gmail", gmailPush("130"), {
       authorization: `Bearer ${pubsubToken()}`,
     });
@@ -553,15 +613,36 @@ describe("Issue #523: mailbox push ingest", () => {
     const rows = await inboxMessages(gmailInboxId);
     const inbound = rows.find((r) => r.senderType === "visitor");
     expect(inbound?.content).toBe("When do you open?");
-    const draft = rows.find(
+    const answer = rows.find(
       (r) =>
         r.senderType === "agent" &&
         r.conversationId === inbound?.conversationId,
     );
-    expect(draft?.content).toBe(AI_TEXT);
-    expect(draft?.metadata).toMatchObject({ email: { state: "draft" } });
-    // `auto` inbox: still a draft, nothing sent until replies use the mailbox.
+    expect(answer?.content).toBe(AI_TEXT);
+    expect(answer?.metadata).toMatchObject({ email: { state: "sent" } });
+    // Sent as the Gmail mailbox, threaded on the customer's message; the
+    // platform's own transport is not used.
     expect(spy.sent).toEqual([]);
+    expect(fixtures.sent).toHaveLength(1);
+    const mime = fixtures.sent[0]?.mime ?? "";
+    expect(fixtures.sent[0]?.provider).toBe("gmail");
+    // Filed in the owner's Gmail thread too.
+    expect(fixtures.sent[0]?.threadId).toBe(`thread-${RUN_ID}`);
+    expect(mimeHeader(mime, "From")).toBe(GMAIL_ADDRESS);
+    expect(mimeHeader(mime, "To")).toBe(`sara-${RUN_ID}@customer.example`);
+    expect(mimeHeader(mime, "In-Reply-To")).toBe(
+      `<gm1-${RUN_ID}@customer.example>`,
+    );
+    expect(mimeHeader(mime, "References")).toBe(
+      `<gm1-${RUN_ID}@customer.example>`,
+    );
+    const sentMeta = (
+      answer?.metadata as { email?: { messageId?: string } } | undefined
+    )?.email;
+    expect(mimeHeader(mime, "Message-ID")).toBe(sentMeta?.messageId);
+    expect(decodeEncodedWords(mimeHeader(mime, "Subject") ?? "")).toBe(
+      "Re: Opening hours?",
+    );
 
     const [row] = await db
       .select()
@@ -800,6 +881,95 @@ describe("Issue #523: mailbox push ingest", () => {
     );
   });
 
+  it("sends an approved Outlook draft from the mailbox, threaded", async () => {
+    const draft = (await inboxMessages(outlookInboxId)).find(
+      (r) =>
+        r.senderType === "agent" &&
+        (r.metadata as { email?: { channelId?: string; state?: string } }).email
+          ?.channelId === outlookInboxId,
+    );
+    expect(draft?.metadata).toMatchObject({ email: { state: "draft" } });
+    const sent = await sendEmailReply(
+      { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
+      { send: runtime.send },
+    );
+    expect(spy.sent).toEqual([]);
+    const mime =
+      fixtures.sent.find((s) => s.provider === "outlook")?.mime ?? "";
+    expect(mimeHeader(mime, "From")).toBe(OUTLOOK_ADDRESS);
+    expect(mimeHeader(mime, "In-Reply-To")).toBe(
+      `<om1-${RUN_ID}@customer.example>`,
+    );
+    expect(mimeHeader(mime, "Message-ID")).toBe(sent.emailMessageId);
+  });
+
+  it("keeps the draft when the mailbox refuses to send", async () => {
+    fixtures.gmailHistory = [{ id: "300", messages: ["failsend"] }];
+    fixtures.gmailMessages = { failsend: { text: "Will this fail?" } };
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "299" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    await db
+      .update(emailChannel)
+      .set({ replyMode: "draft" })
+      .where(eq(emailChannel.id, gmailInboxId));
+    await post("/push/gmail", gmailPush("300"), {
+      authorization: `Bearer ${pubsubToken()}`,
+    });
+    await flush();
+    const inbound = (await inboxMessages(gmailInboxId)).find(
+      (r) => r.content === "Will this fail?",
+    );
+    const draft = (await inboxMessages(gmailInboxId)).find(
+      (r) =>
+        r.senderType === "agent" &&
+        r.conversationId === inbound?.conversationId &&
+        (r.metadata as { email?: { state?: string } }).email?.state === "draft",
+    );
+    expect(draft).toBeDefined();
+    fixtures.sendFails = true;
+    await expect(
+      sendEmailReply(
+        { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
+        { send: runtime.send },
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+    const [after] = await db
+      .select()
+      .from(message)
+      .where(eq(message.id, draft!.id));
+    expect(after?.metadata).toMatchObject({
+      email: { state: "draft", lastError: "MailboxProviderError" },
+    });
+    // Never falls back to the platform transport.
+    expect(spy.sent).toEqual([]);
+  });
+
+  it("refuses to send while the feature is off, never through the platform", async () => {
+    const [draft] = await db
+      .select()
+      .from(message)
+      .where(
+        and(
+          eq(message.senderType, "agent"),
+          sql`${message.metadata} -> 'email' ->> 'channelId' = ${gmailInboxId}`,
+          sql`${message.metadata} -> 'email' ->> 'state' = 'draft'`,
+        ),
+      )
+      .limit(1);
+    expect(draft).toBeDefined();
+    setMailboxOAuthEnabledForTest(false);
+    await expect(
+      sendEmailReply(
+        { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
+        { send: runtime.send },
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(spy.sent).toEqual([]);
+    expect(fixtures.sent).toEqual([]);
+  });
+
   it("stops push and revokes Google's grant on disconnect", async () => {
     expect(
       await disconnectMailbox(
@@ -821,6 +991,29 @@ describe("Issue #523: mailbox push ingest", () => {
         .from(emailMailbox)
         .where(eq(emailMailbox.id, gmailMailboxId)),
     ).toEqual([]);
+    // The inbox is paused, so its drafts never leave from another address.
+    const [inbox] = await db
+      .select({ status: emailChannel.status })
+      .from(emailChannel)
+      .where(eq(emailChannel.id, gmailInboxId));
+    expect(inbox?.status).toBe("disabled");
+    const [draft] = await db
+      .select()
+      .from(message)
+      .where(
+        and(
+          sql`${message.metadata} -> 'email' ->> 'channelId' = ${gmailInboxId}`,
+          sql`${message.metadata} -> 'email' ->> 'state' = 'draft'`,
+        ),
+      )
+      .limit(1);
+    await expect(
+      sendEmailReply(
+        { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
+        { send: runtime.send },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(spy.sent).toEqual([]);
 
     fixtures.requests.length = 0;
     expect(

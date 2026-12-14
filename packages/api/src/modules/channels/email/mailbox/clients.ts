@@ -1,0 +1,132 @@
+/**
+ * Shared plumbing of connected mailboxes (issue #523): provider clients for
+ * a mailbox and a usable access token. Free of the email service, so the
+ * service can send through a mailbox without an import cycle.
+ */
+import { eq } from "@workspace/db";
+import { emailMailbox } from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { NodeEnv } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
+
+import { env } from "../../../../env";
+import { getMailboxOAuthConfig } from "./config";
+import { createMailboxMailClient } from "./mail-api";
+import { createMailboxAdapter, isMailboxProviderError } from "./providers";
+import { ensureFreshMailboxTokens } from "./tokens";
+
+import type { EmailSender } from "../service";
+import type {
+  MailboxOAuthClient,
+  MailboxOAuthConfig,
+  MailboxProvider,
+} from "./config";
+import type { MailboxMailClient, MailboxPushTargets } from "./mail-api";
+import type { MailboxAdapter } from "./providers";
+import type { EmailMailboxRow } from "./service";
+
+/** Provider clients and the background runner; tests pass fixtures. */
+export interface MailboxRuntime {
+  adapterFor?: (client: MailboxOAuthClient) => MailboxAdapter;
+  mailClientFor?: (
+    provider: MailboxProvider,
+    targets: MailboxPushTargets,
+  ) => MailboxMailClient;
+  /** Runs post-ack work (fetching mail, AI turns). */
+  schedule?: (task: () => Promise<void>) => void;
+  send?: EmailSender;
+}
+
+export function logFailure(
+  error: unknown,
+  message: string,
+  mailboxId?: string,
+) {
+  logger.error(
+    {
+      mailboxId,
+      code: isMailboxProviderError(error) ? error.code : undefined,
+      status: isMailboxProviderError(error) ? error.status : undefined,
+      error: (error as Error)?.name,
+    },
+    message,
+  );
+}
+
+export const runDetached = (task: () => Promise<void>) => {
+  void task().catch((error: unknown) =>
+    logFailure(error, "Mailbox task failed"),
+  );
+};
+
+export interface Clients {
+  config: MailboxOAuthConfig;
+  adapter: MailboxAdapter;
+  mail: MailboxMailClient;
+}
+
+export function clientsFor(
+  row: Pick<EmailMailboxRow, "provider">,
+  runtime: MailboxRuntime,
+): Clients | null {
+  const config = getMailboxOAuthConfig();
+  const client = config?.clients[row.provider];
+  if (!config || !client) return null;
+  const adapterFor =
+    runtime.adapterFor ??
+    runtimeTestOverride?.adapterFor ??
+    ((c) => createMailboxAdapter(c));
+  const mailClientFor =
+    runtime.mailClientFor ??
+    runtimeTestOverride?.mailClientFor ??
+    ((p, t) => createMailboxMailClient(p, t));
+  return {
+    config,
+    adapter: adapterFor(client),
+    mail: mailClientFor(row.provider, {
+      gmailTopic: config.push?.gmail?.topic,
+      outlookNotificationUrl: config.push?.outlookNotificationUrl,
+    }),
+  };
+}
+
+/**
+ * A usable access token, persisting a refresh. A revoked grant disables
+ * the mailbox (`token_revoked`) and returns null.
+ */
+export async function accessTokenFor(
+  row: EmailMailboxRow,
+  adapter: MailboxAdapter,
+): Promise<string | null> {
+  try {
+    const fresh = await ensureFreshMailboxTokens(row, adapter);
+    if (fresh.updated) {
+      await db
+        .update(emailMailbox)
+        .set(fresh.updated)
+        .where(eq(emailMailbox.id, row.id));
+    }
+    return fresh.accessToken;
+  } catch (error) {
+    if (isMailboxProviderError(error) && error.code === "invalid_grant") {
+      await db
+        .update(emailMailbox)
+        .set({ status: "disabled", disabledReason: "token_revoked" })
+        .where(eq(emailMailbox.id, row.id));
+      logger.warn({ mailboxId: row.id }, "Mailbox access was revoked");
+      return null;
+    }
+    throw error;
+  }
+}
+
+let runtimeTestOverride: MailboxRuntime | null = null;
+
+/**
+ * Test hook: provider clients used where no runtime is passed (replies the
+ * email service sends). Ignored in production.
+ */
+export function setMailboxRuntimeForTest(runtime: MailboxRuntime | null): void {
+  if (env.NODE_ENV === NodeEnv.PRODUCTION) return;
+  runtimeTestOverride = runtime;
+}

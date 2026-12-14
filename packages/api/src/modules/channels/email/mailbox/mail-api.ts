@@ -65,6 +65,126 @@ export interface MailboxMailClient {
   ): Promise<MailboxChanges>;
   /** The message as an inbound email; null when sent, a draft or unusable. */
   getMessage(accessToken: string, id: string): Promise<InboundEmail | null>;
+  /**
+   * Sends an RFC 5322 message (from `buildReplyMime`) as the mailbox. Gmail
+   * files it in the thread of `inReplyTo` when it finds that message.
+   */
+  sendMessage(
+    accessToken: string,
+    mime: string,
+    options?: { inReplyTo?: string | null },
+  ): Promise<void>;
+}
+
+export interface MailboxReply {
+  /** The connected mailbox's address. */
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  /** Our Message-ID, angle brackets included. */
+  messageId: string;
+  inReplyTo?: string | null;
+  references?: string[];
+}
+
+// Printable ASCII only (no 8-bit or control bytes in a header).
+const PLAIN_ADDRESS = new RegExp(
+  String.raw`^[!#-'*+\-./0-9=?A-Z^-~]+@[!#-'*+\-./0-9=?A-Z^-~]+\.[!#-'*+\-./0-9=?A-Z^-~]+$`,
+);
+const ANGLE_ID = /^<[\x21-\x3b\x3d\x3f-\x7e]{1,200}>$/;
+/** RFC 5322 caps a line at 998 characters; folded lines stay far below. */
+const FOLD = "\r\n ";
+const MAX_SUBJECT_CHARS = 900;
+// Bytes of UTF-8 per encoded word: base64 of 45 bytes is 60 characters,
+// so `=?UTF-8?B?...?=` stays within RFC 2047's 75.
+const ENCODED_WORD_BYTES = 45;
+
+const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
+
+/** User-perceived characters (an emoji or a letter with marks stays whole). */
+function charactersOf(text: string): string[] {
+  return Array.from(graphemes.segment(text), (part) => part.segment);
+}
+
+/** UTF-8 chunks of at most `max` bytes, never splitting a character. */
+function utf8Chunks(text: string, max: number): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const char of charactersOf(text)) {
+    if (Buffer.byteLength(current + char, "utf8") > max) {
+      chunks.push(current);
+      current = "";
+    }
+    current += char;
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * A header value on folded lines: CR/LF dropped; printable ASCII as is
+ * (folded at spaces), anything else as RFC 2047 encoded words.
+ */
+function headerText(value: string): string {
+  const flat = charactersOf(value.replace(/[\r\n]+/g, " ").trim())
+    .slice(0, MAX_SUBJECT_CHARS)
+    .join("");
+  if (/^[\x20-\x7e]*$/.test(flat)) {
+    return flat.replace(
+      /(.{1,76})(?: |$)/g,
+      (line, part: string, offset: number) =>
+        offset + line.length >= flat.length ? part : `${part}${FOLD}`,
+    );
+  }
+  return utf8Chunks(flat, ENCODED_WORD_BYTES)
+    .map(
+      (chunk) => `=?UTF-8?B?${Buffer.from(chunk, "utf8").toString("base64")}?=`,
+    )
+    .join(FOLD);
+}
+
+function address(value: string): string {
+  const trimmed = value.trim();
+  if (!PLAIN_ADDRESS.test(trimmed)) throw new Error("Invalid reply address");
+  return trimmed;
+}
+
+function messageIds(values: Array<string | null | undefined>): string[] {
+  return values.filter((v): v is string => Boolean(v && ANGLE_ID.test(v)));
+}
+
+/**
+ * A plain-text reply carrying the thread: our Message-ID, the customer's
+ * In-Reply-To and References, so it threads in their mail client and their
+ * answer threads back to the conversation. Every header is one line.
+ */
+export function buildReplyMime(
+  reply: MailboxReply,
+  date: Date = new Date(),
+): string {
+  const [messageId] = messageIds([reply.messageId]);
+  if (!messageId) throw new Error("Invalid reply Message-ID");
+  const [inReplyTo] = messageIds([reply.inReplyTo]);
+  const references = messageIds(reply.references ?? []).slice(-50);
+  const body = Buffer.from(reply.text, "utf8")
+    .toString("base64")
+    .replace(/.{1,76}/g, "$&\r\n");
+  return [
+    `From: ${address(reply.from)}`,
+    `To: ${address(reply.to)}`,
+    `Subject: ${headerText(reply.subject)}`,
+    `Date: ${date.toUTCString()}`,
+    `Message-ID: ${messageId}`,
+    ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`] : []),
+    // One id per line: a long thread never makes an over-long line.
+    ...(references.length > 0 ? [`References: ${references.join(FOLD)}`] : []),
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    body,
+  ].join("\r\n");
 }
 
 /** A Graph cursor restarting the delta at a time: `since:<ISO date>`. */
@@ -138,6 +258,12 @@ const gmailPartSchema: z.ZodType<GmailPart> = z.lazy(() =>
 const gmailMessageSchema = z.object({
   labelIds: z.array(z.string()).optional(),
   payload: gmailPartSchema,
+});
+
+const gmailSearchSchema = z.object({
+  messages: z
+    .array(z.object({ id: z.string(), threadId: z.string().max(128) }))
+    .optional(),
 });
 
 const gmailWatchSchema = z.object({
@@ -290,6 +416,8 @@ export function createMailboxMailClient(
     init: {
       method?: string;
       body?: unknown;
+      /** Sent as is, instead of JSON (Graph's MIME upload). */
+      rawBody?: string;
       headers?: Record<string, string>;
     } = {},
   ): Promise<Response> {
@@ -305,7 +433,9 @@ export function createMailboxMailClient(
             : { "content-type": "application/json" }),
           ...init.headers,
         },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        body:
+          init.rawBody ??
+          (init.body === undefined ? undefined : JSON.stringify(init.body)),
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -313,6 +443,23 @@ export function createMailboxMailClient(
       throw mailboxProviderError("http_error");
     }
     return response;
+  }
+
+  /** The Gmail thread holding the message with this Message-ID. */
+  async function gmailThreadOf(
+    accessToken: string,
+    messageId: string,
+  ): Promise<string | null> {
+    if (!ANGLE_ID.test(messageId)) return null;
+    const params = new URLSearchParams({
+      q: `rfc822msgid:${messageId.slice(1, -1)}`,
+      maxResults: "1",
+    });
+    const found = await json(
+      await call(`${GMAIL_API}/messages?${params}`, accessToken),
+      gmailSearchSchema,
+    );
+    return found.messages?.[0]?.threadId ?? null;
   }
 
   if (provider === "gmail") {
@@ -412,6 +559,25 @@ export function createMailboxMailClient(
           },
           "json",
         );
+      },
+      async sendMessage(accessToken, mime, options) {
+        // Gmail threads a sent message only with its threadId (best effort:
+        // without it the reply still threads for the customer).
+        const threadId = options?.inReplyTo
+          ? await gmailThreadOf(accessToken, options.inReplyTo).catch(
+              () => null,
+            )
+          : null;
+        const response = await call(`${GMAIL_API}/messages/send`, accessToken, {
+          method: "POST",
+          body: {
+            raw: Buffer.from(mime, "utf8").toString("base64url"),
+            ...(threadId ? { threadId } : {}),
+          },
+        });
+        if (!response.ok) {
+          throw mailboxProviderError("http_error", response.status);
+        }
       },
     };
   }
@@ -549,6 +715,18 @@ export function createMailboxMailClient(
         },
         "json",
       );
+    },
+    async sendMessage(accessToken, mime) {
+      // Graph takes MIME as base64 text; its JSON message only allows
+      // "x-" headers, so In-Reply-To / References need the MIME route.
+      const response = await call(`${GRAPH_API}/me/sendMail`, accessToken, {
+        method: "POST",
+        rawBody: Buffer.from(mime, "utf8").toString("base64"),
+        headers: { "content-type": "text/plain" },
+      });
+      if (!response.ok) {
+        throw mailboxProviderError("http_error", response.status);
+      }
     },
   };
 }
