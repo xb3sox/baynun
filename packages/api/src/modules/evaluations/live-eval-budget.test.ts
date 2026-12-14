@@ -9,6 +9,7 @@ import {
   isEvalBudgetError,
   parseEvalCaps,
   parseJudgeVerdict,
+  reserveEstimate,
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
@@ -62,25 +63,42 @@ const streamInput = (maxTokens: number): StreamGenerationInput => ({
   temperature: 0,
   maxTokens,
   systemInstructions: "abcd",
-  messages: [{ role: "user", content: "abcd" }], // 9 chars → 5 tokens reserved
+  messages: [{ role: "user", content: "abcd" }],
 });
 
 describe("eval budget", () => {
   it("reserves prompt plus full output allowance and refuses past the cap", async () => {
-    const budget = createEvalBudget(250);
+    // Each call: 8 prompt bytes + 256 base + 2 × 16 framing + 100 output = 396.
+    const budget = createEvalBudget(800);
     const gateway = fakeGateway();
     const capped = withTokenBudget(gateway, budget);
 
     await capped.streamText(streamInput(100));
     await capped.streamText(streamInput(100));
-    expect(budget.reserved()).toBeGreaterThan(200);
-    expect(budget.reserved()).toBeLessThanOrEqual(250);
+    expect(budget.reserved()).toBe(792);
 
     const third = capped.streamText(streamInput(100));
     await expect(third).rejects.toSatisfy(isEvalBudgetError);
     expect(gateway.calls).toBe(2);
     expect(budget.isExhausted()).toBe(true);
-    expect(budget.reserved()).toBeLessThanOrEqual(250);
+    expect(budget.reserved()).toBe(792);
+  });
+
+  it("reserves twice per generation when the cascade can call two models", async () => {
+    const budget = createEvalBudget();
+    await withTokenBudget(fakeGateway(), budget, 2).streamText(
+      streamInput(100),
+    );
+    expect(budget.reserved()).toBe(792);
+  });
+
+  it("bounds the prompt by UTF-8 bytes for any script", () => {
+    const framing = 256 + 16;
+    expect(reserveEstimate(["abc"])).toBe(3 + framing);
+    // Arabic letters are 2 bytes, an emoji 4, combining diacritics 2 each.
+    expect(reserveEstimate(["مرحبا"])).toBe(10 + framing);
+    expect(reserveEstimate(["😀"])).toBe(4 + framing);
+    expect(reserveEstimate(["مَ"])).toBe(4 + framing);
   });
 
   it("has no cap without max tokens", async () => {

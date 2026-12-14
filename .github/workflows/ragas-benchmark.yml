@@ -24,9 +24,9 @@ on:
         type: number
         default: 5
       max_tokens:
-        description: "Total token cap across all suites, prompt + output (1000-2000000)"
+        description: "Total token cap across all suites; reserved as an upper bound, actual use is lower (1000-5000000)"
         type: number
-        default: 200000
+        default: 1500000
       repeat:
         description: "Scenario suite repeat count k for pass-all-k (1-10)"
         type: number
@@ -146,7 +146,7 @@ jobs:
             fi
           }
           check max_cases "$MAX_CASES" 1 50
-          check max_tokens "$MAX_TOKENS" 1000 2000000
+          check max_tokens "$MAX_TOKENS" 1000 5000000
           check repeat "$REPEAT" 1 10
           suites=3
           cascade=false

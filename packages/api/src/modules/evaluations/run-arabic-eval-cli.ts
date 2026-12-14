@@ -156,7 +156,11 @@ async function main(): Promise<number> {
     const { aiConfig } = await import("../ai/provider");
     const { createDefaultModelGateway } = await import("../chat/model-gateway");
     const budget = createEvalBudget(caps.maxTokens);
-    const gateway = withTokenBudget(createDefaultModelGateway(), budget);
+    const gateway = withTokenBudget(
+      createDefaultModelGateway(),
+      budget,
+      aiConfig.cascadeModel ? 2 : 1,
+    );
     const answers: FaithfulnessInput[] = [];
     const run = await runArabicDialectBenchmark({
       datasetPath,

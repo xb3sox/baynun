@@ -107,7 +107,11 @@ async function main(): Promise<void> {
   const existingTrend = loadExistingTrend(trendFilePath);
   const caps = parseEvalCaps(process.argv.slice(2));
   const budget = createEvalBudget(caps.maxTokens);
-  const gateway = withTokenBudget(createDefaultModelGateway(), budget);
+  const gateway = withTokenBudget(
+    createDefaultModelGateway(),
+    budget,
+    aiConfig.cascadeModel ? 2 : 1,
+  );
   const answers: FaithfulnessInput[] = [];
 
   const report = await runGoldenSetBenchmark({

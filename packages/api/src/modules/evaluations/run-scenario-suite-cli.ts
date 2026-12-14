@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { aiConfig } from "../ai/provider";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   checkScenarioGate,
@@ -89,7 +90,11 @@ async function main(): Promise<number> {
     suiteRun = await runScenarioSuiteRepeated(options.repeat, {
       maxCases: caps.maxCases,
       budget,
-      gateway: withTokenBudget(createDefaultModelGateway(), budget),
+      gateway: withTokenBudget(
+        createDefaultModelGateway(),
+        budget,
+        aiConfig.cascadeModel ? 2 : 1,
+      ),
     });
   } catch (error) {
     if (!isEvalBudgetError(error)) throw error;
