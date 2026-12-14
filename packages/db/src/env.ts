@@ -9,6 +9,9 @@ export const preset = {
   id: "db",
   server: {
     DATABASE_URL: z.url(),
+    // Per-region placeholders (#659): unset until EU/US hosts exist (#135).
+    DATABASE_URL_EU: z.url().optional(),
+    DATABASE_URL_US: z.url().optional(),
   },
 } as const satisfies Preset;
 
