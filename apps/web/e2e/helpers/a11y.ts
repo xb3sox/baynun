@@ -25,7 +25,7 @@ export const pinTheme = async (page: Page, theme: MatrixTheme) => {
  * key names and other terms that stay in Latin in Arabic UI.
  */
 const ARABIC_LATIN_ALLOWED = [
-  "Wasil",
+  "Baynun",
   "WhatsApp",
   "Ctrl",
   "PDF",
@@ -50,6 +50,9 @@ const ARABIC_LATIN_ALLOWED = [
   "PIN",
   "TOTP",
   "Google",
+  // Knowledge connectors (#513).
+  "Notion",
+  "Drive",
   "Authenticator",
   "Okta",
   "Verify",

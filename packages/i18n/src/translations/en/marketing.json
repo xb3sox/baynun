@@ -1,7 +1,7 @@
 {
   "product": {
-    "title": "Wasil",
-    "description": "Wasil is an Arabic-first AI agent for customer service. It answers visitors on your website from your own content and can show the sources behind its answers. It is designed to say so when your content doesn't cover a question, and your team can step in and take over a conversation."
+    "title": "Baynun",
+    "description": "Baynun is an Arabic-first AI agent for customer service. It answers visitors on your website from your own content and can show the sources behind its answers. It is designed to say so when your content doesn't cover a question, and your team can step in and take over a conversation."
   },
   "cta": {
     "button": "Start free"
@@ -35,7 +35,7 @@
   },
   "changelog": {
     "label": "Changelog",
-    "title": "What's new in Wasil",
+    "title": "What's new in Baynun",
     "description": "New features and improvements, as they ship.",
     "empty": "No updates yet. Check back soon.",
     "rss": "RSS feed"
@@ -43,7 +43,7 @@
   "blog": {
     "label": "Blog",
     "title": "News and updates about the platform",
-    "description": "Product news and updates from the Wasil team.",
+    "description": "Product news and updates from the Baynun team.",
     "timeToRead": "{{time}} min read",
     "tag": {
       "learning": "learning",
@@ -75,7 +75,7 @@
     },
     "hero": {
       "eyebrow": "AI customer service, Arabic first",
-      "title": "Customers ask. Wasil answers in Arabic.",
+      "title": "Customers ask. Baynun answers in Arabic.",
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
@@ -213,7 +213,7 @@
         },
         "residency": {
           "q": "Where is my data kept?",
-          "a": "We don't offer data hosting inside Saudi Arabia today, and we haven't published where customer data is hosted yet. Our <policy>privacy policy</policy> describes how we handle it today. If keeping data in a specific country is a requirement for you, <contact>contact us</contact> before you rely on Wasil for it."
+          "a": "We don't offer data hosting inside Saudi Arabia today, and we haven't published where customer data is hosted yet. Our <policy>privacy policy</policy> describes how we handle it today. If keeping data in a specific country is a requirement for you, <contact>contact us</contact> before you rely on Baynun for it."
         },
         "pdpl": {
           "q": "What about Saudi Arabia's Personal Data Protection Law (PDPL)?",
@@ -259,7 +259,7 @@
     "features": {
       "title": "Train it once. It answers, hands over and keeps your leads.",
       "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
-      "tabsLabel": "What Wasil does",
+      "tabsLabel": "What Baynun does",
       "tabs": {
         "train": {
           "label": "Train",
@@ -320,7 +320,7 @@
     },
     "security": {
       "title": "Ready for Saudi stores: priced in riyals, your data kept apart.",
-      "body": "What Wasil does today for stores in Saudi Arabia, and what comes next.",
+      "body": "What Baynun does today for stores in Saudi Arabia, and what comes next.",
       "items": {
         "riyals": {
           "title": "Plans in riyals"
@@ -340,14 +340,14 @@
         }
       },
       "note": "We don't show compliance badges we haven't earned. Questions about your data or the Saudi PDPL? Contact us, or",
-      "noteLive": "A legal review has checked how Wasil handles personal data against the Saudi PDPL. Questions about your data? Contact us, or",
+      "noteLive": "A legal review has checked how Baynun handles personal data against the Saudi PDPL. Questions about your data? Contact us, or",
       "link": "read the privacy policy"
     }
   },
   "security": {
     "label": "Security",
-    "title": "How Wasil protects your workspace",
-    "description": "The security controls Wasil has today. We list only what the product does now, with no badges we haven't earned.",
+    "title": "How Baynun protects your workspace",
+    "description": "The security controls Baynun has today. We list only what the product does now, with no badges we haven't earned.",
     "controlsTitle": "Controls in place",
     "controls": {
       "isolation": {
@@ -398,18 +398,18 @@
     "alternativesBadge": "Alternative",
     "home": "Home",
     "table": {
-      "caption": "Wasil and {{name}} side by side. Each {{name}} fact links to the page it came from, with the date we read it.",
+      "caption": "Baynun and {{name}} side by side. Each {{name}} fact links to the page it came from, with the date we read it.",
       "feature": "Feature",
       "source": "Source",
       "read": "read {{date}}"
     },
     "migration": {
-      "title": "Move from {{name}} to Wasil"
+      "title": "Move from {{name}} to Baynun"
     },
     "faqTitle": "Questions",
     "toCompare": "See the full comparison",
     "toAlternatives": "Moving from {{name}}? See the steps",
-    "disclaimer": "{{name}} is a trademark of its owner. Wasil is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since."
+    "disclaimer": "{{name}} is a trademark of its owner. Baynun is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since."
   },
   "helpCenter": {
     "title": "{{name}} Help Center",
@@ -443,7 +443,7 @@
         "zid": "Zid",
         "other": "Other"
       },
-      "consent": "I agree to receive emails from Wasil about the beta and the launch. I can leave the list at any time from any email.",
+      "consent": "I agree to receive emails from Baynun about the beta and the launch. I can leave the list at any time from any email.",
       "submit": "Join the waitlist",
       "success": {
         "title": "Check your inbox",
@@ -452,7 +452,7 @@
     },
     "confirm": {
       "title": "Confirm your email",
-      "description": "Confirm to keep your place on the Wasil waitlist.",
+      "description": "Confirm to keep your place on the Baynun waitlist.",
       "submit": "Confirm my email",
       "done": "Your email is confirmed. We will email you when your invite is ready.",
       "invalid": "This link is not valid. Join the waitlist again from the home page."
@@ -558,7 +558,7 @@
   },
   "emailUnsubscribe": {
     "title": "Stop win-back emails",
-    "description": "We will stop sending you emails about coming back to Wasil. Account and billing emails still reach you.",
+    "description": "We will stop sending you emails about coming back to Baynun. Account and billing emails still reach you.",
     "submit": "Stop these emails",
     "done": "Done. We will not send you these emails again.",
     "invalid": "This link is not valid.",

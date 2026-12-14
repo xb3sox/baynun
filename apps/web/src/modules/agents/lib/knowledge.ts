@@ -168,9 +168,16 @@ export function toSyncSchedule(value: string | null | undefined): SyncSchedule {
   return SYNC_SCHEDULES.find((schedule) => schedule === value) ?? "manual";
 }
 
+/** Integrations whose imported pages or files are read again (#513). */
+const CONNECTOR_INTEGRATIONS: ReadonlySet<unknown> = new Set([
+  "notion",
+  "google_drive",
+]);
+
 /**
- * Only a crawled website or a synced Salla or Zid store is read again on a schedule
- * (the API's `isRemoteSource`): a stored file never changes, text and Q&A
+ * Only a crawled website, a synced Salla or Zid store, or a page or file
+ * imported from Notion or Google Drive is read again on a schedule (the
+ * API's `isRemoteSource`): a stored file never changes, pasted text and Q&A
  * are not kept.
  */
 export function isSchedulableSource(source: {
@@ -178,9 +185,15 @@ export function isSchedulableSource(source: {
   storagePath?: string | null;
   metadata: Record<string, unknown> | null;
 }): boolean {
+  if (source.storagePath) return false;
+  if (
+    typeof source.metadata?.externalId === "string" &&
+    CONNECTOR_INTEGRATIONS.has(source.metadata.integration)
+  ) {
+    return true;
+  }
   return (
     source.type === "url" &&
-    !source.storagePath &&
     (typeof source.metadata?.seedUrl === "string" ||
       source.metadata?.integration === "salla" ||
       source.metadata?.integration === "zid")
@@ -372,6 +385,10 @@ export type ReasonKey =
   | "zidDisconnected"
   | "zidForbidden"
   | "zidUnreadable"
+  | "connectorDisconnected"
+  | "connectorGone"
+  | "connectorUnreadable"
+  | "connectorEmpty"
   | "generic";
 
 const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
@@ -388,6 +405,10 @@ const REASONS: readonly (readonly [RegExp, ReasonKey])[] = [
   [/^Zid store is not connected$/, "zidDisconnected"],
   [/^Zid store did not allow reading its products$/, "zidForbidden"],
   [/^Zid store could not be read$/, "zidUnreadable"],
+  [/^Knowledge connector is not connected$/, "connectorDisconnected"],
+  [/^The connected page or file is no longer shared$/, "connectorGone"],
+  [/^The connected page or file could not be read$/, "connectorUnreadable"],
+  [/^The connected page or file is empty$/, "connectorEmpty"],
   [/Invalid JSON document/, "invalidJson"],
   [/Invalid Q&A JSON format/, "invalidQa"],
   [/Invalid PDF signature/, "invalidPdf"],

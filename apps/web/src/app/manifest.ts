@@ -1,3 +1,5 @@
+import { BRAND } from "@workspace/shared/constants";
+
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
@@ -12,8 +14,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   return {
     id: startUrl,
     // One manifest for every language: the brand name is the same in both.
-    name: "Wasil",
-    short_name: "Wasil",
+    name: BRAND.name,
+    short_name: BRAND.name,
     description: t("marketing:product.description"),
     lang: appConfig.locale,
     dir: appConfig.locale === "ar" ? "rtl" : "ltr",

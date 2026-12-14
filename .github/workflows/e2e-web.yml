@@ -35,7 +35,9 @@ env:
 jobs:
   e2e:
     name: ${{ matrix.project }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}
-    runs-on: ubuntu-latest
+    # Pinned: visual baselines (#357) depend on the image's fonts; keep in
+    # step with `visual-baselines.yml`.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

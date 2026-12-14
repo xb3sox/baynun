@@ -53,7 +53,7 @@
     },
     "invitation": {
       "title": "Join {{organizationName}}",
-      "description": "<bold>{{inviterEmail}}</bold> has invited you to join <bold>{{organizationName}}</bold> on Wasil.",
+      "description": "<bold>{{inviterEmail}}</bold> has invited you to join <bold>{{organizationName}}</bold> on Baynun.",
       "skip": "Skip to dashboard"
     },
     "user": {
@@ -83,8 +83,8 @@
       "success_other": "Members invited successfully!",
       "email": {
         "subject": "You have been invited to join an organization",
-        "preview": "Join {{inviter}} on Wasil",
-        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on Wasil.",
+        "preview": "Join {{inviter}} on Baynun",
+        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on Baynun.",
         "or": "Or, copy and paste this link into your browser:",
         "cta": "Join {{organization}}",
         "disclaimer": "If you were not expecting this invitation, there's nothing to worry about, you can safely ignore this email."
@@ -419,7 +419,7 @@
     "roleAgentManager": "Agent manager",
     "roleSupportAgent": "Support agent",
     "roleViewer": "Viewer",
-    "rolesScopeHint": "These roles apply to this workspace only — Wasil staff access is separate.",
+    "rolesScopeHint": "These roles apply to this workspace only — Baynun staff access is separate.",
     "roleChangedToast": "Role updated",
     "transferAction": "Transfer ownership",
     "transferTitle": "Transfer workspace ownership to {{name}}?",
@@ -525,7 +525,7 @@
     "revokeDesc": "The link can no longer be used to join.",
     "webhookDeleted": "Webhook deleted",
     "integrations": "Integrations",
-    "intHeading": "Connect Wasil to your systems",
+    "intHeading": "Connect Baynun to your systems",
     "intLead": "API keys drive your agents from any system, and signed webhooks stream platform events in real time.",
     "emailInvalid": "Enter a valid email address",
     "phoneInvalid": "Enter a valid number with country code, e.g. +9665XXXXXXXX",

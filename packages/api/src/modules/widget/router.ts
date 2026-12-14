@@ -538,7 +538,14 @@ export const widgetRouter = new Hono()
   .use(
     cors({
       origin: "*",
-      allowHeaders: ["Content-Type", "Last-Event-ID", "X-Visitor-Token"],
+      allowHeaders: [
+        "Content-Type",
+        "Last-Event-ID",
+        "X-Visitor-Token",
+        // Signed website user (#514).
+        "X-Widget-User-Id",
+        "X-Widget-User-Signature",
+      ],
       exposeHeaders: [
         "X-Conversation-Id",
         "X-Visitor-Token",
@@ -555,6 +562,7 @@ export const widgetRouter = new Hono()
         "X-RateLimit-Reset",
         "X-Spend-Cap-Exceeded",
         "X-Pre-Chat-Stored",
+        "X-Identity-Verified",
       ],
       maxAge: 3600,
       credentials: false,
