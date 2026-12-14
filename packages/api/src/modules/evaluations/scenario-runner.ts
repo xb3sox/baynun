@@ -130,8 +130,17 @@ export async function createAgentResponder(input: {
   version: VersionRow;
   gateway: IModelGateway;
   recordUsage: UsageRecorder;
+  /**
+   * Live eval token cap: query rewrites run outside the gateway, so their
+   * usage is charged here (generations are reserved by the gateway).
+   */
+  budget?: EvalBudget;
   now?: Date;
 }): Promise<AgentResponder> {
+  const recordRewriteUsage: UsageRecorder = async (usage) => {
+    input.budget?.charge(usage.promptTokens + usage.completionTokens);
+    await input.recordUsage(usage);
+  };
   const { workspaceId, version } = input;
   const agentId = input.agent.id;
   const [orgRow] = await db
@@ -173,14 +182,14 @@ export async function createAgentResponder(input: {
         ? (
             await rewriteFirstTurnQuery({
               query: message,
-              onUsage: input.recordUsage,
+              onUsage: recordRewriteUsage,
             })
           ).queries
         : [
             await rewriteMultiTurnQuery({
               history: priorHistory,
               latestQuery: message,
-              onUsage: input.recordUsage,
+              onUsage: recordRewriteUsage,
             }),
           ];
     const retrieved = await retrieveForQueries(
@@ -360,18 +369,12 @@ export async function executeEvalRun(input: {
       .orderBy(asc(agentEvalScenario.createdAt), asc(agentEvalScenario.id));
 
     const isLive = run.simulator === "live";
-    const recordRunUsage = createUsageRecorder(
+    const recordUsage = createUsageRecorder(
       run.workspaceId,
       run.agentId,
       isLive,
     );
     const { budget } = input;
-    const recordUsage: UsageRecorder = budget
-      ? async (usage) => {
-          budget.charge(usage.promptTokens + usage.completionTokens);
-          await recordRunUsage(usage);
-        }
-      : recordRunUsage;
     const gateway = input.gateway ?? createDefaultModelGateway();
     const simulator = createReplaySimulator(
       input.simulator ??
@@ -391,6 +394,7 @@ export async function executeEvalRun(input: {
       version,
       gateway,
       recordUsage,
+      budget,
       now: input.now,
     });
 
