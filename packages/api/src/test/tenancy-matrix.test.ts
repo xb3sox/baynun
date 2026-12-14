@@ -462,6 +462,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /agents/:agentId/tools/:toolId/invoke", "owner", 404],
   ["GET /agents/:agentId/evals/scenarios", "member", 404],
   ["POST /agents/:agentId/evals/scenarios", "admin", 422],
+  ["POST /agents/:agentId/evals/scenarios/from-conversation", "admin", 422],
   ["PATCH /agents/:agentId/evals/scenarios/:scenarioId", "admin", 422],
   ["DELETE /agents/:agentId/evals/scenarios/:scenarioId", "admin", 404],
   ["GET /agents/:agentId/evals/runs", "member", 404],
@@ -699,6 +700,10 @@ const IDOR_BODIES: Record<string, (ids: Record<string, string>) => object> = {
     persona: "Cross-tenant customer",
     dialect: "english",
     goal: "Reach another workspace",
+    expectedOutcome: "declined",
+  }),
+  "POST /agents/:agentId/evals/scenarios/from-conversation": () => ({
+    conversationId: "tenancy-matrix-unknown",
     expectedOutcome: "declined",
   }),
   "PATCH /agents/:agentId/evals/scenarios/:scenarioId": () => ({

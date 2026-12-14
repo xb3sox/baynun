@@ -42,6 +42,8 @@ export const scenarioSchema = z.object({
   expectedAnswer: z.string().nullable(),
   openingMessage: z.string().nullable(),
   maxTurns: z.number().int(),
+  /** Issue #611: a case saved from a rated conversation replays these. */
+  customerTurns: z.array(z.string()).nullish(),
 });
 export type EvalScenario = z.infer<typeof scenarioSchema>;
 
@@ -77,11 +79,27 @@ export const scenarioResultSchema = z.object({
   passed: z.boolean(),
   error: z.string().optional(),
   transcript: z.array(transcriptTurnSchema),
+  /** Feedback cases (issue #611): the same case on the live version. */
+  baseline: z.object({ passed: z.boolean() }).optional(),
 });
 export type EvalScenarioResult = z.infer<typeof scenarioResultSchema>;
 
+/** Issue #611: the draft scored against the live version on feedback cases. */
+export const feedbackComparisonSchema = z.object({
+  baselineVersionNumber: z.number().int(),
+  changedFields: z.array(z.string()),
+  cases: z.number().int(),
+  errored: z.number().int(),
+  candidatePassed: z.number().int(),
+  baselinePassed: z.number().int(),
+  regressions: z.array(z.string()),
+  fixes: z.array(z.string()),
+});
+export type FeedbackComparison = z.infer<typeof feedbackComparisonSchema>;
+
 export const runDetailSchema = runSummarySchema.extend({
   results: z.array(scenarioResultSchema),
+  feedbackComparison: feedbackComparisonSchema.nullish(),
 });
 export type EvalRunDetail = z.infer<typeof runDetailSchema>;
 
@@ -116,6 +134,11 @@ export interface ScenarioDraft {
   expectedAnswer: string;
   openingMessage: string;
   maxTurns: number;
+  /**
+   * Issue #611: a case saved from a conversation replays the customer's
+   * messages; its opening message and turns are fixed.
+   */
+  replayed?: boolean;
 }
 
 export type ScenarioDraftErrors = Partial<
@@ -145,6 +168,7 @@ export function draftFromScenario(scenario: EvalScenario): ScenarioDraft {
     expectedAnswer: scenario.expectedAnswer ?? "",
     openingMessage: scenario.openingMessage ?? "",
     maxTurns: scenario.maxTurns,
+    replayed: (scenario.customerTurns?.length ?? 0) > 0,
   };
 }
 
@@ -159,13 +183,18 @@ export function validateScenarioDraft(
 }
 
 export function scenarioPayload(draft: ScenarioDraft) {
-  return {
+  const fields = {
     name: draft.name.trim(),
     persona: draft.persona.trim(),
     dialect: draft.dialect,
     goal: draft.goal.trim(),
     expectedOutcome: draft.expectedOutcome,
     expectedAnswer: draft.expectedAnswer.trim() || null,
+  };
+  // A replayed case's opening message and turns follow the customer.
+  if (draft.replayed) return fields;
+  return {
+    ...fields,
     openingMessage: draft.openingMessage.trim() || null,
     maxTurns: draft.maxTurns,
   };
@@ -315,9 +344,43 @@ export async function fetchEvalRun(
   const data = await send(
     `${evalsBase(orgId, agentId)}/runs/${runId}`,
     { credentials: "include" },
-    z.object({ run: runDetailSchema }),
+    z.object({
+      run: runDetailSchema.omit({ feedbackComparison: true }),
+      feedbackComparison: feedbackComparisonSchema.nullish(),
+    }),
   );
-  return data.run;
+  return { ...data.run, feedbackComparison: data.feedbackComparison ?? null };
+}
+
+/**
+ * Issue #611: saves a rated conversation as a test case that replays the
+ * customer's messages (contact details removed by the API).
+ */
+export async function saveConversationAsCase(
+  orgId: string,
+  agentId: string,
+  input: {
+    conversationId: string;
+    expectedOutcome: EvalOutcome;
+    expectedAnswer: string;
+  },
+) {
+  return send(
+    `${evalsBase(orgId, agentId)}/scenarios/from-conversation`,
+    {
+      ...json,
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: input.conversationId,
+        expectedOutcome: input.expectedOutcome,
+        expectedAnswer: input.expectedAnswer.trim() || null,
+      }),
+    },
+    z.object({
+      scenario: scenarioSchema,
+      verdict: z.enum(["good", "bad"]),
+    }),
+  );
 }
 
 export async function startEvalRun(orgId: string, agentId: string) {
