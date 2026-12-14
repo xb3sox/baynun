@@ -1,5 +1,5 @@
 import { APIError } from "better-auth/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { assertRegionNotChanged, assertSignupRegion } from "../region";
 
@@ -24,5 +24,20 @@ describe("assertRegionNotChanged (#659)", () => {
   it("rejects any update that sends a region", () => {
     expect(() => assertRegionNotChanged({ region: "ksa" })).toThrow(APIError);
     expect(() => assertRegionNotChanged({ region: "eu" })).toThrow(APIError);
+  });
+});
+
+describe("assertSignupRegion with a database but no storage (#659)", () => {
+  it("rejects the region until storage is configured too", async () => {
+    vi.resetModules();
+    vi.doMock("@workspace/db/region", () => ({
+      getDatabaseUrl: () => "postgresql://eu.example/wasil",
+    }));
+    const { assertSignupRegion: assertWithEuDatabase } =
+      await import("../region");
+    expect(() => assertWithEuDatabase({ region: "eu" })).toThrow(
+      /not available/,
+    );
+    vi.doUnmock("@workspace/db/region");
   });
 });

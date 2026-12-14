@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./env": "./src/env.ts",
+    "./region": "./src/region.ts",
     "./server": "./src/server.ts"
   },
   "scripts": {
