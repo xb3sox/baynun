@@ -843,6 +843,7 @@ export const widgetRouter = new Hono()
       workspaceId: found.workspaceId,
       callId,
       conversationId: conversationId ?? null,
+      clientIp,
     });
     const text = await transcribeWebUtterance(providers, audio, {
       language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
@@ -896,6 +897,7 @@ export const widgetRouter = new Hono()
         workspaceId: found.workspaceId,
         callId,
         conversationId: conv.id,
+        clientIp: extractClientIpFromContext(c),
       });
       const audio = synthesizeWebReply(providers, reply.content, {
         language: webVoiceLanguage(c.req.query("lang"), voiceLanguageOf(found)),
