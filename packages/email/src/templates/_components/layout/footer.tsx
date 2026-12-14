@@ -1,5 +1,7 @@
 import { Img, Link, Text } from "react-email";
 
+import { BRAND } from "@workspace/shared/constants";
+
 import { env } from "../../../env";
 
 interface FooterProps {
@@ -22,7 +24,7 @@ export const Footer = ({
     <>
       <Img
         src={`${origin}/images/logo.png`}
-        alt="Wasil"
+        alt={BRAND.name}
         height={45}
         className="mt-12"
       />
