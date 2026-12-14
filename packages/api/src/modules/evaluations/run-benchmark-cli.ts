@@ -8,17 +8,30 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { aiConfig } from "../ai/provider";
+import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   appendTrendHistory,
   buildTrendEntry,
   evaluateBenchmarkRegression,
   formatRagasMarkdownReport,
+  goldenSetSchema,
   ragasTrendFileSchema,
+  resolveGoldenDatasetPath,
   runGoldenSetBenchmark,
   selectRagasBaseline,
 } from "./benchmark-runner";
+import {
+  createEvalBudget,
+  formatBudgetLine,
+  formatClaimJudgeReport,
+  parseEvalCaps,
+  runClaimJudge,
+  withTokenBudget,
+} from "./live-eval-budget";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
+import type { FaithfulnessInput } from "./faithfulness-judge";
 
 interface CliOptions {
   reportOut: string;
@@ -91,11 +104,23 @@ async function main(): Promise<void> {
     : undefined;
 
   const existingTrend = loadExistingTrend(trendFilePath);
+  const caps = parseEvalCaps(process.argv.slice(2));
+  const budget = createEvalBudget(caps.maxTokens);
+  const gateway = withTokenBudget(createDefaultModelGateway(), budget);
+  const answers: FaithfulnessInput[] = [];
 
   const report = await runGoldenSetBenchmark({
     datasetPath: datasetResolved,
     commitSha: resolveCommitSha(),
+    maxCases: caps.maxCases,
+    gateway,
+    onAnswer: (answer) => answers.push(answer),
   });
+  const total = goldenSetSchema.parse(
+    JSON.parse(readFileSync(resolveGoldenDatasetPath(datasetResolved), "utf8")),
+  ).questions.length;
+  // Fewer questions than the baseline's: report only, never gated or trended.
+  const isCapped = report.fixtures.length < total;
 
   // Compare like with like (#624): a live run only against a live baseline.
   const baseline = selectRagasBaseline(
@@ -111,12 +136,28 @@ async function main(): Promise<void> {
   );
   const currentEntry = buildTrendEntry(report);
   const trendForReport = appendTrendHistory(existingTrend, currentEntry);
-  const markdown = formatRagasMarkdownReport(report, existingTrend, regression);
+  let markdown = formatRagasMarkdownReport(report, existingTrend, regression);
+  if (caps.claimJudge) {
+    const judged = await runClaimJudge({
+      answers,
+      gateway,
+      model: aiConfig.utilityModel,
+      budget,
+    });
+    markdown += `\n${formatClaimJudgeReport("Claim faithfulness — RAGAS set (#604)", judged)}`;
+  }
+  markdown += formatBudgetLine(budget, {
+    run: report.fixtures.length,
+    total,
+  });
+  if (isCapped) {
+    markdown += `\nCapped run (${report.fixtures.length} of ${total} questions): report only, no gate.\n`;
+  }
 
   mkdirSync(dirname(reportOutPath), { recursive: true });
   writeFileSync(reportOutPath, markdown, "utf8");
 
-  if (options.updateTrend && regression.passed) {
+  if (options.updateTrend && regression.passed && !isCapped) {
     mkdirSync(dirname(trendFilePath), { recursive: true });
     writeFileSync(
       trendFilePath,
@@ -138,7 +179,7 @@ async function main(): Promise<void> {
     process.stderr.write(`Warning: ${warning}\n`);
   }
 
-  if (!regression.passed) {
+  if (!regression.passed && !isCapped) {
     for (const failure of regression.failures) {
       process.stderr.write(`Regression failure: ${failure}\n`);
     }

@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   checkScenarioGate,
   DEFAULT_GATE_TOLERANCE,
@@ -10,8 +11,15 @@ import {
   writeEvalBaseline,
 } from "./eval-gate";
 import {
+  createEvalBudget,
+  formatBudgetLine,
+  parseEvalCaps,
+  withTokenBudget,
+} from "./live-eval-budget";
+import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
+  loadScenarioSuite,
   runScenarioSuiteRepeated,
 } from "./scenario-suite";
 
@@ -21,6 +29,9 @@ import {
  *   eval:scenarios                         play the suite, gate it (exit 1 on a drop)
  *   eval:scenarios -- --record-baseline    store this run as its mode's baseline
  *   eval:scenarios -- --repeat 5           play it 5 times, report pass-all-5 (#602)
+ *   eval:scenarios -- --max-cases 3 --max-tokens 50000
+ *                                          live spend cap: first 3 scenarios, token
+ *                                          cap; a capped run is report only (no gate)
  *
  * Options: --report-out <file> (default reports/scenario-suite-report.md),
  * --baseline <file> (default docs/fixtures/eval-baseline.json), --repeat <k> (default 1;
@@ -67,17 +78,36 @@ async function main(): Promise<number> {
     ? resolve(repoRoot, options.baselinePath)
     : undefined;
   const baseline = loadEvalBaseline(baselinePath);
+  const caps = parseEvalCaps(process.argv.slice(2));
+  const budget = createEvalBudget(caps.maxTokens);
   const { reports, consistency } = await runScenarioSuiteRepeated(
     options.repeat,
+    {
+      maxCases: caps.maxCases,
+      budget,
+      gateway: withTokenBudget(createDefaultModelGateway(), budget),
+    },
   );
+  const total = loadScenarioSuite().suite.scenarios.length;
   const [report] = reports;
   if (!report) throw new Error("The scenario suite produced no run");
   const mode = report.generationMode;
+  // Fewer scenarios than the baseline's: report only, never gated or recorded.
+  const isCapped = report.results.length < total;
 
   let markdown = formatScenarioSuiteTable(report);
   if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
+  markdown += formatBudgetLine(budget, {
+    run: report.results.length,
+    total,
+  });
+  if (reports.length < options.repeat) {
+    markdown += `\n_Repeats stopped on the token cap: ${reports.length} of ${options.repeat} runs._\n`;
+  }
   let exitCode = 0;
-  if (options.recordBaseline) {
+  if (isCapped) {
+    markdown += `\nCapped run (${report.results.length} of ${total} scenarios): report only, no gate.\n`;
+  } else if (options.recordBaseline) {
     baseline.scenarios[mode] = scenarioBaselineFromReport(report, {
       tolerance: DEFAULT_GATE_TOLERANCE[mode],
       recordedAt: new Date().toISOString(),

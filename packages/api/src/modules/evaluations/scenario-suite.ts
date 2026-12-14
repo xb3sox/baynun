@@ -17,6 +17,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
+import { capCases } from "./live-eval-budget";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { executeEvalRun } from "./scenario-runner";
 import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
@@ -24,6 +25,7 @@ import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
 import type { IModelGateway } from "../core/contracts";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
+import type { EvalBudget } from "./live-eval-budget";
 import type { ConsistencySummary } from "./scenario-scoring";
 
 /**
@@ -88,9 +90,19 @@ export function loadScenarioSuite(suitePath: string = SUITE_PATH): {
 
 /** Plays the suite once and returns each scenario's score. */
 export async function runScenarioSuite(
-  options: { suitePath?: string; gateway?: IModelGateway } = {},
+  options: {
+    suitePath?: string;
+    gateway?: IModelGateway;
+    /** Live spend cap (#602): the first n scenarios only. */
+    maxCases?: number;
+  } = {},
 ): Promise<ScenarioSuiteReport> {
-  const { suite, chunks } = loadScenarioSuite(options.suitePath);
+  const loaded = loadScenarioSuite(options.suitePath);
+  const { chunks } = loaded;
+  const suite = {
+    ...loaded.suite,
+    scenarios: capCases(loaded.suite.scenarios, options.maxCases),
+  };
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
   const agentId = `agt_eval_${runId}`;
@@ -222,7 +234,10 @@ export function formatScenarioSuiteTable(report: ScenarioSuiteReport): string {
  */
 export async function runScenarioSuiteRepeated(
   k: number,
-  options: Parameters<typeof runScenarioSuite>[0] = {},
+  options: Parameters<typeof runScenarioSuite>[0] & {
+    /** Token cap: later runs stop once it is reached (k shrinks). */
+    budget?: EvalBudget;
+  } = {},
 ): Promise<{
   reports: ScenarioSuiteReport[];
   consistency: ConsistencySummary;
@@ -234,11 +249,14 @@ export async function runScenarioSuiteRepeated(
   const reports = [first];
   const runs = [first.results];
   for (let i = 1; i < k; i += 1) {
+    // A run cut off by the token cap is not a failing run: stop repeating.
+    if (options.budget?.isExhausted()) break;
     try {
       const report = await runScenarioSuite(options);
       reports.push(report);
       runs.push(report.results);
     } catch (error) {
+      if (options.budget?.isExhausted()) break;
       logger.warn(
         {
           run: i + 1,
