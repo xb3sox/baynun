@@ -35,6 +35,7 @@ import { assistantRouter } from "../assistant/router";
 import { auditRouter } from "../audit/router";
 import { extractRequestAuditMeta } from "../audit/service";
 import { getAvatarUrl } from "../avatars/url";
+import { mailboxChannelRouter } from "../channels/email/mailbox/router";
 import { emailChannelRouter } from "../channels/email/router";
 import { metaChannelRouter } from "../channels/meta/router";
 import { telegramChannelRouter } from "../channels/telegram/router";
@@ -276,6 +277,7 @@ export const organizationRouter = new Hono()
   .route("/:id/integrations/shopify", shopifyRouter)
   .route("/:id/whatsapp", whatsappRouter)
   .route("/:id/missions", missionsRouter)
+  .route("/:id/channels/email/mailboxes", mailboxChannelRouter)
   .route("/:id/channels/email", emailChannelRouter)
   .route("/:id/channels/telegram", telegramChannelRouter)
   .route("/:id/channels/voice/campaigns", voiceCampaignRouter)

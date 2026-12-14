@@ -743,6 +743,13 @@
       "when": 1797201259925,
       "tag": "0105_webhook_endpoint_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797266348148,
+      "tag": "0106_email_mailbox",
+      "breakpoints": true
     }
   ]
 }

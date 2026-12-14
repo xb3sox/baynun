@@ -56,6 +56,7 @@ import {
   dataSource,
   documentChunk,
   emailChannel,
+  emailMailbox,
   embeddingMigrationStage,
   helpdeskConnection,
   helpdeskTicket,
@@ -248,6 +249,7 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   whatsapp_event_template: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
+  email_mailbox: ERASED,
   telegram_channel: ERASED,
   // Phone calls (issue #526): numbers and calls cascade from the workspace;
   // a contact erase blanks the caller number of its calls (billing stays).
@@ -1152,6 +1154,21 @@ async function seedWorkspace(
     })
     .returning();
   t(emailChannel, inbox!.id);
+
+  const [mailbox] = await db
+    .insert(emailMailbox)
+    .values({
+      workspaceId,
+      emailChannelId: inbox!.id,
+      provider: "gmail",
+      accountEmail: `support-${tag}@example.com`,
+      accountId: `support-${tag}@example.com`,
+      tokensEncrypted: "not-a-real-ciphertext",
+      accessTokenExpiresAt: new Date(),
+      scope: "https://www.googleapis.com/auth/gmail.modify",
+    })
+    .returning();
+  t(emailMailbox, mailbox!.id);
 
   const [telegramBot] = await db
     .insert(telegramChannel)
