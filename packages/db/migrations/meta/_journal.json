@@ -757,6 +757,20 @@
       "when": 1797267018920,
       "tag": "0107_widget_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797267570191,
+      "tag": "0108_email_mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797271007066,
+      "tag": "0109_abandoned_cart",
+      "breakpoints": true
     }
   ]
 }

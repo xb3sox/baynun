@@ -20,9 +20,15 @@ import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
 import {
+  connectorImportGuard,
+  removeConnectorSource,
+} from "../modules/integrations/knowledge-connector";
+import {
   connectNotion,
   disconnectNotion,
+  NOTION_CONNECTOR,
   readNotionAccessToken,
+  readNotionGrant,
 } from "../modules/integrations/notion/connection";
 import {
   notionCallbackRouter,
@@ -73,6 +79,24 @@ async function addSource(
       name: "page",
       contentHash: generateId(),
       metadata,
+    })
+    .returning({ id: dataSource.id });
+  return row!.id;
+}
+
+async function insertSourceIn(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  ws: { id: string; agentId: string },
+): Promise<string> {
+  const [row] = await tx
+    .insert(dataSource)
+    .values({
+      workspaceId: ws.id,
+      agentId: ws.agentId,
+      type: "text",
+      name: "page",
+      contentHash: generateId(),
+      metadata: { integration: "notion" },
     })
     .returning({ id: dataSource.id });
   return row!.id;
@@ -173,6 +197,101 @@ describe("Issue #513: Notion knowledge connector", () => {
     await expect(
       disconnectNotion({ workspaceId: ws.id, userId: ws.userId }),
     ).resolves.toBeNull();
+  });
+
+  it("an import racing a disconnect: the disconnect waits, then removes the source", async () => {
+    const ws = await workspace("race");
+    await connectNotion({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      token: TOKEN,
+    });
+    const grant = await readNotionGrant(ws.id);
+    const guard = connectorImportGuard(NOTION_CONNECTOR, ws.id, {
+      revision: grant!.revision,
+    });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let markGuarded!: () => void;
+    const guarded = new Promise<void>((resolve) => (markGuarded = resolve));
+    let sourceId = "";
+    const importing = db.transaction(async (tx) => {
+      await guard(tx);
+      sourceId = await insertSourceIn(tx, ws);
+      markGuarded();
+      await released;
+    });
+    await guarded;
+    const disconnecting = disconnectNotion({
+      workspaceId: ws.id,
+      userId: ws.userId,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    release();
+    await importing;
+    await expect(disconnecting).resolves.toEqual({ sources: 1 });
+    const left = await db
+      .select({ id: dataSource.id })
+      .from(dataSource)
+      .where(eq(dataSource.id, sourceId));
+    expect(left).toEqual([]);
+    // After the disconnect, the import adds nothing.
+    await expect(db.transaction((tx) => guard(tx))).rejects.toThrow(
+      /not connected/,
+    );
+  });
+
+  it("an import started before a reconnect is refused: the grant changed", async () => {
+    const ws = await workspace("reconnect");
+    await connectNotion({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      token: TOKEN,
+    });
+    const before = await readNotionGrant(ws.id);
+    await disconnectNotion({ workspaceId: ws.id, userId: ws.userId });
+    // Same token value, new connection: still a new revision.
+    await connectNotion({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      token: TOKEN,
+    });
+    const after = await readNotionGrant(ws.id);
+    expect(after!.revision).not.toBe(before!.revision);
+    await expect(
+      db.transaction((tx) =>
+        connectorImportGuard(NOTION_CONNECTOR, ws.id, {
+          revision: before!.revision,
+        })(tx),
+      ),
+    ).rejects.toThrow(/connection changed/);
+  });
+
+  it("a page emptied in Notion takes its source out", async () => {
+    const ws = await workspace("emptied");
+    await connectNotion({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      token: TOKEN,
+    });
+    const grant = await readNotionGrant(ws.id);
+    const sourceId = await addSource(ws, {
+      integration: "notion",
+      externalId: "page-emptied",
+    });
+    const input = {
+      workspaceId: ws.id,
+      sourceId,
+      revision: grant!.revision,
+      userId: ws.userId,
+      auditMeta: { ipAddress: null, userAgent: null },
+    };
+    await expect(removeConnectorSource(NOTION_CONNECTOR, input)).resolves.toBe(
+      true,
+    );
+    await expect(removeConnectorSource(NOTION_CONNECTOR, input)).resolves.toBe(
+      false,
+    );
   });
 
   it("answers 404 on every route while the flag is off", async () => {

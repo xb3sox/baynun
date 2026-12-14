@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -268,6 +269,7 @@ export const whatsappEventEnum = pgEnum("whatsapp_event", [
   "order_created",
   "order_fulfilled",
   "appointment_booked",
+  "cart_abandoned",
 ]);
 
 /**
@@ -362,6 +364,93 @@ export const whatsappEventSend = pgTable(
   ],
 );
 
+/** The owner's abandoned-cart reminder delay (#535); no row: the default. */
+export const abandonedCartSetting = pgTable(
+  "abandoned_cart_setting",
+  {
+    workspaceId: text()
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    delayMinutes: integer().notNull(),
+    updatedBy: text().references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check(
+      "abandoned_cart_setting_delay_check",
+      sql`${t.delayMinutes} between 15 and 10080`,
+    ),
+  ],
+);
+
+export const abandonedCartStatusEnum = pgEnum("abandoned_cart_status", [
+  "pending",
+  "reminded",
+  "skipped",
+  "ordered",
+  "recovered",
+]);
+
+export const abandonedCartPlatformEnum = pgEnum("abandoned_cart_platform", [
+  "shopify",
+  "salla",
+]);
+
+/**
+ * One abandoned checkout of a connected store (#535), at most one reminder
+ * sequence each: the unique key is the store's cart id. A `pending` cart
+ * keeps how to reach the buyer until the owner's delay passes; once
+ * resolved the phone, name and link are cleared, and only the store, cart,
+ * totals and outcome are kept (for recovered orders and revenue).
+ */
+export const abandonedCart = pgTable(
+  "abandoned_cart",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    platform: abandonedCartPlatformEnum().notNull(),
+    // `<shop>.myshopify.com`, or the Salla merchant id.
+    store: text().notNull(),
+    cartId: text().notNull(),
+    status: abandonedCartStatusEnum().notNull().default("pending"),
+    reason: text(),
+    phone: text(),
+    customerName: text(),
+    cartUrl: text(),
+    language: text(),
+    total: numeric({ precision: 14, scale: 2, mode: "number" }),
+    currency: text(),
+    // The buyer's last activity on the cart: the delay counts from it.
+    abandonedAt: timestamp({ withTimezone: true }).notNull(),
+    remindedAt: timestamp({ withTimezone: true }),
+    orderId: text(),
+    orderTotal: numeric({ precision: 14, scale: 2, mode: "number" }),
+    orderCurrency: text(),
+    orderedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("abandoned_cart_workspace_cart_idx").on(
+      t.workspaceId,
+      t.platform,
+      t.store,
+      t.cartId,
+    ),
+    index("abandoned_cart_pending_idx")
+      .on(t.abandonedAt)
+      .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
 // `draft` = AI replies wait for staff approval; `auto` = sent right away.
 export const emailReplyModeEnum = pgEnum("email_reply_mode", ["draft", "auto"]);
 
@@ -415,6 +504,76 @@ export const emailChannelRelations = relations(emailChannel, ({ one }) => ({
   agent: one(agent, {
     fields: [emailChannel.agentId],
     references: [agent.id],
+  }),
+}));
+
+export const emailMailboxProviderEnum = pgEnum("email_mailbox_provider", [
+  "gmail",
+  "outlook",
+]);
+
+/**
+ * A Gmail or Outlook mailbox connected with OAuth (issue #523), feeding its
+ * `email_channel` inbox instead of a forwarding address. The access and
+ * refresh tokens are one secrets-vault envelope (AAD bound to workspace +
+ * mailbox), never plaintext. A mailbox belongs to exactly one workspace,
+ * keyed by an account id its owner cannot change; pushes route by account
+ * address (Gmail) or subscription id (Graph). Graph's clientState is stored only as SHA-256.
+ */
+export const emailMailbox = pgTable(
+  "email_mailbox",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    emailChannelId: text()
+      .notNull()
+      .references(() => emailChannel.id, { onDelete: "cascade" }),
+    provider: emailMailboxProviderEnum().notNull(),
+    // Connected account's address (lowercase): display, Gmail push routing.
+    accountEmail: text().notNull(),
+    // Owner-immutable account id that keys the mailbox: the address for
+    // Gmail, the Graph user id for Outlook (mail / UPN are admin-settable).
+    accountId: text().notNull(),
+    tokensEncrypted: text().notNull(),
+    accessTokenExpiresAt: timestamp().notNull(),
+    scope: text().notNull(),
+    // Push: Gmail watch / Graph subscription, renewed before it expires.
+    pushSubscriptionId: text(),
+    pushClientStateHash: text(),
+    pushExpiresAt: timestamp(),
+    // Gmail historyId / Graph delta link: where the next sync resumes.
+    syncCursor: text(),
+    status: channelConnectionStatusEnum().notNull().default("connected"),
+    // Why a `disabled` mailbox stopped syncing (`token_revoked`); null else.
+    disabledReason: text(),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("email_mailbox_email_channel_idx").on(t.emailChannelId),
+    uniqueIndex("email_mailbox_provider_account_idx").on(
+      t.provider,
+      t.accountId,
+    ),
+    uniqueIndex("email_mailbox_push_subscription_idx").on(t.pushSubscriptionId),
+    index("email_mailbox_workspace_idx").on(t.workspaceId),
+  ],
+);
+
+export const emailMailboxRelations = relations(emailMailbox, ({ one }) => ({
+  workspace: one(organization, {
+    fields: [emailMailbox.workspaceId],
+    references: [organization.id],
+  }),
+  inbox: one(emailChannel, {
+    fields: [emailMailbox.emailChannelId],
+    references: [emailChannel.id],
   }),
 }));
 

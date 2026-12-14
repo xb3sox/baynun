@@ -10,6 +10,7 @@ import { recordAuditEvent } from "../../audit/service";
 import {
   knowledgeConnector,
   lockConnector,
+  readConnectorGrant,
   readConnectorSecret,
   removeConnectorData,
   upsertConnectorSecret,
@@ -78,6 +79,11 @@ export async function readNotionAccessToken(
   workspaceId: string,
 ): Promise<string | null> {
   return readConnectorSecret(workspaceId, NOTION_ACCESS_TOKEN_SECRET);
+}
+
+/** The token with its revision, for an import (see `connectorImportGuard`). */
+export async function readNotionGrant(workspaceId: string) {
+  return readConnectorGrant(NOTION_CONNECTOR, workspaceId);
 }
 
 /**

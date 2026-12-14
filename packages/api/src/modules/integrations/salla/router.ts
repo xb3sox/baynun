@@ -16,6 +16,7 @@ import {
 } from "../../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
 import { claimTrialIdentity } from "../../billing/trial-identity";
+import { handleSallaCartEvent, parseSallaCartEvent } from "./cart-events";
 import {
   findSallaMerchantOwners,
   getSallaAccessToken,
@@ -246,11 +247,13 @@ export const sallaPublicRouter = new Hono()
     const { event } = parsed.data;
     const isStoreEvent = isSallaStoreEventName(event);
     const orderEvent = parseSallaOrderEvent(payload);
+    const cartEvent = parseSallaCartEvent(payload);
     const isProductEvent = isSallaProductEventName(event);
     // Other events are acknowledged so Salla does not retry them.
     if (
       !isStoreEvent &&
       !orderEvent &&
+      !cartEvent &&
       !isProductEvent &&
       event !== "app.uninstalled"
     ) {
@@ -259,7 +262,7 @@ export const sallaPublicRouter = new Hono()
 
     const merchantId = String(parsed.data.merchant);
     try {
-      if (isStoreEvent || orderEvent) {
+      if (isStoreEvent || orderEvent || cartEvent) {
         // New orders and abandoned carts: kept for the workspace connected
         // to the store, one row per order or cart (a retry updates it).
         // New and shipped orders also send the WhatsApp template the
@@ -281,6 +284,12 @@ export const sallaPublicRouter = new Hono()
           if (orderEvent) {
             for (const { workspaceId } of owners) {
               await dispatchSallaOrderEvent(tx, workspaceId, orderEvent);
+            }
+          }
+          // Abandoned carts wait for the owner's reminder delay (#535).
+          if (cartEvent) {
+            for (const { workspaceId } of owners) {
+              await handleSallaCartEvent(tx, workspaceId, cartEvent);
             }
           }
           return owners.length;

@@ -21,13 +21,16 @@ import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
   connectorImportGuard,
+  connectorNotConnected,
   findConnectorSource,
+  removeConnectorSource,
 } from "../knowledge-connector";
 import {
   connectNotion,
   disconnectNotion,
   NOTION_CONNECTOR,
   readNotionAccessToken,
+  readNotionGrant,
 } from "./connection";
 import {
   buildNotionAuthorizeUrl,
@@ -202,7 +205,10 @@ export const notionRouter = new Hono()
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     const { agentId, pageIds } = c.req.valid("json");
-    await requireAccessToken(workspaceId);
+    // One grant for the whole request; each source is added only while the
+    // workspace still holds it.
+    const grant = await readNotionGrant(workspaceId);
+    if (!grant) throw connectorNotConnected(NOTION_CONNECTOR);
     const results: ImportResult[] = [];
     // Dashed and undashed forms of one id are one page.
     for (const pageId of new Set(pageIds.map(normalizeNotionPageId))) {
@@ -212,6 +218,7 @@ export const notionRouter = new Hono()
             workspaceId,
             agentId,
             pageId,
+            grant,
             userId: c.var.user.id,
             auditMeta: extractRequestAuditMeta(c),
           }),
@@ -261,34 +268,48 @@ export const notionRouter = new Hono()
 
 type ImportResult =
   | { pageId: string; status: "queued"; sourceId: string; jobId: string }
-  | { pageId: string; status: "empty" }
+  | { pageId: string; status: "empty" | "removed" }
   | { pageId: string; status: "failed"; code: string };
 
 /**
- * Reads one page and queues it as a knowledge source. The source is added
- * under the connection lock only while the token is there, so an import
- * racing a disconnect never re-creates the sources it removed.
+ * Reads one page and queues it as a knowledge source (or removes its source
+ * when the page is now empty). Either happens under the connection lock and
+ * only while the workspace holds the grant the page was read with, so an
+ * import racing a disconnect (or a reconnect) never re-creates removed
+ * sources.
  */
 async function importPage(input: {
   workspaceId: string;
   agentId: string;
   pageId: string;
+  grant: { token: string; revision: string };
   userId: string;
   auditMeta: { ipAddress: string | null; userAgent: string | null };
 }): Promise<ImportResult> {
-  const accessToken = await requireAccessToken(input.workspaceId);
   const page = await readNotionPage(
-    accessToken,
+    input.grant.token,
     input.pageId,
     notionHttpDepsForTest,
   );
-  if (!page.content) return { pageId: page.id, status: "empty" };
   // Importing a page again replaces the text of its source.
   const sourceId = await findConnectorSource(NOTION_CONNECTOR, {
     workspaceId: input.workspaceId,
     agentId: input.agentId,
     externalId: page.id,
   });
+  if (!page.content) {
+    // A page emptied in Notion takes its old text out of knowledge too.
+    const isRemoved =
+      sourceId !== undefined &&
+      (await removeConnectorSource(NOTION_CONNECTOR, {
+        workspaceId: input.workspaceId,
+        sourceId,
+        revision: input.grant.revision,
+        userId: input.userId,
+        auditMeta: input.auditMeta,
+      }));
+    return { pageId: page.id, status: isRemoved ? "removed" : "empty" };
+  }
   const queued = await enqueueInlineSource({
     workspaceId: input.workspaceId,
     agentId: input.agentId,
@@ -301,12 +322,13 @@ async function importPage(input: {
       content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
     },
-    // Added only while still connected, under the connection lock.
-    guard: connectorImportGuard(
-      NOTION_CONNECTOR,
-      input.workspaceId,
-      sourceId ? undefined : { agentId: input.agentId, externalId: page.id },
-    ),
+    // Added only while the workspace still holds this grant.
+    guard: connectorImportGuard(NOTION_CONNECTOR, input.workspaceId, {
+      revision: input.grant.revision,
+      newItem: sourceId
+        ? undefined
+        : { agentId: input.agentId, externalId: page.id },
+    }),
     extraMetadata: {
       integration: NOTION_SOURCE_INTEGRATION,
       externalId: page.id,

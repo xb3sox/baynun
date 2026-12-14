@@ -18,6 +18,7 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { recordAuditEvent } from "../audit/service";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
@@ -88,20 +89,74 @@ export function connectorNotConnected(
 }
 
 /**
- * For `enqueueInlineSource`'s guard: holds the connection lock (shared)
- * until the source is committed, and refuses when the token is gone. With
- * `newItem`, also refuses (409) when another import of the same external
- * item added its source meanwhile, so two imports at once add one source.
+ * The connection an import works with: the token rows' values, read in one
+ * statement (one snapshot), and the token row's ciphertext as its revision.
+ * Every write encrypts with a fresh IV, so a reconnect (even after a
+ * disconnect, to the same account) gives a new revision.
+ */
+export interface ConnectorGrant {
+  values: ReadonlyMap<string, string>;
+  token: string;
+  revision: string;
+}
+
+/** Null when not connected, or the token cannot be decrypted. */
+export async function readConnectorGrant(
+  connector: KnowledgeConnector,
+  workspaceId: string,
+  extraNames: readonly string[] = [],
+): Promise<ConnectorGrant | null> {
+  const rows = await db
+    .select({
+      name: workspaceSecret.name,
+      encryptedValue: workspaceSecret.encryptedValue,
+    })
+    .from(workspaceSecret)
+    .where(
+      and(
+        eq(workspaceSecret.workspaceId, workspaceId),
+        inArray(workspaceSecret.name, [connector.tokenSecret, ...extraNames]),
+      ),
+    );
+  const values = new Map<string, string>();
+  try {
+    for (const row of rows) {
+      values.set(
+        row.name,
+        decryptWorkspaceSecret(workspaceId, row.name, row.encryptedValue),
+      );
+    }
+  } catch {
+    return null;
+  }
+  const token = values.get(connector.tokenSecret);
+  const revision = rows.find(
+    (row) => row.name === connector.tokenSecret,
+  )?.encryptedValue;
+  return token && revision ? { values, token, revision } : null;
+}
+
+/**
+ * Run first in the transaction that adds or removes an imported source:
+ * holds the connection lock (shared) until it commits, and refuses unless
+ * the workspace still holds the very grant (`revision`) the content was
+ * fetched with. A disconnect takes the lock exclusively, so it either runs
+ * after the commit (and removes the source) or before (and this refuses).
+ * With `newItem`, also refuses (409) when another import of the same item
+ * added its source meanwhile, so two imports at once add one source.
  */
 export function connectorImportGuard(
   connector: KnowledgeConnector,
   workspaceId: string,
-  newItem?: { agentId: string; externalId: string },
+  options: {
+    revision: string;
+    newItem?: { agentId: string; externalId: string };
+  },
 ): (tx: AuditTx) => Promise<void> {
   return async (tx) => {
     await lockConnector(tx, connector, workspaceId, "shared");
     const [row] = await tx
-      .select({ name: workspaceSecret.name })
+      .select({ encryptedValue: workspaceSecret.encryptedValue })
       .from(workspaceSecret)
       .where(
         and(
@@ -110,6 +165,13 @@ export function connectorImportGuard(
         ),
       );
     if (!row) throw connectorNotConnected(connector);
+    if (row.encryptedValue !== options.revision) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: `${connector.code}.connection_changed`,
+        message: "The connection changed during the import; import again",
+      });
+    }
+    const { newItem } = options;
     if (!newItem) return;
     const key = `${connector.integration}-item:${newItem.agentId}:${newItem.externalId}`;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
@@ -125,6 +187,62 @@ export function connectorImportGuard(
       });
     }
   };
+}
+
+/**
+ * Removes one imported source (its item became empty at the provider), in
+ * one transaction behind the import guard. Its job is locked before it, the
+ * order an indexing run takes them in. Returns whether it was removed.
+ */
+export async function removeConnectorSource(
+  connector: KnowledgeConnector,
+  input: {
+    workspaceId: string;
+    sourceId: string;
+    revision: string;
+    userId: string;
+    auditMeta: { ipAddress: string | null; userAgent: string | null };
+  },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await connectorImportGuard(connector, input.workspaceId, {
+      revision: input.revision,
+    })(tx);
+    const owned = and(
+      connectorSourceCondition(connector, input.workspaceId),
+      eq(dataSource.id, input.sourceId),
+    );
+    await tx
+      .select({ id: ingestionJob.id })
+      .from(ingestionJob)
+      .where(
+        and(
+          eq(ingestionJob.workspaceId, input.workspaceId),
+          eq(ingestionJob.sourceId, input.sourceId),
+        ),
+      )
+      .orderBy(ingestionJob.id)
+      .for("update");
+    const removed = await tx
+      .delete(dataSource)
+      .where(owned)
+      .returning({ id: dataSource.id });
+    if (removed.length === 0) return false;
+    await recordAuditEvent(
+      {
+        workspaceId: input.workspaceId,
+        actorType: "user",
+        actorId: input.userId,
+        action: "knowledge.source_removed",
+        resourceType: "data_source",
+        resourceId: input.sourceId,
+        ...input.auditMeta,
+        diff: { integration: connector.integration, reason: "empty" },
+      },
+      tx,
+    );
+    return true;
+  });
 }
 
 export async function upsertConnectorSecret(

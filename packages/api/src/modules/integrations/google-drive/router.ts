@@ -27,12 +27,13 @@ import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
+  removeConnectorSource,
 } from "../knowledge-connector";
 import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
-  readOwnGoogleDriveRefreshToken,
+  readOwnGoogleDriveGrant,
 } from "./connection";
 import {
   buildGoogleDriveAuthorizeUrl,
@@ -138,21 +139,22 @@ function readCallback(query: Record<string, string>) {
   return { config, state, code: parsed.data.code };
 }
 
-/** A fresh access token for the workspace's grant, for its connecting user. */
-async function requireAccessToken(
+/**
+ * A fresh access token for the workspace's grant, for its connecting user,
+ * and the grant's revision (see `connectorImportGuard`).
+ */
+async function requireGrant(
   workspaceId: string,
   userId: string,
-): Promise<string> {
-  const refreshToken = await readOwnGoogleDriveRefreshToken(
-    workspaceId,
-    userId,
-  );
-  if (!refreshToken) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
+): Promise<{ accessToken: string; revision: string }> {
+  const grant = await readOwnGoogleDriveGrant(workspaceId, userId);
+  if (!grant) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
   const config = getDriveConfig();
-  return refreshGoogleDriveAccessToken(
-    { ...config, refreshToken },
+  const accessToken = await refreshGoogleDriveAccessToken(
+    { ...config, refreshToken: grant.refreshToken },
     driveHttpDepsForTest,
   );
+  return { accessToken, revision: grant.revision };
 }
 
 /** Browser redirect target registered as the Google OAuth redirect URI. */
@@ -222,7 +224,7 @@ export const googleDriveRouter = new Hono()
     return c.json({ isConnected: refreshToken !== null });
   })
   .get("/files", validate("query", filesQuerySchema), async (c) => {
-    const accessToken = await requireAccessToken(
+    const { accessToken } = await requireGrant(
       c.req.param("id") ?? "",
       c.var.user.id,
     );
@@ -236,7 +238,12 @@ export const googleDriveRouter = new Hono()
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     const { agentId, fileIds, folderId } = c.req.valid("json");
-    const accessToken = await requireAccessToken(workspaceId, c.var.user.id);
+    // One grant for the whole request; each source is added only while the
+    // workspace still holds it.
+    const { accessToken, revision } = await requireGrant(
+      workspaceId,
+      c.var.user.id,
+    );
     const ids = new Set(fileIds);
     if (folderId) {
       const children = await listGoogleDriveFiles(
@@ -257,6 +264,7 @@ export const googleDriveRouter = new Hono()
             agentId,
             fileId,
             accessToken,
+            revision,
             userId: c.var.user.id,
             auditMeta: extractRequestAuditMeta(c),
           }),
@@ -290,19 +298,21 @@ export const googleDriveRouter = new Hono()
 
 type ImportResult =
   | { fileId: string; status: "queued"; sourceId: string; jobId: string }
-  | { fileId: string; status: "empty" }
+  | { fileId: string; status: "empty" | "removed" }
   | { fileId: string; status: "failed"; code: string };
 
 /**
  * Reads one file and queues it as a knowledge source, under the connection
- * lock and only while the grant is stored: an import racing a disconnect
- * never re-creates the sources it removed.
+ * lock and only while the workspace holds the grant the file was read with:
+ * an import racing a disconnect (or reconnect) never re-creates removed
+ * sources. An emptied file removes its source the same way.
  */
 async function importFile(input: {
   workspaceId: string;
   agentId: string;
   fileId: string;
   accessToken: string;
+  revision: string;
   userId: string;
   auditMeta: { ipAddress: string | null; userAgent: string | null };
 }): Promise<ImportResult> {
@@ -311,13 +321,25 @@ async function importFile(input: {
     input.fileId,
     driveHttpDepsForTest,
   );
-  if (!file.content) return { fileId: file.id, status: "empty" };
   // Importing a file again replaces the text of its source.
   const sourceId = await findConnectorSource(GOOGLE_DRIVE_CONNECTOR, {
     workspaceId: input.workspaceId,
     agentId: input.agentId,
     externalId: file.id,
   });
+  if (!file.content) {
+    // A file emptied in Drive takes its old text out of knowledge too.
+    const isRemoved =
+      sourceId !== undefined &&
+      (await removeConnectorSource(GOOGLE_DRIVE_CONNECTOR, {
+        workspaceId: input.workspaceId,
+        sourceId,
+        revision: input.revision,
+        userId: input.userId,
+        auditMeta: input.auditMeta,
+      }));
+    return { fileId: file.id, status: isRemoved ? "removed" : "empty" };
+  }
   const queued = await enqueueInlineSource({
     workspaceId: input.workspaceId,
     agentId: input.agentId,
@@ -331,11 +353,13 @@ async function importFile(input: {
       content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
     },
-    guard: connectorImportGuard(
-      GOOGLE_DRIVE_CONNECTOR,
-      input.workspaceId,
-      sourceId ? undefined : { agentId: input.agentId, externalId: file.id },
-    ),
+    // Added only while the workspace still holds this grant.
+    guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId, {
+      revision: input.revision,
+      newItem: sourceId
+        ? undefined
+        : { agentId: input.agentId, externalId: file.id },
+    }),
     extraMetadata: {
       integration: GOOGLE_DRIVE_CONNECTOR.integration,
       externalId: file.id,

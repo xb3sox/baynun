@@ -88,6 +88,22 @@ export const preset = {
     GOOGLE_DRIVE_KNOWLEDGE_ENABLED: z.stringbool().optional(),
     GOOGLE_DRIVE_CLIENT_ID: z.string().trim().min(1).optional(),
     GOOGLE_DRIVE_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    // Gmail / Outlook mailboxes over OAuth (issue #523): routes answer 404
+    // until "true". Each provider also needs its OAuth app (id + secret).
+    EMAIL_MAILBOX_OAUTH_ENABLED: z.stringbool().optional(),
+    GMAIL_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+    GMAIL_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
+    // Pub/Sub push subscription's OIDC audience and service account.
+    GMAIL_PUSH_AUDIENCE: z.string().trim().min(1).optional(),
+    GMAIL_PUSH_SERVICE_ACCOUNT: z.string().trim().email().optional(),
+    OUTLOOK_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+    OUTLOOK_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
+    // Entra tenant: "common" (default), "organizations" or a tenant id.
+    OUTLOOK_OAUTH_TENANT: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9.-]{1,64}$/)
+      .optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
     // Messenger and Instagram DMs (issue #107): the platform's Meta app.

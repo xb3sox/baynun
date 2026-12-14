@@ -24,7 +24,7 @@ import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
-  readOwnGoogleDriveRefreshToken,
+  readOwnGoogleDriveGrant,
 } from "../modules/integrations/google-drive/connection";
 import {
   googleDriveCallbackRouter,
@@ -159,7 +159,10 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       userId: ws.userId,
       refreshToken: "1//race",
     });
-    const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id);
+    const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
+    const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, {
+      revision: grant!.revision,
+    });
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
     let markGuarded!: () => void;
@@ -207,12 +210,33 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       userId: ws.userId,
       refreshToken: "1//mine",
     });
+    await expect(readOwnGoogleDriveGrant(ws.id, ws.userId)).resolves.toEqual({
+      refreshToken: "1//mine",
+      revision: expect.any(String),
+    });
     await expect(
-      readOwnGoogleDriveRefreshToken(ws.id, ws.userId),
-    ).resolves.toBe("1//mine");
-    await expect(
-      readOwnGoogleDriveRefreshToken(ws.id, "another-member"),
+      readOwnGoogleDriveGrant(ws.id, "another-member"),
     ).rejects.toThrow(/Only the member who connected/);
+    // Another member reconnects: the first one's grant is gone with it.
+    const other = generateId();
+    await db.insert(user).values({
+      id: other,
+      name: "other",
+      email: `i513d-other-${RUN_ID}@example.com`,
+      emailVerified: true,
+    });
+    userIds.push(other);
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: other,
+      refreshToken: "1//theirs",
+    });
+    await expect(readOwnGoogleDriveGrant(ws.id, other)).resolves.toMatchObject({
+      refreshToken: "1//theirs",
+    });
+    await expect(readOwnGoogleDriveGrant(ws.id, ws.userId)).rejects.toThrow(
+      /Only the member who connected/,
+    );
   });
 
   it("two imports of one file at once add one source", async () => {
@@ -223,7 +247,11 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       refreshToken: "1//dupe",
     });
     const item = { agentId: ws.agentId, externalId: "file-dupe" };
-    const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, item);
+    const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
+    const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, {
+      revision: grant!.revision,
+      newItem: item,
+    });
     const add = () =>
       db.transaction(async (tx) => {
         await guard(tx);

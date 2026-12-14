@@ -52,6 +52,7 @@ import {
   customStatus,
   dataSource,
   emailChannel,
+  emailMailbox,
   inboxMacro,
   ingestionJob,
   label,
@@ -81,6 +82,7 @@ import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
 import { appRouter } from "../index";
+import { setMailboxOAuthEnabledForTest } from "../modules/channels/email/mailbox/config";
 import { setMetaSimulatorEnabledForTest } from "../modules/channels/meta/config";
 import { setGoogleDriveKnowledgeForTest } from "../modules/integrations/google-drive/router";
 import { setNotionKnowledgeForTest } from "../modules/integrations/notion/router";
@@ -267,6 +269,10 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /channels/email/inboxes", "admin", 422],
   ["PATCH /channels/email/inboxes/:inboxId", "admin", 422],
   ["POST /channels/email/drafts/:messageId/approve", "member", 404],
+  // Gmail / Outlook mailboxes (#523), flag on for the matrix.
+  ["GET /channels/email/mailboxes", "admin", 200],
+  ["POST /channels/email/mailboxes/oauth/start", "admin", 422],
+  ["DELETE /channels/email/mailboxes/:mailboxId", "admin", 404],
   ["GET /channels/telegram/bots", "admin", 200],
   ["POST /channels/telegram/bots", "admin", 422],
   ["DELETE /channels/telegram/bots/:channelId", "admin", 404],
@@ -380,6 +386,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
     404,
   ],
   ["GET /whatsapp/event-sends", "admin", 200],
+  ["GET /whatsapp/abandoned-carts", "admin", 200],
+  ["PUT /whatsapp/abandoned-carts/settings", "admin", 422],
   ["GET /whatsapp/stuck-sends", "admin", 200],
   ["POST /whatsapp/simulate", "admin", 422],
   ["GET /agents", "member", 200],
@@ -776,6 +784,7 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     setMetaSimulatorEnabledForTest(true);
     setNotionKnowledgeForTest({ enabled: true });
     setGoogleDriveKnowledgeForTest({ enabled: true });
+    setMailboxOAuthEnabledForTest(true);
   }, 60_000);
 
   afterAll(async () => {
@@ -783,6 +792,7 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     setMetaSimulatorEnabledForTest(null);
     setNotionKnowledgeForTest({ enabled: null });
     setGoogleDriveKnowledgeForTest({ enabled: null });
+    setMailboxOAuthEnabledForTest(null);
     if (orgIds.length > 0) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
@@ -1223,6 +1233,7 @@ async function seedChildren(
     telegramConversationId: generateId(),
     telegramImageMessageId: generateId(),
     metaChannelId: generateId(),
+    mailboxId: generateId(),
     selectionId: generateId(),
     scenarioId: generateId(),
     runId: generateId(),
@@ -1367,6 +1378,17 @@ async function seedChildren(
     agentId,
     address: `support-${RUN_ID}@b.example.com`,
     inboundTokenHash: `tenancy-matrix-${RUN_ID}-${ids.inboxId}`,
+  });
+  await db.insert(emailMailbox).values({
+    id: ids.mailboxId,
+    workspaceId: workspace,
+    emailChannelId: ids.inboxId,
+    provider: "gmail",
+    accountEmail: `support-${RUN_ID}@b.example.com`,
+    accountId: `support-${RUN_ID}@b.example.com`,
+    tokensEncrypted: "not-a-real-ciphertext",
+    accessTokenExpiresAt: new Date(Date.now() + 60 * 60_000),
+    scope: "https://www.googleapis.com/auth/gmail.modify",
   });
   await db.insert(chatwootBotConnection).values({
     id: ids.botId,
@@ -1689,6 +1711,10 @@ async function snapshotChildren(): Promise<unknown[]> {
       .select()
       .from(emailChannel)
       .where(eq(emailChannel.workspaceId, otherWorkspace)),
+    db
+      .select()
+      .from(emailMailbox)
+      .where(eq(emailMailbox.workspaceId, otherWorkspace)),
     db
       .select()
       .from(chatwootBotConnection)

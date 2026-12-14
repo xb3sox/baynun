@@ -22,6 +22,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
+import { api } from "~/lib/api/client";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { textOn } from "../../../../widget/src/color";
@@ -60,8 +61,8 @@ export function AppearanceCard({
     queryKey: ["agent-appearance", orgId, agentId],
     enabled: !!orgId && !!agentId,
     queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        credentials: "include",
+      const res = await api.organizations[":id"].agents[":agentId"].$get({
+        param: { id: orgId, agentId },
       });
       if (!res.ok) throw new Error(`Failed to load agent (${res.status})`);
       return toAppearanceDraft(
@@ -126,11 +127,9 @@ function AppearanceEditor({
 
   const mutation = useMutation({
     mutationFn: async (branding: BrandingPatch) => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ branding }),
+      const res = await api.organizations[":id"].agents[":agentId"].$patch({
+        param: { id: orgId, agentId },
+        json: { branding },
       });
       if (!res.ok) throw new Error(`Failed to save (${res.status})`);
     },
