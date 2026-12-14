@@ -12,6 +12,13 @@ import type {
   EvalRunsOverview,
   EvalScenario,
 } from "../lib/evals-api";
+import type { AppRouter } from "@workspace/api";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 const state = vi.hoisted(() => ({
   role: "member",

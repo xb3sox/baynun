@@ -14,6 +14,14 @@ import {
   validateScenarioDraft,
 } from "./evals-api";
 
+import type { AppRouter } from "@workspace/api";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -148,9 +156,8 @@ describe("eval API calls", () => {
       blockPublishOnFailedEval: true,
       latestVersionPassed: true,
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/organizations/org_1/agents/agt_1/evals/runs",
-      { credentials: "include" },
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://localhost/api/organizations/org_1/agents/agt_1/evals/runs",
     );
   });
 
@@ -174,7 +181,7 @@ describe("eval API calls", () => {
     });
     await expect(setPublishGate("org_1", "agt_1", false)).resolves.toBe(false);
     expect(fetchMock.mock.calls[1]).toEqual([
-      "/api/organizations/org_1/agents/agt_1/evals/settings",
+      "http://localhost/api/organizations/org_1/agents/agt_1/evals/settings",
       expect.objectContaining({
         method: "PUT",
         body: JSON.stringify({ blockPublishOnFailedEval: false }),
