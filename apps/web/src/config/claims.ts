@@ -43,7 +43,10 @@ export const claimKey = <K extends string>(
  * claim. Anything listed here renders only through `claimKey`.
  */
 export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
-  whatsappLive: ["landing.faq.items.whatsapp.a"],
+  whatsappLive: [
+    "landing.faq.items.whatsapp.a",
+    "landing.security.items.whatsapp.body",
+  ],
   paymentsLive: [
     "landing.pricing.title",
     "landing.pricing.body",

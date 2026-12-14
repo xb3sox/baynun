@@ -7,7 +7,6 @@ import { getLocale, getTranslation } from "~/lib/i18n";
 import { buildLandingJsonLd, toJsonLdScript } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
-import { ArabicProof } from "~/modules/marketing/home/arabic-proof";
 import { FinalCta } from "~/modules/marketing/home/closing";
 import { Faq } from "~/modules/marketing/home/faq";
 import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
@@ -15,8 +14,7 @@ import { Features } from "~/modules/marketing/home/features";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
 import { Deferred } from "~/modules/marketing/home/primitives";
-import { ProofStrip } from "~/modules/marketing/home/proof-strip";
-import { Security } from "~/modules/marketing/home/security";
+import { SaudiReady } from "~/modules/marketing/home/saudi-ready";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import { Waitlist } from "~/modules/marketing/waitlist/section";
 
@@ -63,11 +61,12 @@ const JsonLd = async () => {
 };
 
 /**
- * The landing (#271, direction B "Mirsal", with A's fewer sections): the
- * hero on the night stage with the product scene, the proof strip, Arabic
- * eval proof (#122), the feature tabs (#279, the "how it works" target),
- * security (night band), the waitlist (#582), FAQ, final call to action.
- * Pricing stays off the page until it is published (#70).
+ * The landing (#271, #281): hero (#278, the page's one ambient animation),
+ * feature tabs (#279, the "how it works" target), Saudi-ready (night band),
+ * FAQ and the final call to action. The waitlist form (#582) stays above the
+ * FAQ: it is a form, not a section of the story.
+ * The product video section (#280) is not here yet: its clip is being redone.
+ * No prices on the page; the pricing page owns them (#70).
  *
  * Every block below the hero is `Deferred`. Its placeholder heights (phone,
  * then desktop) are close to the real ones: hash links scroll by them before
@@ -79,17 +78,11 @@ export default function HomePage() {
       <JsonLd />
       <Hero />
       <HashScroll />
-      <Deferred className="[contain-intrinsic-size:auto_36rem] sm:[contain-intrinsic-size:auto_19rem] lg:[contain-intrinsic-size:auto_12rem]">
-        <ProofStrip />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_62rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_36rem]">
-        <ArabicProof />
-      </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_71rem] sm:[contain-intrinsic-size:auto_74rem] lg:[contain-intrinsic-size:auto_62rem]">
         <Features />
       </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_78rem] sm:[contain-intrinsic-size:auto_58rem] lg:[contain-intrinsic-size:auto_46rem]">
-        <Security />
+        <SaudiReady />
       </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_52rem] sm:[contain-intrinsic-size:auto_50rem] lg:[contain-intrinsic-size:auto_34rem]">
         <Waitlist />

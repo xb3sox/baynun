@@ -2,7 +2,6 @@
 
 import { useTranslation } from "@workspace/i18n";
 import { buttonVariants } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { ThemeControls } from "~/modules/common/theme";
@@ -32,9 +31,8 @@ export const Header = ({
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <TurboLink
           href={pathsConfig.index}
-          className="flex shrink-0 items-center gap-3"
+          className="flex min-h-10 shrink-0 items-center"
         >
-          <Icons.Logo aria-hidden className="text-primary h-8" />
           <Wordmark name={t("common:wordmark")} />
         </TurboLink>
 
