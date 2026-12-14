@@ -16,7 +16,7 @@
     "./whatsapp-outbox": "./src/modules/whatsapp/outbox.ts",
     "./meta-outbox": "./src/modules/channels/meta/outbound.ts",
     "./telegram-outbox": "./src/modules/channels/telegram/outbound.ts",
-    "./mailbox-push": "./src/modules/channels/email/mailbox/renewal.ts",
+    "./mailbox-push": "./src/modules/channels/email/mailbox/sync.ts",
     "./whatsapp-campaigns": "./src/modules/whatsapp/campaigns.ts",
     "./missions": "./src/modules/missions/worker.ts",
     "./voice-campaigns": "./src/modules/voice/campaign-pass.ts",

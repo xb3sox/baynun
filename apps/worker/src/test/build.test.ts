@@ -44,7 +44,9 @@ describe("worker build", () => {
 
     const specifiers = [
       ...bundle.matchAll(
-        /(?:\bfrom\s*|\bimport\(\s*)["'](@?[a-z0-9][\w.-]*(?:\/[\w.-]+)*)["']/g,
+        // An import/export statement's `from` (never crossing a quote, so a
+        // SQL string's "from 'true'" is not one) or a dynamic import().
+        /(?:\b(?:import|export)\s[^;'"`]*?\bfrom\s*|\bimport\(\s*)["'](@?[a-z0-9][\w.-]*(?:\/[\w.-]+)*)["']/g,
       ),
     ].map((match) => match[1] ?? "");
     const packages = new Set(

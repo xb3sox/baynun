@@ -803,6 +803,25 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(row?.syncCursor).toBe("111");
   });
 
+  it("catches up in the worker pass on mail a failed sync left behind", async () => {
+    // A sync stopped on a transient error: the push was acked, and no more
+    // mail arrives for this mailbox. The maintenance pass picks it up.
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "120" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    fixtures.gmailHistory = [{ id: "121", messages: ["leftover"] }];
+    fixtures.gmailMessages = { leftover: { status: 503 } };
+    await syncMailbox(gmailMailboxId, runtime);
+    await flush();
+    fixtures.gmailMessages = { leftover: { text: "Left behind" } };
+    const result = await runMailboxMaintenance({ workspaceId: orgId }, runtime);
+    await flush();
+    expect(result.synced).toBeGreaterThanOrEqual(1);
+    const texts = (await inboxMessages(gmailInboxId)).map((r) => r.content);
+    expect(texts).toContain("Left behind");
+  });
+
   it("acks an authentic notification for a disabled mailbox (no Graph retries)", async () => {
     await db
       .update(emailMailbox)
