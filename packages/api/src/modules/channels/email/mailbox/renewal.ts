@@ -72,7 +72,11 @@ export async function ensureMailboxPush(
 export { isMailboxOAuthEnabled } from "./config";
 
 /** Attempted longest ago first, so failing mailboxes never starve others. */
-export function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
+export function dueMailboxes(
+  where: SQL | undefined,
+  workspaceId?: string,
+  limit: number = MAINTENANCE_BATCH,
+) {
   return db
     .select({ id: emailMailbox.id })
     .from(emailMailbox)
@@ -84,7 +88,7 @@ export function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
       ),
     )
     .orderBy(asc(emailMailbox.updatedAt))
-    .limit(MAINTENANCE_BATCH);
+    .limit(limit);
 }
 
 export async function touch(mailboxId: string) {
@@ -100,7 +104,7 @@ export async function touch(mailboxId: string) {
  * (Gmail history id, Graph delta link), which only moved past handled mail.
  */
 export async function renewMailboxPush(
-  options: { workspaceId?: string; now?: Date } = {},
+  options: { workspaceId?: string; now?: Date; batchSize?: number } = {},
   runtime: MailboxRuntime = {},
 ): Promise<{ renewed: number; failed: number }> {
   const now = options.now ?? new Date();
@@ -110,6 +114,7 @@ export async function renewMailboxPush(
       lt(emailMailbox.pushExpiresAt, new Date(now.getTime() + RENEW_AHEAD_MS)),
     ),
     options.workspaceId,
+    options.batchSize,
   );
   let renewed = 0;
   let failed = 0;

@@ -175,6 +175,8 @@ const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
 const fixtures = {
   requests: [] as string[],
   refreshFails: false,
+  /** Gmail refuses users.watch (renewal fails). */
+  watchFails: false,
   /** Gmail history records added since any cursor. */
   gmailHistory: [{ id: "125", messages: ["gm1"] }] as Array<{
     id: string;
@@ -241,6 +243,7 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
       : reply(gmailMessageBody(extra, fixture.text));
   }
   if (url === `${gmail}/watch`) {
+    if (fixtures.watchFails) return reply({ error: { code: 403 } }, 403);
     return reply({
       historyId: "500",
       expiration: String(Date.now() + 6 * 86_400_000),
@@ -479,6 +482,7 @@ describe("Issue #523: mailbox push ingest", () => {
   beforeEach(() => {
     fixtures.requests.length = 0;
     fixtures.refreshFails = false;
+    fixtures.watchFails = false;
     fixtures.gmailHistory = [{ id: "125", messages: ["gm1"] }];
     fixtures.gmailMessages = {};
     spy.sent.length = 0;
@@ -820,6 +824,35 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(result.synced).toBeGreaterThanOrEqual(1);
     const texts = (await inboxMessages(gmailInboxId)).map((r) => r.content);
     expect(texts).toContain("Left behind");
+  });
+
+  it("still catches up a mailbox whose push renewal keeps failing", async () => {
+    // Batch of one: the Gmail mailbox (renewal refused, mail waiting) was
+    // attempted longest ago. Renewal must not push it out of the catch-up
+    // batch by touching it first.
+    await db
+      .update(emailMailbox)
+      .set({
+        syncCursor: "140",
+        pushExpiresAt: new Date(Date.now() + 60_000),
+        updatedAt: new Date(Date.now() - 60 * 60_000),
+      })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    await db
+      .update(emailMailbox)
+      .set({ updatedAt: new Date(Date.now() - 30 * 60_000) })
+      .where(eq(emailMailbox.id, outlookMailboxId));
+    fixtures.watchFails = true;
+    fixtures.gmailHistory = [{ id: "141", messages: ["polled"] }];
+    fixtures.gmailMessages = { polled: { text: "Found by polling" } };
+    const result = await runMailboxMaintenance(
+      { workspaceId: orgId, batchSize: 1 },
+      runtime,
+    );
+    await flush();
+    expect(result.failed).toBe(1);
+    const texts = (await inboxMessages(gmailInboxId)).map((r) => r.content);
+    expect(texts).toContain("Found by polling");
   });
 
   it("acks an authentic notification for a disabled mailbox (no Graph retries)", async () => {
