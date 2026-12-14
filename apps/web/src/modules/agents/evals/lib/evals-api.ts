@@ -42,6 +42,8 @@ export const scenarioSchema = z.object({
   expectedAnswer: z.string().nullable(),
   openingMessage: z.string().nullable(),
   maxTurns: z.number().int(),
+  /** Issue #611: a case saved from a rated conversation replays these. */
+  customerTurns: z.array(z.string()).nullish(),
 });
 export type EvalScenario = z.infer<typeof scenarioSchema>;
 
@@ -132,6 +134,11 @@ export interface ScenarioDraft {
   expectedAnswer: string;
   openingMessage: string;
   maxTurns: number;
+  /**
+   * Issue #611: a case saved from a conversation replays the customer's
+   * messages; its opening message and turns are fixed.
+   */
+  replayed?: boolean;
 }
 
 export type ScenarioDraftErrors = Partial<
@@ -161,6 +168,7 @@ export function draftFromScenario(scenario: EvalScenario): ScenarioDraft {
     expectedAnswer: scenario.expectedAnswer ?? "",
     openingMessage: scenario.openingMessage ?? "",
     maxTurns: scenario.maxTurns,
+    replayed: (scenario.customerTurns?.length ?? 0) > 0,
   };
 }
 
@@ -175,13 +183,18 @@ export function validateScenarioDraft(
 }
 
 export function scenarioPayload(draft: ScenarioDraft) {
-  return {
+  const fields = {
     name: draft.name.trim(),
     persona: draft.persona.trim(),
     dialect: draft.dialect,
     goal: draft.goal.trim(),
     expectedOutcome: draft.expectedOutcome,
     expectedAnswer: draft.expectedAnswer.trim() || null,
+  };
+  // A replayed case's opening message and turns follow the customer.
+  if (draft.replayed) return fields;
+  return {
+    ...fields,
     openingMessage: draft.openingMessage.trim() || null,
     maxTurns: draft.maxTurns,
   };

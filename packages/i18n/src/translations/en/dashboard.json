@@ -1734,7 +1734,8 @@
         "turnsLabel": "Most customer messages",
         "submit": "Save scenario",
         "cancel": "Cancel",
-        "required": "Required"
+        "required": "Required",
+        "replayedHint": "Saved from a conversation: the customer's own messages are replayed, so this can't be changed."
       },
       "dialects": {
         "saudi": "Saudi",

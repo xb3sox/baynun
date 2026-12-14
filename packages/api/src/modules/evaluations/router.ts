@@ -35,6 +35,7 @@ import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
 import { assertAgentInWorkspace, requestWaitUntil } from "../chat/service";
 import {
   buildCustomerTurns,
+  changesReplayInputs,
   compareFeedbackResults,
   feedbackVerdict,
   guessDialect,
@@ -375,13 +376,38 @@ export const evalsRouter = new Hono()
         workspaceId,
         c.req.param("agentId") ?? "",
       );
-      const [scenario] = await db
-        .update(agentEvalScenario)
-        .set(c.req.valid("json"))
-        .where(
-          scenarioScope(workspaceId, found.id, c.req.param("scenarioId") ?? ""),
-        )
-        .returning();
+      const scope = scenarioScope(
+        workspaceId,
+        found.id,
+        c.req.param("scenarioId") ?? "",
+      );
+      const patch = c.req.valid("json");
+      const scenario = await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({
+            customerTurns: agentEvalScenario.customerTurns,
+            openingMessage: agentEvalScenario.openingMessage,
+            maxTurns: agentEvalScenario.maxTurns,
+          })
+          .from(agentEvalScenario)
+          .where(scope)
+          .for("update");
+        if (!current) throw scenarioNotFound();
+        // Issue #611: a feedback case replays the customer's own messages.
+        if (changesReplayInputs(current, patch)) {
+          throw new HttpException(HttpStatusCode.UNPROCESSABLE_ENTITY, {
+            code: "eval.feedback_case_replay_fixed",
+            message:
+              "A test case saved from a conversation replays the customer's messages: its opening message and turns cannot be changed",
+          });
+        }
+        const [updated] = await tx
+          .update(agentEvalScenario)
+          .set(patch)
+          .where(scope)
+          .returning();
+        return updated;
+      });
       if (!scenario) throw scenarioNotFound();
       return c.json({ scenario });
     },

@@ -42,7 +42,11 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
-import { createReplaySimulator, isFeedbackCase } from "./feedback-cases";
+import {
+  createReplaySimulator,
+  isFeedbackCase,
+  toStoredFeedbackResult,
+} from "./feedback-cases";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -415,11 +419,11 @@ export async function executeEvalRun(input: {
           ? { passed: false, error: baseline.error }
           : { passed: baseline.passed };
       }
-      // Privacy (issue #611): a feedback case's chat is never stored with
-      // the run, so erasing the conversation (which erases the case) leaves
-      // none of the customer's words behind.
+      // Privacy (issue #611): a feedback case's chat and name are never
+      // stored with the run, so erasing the conversation (which erases the
+      // case) leaves none of the customer's words behind.
       results.push(
-        isFeedbackCase(scenario) ? { ...result, transcript: [] } : result,
+        isFeedbackCase(scenario) ? toStoredFeedbackResult(result) : result,
       );
     }
     const passedCount = results.filter((result) => result.passed).length;

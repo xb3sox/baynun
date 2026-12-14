@@ -136,6 +136,42 @@ export const isFeedbackCase = (
   scenario: Pick<EvalScenarioInput, "customerTurns">,
 ): boolean => (scenario.customerTurns?.length ?? 0) > 0;
 
+/**
+ * Privacy: how a feedback case's result is kept with a run. The run outlives
+ * the case (erasing the conversation erases only the case), so it keeps the
+ * scores under a neutral label: no chat, and no name that may quote the
+ * customer.
+ */
+export function toStoredFeedbackResult(
+  result: EvalScenarioResult,
+): EvalScenarioResult {
+  return {
+    ...result,
+    name: `Feedback case ${result.scenarioId.slice(0, 8)}`,
+    transcript: [],
+  };
+}
+
+/**
+ * A feedback case replays the customer's real messages: its opening message
+ * and turn count follow them and cannot be edited (the edit would be stored
+ * but never played).
+ */
+export function changesReplayInputs(
+  scenario: Pick<
+    EvalScenarioInput,
+    "customerTurns" | "openingMessage" | "maxTurns"
+  >,
+  patch: { openingMessage?: string | null; maxTurns?: number },
+): boolean {
+  if (!isFeedbackCase(scenario)) return false;
+  return (
+    (patch.openingMessage !== undefined &&
+      patch.openingMessage !== scenario.openingMessage) ||
+    (patch.maxTurns !== undefined && patch.maxTurns !== scenario.maxTurns)
+  );
+}
+
 export interface FeedbackComparison {
   /** Feedback cases played on both versions. */
   cases: number;

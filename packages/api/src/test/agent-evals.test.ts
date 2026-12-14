@@ -854,6 +854,7 @@ describe("simulated-customer tests (issue #511)", () => {
           baselineVersionId: z.string().nullable(),
           results: z.array(
             resultSchema.extend({
+              name: z.string(),
               baseline: z.object({ passed: z.boolean() }).optional(),
             }),
           ),
@@ -879,12 +880,32 @@ describe("simulated-customer tests (issue #511)", () => {
       (result) => result.scenarioId === savedCase.id,
     );
     expect(replayed?.baseline).toBeDefined();
+    // Privacy: the stored result keeps no name quoting the customer.
+    expect(replayed?.name).toBe(`Feedback case ${savedCase.id.slice(0, 8)}`);
     // Privacy: a feedback case's chat is not kept with the run.
     expect(replayed?.transcript).toEqual([]);
     // Simulated scenarios are not compared.
     expect(
       detail.run.results.filter((result) => result.baseline === undefined),
     ).toHaveLength(detail.run.results.length - 2);
+
+    // The replay follows the customer's messages: those inputs are fixed.
+    const casePath = evalsPath(`/scenarios/${savedCase.id}`);
+    const reopened = await call(as("admin"), "PATCH", casePath, {
+      openingMessage: "Something the customer never said",
+    });
+    expect(reopened.status).toBe(422);
+    expect(await reopened.json()).toMatchObject({
+      code: "eval.feedback_case_replay_fixed",
+    });
+    expect(
+      (
+        await call(as("admin"), "PATCH", casePath, {
+          name: "Opening hours (rated bad)",
+          maxTurns: savedCase.maxTurns,
+        })
+      ).status,
+    ).toBe(200);
 
     // Erasing the conversation erases its case.
     await db.delete(conversation).where(eq(conversation.id, rated));

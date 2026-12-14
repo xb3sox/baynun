@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCustomerTurns,
+  changesReplayInputs,
   compareFeedbackResults,
   createReplaySimulator,
   feedbackVerdict,
   guessDialect,
   isFeedbackCase,
   redactPersonalData,
+  toStoredFeedbackResult,
 } from "./feedback-cases";
 import { createScriptedCustomerSimulator, runScenario } from "./scenario-play";
 
@@ -224,5 +226,49 @@ describe("feedback cases replay and compare (issue #611)", () => {
       regressions: [],
       fixes: [],
     });
+  });
+});
+
+describe("stored feedback results and edits (issue #611)", () => {
+  it("keeps scores under a neutral label, with no chat or customer words", () => {
+    const stored = toStoredFeedbackResult({
+      scenarioId: "abcdefgh12345",
+      name: "👎 Hi, I'm Sara from Riyadh",
+      dialect: "english",
+      expectedOutcome: "answered",
+      goalReached: false,
+      grounded: true,
+      handedOff: false,
+      passed: false,
+      transcript: [{ role: "customer", content: "Hi, I'm Sara" }],
+      baseline: { passed: true },
+    });
+    expect(stored).toMatchObject({
+      name: "Feedback case abcdefgh",
+      transcript: [],
+      passed: false,
+      baseline: { passed: true },
+    });
+    expect(JSON.stringify(stored)).not.toContain("Sara");
+  });
+
+  it("refuses edits a replay would never play, and only those", () => {
+    const saved = feedbackCase();
+    expect(
+      changesReplayInputs(saved, { openingMessage: "Something else" }),
+    ).toBe(true);
+    expect(changesReplayInputs(saved, { maxTurns: 6 })).toBe(true);
+    expect(
+      changesReplayInputs(saved, {
+        openingMessage: saved.openingMessage,
+        maxTurns: saved.maxTurns,
+      }),
+    ).toBe(false);
+    expect(changesReplayInputs(saved, {})).toBe(false);
+    expect(
+      changesReplayInputs(feedbackCase({ customerTurns: null }), {
+        openingMessage: "Simulated scenarios stay editable",
+      }),
+    ).toBe(false);
   });
 });
