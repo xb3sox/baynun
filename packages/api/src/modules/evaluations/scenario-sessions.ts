@@ -260,7 +260,6 @@ export function scoreMultiSession(
   const objections: ObjectionScore[] = [];
 
   for (const [index, session] of scenario.sessions.entries()) {
-    const turns = agentTurns[index] ?? [];
     if (index > 0) {
       const stated = statedTurns[index] ?? [];
       const earlier = statedTurns.slice(0, index).flat();
@@ -272,9 +271,23 @@ export function scoreMultiSession(
         ),
       ).length;
     }
+    const transcript = played[index] ?? [];
     for (const fact of session.recall ?? []) {
       recallExpected += 1;
-      if (turns.some((turn) => hasFact(turn.content, fact))) recalled += 1;
+      // Only unprompted use counts: once the customer restates the fact in
+      // this session, echoing it is not memory.
+      const restatedAt = transcript.findIndex(
+        (turn) => turn.role === "customer" && hasFact(turn.content, fact),
+      );
+      const unprompted =
+        restatedAt < 0 ? transcript : transcript.slice(0, restatedAt);
+      if (
+        unprompted.some(
+          (turn) => turn.role === "agent" && hasFact(turn.content, fact),
+        )
+      ) {
+        recalled += 1;
+      }
     }
     if (session.objection) {
       objections.push(
