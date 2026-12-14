@@ -11,7 +11,7 @@ import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
-import { identityHeaders, isIdentityMismatch } from "./identity";
+import { isIdentityMismatch, trackIdentity } from "./identity";
 import { renderMarkdown } from "./markdown";
 import { checkPre, preErrorOf, preFieldsOf } from "./prechat";
 import { currentQuickReplies, quickRepliesOf } from "./quick-replies";
@@ -158,10 +158,12 @@ function boot() {
     (scriptOrigin || window.location.origin)
   ).replace(/\/+$/, "");
   const api = `${host}/api/widget/${encodeURIComponent(agentId)}`;
-  const idHeaders = identityHeaders({
-    userId: attr("user-id") ?? embed.identity?.userId,
-    signature: attr("user-signature") ?? embed.identity?.signature,
-  });
+  // Read live: the site may log in, out or switch users without a reload.
+  const identity = trackIdentity(() => ({
+    userId: attr("user-id") ?? window.WasilWidgetConfig?.identity?.userId,
+    signature:
+      attr("user-signature") ?? window.WasilWidgetConfig?.identity?.signature,
+  }));
 
   const start = () => {
     const run = () => void loadConfig();
@@ -856,6 +858,8 @@ function boot() {
 
     /** The stored session, unless it idled past the TTL while the tab stayed open. */
     function liveSession() {
+      // Another (or no) signed-in user now: never send or show the old one's.
+      if (identity.refresh() && session) expire();
       if (session && Date.now() - session.savedAt >= SESSION_TTL_MS) expire();
       return session;
     }
@@ -904,7 +908,10 @@ function boot() {
             const raw = await fetch(
               `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages${query}`,
               {
-                headers: { "X-Visitor-Token": current.token, ...idHeaders },
+                headers: {
+                  "X-Visitor-Token": current.token,
+                  ...identity.headers(),
+                },
                 credentials: "omit",
                 signal,
               },
@@ -1133,7 +1140,7 @@ function boot() {
         headers: {
           "Content-Type": audio.type || "application/octet-stream",
           ...(current
-            ? { "X-Visitor-Token": current.token, ...idHeaders }
+            ? { "X-Visitor-Token": current.token, ...identity.headers() }
             : {}),
         },
         body: audio,
@@ -1159,7 +1166,7 @@ function boot() {
         {
           method: "POST",
           credentials: "omit",
-          headers: { "X-Visitor-Token": current.token, ...idHeaders },
+          headers: { "X-Visitor-Token": current.token, ...identity.headers() },
         },
       );
       if (res.status === 204) return null;
@@ -1183,7 +1190,7 @@ function boot() {
               "content-type": "application/json",
               "Accept-Language": lang,
               "X-Visitor-Token": current.token,
-              ...idHeaders,
+              ...identity.headers(),
             },
             body: JSON.stringify({ reason: "user_request" }),
             signal: AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS),
@@ -1223,7 +1230,7 @@ function boot() {
             headers: {
               "Content-Type": "application/json",
               "X-Visitor-Token": current.token,
-              ...idHeaders,
+              ...identity.headers(),
             },
             body: JSON.stringify({ rating: choice }),
           },
@@ -1257,12 +1264,13 @@ function boot() {
 
     // ── Sending ──
     function post(text: string, retryOfMessageId?: string) {
+      // First: it re-reads the site's identity (and drops a changed user's session).
+      const current = liveSession();
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Accept-Language": lang,
-        ...idHeaders,
+        ...identity.headers(),
       };
-      const current = liveSession();
       if (current) headers["X-Visitor-Token"] = current.token;
       return fetch(`${api}/chat/stream`, {
         method: "POST",

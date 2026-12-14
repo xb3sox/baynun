@@ -40,3 +40,24 @@ export async function isIdentityMismatch(res: Response): Promise<boolean> {
     body.code === "widget.identity_mismatch"
   );
 }
+
+/**
+ * The site's current identity, re-read before each request: a single-page
+ * site can log out or switch accounts without reloading. `refresh` is true
+ * when it changed, so the widget drops the old user's conversation first.
+ */
+export function trackIdentity(read: () => IdentityInput | undefined) {
+  let headers = identityHeaders(read());
+  let key = JSON.stringify(headers);
+  return {
+    headers: () => headers,
+    refresh(): boolean {
+      const next = identityHeaders(read());
+      const nextKey = JSON.stringify(next);
+      if (nextKey === key) return false;
+      headers = next;
+      key = nextKey;
+      return true;
+    },
+  };
+}

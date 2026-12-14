@@ -28,7 +28,11 @@ workspace's identity secret (Deploy tab → Identity verification):
 `X-Widget-User-Signature`. A missing or bad signature
 chats anonymously. A conversation verified as one user answers 409
 `widget.identity_mismatch` to anyone else, for example after a logout or an
-account switch, and the widget then starts a new conversation. The agent's `branding` from `/api/widget/:id/config` sets the
+account switch, and the widget then starts a new conversation. The identity is re-read before
+every request, so a single-page site just updates (or deletes)
+`WasilWidgetConfig.identity` on login, logout or an account switch. The widget
+then drops the previous user's conversation from the screen and storage before
+its next request. The agent's `branding` from `/api/widget/:id/config` sets the
 launcher side (`bottom-left` = inline start, so it mirrors in RTL), the brand
 colour (text colour is picked for contrast) and the "Powered by" line.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { identityHeaders, isIdentityMismatch } from "./identity";
+import { identityHeaders, isIdentityMismatch, trackIdentity } from "./identity";
 
 describe("widget identity (#514)", () => {
   it("sends a signed user only when both parts are set", () => {
@@ -45,5 +45,24 @@ describe("widget identity (#514)", () => {
     expect(await isIdentityMismatch(notJson)).toBe(false);
     const ok = Response.json({ code: "widget.identity_mismatch" });
     expect(await isIdentityMismatch(ok)).toBe(false);
+  });
+
+  it("re-reads the site's identity and reports a login, logout or switch", () => {
+    let current: { userId?: string; signature?: string } | undefined = {
+      userId: "u-1",
+      signature: "aa",
+    };
+    const identity = trackIdentity(() => current);
+    expect(identity.headers()["X-Widget-User-Id"]).toBe("u-1");
+    expect(identity.refresh()).toBe(false);
+
+    current = { userId: "u-2", signature: "bb" }; // account switch
+    expect(identity.refresh()).toBe(true);
+    expect(identity.headers()["X-Widget-User-Id"]).toBe("u-2");
+
+    current = undefined; // logout
+    expect(identity.refresh()).toBe(true);
+    expect(identity.headers()).toEqual({});
+    expect(identity.refresh()).toBe(false);
   });
 });
