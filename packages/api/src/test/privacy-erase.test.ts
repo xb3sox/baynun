@@ -251,6 +251,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   email_channel: ERASED,
   email_mailbox: ERASED,
   telegram_channel: ERASED,
+  // Widget identity secret (issue #514): no contact data; cascades from the
+  // workspace.
+  widget_identity_secret: ERASED,
   // Phone calls (issue #526): numbers and calls cascade from the workspace;
   // a contact erase blanks the caller number of its calls (billing stays).
   voice_number: ERASED,
@@ -1181,6 +1184,12 @@ async function seedWorkspace(
     })
     .returning();
   t(telegramChannel, telegramBot!.id);
+
+  await db.insert(schema.widgetIdentitySecret).values({
+    workspaceId,
+    secretEncrypted: "not-a-real-ciphertext",
+  });
+  t(schema.widgetIdentitySecret, workspaceId, "workspace_id");
 
   const [voiceLine] = await db
     .insert(voiceNumber)

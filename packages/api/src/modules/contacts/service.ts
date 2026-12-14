@@ -1117,6 +1117,14 @@ export async function mergeContacts(
     ) {
       throw mergeConflict("Both contacts have an email address");
     }
+    // Two different signed-in website users (#514) are two people.
+    if (
+      target.externalId &&
+      source.externalId &&
+      target.externalId !== source.externalId
+    ) {
+      throw mergeConflict("Both contacts are verified website users");
+    }
 
     const fill: Partial<typeof contact.$inferInsert> = {
       customFields: { ...source.customFields, ...target.customFields },
@@ -1125,6 +1133,10 @@ export async function mergeContacts(
     if (!target.channel && source.channel) fill.channel = source.channel;
     const movePhone = !target.phone && source.phone;
     if (movePhone) fill.phone = source.phone;
+    // The verified website identity moves too, so its conversations stay bound.
+    if (!target.externalId && source.externalId) {
+      fill.externalId = source.externalId;
+    }
     if (
       source.email &&
       (!target.email || (!target.emailTrusted && source.emailTrusted))
@@ -1135,7 +1147,7 @@ export async function mergeContacts(
     // Free the source's unique keys before the target takes them.
     await tx
       .update(contact)
-      .set({ phone: null, emailTrusted: false })
+      .set({ phone: null, emailTrusted: false, externalId: null })
       .where(and(eq(contact.id, sourceId), eq(contact.workspaceId, ws)));
     await tx
       .update(contact)
