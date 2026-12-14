@@ -179,7 +179,7 @@ describe("SallaCard", () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <IntegrationsView />
+          <IntegrationsView isZapierEnabled={false} />
         </QueryClientProvider>,
       ),
     );

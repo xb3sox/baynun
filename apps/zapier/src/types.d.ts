@@ -19,8 +19,15 @@ export interface ZapierResponse {
   data: unknown;
 }
 
+/** Zapier's key-value store (`z.cache`), kept per authentication. */
+export interface ZapierCache {
+  get: (key: string) => Promise<unknown>;
+  set: (key: string, value: unknown, ttlSeconds?: number) => Promise<boolean>;
+}
+
 export interface Z {
   request: (options: ZapierRequestOptions) => Promise<ZapierResponse>;
+  cache: ZapierCache;
 }
 
 export interface Bundle {

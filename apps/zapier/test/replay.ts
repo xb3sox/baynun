@@ -49,8 +49,17 @@ export function createReplayZ(
   beforeRequest: Middleware[],
 ): ReplayZ {
   const sent: ZapierRequestOptions[] = [];
+  const cached = new Set<string>();
   const z: ReplayZ = {
     sent,
+    // In-memory `z.cache` (TTL ignored: a test outlives no entry).
+    cache: {
+      get: async (key) => (cached.has(key) ? true : null),
+      set: async (key) => {
+        cached.add(key);
+        return true;
+      },
+    },
     request: async (options): Promise<ZapierResponse> => {
       const request = beforeRequest.reduce(
         (current, middleware) => middleware(current, z, bundle),

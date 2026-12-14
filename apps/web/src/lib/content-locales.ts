@@ -5,6 +5,8 @@ import {
 } from "@workspace/cms";
 import { config } from "@workspace/i18n";
 
+import { isContentHidden } from "./flagged-content";
+
 type Collection = (typeof CollectionType)[keyof typeof CollectionType];
 
 /**
@@ -18,5 +20,9 @@ export const getContentLocales = (collection: Collection, slug?: string) =>
       collection,
       status: ContentStatus.PUBLISHED,
       locale,
-    }).items.some((item) => !slug || item.slug === slug),
+    }).items.some(
+      (item) =>
+        (!slug || item.slug === slug) &&
+        !isContentHidden(collection, item.slug),
+    ),
   );

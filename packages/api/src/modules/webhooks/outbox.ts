@@ -505,7 +505,11 @@ export async function dispatchDueWebhookEvents(
     // Its rows went with the endpoint (cascade): nothing left to send.
     if (removedEndpointIds.has(row.endpointId)) continue;
     const endpoint = endpointById.get(row.endpointId);
-    if (!endpoint?.enabled) {
+    // Hooks the Zapier app added are parked too while it is off, including
+    // events queued before the flag turned off (issue #771).
+    const isHeld =
+      !endpoint?.enabled || (endpoint.origin === "api" && !isZapierEnabled());
+    if (isHeld) {
       await db
         .update(outboxEvent)
         .set({

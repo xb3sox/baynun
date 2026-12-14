@@ -10,6 +10,33 @@ const SIGNATURE_HEADER = "x-wasil-signature";
 export const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
 
 /**
+ * How long a delivered event id is remembered: the whole window in which its
+ * signature is accepted (either side of the signing time), so a replay or a
+ * retry of the same event never triggers the Zap twice.
+ */
+export const DELIVERY_DEDUPE_TTL_SECONDS = 2 * SIGNATURE_TOLERANCE_SECONDS;
+
+/**
+ * The events this hook has not seen yet, remembering each one. Keyed by hook
+ * and event id, so every Zap subscribed to an event still gets it once.
+ * @param {Z} z
+ * @param {Bundle} bundle
+ * @param {Record<string, unknown>[]} items
+ * @returns {Promise<Record<string, unknown>[]>}
+ */
+async function firstDeliveries(z, bundle, items) {
+  const hookId = bundle.subscribeData?.id ?? "";
+  const fresh = [];
+  for (const item of items) {
+    const key = `wasil:delivery:${hookId}:${String(item.id)}`;
+    if (await z.cache.get(key)) continue;
+    await z.cache.set(key, true, DELIVERY_DEDUPE_TTL_SECONDS);
+    fresh.push(item);
+  }
+  return fresh;
+}
+
+/**
  * The `X-Wasil-Signature` header of a hook request, whichever way Zapier
  * names it (`Http-X-Wasil-Signature` in `rawRequest`).
  * @param {Record<string, string> | undefined} headers
@@ -126,10 +153,11 @@ function hookTrigger(spec) {
         return response.data;
       },
       /**
-       * @param {Z} _z
+       * @param {Z} z
        * @param {Bundle} bundle
        */
-      perform: async (_z, bundle) => verifiedEvents(bundle).map(flattenEvent),
+      perform: async (z, bundle) =>
+        firstDeliveries(z, bundle, verifiedEvents(bundle).map(flattenEvent)),
       /**
        * A sample while the Zap is built (no real event exists yet).
        * @param {Z} z
