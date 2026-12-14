@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
@@ -14,6 +15,7 @@ import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
 import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SegmentLoading } from "~/modules/common/states/segment-loading";
 
 export const generateMetadata = getMetadata({
   title: "billing",
@@ -30,11 +32,23 @@ export default async function BillingPage() {
   const { user } = session;
   const { t } = await getTranslation({ ns: "common" });
 
+  // The heading paints at once; the billing read streams in below it (#97).
+  return (
+    <>
+      <SettingsHeading title={t("billing")} />
+      <Suspense fallback={<SegmentLoading shape="settingsSection" />}>
+        <BillingSections userId={user.id} />
+      </Suspense>
+    </>
+  );
+}
+
+async function BillingSections({ userId }: { userId: string }) {
   const summary = await handle(api.billing.summary.$get, {
     schema: getBillingSummaryResponseSchema,
   })({
     query: {
-      referenceId: user.id,
+      referenceId: userId,
     },
   });
 
@@ -43,26 +57,17 @@ export default async function BillingPage() {
       (customer) => !customer.subscriptions.length && !customer.orders.length,
     )
   ) {
-    return (
-      <>
-        <SettingsHeading title={t("billing")} />
-        <BillingEmpty />
-      </>
-    );
+    return <BillingEmpty />;
   }
 
   return (
     <>
-      <SettingsHeading title={t("billing")} />
       <SubscriptionsList
-        referenceId={user.id}
+        referenceId={userId}
         referenceType={BillingReference.USER}
       />
-      <OrdersList referenceId={user.id} referenceType={BillingReference.USER} />
-      <BillingInfo
-        referenceId={user.id}
-        referenceType={BillingReference.USER}
-      />
+      <OrdersList referenceId={userId} referenceType={BillingReference.USER} />
+      <BillingInfo referenceId={userId} referenceType={BillingReference.USER} />
     </>
   );
 }
