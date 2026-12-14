@@ -139,10 +139,18 @@ export function signWebhookBody(
   return `t=${timestampSeconds},v1=${digest}`;
 }
 
+/**
+ * How far a signature's timestamp may be from the receiver's clock. An older
+ * (or future) one is a replay. Every attempt, retries included, is signed
+ * afresh at send time, so a legitimate delivery is never stale.
+ */
+export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
+
 export function verifyWebhookSignature(
   secret: string,
   body: string,
   header: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
 ): boolean {
   const parts = new Map(
     header.split(",").map((part) => {
@@ -153,6 +161,9 @@ export function verifyWebhookSignature(
   const timestamp = Number(parts.get("t"));
   const given = parts.get("v1");
   if (!Number.isInteger(timestamp) || !given) return false;
+  if (Math.abs(nowSeconds - timestamp) > WEBHOOK_SIGNATURE_TOLERANCE_SECONDS) {
+    return false;
+  }
   const expected = signWebhookBody(secret, body, timestamp).split("v1=")[1];
   if (!expected || expected.length !== given.length) return false;
   return timingSafeEqual(Buffer.from(expected), Buffer.from(given));

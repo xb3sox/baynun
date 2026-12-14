@@ -26,6 +26,7 @@ import {
 } from "../modules/escalation/handoff";
 import { upsertConversationLead } from "../modules/leads/service";
 import { hasApiKeyScope } from "../modules/public-api/api-keys";
+import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   enqueueConversationCreated,
   SUBSCRIBABLE_WEBHOOK_EVENT_TYPES,
@@ -184,6 +185,7 @@ describe("REST hooks and business webhook events (issue #495)", () => {
   }
 
   beforeAll(async () => {
+    setZapierEnabledForTest(true);
     owner = await signIn("owner");
     stranger = await signIn("stranger");
     const orgs = await Promise.all(
@@ -219,10 +221,62 @@ describe("REST hooks and business webhook events (issue #495)", () => {
   });
 
   afterAll(async () => {
+    setZapierEnabledForTest(null);
     if (orgIds.length) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
     if (userIds.length) await db.delete(user).where(inArray(user.id, userIds));
+  });
+
+  it("hides the Zapier routes while ZAPIER_ENABLED is off", async () => {
+    setZapierEnabledForTest(false);
+    try {
+      const routes: Array<[string, string, unknown?]> = [
+        ["GET", "/me"],
+        ["GET", "/agents"],
+        [
+          "POST",
+          "/hooks",
+          { url: "https://hooks.zapier.example/x", events: ["lead.created"] },
+        ],
+        ["DELETE", "/hooks/hook_missing"],
+        ["GET", "/hooks/sample?event=lead.created"],
+        ["POST", "/knowledge/text", { agentId: agentA, name: "n", text: "t" }],
+      ];
+      for (const [method, path, body] of routes) {
+        expect([
+          method,
+          path,
+          await statusOf(v1(fullKey, method, path, body)),
+        ]).toEqual([method, path, 404]);
+      }
+      // The pre-existing public API is unaffected.
+      expect(
+        await statusOf(v1(fullKey, "POST", "/messages", { publicId: agentA })),
+      ).toBe(422);
+    } finally {
+      setZapierEnabledForTest(true);
+    }
+  });
+
+  it("refuses subscriber URLs that point inside the network (SSRF)", async () => {
+    for (const url of [
+      "https://127.0.0.1/hook",
+      "https://169.254.169.254/latest/meta-data",
+      "https://[::ffff:127.0.0.1]/hook",
+      "https://2130706433/hook",
+      "https://10.0.0.5/hook",
+      "https://metadata.google.internal/hook",
+      "https://foo.localhost/hook",
+      "https://user:pass@hooks.zapier.example/x",
+    ]) {
+      expect([
+        url,
+        await statusOf(
+          v1(fullKey, "POST", "/hooks", { url, events: ["lead.created"] }),
+        ),
+      ]).toEqual([url, 400]);
+    }
   });
 
   it("offers the four new business events", () => {

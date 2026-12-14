@@ -25,6 +25,7 @@ import {
   MAX_WEBHOOK_ATTEMPTS,
   signWebhookBody,
   verifyWebhookSignature,
+  WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
   WEBHOOK_RETRY_BASE_DELAY_MS,
   WEBHOOK_RETRY_MAX_DELAY_MS,
   webhookRetryDelayMs,
@@ -174,17 +175,28 @@ describe("outbound webhooks (issue #75)", () => {
   }
 
   it("signs with HMAC-SHA256 over the timestamp and the raw body", () => {
-    const header = signWebhookBody("whsec_test", '{"id":"evt_1"}', 1700000000);
+    const t = 1700000000;
+    const header = signWebhookBody("whsec_test", '{"id":"evt_1"}', t);
     expect(header).toMatch(/^t=1700000000,v1=[0-9a-f]{64}$/);
-    expect(verifyWebhookSignature("whsec_test", '{"id":"evt_1"}', header)).toBe(
-      true,
-    );
-    expect(
-      verifyWebhookSignature("whsec_other", '{"id":"evt_1"}', header),
-    ).toBe(false);
-    expect(verifyWebhookSignature("whsec_test", '{"id":"evt_2"}', header)).toBe(
-      false,
-    );
+    const verify = (secret: string, body: string) =>
+      verifyWebhookSignature(secret, body, header, t);
+    expect(verify("whsec_test", '{"id":"evt_1"}')).toBe(true);
+    expect(verify("whsec_other", '{"id":"evt_1"}')).toBe(false);
+    expect(verify("whsec_test", '{"id":"evt_2"}')).toBe(false);
+  });
+
+  it("refuses a replayed delivery once its timestamp is stale", () => {
+    const t = 1700000000;
+    const body = '{"id":"evt_1"}';
+    const header = signWebhookBody("whsec_test", body, t);
+    const at = (now: number) =>
+      verifyWebhookSignature("whsec_test", body, header, now);
+    expect(at(t + WEBHOOK_SIGNATURE_TOLERANCE_SECONDS)).toBe(true);
+    expect(at(t - WEBHOOK_SIGNATURE_TOLERANCE_SECONDS)).toBe(true);
+    expect(at(t + WEBHOOK_SIGNATURE_TOLERANCE_SECONDS + 1)).toBe(false);
+    expect(at(t - WEBHOOK_SIGNATURE_TOLERANCE_SECONDS - 1)).toBe(false);
+    // Without an explicit clock, "now" is used: a 2023 signature is stale.
+    expect(verifyWebhookSignature("whsec_test", body, header)).toBe(false);
   });
 
   it("backs off exponentially up to a ceiling", () => {

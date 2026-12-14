@@ -58,13 +58,14 @@ export function isValidWasilSignature(secret, body, header, nowSeconds) {
  * this app always has the secret Wasil returned on subscribe, so an
  * unsigned, mis-signed or stale request is dropped (no trigger): anyone who
  * learns the Zap's catch URL cannot inject events. The signed raw body is
- * the one used. Without a secret there is nothing to check against.
+ * the one used. A hook without a secret cannot prove a delivery is Wasil's,
+ * so its requests are dropped too.
  * @param {Bundle} bundle
  * @returns {unknown[]}
  */
 function verifiedEvents(bundle) {
   const secret = bundle.subscribeData?.secret;
-  if (!secret) return [bundle.cleanedRequest];
+  if (!secret) return [];
   const header = signatureHeader(bundle.rawRequest?.headers);
   const body = bundle.rawRequest?.content;
   if (!header || typeof body !== "string") return [];

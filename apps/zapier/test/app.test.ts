@@ -46,6 +46,20 @@ function signDelivery(t: number, key: string, body: string): string {
   return `t=${t},v1=${digest}`;
 }
 
+/** A delivery as Wasil sends it: raw body plus its signature header. */
+function signedBundle(payload: unknown, secret = "whsec_fixture"): Bundle {
+  const content = JSON.stringify(payload);
+  const now = Math.floor(Date.now() / 1000);
+  return bundle({
+    subscribeData: { id: "hook_fixture", secret },
+    rawRequest: {
+      headers: { "Http-X-Wasil-Signature": signDelivery(now, secret, content) },
+      content,
+    },
+    cleanedRequest: payload,
+  });
+}
+
 const HOOK_TRIGGERS = {
   new_conversation: "conversation.created",
   new_lead: "lead.created",
@@ -137,7 +151,7 @@ describe("Wasil Zapier app (issue #495)", () => {
       workspaceId: "ws_fixture",
       data: { leadId: "lead_1", email: "sara@example.com" },
     };
-    const data = bundle({ cleanedRequest: delivered });
+    const data = signedBundle(delivered);
     await expect(
       trigger("new_lead").operation.perform(run(data), data),
     ).resolves.toEqual([
@@ -150,7 +164,7 @@ describe("Wasil Zapier app (issue #495)", () => {
         email: "sara@example.com",
       },
     ]);
-    const bad = bundle({ cleanedRequest: { hello: "world" } });
+    const bad = signedBundle({ hello: "world" });
     await expect(
       trigger("new_lead").operation.perform(run(bad), bad),
     ).rejects.toThrow(/not a webhook event/);
@@ -202,6 +216,17 @@ describe("Wasil Zapier app (issue #495)", () => {
       deliver({ "Http-X-Wasil-Signature": "t=abc,v1=nothex" }),
     ];
     for (const result of refused) await expect(result).resolves.toEqual([]);
+
+    // A hook without a stored secret (never returned by subscribe) cannot
+    // prove anything: its deliveries are dropped, not trusted.
+    const unsigned = bundle({
+      subscribeData: { id: "hook_fixture" },
+      rawRequest: { headers: {}, content: body },
+      cleanedRequest: JSON.parse(body),
+    });
+    await expect(
+      trigger("new_lead").operation.perform(run(unsigned), unsigned),
+    ).resolves.toEqual([]);
   });
 
   it.each(Object.entries(HOOK_TRIGGERS))(

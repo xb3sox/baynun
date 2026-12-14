@@ -43,6 +43,7 @@ import {
 } from "../webhooks/outbox";
 import { authenticateApiKey, hasApiKeyScope } from "./api-keys";
 import { PUBLIC_V1_OPENAPI } from "./openapi";
+import { requireZapierEnabled } from "./zapier-flag";
 
 import type { RateLimitBucketSpec } from "../abuse/rate-limiter";
 import type { WebhookEndpointActor } from "../webhooks/endpoints";
@@ -110,24 +111,33 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
 }
 
 /**
- * Per-IP limit first (so bad keys are throttled too), then the key. Shared
- * by `/messages` and the MCP server: one budget per key and per IP.
+ * Valid keys are limited per key only: Zapier and other integrations call
+ * for every customer from a few shared addresses, so a per-IP budget would
+ * let one customer's traffic throttle another's (issue #495). Failed
+ * attempts are limited per IP, so key guessing is still throttled, and the
+ * global flood guard sits in front. Shared by the v1 routes and the MCP
+ * server: one budget per key.
  */
 export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
-  const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
-  if (ipKey) {
-    await consumeOrThrow([
-      {
-        scope: "ip",
-        key: `public-v1:ip:${ipKey}`,
-        limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
-        windowMs: WINDOW_MS,
-      },
-    ]);
+  let key: AuthenticatedApiKey;
+  try {
+    key = await authenticateApiKey(c.req.header("authorization"));
+  } catch (error) {
+    const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
+    if (ipKey) {
+      await consumeOrThrow([
+        {
+          scope: "ip",
+          key: `public-v1:ip:${ipKey}`,
+          limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
+          windowMs: WINDOW_MS,
+        },
+      ]);
+    }
+    throw error;
   }
-  const key = await authenticateApiKey(c.req.header("authorization"));
   await consumeOrThrow([
     {
       scope: "session",
@@ -212,7 +222,7 @@ export const publicV1Router = new Hono()
   .onError(onError)
   .get("/openapi.json", (c) => c.json(PUBLIC_V1_OPENAPI))
   // Connection test for integrations (Zapier "test auth", Make, n8n).
-  .get("/me", enforceApiKey, async (c) => {
+  .get("/me", requireZapierEnabled, enforceApiKey, async (c) => {
     const key = c.var.apiKey;
     const [workspace] = await db
       .select({ id: organization.id, name: organization.name })
@@ -224,7 +234,7 @@ export const publicV1Router = new Hono()
       scopes: key.scopes.length === 0 ? ["messages:send"] : key.scopes,
     });
   })
-  .get("/agents", enforceApiKey, async (c) => {
+  .get("/agents", requireZapierEnabled, enforceApiKey, async (c) => {
     const agents = await db
       .select({ id: agent.id, name: agent.name, status: agent.status })
       .from(agent)
@@ -242,6 +252,7 @@ export const publicV1Router = new Hono()
   // it turns off, so triggers fire on the event instead of by polling.
   .post(
     "/hooks",
+    requireZapierEnabled,
     enforceApiKey,
     validate("json", subscribeHookInputSchema),
     async (c) => {
@@ -266,7 +277,7 @@ export const publicV1Router = new Hono()
       );
     },
   )
-  .delete("/hooks/:hookId", enforceApiKey, async (c) => {
+  .delete("/hooks/:hookId", requireZapierEnabled, enforceApiKey, async (c) => {
     const key = c.var.apiKey;
     requireScope(key, "webhooks:manage");
     await deleteWebhookEndpoint({
@@ -279,12 +290,14 @@ export const publicV1Router = new Hono()
   })
   .get(
     "/hooks/sample",
+    requireZapierEnabled,
     enforceApiKey,
     validate("query", sampleHookQuerySchema),
     (c) => c.json([sampleWebhookEvent(c.req.valid("query").event)]),
   )
   .post(
     "/knowledge/text",
+    requireZapierEnabled,
     enforceApiKey,
     validate("json", addKnowledgeTextInputSchema),
     async (c) => {
