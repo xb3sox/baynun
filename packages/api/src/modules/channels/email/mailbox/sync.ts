@@ -5,16 +5,23 @@
  * conversation threading and the agent's answer, by the inbox's reply mode
  * (a draft for approval, or sent), sent from the mailbox itself (send.ts).
  */
-import { and, asc, eq, isNull, lt, or, sql } from "@workspace/db";
+import { and, eq, isNull, or, sql } from "@workspace/db";
 import { emailChannel, emailMailbox } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { runEmailAiTurn, storeInboundEmail } from "../service";
-import { accessTokenFor, clientsFor, logFailure, runDetached } from "./clients";
+import {
+  accessTokenFor,
+  clientsFor,
+  loadMailbox,
+  logFailure,
+  runDetached,
+  withMailboxLock,
+} from "./clients";
 import { GRAPH_SINCE_PREFIX } from "./mail-api";
 import { isMailboxProviderError } from "./providers";
-import { hashGraphClientState, verifyGraphClientState } from "./push-auth";
+import { verifyGraphClientState } from "./push-auth";
 import { disconnectMailbox as deleteMailbox } from "./service";
 import { decryptMailboxTokens } from "./tokens";
 
@@ -23,62 +30,16 @@ import type { MailboxRuntime } from "./clients";
 import type { MailboxMailClient } from "./mail-api";
 import type { GraphNotification } from "./push-auth";
 import type { EmailMailboxRow } from "./service";
-import type { SQL } from "@workspace/db";
 
 export type { MailboxRuntime } from "./clients";
+export { withMailboxLock } from "./clients";
+export {
+  ensureMailboxPush,
+  isMailboxOAuthEnabled,
+  runMailboxMaintenance,
+} from "./renewal";
 
-/** Renew push this long before it expires. */
-const RENEW_AHEAD_MS = 24 * 60 * 60 * 1000;
-const MAINTENANCE_BATCH = 50;
 const MAX_MESSAGES_PER_SYNC = 50;
-
-/** Well under the pool's idle-in-transaction timeout (60 s). */
-const LOCK_HEARTBEAT_MS = 15_000;
-
-/**
- * One sync or push registration per mailbox at a time, across instances.
- * The work runs on other connections, so the lock's transaction would sit
- * idle and Postgres would end it (and release the lock) after the pool's
- * idle-in-transaction timeout: a heartbeat keeps it busy until the work
- * ends. `idleTimeoutMs` is for tests.
- */
-export async function withMailboxLock<T>(
-  mailboxId: string,
-  work: () => Promise<T>,
-  options: { heartbeatMs?: number; idleTimeoutMs?: number } = {},
-): Promise<T | null> {
-  return db.transaction(async (tx) => {
-    if (options.idleTimeoutMs !== undefined) {
-      await tx.execute(
-        sql`select set_config('idle_in_transaction_session_timeout', ${String(options.idleTimeoutMs)}, true)`,
-      );
-    }
-    const [lock] = await tx.execute<{ locked: boolean }>(
-      sql`select pg_try_advisory_xact_lock(hashtext(${`email-mailbox:${mailboxId}`})) as locked`,
-    );
-    if (!lock?.locked) return null;
-    let beat: Promise<unknown> = Promise.resolve();
-    const heartbeat = setInterval(() => {
-      beat = beat.then(() => tx.execute(sql`select 1`)).catch(() => undefined);
-    }, options.heartbeatMs ?? LOCK_HEARTBEAT_MS);
-    try {
-      return await work();
-    } finally {
-      clearInterval(heartbeat);
-      // The transaction commits only once no heartbeat is in flight.
-      await beat;
-    }
-  });
-}
-
-async function loadMailbox(mailboxId: string): Promise<EmailMailboxRow | null> {
-  const [row] = await db
-    .select()
-    .from(emailMailbox)
-    .where(eq(emailMailbox.id, mailboxId))
-    .limit(1);
-  return row ?? null;
-}
 
 /** Worth retrying (5xx, 429, network); anything else is skipped. */
 function isTransient(error: unknown): boolean {
@@ -293,115 +254,6 @@ export async function verifyGraphNotifications(
     }
   }
   return { authentic, mailboxIds: [...mailboxIds] };
-}
-
-/** Starts or renews the mailbox's push; stores what the provider returned. */
-export async function ensureMailboxPush(
-  mailboxId: string,
-  runtime: MailboxRuntime = {},
-): Promise<boolean> {
-  const result = await withMailboxLock(mailboxId, async () => {
-    const row = await loadMailbox(mailboxId);
-    if (!row || row.status !== "connected") return false;
-    const clients = clientsFor(row, runtime);
-    if (!clients) return false;
-    if (row.provider === "gmail" && !clients.config.push?.gmail) return false;
-    const accessToken = await accessTokenFor(row, clients.adapter);
-    if (!accessToken) return false;
-    const registration = await clients.mail.startPush(
-      accessToken,
-      row.pushSubscriptionId,
-    );
-    await db
-      .update(emailMailbox)
-      .set({
-        pushSubscriptionId: registration.subscriptionId,
-        pushExpiresAt: registration.expiresAt,
-        ...(registration.clientState
-          ? {
-              pushClientStateHash: hashGraphClientState(
-                registration.clientState,
-              ),
-            }
-          : {}),
-      })
-      .where(eq(emailMailbox.id, row.id));
-    // Only a mailbox without a cursor takes the watch's (no mail skipped).
-    if (registration.cursor) {
-      await db
-        .update(emailMailbox)
-        .set({ syncCursor: registration.cursor })
-        .where(
-          and(eq(emailMailbox.id, row.id), isNull(emailMailbox.syncCursor)),
-        );
-    }
-    return true;
-  });
-  return result ?? false;
-}
-
-export { isMailboxOAuthEnabled } from "./config";
-
-/** Attempted longest ago first, so failing mailboxes never starve others. */
-function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
-  return db
-    .select({ id: emailMailbox.id })
-    .from(emailMailbox)
-    .where(
-      and(
-        eq(emailMailbox.status, "connected"),
-        where,
-        workspaceId ? eq(emailMailbox.workspaceId, workspaceId) : undefined,
-      ),
-    )
-    .orderBy(asc(emailMailbox.updatedAt))
-    .limit(MAINTENANCE_BATCH);
-}
-
-async function touch(mailboxId: string) {
-  await db
-    .update(emailMailbox)
-    .set({ updatedAt: new Date() })
-    .where(eq(emailMailbox.id, mailboxId));
-}
-
-/**
- * Worker pass: renews push expiring within a day (or never started), then
- * syncs a batch of mailboxes, catching up on any push whose work failed
- * after its ack (and on Graph, which has no redelivery).
- */
-export async function runMailboxMaintenance(
-  options: { workspaceId?: string; now?: Date } = {},
-  runtime: MailboxRuntime = {},
-): Promise<{ renewed: number; failed: number; synced: number }> {
-  const now = options.now ?? new Date();
-  const expiring = await dueMailboxes(
-    or(
-      isNull(emailMailbox.pushExpiresAt),
-      lt(emailMailbox.pushExpiresAt, new Date(now.getTime() + RENEW_AHEAD_MS)),
-    ),
-    options.workspaceId,
-  );
-  let renewed = 0;
-  let failed = 0;
-  for (const { id } of expiring) {
-    const ok = await ensureMailboxPush(id, runtime).catch((error: unknown) => {
-      logFailure(error, "Mailbox push renewal failed", id);
-      return false;
-    });
-    if (ok) renewed += 1;
-    else failed += 1;
-    await touch(id);
-  }
-  let synced = 0;
-  for (const { id } of await dueMailboxes(undefined, options.workspaceId)) {
-    synced += await syncMailbox(id, runtime).catch((error: unknown) => {
-      logFailure(error, "Mailbox catch-up sync failed", id);
-      return 0;
-    });
-    await touch(id);
-  }
-  return { renewed, failed, synced };
 }
 
 /**

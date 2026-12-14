@@ -125,7 +125,10 @@ function isUniqueViolation(error: unknown): boolean {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** The workspace's inbox for this address, or a new draft-mode one. */
+/**
+ * The workspace's inbox for this address (turned on), or a new draft-mode
+ * one.
+ */
 async function findOrCreateInbox(
   tx: Tx,
   state: MailboxOAuthState,
@@ -141,7 +144,15 @@ async function findOrCreateInbox(
       ),
     )
     .limit(1);
-  if (inbox) return inbox.id;
+  if (inbox) {
+    // Connecting a mailbox to it is the admin asking for it to run: this
+    // undoes the pause a disconnect left (the mailbox now sends again).
+    await tx
+      .update(emailChannel)
+      .set({ status: "connected" })
+      .where(eq(emailChannel.id, inbox.id));
+    return inbox.id;
+  }
   const [created] = await tx
     .insert(emailChannel)
     .values({

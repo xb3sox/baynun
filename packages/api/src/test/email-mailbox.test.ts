@@ -494,4 +494,29 @@ describe("Issue #523: Gmail and Outlook mailboxes over OAuth", () => {
         .where(eq(emailChannel.id, row!.emailChannelId)),
     ).toHaveLength(1);
   });
+
+  it("reconnecting the same mailbox turns its paused inbox back on", async () => {
+    const [inbox] = await db
+      .select()
+      .from(emailChannel)
+      .where(
+        and(
+          eq(emailChannel.workspaceId, orgA),
+          eq(emailChannel.address, GMAIL_ADDRESS),
+        ),
+      );
+    // Disconnecting paused it.
+    expect(inbox?.status).toBe("disabled");
+    const { state, nonceCookie } = await start(owner, orgA, {
+      provider: "gmail",
+      agentId: agentA,
+    });
+    const res = await callback(owner, { state, code: "again" }, nonceCookie);
+    expect(res.headers.get("location")).toContain("mailbox=connected");
+    const [after] = await db
+      .select()
+      .from(emailChannel)
+      .where(eq(emailChannel.id, inbox!.id));
+    expect(after?.status).toBe("connected");
+  });
 });
