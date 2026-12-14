@@ -18,7 +18,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function toApiError(res: Response): Promise<ApiError> {
+export async function toApiError(res: {
+  status: number;
+  json: () => Promise<unknown>;
+}): Promise<ApiError> {
   const parsed = apiErrorBodySchema.safeParse(
     await res.json().catch(() => null),
   );

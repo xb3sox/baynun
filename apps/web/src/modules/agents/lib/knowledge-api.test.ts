@@ -8,6 +8,9 @@ import {
   updateQaSource,
 } from "./knowledge-api";
 
+// These calls use raw fetch; the typed client is only for fetchSources.
+vi.mock("~/lib/api/client", () => ({ api: {} }));
+
 const source = {
   id: "src-1",
   name: "https://acme.example/",

@@ -8,6 +8,7 @@ import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
+import { firstPaint } from "~/lib/api/first-paint";
 import { rateLimitRetryAfter } from "~/lib/api/rate-limit";
 import { api } from "~/lib/api/server";
 import {
@@ -201,9 +202,3 @@ async function OrganizationWorkspace({
     </HydrationBoundary>
   );
 }
-
-/** A server read for a query's first paint; null on any failure (the client refetches). */
-const firstPaint = <T,>(
-  request: Promise<{ ok: boolean; json: () => Promise<T> }>,
-): Promise<T | null> =>
-  request.then((res) => (res.ok ? res.json() : null)).catch(() => null);
