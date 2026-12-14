@@ -2519,11 +2519,15 @@ async function runGroundedChatTurn(
       agentId: input.foundAgent.id,
       model: modelName,
       fallbackModel: fallbackChatModel(modelName),
-      // Issue #610: off unless configured for this agent; never with tools.
+      // Issue #610: off unless configured for this agent; never with
+      // actions or web lookups (the agent's model decides those). The
+      // choices tool alone does not count: a cheap call to it escalates.
       cascadeModel: cascadeModelFor({
         agentId: input.foundAgent.id,
         model: modelName,
-        hasTools: Object.keys(tools).length > 0,
+        hasTools:
+          Object.keys(actionToolSet).length > 0 ||
+          Object.keys(web?.tools ?? {}).length > 0,
         config: aiConfig,
       }),
       // The cheap answer was not used: its tokens are still the platform's

@@ -2,7 +2,7 @@
  * Issue #610: model cascade. The cheap model answers first; the agent's
  * model answers when the cheap one is unsure, and both are metered.
  */
-import { tool } from "ai";
+import { APICallError, streamText, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -15,8 +15,12 @@ import {
   parseCascadeAgentIds,
 } from "../modules/ai/model-cascade";
 import { resolveAiConfig, validateAiConfig } from "../modules/ai/provider";
-import { createVercelModelGateway } from "../modules/chat/model-gateway";
+import {
+  createVercelModelGateway,
+  withCascadeModel,
+} from "../modules/chat/model-gateway";
 
+import type { CascadeEscalation } from "../modules/chat/model-gateway";
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
 const USAGE = {
@@ -193,23 +197,125 @@ describe("model cascade in the gateway", () => {
     expect(screenReply).toHaveBeenCalled();
   });
 
-  it("never runs on a turn with tools", async () => {
+  it("answers with the cheap model on a turn with the choices tool", async () => {
     const cheap = generatingModel("Cheap answer.");
     const { text } = await runTurn(
       { "gpt-4o": streamingModel("Strong answer."), "gpt-4.1-nano": cheap },
-      {
-        tools: {
-          lookup: tool({
-            inputSchema: z.object({}),
-            execute: async () => "ok",
-          }),
-        },
-      },
+      { tools: { show_choices: choicesTool() }, maxSteps: 2 },
+    );
+    expect(text).toBe("Cheap answer.");
+    expect(cheap.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("escalates a cheap tool call and keeps every later step strong", async () => {
+    const cheap = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "c1",
+            toolName: "show_choices",
+            input: "{}",
+          },
+        ],
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage: USAGE,
+        warnings: [],
+      }),
+    });
+    const { text, onFinish, onCascadeEscalation } = await runTurn(
+      { "gpt-4o": streamingModel("Strong answer."), "gpt-4.1-nano": cheap },
+      { tools: { show_choices: choicesTool() }, maxSteps: 2 },
     );
     expect(text).toBe("Strong answer.");
-    expect(cheap.doGenerateCalls).toHaveLength(0);
+    expect(cheap.doGenerateCalls).toHaveLength(1);
+    expect(onCascadeEscalation.mock.calls[0]?.[0].reason).toBe("tool-calls");
+    expect(onFinish.mock.calls[0]?.[0].model).toBe("gpt-4o");
+  });
+
+  it("does not call the cheap model again on a retry after escalating", async () => {
+    let calls = 0;
+    const answering = streamingModel("Strong answer.");
+    const strong = new MockLanguageModelV4({
+      doStream: async (options) => {
+        calls += 1;
+        if (calls === 1) {
+          throw new APICallError({
+            message: "overloaded",
+            url: "https://provider.test",
+            requestBodyValues: {},
+            statusCode: 503,
+            isRetryable: true,
+          });
+        }
+        return answering.doStream(options);
+      },
+    });
+    const cheap = generatingModel(CASCADE_ESCALATE_MARKER);
+    const { text, onCascadeEscalation } = await runTurn(
+      { "gpt-4o": strong, "gpt-4.1-nano": cheap },
+      {},
+    );
+    expect(text).toBe("Strong answer.");
+    expect(cheap.doGenerateCalls).toHaveLength(1);
+    expect(onCascadeEscalation).toHaveBeenCalledOnce();
+  }, 15_000);
+
+  it("escalates a cheap call that takes too long", async () => {
+    const strong = streamingModel("Strong answer.");
+    const cheap = new MockLanguageModelV4({
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_, reject) => {
+          abortSignal?.addEventListener("abort", () =>
+            reject(abortSignal.reason),
+          );
+        }),
+    });
+    const model = withCascadeModel(
+      strong,
+      () => cheap,
+      {
+        onEscalate: vi.fn<(escalation: CascadeEscalation) => void>(),
+        onAnswer: vi.fn<(usedCheap: boolean) => void>(),
+      },
+      20,
+    );
+    const result = streamText({ model, prompt: "Hi" });
+    expect(await result.text).toBe("Strong answer.");
+  });
+
+  it("meters an abort during the cheap call as the cheap model", async () => {
+    const turnAbort = new AbortController();
+    const cheap = new MockLanguageModelV4({
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_, reject) => {
+          abortSignal?.addEventListener("abort", () =>
+            reject(abortSignal.reason),
+          );
+          turnAbort.abort();
+        }),
+    });
+    const onIncomplete = vi.fn<
+      NonNullable<StreamGenerationInput["onIncomplete"]>
+    >(async () => undefined);
+    const { onCascadeEscalation } = await runTurn(
+      { "gpt-4o": streamingModel("Strong answer."), "gpt-4.1-nano": cheap },
+      { abortSignal: turnAbort.signal, onIncomplete },
+    );
+    expect(onCascadeEscalation).not.toHaveBeenCalled();
+    expect(onIncomplete.mock.calls[0]?.[0]).toMatchObject({
+      status: "aborted",
+      model: "gpt-4.1-nano",
+    });
   });
 });
+
+function choicesTool() {
+  return tool({
+    inputSchema: z.object({}),
+    execute: async () => "ok",
+  });
+}
 
 describe("cascade policy", () => {
   const config = {

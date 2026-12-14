@@ -777,45 +777,71 @@ export interface CascadeEscalation {
   durationMs: number;
 }
 
+/** The cheap call's own bound: past it, the agent's model answers. */
+export const CASCADE_TIMEOUT_MS = 15_000;
+
 /**
- * Model cascade (issue #610): `cheap` answers each attempt first, whole
- * (not streamed), and its answer is replayed as the stream; when the judge
- * finds it unsure (model-cascade.ts) or its call fails, `strong` streams
- * instead and `onEscalate` reports the cheap call's usage. An aborted call
- * never escalates. `onAnswer` reports which one answered each attempt.
+ * Model cascade (issue #610): `cheap` answers first, whole (not streamed),
+ * and its answer is replayed as the stream; when the judge finds it unsure
+ * (model-cascade.ts), its call fails or it takes over `timeoutMs`, `strong`
+ * streams instead and `onEscalate` reports the cheap call's usage. Once
+ * escalated, every later step and retry of the turn goes to `strong` (one
+ * model per turn keeps multi-step usage priced right). An aborted call
+ * never escalates and is metered as `cheap`. `onAnswer` reports which one
+ * answered; `onCheapSettled` fires when the cheap call ends (the turn's idle
+ * deadline restarts there).
  */
 export function withCascadeModel(
   strong: LanguageModel,
   cheap: () => LanguageModel,
-  onEscalate: (escalation: CascadeEscalation) => void,
-  onAnswer: (usedCheap: boolean) => void,
+  callbacks: {
+    onEscalate: (escalation: CascadeEscalation) => void;
+    onAnswer: (usedCheap: boolean) => void;
+    onCheapSettled?: () => void;
+  },
+  timeoutMs: number = CASCADE_TIMEOUT_MS,
 ): LanguageModel {
   if (typeof strong === "string") return strong;
+  const { onEscalate, onAnswer, onCheapSettled } = callbacks;
+  let escalated = false;
   return wrapLanguageModel({
     model: strong,
     middleware: {
       wrapStream: async ({ doStream, params }) => {
-        const start = Date.now();
-        const escalate = (escalation: CascadeEscalation) => {
-          onEscalate(escalation);
+        const toStrong = () => {
           onAnswer(false);
           return doStream();
         };
+        if (escalated) return toStrong();
+        const start = Date.now();
+        const escalate = (escalation: CascadeEscalation) => {
+          escalated = true;
+          onEscalate(escalation);
+          return toStrong();
+        };
         const model = cheap();
         if (typeof model === "string" || model.specificationVersion !== "v4") {
-          onAnswer(false);
-          return doStream();
+          escalated = true;
+          return toStrong();
         }
+        const timeout = AbortSignal.timeout(timeoutMs);
+        // The cheap model is the one running: an abort meanwhile (settled
+        // at once by streamText) is metered as it.
+        onAnswer(true);
         let result: LanguageModelV4GenerateResult;
         try {
           result = await model.doGenerate({
             ...params,
             prompt: withCascadeInstruction(params.prompt),
+            abortSignal: params.abortSignal
+              ? AbortSignal.any([params.abortSignal, timeout])
+              : timeout,
           });
         } catch (error) {
+          onCheapSettled?.();
           if (params.abortSignal?.aborted) throw error;
           logger.warn(
-            { error },
+            { error, timedOut: timeout.aborted },
             "Cascade model failed: the agent's model answers",
           );
           return escalate({
@@ -825,6 +851,7 @@ export function withCascadeModel(
             durationMs: Date.now() - start,
           });
         }
+        onCheapSettled?.();
         if (params.abortSignal?.aborted) {
           throw params.abortSignal.reason ?? new Error("aborted");
         }
@@ -845,7 +872,6 @@ export function withCascadeModel(
             durationMs: Date.now() - start,
           });
         }
-        onAnswer(true);
         return {
           stream: generatedAsStream(result),
           request: result.request,
@@ -912,19 +938,15 @@ export function createVercelModelGateway(
               },
             )
           : primaryModel;
-      // Issue #610: never with tools (a multi-step turn is metered as one
-      // model, and actions are the agent's model's to decide).
+      // Issue #610: the caller leaves out turns with actions; a cheap tool
+      // call (show choices) escalates.
       const cascadeModel =
-        input.cascadeModel &&
-        input.cascadeModel !== parsed.model &&
-        !(input.tools && Object.keys(input.tools).length > 0)
+        input.cascadeModel && input.cascadeModel !== parsed.model
           ? input.cascadeModel
           : undefined;
       const model = cascadeModel
-        ? withCascadeModel(
-            agentModel,
-            () => resolveModel(cascadeModel),
-            (escalation) => {
+        ? withCascadeModel(agentModel, () => resolveModel(cascadeModel), {
+            onEscalate: (escalation) => {
               logger.info(
                 { model: cascadeModel, reason: escalation.reason },
                 "Cascade model unsure: the agent's model answers",
@@ -941,12 +963,19 @@ export function createVercelModelGateway(
                 });
               keepAlive(input.waitUntil, write);
             },
-            (usedCheap) => {
+            onAnswer: (usedCheap) => {
               // The fallback's own report follows when the agent's model
               // streams.
               answeredModel = usedCheap ? cascadeModel : parsed.model;
             },
-          )
+            // The cheap call sends no parts: the agent's model gets a
+            // whole idle window of its own.
+            onCheapSettled: () => {
+              if (deadlineStopped) return;
+              clearTimeout(idleTimer);
+              idleTimer = setTimeout(expire, deadline.idleMs);
+            },
+          })
         : agentModel;
       let firstModelTextMs: number | undefined;
       let rawText = "";
