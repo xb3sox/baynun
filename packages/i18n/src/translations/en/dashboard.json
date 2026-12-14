@@ -1520,13 +1520,13 @@
         "importPartial": "{{queued}} queued, {{failed}} could not be imported",
         "notion": {
           "title": "Notion",
-          "description": "Answer from Notion pages you share with Wasil. They stay in sync on the schedule you choose.",
+          "description": "Answer from Notion pages you share with Baynun. They stay in sync on the schedule you choose.",
           "connect": "Connect Notion",
           "connectedToast": "Notion connected",
           "choose": "Choose pages",
           "pickTitle": "Choose Notion pages",
-          "pickDescription": "Only pages you shared with Wasil in Notion are listed.",
-          "empty": "No pages are shared with Wasil yet. Share pages in Notion, then try again."
+          "pickDescription": "Only pages you shared with Baynun in Notion are listed.",
+          "empty": "No pages are shared with Baynun yet. Share pages in Notion, then try again."
         },
         "googleDrive": {
           "title": "Google Drive",
@@ -3209,7 +3209,35 @@
       "modeSaved": "Reply mode updated",
       "unconfiguredTitle": "Inbound email is not set up yet",
       "unconfiguredBody": "This Baynun service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Baynun service to set up inbound email.",
-      "routingHint": "Email reaches these inboxes only when Baynun's inbound email provider routes it here. A webhook from your own email provider account is refused."
+      "routingHint": "Email reaches these inboxes only when Baynun's inbound email provider routes it here. A webhook from your own email provider account is refused.",
+      "mailboxes": {
+        "title": "Gmail and Outlook mailboxes",
+        "description": "Sign in with Google or Microsoft instead of forwarding. New mail arrives right away, and replies go out from the mailbox itself, in the same thread.",
+        "empty": "No mailbox is connected yet.",
+        "listLabel": "Connected mailboxes",
+        "agent": "Agent that answers",
+        "agentPlaceholder": "Choose an agent",
+        "agentRequired": "Choose the agent that answers this mailbox.",
+        "connectGmail": "Connect Gmail",
+        "connectOutlook": "Connect Outlook",
+        "notConfigured": "Connecting a mailbox isn't set up on this deployment yet.",
+        "providers": {
+          "gmail": "Gmail",
+          "outlook": "Outlook"
+        },
+        "reconnect": "{{provider}} stopped Baynun's access. Connect the mailbox again.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect {{address}}?",
+        "disconnectBody": "Baynun stops reading and sending mail for this mailbox, removes its access and pauses the inbox, so its drafts can't go out from another address. The inbox and its conversations stay.",
+        "disconnected": "Mailbox disconnected.",
+        "outcome": {
+          "connected": "{{provider}} mailbox connected.",
+          "denied": "{{provider}} sign-in was cancelled.",
+          "failed": "{{provider}} did not let Baynun connect the mailbox. Try again, and allow every permission asked for.",
+          "taken": "This {{provider}} mailbox is already connected to another workspace.",
+          "dismiss": "Dismiss"
+        }
+      }
     },
     "campaigns": {
       "title": "Campaigns",

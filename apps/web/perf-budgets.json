@@ -6,13 +6,13 @@
       "name": "marketing home route",
       "route": "/[locale]/(marketing)/page",
       "maxGzipKb": 120,
-      "maxFirstLoadGzipKb": 458
+      "maxFirstLoadGzipKb": 450
     },
     {
       "name": "marketing pricing route",
       "route": "/[locale]/(marketing)/pricing/page",
       "maxGzipKb": 120,
-      "maxFirstLoadGzipKb": 455
+      "maxFirstLoadGzipKb": 444
     }
   ],
   "files": [{ "name": "widget", "path": "public/widget.js", "maxGzipKb": 20 }]
