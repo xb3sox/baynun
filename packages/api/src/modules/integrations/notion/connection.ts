@@ -4,27 +4,28 @@
  * keep theirs. Pages imported from Notion are knowledge sources tagged
  * `metadata.integration = "notion"`; a disconnect removes them with the token.
  */
-import { and, eq, inArray, like, sql } from "@workspace/db";
-import {
-  dataSource,
-  ingestionJob,
-  workspaceSecret,
-} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../../audit/service";
 import {
-  decryptWorkspaceSecret,
-  encryptWorkspaceSecret,
-} from "../../tools/secrets-vault";
+  knowledgeConnector,
+  lockConnector,
+  readConnectorGrant,
+  readConnectorSecret,
+  removeConnectorData,
+  upsertConnectorSecret,
+} from "../knowledge-connector";
 import {
   NOTION_ACCESS_TOKEN_SECRET,
-  NOTION_SECRET_PREFIX,
   NOTION_SOURCE_INTEGRATION,
 } from "./service";
 
-import type { AuditTx } from "../../audit/service";
 import type { NotionToken } from "./service";
+
+export const NOTION_CONNECTOR = knowledgeConnector(
+  NOTION_SOURCE_INTEGRATION,
+  "access_token",
+);
 
 interface RequestMeta {
   ipAddress: string | null;
@@ -44,38 +45,16 @@ export interface DisconnectNotionInput {
   requestMeta?: RequestMeta;
 }
 
-/** The workspace's knowledge sources imported from Notion. */
-export const notionSourceCondition = (workspaceId: string) =>
-  and(
-    eq(dataSource.workspaceId, workspaceId),
-    sql`${dataSource.metadata}->>'integration' = ${NOTION_SOURCE_INTEGRATION}`,
-  );
-
 /** Stores (or replaces) the workspace's Notion token, encrypted. */
 export async function connectNotion(input: ConnectNotionInput): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockNotionWorkspace(tx, input.workspaceId);
-    const encryptedValue = encryptWorkspaceSecret(
-      input.workspaceId,
-      NOTION_ACCESS_TOKEN_SECRET,
-      input.token.accessToken,
-    );
-    await tx
-      .insert(workspaceSecret)
-      .values({
-        workspaceId: input.workspaceId,
-        name: NOTION_ACCESS_TOKEN_SECRET,
-        encryptedValue,
-        keyVersion: 1,
-        createdBy: input.userId,
-      })
-      .onConflictDoUpdate({
-        target: [workspaceSecret.workspaceId, workspaceSecret.name],
-        set: {
-          encryptedValue,
-          keyVersion: sql`${workspaceSecret.keyVersion} + 1`,
-        },
-      });
+    await lockConnector(tx, NOTION_CONNECTOR, input.workspaceId, "exclusive");
+    await upsertConnectorSecret(tx, {
+      workspaceId: input.workspaceId,
+      name: NOTION_ACCESS_TOKEN_SECRET,
+      value: input.token.accessToken,
+      userId: input.userId,
+    });
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -99,74 +78,29 @@ export async function connectNotion(input: ConnectNotionInput): Promise<void> {
 export async function readNotionAccessToken(
   workspaceId: string,
 ): Promise<string | null> {
-  const [row] = await db
-    .select({ encryptedValue: workspaceSecret.encryptedValue })
-    .from(workspaceSecret)
-    .where(
-      and(
-        eq(workspaceSecret.workspaceId, workspaceId),
-        eq(workspaceSecret.name, NOTION_ACCESS_TOKEN_SECRET),
-      ),
-    );
-  if (!row) return null;
-  try {
-    return decryptWorkspaceSecret(
-      workspaceId,
-      NOTION_ACCESS_TOKEN_SECRET,
-      row.encryptedValue,
-    );
-  } catch {
-    return null;
-  }
+  return readConnectorSecret(workspaceId, NOTION_ACCESS_TOKEN_SECRET);
+}
+
+/** The token with its revision, for an import (see `connectorImportGuard`). */
+export async function readNotionGrant(workspaceId: string) {
+  return readConnectorGrant(NOTION_CONNECTOR, workspaceId);
 }
 
 /**
  * Removes the token and every knowledge source imported from Notion (their
- * chunks and jobs cascade). Jobs are locked before sources, the order an
- * indexing run takes them in, so a run writing its result is waited for.
- * Null when the workspace had neither.
+ * chunks and jobs cascade). Null when the workspace had neither.
  */
 export async function disconnectNotion(
   input: DisconnectNotionInput,
 ): Promise<{ sources: number } | null> {
   return db.transaction(async (tx) => {
-    await lockNotionWorkspace(tx, input.workspaceId);
-    const secrets = await tx
-      .delete(workspaceSecret)
-      .where(
-        and(
-          eq(workspaceSecret.workspaceId, input.workspaceId),
-          // The prefix holds no LIKE wildcards (`_`, `%`).
-          like(workspaceSecret.name, `${NOTION_SECRET_PREFIX}%`),
-        ),
-      )
-      .returning({ name: workspaceSecret.name });
-    const imported = tx
-      .select({ id: dataSource.id })
-      .from(dataSource)
-      .where(notionSourceCondition(input.workspaceId));
-    await tx
-      .select({ id: ingestionJob.id })
-      .from(ingestionJob)
-      .where(
-        and(
-          eq(ingestionJob.workspaceId, input.workspaceId),
-          inArray(ingestionJob.sourceId, imported),
-        ),
-      )
-      .orderBy(ingestionJob.id)
-      .for("update");
-    await tx
-      .select({ id: dataSource.id })
-      .from(dataSource)
-      .where(notionSourceCondition(input.workspaceId))
-      .orderBy(dataSource.id)
-      .for("update");
-    const sources = await tx
-      .delete(dataSource)
-      .where(notionSourceCondition(input.workspaceId))
-      .returning({ id: dataSource.id });
-    if (secrets.length === 0 && sources.length === 0) return null;
+    await lockConnector(tx, NOTION_CONNECTOR, input.workspaceId, "exclusive");
+    const removed = await removeConnectorData(
+      tx,
+      NOTION_CONNECTOR,
+      input.workspaceId,
+    );
+    if (removed.secrets === 0 && removed.sources === 0) return null;
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -176,19 +110,10 @@ export async function disconnectNotion(
         resourceType: "integration",
         resourceId: "notion",
         ...input.requestMeta,
-        diff: { sources: sources.length },
+        diff: { sources: removed.sources },
       },
       tx,
     );
-    return { sources: sources.length };
+    return { sources: removed.sources };
   });
-}
-
-/** One connect or disconnect of a workspace at a time. */
-async function lockNotionWorkspace(
-  tx: AuditTx,
-  workspaceId: string,
-): Promise<void> {
-  const key = `notion-connection:${workspaceId}`;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
 }

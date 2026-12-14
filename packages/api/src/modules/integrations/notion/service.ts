@@ -3,7 +3,6 @@
  * pages the owner shared with the integration, and read a page as text.
  * Every call goes through safe HTTP to api.notion.com; tests pass a fake.
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -11,14 +10,18 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { safeHttpRequest } from "../../core/safe-http";
 import { INTEGRATION_SECRET_PREFIX } from "../../tools/secrets-vault";
+import {
+  createConnectorState,
+  verifyConnectorState,
+} from "../connector-oauth-state";
 import { parseJson } from "../salla/service";
 
 import type { SafeHttpDeps } from "../../core/safe-http";
+import type { ConnectorOAuthState } from "../connector-oauth-state";
 
 const NOTION_HOST = "api.notion.com";
 const NOTION_API = `https://${NOTION_HOST}/v1`;
 export const NOTION_VERSION = "2022-06-28";
-const STATE_TTL_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 1_048_576;
 /** Nested blocks read under a page; deeper ones are skipped. */
@@ -36,14 +39,7 @@ export interface NotionHttpDeps {
   safeHttpDeps?: SafeHttpDeps;
 }
 
-const stateSchema = z.object({
-  workspaceId: z.string().min(1),
-  userId: z.string().min(1),
-  nonce: z.string().min(1),
-  expiresAt: z.number(),
-});
-
-export type NotionOAuthState = z.infer<typeof stateSchema>;
+export type NotionOAuthState = ConnectorOAuthState;
 
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
@@ -115,28 +111,12 @@ export function normalizeNotionPageId(pageId: string): string {
   ].join("-");
 }
 
-function sign(payload: string, secret: string): Buffer {
-  return createHmac("sha256", secret).update(payload, "utf8").digest();
-}
-
-function safeEqual(a: Buffer, b: Buffer): boolean {
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 export function createNotionState(
   input: { workspaceId: string; userId: string },
   secret: string,
   now: number = Date.now(),
 ): string {
-  const state: NotionOAuthState = {
-    ...input,
-    nonce: randomBytes(16).toString("base64url"),
-    expiresAt: now + STATE_TTL_MS,
-  };
-  const payload = Buffer.from(JSON.stringify(state), "utf8").toString(
-    "base64url",
-  );
-  return `${payload}.${sign(payload, secret).toString("base64url")}`;
+  return createConnectorState(input, secret, now);
 }
 
 export function verifyNotionState(
@@ -144,24 +124,7 @@ export function verifyNotionState(
   secret: string,
   now: number = Date.now(),
 ): NotionOAuthState {
-  const invalid = new HttpException(HttpStatusCode.BAD_REQUEST, {
-    code: "notion.invalid_state",
-    message: "Notion OAuth state is invalid or expired",
-  });
-  const [payload, signature, extra] = rawState.split(".");
-  if (!payload || !signature || extra !== undefined) throw invalid;
-  if (!safeEqual(Buffer.from(signature, "base64url"), sign(payload, secret))) {
-    throw invalid;
-  }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-  } catch {
-    throw invalid;
-  }
-  const parsed = stateSchema.safeParse(decoded);
-  if (!parsed.success || parsed.data.expiresAt < now) throw invalid;
-  return parsed.data;
+  return verifyConnectorState(rawState, secret, "notion", now);
 }
 
 export function buildNotionAuthorizeUrl(input: {
