@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentBehaviourSettings } from "./behaviour-settings";
 
+import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

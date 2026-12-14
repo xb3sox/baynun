@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { toast } from "@workspace/ui-web/toast";
 
+import { api } from "~/lib/api/client";
+
 import { toApiError } from "../lib/api-error";
 
 import type { AnalysisSettingsPatch } from "../analysis/analysis";
@@ -38,11 +40,9 @@ export function useSaveBehaviour({
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (patch: BehaviourPatch) => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(patch),
+      const res = await api.organizations[":id"].agents[":agentId"].$patch({
+        param: { id: orgId, agentId },
+        json: patch,
       });
       if (!res.ok) throw await toApiError(res);
     },
