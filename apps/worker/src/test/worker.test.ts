@@ -41,6 +41,7 @@ import {
   runConversationAnalysisLoop,
   runWeeklyReportLoop,
   runTelegramOutboxLoop,
+  runMailboxPushLoop,
   runMetaOutboxLoop,
   runAiMarginAlertLoop,
   runHealthDigestLoop,
@@ -1011,6 +1012,36 @@ describe("Meta outbox loop (issue #107)", () => {
     });
     expect(calls).toBe(3);
     expect(swept).toBe(2);
+  });
+});
+
+describe("Mailbox push renewal loop (issue #523)", () => {
+  it("is turned off with null", async () => {
+    expect(
+      await runMailboxPushLoop({ mailboxPush: null, maxIterations: 2 }),
+    ).toBe(0);
+  });
+
+  it("idles while the feature flag is off, and in a workspace-scoped worker", async () => {
+    expect(await runMailboxPushLoop({ maxIterations: 1 })).toBe(0);
+    expect(
+      await runMailboxPushLoop({ workspaceId: "ws_1", maxIterations: 2 }),
+    ).toBe(0);
+  });
+
+  it("counts renewals and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const renewed = await runMailboxPushLoop({
+      maxIterations: 3,
+      mailboxPushIntervalMs: 1,
+      mailboxPush: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("db down");
+        return { renewed: calls === 1 ? 2 : 0, failed: 0 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(renewed).toBe(2);
   });
 });
 

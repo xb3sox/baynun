@@ -100,6 +100,14 @@ export const preset = {
     // Pub/Sub push subscription's OIDC audience and service account.
     GMAIL_PUSH_AUDIENCE: z.string().trim().min(1).optional(),
     GMAIL_PUSH_SERVICE_ACCOUNT: z.string().trim().email().optional(),
+    // Topic users.watch publishes to: projects/<project>/topics/<topic>.
+    GMAIL_PUBSUB_TOPIC: z
+      .string()
+      .trim()
+      .regex(
+        /^projects\/[a-z][a-z0-9-]{4,61}\/topics\/[A-Za-z][\w.~+%-]{2,254}$/,
+      )
+      .optional(),
     OUTLOOK_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
     OUTLOOK_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
     // Entra tenant: "common" (default), "organizations" or a tenant id.
