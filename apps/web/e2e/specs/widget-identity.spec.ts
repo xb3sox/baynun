@@ -29,7 +29,11 @@ interface StreamCall {
 
 async function stubSiteAndApi(
   page: Page,
-  options: { preChat: boolean; onStream?: (route: Route) => Promise<boolean> },
+  options: {
+    preChat: boolean;
+    onStream?: (route: Route) => Promise<boolean>;
+    onRead?: (route: Route) => Promise<boolean>;
+  },
 ): Promise<StreamCall[]> {
   const streams: StreamCall[] = [];
   await page.route(SITE, (route) =>
@@ -78,12 +82,17 @@ async function stubSiteAndApi(
         headers: {
           ...CORS,
           "content-type": "text/event-stream",
-          "X-Conversation-Id": "conv-1",
-          "X-Visitor-Token": "token-1",
+          // A new conversation per new turn without one, like the API.
+          "X-Conversation-Id":
+            typeof body.conversationId === "string"
+              ? body.conversationId
+              : `conv-${streams.length}`,
+          "X-Visitor-Token": `token-${streams.length}`,
         },
         body: 'data: {"type":"text-delta","delta":"Hi"}\n\ndata: {"type":"done"}\n\n',
       });
     }
+    if (options.onRead && (await options.onRead(route))) return;
     return route.fulfill({ headers: CORS, json: { messages: [] } });
   });
   return streams;
@@ -154,4 +163,56 @@ test("a 409 identity mismatch starts a new conversation", async ({ page }) => {
   await expect.poll(() => streams.length).toBe(3);
   expect(streams[1]?.conversationId).toBe("conv-1");
   expect(streams[2]?.conversationId).toBeNull();
+});
+
+test("a history read still in flight at a user switch is dropped", async ({
+  page,
+}) => {
+  let reads = 0;
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let pollStarted = false;
+  const streams = await stubSiteAndApi(page, {
+    preChat: false,
+    onRead: async (route) => {
+      if (!route.request().url().includes("/conversations/conv-1/")) {
+        return false;
+      }
+      reads += 1;
+      if (reads === 1) return false;
+      // A's next poll answers only after the site switched to B.
+      pollStarted = true;
+      await released;
+      await route.fulfill({
+        headers: CORS,
+        json: {
+          messages: [
+            { id: "m-a", senderType: "visitor", content: "A private" },
+            { id: "m-b", senderType: "ai", content: "A answer" },
+          ],
+        },
+      });
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "hello from A");
+  await expect.poll(() => streams.length).toBe(1);
+  await expect.poll(() => pollStarted, { timeout: 15_000 }).toBe(true);
+
+  await page.evaluate(() => {
+    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
+      .WasilWidgetConfig;
+    if (config) config.identity = { userId: "user-b", signature: "bb" };
+  });
+  await sendMessage(page, "hello from B");
+  await expect.poll(() => streams.length).toBe(2);
+  release();
+
+  await page.waitForTimeout(500);
+  await expect(page.getByText("A private")).toHaveCount(0);
+  await expect(page.getByText("A answer")).toHaveCount(0);
 });

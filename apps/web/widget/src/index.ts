@@ -953,6 +953,9 @@ function boot() {
           return null;
         }
         if (!res.ok) return null;
+        // The session changed while this read was in flight (a user switch
+        // or a new conversation): its messages are not this visitor's.
+        if (session?.conversationId !== current.conversationId) return null;
         // The server re-issues an ageing token on reads; an open, polling
         // widget is not idle, so the stored session restarts its clock too.
         const fresh = res.headers.get("X-Visitor-Token");
