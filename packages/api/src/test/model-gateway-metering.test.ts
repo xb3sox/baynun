@@ -1233,6 +1233,29 @@ describe("query rewrite", () => {
     }
   }, 10_000);
 
+  it("a visitor disconnect ends the rewrite before its deadline (#617)", async () => {
+    spy.live = true;
+    spy.rewrite = "hang";
+    try {
+      const onUsage = vi.fn<OnUsage>(async () => {});
+      const started = Date.now();
+      const query = await rewriteMultiTurnQuery({
+        history: [{ role: "user", content: "Do you open on Fridays?" }],
+        latestQuery: "and Saturdays?",
+        abortSignal: AbortSignal.timeout(50),
+        onUsage,
+      });
+      expect(Date.now() - started).toBeLessThan(1500);
+      expect(query).toBe("and Saturdays?");
+      expect(onUsage).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "aborted" }),
+      );
+    } finally {
+      spy.live = false;
+      spy.rewrite = null;
+    }
+  });
+
   it("a rewrite without provider usage is recorded with estimated tokens", async () => {
     spy.live = true;
     spy.rewrite = "answer-no-usage";

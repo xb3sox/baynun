@@ -2100,6 +2100,7 @@ async function runGroundedChatTurn(
       },
     });
   }
+  const multiTurnRewriteStarted = Date.now();
   const retrievalQueries = firstTurnRewrite
     ? firstTurnRewrite.queries
     : modelHistory.length === 0 || isFlaggedQuery
@@ -2109,9 +2110,27 @@ async function runGroundedChatTurn(
             history: modelHistory,
             latestQuery: latestUserMessage.content,
             tokenBudget: rewriteBudget,
+            abortSignal: input.abortSignal,
             onUsage: recordRewriteUsage,
           }),
         ];
+  // Per-step timing (#617): the follow-up rewrite gets its own span too.
+  if (!firstTurnRewrite && modelHistory.length > 0 && !isFlaggedQuery) {
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "query.rewrite",
+      agentId: input.foundAgent.id,
+      input: { kind: "multi_turn" },
+      output: {
+        status:
+          retrievalQueries[0] === latestUserMessage.content
+            ? "unchanged"
+            : "rewritten",
+      },
+      durationMs: Date.now() - multiTurnRewriteStarted,
+    });
+  }
 
   const retrieval = await retrieveForQueries(
     retrievalQueries,

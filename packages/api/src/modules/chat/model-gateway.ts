@@ -1240,6 +1240,8 @@ export async function rewriteMultiTurnQuery(input: {
    * dropped to fit; without room for any, the query is used as is.
    */
   tokenBudget?: number;
+  /** Visitor disconnect: stop the rewrite too (the query is used as is). */
+  abortSignal?: AbortSignal;
   onUsage?: (usage: {
     model: string;
     status: "completed" | "aborted" | "errored";
@@ -1249,6 +1251,8 @@ export async function rewriteMultiTurnQuery(input: {
   }) => Promise<void>;
 }): Promise<string> {
   if (input.history.length === 0) return input.latestQuery;
+  // Visitor already gone: no call is sent, so none is metered.
+  if (input.abortSignal?.aborted) return input.latestQuery;
 
   const recentUserTurns = input.history
     .filter((m) => m.role === "user")
@@ -1281,7 +1285,12 @@ export async function rewriteMultiTurnQuery(input: {
     if (contextLines.length === 0) return input.latestQuery;
   }
   const prompt = buildPrompt(contextLines);
-  const timeout = AbortSignal.timeout(REWRITE_TIMEOUT_MS);
+  const timeout = input.abortSignal
+    ? AbortSignal.any([
+        input.abortSignal,
+        AbortSignal.timeout(REWRITE_TIMEOUT_MS),
+      ])
+    : AbortSignal.timeout(REWRITE_TIMEOUT_MS);
   let rewritten = input.latestQuery;
   let usage: {
     status: "completed" | "aborted" | "errored";
