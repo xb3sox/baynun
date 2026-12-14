@@ -10,6 +10,8 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 
+import { DEFAULT_REGION, REGIONS } from "@workspace/shared/schema";
+
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -160,12 +162,16 @@ export const organization = pgTable(
     // End of the free trial, set once when the workspace is created (#71).
     // Not a Better Auth field, so no organization API can change it.
     trialEndsAt: timestamp("trial_ends_at"),
+    // Data region (#659): set at signup, fixed afterwards. Not a Better Auth
+    // field; a database trigger rejects any change.
+    region: text("region", { enum: REGIONS }).notNull().default(DEFAULT_REGION),
   },
   (t) => [
     check(
       "organization_conversation_retention_days_check",
       sql`${t.conversationRetentionDays} is null or ${t.conversationRetentionDays} in (90, 180, 365)`,
     ),
+    check("organization_region_check", sql`${t.region} in ('ksa', 'eu', 'us')`),
   ],
 );
 
