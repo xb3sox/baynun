@@ -92,6 +92,11 @@ export const preset = {
     GOOGLE_DRIVE_KNOWLEDGE_ENABLED: z.stringbool().optional(),
     GOOGLE_DRIVE_CLIENT_ID: z.string().trim().min(1).optional(),
     GOOGLE_DRIVE_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    // Google Picker (issue #822): a browser API key (restrict it to the
+    // Picker API, referrers <URL>/* and https://docs.google.com/*: Picker
+    // runs in a Google iframe) and the Cloud project number.
+    GOOGLE_DRIVE_PICKER_API_KEY: z.string().trim().min(1).optional(),
+    GOOGLE_DRIVE_APP_ID: z.string().trim().regex(/^\d+$/).optional(),
     // Gmail / Outlook mailboxes over OAuth (issue #523): routes answer 404
     // until "true". Each provider also needs its OAuth app (id + secret).
     EMAIL_MAILBOX_OAUTH_ENABLED: z.stringbool().optional(),
@@ -116,6 +121,8 @@ export const preset = {
       .trim()
       .regex(/^[A-Za-z0-9.-]{1,64}$/)
       .optional(),
+    // Per-contact memory (issue #603): reflections written and read only when "true".
+    CONTACT_MEMORY_ENABLED: z.stringbool().optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
     // Messenger and Instagram DMs (issue #107): the platform's Meta app.

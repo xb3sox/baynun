@@ -33,6 +33,12 @@ const SAFE_REASONS: readonly RegExp[] = [
   /^Zid store is not connected$/,
   /^Zid store did not allow reading its products$/,
   /^Zid store could not be read$/,
+  // Pages and files re-read by a knowledge connector (CONNECTOR_SYNC_FAILURE
+  // in integrations/knowledge-sync.ts).
+  /^Knowledge connector is not connected$/,
+  /^The connected page or file is no longer shared$/,
+  /^The connected page or file could not be read$/,
+  /^The connected page or file is empty$/,
   // Refusals by the worker's workspace gates (INGEST_REFUSED in indexer.ts).
   /^Workspace monthly AI spend limit reached$/,
 ];

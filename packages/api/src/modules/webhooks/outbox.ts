@@ -15,7 +15,7 @@ import {
 } from "@workspace/db";
 import { outboxEvent, webhookEndpoint } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
+import { BRAND, HttpStatusCode } from "@workspace/shared/constants";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
@@ -394,7 +394,7 @@ async function attemptDelivery(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "User-Agent": "Wasil-Webhooks/1.0",
+          "User-Agent": `${BRAND.name}-Webhooks/1.0`,
           [WEBHOOK_EVENT_ID_HEADER]: row.eventId,
           [WEBHOOK_EVENT_TYPE_HEADER]: row.type,
           [WEBHOOK_SIGNATURE_HEADER]: signature,

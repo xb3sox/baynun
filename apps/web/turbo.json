@@ -94,6 +94,7 @@
         "E2E_UPDATE_TOKENS",
         "E2E_USER_EMAIL",
         "E2E_USER_PASSWORD",
+        "VISUAL_TEXT_LOG",
         "MAILPIT_URL",
         "DATABASE_URL",
         "BETTER_AUTH_URL",

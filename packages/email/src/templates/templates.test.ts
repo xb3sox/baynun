@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { BRAND } from "@workspace/shared/constants";
+
 import { EmailTemplate } from "../types";
 import { getTemplate, templates } from "./index";
 
@@ -89,6 +91,15 @@ describe("lifecycle email templates", () => {
       expect(html).toContain("https://app.wasil.example/images/logo.png");
       expect(html).toMatch(
         /<a[^>]*dir="ltr"[^>]*href="mailto:support@wasil\.example"|<a[^>]*href="mailto:support@wasil\.example"[^>]*dir="ltr"/,
+      );
+    });
+
+    it.each(LIFECYCLE)("%s names the product Baynun (#658)", async (id) => {
+      const { html, text, subject } = await render(id, locale);
+
+      expect(html).toContain(`alt="${BRAND.name}"`);
+      expect(`${subject}\n${html}\n${text}`).not.toMatch(
+        /\bWasil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u,
       );
     });
 

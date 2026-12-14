@@ -16,27 +16,27 @@ describe("invoice line text", () => {
 
   it("describes recurring and one-time lines in both languages", () => {
     expect(lineText("starter", "month")).toEqual({
-      ar: "اشتراك شهري في باقة واصل المبتدئة",
-      en: "Wasil Starter plan, monthly subscription",
+      ar: "اشتراك شهري في باقة بَيْنُون المبتدئة",
+      en: "Baynun Starter plan, monthly subscription",
     });
     expect(lineText("growth", null)).toEqual({
-      ar: "باقة واصل النمو",
-      en: "Wasil Growth plan",
+      ar: "باقة بَيْنُون النمو",
+      en: "Baynun Growth plan",
     });
     expect(lineText(null, "fortnight")).toEqual({
-      ar: "اشتراك واصل",
-      en: "Wasil subscription",
+      ar: "اشتراك بَيْنُون",
+      en: "Baynun subscription",
     });
     expect(lineText("unknown", "year")).toEqual({
-      ar: "اشتراك سنوي في واصل",
-      en: "Wasil, yearly subscription",
+      ar: "اشتراك سنوي في بَيْنُون",
+      en: "Baynun, yearly subscription",
     });
   });
 
   it("names a top-up pack as message credits, not a subscription", () => {
     expect(variantLineText("topup-1000", null)).toEqual({
-      ar: "رصيد رسائل واصل",
-      en: "Wasil message credits",
+      ar: "رصيد رسائل بَيْنُون",
+      en: "Baynun message credits",
     });
     expect(variantLineText("starter-month-sar", "month")).toEqual(
       lineText("starter", "month"),

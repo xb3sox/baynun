@@ -16,6 +16,7 @@ import {
   agent,
   allowedDomain,
   contact,
+  contactMemory,
   conversation,
   organization,
   user,
@@ -23,12 +24,16 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { setContactMemoryEnabledForTest } from "../modules/contacts/memory";
 import {
   linkVerifiedIdentity,
   signWidgetIdentity,
   verifyWidgetIdentitySignature,
 } from "../modules/widget/identity";
 import { issueVisitorToken } from "../modules/widget/visitor-token";
+
+/** The prompts the mock model was sent, for the memory check (#603). */
+const modelPrompts = vi.hoisted(() => [] as string[]);
 
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
@@ -39,28 +44,38 @@ vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
       actual.createVercelModelGateway(
         () =>
           new MockLanguageModelV4({
-            doStream: async () => ({
-              stream: simulateReadableStream({
-                chunks: [
-                  { type: "text-start" as const, id: "t1" },
-                  { type: "text-delta" as const, id: "t1", delta: "Hello." },
-                  { type: "text-end" as const, id: "t1" },
-                  {
-                    type: "finish" as const,
-                    finishReason: { unified: "stop" as const, raw: undefined },
-                    usage: {
-                      inputTokens: {
-                        total: 10,
-                        noCache: 10,
-                        cacheRead: undefined,
-                        cacheWrite: undefined,
+            doStream: async ({ prompt }) => {
+              modelPrompts.push(JSON.stringify(prompt));
+              return {
+                stream: simulateReadableStream({
+                  chunks: [
+                    { type: "text-start" as const, id: "t1" },
+                    { type: "text-delta" as const, id: "t1", delta: "Hello." },
+                    { type: "text-end" as const, id: "t1" },
+                    {
+                      type: "finish" as const,
+                      finishReason: {
+                        unified: "stop" as const,
+                        raw: undefined,
                       },
-                      outputTokens: { total: 5, text: 5, reasoning: undefined },
+                      usage: {
+                        inputTokens: {
+                          total: 10,
+                          noCache: 10,
+                          cacheRead: undefined,
+                          cacheWrite: undefined,
+                        },
+                        outputTokens: {
+                          total: 5,
+                          text: 5,
+                          reasoning: undefined,
+                        },
+                      },
                     },
-                  },
-                ],
-              }),
-            }),
+                  ],
+                }),
+              };
+            },
           }),
       ),
   };
@@ -335,6 +350,41 @@ describe("identity verification through the widget routes", () => {
       })
       .parse(await detail.json());
     expect(body.conversation.contact?.externalId).toBe("user-42");
+  });
+
+  it("reads a returning verified user's memory on a new conversation's first turn (#603)", async () => {
+    setContactMemoryEnabledForTest(true);
+    try {
+      const w = ws[0] as Workspace;
+      const secret = await secretOf(w.id);
+      const identity = {
+        userId: "user-memory",
+        signature: signWidgetIdentity(secret, "user-memory"),
+      };
+      const first = await turnContact(w, {
+        visitorId: `vis_m1${RUN_ID}`,
+        identity,
+      });
+      await db.insert(contactMemory).values({
+        workspaceId: w.id,
+        contactId: first.contact!.id,
+        conversationId: first.conversationId,
+        happened: `Asked about opening hours ${RUN_ID}`,
+        why: "Planning a visit",
+        nextStep: "Confirm Friday hours",
+      });
+      modelPrompts.length = 0;
+      const second = await turnContact(w, {
+        visitorId: `vis_m2${RUN_ID}`,
+        identity,
+      });
+      expect(second.contact?.id).toBe(first.contact?.id);
+      expect(modelPrompts.join("\n")).toContain(
+        `Asked about opening hours ${RUN_ID}`,
+      );
+    } finally {
+      setContactMemoryEnabledForTest(null);
+    }
   });
 
   it("links a conversation that started anonymous on a later verified turn", async () => {

@@ -21,6 +21,8 @@ import {
   GOOGLE_DRIVE_CONNECTED_BY_SECRET,
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
+  GOOGLE_DRIVE_SCOPE_SECRET,
+  isFileScopedGrant,
 } from "./service";
 
 interface RequestMeta {
@@ -28,11 +30,15 @@ interface RequestMeta {
   userAgent: string | null;
 }
 
-/** Stores (or replaces) the workspace's Drive refresh token, encrypted. */
+/**
+ * Stores (or replaces) the workspace's Drive refresh token, encrypted, with
+ * the scopes Google granted.
+ */
 export async function connectGoogleDrive(input: {
   workspaceId: string;
   userId: string;
   refreshToken: string;
+  scope: string;
   requestMeta?: RequestMeta;
 }): Promise<void> {
   await db.transaction(async (tx) => {
@@ -52,6 +58,12 @@ export async function connectGoogleDrive(input: {
       workspaceId: input.workspaceId,
       name: GOOGLE_DRIVE_CONNECTED_BY_SECRET,
       value: input.userId,
+      userId: input.userId,
+    });
+    await upsertConnectorSecret(tx, {
+      workspaceId: input.workspaceId,
+      name: GOOGLE_DRIVE_SCOPE_SECRET,
+      value: input.scope,
       userId: input.userId,
     });
     await recordAuditEvent(
@@ -77,6 +89,25 @@ export async function readGoogleDriveRefreshToken(
 }
 
 /**
+ * Connected, and whether the grant predates `drive.file` (#822): it keeps
+ * working, but the owner is asked to reconnect for Google Picker.
+ */
+export async function readGoogleDriveStatus(
+  workspaceId: string,
+): Promise<{ isConnected: boolean; needsReconnect: boolean }> {
+  const grant = await readConnectorGrant(GOOGLE_DRIVE_CONNECTOR, workspaceId, [
+    GOOGLE_DRIVE_SCOPE_SECRET,
+  ]);
+  if (!grant) return { isConnected: false, needsReconnect: false };
+  return {
+    isConnected: true,
+    needsReconnect: !isFileScopedGrant(
+      grant.values.get(GOOGLE_DRIVE_SCOPE_SECRET),
+    ),
+  };
+}
+
+/**
  * The workspace's grant, only for the user who connected: it reads their
  * whole Drive, so other members cannot browse or import with it. Token and
  * connecting user are read in one statement, so a reconnect by another
@@ -86,9 +117,14 @@ export async function readGoogleDriveRefreshToken(
 export async function readOwnGoogleDriveGrant(
   workspaceId: string,
   userId: string,
-): Promise<{ refreshToken: string; revision: string } | null> {
+): Promise<{
+  refreshToken: string;
+  revision: string;
+  isFileScoped: boolean;
+} | null> {
   const grant = await readConnectorGrant(GOOGLE_DRIVE_CONNECTOR, workspaceId, [
     GOOGLE_DRIVE_CONNECTED_BY_SECRET,
+    GOOGLE_DRIVE_SCOPE_SECRET,
   ]);
   if (!grant) return null;
   if (grant.values.get(GOOGLE_DRIVE_CONNECTED_BY_SECRET) !== userId) {
@@ -98,7 +134,13 @@ export async function readOwnGoogleDriveGrant(
         "Only the member who connected Google Drive can browse or import its files",
     });
   }
-  return { refreshToken: grant.token, revision: grant.revision };
+  return {
+    refreshToken: grant.token,
+    revision: grant.revision,
+    isFileScoped: isFileScopedGrant(
+      grant.values.get(GOOGLE_DRIVE_SCOPE_SECRET),
+    ),
+  };
 }
 
 /**

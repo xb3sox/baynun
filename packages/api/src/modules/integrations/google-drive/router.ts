@@ -20,6 +20,8 @@ import {
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
+  connectorReturnPathSchema,
+  connectorReturnUrl,
   createConnectorState,
   verifyConnectorState,
 } from "../connector-oauth-state";
@@ -27,12 +29,13 @@ import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
+  importedExternalIds,
   removeConnectorSource,
 } from "../knowledge-connector";
 import {
   connectGoogleDrive,
   disconnectGoogleDrive,
-  readGoogleDriveRefreshToken,
+  readGoogleDriveStatus,
   readOwnGoogleDriveGrant,
 } from "./connection";
 import {
@@ -53,6 +56,12 @@ const MAX_FILES_PER_IMPORT = 20;
 
 let driveEnabledTestOverride: boolean | null = null;
 let driveHttpDepsForTest: GoogleDriveHttpDeps = {};
+let pickerConfigForTest: PickerConfig | null = null;
+
+interface PickerConfig {
+  apiKey: string;
+  appId: string;
+}
 
 /** The Drive connector (issue #513) ships dark: on only with the flag. */
 export function isGoogleDriveKnowledgeEnabled(): boolean {
@@ -65,16 +74,23 @@ export function isGoogleDriveKnowledgeEnabled(): boolean {
 export function setGoogleDriveKnowledgeForTest(input: {
   enabled?: boolean | null;
   httpDeps?: GoogleDriveHttpDeps;
+  picker?: PickerConfig | null;
 }): void {
   if (env.NODE_ENV === NodeEnv.PRODUCTION) return;
   if (input.enabled !== undefined) driveEnabledTestOverride = input.enabled;
   if (input.httpDeps) driveHttpDepsForTest = input.httpDeps;
+  if (input.picker !== undefined) pickerConfigForTest = input.picker;
 }
 
 /** While the flag is off, every Drive route answers like a missing one. */
 const requireDriveEnabled = createMiddleware(async (c, next) => {
   if (!isGoogleDriveKnowledgeEnabled()) return c.notFound();
   await next();
+});
+
+/** Where the browser comes back to (default: the dashboard). */
+const authorizeSchema = z.object({
+  returnPath: connectorReturnPathSchema.optional(),
 });
 
 const callbackQuerySchema = z.object({
@@ -87,6 +103,8 @@ const filesQuerySchema = z.object({ folderId: driveIdSchema.optional() });
 const importSchema = z
   .object({
     agentId: z.string().trim().min(1).max(128),
+    /** Re-read on this schedule (hourly/daily/weekly: plans that allow it). */
+    syncSchedule: z.enum(["manual", "hourly", "daily", "weekly"]).optional(),
     fileIds: z.array(driveIdSchema).max(MAX_FILES_PER_IMPORT).default([]),
     /** A folder: its Docs and text files (not subfolders) are imported. */
     folderId: driveIdSchema.optional(),
@@ -140,6 +158,24 @@ function readCallback(query: Record<string, string>) {
 }
 
 /**
+ * Google Picker (issue #822): the browser key and the Cloud project number
+ * the picked files are granted to. Unset: no picker.
+ */
+function getPickerConfig(): PickerConfig {
+  if (pickerConfigForTest) return pickerConfigForTest;
+  if (!env.GOOGLE_DRIVE_PICKER_API_KEY || !env.GOOGLE_DRIVE_APP_ID) {
+    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
+      code: "google_drive.unconfigured",
+      message: "Google Picker is not configured",
+    });
+  }
+  return {
+    apiKey: env.GOOGLE_DRIVE_PICKER_API_KEY,
+    appId: env.GOOGLE_DRIVE_APP_ID,
+  };
+}
+
+/**
  * A fresh access token for the workspace's grant, for its connecting user,
  * and the grant's revision (see `connectorImportGuard`).
  */
@@ -176,7 +212,7 @@ export const googleDriveCallbackRouter = new Hono().get(
         message: "Google Drive OAuth was started by a different user",
       });
     }
-    const { refreshToken } = await exchangeGoogleDriveCode(
+    const { refreshToken, scope } = await exchangeGoogleDriveCode(
       { ...config, code },
       driveHttpDepsForTest,
     );
@@ -184,29 +220,46 @@ export const googleDriveCallbackRouter = new Hono().get(
       workspaceId: state.workspaceId,
       userId,
       refreshToken,
+      scope,
       requestMeta: extractRequestAuditMeta(c),
     });
     return c.redirect(
-      `${config.baseUrl}/dashboard?google_drive=connected`,
+      connectorReturnUrl(config.baseUrl, state, "google_drive"),
       302,
     );
   },
 );
 
+const canManageKnowledge = createMiddleware((c, next) =>
+  enforceOrganizationPermission({
+    organizationId: c.req.param("id"),
+    permissions: { knowledge: ["create"] },
+  })(c, next),
+);
+
 /** Workspace-scoped Drive endpoints: /organizations/:id/integrations/google-drive */
 export const googleDriveRouter = new Hono()
+  // Status first, before the flag check: while the flag is off it answers
+  // `available: false` (not 404), so the dashboard hides the card without a
+  // failed request. Every other route answers 404 while off.
+  .get("/", enforceAuth, canManageKnowledge, async (c) => {
+    const available = isGoogleDriveKnowledgeEnabled();
+    const { isConnected, needsReconnect } = available
+      ? await readGoogleDriveStatus(c.req.param("id") ?? "")
+      : { isConnected: false, needsReconnect: false };
+    return c.json({ available, isConnected, needsReconnect });
+  })
   .use(requireDriveEnabled)
   .use(enforceAuth, enforceVerifiedUserOnWrites)
-  .use((c, next) =>
-    enforceOrganizationPermission({
-      organizationId: c.req.param("id"),
-      permissions: { knowledge: ["create"] },
-    })(c, next),
-  )
-  .post("/authorize", async (c) => {
+  .use(canManageKnowledge)
+  .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getDriveConfig();
     const state = createConnectorState(
-      { workspaceId: c.req.param("id") ?? "", userId: c.var.user.id },
+      {
+        workspaceId: c.req.param("id") ?? "",
+        userId: c.var.user.id,
+        returnPath: c.req.valid("json").returnPath,
+      },
       config.clientSecret,
     );
     return c.json({
@@ -217,11 +270,14 @@ export const googleDriveRouter = new Hono()
       }),
     });
   })
-  .get("/", async (c) => {
-    const refreshToken = await readGoogleDriveRefreshToken(
+  // Google Picker (issue #822); never cached.
+  .post("/picker", async (c) => {
+    const session = await googleDrivePickerSession(
       c.req.param("id") ?? "",
+      c.var.user.id,
     );
-    return c.json({ isConnected: refreshToken !== null });
+    c.header("Cache-Control", "no-store");
+    return c.json(session);
   })
   .get("/files", validate("query", filesQuerySchema), async (c) => {
     const { accessToken } = await requireGrant(
@@ -237,31 +293,40 @@ export const googleDriveRouter = new Hono()
   })
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const { agentId, fileIds, folderId } = c.req.valid("json");
+    const { agentId, syncSchedule, fileIds, folderId } = c.req.valid("json");
     // One grant for the whole request; each source is added only while the
     // workspace still holds it.
     const { accessToken, revision } = await requireGrant(
       workspaceId,
       c.var.user.id,
     );
-    const ids = new Set(fileIds);
-    if (folderId) {
-      const children = await listGoogleDriveFiles(
-        accessToken,
-        { folderId },
-        driveHttpDepsForTest,
-      );
-      for (const child of children) {
-        if (!child.isFolder) ids.add(child.id);
-      }
-    }
+    const folderFiles = folderId
+      ? (
+          await listGoogleDriveFiles(
+            accessToken,
+            { folderId },
+            driveHttpDepsForTest,
+          )
+        ).filter((child) => !child.isFolder)
+      : [];
+    const { batch, skipped } = planDriveImport({
+      fileIds,
+      folderFileIds: folderFiles.map((file) => file.id),
+      imported: folderId
+        ? await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+            workspaceId,
+            agentId,
+          })
+        : new Set(),
+    });
     const results: ImportResult[] = [];
-    for (const fileId of [...ids].slice(0, MAX_FILES_PER_IMPORT)) {
+    for (const fileId of batch) {
       try {
         results.push(
           await importFile({
             workspaceId,
             agentId,
+            syncSchedule,
             fileId,
             accessToken,
             revision,
@@ -278,10 +343,7 @@ export const googleDriveRouter = new Hono()
         });
       }
     }
-    return c.json(
-      { results, skipped: Math.max(0, ids.size - MAX_FILES_PER_IMPORT) },
-      202,
-    );
+    return c.json({ results, skipped }, 202);
   })
   .delete("/", async (c) => {
     const workspaceId = c.req.param("id") ?? "";
@@ -295,6 +357,60 @@ export const googleDriveRouter = new Hono()
     // app, which would break the same account in their other workspaces.
     return c.json({ disconnected: true, sources: removed.sources });
   });
+
+/**
+ * What the browser needs to open Google Picker: a short-lived access token
+ * of the connecting user's own `drive.file` grant. A `drive.readonly` grant
+ * (before #822) is refused: its token reads the whole Drive.
+ */
+export async function googleDrivePickerSession(
+  workspaceId: string,
+  userId: string,
+): Promise<PickerConfig & { accessToken: string }> {
+  const picker = getPickerConfig();
+  // Checked before a token is minted.
+  const grant = await readOwnGoogleDriveGrant(workspaceId, userId);
+  if (!grant) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
+  if (!grant.isFileScoped) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      code: "google_drive.reconnect_required",
+      message: "Connect Google Drive again to pick files",
+    });
+  }
+  const accessToken = await refreshGoogleDriveAccessToken(
+    { ...getDriveConfig(), refreshToken: grant.refreshToken },
+    driveHttpDepsForTest,
+  );
+  return { accessToken, ...picker };
+}
+
+/**
+ * Which files one import reads (at most MAX_FILES_PER_IMPORT): the picked
+ * files, then the folder's files the agent has no source for yet, then its
+ * already imported ones (a refresh). So importing a large folder again adds
+ * the rest instead of the same first files. `skipped` counts only new files
+ * left out: an already imported one that did not fit is only a refresh.
+ */
+export function planDriveImport(input: {
+  fileIds: readonly string[];
+  folderFileIds: readonly string[];
+  imported: ReadonlySet<string>;
+}): { batch: string[]; skipped: number } {
+  const newFolderIds = input.folderFileIds.filter(
+    (id) => !input.imported.has(id),
+  );
+  const ids = new Set([
+    ...input.fileIds,
+    ...newFolderIds,
+    ...input.folderFileIds,
+  ]);
+  const batch = [...ids].slice(0, MAX_FILES_PER_IMPORT);
+  const queuedNow = new Set(batch);
+  return {
+    batch,
+    skipped: newFolderIds.filter((id) => !queuedNow.has(id)).length,
+  };
+}
 
 type ImportResult =
   | { fileId: string; status: "queued"; sourceId: string; jobId: string }
@@ -310,6 +426,7 @@ type ImportResult =
 async function importFile(input: {
   workspaceId: string;
   agentId: string;
+  syncSchedule?: "manual" | "hourly" | "daily" | "weekly";
   fileId: string;
   accessToken: string;
   revision: string;
@@ -352,6 +469,7 @@ async function importFile(input: {
         file.mimeType === "text/markdown" ? "text/markdown" : "text/plain",
       content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
+      syncSchedule: input.syncSchedule,
     },
     // Added only while the workspace still holds this grant.
     guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId, {

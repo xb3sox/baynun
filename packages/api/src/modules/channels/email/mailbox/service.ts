@@ -125,7 +125,10 @@ function isUniqueViolation(error: unknown): boolean {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** The workspace's inbox for this address, or a new draft-mode one. */
+/**
+ * The workspace's inbox for this address (turned on), or a new draft-mode
+ * one.
+ */
 async function findOrCreateInbox(
   tx: Tx,
   state: MailboxOAuthState,
@@ -141,7 +144,15 @@ async function findOrCreateInbox(
       ),
     )
     .limit(1);
-  if (inbox) return inbox.id;
+  if (inbox) {
+    // Connecting a mailbox to it is the admin asking for it to run: this
+    // undoes the pause a disconnect left (the mailbox now sends again).
+    await tx
+      .update(emailChannel)
+      .set({ status: "connected" })
+      .where(eq(emailChannel.id, inbox.id));
+    return inbox.id;
+  }
   const [created] = await tx
     .insert(emailChannel)
     .values({
@@ -183,7 +194,8 @@ export function serializeMailbox(row: EmailMailboxRow) {
 }
 
 /**
- * Deletes the mailbox and its tokens; the inbox and its conversations stay.
+ * Deletes the mailbox and its tokens and pauses its inbox; the inbox and
+ * its conversations stay.
  * False when no such mailbox is in the workspace.
  */
 export async function disconnectMailbox(
@@ -202,6 +214,18 @@ export async function disconnectMailbox(
       )
       .returning();
     if (!deleted) return false;
+    // The inbox is paused, not deleted: its drafts were written for the
+    // mailbox and must not leave from the platform's address instead. An
+    // admin can turn it back on as a forwarding inbox.
+    await tx
+      .update(emailChannel)
+      .set({ status: "disabled" })
+      .where(
+        and(
+          eq(emailChannel.id, deleted.emailChannelId),
+          eq(emailChannel.workspaceId, workspaceId),
+        ),
+      );
     await recordAuditEvent(
       {
         workspaceId,

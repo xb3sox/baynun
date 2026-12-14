@@ -38,6 +38,7 @@ import {
 } from "../lib/email";
 import { useChannelsErrorText } from "../lib/use-channels-error";
 import { StatusBadge } from "./connection-badges";
+import { EmailMailboxesSection } from "./email-mailboxes-section";
 
 import type { EmailInbox } from "../lib/api";
 import type {
@@ -121,6 +122,11 @@ export function EmailInboxesCard({
                 </AlertDescription>
               </Alert>
             ) : null}
+            <EmailMailboxesSection
+              organizationId={organizationId}
+              agents={agents}
+              agentsReady={agentsReady}
+            />
             {inboundUrl ? (
               <InboundUrl url={inboundUrl} onDone={() => setInboundUrl(null)} />
             ) : (

@@ -16,7 +16,7 @@ import { generateText, isStepCount } from "ai";
 
 import { aiCostEvent } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
+import { BRAND, HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
@@ -70,7 +70,7 @@ export function buildAssistantSystemPrompt(
   now: Date,
 ): string {
   return [
-    "You are the workspace assistant of Wasil, a customer support platform. You help the workspace's owner understand their own customer conversations, unanswered questions, numbers and AI agent settings.",
+    `You are the workspace assistant of ${BRAND.name}, a customer support platform. You help the workspace's owner understand their own customer conversations, unanswered questions, numbers and AI agent settings.`,
     `Today is ${now.toISOString().slice(0, 10)} (UTC). Periods count whole UTC days back from today, today included; "this week" means the last 7 days.`,
     "Answer only from what the tools return. If the tools do not show it, say you do not know. Never invent numbers, conversations or settings.",
     'Unanswered question counts (timesAskedAllTime) are all-time totals, even for a period: never present them as the period\'s count (say "asked N times in total").',

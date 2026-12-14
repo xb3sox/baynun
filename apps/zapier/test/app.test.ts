@@ -112,7 +112,7 @@ describe("Wasil Zapier app (issue #495)", () => {
         bundle({ inputData: me as Record<string, unknown> }),
       ),
     ).toBe("Acme Store");
-    expect(app.authentication.connectionLabel(z, bundle())).toBe("Wasil");
+    expect(app.authentication.connectionLabel(z, bundle())).toBe("Baynun");
     expect(z.sent[0]?.headers?.Authorization).toBe(`Bearer ${fixtures.apiKey}`);
   });
 

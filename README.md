@@ -1,4 +1,4 @@
-# Wasil
+# Baynun
 
 Arabic-first customer AI operations platform (monorepo: Next.js web app, API, DB, worker).
 
@@ -19,15 +19,19 @@ cp apps/web/.env.example apps/web/.env.local
 # 2. Start Postgres (pgvector), S3 storage and Mailpit, create the S3 bucket, migrate and seed the DB.
 pnpm services:setup
 
-# 3. Run the app (http://localhost:3000).
+# 3. Run the app (http://localhost:3000). Turbo builds the CMS content (@workspace/cms) first.
 pnpm dev
 ```
 
-Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos. It is idempotent and refuses to run in production.
+Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@wasil.test`): `me+org-owner@wasil.test` owns a workspace, `me+user@wasil.test` has none.
+
+Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Wasil Demo Workspace", `/ar/dashboard/wasil-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+
+Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the CMS content once first with `pnpm -F @workspace/cms build`, or pages fail with `Can't resolve '../../.content-collections/generated'`.
 
 The commands are identical in Git Bash, PowerShell, macOS and Linux. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
 
-Billing uses Moyasar, and the app refuses to start without its keys. Before `pnpm dev`, uncomment and fill `MOYASAR_SECRET_KEY` (the `sk_test_...` key of a Moyasar test account) and `MOYASAR_WEBHOOK_SECRET` (any value of 16+ characters) in the root `.env`. Never put live keys in a local file.
+Billing uses Moyasar. The `.env.example` default `BILLING_PROVIDER="sandbox"` runs the in-app billing sandbox instead, so local dev needs no Moyasar keys. To test against Moyasar, remove that line and fill `MOYASAR_SECRET_KEY` (the `sk_test_...` key of a Moyasar test account) and `MOYASAR_WEBHOOK_SECRET` (any value of 16+ characters) in the root `.env`. Never put live keys in a local file. Deployments refuse the sandbox.
 
 ### What `pnpm services:*` does
 
@@ -65,7 +69,7 @@ The compose project is now `wasil`, so containers and volumes are named `wasil-*
 
 ## Updating from TurboStarter
 
-Wasil is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Wasil's history, and every later update conflicts again.
+Baynun is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Baynun's history, and every later update conflicts again.
 
 ```bash
 # Once per clone
@@ -82,8 +86,8 @@ git merge-base --is-ancestor upstream/main HEAD && echo "upstream merged"
 git push -u origin chore/upstream-<version>
 ```
 
-- Conflicts: keep Wasil's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Wasil removed (mobile app, `es` locale).
-- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Wasil's version when they conflict.
+- Conflicts: keep Baynun's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Baynun removed (mobile app, `es` locale).
+- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Baynun's version when they conflict.
 - Open the PR into `main` with the `human` label, and never auto-merge it. It must land as a merge commit: a squash merge drops upstream from the history, and the next update starts from the old base again.
 
 ### Landing the upstream PR

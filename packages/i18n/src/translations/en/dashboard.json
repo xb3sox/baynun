@@ -1459,7 +1459,11 @@
         "zidDisconnected": "Your Zid store is not connected. Connect it again in Settings, Integrations, then sync.",
         "zidForbidden": "Zid did not allow reading your products. Check the app's permissions in Zid, reconnect the store, then sync.",
         "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
-        "generic": "Processing failed. Try again, or delete the source and add it again."
+        "generic": "Processing failed. Try again, or delete the source and add it again.",
+        "connectorDisconnected": "The connection to Notion or Google Drive has ended. Connect it again on this page, then retry.",
+        "connectorGone": "This page or file is no longer shared or no longer exists. Share it again, or delete this source.",
+        "connectorUnreadable": "We couldn't read this page or file. Try again in a few minutes.",
+        "connectorEmpty": "This page or file is now empty. Add text to it, or delete this source."
       },
       "health": {
         "title_one": "1 source may hurt your agent's answers",
@@ -1501,6 +1505,50 @@
         "view": "View page",
         "publishedToast": "Published to your help center",
         "unpublishedToast": "Removed from your help center"
+      },
+      "connectors": {
+        "connected": "Connected",
+        "loadError": "This connection could not be loaded.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect {{name}}?",
+        "disconnectDescription": "Everything imported from it is removed from this workspace's knowledge, and your agents stop answering from it.",
+        "disconnected": "Disconnected. Its imported content was removed.",
+        "folder": "Folder",
+        "importFolder": "Import folder",
+        "import": "Import selected ({{count}})",
+        "importQueued": "Import started: {{count}} queued for reading",
+        "importPartial": "{{queued}} queued, {{failed}} could not be imported",
+        "notion": {
+          "title": "Notion",
+          "description": "Answer from Notion pages you share with Baynun. They stay in sync on the schedule you choose.",
+          "connect": "Connect Notion",
+          "connectedToast": "Notion connected",
+          "choose": "Choose pages",
+          "pickTitle": "Choose Notion pages",
+          "pickDescription": "Only pages you shared with Baynun in Notion are listed.",
+          "empty": "No pages are shared with Baynun yet. Share pages in Notion, then try again."
+        },
+        "googleDrive": {
+          "title": "Google Drive",
+          "description": "Answer from Google Docs and text files in your Drive. They stay in sync on the schedule you choose.",
+          "connect": "Connect Google Drive",
+          "connectedToast": "Google Drive connected",
+          "choose": "Choose files",
+          "pickTitle": "Choose Drive files",
+          "pickDescription": "Files you chose in Google Drive. Only what you choose is shared; to add a folder's files, open it in Google Drive and choose them.",
+          "empty": "Nothing chosen yet. Choose files or folders in Google Drive.",
+          "reconnectNotice": "Google Drive now asks you to choose each file or folder. Reconnect, then choose your files again so they keep syncing.",
+          "reconnect": "Reconnect"
+        },
+        "errors": {
+          "notYours": "Only the member who connected Google Drive can choose its files.",
+          "unconfigured": "This connection isn't set up for the workspace yet. Ask the owner.",
+          "reconnect": "The connection has expired. Disconnect, then connect again.",
+          "plan": "Your plan doesn't allow this. Try a manual refresh, or upgrade.",
+          "generic": "Something went wrong. Try again."
+        },
+        "limit": "You can import up to {{count}} at a time. Import these, then choose more.",
+        "importMore": "{{count}} more files in this folder. Import the folder again to add them."
       }
     },
     "actions": {
@@ -2661,6 +2709,13 @@
       "notePlaceholder": "Add a note",
       "addNote": "Add note",
       "noteAdded": "Note added",
+      "memory": "What the assistant remembers",
+      "memoryHint": "Short notes the assistant wrote after earlier conversations, read when this customer comes back. Deleting one makes the assistant forget it.",
+      "memoryHappened": "What happened",
+      "memoryWhy": "Why",
+      "memoryNextStep": "Next step",
+      "deleteMemory": "Forget this note",
+      "memoryDeleted": "Forgotten",
       "noteDeleted": "Note deleted",
       "deleteNote": "Delete note",
       "noNotes": "No notes yet.",
@@ -3156,7 +3211,35 @@
       "modeSaved": "Reply mode updated",
       "unconfiguredTitle": "Inbound email is not set up yet",
       "unconfiguredBody": "This Baynun service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Baynun service to set up inbound email.",
-      "routingHint": "Email reaches these inboxes only when Baynun's inbound email provider routes it here. A webhook from your own email provider account is refused."
+      "routingHint": "Email reaches these inboxes only when Baynun's inbound email provider routes it here. A webhook from your own email provider account is refused.",
+      "mailboxes": {
+        "title": "Gmail and Outlook mailboxes",
+        "description": "Sign in with Google or Microsoft instead of forwarding. New mail arrives right away, and replies go out from the mailbox itself, in the same thread.",
+        "empty": "No mailbox is connected yet.",
+        "listLabel": "Connected mailboxes",
+        "agent": "Agent that answers",
+        "agentPlaceholder": "Choose an agent",
+        "agentRequired": "Choose the agent that answers this mailbox.",
+        "connectGmail": "Connect Gmail",
+        "connectOutlook": "Connect Outlook",
+        "notConfigured": "Connecting a mailbox isn't set up on this deployment yet.",
+        "providers": {
+          "gmail": "Gmail",
+          "outlook": "Outlook"
+        },
+        "reconnect": "{{provider}} stopped Baynun's access. Connect the mailbox again.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect {{address}}?",
+        "disconnectBody": "Baynun stops reading and sending mail for this mailbox, removes its access and pauses the inbox, so its drafts can't go out from another address. The inbox and its conversations stay.",
+        "disconnected": "Mailbox disconnected.",
+        "outcome": {
+          "connected": "{{provider}} mailbox connected.",
+          "denied": "{{provider}} sign-in was cancelled.",
+          "failed": "{{provider}} did not let Baynun connect the mailbox. Try again, and allow every permission asked for.",
+          "taken": "This {{provider}} mailbox is already connected to another workspace.",
+          "dismiss": "Dismiss"
+        }
+      }
     },
     "campaigns": {
       "title": "Campaigns",

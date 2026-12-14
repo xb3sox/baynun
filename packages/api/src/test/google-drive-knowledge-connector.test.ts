@@ -24,18 +24,26 @@ import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
+  readGoogleDriveStatus,
   readOwnGoogleDriveGrant,
 } from "../modules/integrations/google-drive/connection";
 import {
   googleDriveCallbackRouter,
+  googleDrivePickerSession,
   googleDriveRouter,
   setGoogleDriveKnowledgeForTest,
 } from "../modules/integrations/google-drive/router";
 import {
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
+  GOOGLE_DRIVE_SCOPE,
+  GOOGLE_DRIVE_SCOPE_SECRET,
+  LEGACY_GOOGLE_DRIVE_SCOPE,
 } from "../modules/integrations/google-drive/service";
-import { connectorImportGuard } from "../modules/integrations/knowledge-connector";
+import {
+  connectorImportGuard,
+  importedExternalIds,
+} from "../modules/integrations/knowledge-connector";
 import { connectNotion } from "../modules/integrations/notion/connection";
 import { NOTION_ACCESS_TOKEN_SECRET } from "../modules/integrations/notion/service";
 import { onError } from "../utils/on-error";
@@ -83,7 +91,7 @@ function sourceValues(
 }
 
 afterAll(async () => {
-  setGoogleDriveKnowledgeForTest({ enabled: null });
+  setGoogleDriveKnowledgeForTest({ enabled: null, picker: null });
   if (orgIds.length) {
     await db.delete(organization).where(inArray(organization.id, orgIds));
   }
@@ -97,6 +105,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//fixture-refresh",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     // Notion stays connected: the prefixes do not overlap.
     await connectNotion({
@@ -158,6 +167,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//race",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
     const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, {
@@ -209,10 +219,12 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//mine",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     await expect(readOwnGoogleDriveGrant(ws.id, ws.userId)).resolves.toEqual({
       refreshToken: "1//mine",
       revision: expect.any(String),
+      isFileScoped: true,
     });
     await expect(
       readOwnGoogleDriveGrant(ws.id, "another-member"),
@@ -230,6 +242,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: other,
       refreshToken: "1//theirs",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     await expect(readOwnGoogleDriveGrant(ws.id, other)).resolves.toMatchObject({
       refreshToken: "1//theirs",
@@ -245,6 +258,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//dupe",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     const item = { agentId: ws.agentId, externalId: "file-dupe" };
     const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
@@ -273,7 +287,113 @@ describe("Issue #513: Google Drive knowledge connector", () => {
     );
   });
 
-  it("answers 404 on every route while the flag is off", async () => {
+  it("knows which folder files the agent already has", async () => {
+    const ws = await workspace("imported");
+    await db
+      .insert(dataSource)
+      .values([
+        sourceValues(ws, { integration: "google_drive", externalId: "f-old" }),
+        sourceValues(ws, { integration: "notion", externalId: "p-other" }),
+      ]);
+    const imported = await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+      workspaceId: ws.id,
+      agentId: ws.agentId,
+    });
+    expect([...imported]).toEqual(["f-old"]);
+  });
+
+  it("issue #822: a drive.file grant opens Google Picker; an older drive.readonly one keeps working but must reconnect for it", async () => {
+    const ws = await workspace("scope");
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: false,
+      needsReconnect: false,
+    });
+    setGoogleDriveKnowledgeForTest({ picker: null });
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({ code: "google_drive.unconfigured" });
+    setGoogleDriveKnowledgeForTest({
+      picker: { apiKey: "picker-key", appId: "123456789012" },
+    });
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({ code: "google_drive.not_connected" });
+
+    // Google reported no scope: fails closed.
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//noscope",
+      scope: "",
+    });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: true,
+    });
+
+    // Connected with drive.file (what #822 asks for).
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//file",
+      scope: GOOGLE_DRIVE_SCOPE,
+    });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: false,
+    });
+    await expect(
+      readOwnGoogleDriveGrant(ws.id, ws.userId),
+    ).resolves.toMatchObject({ isFileScoped: true });
+    // Only the member who connected gets a token.
+    await expect(
+      googleDrivePickerSession(ws.id, "another-member"),
+    ).rejects.toThrow(/Only the member who connected/);
+
+    // A grant from before #822: drive.readonly, no stored scope.
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//legacy",
+      scope: LEGACY_GOOGLE_DRIVE_SCOPE,
+    });
+    await db
+      .delete(workspaceSecret)
+      .where(
+        and(
+          eq(workspaceSecret.workspaceId, ws.id),
+          eq(workspaceSecret.name, GOOGLE_DRIVE_SCOPE_SECRET),
+        ),
+      );
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: true,
+    });
+    // Import and re-sync keep the grant...
+    await expect(
+      readOwnGoogleDriveGrant(ws.id, ws.userId),
+    ).resolves.toMatchObject({
+      refreshToken: "1//legacy",
+      isFileScoped: false,
+    });
+    await expect(readGoogleDriveRefreshToken(ws.id)).resolves.toBe("1//legacy");
+    // ...but its whole-Drive token never reaches the browser.
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "google_drive.reconnect_required",
+    });
+
+    // Disconnect removes the scope with the token.
+    await disconnectGoogleDrive({ workspaceId: ws.id, userId: ws.userId });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: false,
+      needsReconnect: false,
+    });
+  });
+
+  it("answers 404 on every route but status while the flag is off", async () => {
     const app = new Hono<{ Variables: { locale: string } }>()
       .route("/organizations/:id/integrations/google-drive", googleDriveRouter)
       .route("/integrations/google-drive", googleDriveCallbackRouter)
@@ -287,6 +407,11 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       const res = await app.request(`http://localhost:3000${path}`);
       expect(res.status).toBe(404);
     }
+    // Status answers `available: false` while off; it still needs a session.
+    const status = await app.request(
+      "http://localhost:3000/organizations/ws_1/integrations/google-drive",
+    );
+    expect(status.status).toBe(401);
     setGoogleDriveKnowledgeForTest({ enabled: true });
     for (const path of paths) {
       const res = await app.request(`http://localhost:3000${path}`);

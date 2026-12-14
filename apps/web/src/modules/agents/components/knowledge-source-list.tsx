@@ -165,9 +165,12 @@ function SourceRow({
   // The API refuses to process a source that claims to be indexing, so a stuck
   // one is only offered when it never started.
   // Retrying re-processes the source, which the API treats as creating it.
+  // A page or file imported from a connector (#513) is read again too.
+  const isRereadable =
+    kind === "file" || kind === "url" || isSchedulableSource(source);
   const canRetry =
     can("create") &&
-    (kind === "file" || kind === "url") &&
+    isRereadable &&
     !retrying &&
     (status === "failed" ||
       refreshFailure !== null ||
@@ -295,7 +298,7 @@ function SourceRow({
                   t("agents.sources.list.noReason")}
               </p>
             )}
-            {status === "failed" && kind !== "file" && kind !== "url" && (
+            {status === "failed" && !isRereadable && (
               <p className="text-muted-foreground mt-1">
                 {t("agents.sources.list.addAgain")}
               </p>

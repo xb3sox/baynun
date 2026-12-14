@@ -51,6 +51,9 @@ const ARABIC_LATIN_ALLOWED = [
   "PIN",
   "TOTP",
   "Google",
+  // Knowledge connectors (#513).
+  "Notion",
+  "Drive",
   "Authenticator",
   "Okta",
   "Verify",

@@ -157,6 +157,23 @@ const mutations = {
         ].$delete({ param: { id: organizationId, contactId, noteId } }),
       ),
   }),
+  deleteMemory: mutationOptions({
+    mutationKey: [KEY, "deleteMemory"],
+    mutationFn: ({
+      organizationId,
+      contactId,
+      memoryId,
+    }: {
+      organizationId: string;
+      contactId: string;
+      memoryId: string;
+    }) =>
+      unwrap(
+        api.organizations[":id"].contacts[":contactId"].memory[
+          ":memoryId"
+        ].$delete({ param: { id: organizationId, contactId, memoryId } }),
+      ),
+  }),
   merge: mutationOptions({
     mutationKey: [KEY, "merge"],
     mutationFn: ({

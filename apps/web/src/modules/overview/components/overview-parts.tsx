@@ -148,6 +148,7 @@ export function Metric({
   note,
   delta,
   empty,
+  isVolatile,
   className,
   children,
 }: {
@@ -157,6 +158,8 @@ export function Metric({
   delta?: { delta: Delta; label: string } | null;
   /** Shown instead of a zero when there is no data yet (never zeros as data). */
   empty?: string | null;
+  /** Account state, not UI (the plan's limit): masked in visual tests. */
+  isVolatile?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -168,7 +171,12 @@ export function Metric({
           {empty}
         </dd>
       ) : (
-        <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+        <dd
+          className="text-2xl font-semibold tabular-nums"
+          data-volatile={isVolatile || undefined}
+        >
+          {value}
+        </dd>
       )}
       {children}
       {!empty && delta && <DeltaNote delta={delta.delta} label={delta.label} />}

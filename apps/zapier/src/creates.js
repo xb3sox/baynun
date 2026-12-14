@@ -6,7 +6,7 @@ const agentField = {
   label: "Agent",
   required: true,
   dynamic: "agent_list.id.name",
-  helpText: "The Wasil agent to use.",
+  helpText: "The Baynun agent to use.",
 };
 
 /** @type {Action} */
