@@ -148,7 +148,7 @@ function hookTrigger(spec) {
         // still be turned off.
         if (response.status === 404) return { deleted: false };
         if (response.status >= 400) {
-          throw new Error(`Wasil refused to unsubscribe (${response.status})`);
+          throw new Error(`Baynun refused to unsubscribe (${response.status})`);
         }
         return response.data;
       },

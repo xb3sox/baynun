@@ -14,7 +14,7 @@ export const authentication = {
       required: true,
       type: "password",
       helpText:
-        "Create a key in Wasil under Settings → Integrations with the scopes `messages:send`, `webhooks:manage` and `knowledge:write`. It starts with `wasil_`.",
+        "Create a key in Baynun under Settings → Integrations with the scopes `messages:send`, `webhooks:manage` and `knowledge:write`. It starts with `wasil_`.",
     },
   ],
   /**
@@ -35,6 +35,6 @@ export const authentication = {
     const workspace = /** @type {{ name?: unknown } | undefined} */ (
       bundle.inputData.workspace
     );
-    return typeof workspace?.name === "string" ? workspace.name : "Wasil";
+    return typeof workspace?.name === "string" ? workspace.name : "Baynun";
   },
 };
