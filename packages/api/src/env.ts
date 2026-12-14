@@ -76,6 +76,8 @@ export const preset = {
     WEB_SEARCH_CRAWL4AI_URL: z.string().url().optional(),
     // USD recorded per lookup (search or page read); 0 for self-hosted.
     WEB_SEARCH_LOOKUP_COST_USD: z.coerce.number().min(0).max(1).optional(),
+    // Zapier app (issue #495): its public API routes answer 404 until "true".
+    ZAPIER_ENABLED: z.stringbool().optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
     // Messenger and Instagram DMs (issue #107): the platform's Meta app.

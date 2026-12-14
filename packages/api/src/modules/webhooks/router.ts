@@ -4,28 +4,28 @@ import * as z from "zod";
 import { and, desc, eq } from "@workspace/db";
 import { outboxEvent, webhookEndpoint } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
-import { generateId, HttpException } from "@workspace/shared/utils";
 
 import {
   enforceAuth,
   enforceOrganizationPermission,
   validate,
 } from "../../middleware";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { extractRequestAuditMeta } from "../audit/service";
 import {
-  assertWebhookUrlAllowed,
-  encryptWebhookSecret,
+  createWebhookEndpoint,
+  deleteWebhookEndpoint,
+  findWebhookEndpoint,
+} from "./endpoints";
+import {
   enqueueWebhookEvent,
-  generateWebhookSecret,
   resumeWebhookDeliveries,
   WEBHOOK_EVENT_TYPES,
 } from "./outbox";
 
+import type { WebhookEndpointActor } from "./endpoints";
 import type { Permissions } from "@workspace/auth";
 import type { Context, Next } from "hono";
 
-const MAX_ENDPOINTS_PER_WORKSPACE = 10;
 const DELIVERY_LOG_LIMIT = 50;
 
 const createEndpointSchema = z.object({
@@ -59,25 +59,15 @@ const serializeEndpoint = (row: typeof webhookEndpoint.$inferSelect) => ({
   createdAt: row.createdAt,
 });
 
-async function findEndpoint(workspaceId: string, endpointId: string) {
-  const [row] = await db
-    .select()
-    .from(webhookEndpoint)
-    .where(
-      and(
-        eq(webhookEndpoint.id, endpointId),
-        eq(webhookEndpoint.workspaceId, workspaceId),
-      ),
-    )
-    .limit(1);
-  if (!row) {
-    throw new HttpException(HttpStatusCode.NOT_FOUND, {
-      code: "error.not_found",
-      message: "Webhook endpoint not found",
-    });
-  }
-  return row;
-}
+const findEndpoint = findWebhookEndpoint;
+
+const userActor = (c: Context, userId: string): WebhookEndpointActor => ({
+  type: "user",
+  id: userId,
+  userId,
+  origin: "dashboard",
+  auditMeta: extractRequestAuditMeta(c),
+});
 
 /**
  * Workspace webhook endpoints (issue #75), under
@@ -103,59 +93,16 @@ export const webhooksRouter = new Hono()
     can({ apikey: ["create"] }),
     validate("json", createEndpointSchema),
     async (c) => {
-      const workspaceId = c.req.param("id") ?? "";
       const body = c.req.valid("json");
-      const url = assertWebhookUrlAllowed(body.url).toString();
-
-      const existing = await db
-        .select({ id: webhookEndpoint.id })
-        .from(webhookEndpoint)
-        .where(eq(webhookEndpoint.workspaceId, workspaceId));
-      if (existing.length >= MAX_ENDPOINTS_PER_WORKSPACE) {
-        throw new HttpException(HttpStatusCode.CONFLICT, {
-          code: "webhooks.limit_reached",
-          message: `A workspace can have at most ${MAX_ENDPOINTS_PER_WORKSPACE} webhook endpoints`,
-        });
-      }
-
-      const id = generateId();
-      const secret = generateWebhookSecret();
-      const created = await db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(webhookEndpoint)
-          .values({
-            id,
-            workspaceId,
-            url,
-            description: body.description || null,
-            events: body.events,
-            encryptedSecret: encryptWebhookSecret(workspaceId, id, secret),
-            createdBy: c.var.user.id,
-          })
-          .returning();
-        await recordAuditEvent(
-          {
-            workspaceId,
-            actorType: "user",
-            actorId: c.var.user.id,
-            action: "webhook_endpoint.created",
-            resourceType: "webhook_endpoint",
-            resourceId: id,
-            ...extractRequestAuditMeta(c),
-            diff: { url, events: body.events },
-          },
-          tx,
-        );
-        return row;
+      const { endpoint, secret } = await createWebhookEndpoint({
+        workspaceId: c.req.param("id") ?? "",
+        url: body.url,
+        description: body.description,
+        events: body.events,
+        actor: userActor(c, c.var.user.id),
       });
-      if (!created) {
-        throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR, {
-          code: "webhooks.create_failed",
-        });
-      }
-
       // The signing secret is returned once; only its ciphertext is kept.
-      return c.json({ endpoint: serializeEndpoint(created), secret }, 201);
+      return c.json({ endpoint: serializeEndpoint(endpoint), secret }, 201);
     },
   )
   .patch(
@@ -185,26 +132,10 @@ export const webhooksRouter = new Hono()
     },
   )
   .delete("/:endpointId", can({ apikey: ["revoke"] }), async (c) => {
-    const workspaceId = c.req.param("id") ?? "";
-    const found = await findEndpoint(
-      workspaceId,
-      c.req.param("endpointId") ?? "",
-    );
-    await db.transaction(async (tx) => {
-      await tx.delete(webhookEndpoint).where(eq(webhookEndpoint.id, found.id));
-      await recordAuditEvent(
-        {
-          workspaceId,
-          actorType: "user",
-          actorId: c.var.user.id,
-          action: "webhook_endpoint.deleted",
-          resourceType: "webhook_endpoint",
-          resourceId: found.id,
-          ...extractRequestAuditMeta(c),
-          diff: { url: found.url },
-        },
-        tx,
-      );
+    await deleteWebhookEndpoint({
+      workspaceId: c.req.param("id") ?? "",
+      endpointId: c.req.param("endpointId") ?? "",
+      actor: userActor(c, c.var.user.id),
     });
     return c.json({ deleted: true });
   })

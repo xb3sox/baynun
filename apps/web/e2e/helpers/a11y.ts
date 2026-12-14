@@ -42,6 +42,9 @@ const ARABIC_LATIN_ALLOWED = [
   "WordPress",
   "Shopify",
   "Webflow",
+  // Automation platforms named in the Zapier guide (#495).
+  "Zapier",
+  "Make",
   "Meta",
   "Webhook",
   "PIN",

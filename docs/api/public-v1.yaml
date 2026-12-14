@@ -12,7 +12,7 @@
 openapi: 3.0.3
 info:
   title: Wasil AI — Public API v1
-  version: "1.0.0"
+  version: "1.1.0"
   description: |
     REST chat for integrators. Runs the same engine as the website widget
     (persistence, usage metering, quota enforcement) but non-streaming: the
@@ -33,6 +33,8 @@ servers:
   - url: http://localhost:3000
 tags:
   - name: chat
+  - name: hooks
+  - name: knowledge
   - name: meta
 security:
   - bearerAuth: []
@@ -44,8 +46,8 @@ paths:
       tags: [chat]
       summary: Send a message to an agent (non-streaming)
       description: |
-        Requires an API key with the `messages:send` scope (keys with an
-        empty scope list are unrestricted). Rate-limited to 30 requests / 60s
+        Requires an API key with the `messages:send` scope (legacy keys with
+        an empty scope list have only this one). Rate-limited to 30 requests / 60s
         per client IP and per key, plus the workspace's own limits.
       requestBody:
         required: true
@@ -107,6 +109,200 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: Rate limiting unavailable (`rate_limit.unavailable`); retry shortly
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/me:
+    get:
+      operationId: getPublicMe
+      tags: [meta]
+      summary: The key's workspace and scopes (connection test)
+      responses:
+        "200":
+          description: The workspace this key belongs to
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/agents:
+    get:
+      operationId: listPublicAgents
+      tags: [meta]
+      summary: The workspace's agents (not archived), by name
+      responses:
+        "200":
+          description: Up to 100 agents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentList" }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/hooks:
+    post:
+      operationId: subscribeHook
+      tags: [hooks]
+      summary: Subscribe a URL to events (REST hook)
+      description: |
+        Requires `webhooks:manage`. Creates a webhook endpoint (shown in
+        Settings → Integrations) and returns its signing secret once. Counts
+        toward the workspace's 10 endpoints. Zapier calls this when a Zap is
+        turned on and `DELETE /api/v1/hooks/{hookId}` when it is turned off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubscribeHookInput" }
+            examples:
+              newLead:
+                value:
+                  url: https://hooks.zapier.com/hooks/standard/123/abc
+                  events: [lead.created]
+      responses:
+        "201":
+          description: Subscribed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hook" }
+        "400":
+          description: URL not HTTPS or not public (`webhooks.invalid_url`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Key lacks `webhooks:manage` (`api.forbidden`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Endpoint limit reached (`webhooks.limit_reached`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: The body failed validation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/hooks/{hookId}:
+    delete:
+      operationId: unsubscribeHook
+      tags: [hooks]
+      summary: Unsubscribe (delete) a REST hook
+      parameters:
+        - name: hookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Key lacks `webhooks:manage` (`api.forbidden`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No such hook in the key's workspace (`error.not_found`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/hooks/sample:
+    get:
+      operationId: getHookSample
+      tags: [hooks]
+      summary: A sample event, as delivered (for field mapping)
+      parameters:
+        - name: event
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/EventType" }
+      responses:
+        "200":
+          description: One sample event in an array
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WebhookEvent" }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Unknown event type
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/knowledge/text:
+    post:
+      operationId: addKnowledgeText
+      tags: [knowledge]
+      summary: Add text to an agent's knowledge
+      description: |
+        Requires `knowledge:write`. Queues the text for indexing as a new
+        source; the plan's source and storage limits apply.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddKnowledgeTextInput" }
+      responses:
+        "202":
+          description: Queued for indexing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeQueued" }
+        "400":
+          description: Source limit reached (`knowledge.source_limit_reached`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Missing, invalid or revoked key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "402":
+          description: Storage quota reached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Key lacks `knowledge:write` (`api.forbidden`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No agent with that id in the key's workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: The body failed validation
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -183,6 +379,109 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Citation" }
           description: Reserved; currently always empty.
+    Me:
+      type: object
+      required: [workspace, scopes]
+      properties:
+        workspace:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+        scopes:
+          type: array
+          items: { type: string }
+    AgentList:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              status: { type: string }
+    EventType:
+      type: string
+      enum:
+        - message.created
+        - conversation.created
+        - conversation.handed_off
+        - conversation.resolved
+        - lead.created
+    SubscribeHookInput:
+      type: object
+      required: [url, events]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Public HTTPS URL that receives the events.
+        events:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/EventType" }
+        description:
+          type: string
+          maxLength: 200
+    Hook:
+      type: object
+      required: [id, url, events, secret]
+      properties:
+        id: { type: string }
+        url: { type: string }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/EventType" }
+        secret:
+          type: string
+          description: Signing secret (`whsec_…`), returned once.
+    WebhookEvent:
+      type: object
+      required: [id, type, createdAt, workspaceId, data]
+      description: |
+        The delivered body. `data` by type:
+        `conversation.created` → conversationId, agentId, channel;
+        `conversation.handed_off` / `conversation.resolved` → conversationId,
+        agentId, channel, from, to, reason;
+        `lead.created` → leadId, agentId, conversationId, name, email, phone,
+        company, interest, source;
+        `message.created` → agentId, conversationId, messageId, channel, text.
+      properties:
+        id: { type: string }
+        type: { $ref: "#/components/schemas/EventType" }
+        createdAt: { type: string, format: date-time }
+        workspaceId: { type: string }
+        data: { type: object }
+    AddKnowledgeTextInput:
+      type: object
+      required: [agentId, name, text]
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          description: Source name shown in the agent's knowledge.
+        text:
+          type: string
+          minLength: 1
+    KnowledgeQueued:
+      type: object
+      required: [sourceId, jobId, status]
+      properties:
+        sourceId: { type: string }
+        jobId: { type: string }
+        status:
+          type: string
+          enum: [queued]
     Error:
       type: object
       required: [code, message]

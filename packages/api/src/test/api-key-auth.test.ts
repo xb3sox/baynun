@@ -250,7 +250,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
     const endpoint = await json<{ endpoint: { id: string } }>(
       call(owner, "POST", `/api/organizations/${orgA}/webhooks`, {
         url: `https://hooks.example.com/${RUN_ID}`,
-        events: ["message.created"],
+        events: ["message.created", "conversation.created"],
       }),
       201,
     );
@@ -292,6 +292,19 @@ describe("API keys and public v1 messages (issue #75)", () => {
       type: "message.created",
       data: { conversationId: result.conversationId, text: AI_TEXT },
     });
+
+    // Issue #495: API conversations are not announced as new conversations
+    // (the caller started them; a Zap could loop on itself).
+    const created = await db
+      .select()
+      .from(outboxEvent)
+      .where(
+        and(
+          eq(outboxEvent.endpointId, endpoint.endpoint.id),
+          eq(outboxEvent.type, "conversation.created"),
+        ),
+      );
+    expect(created).toHaveLength(0);
   });
 
   it("refuses missing, malformed and unknown keys with 401", async () => {
@@ -355,7 +368,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
     ).toBe(422);
   });
 
-  it("rate limits per client IP, before the key is checked", async () => {
+  it("rate limits failed key attempts per client IP", async () => {
     // The client IP comes from X-Forwarded-For only behind a trusted proxy.
     setTrustedProxyProviderForTest("forwarded");
     try {
@@ -367,8 +380,38 @@ describe("API keys and public v1 messages (issue #75)", () => {
       const limited = await sendMessage(null, body, ip);
       expect(limited.status).toBe(429);
       expect(limited.headers.get("retry-after")).toBeTruthy();
+      // A valid key on that (shared) address is unaffected: someone else's
+      // bad key never throttles it.
+      const { secret } = await createKey();
+      expect(
+        await statusOf(
+          sendMessage(secret, { publicId: agentA, message: "hi", x: 1 }, ip),
+        ),
+      ).toBe(422);
+      expect(await statusOf(sendMessage("wasil_wrong", body, ip))).toBe(429);
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
+    } finally {
+      setTrustedProxyProviderForTest(null);
+    }
+  });
+
+  it("limits valid keys per key, not per shared client IP", async () => {
+    // Zapier calls for every customer from a small pool of addresses: one
+    // integration's traffic must not use up another's budget.
+    setTrustedProxyProviderForTest("forwarded");
+    try {
+      const ip = nextIp();
+      const keys = [(await createKey()).secret, (await createKey()).secret];
+      const invalid = { publicId: agentA, message: "hi", extra: 1 };
+      const statuses: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        for (const key of keys) {
+          statuses.push(await statusOf(sendMessage(key, invalid, ip)));
+        }
+      }
+      // 40 calls from one address, 20 per key: all reach validation.
+      expect(statuses.every((status) => status === 422)).toBe(true);
     } finally {
       setTrustedProxyProviderForTest(null);
     }

@@ -63,6 +63,7 @@ import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../../tools/secrets-vault";
+import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
   safeErrorInfo,
   THREAD_CONTINUITY_MS,
@@ -975,6 +976,13 @@ async function findOrCreateConversation(
       })
       .returning({ id: conversation.id });
     if (!created) throw new Error("Meta conversation could not be created");
+    // Webhook event (#495), committed with the new conversation.
+    await enqueueConversationCreated(tx, {
+      workspaceId: channel.workspaceId,
+      conversationId: created.id,
+      agentId: channel.agentId,
+      channel: event.platform,
+    });
     return created.id;
   });
 }

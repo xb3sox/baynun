@@ -1,0 +1,10 @@
+{
+  "extends": "@workspace/tsconfig/base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["*.js", "*.ts", "src/**/*", "test/**/*"],
+  "exclude": ["node_modules"]
+}

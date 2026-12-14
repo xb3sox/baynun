@@ -2,10 +2,14 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 
-import { and, desc, eq } from "@workspace/db";
-import { agent, message } from "@workspace/db/schema";
+import { and, asc, desc, eq, ne } from "@workspace/db";
+import { agent, message, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { HttpStatusCode } from "@workspace/shared/constants";
+import {
+  HttpStatusCode,
+  KNOWLEDGE_MAX_INLINE_CHARS,
+  KNOWLEDGE_MAX_NAME_CHARS,
+} from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
@@ -18,21 +22,43 @@ import {
   throwRateLimitExceeded,
 } from "../abuse/rate-limiter";
 import { enforceWorkspaceSessionAndQuotaRateLimits } from "../abuse/service";
+import { extractRequestAuditMeta } from "../audit/service";
 import {
   executeGroundedChatTurn,
   PUBLIC_MESSAGE_MAX_CHARS,
   requestWaitUntil,
 } from "../chat/service";
-import { enqueueWebhookEvent } from "../webhooks/outbox";
+import {
+  enqueueInlineSource,
+  inlineSourceInputSchema,
+} from "../knowledge/router";
+import {
+  createWebhookEndpoint,
+  deleteWebhookEndpoint,
+} from "../webhooks/endpoints";
+import { sampleWebhookEvent } from "../webhooks/events";
+import {
+  enqueueWebhookEvent,
+  SUBSCRIBABLE_WEBHOOK_EVENT_TYPES,
+} from "../webhooks/outbox";
 import { authenticateApiKey, hasApiKeyScope } from "./api-keys";
 import { PUBLIC_V1_OPENAPI } from "./openapi";
+import {
+  isZapierEnabled,
+  requireZapierEnabled,
+  ZAPIER_API_PATHS,
+} from "./zapier-flag";
 
 import type { RateLimitBucketSpec } from "../abuse/rate-limiter";
-import type { AuthenticatedApiKey } from "./api-keys";
+import type { WebhookEndpointActor } from "../webhooks/endpoints";
+import type { ApiKeyScope, AuthenticatedApiKey } from "./api-keys";
+import type { Context } from "hono";
 
 /** Per client IP and per key: 30 requests a minute. */
 export const PUBLIC_V1_REQUESTS_PER_MINUTE = 30;
 const WINDOW_MS = 60_000;
+/** Enough for an integration's agent picker. */
+const MAX_LISTED_AGENTS = 100;
 
 export const sendMessageInputSchema = z.strictObject({
   publicId: z.string().trim().min(1).max(64),
@@ -89,24 +115,37 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
 }
 
 /**
- * Per-IP limit first (so bad keys are throttled too), then the key. Shared
- * by `/messages` and the MCP server: one budget per key and per IP.
+ * Valid keys are limited per key only: Zapier and other integrations call
+ * for every customer from a few shared addresses, so neither a per-IP
+ * budget nor someone else's bad key on that address may throttle them
+ * (issue #495). Rejected keys are charged per IP and answer 429 once the
+ * address is out of attempts. Keys are 256 random bits looked up by hash,
+ * so this throttles noise rather than guessing; the global flood guard
+ * bounds lookups per address. Shared by the v1 routes and the MCP server.
  */
 export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
-  const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
-  if (ipKey) {
-    await consumeOrThrow([
-      {
-        scope: "ip",
-        key: `public-v1:ip:${ipKey}`,
-        limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
-        windowMs: WINDOW_MS,
-      },
-    ]);
+  let key: AuthenticatedApiKey;
+  try {
+    key = await authenticateApiKey(c.req.header("authorization"));
+  } catch (error) {
+    const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
+    const rejected =
+      error instanceof HttpException &&
+      error.status === HttpStatusCode.UNAUTHORIZED;
+    if (rejected && ipKey) {
+      await consumeOrThrow([
+        {
+          scope: "ip",
+          key: `public-v1:ip:${ipKey}`,
+          limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
+          windowMs: WINDOW_MS,
+        },
+      ]);
+    }
+    throw error;
   }
-  const key = await authenticateApiKey(c.req.header("authorization"));
   await consumeOrThrow([
     {
       scope: "session",
@@ -117,6 +156,49 @@ export const enforceApiKey = createMiddleware<{
   ]);
   c.set("apiKey", key);
   await next();
+});
+
+function requireScope(key: AuthenticatedApiKey, scope: ApiKeyScope): void {
+  if (!hasApiKeyScope(key.scopes, scope)) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "api.forbidden",
+      message: `This API key lacks the ${scope} scope`,
+    });
+  }
+}
+
+/** Who acts in audit entries written for an API key. */
+function apiKeyActor(
+  c: Context,
+  key: AuthenticatedApiKey,
+): WebhookEndpointActor {
+  return {
+    type: "system",
+    id: `apikey:${key.id}`,
+    userId: null,
+    origin: "api",
+    auditMeta: extractRequestAuditMeta(c),
+  };
+}
+
+export const subscribeHookInputSchema = z.strictObject({
+  url: z.string().trim().url().max(2048),
+  events: z
+    .array(z.enum(SUBSCRIBABLE_WEBHOOK_EVENT_TYPES))
+    .min(1)
+    .max(SUBSCRIBABLE_WEBHOOK_EVENT_TYPES.length)
+    .transform((events) => [...new Set(events)]),
+  description: z.string().trim().max(200).optional(),
+});
+
+const sampleHookQuerySchema = z.object({
+  event: z.enum(SUBSCRIBABLE_WEBHOOK_EVENT_TYPES),
+});
+
+export const addKnowledgeTextInputSchema = z.strictObject({
+  agentId: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(KNOWLEDGE_MAX_NAME_CHARS),
+  text: z.string().trim().min(1).max(KNOWLEDGE_MAX_INLINE_CHARS),
 });
 
 /** The stored AI reply of this turn (null when persistence was skipped). */
@@ -146,19 +228,129 @@ async function findReplyMessageId(
 export const publicV1Router = new Hono()
   .use(localize)
   .onError(onError)
-  .get("/openapi.json", (c) => c.json(PUBLIC_V1_OPENAPI))
+  .get("/openapi.json", (c) =>
+    c.json(
+      isZapierEnabled()
+        ? PUBLIC_V1_OPENAPI
+        : {
+            ...PUBLIC_V1_OPENAPI,
+            paths: Object.fromEntries(
+              Object.entries(PUBLIC_V1_OPENAPI.paths).filter(
+                ([path]) => !ZAPIER_API_PATHS.has(path),
+              ),
+            ),
+          },
+    ),
+  )
+  // Connection test for integrations (Zapier "test auth", Make, n8n).
+  .get("/me", requireZapierEnabled, enforceApiKey, async (c) => {
+    const key = c.var.apiKey;
+    const [workspace] = await db
+      .select({ id: organization.id, name: organization.name })
+      .from(organization)
+      .where(eq(organization.id, key.workspaceId))
+      .limit(1);
+    return c.json({
+      workspace: workspace ?? { id: key.workspaceId, name: "" },
+      scopes: key.scopes.length === 0 ? ["messages:send"] : key.scopes,
+    });
+  })
+  .get("/agents", requireZapierEnabled, enforceApiKey, async (c) => {
+    const agents = await db
+      .select({ id: agent.id, name: agent.name, status: agent.status })
+      .from(agent)
+      .where(
+        and(
+          eq(agent.workspaceId, c.var.apiKey.workspaceId),
+          ne(agent.status, "archived"),
+        ),
+      )
+      .orderBy(asc(agent.name))
+      .limit(MAX_LISTED_AGENTS);
+    return c.json({ agents });
+  })
+  // REST hooks: Zapier subscribes when a Zap turns on and unsubscribes when
+  // it turns off, so triggers fire on the event instead of by polling.
+  .post(
+    "/hooks",
+    requireZapierEnabled,
+    enforceApiKey,
+    validate("json", subscribeHookInputSchema),
+    async (c) => {
+      const key = c.var.apiKey;
+      requireScope(key, "webhooks:manage");
+      const body = c.req.valid("json");
+      const { endpoint, secret } = await createWebhookEndpoint({
+        workspaceId: key.workspaceId,
+        url: body.url,
+        description: body.description ?? "Added over the public API",
+        events: body.events,
+        actor: apiKeyActor(c, key),
+      });
+      return c.json(
+        {
+          id: endpoint.id,
+          url: endpoint.url,
+          events: endpoint.events,
+          secret,
+        },
+        201,
+      );
+    },
+  )
+  // Ungated: turning a Zap off must always remove its hook, flag or not.
+  .delete("/hooks/:hookId", enforceApiKey, async (c) => {
+    const key = c.var.apiKey;
+    requireScope(key, "webhooks:manage");
+    await deleteWebhookEndpoint({
+      workspaceId: key.workspaceId,
+      endpointId: c.req.param("hookId"),
+      actor: apiKeyActor(c, key),
+      onlyApiCreated: true,
+    });
+    return c.json({ deleted: true });
+  })
+  .get(
+    "/hooks/sample",
+    requireZapierEnabled,
+    enforceApiKey,
+    validate("query", sampleHookQuerySchema),
+    (c) => c.json([sampleWebhookEvent(c.req.valid("query").event)]),
+  )
+  .post(
+    "/knowledge/text",
+    requireZapierEnabled,
+    enforceApiKey,
+    validate("json", addKnowledgeTextInputSchema),
+    async (c) => {
+      const key = c.var.apiKey;
+      requireScope(key, "knowledge:write");
+      const body = c.req.valid("json");
+      const actor = apiKeyActor(c, key);
+      const queued = await enqueueInlineSource({
+        workspaceId: key.workspaceId,
+        agentId: body.agentId,
+        actor: { type: actor.type, id: actor.id },
+        auditMeta: actor.auditMeta,
+        body: inlineSourceInputSchema.parse({
+          name: body.name,
+          content: body.text,
+          type: "text",
+        }),
+      });
+      return c.json(
+        { sourceId: queued.sourceId, jobId: queued.jobId, status: "queued" },
+        202,
+      );
+    },
+  )
   .post(
     "/messages",
     enforceApiKey,
     validate("json", sendMessageInputSchema),
     async (c) => {
       const key = c.var.apiKey;
-      if (!hasApiKeyScope(key.scopes, "messages:send")) {
-        throw new HttpException(HttpStatusCode.FORBIDDEN, {
-          code: "api.forbidden",
-          message: "This API key lacks the messages:send scope",
-        });
-      }
+      requireScope(key, "messages:send");
 
       const body = c.req.valid("json");
       const [found] = await db

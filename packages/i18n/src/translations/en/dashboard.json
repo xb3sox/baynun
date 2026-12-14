@@ -3778,7 +3778,7 @@
     "error": "That did not work. Please try again.",
     "keys": {
       "title": "API keys",
-      "description": "Call your agents from your own servers with POST /api/v1/messages. Keys belong to this workspace only.",
+      "description": "Call your agents from your own servers or from Zapier, Make and n8n. Keys belong to this workspace only.",
       "docs": "API reference",
       "name": "Key name",
       "namePlaceholder": "For example: Production server",
@@ -3794,6 +3794,7 @@
       "revokedBadge": "Revoked",
       "scopes": {
         "label": "What this key can do",
+        "webhooksManage": "Manage webhooks (Zapier triggers)",
         "messagesSend": "Send messages to agents",
         "agentsRead": "List agents (MCP)",
         "knowledgeWrite": "Add knowledge sources (MCP)",
@@ -3802,7 +3803,15 @@
     },
     "webhooks": {
       "title": "Webhooks",
-      "description": "We send a signed POST request to your HTTPS address when a new reply is created. Failed deliveries are retried with increasing delays.",
+      "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
+      "events": {
+        "legend": "Events to send",
+        "message_created": "New AI reply",
+        "conversation_created": "New conversation",
+        "conversation_handed_off": "Handed off to your team",
+        "conversation_resolved": "Conversation resolved",
+        "lead_created": "New lead"
+      },
       "url": "Endpoint URL (HTTPS)",
       "add": "Add endpoint",
       "invalidUrl": "Use a public HTTPS address.",
