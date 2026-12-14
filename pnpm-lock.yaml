@@ -522,6 +522,9 @@ importers:
       postgres:
         specifier: 3.4.9
         version: 3.4.9
+      posthog-node:
+        specifier: 5.48.1
+        version: 5.48.1
       react:
         specifier: catalog:react19
         version: 19.3.0
@@ -553,6 +556,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@workspace/monitoring-web':
+        specifier: workspace:*
+        version: link:../../packages/monitoring/web
       '@workspace/shared':
         specifier: workspace:*
         version: link:../../packages/shared

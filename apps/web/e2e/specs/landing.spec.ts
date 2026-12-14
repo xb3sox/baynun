@@ -20,6 +20,23 @@ const expectClearOfHeader = async (target: Page, id: string) => {
     .toBe(true);
 };
 
+/** The heading is fully visible: below the sticky header, above the fold. */
+const expectHeadingClearOfHeader = async (target: Page, id: string) => {
+  await expect
+    .poll(async () => {
+      const header = await target.locator("header").first().boundingBox();
+      const box = await target.locator(`#${id}`).boundingBox();
+      const height = await target.evaluate(() => window.innerHeight);
+      return (
+        !!header &&
+        !!box &&
+        box.y >= header.y + header.height - 1 &&
+        box.y + box.height <= height + 1
+      );
+    })
+    .toBe(true);
+};
+
 /**
  * The section sits where landing puts it: its top at its scroll margin, just
  * under the sticky header (not merely somewhere in view).
@@ -127,6 +144,34 @@ for (const {
         document.fonts.status === "loaded",
     );
     await expectLanded(page, "faq");
+  });
+
+  // #299 on a phone: touch, mobile viewport and (where the engine supports
+  // it) mobile layout, in every browser project. Firefox has no `isMobile`.
+  test.describe(`on a phone (${locale})`, () => {
+    test.use({
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+      isMobile: async ({ browserName }, use) => {
+        await use(browserName !== "firefox");
+      },
+    });
+
+    test(`fresh /${locale}#faq shows the FAQ heading under the header`, async ({
+      page,
+    }) => {
+      await page.goto(`${localized(pathsConfig.index, locale)}#faq`);
+      await expectHeadingClearOfHeader(page, "faq-title");
+    });
+
+    test("the mobile nav FAQ link shows the FAQ heading under the header", async ({
+      page,
+    }) => {
+      await page.goto(localized(pathsConfig.index, locale));
+      await page.locator("header button[aria-expanded]").last().tap();
+      await page.getByRole("dialog").locator(`a[href$="#faq"]`).first().tap();
+      await expectHeadingClearOfHeader(page, "faq-title");
+    });
   });
 
   test.describe(`landing page (${locale})`, () => {

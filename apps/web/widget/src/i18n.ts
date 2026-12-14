@@ -60,6 +60,7 @@ export const STRINGS = {
     callFailed: "انقطعت المكالمة. حاول مرة أخرى.",
     callIdle: "أنهينا المكالمة لأننا لم نسمع صوتك.",
     callLimit: "انتهت المكالمة لبلوغها الحد الأقصى للمدة.",
+    callDailyLimit: "استنفدت وقت المكالمات المتاح لك اليوم. حاول مرة أخرى غدًا.",
   },
   en: {
     open: "Open chat",
@@ -121,6 +122,8 @@ export const STRINGS = {
     callFailed: "The call dropped. Please try again.",
     callIdle: "We ended the call because we could not hear you.",
     callLimit: "The call reached its time limit.",
+    callDailyLimit:
+      "You have used today's call time. Please try again tomorrow.",
   },
 } satisfies Record<Lang, Record<string, string>>;
 

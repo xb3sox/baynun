@@ -1,3 +1,4 @@
+import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { claimKey, claims } from "~/config/claims";
@@ -8,36 +9,60 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import { Container, SectionTitle } from "./primitives";
 
 /**
- * Security and data (#271, section 9), in the night band. Only statements the
- * product does today, each backed by code:
+ * Saudi-ready (#281), in the night band: the old security section and the
+ * pricing note in one. Only statements the product backs today:
+ * - riyals: plans are priced in SAR; the wording follows `paymentsLive`, and
+ *   no prices are shown here (the pricing page owns them);
  * - isolation: workspace routes check membership (api `enforceMembership`);
  * - domains: the widget refuses origins off the agent's allow-list
  *   (api widget router, `widget.origin_not_allowed`);
- * - sources: sources can be removed (api knowledge router, delete source);
- * - abuse: public chat requests are rate-limited (api abuse service).
+ * - WhatsApp: "coming soon" until `whatsappLive`.
  * No compliance badges or "compliant" wording (LANDING_PAGE_AND_MARKETING.md);
- * the note follows the `pdplReviewed` claim (docs/MARKETING_HONESTY.md).
+ * the PDPL note follows the `pdplReviewed` claim (docs/MARKETING_HONESTY.md).
  */
-const ITEMS = [
-  { key: "isolation", icon: Icons.Building },
-  { key: "domains", icon: Icons.Globe2 },
-  { key: "sources", icon: Icons.BookOpen },
-  { key: "abuse", icon: Icons.Gauge },
-] as const;
-
-export const Security = async () => {
+export const SaudiReady = async () => {
   const { t } = await getTranslation({ ns: "marketing" });
+
+  const items = [
+    {
+      key: "riyals",
+      icon: Icons.CreditCard,
+      body: claimKey("landing.pricing.body", claims.paymentsLive),
+      isSoon: false,
+    },
+    {
+      key: "isolation",
+      icon: Icons.Building,
+      body: "landing.security.items.isolation.body",
+      isSoon: false,
+    },
+    {
+      key: "domains",
+      icon: Icons.Globe2,
+      body: "landing.security.items.domains.body",
+      isSoon: false,
+    },
+    {
+      key: "whatsapp",
+      icon: Icons.MessageCircle,
+      body: claimKey(
+        "landing.security.items.whatsapp.body",
+        claims.whatsappLive,
+      ),
+      isSoon: !claims.whatsappLive,
+    },
+  ] as const;
 
   return (
     <section
-      id="security"
-      aria-labelledby="security-title"
+      id="saudi-ready"
+      aria-labelledby="saudi-ready-title"
       className="night dark scroll-mt-20 py-20 sm:py-28"
     >
       <Container className="flex flex-col gap-12">
         <div className="reveal grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:items-end lg:gap-16">
           <SectionTitle
-            id="security-title"
+            id="saudi-ready-title"
             text={t("landing.security.title")}
           />
           <p className="text-muted-foreground max-w-xl text-base text-pretty sm:text-lg">
@@ -45,20 +70,20 @@ export const Security = async () => {
           </p>
         </div>
 
-        <ul className="bg-border grid gap-px overflow-hidden rounded-2xl border sm:grid-cols-2 lg:grid-cols-4">
-          {ITEMS.map(({ key, icon: Icon }) => (
-            <li
-              key={key}
-              className="reveal bg-background flex flex-col gap-3 p-6 sm:p-7"
-            >
-              <span className="flex size-10 items-center justify-center rounded-lg border text-(--brand-highlight)">
-                <Icon aria-hidden className="size-5" />
-              </span>
-              <h3 className="font-heading text-lg font-semibold">
+        <ul className="grid gap-x-8 gap-y-10 border-t pt-10 sm:grid-cols-2 lg:grid-cols-4">
+          {items.map(({ key, icon: Icon, body, isSoon }) => (
+            <li key={key} className="reveal flex flex-col gap-3">
+              <Icon aria-hidden className="size-5 text-(--brand-highlight)" />
+              <h3 className="font-heading flex flex-wrap items-center gap-2 text-lg font-semibold">
                 {t(`landing.security.items.${key}.title`)}
+                {isSoon && (
+                  <Badge variant="secondary">
+                    {t("landing.features.channels.soon")}
+                  </Badge>
+                )}
               </h3>
               <p className="text-muted-foreground text-sm text-pretty">
-                {t(`landing.security.items.${key}.body`)}
+                {t(body)}
               </p>
             </li>
           ))}

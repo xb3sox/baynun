@@ -96,6 +96,13 @@ export const preset = {
     TRUSTED_PROXY_PROVIDER: z
       .enum(["none", "cloudflare", "vercel", "forwarded", "gcp-lb"])
       .optional(),
+    // Widget call minutes one visitor (IP) may use per workspace per UTC day
+    // (#762). Unset: modules/voice/visitor-cap.ts default.
+    WIDGET_VOICE_VISITOR_DAILY_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .optional(),
     /**
      * Test-only: multiplies the global per-IP request limit for E2E runs,
      * where parallel browser workers share one address. Ignored unless URL

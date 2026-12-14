@@ -20,3 +20,19 @@ export function drainTimeoutFromEnv(
   if (ms <= 0) return DEFAULT_DRAIN_TIMEOUT_MS;
   return Math.min(ms, MAX_DRAIN_TIMEOUT_MS);
 }
+
+/**
+ * Time left for flushing error tracking on the way out (#702): what remains
+ * of the drain deadline, or the whole drain time when shutdown never started
+ * (a crash). Once the deadline is spent, at most 1 s, so the "drain deadline
+ * exceeded" error still goes out before the platform's kill.
+ */
+export function flushBudgetMs(
+  drainTimeoutMs: number,
+  drainDeadline: number | undefined,
+  now: number = Date.now(),
+): number {
+  const remaining =
+    drainDeadline === undefined ? drainTimeoutMs : drainDeadline - now;
+  return Math.max(Math.min(1000, drainTimeoutMs), remaining);
+}

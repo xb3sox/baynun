@@ -1,5 +1,3 @@
-import { Icons } from "@workspace/ui-web/icons";
-
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
@@ -29,9 +27,8 @@ export const Footer = async () => {
           <div className="flex max-w-xs flex-col items-start gap-4">
             <TurboLink
               href={pathsConfig.index}
-              className="flex shrink-0 items-center gap-3"
+              className="flex min-h-10 shrink-0 items-center"
             >
-              <Icons.Logo aria-hidden className="text-primary h-8" />
               <Wordmark name={t("common:wordmark")} />
             </TurboLink>
 
@@ -49,7 +46,7 @@ export const Footer = async () => {
             <div className="flex flex-col items-center gap-2 sm:items-start">
               <p className="text-muted-foreground text-sm">
                 {/* oxlint-disable-next-line i18next/no-literal-string */}
-                &copy; {new Date().getFullYear()} {appConfig.name}.{" "}
+                &copy; {new Date().getFullYear()} {t("common:wordmark")}.{" "}
                 {t("legal.copyright")}.
               </p>
               <dl
@@ -93,7 +90,7 @@ export const Footer = async () => {
                     <dd>
                       <a
                         href={`mailto:${company.supportEmail}`}
-                        className="hover:text-foreground underline underline-offset-2"
+                        className="hover:text-foreground inline-flex min-h-6 items-center underline underline-offset-2"
                       >
                         <bdi dir="ltr">{company.supportEmail}</bdi>
                       </a>
@@ -105,8 +102,8 @@ export const Footer = async () => {
             </div>
 
             <div className="flex flex-col items-center gap-1 sm:items-end">
-              <p className="text-muted-foreground text-xs sm:pe-0.5">
-                {`v${appConfig.version}`}
+              <p className="text-muted-foreground text-xs tabular-nums sm:pe-0.5">
+                <bdi dir="ltr">{appConfig.version}</bdi>
               </p>
             </div>
           </div>
