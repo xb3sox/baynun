@@ -16,6 +16,8 @@ import {
   exchangeGoogleDriveCode,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
   GOOGLE_DRIVE_SCOPE,
+  isFileScopedGrant,
+  LEGACY_GOOGLE_DRIVE_SCOPE,
   listGoogleDriveFiles,
   readGoogleDriveFile,
   refreshGoogleDriveAccessToken,
@@ -65,7 +67,7 @@ function fakeGoogle(
 }
 
 describe("Google Drive OAuth", () => {
-  it("asks for offline, read-only access", () => {
+  it("asks for offline, per-file (drive.file) access only", () => {
     const url = new URL(
       buildGoogleDriveAuthorizeUrl({
         clientId: "client-id",
@@ -81,6 +83,23 @@ describe("Google Drive OAuth", () => {
       response_type: "code",
       state: "s",
     });
+    expect(GOOGLE_DRIVE_SCOPE).toBe(
+      "https://www.googleapis.com/auth/drive.file",
+    );
+    // No incremental auth: an old drive.readonly grant is not carried over.
+    expect(url.searchParams.has("include_granted_scopes")).toBe(false);
+  });
+
+  it("tells a drive.file grant from a drive.readonly one", () => {
+    expect(isFileScopedGrant(GOOGLE_DRIVE_SCOPE)).toBe(true);
+    expect(isFileScopedGrant(`openid ${GOOGLE_DRIVE_SCOPE}`)).toBe(true);
+    expect(isFileScopedGrant(LEGACY_GOOGLE_DRIVE_SCOPE)).toBe(false);
+    expect(
+      isFileScopedGrant(`${GOOGLE_DRIVE_SCOPE} ${LEGACY_GOOGLE_DRIVE_SCOPE}`),
+    ).toBe(false);
+    // Grants stored before #822 have no scope.
+    expect(isFileScopedGrant(null)).toBe(false);
+    expect(isFileScopedGrant(undefined)).toBe(false);
   });
 
   it("signs the state, and refuses another connector's secret", () => {
@@ -103,7 +122,10 @@ describe("Google Drive OAuth", () => {
         { ...APP, code: "code-1", redirectUri: "https://app.example.com/cb" },
         deps,
       ),
-    ).resolves.toEqual({ refreshToken: "1//fixture-refresh" });
+    ).resolves.toEqual({
+      refreshToken: "1//fixture-refresh",
+      scope: GOOGLE_DRIVE_SCOPE,
+    });
     expect(calls[0]?.url.toString()).toBe(
       "https://oauth2.googleapis.com/token",
     );

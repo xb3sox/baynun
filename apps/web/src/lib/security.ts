@@ -112,6 +112,8 @@ export const FRAME_DENY_SOURCE =
   "/:path((?!api/)(?:(?:api|static|_next).*|.*[.](?:js|css|map|json|txt|xml|webmanifest|ico|png|jpe?g|gif|svg|webp|avif|woff2?)$))";
 
 const GOOGLE_GSI = "https://accounts.google.com/gsi/";
+/** Google Picker's frame (Drive knowledge, issue #822). */
+const GOOGLE_PICKER = "https://docs.google.com";
 
 const origin = (value: string | undefined) => {
   if (!value) return null;
@@ -131,6 +133,14 @@ const isSet = (value: string | undefined) =>
 
 export const isGoogleOneTapEnabled = (env: Env) =>
   isSet(env.NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID);
+
+/** Values the API's `z.stringbool()` reads as on. */
+const TRUTHY = new Set(["true", "1", "yes", "on", "y", "enabled"]);
+
+/** The Drive connector is on and Google Picker is configured (#822). */
+export const isGoogleDrivePickerEnabled = (env: Env) =>
+  TRUTHY.has(env.GOOGLE_DRIVE_KNOWLEDGE_ENABLED?.trim().toLowerCase() ?? "") &&
+  isSet(env.GOOGLE_DRIVE_PICKER_API_KEY);
 
 /**
  * S3 origins the browser talks to: presigned PUT/GET URLs use the endpoint
@@ -254,6 +264,7 @@ export const buildCsp = ({
   env,
 }: CspOptions) => {
   const oneTap = isGoogleOneTapEnabled(env);
+  const drivePicker = isGoogleDrivePickerEnabled(env);
   const storage = storageOrigins(env);
   const ga = isGoogleAnalyticsEnabled(env);
 
@@ -303,7 +314,12 @@ export const buildCsp = ({
     ["media-src", "'self'", ...storage],
     ["font-src", "'self'", "data:"],
     ["connect-src", "'self'", ...connect],
-    ["frame-src", "'self'", ...(oneTap ? [GOOGLE_GSI] : [])],
+    [
+      "frame-src",
+      "'self'",
+      ...(oneTap ? [GOOGLE_GSI] : []),
+      ...(drivePicker ? [GOOGLE_PICKER] : []),
+    ],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],

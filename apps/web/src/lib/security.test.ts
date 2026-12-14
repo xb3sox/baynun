@@ -134,6 +134,27 @@ describe("buildCsp", () => {
     expect(csp.get("script-src")).toHaveLength(3);
   });
 
+  it("frames Google Picker only when the Drive connector and its picker are on (#822)", () => {
+    const frame = (env: Record<string, string>) =>
+      build({ env }).get("frame-src");
+    expect(frame({})).toEqual(["'self'"]);
+    expect(frame({ GOOGLE_DRIVE_KNOWLEDGE_ENABLED: "true" })).toEqual([
+      "'self'",
+    ]);
+    expect(
+      frame({
+        GOOGLE_DRIVE_KNOWLEDGE_ENABLED: "false",
+        GOOGLE_DRIVE_PICKER_API_KEY: "AIza-test",
+      }),
+    ).toEqual(["'self'"]);
+    expect(
+      frame({
+        GOOGLE_DRIVE_KNOWLEDGE_ENABLED: "true",
+        GOOGLE_DRIVE_PICKER_API_KEY: "AIza-test",
+      }),
+    ).toEqual(["'self'", "https://docs.google.com"]);
+  });
+
   it("allows PostHog's ingest and assets hosts only when PostHog is on", () => {
     const connect = (env: Record<string, string>) =>
       build({ env }).get("connect-src");

@@ -24,16 +24,20 @@ import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
+  readGoogleDriveStatus,
   readOwnGoogleDriveGrant,
 } from "../modules/integrations/google-drive/connection";
 import {
   googleDriveCallbackRouter,
+  googleDrivePickerSession,
   googleDriveRouter,
   setGoogleDriveKnowledgeForTest,
 } from "../modules/integrations/google-drive/router";
 import {
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
+  GOOGLE_DRIVE_SCOPE_SECRET,
+  LEGACY_GOOGLE_DRIVE_SCOPE,
 } from "../modules/integrations/google-drive/service";
 import {
   connectorImportGuard,
@@ -86,7 +90,7 @@ function sourceValues(
 }
 
 afterAll(async () => {
-  setGoogleDriveKnowledgeForTest({ enabled: null });
+  setGoogleDriveKnowledgeForTest({ enabled: null, picker: null });
   if (orgIds.length) {
     await db.delete(organization).where(inArray(organization.id, orgIds));
   }
@@ -216,6 +220,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
     await expect(readOwnGoogleDriveGrant(ws.id, ws.userId)).resolves.toEqual({
       refreshToken: "1//mine",
       revision: expect.any(String),
+      isFileScoped: true,
     });
     await expect(
       readOwnGoogleDriveGrant(ws.id, "another-member"),
@@ -289,6 +294,84 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       agentId: ws.agentId,
     });
     expect([...imported]).toEqual(["f-old"]);
+  });
+
+  it("issue #822: a drive.file grant opens Google Picker; an older drive.readonly one keeps working but must reconnect for it", async () => {
+    const ws = await workspace("scope");
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: false,
+      needsReconnect: false,
+    });
+    setGoogleDriveKnowledgeForTest({ picker: null });
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({ code: "google_drive.unconfigured" });
+    setGoogleDriveKnowledgeForTest({
+      picker: { apiKey: "picker-key", appId: "123456789012" },
+    });
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({ code: "google_drive.not_connected" });
+
+    // Connected with drive.file (the default since #822).
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//file",
+    });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: false,
+    });
+    await expect(
+      readOwnGoogleDriveGrant(ws.id, ws.userId),
+    ).resolves.toMatchObject({ isFileScoped: true });
+    // Only the member who connected gets a token.
+    await expect(
+      googleDrivePickerSession(ws.id, "another-member"),
+    ).rejects.toThrow(/Only the member who connected/);
+
+    // A grant from before #822: drive.readonly, no stored scope.
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//legacy",
+      scope: LEGACY_GOOGLE_DRIVE_SCOPE,
+    });
+    await db
+      .delete(workspaceSecret)
+      .where(
+        and(
+          eq(workspaceSecret.workspaceId, ws.id),
+          eq(workspaceSecret.name, GOOGLE_DRIVE_SCOPE_SECRET),
+        ),
+      );
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: true,
+    });
+    // Import and re-sync keep the grant...
+    await expect(
+      readOwnGoogleDriveGrant(ws.id, ws.userId),
+    ).resolves.toMatchObject({
+      refreshToken: "1//legacy",
+      isFileScoped: false,
+    });
+    await expect(readGoogleDriveRefreshToken(ws.id)).resolves.toBe("1//legacy");
+    // ...but its whole-Drive token never reaches the browser.
+    await expect(
+      googleDrivePickerSession(ws.id, ws.userId),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "google_drive.reconnect_required",
+    });
+
+    // Disconnect removes the scope with the token.
+    await disconnectGoogleDrive({ workspaceId: ws.id, userId: ws.userId });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: false,
+      needsReconnect: false,
+    });
   });
 
   it("answers 404 on every route while the flag is off", async () => {

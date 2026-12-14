@@ -92,6 +92,10 @@ export const preset = {
     GOOGLE_DRIVE_KNOWLEDGE_ENABLED: z.stringbool().optional(),
     GOOGLE_DRIVE_CLIENT_ID: z.string().trim().min(1).optional(),
     GOOGLE_DRIVE_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    // Google Picker (issue #822): a browser API key (restrict it to the
+    // Picker API and this site) and the Cloud project number.
+    GOOGLE_DRIVE_PICKER_API_KEY: z.string().trim().min(1).optional(),
+    GOOGLE_DRIVE_APP_ID: z.string().trim().regex(/^\d+$/).optional(),
     // Gmail / Outlook mailboxes over OAuth (issue #523): routes answer 404
     // until "true". Each provider also needs its OAuth app (id + secret).
     EMAIL_MAILBOX_OAUTH_ENABLED: z.stringbool().optional(),

@@ -33,6 +33,7 @@ import { api } from "~/lib/api/client";
 import { ConfirmAction } from "~/modules/channels/components/confirm-action";
 import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
+import { openGooglePicker } from "../lib/google-picker";
 import { sourcesKey } from "../lib/knowledge-api";
 
 /** The knowledge connectors (issue #513), as the API names them. */
@@ -64,6 +65,9 @@ interface ImportOutcome {
   skipped: number;
 }
 
+/** A connector picked in its own UI (Google Picker) lists nothing. */
+const noItems = async (): Promise<ConnectorItem[]> => [];
+
 const notionRoute = () => api.organizations[":id"].integrations.notion;
 const driveRoute = () => api.organizations[":id"].integrations["google-drive"];
 
@@ -75,7 +79,10 @@ function connectorApi(connector: Connector, orgId: string) {
   const param = { id: orgId };
   if (connector === "notion") {
     return {
-      status: () => unwrap(notionRoute().$get({ param })),
+      status: async () => ({
+        ...(await unwrap(notionRoute().$get({ param }))),
+        needsReconnect: false,
+      }),
       authorize: (returnPath: string) =>
         unwrap(notionRoute().authorize.$post({ param, json: { returnPath } })),
       list: async (): Promise<ConnectorItem[]> => {
@@ -86,6 +93,7 @@ function connectorApi(connector: Connector, orgId: string) {
           isFolder: false,
         }));
       },
+      pick: null,
       import: async (input: {
         agentId: string;
         ids: string[];
@@ -110,16 +118,13 @@ function connectorApi(connector: Connector, orgId: string) {
     status: () => unwrap(driveRoute().$get({ param })),
     authorize: (returnPath: string) =>
       unwrap(driveRoute().authorize.$post({ param, json: { returnPath } })),
-    list: async (): Promise<ConnectorItem[]> => {
-      const { files } = await unwrap(
-        driveRoute().files.$get({ param, query: {} }),
-      );
-      return files.map((file) => ({
-        id: file.id,
-        name: file.name,
-        isFolder: file.isFolder,
-      }));
-    },
+    list: null,
+    /** Google Picker (issue #822): `drive.file` covers only what is picked. */
+    pick: async (locale: string): Promise<ConnectorItem[]> =>
+      openGooglePicker(await unwrap(driveRoute().picker.$post({ param })), {
+        locale,
+        maxItems: MAX_ITEMS_PER_IMPORT,
+      }),
     import: async (input: {
       agentId: string;
       ids: string[];
@@ -262,10 +267,32 @@ function ConnectorCard({
         </div>
       ) : status.data.isConnected ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => setIsPicking(true)}>
-            <Icons.Plus aria-hidden="true" />
-            {t(`${keyPrefix}.choose`)}
-          </Button>
+          {status.data.needsReconnect ? (
+            <>
+              {/* A drive.readonly grant (before #822): it keeps syncing,
+                  but files are now chosen in Google Picker. */}
+              <p className="text-muted-foreground w-full text-sm" role="note">
+                {t("agents.sources.connectors.googleDrive.reconnectNotice")}
+              </p>
+              <Button
+                size="sm"
+                disabled={connect.isPending}
+                onClick={() => connect.mutate()}
+              >
+                {connect.isPending ? (
+                  <Spinner aria-hidden />
+                ) : (
+                  <Icons.Plug aria-hidden="true" />
+                )}
+                {t("agents.sources.connectors.googleDrive.reconnect")}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={() => setIsPicking(true)}>
+              <Icons.Plus aria-hidden="true" />
+              {t(`${keyPrefix}.choose`)}
+            </Button>
+          )}
           <ConfirmAction
             trigger={
               <Button
@@ -327,17 +354,39 @@ function ConnectorPicker({
   agentId: string;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const calls = connectorApi(connector, orgId);
   const scheduleId = useId();
   const keyPrefix = `agents.sources.connectors.${connector}` as const;
   const items = useQuery({
     queryKey: ["knowledge-connector-items", orgId, connector],
-    queryFn: calls.list,
+    queryFn: calls.list ?? noItems,
+    enabled: calls.list !== null,
     retry: false,
   });
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  /** Chosen in Google Picker; its files start ticked. */
+  const [chosen, setChosen] = useState<ConnectorItem[]>([]);
+  const pickItems = calls.pick;
+  const choose = useMutation({
+    mutationFn: async () => (pickItems ? pickItems(i18n.language) : []),
+    onSuccess: (items) => {
+      if (items.length === 0) return;
+      setChosen(items);
+      setPicked(
+        new Set(
+          items
+            .filter((item) => !item.isFolder)
+            .slice(0, MAX_ITEMS_PER_IMPORT)
+            .map((item) => item.id),
+        ),
+      );
+    },
+    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
+  });
+  const isPicker = pickItems !== null;
+  const rows = isPicker ? chosen : (items.data ?? []);
   const [schedule, setSchedule] = useState<Schedule>("manual");
 
   const runImport = useMutation({
@@ -391,16 +440,33 @@ function ConnectorPicker({
             {t(`${keyPrefix}.pickDescription`)}
           </DialogDescription>
         </DialogHeader>
-        {items.isPending ? (
+        {isPicker ? (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={choose.isPending}
+              onClick={() => choose.mutate()}
+            >
+              {choose.isPending ? (
+                <Spinner aria-hidden />
+              ) : (
+                <Icons.FileText aria-hidden="true" />
+              )}
+              {t("agents.sources.connectors.googleDrive.openPicker")}
+            </Button>
+          </div>
+        ) : null}
+        {!isPicker && items.isPending ? (
           <div className="flex flex-col gap-2">
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
           </div>
-        ) : items.isError ? (
+        ) : !isPicker && items.isError ? (
           <p className="text-destructive text-sm" role="alert">
             {t(errorKey(items.error))}
           </p>
-        ) : items.data.length === 0 ? (
+        ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {t(`${keyPrefix}.empty`)}
           </p>
@@ -409,7 +475,7 @@ function ConnectorPicker({
             className="flex max-h-80 flex-col gap-1 overflow-y-auto"
             aria-label={t(`${keyPrefix}.pickTitle`)}
           >
-            {items.data.map((item) => (
+            {rows.map((item) => (
               <li
                 key={item.id}
                 className="hover:bg-muted flex min-h-10 items-center justify-between gap-2 rounded-md px-2"
@@ -538,6 +604,9 @@ export function errorKey(
   }
   if (error.code === "google_drive.not_connecting_user") {
     return "agents.sources.connectors.errors.notYours";
+  }
+  if (error.code === "google_drive.reconnect_required") {
+    return "agents.sources.connectors.errors.reconnect";
   }
   if (error.code?.endsWith(".unconfigured")) {
     return "agents.sources.connectors.errors.unconfigured";

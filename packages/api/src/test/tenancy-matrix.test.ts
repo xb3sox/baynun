@@ -263,6 +263,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /integrations/google-drive/authorize", "admin", 503],
   ["GET /integrations/google-drive", "admin", 200],
   ["GET /integrations/google-drive/files", "admin", 404],
+  ["POST /integrations/google-drive/picker", "admin", 503],
   ["POST /integrations/google-drive/import", "admin", 422],
   ["DELETE /integrations/google-drive", "admin", 404],
   ["GET /channels/email/inboxes", "admin", 200],

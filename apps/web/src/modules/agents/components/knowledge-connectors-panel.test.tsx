@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   replace: vi.fn<(url: string, options?: unknown) => void>(),
   search: "",
   toast: vi.fn<(toast: unknown) => void>(),
+  picker: vi.fn<(session: unknown, options: unknown) => Promise<unknown[]>>(),
 }));
 
 vi.mock("../../../../env.client", () => ({ default: {} }));
@@ -35,6 +36,8 @@ vi.mock("@workspace/i18n", () => ({
   }),
 }));
 vi.mock("@workspace/ui-web/toast", () => ({ toast: { add: state.toast } }));
+// A fake Google Picker: nothing loads from Google.
+vi.mock("../lib/google-picker", () => ({ openGooglePicker: state.picker }));
 
 const fetchMock = vi.fn<typeof fetch>();
 const NOTION = "/api/organizations/org-1/integrations/notion";
@@ -99,6 +102,7 @@ describe("KnowledgeConnectorsPanel", () => {
     state.push.mockReset();
     state.replace.mockReset();
     state.toast.mockReset();
+    state.picker.mockReset();
     state.search = "";
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("matchMedia", desktopMedia);
@@ -180,29 +184,23 @@ describe("KnowledgeConnectorsPanel", () => {
     });
   });
 
-  it("picks Drive files and imports them on a schedule", async () => {
+  it("picks Drive files in Google Picker and imports them on a schedule", async () => {
+    state.picker.mockResolvedValue([
+      {
+        id: "1DocFixtureAAAAAAAAAAAAAAAA",
+        name: "Shipping FAQ",
+        isFolder: false,
+      },
+      { id: "1FolderFixtureBBBBBBBBBBBBB", name: "Policies", isFolder: true },
+    ]);
     await render({
-      [`GET ${DRIVE}`]: () => Response.json({ isConnected: true }),
-      [`GET ${DRIVE}/files`]: () =>
+      [`GET ${DRIVE}`]: () =>
+        Response.json({ isConnected: true, needsReconnect: false }),
+      [`POST ${DRIVE}/picker`]: () =>
         Response.json({
-          files: [
-            {
-              id: "1DocFixtureAAAAAAAAAAAAAAAA",
-              name: "Shipping FAQ",
-              mimeType: "application/vnd.google-apps.document",
-              isFolder: false,
-              modifiedAt: null,
-              url: null,
-            },
-            {
-              id: "1FolderFixtureBBBBBBBBBBBBB",
-              name: "Policies",
-              mimeType: "application/vnd.google-apps.folder",
-              isFolder: true,
-              modifiedAt: null,
-              url: null,
-            },
-          ],
+          accessToken: "ya29.fake",
+          apiKey: "picker-key",
+          appId: "123456789012",
         }),
       [`POST ${DRIVE}/import`]: () =>
         Response.json(
@@ -228,11 +226,27 @@ describe("KnowledgeConnectorsPanel", () => {
     await act(async () =>
       findButton("agents.sources.connectors.googleDrive.choose")!.click(),
     );
+    // Nothing is listed from Drive: drive.file sees only what is picked.
+    expect(document.body.textContent).toContain(
+      "agents.sources.connectors.googleDrive.empty",
+    );
+    expect(
+      fetchMock.mock.calls.some(([input]) => pathOf(input).endsWith("/files")),
+    ).toBe(false);
+    await act(async () =>
+      findButton("agents.sources.connectors.googleDrive.openPicker")!.click(),
+    );
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Shipping FAQ"),
     );
-    const checkbox = document.querySelector<HTMLElement>('[role="checkbox"]');
-    await act(async () => checkbox!.click());
+    expect(state.picker).toHaveBeenCalledWith(
+      { accessToken: "ya29.fake", apiKey: "picker-key", appId: "123456789012" },
+      { locale: "en", maxItems: 20 },
+    );
+    // Picked files start ticked.
+    expect(
+      boxes().filter((box) => box.getAttribute("aria-checked") === "true"),
+    ).toHaveLength(1);
     await act(async () =>
       findButton('agents.sources.connectors.import {"count":1}')!.click(),
     );
@@ -284,21 +298,14 @@ describe("KnowledgeConnectorsPanel", () => {
   });
 
   it("says when a large folder left files for the next import", async () => {
+    state.picker.mockResolvedValue([
+      { id: "1FolderFixtureBBBBBBBBBBBBB", name: "Policies", isFolder: true },
+    ]);
     await render({
-      [`GET ${DRIVE}`]: () => Response.json({ isConnected: true }),
-      [`GET ${DRIVE}/files`]: () =>
-        Response.json({
-          files: [
-            {
-              id: "1FolderFixtureBBBBBBBBBBBBB",
-              name: "Policies",
-              mimeType: "application/vnd.google-apps.folder",
-              isFolder: true,
-              modifiedAt: null,
-              url: null,
-            },
-          ],
-        }),
+      [`GET ${DRIVE}`]: () =>
+        Response.json({ isConnected: true, needsReconnect: false }),
+      [`POST ${DRIVE}/picker`]: () =>
+        Response.json({ accessToken: "t", apiKey: "k", appId: "1" }),
       [`POST ${DRIVE}/import`]: () =>
         Response.json(
           {
@@ -318,6 +325,9 @@ describe("KnowledgeConnectorsPanel", () => {
     await act(async () =>
       findButton("agents.sources.connectors.googleDrive.choose")!.click(),
     );
+    await act(async () =>
+      findButton("agents.sources.connectors.googleDrive.openPicker")!.click(),
+    );
     await vi.waitFor(() =>
       expect(findButton("agents.sources.connectors.importFolder")).toBeTruthy(),
     );
@@ -332,6 +342,34 @@ describe("KnowledgeConnectorsPanel", () => {
         }),
       ),
     );
+  });
+
+  it("asks an older drive.readonly connection to reconnect, keeping it until then (#822)", async () => {
+    await render({
+      [`GET ${DRIVE}`]: () =>
+        Response.json({ isConnected: true, needsReconnect: true }),
+      [`POST ${DRIVE}/authorize`]: () =>
+        Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth" }),
+    });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(
+        "agents.sources.connectors.googleDrive.reconnectNotice",
+      ),
+    );
+    // No picking with the old grant; disconnect stays.
+    expect(
+      findButton("agents.sources.connectors.googleDrive.choose"),
+    ).toBeUndefined();
+    expect(findButton("agents.sources.connectors.disconnect")).toBeTruthy();
+    await act(async () =>
+      findButton("agents.sources.connectors.googleDrive.reconnect")!.click(),
+    );
+    await vi.waitFor(() =>
+      expect(state.push).toHaveBeenCalledWith(
+        "https://accounts.google.com/o/oauth2/v2/auth",
+      ),
+    );
+    expect(state.picker).not.toHaveBeenCalled();
   });
 
   it("disconnects after confirming", async () => {
@@ -395,6 +433,11 @@ describe("connector helpers", () => {
     expect(errorKey(new RecordsApiError(502, "notion.unauthorized", "x"))).toBe(
       "agents.sources.connectors.errors.reconnect",
     );
+    expect(
+      errorKey(
+        new RecordsApiError(409, "google_drive.reconnect_required", "x"),
+      ),
+    ).toBe("agents.sources.connectors.errors.reconnect");
     expect(errorKey(new Error("x"))).toBe(
       "agents.sources.connectors.errors.generic",
     );

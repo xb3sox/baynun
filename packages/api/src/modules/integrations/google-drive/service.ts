@@ -1,8 +1,8 @@
 /**
  * Google Drive knowledge connector (issue #513), slice 2: OAuth connect
- * (offline, read-only), list Docs and text files (optionally in a folder),
- * and read one as text. Every call goes through safe HTTP to Google; tests
- * pass a fake.
+ * (offline, `drive.file`: only what the owner picks in Google Picker, issue
+ * #822), list Docs and text files (optionally in a folder), and read one as
+ * text. Every call goes through safe HTTP to Google; tests pass a fake.
  */
 import * as z from "zod";
 
@@ -19,7 +19,10 @@ const OAUTH_HOST = "oauth2.googleapis.com";
 const DRIVE_HOST = "www.googleapis.com";
 const DRIVE_API = `https://${DRIVE_HOST}/drive/v3`;
 const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-export const GOOGLE_DRIVE_SCOPE =
+/** Per-file access: the files and folders the owner picks (issue #822). */
+export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/** Grants made before #822: the whole Drive, read-only. */
+export const LEGACY_GOOGLE_DRIVE_SCOPE =
   "https://www.googleapis.com/auth/drive.readonly";
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_LIST_BYTES = 1_048_576;
@@ -41,6 +44,21 @@ export const GOOGLE_DRIVE_REFRESH_TOKEN_SECRET =
   GOOGLE_DRIVE_CONNECTOR.tokenSecret;
 /** Who connected: only they browse and import, it is their Drive. */
 export const GOOGLE_DRIVE_CONNECTED_BY_SECRET = `${GOOGLE_DRIVE_CONNECTOR.secretPrefix}connected_by`;
+/** The scopes Google granted; missing on grants made before #822. */
+export const GOOGLE_DRIVE_SCOPE_SECRET = `${GOOGLE_DRIVE_CONNECTOR.secretPrefix}scope`;
+
+/**
+ * A `drive.file` grant: the browser may get its access token for Google
+ * Picker. A `drive.readonly` grant (or one with no stored scope) keeps
+ * importing and re-syncing, but its token never leaves the server: the
+ * owner is asked to reconnect.
+ */
+export function isFileScopedGrant(scope: string | null | undefined): boolean {
+  const scopes = new Set(scope?.split(" ") ?? []);
+  return (
+    scopes.has(GOOGLE_DRIVE_SCOPE) && !scopes.has(LEGACY_GOOGLE_DRIVE_SCOPE)
+  );
+}
 
 export interface GoogleDriveHttpDeps {
   safeHttpDeps?: SafeHttpDeps;
@@ -60,6 +78,7 @@ export const driveIdSchema = z
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).optional(),
+  scope: z.string().optional(),
 });
 
 const fileSchema = z.object({
@@ -102,7 +121,7 @@ export function buildGoogleDriveAuthorizeUrl(input: {
 export async function exchangeGoogleDriveCode(
   input: GoogleAppCredentials & { code: string; redirectUri: string },
   deps: GoogleDriveHttpDeps = {},
-): Promise<{ refreshToken: string }> {
+): Promise<{ refreshToken: string; scope: string }> {
   const response = await oauthRequest(
     "/token",
     {
@@ -121,7 +140,11 @@ export async function exchangeGoogleDriveCode(
       message: `Google token exchange failed with HTTP ${response.status}`,
     });
   }
-  return { refreshToken: parsed.refresh_token };
+  // Google returns the granted scopes; without them, what was asked for.
+  return {
+    refreshToken: parsed.refresh_token,
+    scope: parsed.scope?.trim() || GOOGLE_DRIVE_SCOPE,
+  };
 }
 
 /** A short-lived access token for the stored refresh token. */
