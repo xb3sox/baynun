@@ -5,7 +5,9 @@ name: CI / Visual baselines
 # owner reviews the PNG diff. Runs when the `update-visual-baselines` label is
 # added to a same-repo PR, or manually on a branch.
 #
-# Two jobs, so PR code never runs with a write token:
+# Two jobs, so the render (PR code, dependencies, browsers) never holds a
+# write token. Not a boundary against the PR author: a same-repo PR's own
+# copy of this file is what runs.
 # - render: read-only token, no secrets. Runs the visual specs with
 #   --update-snapshots, then again without it to prove the captures are
 #   stable, and uploads the baselines.
@@ -20,7 +22,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Keyed on the label too: adding any other label must not cancel a run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'dispatch' }}
   cancel-in-progress: true
 
 permissions: {}
@@ -41,7 +44,9 @@ jobs:
     name: Render visual baselines
     # Same-repo PRs only: a fork's PR never reaches the commit job.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref_type == 'branch' &&
+       github.ref_name != github.event.repository.default_branch) ||
       (github.event.label.name == 'update-visual-baselines' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     # Same runner image as the gate (`e2e-web.yml`): fonts and anti-aliasing
@@ -77,12 +82,16 @@ jobs:
       # a stable page height; captures run with reduced motion and
       # toHaveScreenshot's default `animations: "disabled"`.
       - name: 📸 Capture baselines
+        env:
+          VISUAL_TEXT_LOG: "1"
         run: >-
           pnpm with-env pnpm --filter web exec playwright test
           e2e/specs/visual.spec.ts e2e/specs/visual.authenticated.spec.ts
           --project='chrome*' --update-snapshots=changed
 
       - name: 🔁 Prove the captures are stable
+        env:
+          VISUAL_TEXT_LOG: "1"
         run: >-
           pnpm with-env pnpm --filter web exec playwright test
           e2e/specs/visual.spec.ts e2e/specs/visual.authenticated.spec.ts

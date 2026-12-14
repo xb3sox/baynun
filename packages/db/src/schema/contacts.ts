@@ -20,7 +20,7 @@ import {
   createUpdateSchema,
 } from "../lib/zod";
 import { organization, user } from "./auth";
-import { contact } from "./conversations";
+import { contact, conversation } from "./conversations";
 
 import type * as z from "zod";
 
@@ -140,6 +140,54 @@ export const contactSegment = pgTable(
 );
 
 /**
+ * Per-contact memory (issue #603): a short reflection the worker writes
+ * after a conversation with an identified contact (what happened, why, the
+ * next step), read back into the prompt when the contact returns. Model
+ * output about a person: personal data. One row per conversation; both FKs
+ * are tenant-qualified and cascade, so a contact erase, a contact delete or
+ * a retention sweep of the conversation removes it.
+ */
+export const contactMemory = pgTable(
+  "contact_memory",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text().notNull(),
+    conversationId: text().notNull(),
+    happened: text().notNull(),
+    why: text().notNull(),
+    nextStep: text().notNull(),
+    model: text(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    foreignKey({
+      name: "contact_memory_contact_workspace_fk",
+      columns: [t.contactId, t.workspaceId],
+      foreignColumns: [contact.id, contact.workspaceId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "contact_memory_conversation_workspace_fk",
+      columns: [t.conversationId, t.workspaceId],
+      foreignColumns: [conversation.id, conversation.workspaceId],
+    }).onDelete("cascade"),
+    uniqueIndex("contact_memory_conversation_idx").on(t.conversationId),
+    index("contact_memory_workspace_contact_updated_idx").on(
+      t.workspaceId,
+      t.contactId,
+      t.updatedAt,
+    ),
+    index("contact_memory_contact_idx").on(t.contactId),
+  ],
+);
+
+/**
  * The workspace's widget identity secret (issue #514): the website signs its
  * user id with it (HMAC-SHA256) so the widget's identity can be trusted.
  * Stored only as a secrets-vault envelope; rotating replaces it, so every
@@ -183,6 +231,8 @@ export const insertContactFieldSchema = createInsertSchema(contactField);
 export const selectContactFieldSchema = createSelectSchema(contactField);
 export const updateContactFieldSchema = createUpdateSchema(contactField);
 
+export const selectContactMemorySchema = createSelectSchema(contactMemory);
+
 export const insertContactNoteSchema = createInsertSchema(contactNote);
 export const selectContactNoteSchema = createSelectSchema(contactNote);
 
@@ -190,5 +240,6 @@ export const insertContactSegmentSchema = createInsertSchema(contactSegment);
 export const selectContactSegmentSchema = createSelectSchema(contactSegment);
 
 export type SelectContactField = z.infer<typeof selectContactFieldSchema>;
+export type SelectContactMemory = z.infer<typeof selectContactMemorySchema>;
 export type SelectContactNote = z.infer<typeof selectContactNoteSchema>;
 export type SelectContactSegment = z.infer<typeof selectContactSegmentSchema>;

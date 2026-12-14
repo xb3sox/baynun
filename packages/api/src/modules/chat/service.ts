@@ -51,6 +51,7 @@ import {
   getWebLookupQuota,
 } from "../billing/entitlements";
 import { notifyQuotaThresholds } from "../billing/quota-notice";
+import { loadPromptMemory } from "../contacts/memory";
 import { createTraceProvider } from "../core/adapters/trace-adapter";
 import { createChatwootEscalationAdapter } from "../escalation/chatwoot-adapter";
 import {
@@ -176,6 +177,7 @@ import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
 import type { AuditTx } from "../audit/service";
+import type { PromptMemory } from "../contacts/memory";
 import type { VectorSearchResult } from "../core/contracts";
 import type {
   EscalationAttachment,
@@ -1028,9 +1030,12 @@ async function queueChannelReply(
 export function fitPublicPrompt<
   Chunk,
   Message extends { role: "user" | "assistant"; content: string },
+  Memory = never,
 >(input: {
-  buildSystem: (chunks: Chunk[]) => string;
+  buildSystem: (chunks: Chunk[], memory: Memory[]) => string;
   chunks: Chunk[];
+  /** The contact's memory (issue #603), newest first. */
+  memory?: Memory[];
   history: Message[];
   newMessage: string;
   /** The new message without attachment summaries. */
@@ -1048,6 +1053,7 @@ export function fitPublicPrompt<
       budget: PUBLIC_PROMPT_TOKEN_BUDGET,
       buildSystem: input.buildSystem,
       chunks: input.chunks,
+      memory: input.memory,
       history: input.history,
       newMessage,
     });
@@ -1074,7 +1080,7 @@ export function fitPublicPrompt<
     {
       workspaceId: input.workspaceId,
       agentId: input.agentId,
-      systemTokens: estimatePromptTokens(input.buildSystem([])),
+      systemTokens: estimatePromptTokens(input.buildSystem([], [])),
       messageTokens: estimatePromptTokens(input.plainMessage),
       budget: PUBLIC_PROMPT_TOKEN_BUDGET,
     },
@@ -1149,6 +1155,13 @@ interface GroundedChatTurnInput {
   ) => Promise<Buffer | undefined>;
   /** Called with the stored visitor message id once this turn is recorded. */
   onVisitorMessageStored?: (messageId: string) => void;
+  /**
+   * Runs once the conversation exists, before the contact's memory is read
+   * (issue #603): the widget links a verified identity here, so a new
+   * conversation's first reply already knows the returning contact. A
+   * failure answers without memory.
+   */
+  beforeMemoryLoad?: (conversationId: string) => Promise<void>;
 }
 
 /**
@@ -1527,8 +1540,15 @@ async function runGroundedChatTurn(
     tools: actionTools,
     priorToolIds,
   });
-  const buildSystem = (chunks: VectorSearchResult[]) =>
+  // Per-contact memory (issue #603): loaded once the conversation exists,
+  // below; the budget check before it needs none.
+  let promptMemory: PromptMemory[] = [];
+  const buildSystem = (
+    chunks: VectorSearchResult[],
+    memory: PromptMemory[] = promptMemory,
+  ) =>
     buildGroundedSystemPrompt({
+      contactMemory: memory,
       baseInstructions: interpolatedBaseInstructions,
       refusalPhrase,
       chunks,
@@ -2165,12 +2185,35 @@ async function runGroundedChatTurn(
   // nothing left dropped, so they neither ground the answer nor get cited
   // or quoted (#606 review).
   const screenedChunks = screenRetrievedChunks(retrieval.chunks);
+  // An identified contact's reflections from earlier conversations (#603).
+  // A failed read answers without memory.
+  if (input.beforeMemoryLoad) {
+    await input.beforeMemoryLoad(convId).catch((error: unknown) => {
+      logger.error(
+        { error, workspaceId: input.workspaceId, conversationId: convId },
+        "Linking the contact before reading its memory failed",
+      );
+    });
+  }
+  promptMemory =
+    input.channel === "playground"
+      ? []
+      : await loadPromptMemory(input.workspaceId, convId).catch(
+          (error: unknown) => {
+            logger.error(
+              { error, workspaceId: input.workspaceId, conversationId: convId },
+              "Loading contact memory failed",
+            );
+            return [];
+          },
+        );
   // Public chat: one token budget for system + context + history + the new
   // message (issue #147). Chunks the model does not see are not cited.
   const prompt = isPublicSurface
     ? fitPublicPrompt({
         buildSystem,
         chunks: screenedChunks,
+        memory: promptMemory,
         history: modelHistory,
         newMessage: newModelMessage,
         plainMessage: neutralizeDirectiveTokens(latestUserMessage.content),

@@ -520,6 +520,9 @@ export const conversationAnalysis = pgTable(
     model: text(),
     analyzedThrough: timestamp(),
     analyzedAt: timestamp(),
+    // Staff deleted this conversation's contact memory (issue #603): a
+    // later re-analysis writes no reflection for it again.
+    memoryForgotten: boolean().notNull().default(false),
     attempts: integer().notNull().default(0),
     nextAttemptAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),

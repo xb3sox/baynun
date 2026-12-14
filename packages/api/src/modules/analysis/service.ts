@@ -48,7 +48,12 @@ import { checkWorkspaceSpendCap } from "../abuse/service";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { deliverPendingChannelReplies } from "../channels/push";
+import { detectVisitorInjection } from "../chat/injection-guard";
 import { calculateModelCostUsd } from "../chat/model-gateway";
+import {
+  identifiedContactOf,
+  storeContactReflection,
+} from "../contacts/memory";
 import {
   REOPEN_SYSTEM_MESSAGES,
   transitionConversation,
@@ -384,6 +389,8 @@ async function storeAnalysis(input: {
   /** The latest AI reply was a refusal (the unresolved-inquiry signal). */
   lastReplyRefused: boolean;
   settings: ReturnType<typeof resolveAnalysisSettings>;
+  /** The identified contact the reflection is for (issue #603). */
+  memoryContactId: string | null;
   /**
    * What the customer reads when the conversation is handed off; null when
    * this result does not hand off (handoff off, or not negative).
@@ -452,6 +459,15 @@ async function storeAnalysis(input: {
         nextAttemptAt: null,
       })
       .where(eq(conversationAnalysis.conversationId, input.conversationId));
+    if (input.memoryContactId && analysis.reflection) {
+      await storeContactReflection(tx, {
+        workspaceId: input.workspaceId,
+        contactId: input.memoryContactId,
+        conversationId: input.conversationId,
+        model: input.modelName,
+        ...analysis.reflection,
+      });
+    }
 
     const triage = triageFromRules(
       input.settings.rules,
@@ -596,11 +612,22 @@ async function analyzeConversation(
   const settings = resolveAnalysisSettings(row.analysisSettings);
   const language = analysisLanguage(row.branding, transcript);
   const modelName = deps.modelName ?? aiConfig.utilityModel;
+  // Per-contact memory (issue #603): the same call reflects on the
+  // conversation for an identified contact; anonymous visitors get none.
+  // A visitor turn the injection guard flags (#606) could be reworded
+  // into a reflection that reads like an instruction: no memory then.
+  const hasFlaggedTurn = transcript.some(
+    (line) => line.role === "visitor" && detectVisitorInjection(line.content),
+  );
+  const memoryContactId = hasFlaggedTurn
+    ? null
+    : await identifiedContactOf(claimed.workspaceId, claimed.id);
   const result = await extractConversationAnalysis({
     model: deps.model ?? resolveLanguageModel(modelName),
     language,
     fields: settings.fields,
     transcript,
+    reflect: memoryContactId !== null,
   });
   await recordUsage({
     workspaceId: claimed.workspaceId,
@@ -622,6 +649,7 @@ async function analyzeConversation(
     analysis: result.analysis,
     lastReplyRefused: lastReplyRefused(transcript),
     settings,
+    memoryContactId,
     // In the agent's language (else the customer's), like its replies.
     handoffNotice:
       settings.negativeSentimentHandoff &&

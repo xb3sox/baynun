@@ -7,7 +7,7 @@ export const IDENTITY_SIGNING_GUIDE = `// 1. On your server (never in the browse
 import { createHmac } from "node:crypto";
 
 const signature = createHmac("sha256", process.env.WASIL_IDENTITY_SECRET)
-  .update(user.id)
+  .update(userId)
   .digest("hex");
 
 <!-- 2. In the page, before widget.js (leave it out when logged out) -->
