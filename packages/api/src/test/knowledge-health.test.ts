@@ -307,6 +307,23 @@ describe("checkKnowledgeHealth edge cases", () => {
     ]);
   });
 
+  it("reads Q&A chunks in an uploaded file as questions, not labels", () => {
+    const results = checkKnowledgeHealth([
+      text("a", [qa("How long do returns take?", "30 days.")], [], "file"),
+      text("b", [qa("How long does shipping take?", "5 days.")], [], "file"),
+    ]);
+    expect(results.every((r) => r.status === "healthy")).toBe(true);
+  });
+
+  it("treats the same value in another spelling as agreeing", () => {
+    const results = checkKnowledgeHealth([
+      text("a", ["Delivery fee: 25 SAR", PARAGRAPH_RETURNS], [], "file"),
+      text("b", ["Delivery fee: 25.00 SAR", PARAGRAPH_SHIPPING], [], "file"),
+      text("c", ["Delivery fee: 25,0 SAR", PARAGRAPH_ACCOUNT], [], "file"),
+    ]);
+    expect(results.every((r) => r.status === "healthy")).toBe(true);
+  });
+
   it("handles no sources", () => {
     expect(checkKnowledgeHealth([])).toEqual([]);
   });

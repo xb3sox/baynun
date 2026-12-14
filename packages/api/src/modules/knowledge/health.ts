@@ -88,42 +88,44 @@ export function checkKnowledgeHealth(
 }
 
 function prepareSource(source: HealthCheckSource): PreparedSource {
-  const pairs =
-    source.type === "qa"
-      ? source.chunks.flatMap((chunk) => {
-          const pair = parseQaChunkContent(chunk);
-          return pair ? [pair] : [];
-        })
-      : [];
+  // Q&A chunks are recognised by their stored shape, not the source type:
+  // an uploaded Q&A JSON file is a "file" source holding the same chunks.
+  const parts = source.chunks.map((chunk) => ({
+    chunk,
+    pair: parseQaChunkContent(chunk),
+  }));
+  const isAllQa = parts.length > 0 && parts.every((part) => part.pair !== null);
   const text = joinUpTo(
-    source.type === "qa"
-      ? pairs.map((pair) => `${pair.question}\n${pair.answer}`)
-      : source.chunks,
+    parts.map(({ chunk, pair }) =>
+      pair ? `${pair.question}\n${pair.answer}` : chunk,
+    ),
     MAX_COMPARED_CHARS,
   );
 
-  const facts: Fact[] = (
-    source.type === "qa"
-      ? pairs.flatMap((pair) =>
-          toFact(pair.question, pair.answer, MAX_QUESTION_WORDS),
-        )
-      : text.split("\n").flatMap((line) => {
-          const match = FACT_LINE.exec(line.trim());
-          return match
-            ? toFact(match[1] ?? "", match[2] ?? "", MAX_LABEL_WORDS)
-            : [];
-        })
-  ).slice(0, MAX_FACTS);
+  const facts: Fact[] = [];
+  for (const { chunk, pair } of parts) {
+    if (facts.length >= MAX_FACTS) break;
+    if (pair) {
+      facts.push(...toFact(pair.question, pair.answer, MAX_QUESTION_WORDS));
+      continue;
+    }
+    for (const line of chunk.split("\n")) {
+      const match = FACT_LINE.exec(line.trim());
+      if (match) {
+        facts.push(...toFact(match[1] ?? "", match[2] ?? "", MAX_LABEL_WORDS));
+      }
+    }
+  }
 
   return {
     id: source.id,
     name: source.name,
     isReadable: isReadable(
       text,
-      source.type === "qa" ? MIN_QA_LETTERS : MIN_LETTERS,
+      source.type === "qa" || isAllQa ? MIN_QA_LETTERS : MIN_LETTERS,
     ),
     shingles: shinglesOf(text),
-    facts,
+    facts: facts.slice(0, MAX_FACTS),
   };
 }
 
@@ -183,11 +185,18 @@ function toFact(label: string, value: string, maxWords: number): Fact[] {
   ];
 }
 
-/** "1,000" is a thousand; "2,5" is two and a half. */
+/**
+ * One spelling per value: "1,000" is a thousand, "2,5" is two and a half,
+ * and "25.00" is 25.
+ */
 function toNumber(text: string): string {
-  return /^\d{1,3}(?:,\d{3})+$/.test(text)
+  const plain = /^\d{1,3}(?:,\d{3})+$/.test(text)
     ? text.replace(/,/g, "")
     : text.replace(",", ".");
+  // Long digit runs (phone, account numbers) stay exact strings.
+  if (plain.replace(".", "").length > 15) return plain;
+  const value = Number(plain);
+  return Number.isFinite(value) ? String(value) : plain;
 }
 
 /** Pairs of sources that state the same labelled fact with other numbers. */
