@@ -2,9 +2,8 @@
  * Push for connected mailboxes (issue #523): registering and renewing the
  * Gmail watch / Graph subscription, and turning a verified push into stored
  * email on the mailbox's inbox. From there it is the email channel's flow:
- * conversation threading and the agent's answer, kept as a draft for staff
- * approval (replies through the mailbox are a later slice, so a pushed
- * email is never auto-sent through the platform's own mail transport).
+ * conversation threading and the agent's answer, by the inbox's reply mode
+ * (a draft for approval, or sent), sent from the mailbox itself (send.ts).
  */
 import { and, eq, isNull, or, sql } from "@workspace/db";
 import { emailChannel, emailMailbox } from "@workspace/db/schema";
@@ -169,8 +168,8 @@ export async function syncMailbox(
       )
       .limit(1);
     if (!inbox || inbox.status === "disabled") return 0;
-    // Draft only until replies are sent through the mailbox itself.
-    const channel = { ...inbox, replyMode: "draft" as const };
+    // The inbox's own reply mode: replies go out through the mailbox.
+    const channel = inbox;
 
     let stored = 0;
     let cursor = listed.cursor;
