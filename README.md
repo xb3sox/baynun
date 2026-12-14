@@ -1,4 +1,4 @@
-# Wasil
+# Baynun
 
 Arabic-first customer AI operations platform (monorepo: Next.js web app, API, DB, worker).
 
@@ -65,7 +65,7 @@ The compose project is now `wasil`, so containers and volumes are named `wasil-*
 
 ## Updating from TurboStarter
 
-Wasil is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Wasil's history, and every later update conflicts again.
+Baynun is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Baynun's history, and every later update conflicts again.
 
 ```bash
 # Once per clone
@@ -82,8 +82,8 @@ git merge-base --is-ancestor upstream/main HEAD && echo "upstream merged"
 git push -u origin chore/upstream-<version>
 ```
 
-- Conflicts: keep Wasil's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Wasil removed (mobile app, `es` locale).
-- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Wasil's version when they conflict.
+- Conflicts: keep Baynun's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Baynun removed (mobile app, `es` locale).
+- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Baynun's version when they conflict.
 - Open the PR into `main` with the `human` label, and never auto-merge it. It must land as a merge commit: a squash merge drops upstream from the history, and the next update starts from the old base again.
 
 ### Landing the upstream PR
