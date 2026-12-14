@@ -12,6 +12,7 @@ import {
 
 import { env } from "../env";
 import {
+  APPEND_ONLY_TRIGGERS,
   createRestoreCheckDatabase,
   formatRestoreCheckReport,
   listBucketKeys,
@@ -105,7 +106,7 @@ describe("restore:check", () => {
     expect(report.pendingMigrations).toEqual([]);
     expect(report.pgvector.problem).toBeNull();
     expect(report.triggers.every((trigger) => trigger.enabled)).toBe(true);
-    expect(report.triggers).toHaveLength(5);
+    expect(report.triggers).toHaveLength(APPEND_ONLY_TRIGGERS.length);
     expect(report.objects.missing).toEqual([]);
     expect(report.objects.pendingWithoutFile).toEqual([]);
     expect(report.objects.checked).toBe(1);
