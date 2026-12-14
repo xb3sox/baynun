@@ -47,16 +47,28 @@ export const GOOGLE_DRIVE_CONNECTED_BY_SECRET = `${GOOGLE_DRIVE_CONNECTOR.secret
 /** The scopes Google granted; missing on grants made before #822. */
 export const GOOGLE_DRIVE_SCOPE_SECRET = `${GOOGLE_DRIVE_CONNECTOR.secretPrefix}scope`;
 
+/** Scopes a picker token may carry besides `drive.file`: identity only. */
+const PICKER_SAFE_SCOPES: ReadonlySet<string> = new Set([
+  GOOGLE_DRIVE_SCOPE,
+  "openid",
+  "email",
+  "profile",
+  "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/userinfo.profile",
+]);
+
 /**
- * A `drive.file` grant: the browser may get its access token for Google
- * Picker. A `drive.readonly` grant (or one with no stored scope) keeps
- * importing and re-syncing, but its token never leaves the server: the
- * owner is asked to reconnect.
+ * A `drive.file` grant and nothing broader (an allow-list): the browser may
+ * get its access token for Google Picker. Any other grant (`drive.readonly`
+ * from before #822, full `drive`, or no stored scope) keeps importing and
+ * re-syncing, but its token never leaves the server: the owner is asked to
+ * reconnect.
  */
 export function isFileScopedGrant(scope: string | null | undefined): boolean {
-  const scopes = new Set(scope?.split(" ") ?? []);
+  const scopes = (scope ?? "").split(" ").filter(Boolean);
   return (
-    scopes.has(GOOGLE_DRIVE_SCOPE) && !scopes.has(LEGACY_GOOGLE_DRIVE_SCOPE)
+    scopes.includes(GOOGLE_DRIVE_SCOPE) &&
+    scopes.every((value) => PICKER_SAFE_SCOPES.has(value))
   );
 }
 
@@ -140,10 +152,11 @@ export async function exchangeGoogleDriveCode(
       message: `Google token exchange failed with HTTP ${response.status}`,
     });
   }
-  // Google returns the granted scopes; without them, what was asked for.
+  // The scopes Google granted; none reported, none assumed: the grant then
+  // fails closed (the owner is asked to reconnect).
   return {
     refreshToken: parsed.refresh_token,
-    scope: parsed.scope?.trim() || GOOGLE_DRIVE_SCOPE,
+    scope: parsed.scope?.trim() ?? "",
   };
 }
 

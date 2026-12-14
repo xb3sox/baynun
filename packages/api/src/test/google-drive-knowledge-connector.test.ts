@@ -36,6 +36,7 @@ import {
 import {
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
+  GOOGLE_DRIVE_SCOPE,
   GOOGLE_DRIVE_SCOPE_SECRET,
   LEGACY_GOOGLE_DRIVE_SCOPE,
 } from "../modules/integrations/google-drive/service";
@@ -104,6 +105,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//fixture-refresh",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     // Notion stays connected: the prefixes do not overlap.
     await connectNotion({
@@ -165,6 +167,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//race",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
     const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, {
@@ -216,6 +219,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//mine",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     await expect(readOwnGoogleDriveGrant(ws.id, ws.userId)).resolves.toEqual({
       refreshToken: "1//mine",
@@ -238,6 +242,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: other,
       refreshToken: "1//theirs",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     await expect(readOwnGoogleDriveGrant(ws.id, other)).resolves.toMatchObject({
       refreshToken: "1//theirs",
@@ -253,6 +258,7 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//dupe",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     const item = { agentId: ws.agentId, externalId: "file-dupe" };
     const grant = await readOwnGoogleDriveGrant(ws.id, ws.userId);
@@ -313,11 +319,24 @@ describe("Issue #513: Google Drive knowledge connector", () => {
       googleDrivePickerSession(ws.id, ws.userId),
     ).rejects.toMatchObject({ code: "google_drive.not_connected" });
 
-    // Connected with drive.file (the default since #822).
+    // Google reported no scope: fails closed.
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//noscope",
+      scope: "",
+    });
+    await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
+      isConnected: true,
+      needsReconnect: true,
+    });
+
+    // Connected with drive.file (what #822 asks for).
     await connectGoogleDrive({
       workspaceId: ws.id,
       userId: ws.userId,
       refreshToken: "1//file",
+      scope: GOOGLE_DRIVE_SCOPE,
     });
     await expect(readGoogleDriveStatus(ws.id)).resolves.toEqual({
       isConnected: true,

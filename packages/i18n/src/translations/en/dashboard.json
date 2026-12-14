@@ -1535,9 +1535,8 @@
           "connectedToast": "Google Drive connected",
           "choose": "Choose files",
           "pickTitle": "Choose Drive files",
-          "pickDescription": "Choose Google Docs, text files or folders in Google Drive. Only what you choose is shared.",
+          "pickDescription": "Files you chose in Google Drive. Only what you choose is shared; to add a folder's files, open it in Google Drive and choose them.",
           "empty": "Nothing chosen yet. Choose files or folders in Google Drive.",
-          "openPicker": "Choose in Google Drive",
           "reconnectNotice": "Google Drive now asks you to choose each file or folder. Reconnect, then choose your files again so they keep syncing.",
           "reconnect": "Reconnect"
         },

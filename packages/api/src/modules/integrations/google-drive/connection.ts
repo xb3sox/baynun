@@ -21,7 +21,6 @@ import {
   GOOGLE_DRIVE_CONNECTED_BY_SECRET,
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
-  GOOGLE_DRIVE_SCOPE,
   GOOGLE_DRIVE_SCOPE_SECRET,
   isFileScopedGrant,
 } from "./service";
@@ -33,13 +32,13 @@ interface RequestMeta {
 
 /**
  * Stores (or replaces) the workspace's Drive refresh token, encrypted, with
- * the scopes Google granted (default: `drive.file`).
+ * the scopes Google granted.
  */
 export async function connectGoogleDrive(input: {
   workspaceId: string;
   userId: string;
   refreshToken: string;
-  scope?: string;
+  scope: string;
   requestMeta?: RequestMeta;
 }): Promise<void> {
   await db.transaction(async (tx) => {
@@ -64,7 +63,7 @@ export async function connectGoogleDrive(input: {
     await upsertConnectorSecret(tx, {
       workspaceId: input.workspaceId,
       name: GOOGLE_DRIVE_SCOPE_SECRET,
-      value: input.scope ?? GOOGLE_DRIVE_SCOPE,
+      value: input.scope,
       userId: input.userId,
     });
     await recordAuditEvent(

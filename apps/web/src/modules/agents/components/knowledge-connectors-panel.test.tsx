@@ -226,19 +226,14 @@ describe("KnowledgeConnectorsPanel", () => {
     await act(async () =>
       findButton("agents.sources.connectors.googleDrive.choose")!.click(),
     );
-    // Nothing is listed from Drive: drive.file sees only what is picked.
-    expect(document.body.textContent).toContain(
-      "agents.sources.connectors.googleDrive.empty",
+    // Google Picker opens first, then the dialog with what was chosen;
+    // nothing is listed from Drive (drive.file sees only what is picked).
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("Shipping FAQ"),
     );
     expect(
       fetchMock.mock.calls.some(([input]) => pathOf(input).endsWith("/files")),
     ).toBe(false);
-    await act(async () =>
-      findButton("agents.sources.connectors.googleDrive.openPicker")!.click(),
-    );
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("Shipping FAQ"),
-    );
     expect(state.picker).toHaveBeenCalledWith(
       { accessToken: "ya29.fake", apiKey: "picker-key", appId: "123456789012" },
       { locale: "en", maxItems: 20 },
@@ -325,9 +320,6 @@ describe("KnowledgeConnectorsPanel", () => {
     await act(async () =>
       findButton("agents.sources.connectors.googleDrive.choose")!.click(),
     );
-    await act(async () =>
-      findButton("agents.sources.connectors.googleDrive.openPicker")!.click(),
-    );
     await vi.waitFor(() =>
       expect(findButton("agents.sources.connectors.importFolder")).toBeTruthy(),
     );
@@ -342,6 +334,26 @@ describe("KnowledgeConnectorsPanel", () => {
         }),
       ),
     );
+  });
+
+  it("opens no dialog when Google Picker is cancelled", async () => {
+    state.picker.mockResolvedValue([]);
+    await render({
+      [`GET ${DRIVE}`]: () =>
+        Response.json({ isConnected: true, needsReconnect: false }),
+      [`POST ${DRIVE}/picker`]: () =>
+        Response.json({ accessToken: "t", apiKey: "k", appId: "1" }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        findButton("agents.sources.connectors.googleDrive.choose"),
+      ).toBeTruthy(),
+    );
+    await act(async () =>
+      findButton("agents.sources.connectors.googleDrive.choose")!.click(),
+    );
+    await vi.waitFor(() => expect(state.picker).toHaveBeenCalled());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("asks an older drive.readonly connection to reconnect, keeping it until then (#822)", async () => {

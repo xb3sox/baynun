@@ -140,7 +140,8 @@ const TRUTHY = new Set(["true", "1", "yes", "on", "y", "enabled"]);
 /** The Drive connector is on and Google Picker is configured (#822). */
 export const isGoogleDrivePickerEnabled = (env: Env) =>
   TRUTHY.has(env.GOOGLE_DRIVE_KNOWLEDGE_ENABLED?.trim().toLowerCase() ?? "") &&
-  isSet(env.GOOGLE_DRIVE_PICKER_API_KEY);
+  isSet(env.GOOGLE_DRIVE_PICKER_API_KEY) &&
+  isSet(env.GOOGLE_DRIVE_APP_ID);
 
 /**
  * S3 origins the browser talks to: presigned PUT/GET URLs use the endpoint

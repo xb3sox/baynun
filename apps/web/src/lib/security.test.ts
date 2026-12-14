@@ -152,6 +152,13 @@ describe("buildCsp", () => {
         GOOGLE_DRIVE_KNOWLEDGE_ENABLED: "true",
         GOOGLE_DRIVE_PICKER_API_KEY: "AIza-test",
       }),
+    ).toEqual(["'self'"]);
+    expect(
+      frame({
+        GOOGLE_DRIVE_KNOWLEDGE_ENABLED: "true",
+        GOOGLE_DRIVE_PICKER_API_KEY: "AIza-test",
+        GOOGLE_DRIVE_APP_ID: "123456789012",
+      }),
     ).toEqual(["'self'", "https://docs.google.com"]);
   });
 

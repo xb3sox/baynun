@@ -100,6 +100,18 @@ describe("Google Drive OAuth", () => {
     // Grants stored before #822 have no scope.
     expect(isFileScopedGrant(null)).toBe(false);
     expect(isFileScopedGrant(undefined)).toBe(false);
+    expect(isFileScopedGrant("")).toBe(false);
+    // An allow-list: anything broader keeps its token on the server.
+    expect(
+      isFileScopedGrant(
+        `${GOOGLE_DRIVE_SCOPE} https://www.googleapis.com/auth/drive`,
+      ),
+    ).toBe(false);
+    expect(
+      isFileScopedGrant(
+        `${GOOGLE_DRIVE_SCOPE} https://www.googleapis.com/auth/drive.metadata.readonly`,
+      ),
+    ).toBe(false);
   });
 
   it("signs the state, and refuses another connector's secret", () => {
@@ -136,6 +148,14 @@ describe("Google Drive OAuth", () => {
       client_id: "client-id",
       client_secret: "client-secret-value",
     });
+  });
+
+  it("stores no scope when Google reports none (fails closed)", async () => {
+    const { scope: _scope, ...withoutScope } = token;
+    const { deps } = fakeGoogle(() => ({ status: 200, body: withoutScope }));
+    await expect(
+      exchangeGoogleDriveCode({ ...APP, code: "c", redirectUri: "r" }, deps),
+    ).resolves.toEqual({ refreshToken: "1//fixture-refresh", scope: "" });
   });
 
   it("fails the exchange without a refresh token", async () => {

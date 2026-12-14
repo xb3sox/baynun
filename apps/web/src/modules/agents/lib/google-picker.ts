@@ -1,7 +1,9 @@
 /**
- * Google Picker (issue #822): the owner chooses Drive files and folders,
- * which grants the app's `drive.file` access to exactly those. Loaded on
- * demand from Google; tests mock this module.
+ * Google Picker (issue #822): the owner chooses Drive files, browsing into
+ * folders, which grants the app's `drive.file` access to exactly those.
+ * Folders themselves are not selectable: under `drive.file` a picked folder
+ * grants nothing inside it. Loaded on demand from Google; tests mock this
+ * module.
  */
 
 const GAPI_URL = "https://apis.google.com/js/api.js";
@@ -88,7 +90,7 @@ export async function openGooglePicker(
   return new Promise((resolve) => {
     const view = new picker.DocsView()
       .setIncludeFolders(true)
-      .setSelectFolderEnabled(true)
+      .setSelectFolderEnabled(false)
       .setMimeTypes(PICKABLE_MIMES);
     const instance = new picker.PickerBuilder()
       .setAppId(session.appId)

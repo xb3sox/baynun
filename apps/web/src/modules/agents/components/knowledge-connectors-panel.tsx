@@ -183,7 +183,7 @@ function ConnectorCard({
   orgId: string;
   agentId: string;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -197,12 +197,25 @@ function ConnectorCard({
     retry: (count, error) => !isHiddenStatus(error) && count < 2,
   });
   const [isPicking, setIsPicking] = useState(false);
+  /** Chosen in Google Picker, before the import dialog opens. */
+  const [chosen, setChosen] = useState<ConnectorItem[]>([]);
   useConnectedToast(connector);
   const keyPrefix = `agents.sources.connectors.${connector}` as const;
 
   const connect = useMutation({
     mutationFn: () => calls.authorize(stripLocale(pathname)),
     onSuccess: ({ url }) => router.push(url),
+    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
+  });
+  // Google Picker opens on its own, not over the (modal) import dialog.
+  const pickItems = calls.pick;
+  const choose = useMutation({
+    mutationFn: async () => (pickItems ? pickItems(i18n.language) : []),
+    onSuccess: (items) => {
+      if (items.length === 0) return;
+      setChosen(items);
+      setIsPicking(true);
+    },
     onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
   });
   const disconnect = useMutation({
@@ -288,8 +301,16 @@ function ConnectorCard({
               </Button>
             </>
           ) : (
-            <Button size="sm" onClick={() => setIsPicking(true)}>
-              <Icons.Plus aria-hidden="true" />
+            <Button
+              size="sm"
+              disabled={choose.isPending}
+              onClick={() => (pickItems ? choose.mutate() : setIsPicking(true))}
+            >
+              {choose.isPending ? (
+                <Spinner aria-hidden />
+              ) : (
+                <Icons.Plus aria-hidden="true" />
+              )}
               {t(`${keyPrefix}.choose`)}
             </Button>
           )}
@@ -335,6 +356,7 @@ function ConnectorCard({
           connector={connector}
           orgId={orgId}
           agentId={agentId}
+          chosen={chosen}
           onClose={() => setIsPicking(false)}
         />
       ) : null}
@@ -347,14 +369,17 @@ function ConnectorPicker({
   connector,
   orgId,
   agentId,
+  chosen,
   onClose,
 }: {
   connector: Connector;
   orgId: string;
   agentId: string;
+  /** Items already chosen in Google Picker (Drive); files start ticked. */
+  chosen: readonly ConnectorItem[];
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation("dashboard");
+  const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const calls = connectorApi(connector, orgId);
   const scheduleId = useId();
@@ -365,27 +390,16 @@ function ConnectorPicker({
     enabled: calls.list !== null,
     retry: false,
   });
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  /** Chosen in Google Picker; its files start ticked. */
-  const [chosen, setChosen] = useState<ConnectorItem[]>([]);
-  const pickItems = calls.pick;
-  const choose = useMutation({
-    mutationFn: async () => (pickItems ? pickItems(i18n.language) : []),
-    onSuccess: (items) => {
-      if (items.length === 0) return;
-      setChosen(items);
-      setPicked(
-        new Set(
-          items
-            .filter((item) => !item.isFolder)
-            .slice(0, MAX_ITEMS_PER_IMPORT)
-            .map((item) => item.id),
-        ),
-      );
-    },
-    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
-  });
-  const isPicker = pickItems !== null;
+  const isPicker = calls.pick !== null;
+  const [picked, setPicked] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        chosen
+          .filter((item) => !item.isFolder)
+          .slice(0, MAX_ITEMS_PER_IMPORT)
+          .map((item) => item.id),
+      ),
+  );
   const rows = isPicker ? chosen : (items.data ?? []);
   const [schedule, setSchedule] = useState<Schedule>("manual");
 
@@ -440,23 +454,6 @@ function ConnectorPicker({
             {t(`${keyPrefix}.pickDescription`)}
           </DialogDescription>
         </DialogHeader>
-        {isPicker ? (
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={choose.isPending}
-              onClick={() => choose.mutate()}
-            >
-              {choose.isPending ? (
-                <Spinner aria-hidden />
-              ) : (
-                <Icons.FileText aria-hidden="true" />
-              )}
-              {t("agents.sources.connectors.googleDrive.openPicker")}
-            </Button>
-          </div>
-        ) : null}
         {!isPicker && items.isPending ? (
           <div className="flex flex-col gap-2">
             <Skeleton className="h-8 w-full" />
