@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { STRINGS } from "./i18n";
 import {
   CALL_LIMIT,
   callErrorOf,
@@ -92,5 +93,20 @@ describe("web call minutes (issue #755)", () => {
     expect(callErrorOf(await turnFailure(res("voice.unavailable")))).toBe(
       "failed",
     );
+  });
+});
+
+describe("per-visitor daily call minutes (issue #762)", () => {
+  it("ends the call with the come-back-tomorrow message", async () => {
+    const capped = new Response(
+      JSON.stringify({ code: "voice.visitor_minutes_exhausted" }),
+      { status: 429 },
+    );
+    expect(callErrorOf(await turnFailure(capped))).toBe("daily");
+  });
+
+  it("has the message in English and Arabic", () => {
+    expect(STRINGS.en.callDailyLimit).toMatch(/tomorrow/i);
+    expect(STRINGS.ar.callDailyLimit).toMatch(/غد/);
   });
 });
