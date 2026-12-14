@@ -53,14 +53,20 @@ const identifiedContactSql = sql`(${contact.phone} is not null
   or (${contact.emailTrusted} and ${contact.email} is not null))`;
 
 /**
- * Who may READ memory: stricter than writing. A phone call's caller id can
- * be spoofed, so calls read none; on the widget only a verified website
- * identity counts (a shared browser must not get a merged contact's).
+ * Who may READ memory: stricter than writing, and an allowlist. Only
+ * channels whose platform vouches for the sender (WhatsApp, email,
+ * Telegram, Messenger, Instagram) use the contact's identity as is. Web
+ * chats (widget, hosted, Chatwoot inboxes, the API) need a verified website
+ * identity: a visitor token on a shared browser must not reach a merged
+ * contact's memory. Calls (spoofable caller id), the playground and any
+ * channel added later read none.
  */
-const memoryReaderSql = sql`(case ${conversation.channel}
-  when 'voice' then false
-  when 'widget' then ${contact.externalId} is not null
-  else ${identifiedContactSql} end)`;
+const memoryReaderSql = sql`(case
+  when ${conversation.channel} in ('whatsapp', 'email', 'telegram', 'messenger', 'instagram')
+    then ${identifiedContactSql}
+  when ${conversation.channel} in ('widget', 'hosted', 'chatwoot', 'api')
+    then ${contact.externalId} is not null
+  else false end)`;
 
 /**
  * The conversation's contact when it is identified (and memory is on);

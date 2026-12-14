@@ -328,8 +328,8 @@ describe("Issue #603: per-contact memory", () => {
     expect(await memoryOf(flagged)).toEqual([]);
   });
 
-  it("reads no memory on a phone call or an unverified widget chat", async () => {
-    const read = async (channel: "voice" | "widget") => {
+  it("reads no memory on a phone call or an unverified web chat", async () => {
+    const read = async (channel: "voice" | "widget" | "hosted" | "api") => {
       const id = await newConversation({
         workspaceId: orgA,
         agentId: agentA,
@@ -344,6 +344,8 @@ describe("Issue #603: per-contact memory", () => {
     };
     expect(await read("voice")).toEqual([]);
     expect(await read("widget")).toEqual([]);
+    expect(await read("hosted")).toEqual([]);
+    expect(await read("api")).toEqual([]);
   });
 
   it("cuts named secrets, codes and card expiry dates", () => {
