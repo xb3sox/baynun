@@ -45,6 +45,7 @@ import {
 } from "../retrieval/retrieval-service";
 import { isRefusalText } from "./arabic-text";
 import { loadClarifySet, scoreClarifyRun } from "./clarify-eval";
+import { budgetStop, capCases, isEvalBudgetError } from "./eval-budget";
 import { DEFAULT_GATE_TOLERANCE } from "./eval-gate";
 import {
   ARABIC_EVAL_REFUSAL_PHRASE,
@@ -53,7 +54,6 @@ import {
   summarizeQueryRewrites,
 } from "./golden-arabic";
 import { GOLDEN_HANDBOOK_SECTIONS } from "./golden-handbook";
-import { budgetStop, capCases, isEvalBudgetError } from "./live-eval-budget";
 import {
   analyzeCitations,
   createRagasEvaluationProvider,
@@ -68,13 +68,13 @@ import type {
   ClarifyBenchmarkReport,
   ClarifyCaseResponse,
 } from "./clarify-eval";
+import type { EvalBudget } from "./eval-budget";
 import type { FaithfulnessInput } from "./faithfulness-judge";
 import type {
   ArabicBenchmarkReport,
   ArabicCaseResponse,
   ArabicKnowledgeChunk,
 } from "./golden-arabic";
-import type { EvalBudget } from "./live-eval-budget";
 
 export const goldenSetSchema = z.object({
   version: z.string().min(1),

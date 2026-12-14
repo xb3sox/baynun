@@ -41,7 +41,7 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
-import { budgetStop } from "./live-eval-budget";
+import { budgetStop } from "./eval-budget";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -51,7 +51,7 @@ import {
 } from "./scenario-play";
 
 import type { IModelGateway } from "../core/contracts";
-import type { EvalBudget } from "./live-eval-budget";
+import type { EvalBudget } from "./eval-budget";
 import type { AgentResponder, CustomerSimulator } from "./scenario-play";
 import type {
   EvalRunStatus,

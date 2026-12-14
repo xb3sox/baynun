@@ -16,16 +16,16 @@ import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
 import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
+import { budgetStop, capCases, isEvalBudgetError } from "./eval-budget";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
-import { budgetStop, capCases, isEvalBudgetError } from "./live-eval-budget";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { executeEvalRun } from "./scenario-runner";
 import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
 
 import type { IModelGateway } from "../core/contracts";
+import type { EvalBudget } from "./eval-budget";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
-import type { EvalBudget } from "./live-eval-budget";
 import type { ConsistencySummary } from "./scenario-scoring";
 
 /**
