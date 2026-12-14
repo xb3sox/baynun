@@ -11,6 +11,7 @@ import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
+import { isIdentityMismatch, trackIdentity } from "./identity";
 import { renderMarkdown } from "./markdown";
 import { checkPre, preErrorOf, preFieldsOf } from "./prechat";
 import { currentQuickReplies, quickRepliesOf } from "./quick-replies";
@@ -31,6 +32,7 @@ import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 import type { Choices } from "./choices";
 import type { Handling } from "./handoff";
 import type { Lang, Strings } from "./i18n";
+import type { IdentityInput } from "./identity";
 import type { PreError, PreKey, PreValues } from "./prechat";
 import type { QuickReply } from "./quick-replies";
 import type { StoredSession } from "./session";
@@ -44,6 +46,8 @@ interface EmbedConfig {
   host?: string;
   lang?: string;
   theme?: string;
+  /** Signed website user (#514): `{ userId, signature }` from the site's server. */
+  identity?: IdentityInput;
 }
 
 interface PublicAgent {
@@ -107,6 +111,8 @@ declare global {
   interface Window {
     WasilWidgetConfig?: EmbedConfig;
     __wasilWidget?: boolean;
+    /** Public API (#514): `reset()` on login or logout of the site's user. */
+    WasilWidget?: { reset: () => void };
   }
 }
 
@@ -141,6 +147,11 @@ function boot() {
   if (!configuredId) return;
   const agentId: string = configuredId;
   window.__wasilWidget = true;
+  // Set once the panel logic exists; before that there is nothing to drop.
+  let resetVisitor: (() => void) | null = null;
+  window.WasilWidget = {
+    reset: () => resetVisitor?.(),
+  };
 
   let scriptOrigin = "";
   try {
@@ -154,6 +165,12 @@ function boot() {
     (scriptOrigin || window.location.origin)
   ).replace(/\/+$/, "");
   const api = `${host}/api/widget/${encodeURIComponent(agentId)}`;
+  // Read live: the site may log in, out or switch users without a reload.
+  const identity = trackIdentity(() => ({
+    userId: attr("user-id") ?? window.WasilWidgetConfig?.identity?.userId,
+    signature:
+      attr("user-signature") ?? window.WasilWidgetConfig?.identity?.signature,
+  }));
 
   const start = () => {
     const run = () => void loadConfig();
@@ -308,7 +325,15 @@ function boot() {
     const preInputs: Partial<Record<PreKey, HTMLInputElement>> = {};
     const preErrs: Partial<Record<PreKey, HTMLElement>> = {};
 
-    const needsPre = () => preFields.length > 0 && !pre && !liveSession();
+    /** Bumped when the site's user changes: stale retries check it. */
+    let visitorGen = 0;
+    /** The in-flight turn's request, aborted when the site's user changes. */
+    let sendAbort: AbortController | null = null;
+    const needsPre = () => {
+      // First: a changed site user clears `pre` (see forgetVisitor).
+      const live = liveSession();
+      return preFields.length > 0 && !pre && !live;
+    };
 
     function buildPre(): HTMLFormElement {
       const f = h("form", "pre", {
@@ -848,6 +873,8 @@ function boot() {
 
     /** The stored session, unless it idled past the TTL while the tab stayed open. */
     function liveSession() {
+      // Another (or no) signed-in user now: never send or show the old one's.
+      if (identity.refresh()) forgetVisitor();
       if (session && Date.now() - session.savedAt >= SESSION_TTL_MS) expire();
       return session;
     }
@@ -866,6 +893,57 @@ function boot() {
       messages = [];
       updateQuickReplies();
       updateBanner();
+    }
+
+    /**
+     * The site's user changed (#514): drop everything that was theirs, the
+     * conversation and the pre-chat answers, typed fields and held turn too.
+     */
+    /** Runs `action` only if the site's user is still the one it was made for. */
+    function retryAs(gen: number, action: () => void) {
+      return () => {
+        liveSession();
+        if (gen === visitorGen) action();
+      };
+    }
+
+    // The documented login/logout step: drop the previous user now, then
+    // use whatever identity the site set.
+    resetVisitor = () => {
+      identity.refresh();
+      forgetVisitor();
+    };
+
+    function forgetVisitor() {
+      visitorGen += 1;
+      // The previous user's call ends: their words never become B's turns.
+      endCall();
+      // Their turn still in flight is aborted, and the widget is free again.
+      sendAbort?.abort();
+      sendAbort = null;
+      if (busy) setBusy(false);
+      // Their pending rating or handoff request no longer blocks the next user.
+      csatBusy = false;
+      humanBusy = false;
+      // Also with no session yet (a first message that failed): the old
+      // user's messages leave the screen either way. Not "expired" for B.
+      expire();
+      expired = false;
+      pre = null;
+      held = null;
+      preForm?.remove();
+      preForm = null;
+      for (const key of Object.keys(preInputs) as PreKey[]) {
+        delete preInputs[key];
+      }
+      // A retry or an unsent draft left by the previous user must not be
+      // sent as the next.
+      if (errRow) showError(null);
+      if (input) {
+        input.value = "";
+        onInput();
+      }
+      updateView();
     }
 
     // ── Server sync: history on open, ids/citations after a reply, staff replies while open ──
@@ -896,7 +974,10 @@ function boot() {
             const raw = await fetch(
               `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages${query}`,
               {
-                headers: { "X-Visitor-Token": current.token },
+                headers: {
+                  "X-Visitor-Token": current.token,
+                  ...identity.headers(),
+                },
                 credentials: "omit",
                 signal,
               },
@@ -907,13 +988,20 @@ function boot() {
             });
           },
         );
-        if (res.status === 401 || res.status === 404) {
+        if (
+          res.status === 401 ||
+          res.status === 404 ||
+          (await isIdentityMismatch(res))
+        ) {
           // Only if these credentials are still stored: a send may have
           // replaced them while this read was in flight.
           if (session?.token === current.token) expire();
           return null;
         }
         if (!res.ok) return null;
+        // The session changed while this read was in flight (a user switch
+        // or a new conversation): its messages are not this visitor's.
+        if (session?.conversationId !== current.conversationId) return null;
         // The server re-issues an ageing token on reads; an open, polling
         // widget is not idle, so the stored session restarts its clock too.
         const fresh = res.headers.get("X-Visitor-Token");
@@ -1120,7 +1208,9 @@ function boot() {
         credentials: "omit",
         headers: {
           "Content-Type": audio.type || "application/octet-stream",
-          ...(current ? { "X-Visitor-Token": current.token } : {}),
+          ...(current
+            ? { "X-Visitor-Token": current.token, ...identity.headers() }
+            : {}),
         },
         body: audio,
       });
@@ -1135,6 +1225,10 @@ function boot() {
         if (!busy) break;
         await new Promise((r) => setTimeout(r, 250));
       }
+      // A user switch since these words were recorded ends the call (via
+      // liveSession): they are not sent.
+      liveSession();
+      if (id !== callId) return null;
       const answer = await send(text.slice(0, MAX_CHARS));
       // Hung up while the reply streamed: nothing more to speak or bill.
       if (id !== callId) return null;
@@ -1145,7 +1239,7 @@ function boot() {
         {
           method: "POST",
           credentials: "omit",
-          headers: { "X-Visitor-Token": current.token },
+          headers: { "X-Visitor-Token": current.token, ...identity.headers() },
         },
       );
       if (res.status === 204) return null;
@@ -1159,6 +1253,8 @@ function boot() {
       humanBusy = true;
       showError(null);
       updateBanner();
+      // Bound to this site user: a reset meanwhile drops the answer and retry.
+      const gen = visitorGen;
       try {
         const res = await fetch(
           `${api}/conversations/${encodeURIComponent(current.conversationId)}/escalate`,
@@ -1169,11 +1265,13 @@ function boot() {
               "content-type": "application/json",
               "Accept-Language": lang,
               "X-Visitor-Token": current.token,
+              ...identity.headers(),
             },
             body: JSON.stringify({ reason: "user_request" }),
             signal: AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS),
           },
         );
+        if (gen !== visitorGen) return;
         if (!res.ok) throw new Error(String(res.status));
         statusClock.wrote();
         handling = "waiting";
@@ -1184,9 +1282,13 @@ function boot() {
         await sync();
         schedulePoll(true);
       } catch {
+        if (gen !== visitorGen) return;
         humanBusy = false;
         updateBanner();
-        showError("generic", () => void askForHuman());
+        showError(
+          "generic",
+          retryAs(gen, () => void askForHuman()),
+        );
       }
     }
 
@@ -1198,7 +1300,9 @@ function boot() {
       // is not lost); the shown choice is always the stored one.
       csatBusy = true;
       showError(null);
-      const retry = () => void sendCsat(choice);
+      // Bound to this site user: a reset meanwhile drops the answer and retry.
+      const gen = visitorGen;
+      const retry = retryAs(gen, () => void sendCsat(choice));
       try {
         const res = await fetch(
           `${api}/conversations/${encodeURIComponent(current.conversationId)}/csat`,
@@ -1208,10 +1312,12 @@ function boot() {
             headers: {
               "Content-Type": "application/json",
               "X-Visitor-Token": current.token,
+              ...identity.headers(),
             },
             body: JSON.stringify({ rating: choice }),
           },
         );
+        if (gen !== visitorGen) return;
         if (res.status === 401 || res.status === 404) {
           if (session?.token === current.token) expire();
           return;
@@ -1233,23 +1339,31 @@ function boot() {
           live.textContent = t.csatThanks;
         }, 50);
       } catch {
-        showError("network", retry);
+        if (gen === visitorGen) showError("network", retry);
       } finally {
-        csatBusy = false;
+        // A stale request must not unlock a newer user's rating.
+        if (gen === visitorGen) csatBusy = false;
       }
     }
 
     // ── Sending ──
-    function post(text: string, retryOfMessageId?: string) {
+    function post(
+      text: string,
+      retryOfMessageId: string | undefined,
+      signal: AbortSignal,
+    ) {
+      // First: it re-reads the site's identity (and drops a changed user's session).
+      const current = liveSession();
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Accept-Language": lang,
+        ...identity.headers(),
       };
-      const current = liveSession();
       if (current) headers["X-Visitor-Token"] = current.token;
       return fetch(`${api}/chat/stream`, {
         method: "POST",
         credentials: "omit",
+        signal,
         headers,
         body: JSON.stringify({
           conversationId: current?.conversationId,
@@ -1284,10 +1398,16 @@ function boot() {
         preInputs[preFields[0]?.key ?? "name"]?.focus();
         return;
       }
+      // The turn belongs to the site's user as of now (needsPre re-read the
+      // identity). A switch noticed later, even while the restored history
+      // loads below, drops the rest of it.
+      const gen = visitorGen;
+      const isStale = () => gen !== visitorGen;
       if (liveSession() && !historyLoaded) {
         // Load the stored history first so it cannot interleave with this turn.
         busy = true;
         await sync(true);
+        if (isStale()) return;
         busy = false;
       }
       expired = false;
@@ -1304,31 +1424,42 @@ function boot() {
       }
       shown.el?.classList.remove("failed");
       const fail = (kind: ErrorKind, canRetry = true, message?: string) => {
+        if (isStale()) return;
         shown.el?.classList.add("failed");
         showError(
           kind,
-          canRetry ? () => void send(text, userMsg) : undefined,
+          canRetry ? retryAs(gen, () => void send(text, userMsg)) : undefined,
           message,
         );
       };
       setBusy(true);
+      // A reset aborts this turn's request so the next user is not kept waiting.
+      const turnAbort = new AbortController();
+      sendAbort = turnAbort;
       let reply = null as Msg | null;
       try {
         let res: Response;
         // Whether this request carried a session, even if a poll drops it meanwhile.
         const hadSession = !!liveSession();
         try {
-          res = await post(text, retryOf);
+          res = await post(text, retryOf, turnAbort.signal);
         } catch {
           fail("network");
           return;
         }
+        // Reset or switched while this request was out: its answer (and the
+        // session it would save) belong to the previous user.
+        if (isStale()) return;
         if (
-          (res.status === 401 || res.status === 404) &&
+          (res.status === 401 ||
+            res.status === 404 ||
+            (await isIdentityMismatch(res))) &&
           hadSession &&
           !isRestart
         ) {
-          // The stored conversation is gone or its token was rejected: start fresh once.
+          // The stored conversation is gone, its token was rejected, or it
+          // belongs to another signed-in user (#514): start fresh once.
+          if (isStale()) return;
           expire();
           setBusy(false);
           // A new conversation stores the turn afresh.
@@ -1383,13 +1514,15 @@ function boot() {
         let complete = false;
         let frame = 0;
         const parse = createSseParser((event) => {
+          // A user switch mid-stream: the rest of A's answer is not shown.
+          if (isStale()) return;
           if (event.type === "text-delta" && typeof event.delta === "string") {
             reply ??= add({ role: "assistant", text: "" });
             reply.text += event.delta;
             typing.hidden = true;
             frame ||= requestAnimationFrame(() => {
               frame = 0;
-              if (reply) render(reply);
+              if (reply && !isStale()) render(reply);
             });
           } else if (event.type === "error") {
             broken = true;
@@ -1412,16 +1545,19 @@ function boot() {
         } catch {
           broken = true;
         }
+        if (isStale()) return;
         // A body that ends without [DONE] was cut off mid-answer.
         if (!complete) broken = true;
         cancelAnimationFrame(frame);
-        if (reply) render(reply);
+        if (reply && !isStale()) render(reply);
         // Still busy while reconciling, so a second send cannot interleave.
         typing.hidden = true;
         // A failure the server reported is shown now, not after the history
         // read (bounded by HISTORY_READ_TIMEOUT_MS).
         if (failed) fail("generic", true, failed);
         const added = (await sync(true)) ?? [];
+        // The site's user changed during this turn: nothing of it is shown.
+        if (isStale()) return;
         // This turn's stored answer, whichever read (this one or a poll) fetched it.
         const answer = findAnswer(messages, userMsg.storedId);
         const done = reply && !broken ? reply : answer;
@@ -1437,7 +1573,10 @@ function boot() {
         schedulePoll(true);
         return answer;
       } finally {
-        if (busy) setBusy(false);
+        // A stale turn leaves busy alone: the reset freed it, and a newer
+        // turn may hold it now.
+        if (!isStale() && busy) setBusy(false);
+        if (sendAbort === turnAbort) sendAbort = null;
       }
     }
   }

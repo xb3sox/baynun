@@ -46,6 +46,7 @@ export const StatusIndicator = async () => {
       href={`${API_PREFIX}/status`}
       target="_blank"
       rel="noopener noreferrer"
+      data-volatile
       className="text-muted-foreground hover:text-foreground inline-flex min-h-6 items-center gap-2 text-sm transition-colors"
     >
       <span

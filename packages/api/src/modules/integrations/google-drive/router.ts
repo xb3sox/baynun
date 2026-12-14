@@ -20,6 +20,8 @@ import {
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
+  connectorReturnPathSchema,
+  connectorReturnUrl,
   createConnectorState,
   verifyConnectorState,
 } from "../connector-oauth-state";
@@ -27,6 +29,7 @@ import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
+  importedExternalIds,
   removeConnectorSource,
 } from "../knowledge-connector";
 import {
@@ -77,6 +80,11 @@ const requireDriveEnabled = createMiddleware(async (c, next) => {
   await next();
 });
 
+/** Where the browser comes back to (default: the dashboard). */
+const authorizeSchema = z.object({
+  returnPath: connectorReturnPathSchema.optional(),
+});
+
 const callbackQuerySchema = z.object({
   code: z.string().min(1).max(2048),
   state: z.string().min(1).max(2048),
@@ -87,6 +95,8 @@ const filesQuerySchema = z.object({ folderId: driveIdSchema.optional() });
 const importSchema = z
   .object({
     agentId: z.string().trim().min(1).max(128),
+    /** Re-read on this schedule (hourly/daily/weekly: plans that allow it). */
+    syncSchedule: z.enum(["manual", "hourly", "daily", "weekly"]).optional(),
     fileIds: z.array(driveIdSchema).max(MAX_FILES_PER_IMPORT).default([]),
     /** A folder: its Docs and text files (not subfolders) are imported. */
     folderId: driveIdSchema.optional(),
@@ -187,7 +197,7 @@ export const googleDriveCallbackRouter = new Hono().get(
       requestMeta: extractRequestAuditMeta(c),
     });
     return c.redirect(
-      `${config.baseUrl}/dashboard?google_drive=connected`,
+      connectorReturnUrl(config.baseUrl, state, "google_drive"),
       302,
     );
   },
@@ -203,10 +213,14 @@ export const googleDriveRouter = new Hono()
       permissions: { knowledge: ["create"] },
     })(c, next),
   )
-  .post("/authorize", async (c) => {
+  .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getDriveConfig();
     const state = createConnectorState(
-      { workspaceId: c.req.param("id") ?? "", userId: c.var.user.id },
+      {
+        workspaceId: c.req.param("id") ?? "",
+        userId: c.var.user.id,
+        returnPath: c.req.valid("json").returnPath,
+      },
       config.clientSecret,
     );
     return c.json({
@@ -237,31 +251,40 @@ export const googleDriveRouter = new Hono()
   })
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const { agentId, fileIds, folderId } = c.req.valid("json");
+    const { agentId, syncSchedule, fileIds, folderId } = c.req.valid("json");
     // One grant for the whole request; each source is added only while the
     // workspace still holds it.
     const { accessToken, revision } = await requireGrant(
       workspaceId,
       c.var.user.id,
     );
-    const ids = new Set(fileIds);
-    if (folderId) {
-      const children = await listGoogleDriveFiles(
-        accessToken,
-        { folderId },
-        driveHttpDepsForTest,
-      );
-      for (const child of children) {
-        if (!child.isFolder) ids.add(child.id);
-      }
-    }
+    const folderFiles = folderId
+      ? (
+          await listGoogleDriveFiles(
+            accessToken,
+            { folderId },
+            driveHttpDepsForTest,
+          )
+        ).filter((child) => !child.isFolder)
+      : [];
+    const { batch, skipped } = planDriveImport({
+      fileIds,
+      folderFileIds: folderFiles.map((file) => file.id),
+      imported: folderId
+        ? await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+            workspaceId,
+            agentId,
+          })
+        : new Set(),
+    });
     const results: ImportResult[] = [];
-    for (const fileId of [...ids].slice(0, MAX_FILES_PER_IMPORT)) {
+    for (const fileId of batch) {
       try {
         results.push(
           await importFile({
             workspaceId,
             agentId,
+            syncSchedule,
             fileId,
             accessToken,
             revision,
@@ -278,10 +301,7 @@ export const googleDriveRouter = new Hono()
         });
       }
     }
-    return c.json(
-      { results, skipped: Math.max(0, ids.size - MAX_FILES_PER_IMPORT) },
-      202,
-    );
+    return c.json({ results, skipped }, 202);
   })
   .delete("/", async (c) => {
     const workspaceId = c.req.param("id") ?? "";
@@ -295,6 +315,34 @@ export const googleDriveRouter = new Hono()
     // app, which would break the same account in their other workspaces.
     return c.json({ disconnected: true, sources: removed.sources });
   });
+
+/**
+ * Which files one import reads (at most MAX_FILES_PER_IMPORT): the picked
+ * files, then the folder's files the agent has no source for yet, then its
+ * already imported ones (a refresh). So importing a large folder again adds
+ * the rest instead of the same first files. `skipped` counts only new files
+ * left out: an already imported one that did not fit is only a refresh.
+ */
+export function planDriveImport(input: {
+  fileIds: readonly string[];
+  folderFileIds: readonly string[];
+  imported: ReadonlySet<string>;
+}): { batch: string[]; skipped: number } {
+  const newFolderIds = input.folderFileIds.filter(
+    (id) => !input.imported.has(id),
+  );
+  const ids = new Set([
+    ...input.fileIds,
+    ...newFolderIds,
+    ...input.folderFileIds,
+  ]);
+  const batch = [...ids].slice(0, MAX_FILES_PER_IMPORT);
+  const queuedNow = new Set(batch);
+  return {
+    batch,
+    skipped: newFolderIds.filter((id) => !queuedNow.has(id)).length,
+  };
+}
 
 type ImportResult =
   | { fileId: string; status: "queued"; sourceId: string; jobId: string }
@@ -310,6 +358,7 @@ type ImportResult =
 async function importFile(input: {
   workspaceId: string;
   agentId: string;
+  syncSchedule?: "manual" | "hourly" | "daily" | "weekly";
   fileId: string;
   accessToken: string;
   revision: string;
@@ -352,6 +401,7 @@ async function importFile(input: {
         file.mimeType === "text/markdown" ? "text/markdown" : "text/plain",
       content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
+      syncSchedule: input.syncSchedule,
     },
     // Added only while the workspace still holds this grant.
     guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId, {

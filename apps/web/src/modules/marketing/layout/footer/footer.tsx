@@ -44,7 +44,7 @@ export const Footer = async () => {
         <div className="mt-10 border-t pt-6">
           <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
             <div className="flex flex-col items-center gap-2 sm:items-start">
-              <p className="text-muted-foreground text-sm">
+              <p className="text-muted-foreground text-sm" data-volatile>
                 {/* oxlint-disable-next-line i18next/no-literal-string */}
                 &copy; {new Date().getFullYear()} {t("common:wordmark")}.{" "}
                 {t("legal.copyright")}.
@@ -102,7 +102,10 @@ export const Footer = async () => {
             </div>
 
             <div className="flex flex-col items-center gap-1 sm:items-end">
-              <p className="text-muted-foreground text-xs tabular-nums sm:pe-0.5">
+              <p
+                className="text-muted-foreground text-xs tabular-nums sm:pe-0.5"
+                data-volatile
+              >
                 <bdi dir="ltr">{appConfig.version}</bdi>
               </p>
             </div>
