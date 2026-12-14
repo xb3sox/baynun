@@ -11,3 +11,15 @@ describe("getStorageEndpoint (#659)", () => {
     expect(() => getStorageEndpoint("us")).toThrow(/us/);
   });
 });
+
+describe("s3 client by region (#659)", () => {
+  it("defaults to the ksa client", async () => {
+    const { s3 } = await import("../providers/s3/sdk");
+    expect(s3()).toBe(s3("ksa"));
+  });
+
+  it("fails clearly for a region with no storage", async () => {
+    const { s3 } = await import("../providers/s3/sdk");
+    expect(() => s3("eu")).toThrow(/region "eu"/);
+  });
+});
