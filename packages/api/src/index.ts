@@ -35,6 +35,7 @@ import {
   redactChatwootBotToken,
 } from "./modules/escalation/chatwoot-bot/router";
 import { escalationRouter } from "./modules/escalation/webhook";
+import { notionCallbackRouter } from "./modules/integrations/notion/router";
 import { sallaPublicRouter } from "./modules/integrations/salla/router";
 import { shopifyCallbackRouter } from "./modules/integrations/shopify/router";
 import { shopifyWebhookRouter } from "./modules/integrations/shopify/webhooks";
@@ -160,6 +161,7 @@ const appRouter = new Hono()
   .route("/integrations/zid", zidPublicRouter)
   .route("/integrations/shopify/webhooks", shopifyWebhookRouter)
   .route("/integrations/shopify", shopifyCallbackRouter)
+  .route("/integrations/notion", notionCallbackRouter)
   .route("/organizations", organizationRouter)
   .route("/user", userRouter)
   .route("/v1/mcp", mcpRouter)

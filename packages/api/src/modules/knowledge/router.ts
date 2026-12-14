@@ -56,6 +56,7 @@ import { agentEmbeddingModel, isRemoteSource } from "./indexer";
 import { parseQaChunkContent } from "./parser";
 import { insertActiveSourceJob, nextSyncAt } from "./schedule";
 
+import type { AuditTx } from "../audit/service";
 import type { InlineJobPayload } from "./indexer";
 import type { SelectDataSource } from "@workspace/db/schema";
 
@@ -423,6 +424,13 @@ export interface EnqueueInlineSourceInput {
   actor: { type: "user" | "system"; id: string };
   auditMeta: { ipAddress: string | null; userAgent: string | null };
   body: z.output<typeof inlineSourceInputSchema>;
+  /** Kept on a new source's metadata, e.g. the connector it came from. */
+  extraMetadata?: Record<string, unknown>;
+  /**
+   * Runs first in the transaction that adds the source, e.g. a connector
+   * checking it is still connected under its connection lock.
+   */
+  guard?: (tx: AuditTx) => Promise<void>;
 }
 
 /**
@@ -472,6 +480,7 @@ export async function enqueueInlineSource(
 
   // The text travels in the job; the worker parses and embeds it.
   return db.transaction(async (tx) => {
+    await input.guard?.(tx);
     let sourceId = body.sourceId;
     if (!sourceId) {
       // One source-adding request per agent at a time, so parallel
@@ -512,6 +521,7 @@ export async function enqueueInlineSource(
         articleBody: body.type === "text" ? body.content : null,
         // Counted against storage while the job waits.
         metadata: {
+          ...input.extraMetadata,
           contentType: body.contentType,
           sizeBytes: newBytes,
           inline: true,

@@ -78,6 +78,11 @@ export const preset = {
     WEB_SEARCH_LOOKUP_COST_USD: z.coerce.number().min(0).max(1).optional(),
     // Zapier app (issue #495): its public API routes answer 404 until "true".
     ZAPIER_ENABLED: z.stringbool().optional(),
+    // Notion knowledge connector (issue #513): its routes answer 404 until
+    // "true". Unset client id or secret: no OAuth connect.
+    NOTION_KNOWLEDGE_ENABLED: z.stringbool().optional(),
+    NOTION_CLIENT_ID: z.string().trim().min(1).optional(),
+    NOTION_CLIENT_SECRET: z.string().trim().min(16).optional(),
     // Gmail / Outlook mailboxes over OAuth (issue #523): routes answer 404
     // until "true". Each provider also needs its OAuth app (id + secret).
     EMAIL_MAILBOX_OAUTH_ENABLED: z.stringbool().optional(),
