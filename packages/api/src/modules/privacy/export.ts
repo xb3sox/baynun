@@ -246,6 +246,7 @@ async function readSections(
         visitorId: contact.visitorId,
         channel: contact.channel,
         emailTrusted: contact.emailTrusted,
+        externalId: contact.externalId,
         customFields: contact.customFields,
         createdAt: contact.createdAt,
         updatedAt: contact.updatedAt,

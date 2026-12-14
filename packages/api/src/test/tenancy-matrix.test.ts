@@ -298,6 +298,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /api-keys", "admin", 200],
   ["POST /api-keys", "owner", 422],
   ["DELETE /api-keys/:keyId", "owner", 404],
+  ["GET /widget-identity", "admin", 200],
+  ["POST /widget-identity/rotate", "admin", 200],
   ["GET /leads", "member", 200],
   ["GET /leads/:leadId", "member", 404],
   ["PATCH /leads/:leadId", "member", 422],

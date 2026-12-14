@@ -58,6 +58,7 @@ import { voiceCampaignRouter } from "../voice/campaigns-router";
 import { voiceChannelRouter } from "../voice/router";
 import { webhooksRouter } from "../webhooks/router";
 import { whatsappRouter } from "../whatsapp/router";
+import { widgetIdentityRouter } from "../widget/identity-router";
 import { generateSlug } from "./queries/generate-slug";
 import { getInvitations } from "./queries/invitations";
 import { getMembers } from "./queries/members";
@@ -287,4 +288,5 @@ export const organizationRouter = new Hono()
   .route("/:id/channels/helpdesk", helpdeskRouter)
   .route("/:id/webhooks", webhooksRouter)
   .route("/:id/api-keys", apiKeysRouter)
+  .route("/:id/widget-identity", widgetIdentityRouter)
   .route("/:id/agents", agentsRouter);
