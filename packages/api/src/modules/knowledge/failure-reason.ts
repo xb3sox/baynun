@@ -38,6 +38,7 @@ const SAFE_REASONS: readonly RegExp[] = [
   /^Knowledge connector is not connected$/,
   /^The connected page or file is no longer shared$/,
   /^The connected page or file could not be read$/,
+  /^The connected page or file is empty$/,
   // Refusals by the worker's workspace gates (INGEST_REFUSED in indexer.ts).
   /^Workspace monthly AI spend limit reached$/,
 ];

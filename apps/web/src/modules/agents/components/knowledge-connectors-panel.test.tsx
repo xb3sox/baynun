@@ -125,6 +125,21 @@ describe("KnowledgeConnectorsPanel", () => {
     );
   };
 
+  it("shows nothing to a member who cannot manage knowledge (403)", async () => {
+    await render({
+      [`GET ${NOTION}`]: () =>
+        Response.json({ code: "error.forbidden" }, { status: 403 }),
+      [`GET ${DRIVE}`]: () => Response.json({ isConnected: false }),
+    });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(
+        "agents.sources.connectors.googleDrive.connect",
+      ),
+    );
+    expect(host.textContent).not.toContain("notion");
+    expect(host.textContent).not.toContain("loadError");
+  });
+
   it("shows nothing for a connector whose flag is off (404)", async () => {
     await render({
       [`GET ${NOTION}`]: () => Response.json({ isConnected: false }),
@@ -262,7 +277,7 @@ describe("KnowledgeConnectorsPanel", () => {
   });
 
   it("toasts once when the callback brings the owner back", async () => {
-    state.search = "notion=connected";
+    state.search = "notion=connected&add=text";
     await render({
       [`GET ${NOTION}`]: () => Response.json({ isConnected: true }),
     });
@@ -272,7 +287,10 @@ describe("KnowledgeConnectorsPanel", () => {
         type: "success",
       }),
     );
-    expect(state.replace).toHaveBeenCalled();
+    expect(state.replace).toHaveBeenCalledWith(
+      "/ar/dashboard/acme/agents/agent-1/knowledge?add=text",
+      { scroll: false },
+    );
   });
 });
 
@@ -299,5 +317,8 @@ describe("connector helpers", () => {
       "/dashboard/acme/agents/a/knowledge",
     );
     expect(stripLocale("/somewhere")).toBe("/dashboard");
+    expect(stripLocale("/ar/dashboard/%D8%B4/agents/a/knowledge")).toBe(
+      "/dashboard",
+    );
   });
 });

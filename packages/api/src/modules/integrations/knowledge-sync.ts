@@ -3,6 +3,7 @@
  * Google Drive), for a scheduled or manual re-sync. The worker loads this
  * lazily for sources whose `metadata.integration` is a connector's.
  */
+import { KNOWLEDGE_MAX_INLINE_CHARS } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../env";
@@ -26,14 +27,15 @@ export const CONNECTOR_SOURCE_INTEGRATIONS = [
 
 /**
  * The stored failure messages (public, see knowledge/failure-reason.ts):
- * the worker treats `disconnected` and `gone` as final (reconnecting or
- * re-importing is the fix) and retries `unreadable` like a website that did
- * not answer.
+ * the worker treats `disconnected`, `gone` and `empty` as final
+ * (reconnecting or re-importing is the fix) and retries `unreadable` like a
+ * website that did not answer.
  */
 export const CONNECTOR_SYNC_FAILURE = {
   disconnected: "Knowledge connector is not connected",
   gone: "The connected page or file is no longer shared",
   unreadable: "The connected page or file could not be read",
+  empty: "The connected page or file is empty",
 } as const;
 
 export interface ConnectorSyncDeps {
@@ -73,7 +75,10 @@ export async function readConnectorSource(
       source.metadata?.integration === NOTION_SOURCE_INTEGRATION
         ? await readNotionItem(source.workspaceId, externalId, deps)
         : await readDriveItem(source.workspaceId, externalId, deps);
-    return { buffer: Buffer.from(item.content, "utf8"), name: item.name };
+    if (!item.content.trim()) throw new Error(CONNECTOR_SYNC_FAILURE.empty);
+    // The same cap as an import, so a re-sync never indexes more.
+    const content = item.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS);
+    return { buffer: Buffer.from(content, "utf8"), name: item.name };
   } catch (error) {
     if (isConnectorSyncFailure(error)) throw error;
     const code = error instanceof HttpException ? (error.code ?? "") : "";
@@ -82,7 +87,13 @@ export async function readConnectorSource(
         cause: error,
       });
     }
-    if (code.endsWith("_not_found") || code.endsWith(".unsupported_file")) {
+    // Gone, no longer readable as text, or an id that cannot be one: final.
+    // (A 403 stays retried: Drive also uses it for rate limits.)
+    if (
+      code.endsWith("_not_found") ||
+      code.endsWith(".unsupported_file") ||
+      code.endsWith("_id")
+    ) {
       throw new Error(CONNECTOR_SYNC_FAILURE.gone, {
         cause: error,
       });

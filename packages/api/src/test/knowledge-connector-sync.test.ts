@@ -173,6 +173,25 @@ describe("Issue #513: connector sources re-sync", () => {
     await expect(
       readConnectorSource(source, { notion: revoked }),
     ).rejects.toThrow(CONNECTOR_SYNC_FAILURE.disconnected);
+    const emptyPage = {
+      safeHttpDeps: fakeHttp((input) =>
+        input.url.pathname.startsWith("/v1/pages/")
+          ? { status: 200, body: page }
+          : {
+              status: 200,
+              body: { results: [], has_more: false, next_cursor: null },
+            },
+      ),
+    };
+    await expect(
+      readConnectorSource(source, { notion: emptyPage }),
+    ).rejects.toThrow(CONNECTOR_SYNC_FAILURE.empty);
+    await expect(
+      readConnectorSource(
+        { ...source, metadata: { integration: "notion", externalId: "x" } },
+        { notion: down },
+      ),
+    ).rejects.toThrow(CONNECTOR_SYNC_FAILURE.gone);
     // Shown to members as written.
     for (const message of Object.values(CONNECTOR_SYNC_FAILURE)) {
       expect(publicFailureReason(message)).toBe(message);

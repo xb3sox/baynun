@@ -510,11 +510,10 @@ async function connectorSourceContent(
   source: {
     workspaceId: string;
     agentId: string;
-    name: string;
     metadata: Record<string, unknown> | null;
   },
   signal: AbortSignal | undefined,
-): Promise<{ buffer: Buffer; name: string }> {
+): Promise<{ buffer: Buffer }> {
   let read: Awaited<ReturnType<typeof readConnectorSource>>;
   try {
     read = await readConnectorSource(source);
@@ -523,7 +522,8 @@ async function connectorSourceContent(
     if (
       error instanceof Error &&
       (error.message === CONNECTOR_SYNC_FAILURE.disconnected ||
-        error.message === CONNECTOR_SYNC_FAILURE.gone)
+        error.message === CONNECTOR_SYNC_FAILURE.gone ||
+        error.message === CONNECTOR_SYNC_FAILURE.empty)
     ) {
       throw new IngestionRefusedError(error.message, { cause: error });
     }
@@ -540,10 +540,7 @@ async function connectorSourceContent(
       newBytes: read.buffer.byteLength,
     },
   });
-  return {
-    buffer: read.buffer,
-    name: read.name.slice(0, 255) || source.name,
-  };
+  return { buffer: read.buffer };
 }
 
 /**
@@ -843,6 +840,8 @@ export async function processSourceIngestion(
     }
 
     let fileBuffer = input.fileBuffer;
+    /** A connector source's new text, for its help center article. */
+    let refreshedArticleBody: string | undefined;
     /** Size of a fresh website reading; checked again when it is saved. */
     let crawledBytes: number | undefined;
     /** Size checked against storage under a lock when the result is saved. */
@@ -886,7 +885,19 @@ export async function processSourceIngestion(
       const synced = await connectorSourceContent(source, input.signal);
       fileBuffer = synced.buffer;
       checkedBytes = synced.buffer.byteLength;
-      effectiveSource = { ...effectiveSource, name: synced.name };
+      // The name stays as the owner left it; the size is the new reading's,
+      // so storage counts what is indexed now.
+      effectiveSource = {
+        ...effectiveSource,
+        metadata: {
+          ...effectiveSource.metadata,
+          sizeBytes: synced.buffer.byteLength,
+        },
+      };
+      // A help center article shows the page's current text (#520).
+      if (source.articleBody !== null) {
+        refreshedArticleBody = synced.buffer.toString("utf8");
+      }
     }
 
     let storageUrl: string | undefined;
@@ -1057,6 +1068,9 @@ export async function processSourceIngestion(
             totalChunks: existingChunks.length,
             totalTokens: duplicate.totalTokens,
             lastSyncedAt: new Date(),
+            ...(refreshedArticleBody === undefined
+              ? {}
+              : { articleBody: refreshedArticleBody }),
           })
           .where(eq(dataSource.id, source.id));
 
@@ -1227,6 +1241,9 @@ export async function processSourceIngestion(
           totalChunks: insertedCount,
           totalTokens,
           lastSyncedAt: new Date(),
+          ...(refreshedArticleBody === undefined
+            ? {}
+            : { articleBody: refreshedArticleBody }),
         })
         .where(eq(dataSource.id, source.id));
 

@@ -183,9 +183,9 @@ function ConnectorCard({
   const status = useQuery({
     queryKey,
     queryFn: calls.status,
-    // Off (404) is an answer, not a failure to retry.
-    retry: (count, error) =>
-      !(error instanceof RecordsApiError && error.status === 404) && count < 2,
+    // Off (404), or not this member's to manage (403): an answer, not a
+    // failure to retry.
+    retry: (count, error) => !isHiddenStatus(error) && count < 2,
   });
   const [isPicking, setIsPicking] = useState(false);
   useConnectedToast(connector);
@@ -211,9 +211,7 @@ function ConnectorCard({
     onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
   });
 
-  if (status.error instanceof RecordsApiError && status.error.status === 404) {
-    return null;
-  }
+  if (isHiddenStatus(status.error)) return null;
 
   return (
     <section
@@ -493,8 +491,14 @@ function useConnectedToast(connector: Connector) {
       title: t(`agents.sources.connectors.${connector}.connectedToast`),
       type: "success",
     });
-    router.replace(pathname, { scroll: false });
-  }, [connector, isBack, pathname, router, t]);
+    // Only the flag goes; anything else on the URL stays.
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete(RETURN_FLAG[connector]);
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    });
+  }, [connector, isBack, pathname, router, searchParams, t]);
 }
 
 /** The API's error code as a message key the owner can act on. */
@@ -527,8 +531,24 @@ export function errorKey(
   return "agents.sources.connectors.errors.generic";
 }
 
-/** `/ar/dashboard/...` → `/dashboard/...`: the API keeps dashboard paths. */
+/** The dashboard paths the API takes back (`connectorReturnPathSchema`). */
+const RETURN_PATH = /^\/dashboard(\/[A-Za-z0-9_-]+)*$/;
+
+/**
+ * `/ar/dashboard/...` → `/dashboard/...`: the API keeps dashboard paths.
+ * A path it would refuse (an encoded or unusual segment) falls back to the
+ * dashboard, so connecting still works.
+ */
 export function stripLocale(pathname: string): string {
   const index = pathname.indexOf("/dashboard");
-  return index >= 0 ? pathname.slice(index) : "/dashboard";
+  const path = index >= 0 ? pathname.slice(index) : "/dashboard";
+  return RETURN_PATH.test(path) ? path : "/dashboard";
+}
+
+/** The connector is off (404) or not this member's to manage (403). */
+function isHiddenStatus(error: unknown): boolean {
+  return (
+    error instanceof RecordsApiError &&
+    (error.status === 404 || error.status === 403)
+  );
 }
