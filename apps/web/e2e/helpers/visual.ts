@@ -72,6 +72,12 @@ export const expectScreen = async (
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.goto(localized(route.path, locale));
   await page.waitForLoadState("networkidle");
+  // The display font is `display: optional`: on a cold load the browser can
+  // keep the fallback for the whole page. Once it is cached, a reload uses
+  // it from the first paint, every run.
+  await page.evaluate(() => document.fonts.ready);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
   if (route.ready) {
     await expect(page.locator(route.ready).first()).toBeVisible({
       timeout: 15_000,
