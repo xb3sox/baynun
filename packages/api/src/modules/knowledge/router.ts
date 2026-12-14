@@ -639,13 +639,14 @@ export const knowledgeRouter = new Hono()
       enforceMembership({
         organizationId: c.req.param("id") ?? "",
       })(c, next),
+    validate("query", z.object({ jobId: z.string().optional() })),
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
       const agentId = c.req.param("agentId") ?? "";
       const sourceId = c.req.param("sourceId") ?? "";
       // A caller waiting on the run it queued names that job; otherwise the
       // latest job is returned.
-      const jobId = c.req.query("jobId");
+      const { jobId } = c.req.valid("query");
       await assertAgentInWorkspace(workspaceId, agentId);
 
       // The job is read before the source: a job seen completed was committed

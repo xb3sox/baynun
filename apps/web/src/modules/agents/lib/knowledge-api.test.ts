@@ -8,8 +8,13 @@ import {
   updateQaSource,
 } from "./knowledge-api";
 
-// These calls use raw fetch; the typed client is only for fetchSources.
-vi.mock("~/lib/api/client", () => ({ api: {} }));
+import type { AppRouter } from "@workspace/api";
+
+// The real typed client over a stubbed global fetch (#97).
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 const source = {
   id: "src-1",
@@ -204,11 +209,11 @@ describe("editing a Q&A set", () => {
     await updateQaSource("org-1", "agent-1", "src-qa", JSON.stringify(pairs));
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "/api/organizations/org-1/agents/agent-1/sources/src-qa/qa",
+      "http://localhost/api/organizations/org-1/agents/agent-1/sources/src-qa/qa",
     );
     const [saveUrl, saveInit] = fetchMock.mock.calls[1] ?? [];
     expect(saveUrl).toBe(
-      "/api/organizations/org-1/agents/agent-1/sources/src-qa/resync",
+      "http://localhost/api/organizations/org-1/agents/agent-1/sources/src-qa/resync",
     );
     expect(saveInit?.method).toBe("POST");
     expect(saveInit?.body).toBe(
