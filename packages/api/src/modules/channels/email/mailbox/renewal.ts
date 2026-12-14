@@ -72,7 +72,7 @@ export async function ensureMailboxPush(
 export { isMailboxOAuthEnabled } from "./config";
 
 /** Attempted longest ago first, so failing mailboxes never starve others. */
-function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
+export function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
   return db
     .select({ id: emailMailbox.id })
     .from(emailMailbox)
@@ -87,7 +87,7 @@ function dueMailboxes(where: SQL | undefined, workspaceId?: string) {
     .limit(MAINTENANCE_BATCH);
 }
 
-async function touch(mailboxId: string) {
+export async function touch(mailboxId: string) {
   await db
     .update(emailMailbox)
     .set({ updatedAt: new Date() })
@@ -99,7 +99,7 @@ async function touch(mailboxId: string) {
  * a failed push missed is not lost: the next push syncs from the cursor
  * (Gmail history id, Graph delta link), which only moved past handled mail.
  */
-export async function runMailboxMaintenance(
+export async function renewMailboxPush(
   options: { workspaceId?: string; now?: Date } = {},
   runtime: MailboxRuntime = {},
 ): Promise<{ renewed: number; failed: number }> {

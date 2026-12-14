@@ -22,6 +22,7 @@ import {
 import { GRAPH_SINCE_PREFIX } from "./mail-api";
 import { isMailboxProviderError } from "./providers";
 import { verifyGraphClientState } from "./push-auth";
+import { dueMailboxes, renewMailboxPush, touch } from "./renewal";
 import { disconnectMailbox as deleteMailbox } from "./service";
 import { decryptMailboxTokens } from "./tokens";
 
@@ -33,11 +34,7 @@ import type { EmailMailboxRow } from "./service";
 
 export type { MailboxRuntime } from "./clients";
 export { withMailboxLock } from "./clients";
-export {
-  ensureMailboxPush,
-  isMailboxOAuthEnabled,
-  runMailboxMaintenance,
-} from "./renewal";
+export { ensureMailboxPush, isMailboxOAuthEnabled } from "./renewal";
 
 const MAX_MESSAGES_PER_SYNC = 50;
 
@@ -262,6 +259,28 @@ export async function verifyGraphNotifications(
     }
   }
   return { authentic, mailboxIds: [...mailboxIds] };
+}
+
+/**
+ * Worker pass: renews push expiring within a day (or never started), then
+ * syncs a batch of mailboxes, oldest attempt first. That is the durable
+ * retry: a push is acked before its sync runs, so mail a failed or capped
+ * sync left behind is fetched here even if no more mail arrives.
+ */
+export async function runMailboxMaintenance(
+  options: { workspaceId?: string; now?: Date } = {},
+  runtime: MailboxRuntime = {},
+): Promise<{ renewed: number; failed: number; synced: number }> {
+  const renewal = await renewMailboxPush(options, runtime);
+  let synced = 0;
+  for (const { id } of await dueMailboxes(undefined, options.workspaceId)) {
+    synced += await syncMailbox(id, runtime).catch((error: unknown) => {
+      logFailure(error, "Mailbox catch-up sync failed", id);
+      return 0;
+    });
+    await touch(id);
+  }
+  return { ...renewal, synced };
 }
 
 /**
