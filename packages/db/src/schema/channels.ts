@@ -418,6 +418,76 @@ export const emailChannelRelations = relations(emailChannel, ({ one }) => ({
   }),
 }));
 
+export const emailMailboxProviderEnum = pgEnum("email_mailbox_provider", [
+  "gmail",
+  "outlook",
+]);
+
+/**
+ * A Gmail or Outlook mailbox connected with OAuth (issue #523), feeding its
+ * `email_channel` inbox instead of a forwarding address. The access and
+ * refresh tokens are one secrets-vault envelope (AAD bound to workspace +
+ * mailbox), never plaintext. A mailbox belongs to exactly one workspace,
+ * keyed by an account id its owner cannot change; pushes route by account
+ * address (Gmail) or subscription id (Graph). Graph's clientState is stored only as SHA-256.
+ */
+export const emailMailbox = pgTable(
+  "email_mailbox",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    emailChannelId: text()
+      .notNull()
+      .references(() => emailChannel.id, { onDelete: "cascade" }),
+    provider: emailMailboxProviderEnum().notNull(),
+    // Connected account's address (lowercase): display, Gmail push routing.
+    accountEmail: text().notNull(),
+    // Owner-immutable account id that keys the mailbox: the address for
+    // Gmail, the Graph user id for Outlook (mail / UPN are admin-settable).
+    accountId: text().notNull(),
+    tokensEncrypted: text().notNull(),
+    accessTokenExpiresAt: timestamp().notNull(),
+    scope: text().notNull(),
+    // Push: Gmail watch / Graph subscription, renewed before it expires.
+    pushSubscriptionId: text(),
+    pushClientStateHash: text(),
+    pushExpiresAt: timestamp(),
+    // Gmail historyId / Graph delta link: where the next sync resumes.
+    syncCursor: text(),
+    status: channelConnectionStatusEnum().notNull().default("connected"),
+    // Why a `disabled` mailbox stopped syncing (`token_revoked`); null else.
+    disabledReason: text(),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("email_mailbox_email_channel_idx").on(t.emailChannelId),
+    uniqueIndex("email_mailbox_provider_account_idx").on(
+      t.provider,
+      t.accountId,
+    ),
+    uniqueIndex("email_mailbox_push_subscription_idx").on(t.pushSubscriptionId),
+    index("email_mailbox_workspace_idx").on(t.workspaceId),
+  ],
+);
+
+export const emailMailboxRelations = relations(emailMailbox, ({ one }) => ({
+  workspace: one(organization, {
+    fields: [emailMailbox.workspaceId],
+    references: [organization.id],
+  }),
+  inbox: one(emailChannel, {
+    fields: [emailMailbox.emailChannelId],
+    references: [emailChannel.id],
+  }),
+}));
+
 /**
  * A workspace's Chatwoot Agent Bot (issue #525): the agent answers in every
  * Chatwoot inbox the bot is connected to (Line, TikTok, SMS, ...). Chatwoot

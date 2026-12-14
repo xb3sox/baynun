@@ -17,6 +17,10 @@ import { authRouter } from "./modules/auth/router";
 import { avatarsRouter } from "./modules/avatars/router";
 import { billingRouter } from "./modules/billing/router";
 import {
+  mailboxOAuthRouter,
+  redactMailboxOAuthCode,
+} from "./modules/channels/email/mailbox/router";
+import {
   emailInboundRouter,
   redactInboundToken,
 } from "./modules/channels/email/router";
@@ -123,9 +127,11 @@ const appRouter = new Hono()
   .use(
     loggerMiddleware((line, ...rest) =>
       logger.info(
-        redactMetaOAuthCode(
-          redactChatwootBotToken(
-            redactInboundToken(redactWebhookSecrets(line)),
+        redactMailboxOAuthCode(
+          redactMetaOAuthCode(
+            redactChatwootBotToken(
+              redactInboundToken(redactWebhookSecrets(line)),
+            ),
           ),
         ),
         ...rest,
@@ -142,6 +148,7 @@ const appRouter = new Hono()
   .route("/auth", authRouter)
   .route("/avatars", avatarsRouter)
   .route("/billing", billingRouter)
+  .route("/channels/email/mailbox", mailboxOAuthRouter)
   .route("/channels/email", emailInboundRouter)
   .route("/channels/chatwoot", chatwootBotWebhookRouter)
   .route("/channels/telegram", telegramWebhookRouter)
