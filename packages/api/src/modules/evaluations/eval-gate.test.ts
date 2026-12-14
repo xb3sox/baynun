@@ -51,6 +51,7 @@ function suite(passed: Record<string, boolean>): ScenarioSuiteReport {
       passed: ok,
       goalReached: ok,
       grounded: true,
+      policy: { refusal: ok, escalation: true, approval: true, adhered: ok },
     })),
   };
 }
