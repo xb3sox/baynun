@@ -40,10 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       # WebKit runs the single-worker suite about twice as slowly as
-      # Chromium (~28 min of tests), so Safari is split in two shards to
-      # stay well under the job limit (#769).
+      # Chromium (~28 min of tests), so Safari is split in three shards to
+      # stay well under the job limit (#769). Shards split in file order and
+      # the slow signed-in specs come last, so two left one at ~20 min.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"chrome","shard":1,"shards":1}]' || '[{"project":"chrome","shard":1,"shards":1},{"project":"firefox","shard":1,"shards":1},{"project":"safari","shard":1,"shards":2},{"project":"safari","shard":2,"shards":2}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"chrome","shard":1,"shards":1}]' || '[{"project":"chrome","shard":1,"shards":1},{"project":"firefox","shard":1,"shards":1},{"project":"safari","shard":1,"shards":3},{"project":"safari","shard":2,"shards":3},{"project":"safari","shard":3,"shards":3}]') }}
 
     steps:
       - name: ✅ Checkout code
