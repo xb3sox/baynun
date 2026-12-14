@@ -43,6 +43,7 @@ import {
   disconnectMailbox,
   runMailboxMaintenance,
   syncMailbox,
+  withMailboxLock,
 } from "../modules/channels/email/mailbox/sync";
 import { encryptMailboxTokens } from "../modules/channels/email/mailbox/tokens";
 import { onError } from "../utils/on-error";
@@ -685,6 +686,52 @@ describe("Issue #523: mailbox push ingest", () => {
     // Resumes at the record before the failed one: "flaky" is retried.
     expect(row?.syncCursor).toBe("132");
   });
+
+  it("holds the mailbox lock through a sync longer than the idle timeout", async () => {
+    // The lock's transaction is idle while the work runs on other
+    // connections; Postgres ends idle transactions (60 s in production,
+    // 1 s here), and the lock with it, unless the heartbeat keeps it busy.
+    let isLockedMeanwhile: boolean | null = null;
+    const result = await withMailboxLock(
+      `lock-${RUN_ID}`,
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        const second = await withMailboxLock(
+          `lock-${RUN_ID}`,
+          async () => true,
+        );
+        isLockedMeanwhile = second === null;
+        return "done";
+      },
+      { heartbeatMs: 200, idleTimeoutMs: 1000 },
+    );
+    expect(result).toBe("done");
+    expect(isLockedMeanwhile).toBe(true);
+  }, 15_000);
+
+  it("gets past a Gmail history record holding more messages than the cap", async () => {
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "100" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    const ids = Array.from({ length: 55 }, (_, i) => `bulk${i}`);
+    // One record, below the fixture's history id (130).
+    fixtures.gmailHistory = [{ id: "101", messages: ids }];
+    fixtures.gmailMessages = Object.fromEntries(
+      ids.map((id) => [id, { text: `Bulk question ${id}` }]),
+    );
+    await syncMailbox(gmailMailboxId, runtime);
+    await flush();
+    const stored = (await inboxMessages(gmailInboxId)).filter((r) =>
+      r.content.startsWith("Bulk question"),
+    );
+    expect(stored).toHaveLength(55);
+    const [row] = await db
+      .select()
+      .from(emailMailbox)
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    expect(row?.syncCursor).toBe("130");
+  }, 60_000);
 
   it("runs one sync per mailbox at a time: concurrent pushes store once", async () => {
     await db

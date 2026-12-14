@@ -122,17 +122,42 @@ async function accessTokenFor(
   }
 }
 
-/** One sync or push registration per mailbox at a time, across instances. */
-async function withMailboxLock<T>(
+/** Well under the pool's idle-in-transaction timeout (60 s). */
+const LOCK_HEARTBEAT_MS = 15_000;
+
+/**
+ * One sync or push registration per mailbox at a time, across instances.
+ * The work runs on other connections, so the lock's transaction would sit
+ * idle and Postgres would end it (and release the lock) after the pool's
+ * idle-in-transaction timeout: a heartbeat keeps it busy until the work
+ * ends. `idleTimeoutMs` is for tests.
+ */
+export async function withMailboxLock<T>(
   mailboxId: string,
   work: () => Promise<T>,
+  options: { heartbeatMs?: number; idleTimeoutMs?: number } = {},
 ): Promise<T | null> {
   return db.transaction(async (tx) => {
+    if (options.idleTimeoutMs !== undefined) {
+      await tx.execute(
+        sql`select set_config('idle_in_transaction_session_timeout', ${String(options.idleTimeoutMs)}, true)`,
+      );
+    }
     const [lock] = await tx.execute<{ locked: boolean }>(
       sql`select pg_try_advisory_xact_lock(hashtext(${`email-mailbox:${mailboxId}`})) as locked`,
     );
     if (!lock?.locked) return null;
-    return work();
+    let beat: Promise<unknown> = Promise.resolve();
+    const heartbeat = setInterval(() => {
+      beat = beat.then(() => tx.execute(sql`select 1`)).catch(() => undefined);
+    }, options.heartbeatMs ?? LOCK_HEARTBEAT_MS);
+    try {
+      return await work();
+    } finally {
+      clearInterval(heartbeat);
+      // The transaction commits only once no heartbeat is in flight.
+      await beat;
+    }
   });
 }
 
@@ -272,11 +297,20 @@ export async function syncMailbox(
 
     let stored = 0;
     let cursor = listed.cursor;
-    for (const [index, change] of listed.changes.entries()) {
-      if (index >= MAX_MESSAGES_PER_SYNC) {
+    let handled = 0;
+    let lastResumeAt: string | null = null;
+    for (const change of listed.changes) {
+      // The cap only stops between history records (Gmail) or pages
+      // (Graph): a stop inside one would replay it forever.
+      if (
+        handled >= MAX_MESSAGES_PER_SYNC &&
+        change.resumeAt !== lastResumeAt
+      ) {
         cursor = change.resumeAt;
         break;
       }
+      lastResumeAt = change.resumeAt;
+      handled += 1;
       const outcome = await ingestOne(
         channel,
         clients.mail,
