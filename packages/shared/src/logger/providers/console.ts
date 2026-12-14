@@ -46,17 +46,50 @@ export function createJsonLogger(sink: LogSink): Logger {
   };
 }
 
-export const logger: Logger = isJsonLogFormat()
+/** Receives the arguments of every `logger.error` call, after it is written. */
+export type LoggedErrorListener = (args: unknown[]) => void;
+
+const errorListeners = new Set<LoggedErrorListener>();
+
+/**
+ * Subscribes to `logger.error` calls (the worker forwards them to error
+ * tracking, #702). Returns the unsubscribe function. A throwing listener is
+ * ignored so logging never fails.
+ */
+export function onLoggedError(listener: LoggedErrorListener): () => void {
+  errorListeners.add(listener);
+  return () => errorListeners.delete(listener);
+}
+
+const jsonLogger = isJsonLogFormat()
   ? createJsonLogger({
       out: (line) => console.log(line),
       err: (line) => console.error(line),
     })
-  : {
-      info: console.info,
-      error: console.error,
-      warn: console.warn,
-      debug: console.debug,
-    };
+  : null;
+
+const writeError = (...args: unknown[]): void => {
+  if (jsonLogger) console.error(formatLine("ERROR", args));
+  else console.error(...args);
+};
+
+export const logger: Logger = {
+  ...(jsonLogger ?? {
+    info: console.info,
+    warn: console.warn,
+    debug: console.debug,
+  }),
+  error: (...args: unknown[]) => {
+    writeError(...args);
+    for (const listener of errorListeners) {
+      try {
+        listener(args);
+      } catch {
+        /* error tracking must never break logging */
+      }
+    }
+  },
+};
 
 function readEnv(): Readonly<Record<string, string | undefined>> {
   return typeof process === "undefined" ? {} : process.env;

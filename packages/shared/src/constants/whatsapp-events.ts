@@ -9,6 +9,7 @@ export const WHATSAPP_EVENTS = [
   "order_created",
   "order_fulfilled",
   "appointment_booked",
+  "cart_abandoned",
 ] as const;
 
 export type WhatsAppEvent = (typeof WHATSAPP_EVENTS)[number];
@@ -28,6 +29,7 @@ export const WHATSAPP_EVENT_VARIABLES = {
     "order_status_url",
   ],
   appointment_booked: ["customer_name", "service", "time", "zone"],
+  cart_abandoned: ["customer_name", "cart_total", "cart_url"],
 } as const satisfies Record<WhatsAppEvent, readonly string[]>;
 
 export type WhatsAppEventVariable =
@@ -72,6 +74,34 @@ export const STORE_EVENTS_STATUSES = [
 ] as const;
 
 export type StoreEventsStatus = (typeof STORE_EVENTS_STATUSES)[number];
+
+/**
+ * Abandoned-cart recovery (#535): a store's abandoned checkout waits the
+ * owner's delay, then gets one reminder. `pending` waits; `reminded` got
+ * the template; `skipped` did not (see the send log, or `expired`);
+ * `ordered` was bought before any reminder (none is sent); `recovered`
+ * was bought after its reminder.
+ */
+export const ABANDONED_CART_STATUSES = [
+  "pending",
+  "reminded",
+  "skipped",
+  "ordered",
+  "recovered",
+] as const;
+
+export type AbandonedCartStatus = (typeof ABANDONED_CART_STATUSES)[number];
+
+export const ABANDONED_CART_PLATFORMS = ["shopify", "salla"] as const;
+
+export type AbandonedCartPlatform = (typeof ABANDONED_CART_PLATFORMS)[number];
+
+/** The owner's delay before a reminder, in minutes: default and bounds. */
+export const ABANDONED_CART_DELAY = {
+  defaultMinutes: 60,
+  minMinutes: 15,
+  maxMinutes: 7 * 24 * 60,
+} as const;
 
 export function isWhatsAppEvent(value: string): value is WhatsAppEvent {
   return (WHATSAPP_EVENTS as readonly string[]).includes(value);

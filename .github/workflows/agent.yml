@@ -111,10 +111,14 @@ jobs:
               echo "⏭️ PR #$pr not eligible (open, by the Claude app, same repo, no codex-fixed)"
             fi
           fi
-          # 2. Next ready issue: the topmost ready one in the board's Todo column,
-          #    else the oldest ready one (no token, or the board read failed).
+          # 2. Next ready issue: walk the candidates in board Todo order, then the
+          #    other ready ones oldest first (all oldest first with no token or an
+          #    unreadable board), and take the first that passes every check.
+          #    At most 20 are checked so a run stays well within its timeout.
           n="${EVENT_ISSUE:-${INPUT_ISSUE:-}}"
-          if [ -z "$n" ]; then
+          if [ -n "$n" ]; then
+            candidates="$n"
+          else
             ready=$(gh issue list -R "$REPO" -l agent \
               --search "author:$OWNER no:assignee -is:blocked -label:blocked -label:human sort:created-asc" \
               --limit 1000 --json number -q '[.[].number]')
@@ -140,28 +144,29 @@ jobs:
             else
               echo "ℹ️ No PROJECT_READ_TOKEN; picking oldest first"
             fi
-            n=$(jq -nr --argjson b "$board" --argjson r "$ready" \
-              '(first($b[] | select(IN($r[]))) // $r[0]) // empty')
+            candidates=$(jq -nr --argjson b "$board" --argjson r "$ready" \
+              '([$b[] | select(IN($r[]))] as $top | $top + ($r - $top))[:20][]')
           fi
-          if [ -z "$n" ]; then
-            echo "✅ No ready agent issues"; exit 0
-          fi
-          info=$(gh issue view "$n" -R "$REPO" --json state,author,assignees,labels,closedByPullRequestsReferences)
-          state=$(jq -r .state <<<"$info")
-          # Public repo: only issues the owner wrote reach a run holding write tokens.
-          author=$(jq -r .author.login <<<"$info")
-          assigned=$(jq '.assignees | length' <<<"$info")
-          ready=$(jq '[.labels[].name] | index("agent") != null and index("blocked") == null and index("human") == null' <<<"$info")
-          # Any open PR linked to the issue (Closes/Fixes/Resolves or the sidebar).
-          open_prs=0
-          for pr in $(jq -r '.closedByPullRequestsReferences[].number' <<<"$info"); do
-            [ "$(gh pr view "$pr" -R "$REPO" --json state -q .state)" = "OPEN" ] && open_prs=$((open_prs + 1))
+          for n in $candidates; do
+            info=$(gh issue view "$n" -R "$REPO" --json state,author,assignees,labels,closedByPullRequestsReferences)
+            state=$(jq -r .state <<<"$info")
+            # Public repo: only issues the owner wrote reach a run holding write tokens.
+            author=$(jq -r .author.login <<<"$info")
+            assigned=$(jq '.assignees | length' <<<"$info")
+            ready=$(jq '[.labels[].name] | index("agent") != null and index("blocked") == null and index("human") == null' <<<"$info")
+            # Any open PR linked to the issue (Closes/Fixes/Resolves or the sidebar).
+            open_prs=0
+            for pr in $(jq -r '.closedByPullRequestsReferences[].number' <<<"$info"); do
+              [ "$(gh pr view "$pr" -R "$REPO" --json state -q .state)" = "OPEN" ] && open_prs=$((open_prs + 1))
+            done
+            if [ "$state" != "OPEN" ] || [ "$author" != "$OWNER" ] || [ "$assigned" != "0" ] || [ "$ready" != "true" ] || [ "$open_prs" != "0" ]; then
+              echo "⏭️ #$n not ready (state=$state author=$author assignees=$assigned ready=$ready open_prs=$open_prs)"
+              continue
+            fi
+            echo "issue=$n" >> "$GITHUB_OUTPUT"
+            echo "🎯 Picked #$n"; exit 0
           done
-          if [ "$state" != "OPEN" ] || [ "$author" != "$OWNER" ] || [ "$assigned" != "0" ] || [ "$ready" != "true" ] || [ "$open_prs" != "0" ]; then
-            echo "⏭️ #$n not ready (state=$state author=$author assignees=$assigned ready=$ready open_prs=$open_prs)"; exit 0
-          fi
-          echo "issue=$n" >> "$GITHUB_OUTPUT"
-          echo "🎯 Picked #$n"
+          echo "✅ No ready agent issues"
 
   build:
     name: "🤖 ${{ needs.pick.outputs.pr != '' && format('Fix PR #{0}', needs.pick.outputs.pr) || format('Build #{0}', needs.pick.outputs.issue) }}"

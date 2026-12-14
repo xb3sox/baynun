@@ -56,6 +56,7 @@ import {
   dataSource,
   documentChunk,
   emailChannel,
+  emailMailbox,
   embeddingMigrationStage,
   helpdeskConnection,
   helpdeskTicket,
@@ -246,9 +247,18 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   mission: ERASED,
   mission_contact: ERASED,
   whatsapp_event_template: ERASED,
+  // Abandoned-cart recovery (issue #535): the owner's delay, and carts whose
+  // buyer details are cleared once resolved (at most delay + 48 h); both
+  // cascade from the workspace.
+  abandoned_cart: ERASED,
+  abandoned_cart_setting: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
+  email_mailbox: ERASED,
   telegram_channel: ERASED,
+  // Widget identity secret (issue #514): no contact data; cascades from the
+  // workspace.
+  widget_identity_secret: ERASED,
   // Phone calls (issue #526): numbers and calls cascade from the workspace;
   // a contact erase blanks the caller number of its calls (billing stays).
   voice_number: ERASED,
@@ -1071,6 +1081,24 @@ async function seedWorkspace(
     .returning();
   t(whatsappEventSend, eventSend!.id);
 
+  await db
+    .insert(schema.abandonedCartSetting)
+    .values({ workspaceId, delayMinutes: 30 });
+  t(schema.abandonedCartSetting, workspaceId, "workspace_id");
+  const [cart] = await db
+    .insert(schema.abandonedCart)
+    .values({
+      workspaceId,
+      platform: "shopify",
+      store: `shop-${tag}.myshopify.com`,
+      cartId: `cart-${tag}`,
+      phone: "+966500000001",
+      customerName: "Sara",
+      abandonedAt: new Date(),
+    })
+    .returning();
+  t(schema.abandonedCart, cart!.id);
+
   const [optOut] = await db
     .insert(whatsappOptOut)
     .values({
@@ -1153,6 +1181,21 @@ async function seedWorkspace(
     .returning();
   t(emailChannel, inbox!.id);
 
+  const [mailbox] = await db
+    .insert(emailMailbox)
+    .values({
+      workspaceId,
+      emailChannelId: inbox!.id,
+      provider: "gmail",
+      accountEmail: `support-${tag}@example.com`,
+      accountId: `support-${tag}@example.com`,
+      tokensEncrypted: "not-a-real-ciphertext",
+      accessTokenExpiresAt: new Date(),
+      scope: "https://www.googleapis.com/auth/gmail.modify",
+    })
+    .returning();
+  t(emailMailbox, mailbox!.id);
+
   const [telegramBot] = await db
     .insert(telegramChannel)
     .values({
@@ -1164,6 +1207,12 @@ async function seedWorkspace(
     })
     .returning();
   t(telegramChannel, telegramBot!.id);
+
+  await db.insert(schema.widgetIdentitySecret).values({
+    workspaceId,
+    secretEncrypted: "not-a-real-ciphertext",
+  });
+  t(schema.widgetIdentitySecret, workspaceId, "workspace_id");
 
   const [voiceLine] = await db
     .insert(voiceNumber)

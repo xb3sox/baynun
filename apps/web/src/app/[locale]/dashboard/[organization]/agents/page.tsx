@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
+import { firstPaint } from "~/lib/api/first-paint";
 import { api } from "~/lib/api/server";
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
@@ -68,9 +69,3 @@ async function AgentsList({
     </HydrationBoundary>
   );
 }
-
-/** A server read for a query's first paint; null on any failure. */
-const firstPaint = <T,>(
-  request: Promise<{ ok: boolean; json: () => Promise<T> }>,
-): Promise<T | null> =>
-  request.then((res) => (res.ok ? res.json() : null)).catch(() => null);

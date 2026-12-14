@@ -1,0 +1,218 @@
+{
+  "_comment": "Recorded Wasil public API v1 exchanges (docs/api/public-v1.yaml). Tests replay them; nothing reaches Wasil or Zapier. The hooks/sample bodies are checked against the API's own sample generator.",
+  "apiKey": "wasil_fixture_key_0123456789abcdef",
+  "interactions": [
+    {
+      "request": { "method": "GET", "path": "/api/v1/me" },
+      "response": {
+        "status": 200,
+        "body": {
+          "workspace": { "id": "ws_fixture", "name": "Acme Store" },
+          "scopes": ["messages:send", "webhooks:manage", "knowledge:write"]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/api/v1/agents" },
+      "response": {
+        "status": 200,
+        "body": {
+          "agents": [
+            { "id": "agt_fixture", "name": "Support", "status": "active" }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/hooks",
+        "body": {
+          "url": "https://hooks.zapier.com/hooks/standard/1/abc",
+          "events": ["lead.created"],
+          "description": "Zapier: New Lead"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "hook_fixture",
+          "url": "https://hooks.zapier.com/hooks/standard/1/abc",
+          "events": ["lead.created"],
+          "secret": "whsec_fixture"
+        }
+      }
+    },
+    {
+      "request": { "method": "DELETE", "path": "/api/v1/hooks/hook_fixture" },
+      "response": { "status": 200, "body": { "deleted": true } }
+    },
+    {
+      "request": { "method": "DELETE", "path": "/api/v1/hooks/hook_gone" },
+      "response": {
+        "status": 404,
+        "body": {
+          "code": "error.not_found",
+          "message": "Webhook endpoint not found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/hooks/sample",
+        "query": { "event": "lead.created" }
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": "evt_sample_lead_created",
+            "type": "lead.created",
+            "createdAt": "2026-01-01T09:00:00.000Z",
+            "workspaceId": "ws_sample",
+            "data": {
+              "leadId": "lead_sample",
+              "agentId": "agt_sample",
+              "conversationId": "conv_sample",
+              "name": "Sara Ahmed",
+              "email": "sara@example.com",
+              "phone": "+966500000000",
+              "company": null,
+              "interest": "Pricing",
+              "source": "widget"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/hooks/sample",
+        "query": { "event": "conversation.created" }
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": "evt_sample_conversation_created",
+            "type": "conversation.created",
+            "createdAt": "2026-01-01T09:00:00.000Z",
+            "workspaceId": "ws_sample",
+            "data": {
+              "conversationId": "conv_sample",
+              "agentId": "agt_sample",
+              "channel": "widget"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/hooks/sample",
+        "query": { "event": "conversation.handed_off" }
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": "evt_sample_conversation_handed_off",
+            "type": "conversation.handed_off",
+            "createdAt": "2026-01-01T09:00:00.000Z",
+            "workspaceId": "ws_sample",
+            "data": {
+              "conversationId": "conv_sample",
+              "agentId": "agt_sample",
+              "channel": "whatsapp",
+              "from": "active",
+              "to": "waiting",
+              "reason": "The visitor asked for a person"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/hooks/sample",
+        "query": { "event": "conversation.resolved" }
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": "evt_sample_conversation_resolved",
+            "type": "conversation.resolved",
+            "createdAt": "2026-01-01T09:00:00.000Z",
+            "workspaceId": "ws_sample",
+            "data": {
+              "conversationId": "conv_sample",
+              "agentId": "agt_sample",
+              "channel": "widget",
+              "from": "human_handling",
+              "to": "closed",
+              "reason": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/messages",
+        "body": {
+          "publicId": "agt_fixture",
+          "message": "When do you open?",
+          "language": "en"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "conversationId": "conv_fixture",
+          "messageId": "msg_fixture",
+          "answer": "We open at 9.",
+          "citations": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/knowledge/text",
+        "body": {
+          "agentId": "agt_fixture",
+          "name": "Opening hours",
+          "text": "We open at 9 and close at 5."
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "sourceId": "src_fixture",
+          "jobId": "job_fixture",
+          "status": "queued"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/knowledge/text",
+        "body": { "agentId": "agt_fixture", "name": "Too much", "text": "x" }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "code": "api.forbidden",
+          "message": "This API key lacks the knowledge:write scope"
+        }
+      }
+    }
+  ]
+}

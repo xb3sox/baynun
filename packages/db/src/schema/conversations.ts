@@ -197,6 +197,9 @@ export const contact = pgTable(
     // staff edit or an import), not a visitor's self-report. Only a trusted
     // address identifies the contact across channels (issue #480).
     emailTrusted: boolean().notNull().default(false),
+    // The website's own user id, from a signed widget identity (issue #514).
+    // Only a verified signature sets it; it identifies the logged-in user.
+    externalId: text(),
     // Values of the workspace's custom contact fields, keyed by field key.
     customFields: jsonb()
       .$type<Record<string, string>>()
@@ -217,6 +220,10 @@ export const contact = pgTable(
     uniqueIndex("contact_workspace_trusted_email_idx")
       .on(t.workspaceId, t.email)
       .where(sql`${t.emailTrusted}`),
+    // One contact per verified website user (issue #514).
+    uniqueIndex("contact_workspace_external_id_idx")
+      .on(t.workspaceId, t.externalId)
+      .where(sql`${t.externalId} IS NOT NULL`),
     index("contact_workspace_created_idx").on(t.workspaceId, t.createdAt),
     index("contact_workspace_visitor_idx").on(t.workspaceId, t.visitorId),
     // Target of conversation's (contact_id, workspace_id) tenant FK.
@@ -338,6 +345,11 @@ export const conversation = pgTable(
     // one per conversation, the latest answer wins.
     csatRating: feedbackRatingEnum(),
     csatAt: timestamp(),
+    // Issue #611: the workspace's own good (up) / bad (down) mark on the AI's
+    // handling of the conversation; a marked conversation can become a test.
+    ownerRating: feedbackRatingEnum(),
+    ownerRatedAt: timestamp(),
+    ownerRatedBy: text().references(() => user.id, { onDelete: "set null" }),
     // AI-side conversation state, e.g. the procedure being followed (#476).
     metadata: jsonb().$type<ConversationMetadata>(),
     lastMessageAt: timestamp().notNull().defaultNow(),

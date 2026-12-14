@@ -487,18 +487,44 @@ export function mergeRetrievals(
   };
 }
 
+/** Deadline for an optional rewritten-part search (#617). */
+export const RETRIEVAL_PART_TIMEOUT_MS = 1500;
+
 /**
  * Retrieves for every query in parallel and merges the results. Only the
- * original query (the first) must succeed: a failed search for a rewritten
- * part is dropped and counted in the logs (never its text).
+ * original query (the first) must succeed: a rewritten part's search that
+ * fails or outlasts `partTimeoutMs` is dropped and counted in the logs
+ * (never its text).
  */
 export async function retrieveForQueries(
   queries: string[],
   retrieve: (query: string) => Promise<RetrievalOutput>,
   limit: number,
+  options: { partTimeoutMs?: number } = {},
 ): Promise<RetrievalOutput> {
   const started = Date.now();
-  const settled = await Promise.allSettled(queries.map((q) => retrieve(q)));
+  const partTimeoutMs = options.partTimeoutMs ?? RETRIEVAL_PART_TIMEOUT_MS;
+  const [original, ...partQueries] = queries.map((q) => retrieve(q));
+  // A part is dropped only when it outlasts both its own deadline and the
+  // original search: waiting for the original costs a part nothing.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    const expire = () => reject(new Error("part search timed out"));
+    const startTimer = () => {
+      timer = setTimeout(
+        expire,
+        Math.max(0, started + partTimeoutMs - Date.now()),
+      );
+    };
+    original?.then(startTimer, expire).catch(() => undefined);
+  });
+  deadline.catch(() => undefined);
+  const settled = await Promise.allSettled(
+    original
+      ? [original, ...partQueries.map((p) => Promise.race([p, deadline]))]
+      : [],
+  );
+  clearTimeout(timer);
   const [first] = settled;
   if (first?.status === "rejected") throw first.reason;
   const outputs = settled.flatMap((r) =>

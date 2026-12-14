@@ -1,0 +1,21 @@
+{
+  "name": "@workspace/zapier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wasil for Zapier: instant triggers (REST hooks) and actions on the public API v1",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:node24",
+    "@workspace/api": "workspace:*",
+    "@workspace/tsconfig": "workspace:*",
+    "@workspace/vitest-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

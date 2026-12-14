@@ -7,9 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentFlowsView } from "./flows-view";
 
 import type { SavedFlow } from "./flows";
+import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
 const state = vi.hoisted(() => ({ canEdit: true }));
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
@@ -169,7 +176,9 @@ describe("flows tab (issue #494)", () => {
     await settle();
 
     const [patch] = sent("PATCH");
-    expect(patch?.url).toBe("/api/organizations/org-1/agents/agent-1");
+    expect(patch?.url).toBe(
+      "http://localhost/api/organizations/org-1/agents/agent-1",
+    );
     const body = patch?.body as { flows: Array<Record<string, unknown>> };
     expect(body.flows).toHaveLength(2);
     expect(body.flows[0]).toEqual(SAVED);
@@ -205,7 +214,7 @@ describe("flows tab (issue #494)", () => {
     await settle();
     expect(sent("POST")).toEqual([
       {
-        url: "/api/organizations/org-1/agents/agent-1/versions/v2/restore",
+        url: "http://localhost/api/organizations/org-1/agents/agent-1/versions/v2/restore",
         body: { scope: "flows" },
       },
     ]);

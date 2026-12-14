@@ -48,6 +48,7 @@ import {
 import { isActive } from "../lib/upload-queue";
 import { AgentEmptyState } from "./agent-empty-state";
 import { KnowledgeAddSheet } from "./knowledge-add-sheet";
+import { KnowledgeHealthPanel } from "./knowledge-health-panel";
 import { KnowledgeQaEditSheet } from "./knowledge-qa-edit-sheet";
 import {
   DeleteSourceDialog,
@@ -354,6 +355,8 @@ export function KnowledgeView({ agentId }: { agentId: string }) {
           </Button>
         </div>
       </div>
+
+      <KnowledgeHealthPanel orgId={orgId} agentId={agentId} sources={sources} />
 
       {(reading || busyUploads > 0 || failedUploads > 0) && (
         <div role="status" aria-live="polite" className="flex flex-col gap-2">

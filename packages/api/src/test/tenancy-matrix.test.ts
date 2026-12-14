@@ -52,6 +52,7 @@ import {
   customStatus,
   dataSource,
   emailChannel,
+  emailMailbox,
   inboxMacro,
   ingestionJob,
   label,
@@ -81,7 +82,9 @@ import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
 import { appRouter } from "../index";
+import { setMailboxOAuthEnabledForTest } from "../modules/channels/email/mailbox/config";
 import { setMetaSimulatorEnabledForTest } from "../modules/channels/meta/config";
+import { setNotionKnowledgeForTest } from "../modules/integrations/notion/router";
 import { hashVoiceVerificationCode } from "../modules/voice/service";
 import { setWhatsAppSimulatorEnabledForTest } from "../modules/whatsapp/router";
 
@@ -249,10 +252,20 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /integrations/shopify/install", "owner", 422],
   ["POST /integrations/shopify/orders/lookup", "owner", 422],
   ["DELETE /integrations/shopify", "owner", 404],
+  // 503: the Notion app is not configured in tests (no real provider call).
+  ["POST /integrations/notion/authorize", "admin", 503],
+  ["GET /integrations/notion", "admin", 200],
+  ["GET /integrations/notion/pages", "admin", 404],
+  ["POST /integrations/notion/import", "admin", 422],
+  ["DELETE /integrations/notion", "admin", 404],
   ["GET /channels/email/inboxes", "admin", 200],
   ["POST /channels/email/inboxes", "admin", 422],
   ["PATCH /channels/email/inboxes/:inboxId", "admin", 422],
   ["POST /channels/email/drafts/:messageId/approve", "member", 404],
+  // Gmail / Outlook mailboxes (#523), flag on for the matrix.
+  ["GET /channels/email/mailboxes", "admin", 200],
+  ["POST /channels/email/mailboxes/oauth/start", "admin", 422],
+  ["DELETE /channels/email/mailboxes/:mailboxId", "admin", 404],
   ["GET /channels/telegram/bots", "admin", 200],
   ["POST /channels/telegram/bots", "admin", 422],
   ["DELETE /channels/telegram/bots/:channelId", "admin", 404],
@@ -292,6 +305,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /api-keys", "admin", 200],
   ["POST /api-keys", "owner", 422],
   ["DELETE /api-keys/:keyId", "owner", 404],
+  ["GET /widget-identity", "admin", 200],
+  ["POST /widget-identity/rotate", "admin", 200],
   ["GET /leads", "member", 200],
   ["GET /leads/:leadId", "member", 404],
   ["PATCH /leads/:leadId", "member", 422],
@@ -364,6 +379,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
     404,
   ],
   ["GET /whatsapp/event-sends", "admin", 200],
+  ["GET /whatsapp/abandoned-carts", "admin", 200],
+  ["PUT /whatsapp/abandoned-carts/settings", "admin", 422],
   ["GET /whatsapp/stuck-sends", "admin", 200],
   ["POST /whatsapp/simulate", "admin", 422],
   ["GET /agents", "member", 200],
@@ -385,6 +402,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /agents/:agentId/inquiries/:inquiryId/dismiss", "admin", 404],
   ["GET /agents/:agentId/analytics", "member", 404],
   ["GET /agents/:agentId/sources", "member", 404],
+  ["GET /agents/:agentId/sources/health", "member", 404],
   ["GET /agents/:agentId/sources/:sourceId", "member", 404],
   ["GET /agents/:agentId/sources/:sourceId/qa", "member", 404],
   ["GET /agents/:agentId/sources/jobs/:jobId", "member", 404],
@@ -444,6 +462,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /agents/:agentId/tools/:toolId/invoke", "owner", 404],
   ["GET /agents/:agentId/evals/scenarios", "member", 404],
   ["POST /agents/:agentId/evals/scenarios", "admin", 422],
+  ["POST /agents/:agentId/evals/scenarios/from-conversation", "admin", 422],
   ["PATCH /agents/:agentId/evals/scenarios/:scenarioId", "admin", 422],
   ["DELETE /agents/:agentId/evals/scenarios/:scenarioId", "admin", 404],
   ["GET /agents/:agentId/evals/runs", "member", 404],
@@ -683,6 +702,10 @@ const IDOR_BODIES: Record<string, (ids: Record<string, string>) => object> = {
     goal: "Reach another workspace",
     expectedOutcome: "declined",
   }),
+  "POST /agents/:agentId/evals/scenarios/from-conversation": () => ({
+    conversationId: "tenancy-matrix-unknown",
+    expectedOutcome: "declined",
+  }),
   "PATCH /agents/:agentId/evals/scenarios/:scenarioId": () => ({
     name: "Hijacked",
   }),
@@ -757,11 +780,15 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     // The simulator routes only exist when the simulator is on.
     setWhatsAppSimulatorEnabledForTest(true);
     setMetaSimulatorEnabledForTest(true);
+    setNotionKnowledgeForTest({ enabled: true });
+    setMailboxOAuthEnabledForTest(true);
   }, 60_000);
 
   afterAll(async () => {
     setWhatsAppSimulatorEnabledForTest(null);
     setMetaSimulatorEnabledForTest(null);
+    setNotionKnowledgeForTest({ enabled: null });
+    setMailboxOAuthEnabledForTest(null);
     if (orgIds.length > 0) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
@@ -1202,6 +1229,7 @@ async function seedChildren(
     telegramConversationId: generateId(),
     telegramImageMessageId: generateId(),
     metaChannelId: generateId(),
+    mailboxId: generateId(),
     selectionId: generateId(),
     scenarioId: generateId(),
     runId: generateId(),
@@ -1346,6 +1374,17 @@ async function seedChildren(
     agentId,
     address: `support-${RUN_ID}@b.example.com`,
     inboundTokenHash: `tenancy-matrix-${RUN_ID}-${ids.inboxId}`,
+  });
+  await db.insert(emailMailbox).values({
+    id: ids.mailboxId,
+    workspaceId: workspace,
+    emailChannelId: ids.inboxId,
+    provider: "gmail",
+    accountEmail: `support-${RUN_ID}@b.example.com`,
+    accountId: `support-${RUN_ID}@b.example.com`,
+    tokensEncrypted: "not-a-real-ciphertext",
+    accessTokenExpiresAt: new Date(Date.now() + 60 * 60_000),
+    scope: "https://www.googleapis.com/auth/gmail.modify",
   });
   await db.insert(chatwootBotConnection).values({
     id: ids.botId,
@@ -1668,6 +1707,10 @@ async function snapshotChildren(): Promise<unknown[]> {
       .select()
       .from(emailChannel)
       .where(eq(emailChannel.workspaceId, otherWorkspace)),
+    db
+      .select()
+      .from(emailMailbox)
+      .where(eq(emailMailbox.workspaceId, otherWorkspace)),
     db
       .select()
       .from(chatwootBotConnection)

@@ -66,6 +66,11 @@ export const ZID_PRODUCT_EVENTS = [
   "product.publish",
   "product.delete",
 ] as const;
+/** Store events that send WhatsApp event templates (#633). */
+export const ZID_ORDER_EVENTS = [
+  "order.create",
+  "order.status.update",
+] as const;
 export const ZID_UNINSTALL_EVENT = "app.market.application.uninstall";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -449,22 +454,28 @@ export async function fetchZidStoreProfile(
 }
 
 /**
- * Registers the store webhooks Wasil reads (product changes), each with the
- * Basic auth Zid sends back on delivery. Zid answers an event subscribed
- * already with an error, which is fine: it stays subscribed. Returns the
- * events that were refused.
+ * Registers store webhooks (product changes by default), each with the
+ * Basic auth Zid sends back on delivery. One the store's list already shows
+ * for our URL is not registered again, so this is safe to repeat. Returns
+ * the events refused.
  */
 export async function subscribeZidWebhooks(
-  input: ZidCredentials & { targetUrl: string; webhookSecret: string },
+  input: ZidCredentials & {
+    targetUrl: string;
+    webhookSecret: string;
+    events?: readonly string[];
+  },
   deps: { safeHttpDeps?: SafeHttpDeps } = {},
 ): Promise<string[]> {
   const refused: string[] = [];
-  for (const event of ZID_PRODUCT_EVENTS) {
+  const subscribed = await listZidWebhookTargets(input, deps);
+  for (const event of input.events ?? ZID_PRODUCT_EVENTS) {
     const target = new URL(input.targetUrl);
     // Store event payloads are the resource itself; the event and the
     // store ride on the target URL.
     target.searchParams.set("event", event);
     target.searchParams.set("store", input.storeId);
+    if (subscribed.has(`${event} ${target.toString()}`)) continue;
     const response = await safeHttpRequest(
       {
         url: `${ZID_API_BASE}/managers/webhooks`,
@@ -492,6 +503,54 @@ export async function subscribeZidWebhooks(
     if (response.status < 200 || response.status >= 300) refused.push(event);
   }
   return refused;
+}
+
+const webhookEntrySchema = z
+  .object({ event: z.string(), target_url: z.string() })
+  .loose();
+// Zid wraps lists differently across endpoints: a bare array or `data`.
+const webhookListSchema = z.union([
+  z.array(z.unknown()),
+  z
+    .object({ data: z.array(z.unknown()) })
+    .loose()
+    .transform((b) => b.data),
+]);
+
+/**
+ * The store's webhooks as `<event> <target_url>`; empty when Zid's list
+ * cannot be read (every event is then registered).
+ */
+async function listZidWebhookTargets(
+  credentials: ZidCredentials,
+  deps: { safeHttpDeps?: SafeHttpDeps },
+): Promise<Set<string>> {
+  const response = await safeHttpRequest(
+    {
+      url: `${ZID_API_BASE}/managers/webhooks`,
+      method: "GET",
+      headers: zidHeaders(credentials),
+      requireHttps: true,
+      allowedHosts: [ZID_API_HOST],
+      maxRedirects: 0,
+      sameOriginOnly: true,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      maxBytes: MAX_RESPONSE_BYTES,
+    },
+    deps.safeHttpDeps,
+  );
+  const list =
+    response.status >= 200 && response.status < 300
+      ? parseJson(response.bodyBuffer, webhookListSchema)
+      : null;
+  const targets = new Set<string>();
+  for (const entry of list ?? []) {
+    const parsed = webhookEntrySchema.safeParse(entry);
+    if (parsed.success) {
+      targets.add(`${parsed.data.event} ${parsed.data.target_url}`);
+    }
+  }
+  return targets;
 }
 
 /**

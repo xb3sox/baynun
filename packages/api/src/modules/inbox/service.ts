@@ -221,6 +221,9 @@ const conversationSummarySelect = {
   priority: conversation.priority,
   pinned: conversation.pinned,
   pinnedAt: conversation.pinnedAt,
+  // Issue #611: the customer's and the workspace's rating of the conversation.
+  csatRating: conversation.csatRating,
+  ownerRating: conversation.ownerRating,
   unreadCount: conversation.unreadCount,
   title: conversation.title,
   escalationReason: conversation.escalationReason,
@@ -232,6 +235,8 @@ const conversationSummarySelect = {
     name: contact.name,
     email: contact.email,
     phone: contact.phone,
+    // The website's verified user id (issue #514); null when anonymous.
+    externalId: contact.externalId,
   },
   assignee: {
     id: user.id,
@@ -834,6 +839,7 @@ async function assertConversation(
       teamId: conversation.teamId,
       pinned: conversation.pinned,
       priority: conversation.priority,
+      ownerRating: conversation.ownerRating,
       unreadCount: conversation.unreadCount,
       parentConversationId: conversation.parentConversationId,
     })
@@ -1329,7 +1335,11 @@ export async function setAgentDefaultTeam(
 export async function updateConversationFlags(
   actor: InboxActor,
   conversationId: string,
-  patch: { pinned?: boolean; priority?: ConversationRow["priority"] },
+  patch: {
+    pinned?: boolean;
+    priority?: ConversationRow["priority"];
+    ownerRating?: "up" | "down" | null;
+  },
 ) {
   await db.transaction(async (tx) => {
     const row = await assertConversation(
@@ -1348,6 +1358,15 @@ export async function updateConversationFlags(
     if (patch.priority !== undefined && patch.priority !== row.priority) {
       changes.priority = patch.priority;
       diff.priority = { from: row.priority, to: patch.priority };
+    }
+    if (
+      patch.ownerRating !== undefined &&
+      patch.ownerRating !== row.ownerRating
+    ) {
+      changes.ownerRating = patch.ownerRating;
+      changes.ownerRatedAt = patch.ownerRating ? new Date() : null;
+      changes.ownerRatedBy = patch.ownerRating ? actor.userId : null;
+      diff.ownerRating = { from: row.ownerRating, to: patch.ownerRating };
     }
     if (Object.keys(changes).length === 0) return;
     await tx

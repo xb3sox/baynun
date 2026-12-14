@@ -151,7 +151,19 @@ export function parseSallaOrderEvent(payload: unknown): SallaOrderEvent | null {
  * ambiguous and never messaged (no country is guessed).
  */
 export function sallaOrderPhone(order: SallaOrder): string | null {
-  const customer = order.customer;
+  return sallaCustomerPhone(order.customer);
+}
+
+/** A Salla customer's phone as E.164, or null (see `sallaOrderPhone`). */
+export function sallaCustomerPhone(
+  customer:
+    | {
+        mobile?: string | number | null;
+        mobile_code?: string | null;
+      }
+    | null
+    | undefined,
+): string | null {
   const written = toAsciiDigits(String(customer?.mobile ?? "")).trim();
   const hasCode =
     /\d/.test(customer?.mobile_code ?? "") ||
@@ -165,7 +177,7 @@ export function sallaOrderPhone(order: SallaOrder): string | null {
 const first = (...values: (string | null | undefined)[]) =>
   values.find((value) => value?.trim()) ?? null;
 
-function httpsUrl(value: string | null | undefined): string | null {
+export function httpsUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     return new URL(value).protocol === "https:" ? value : null;
@@ -175,7 +187,7 @@ function httpsUrl(value: string | null | undefined): string | null {
 }
 
 /** `230.5` as `230.50`; an amount with more decimals (KWD) as sent. */
-function formatAmount(amount: number): string {
+export function formatAmount(amount: number): string {
   return Number.isInteger(Math.round(amount * 100 * 1e6) / 1e6)
     ? amount.toFixed(2)
     : String(amount);

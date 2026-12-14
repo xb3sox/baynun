@@ -24,8 +24,15 @@ import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
 import { claimTrialIdentities } from "../billing/trial-identity";
 import { assertAgentInWorkspace } from "../chat/service";
 import { isSallaConnected } from "../integrations/salla/connection";
-import { shopifyOrderTopicOf } from "../integrations/shopify/order-events";
+import { shopifyTopicsOf } from "../integrations/shopify/cart-events";
 import { ensureShopifyOrderWebhooks } from "../integrations/shopify/router";
+import { ensureZidOrderWebhooks } from "../integrations/zid/router";
+import {
+  abandonedCartReport,
+  abandonedCartSettingsSchema,
+  getAbandonedCartSettings,
+  saveAbandonedCartSettings,
+} from "./abandoned-carts";
 import {
   cancelCampaign,
   createCampaign,
@@ -60,6 +67,7 @@ import {
 
 import type { TrialIdentity } from "../billing/trial-identity";
 import type { User } from "@workspace/auth";
+import type { StoreEventsStatus } from "@workspace/shared/constants";
 import type { Context, Next } from "hono";
 
 const metaId = z
@@ -613,19 +621,24 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
       // sure of here, so a Shopify store connected before order events
       // existed (or whose subscription failed) starts sending, and the owner
       // is told when it cannot (`not_connected`, `failed`). A Salla store
-      // sends them on its own (the app's webhooks).
-      const topic = shopifyOrderTopicOf(eventTemplate.event);
+      // sends them on its own (the app's webhooks); a Zid store's are
+      // registered per store, as Shopify's (#633).
+      const topics = shopifyTopicsOf(eventTemplate.event);
       const workspaceId = c.req.param("id") ?? "";
-      let storeEvents =
-        topic && eventTemplate.enabled
-          ? await ensureShopifyOrderWebhooks(workspaceId, [topic])
+      // Each store platform on its own: a workspace can connect several.
+      const storeEvents =
+        topics.length > 0 && eventTemplate.enabled
+          ? combineStoreEvents([
+              await ensureShopifyOrderWebhooks(workspaceId, topics),
+              (await isSallaConnected(workspaceId))
+                ? "subscribed"
+                : "not_connected",
+              // Zid carts are not recovered yet (#535: Shopify and Salla).
+              ...(eventTemplate.event === "cart_abandoned"
+                ? []
+                : [await ensureZidOrderWebhooks(workspaceId)]),
+            ])
           : null;
-      if (
-        storeEvents === "not_connected" &&
-        (await isSallaConnected(workspaceId))
-      ) {
-        storeEvents = "subscribed";
-      }
       return c.json({ eventTemplate, storeEvents });
     },
   )
@@ -644,6 +657,27 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
   // The send log of event templates, newest first.
   .get("/event-sends", adminOnly, async (c) =>
     c.json({ sends: await listEventSends(c.req.param("id") ?? "") }),
+  )
+  // Abandoned-cart recovery (#535): the owner's delay, and per store the
+  // carts reminded, recovered orders and their revenue.
+  .get("/abandoned-carts", adminOnly, async (c) => {
+    const workspaceId = c.req.param("id") ?? "";
+    return c.json({
+      settings: await getAbandonedCartSettings(workspaceId),
+      stores: await abandonedCartReport(workspaceId),
+    });
+  })
+  .put(
+    "/abandoned-carts/settings",
+    adminOnly,
+    validate("json", abandonedCartSettingsSchema),
+    async (c) =>
+      c.json({
+        settings: await saveAbandonedCartSettings(
+          templateActor(c),
+          c.req.valid("json"),
+        ),
+      }),
   )
   // Sends that did not complete; replayed through the inbox retry endpoint.
   .get("/stuck-sends", adminOnly, async (c) =>
@@ -687,3 +721,15 @@ export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
       );
     },
   );
+
+/**
+ * One status for the workspace's store platforms: `failed` when any
+ * connected one failed, `subscribed` when one is connected, else
+ * `not_connected`.
+ */
+export function combineStoreEvents(
+  statuses: readonly StoreEventsStatus[],
+): StoreEventsStatus {
+  if (statuses.includes("failed")) return "failed";
+  return statuses.includes("subscribed") ? "subscribed" : "not_connected";
+}

@@ -35,6 +35,7 @@ import { assistantRouter } from "../assistant/router";
 import { auditRouter } from "../audit/router";
 import { extractRequestAuditMeta } from "../audit/service";
 import { getAvatarUrl } from "../avatars/url";
+import { mailboxChannelRouter } from "../channels/email/mailbox/router";
 import { emailChannelRouter } from "../channels/email/router";
 import { metaChannelRouter } from "../channels/meta/router";
 import { telegramChannelRouter } from "../channels/telegram/router";
@@ -44,6 +45,7 @@ import { helpdeskRouter } from "../escalation/helpdesk-router";
 import { automationRouter } from "../inbox/automation-router";
 import { inboxRouter } from "../inbox/router";
 import { slaRouter } from "../inbox/sla-router";
+import { notionRouter } from "../integrations/notion/router";
 import { sallaRouter } from "../integrations/salla/router";
 import { shopifyRouter } from "../integrations/shopify/router";
 import { zidRouter } from "../integrations/zid/router";
@@ -57,6 +59,7 @@ import { voiceCampaignRouter } from "../voice/campaigns-router";
 import { voiceChannelRouter } from "../voice/router";
 import { webhooksRouter } from "../webhooks/router";
 import { whatsappRouter } from "../whatsapp/router";
+import { widgetIdentityRouter } from "../widget/identity-router";
 import { generateSlug } from "./queries/generate-slug";
 import { getInvitations } from "./queries/invitations";
 import { getMembers } from "./queries/members";
@@ -274,8 +277,10 @@ export const organizationRouter = new Hono()
   .route("/:id/integrations/salla", sallaRouter)
   .route("/:id/integrations/zid", zidRouter)
   .route("/:id/integrations/shopify", shopifyRouter)
+  .route("/:id/integrations/notion", notionRouter)
   .route("/:id/whatsapp", whatsappRouter)
   .route("/:id/missions", missionsRouter)
+  .route("/:id/channels/email/mailboxes", mailboxChannelRouter)
   .route("/:id/channels/email", emailChannelRouter)
   .route("/:id/channels/telegram", telegramChannelRouter)
   .route("/:id/channels/voice/campaigns", voiceCampaignRouter)
@@ -285,4 +290,5 @@ export const organizationRouter = new Hono()
   .route("/:id/channels/helpdesk", helpdeskRouter)
   .route("/:id/webhooks", webhooksRouter)
   .route("/:id/api-keys", apiKeysRouter)
+  .route("/:id/widget-identity", widgetIdentityRouter)
   .route("/:id/agents", agentsRouter);

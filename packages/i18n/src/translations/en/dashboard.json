@@ -1461,6 +1461,31 @@
         "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
         "generic": "Processing failed. Try again, or delete the source and add it again."
       },
+      "health": {
+        "title_one": "1 source may hurt your agent's answers",
+        "title_other": "{{count}} sources may hurt your agent's answers",
+        "unreadable": {
+          "reason": "Almost no readable text was found, for example a scanned PDF or an image.",
+          "fix": "Upload a version with selectable text, or paste the text as an article."
+        },
+        "duplicate": {
+          "reason": "Almost the same text as “{{name}}”.",
+          "fix": "Delete one of the two, so the agent reads one version."
+        },
+        "conflicting": {
+          "reason": "Gives a different value than “{{name}}” for the same fact.",
+          "fix": "Correct the outdated source so both agree, or delete it."
+        },
+        "missing": {
+          "title_one": "1 question your agent couldn't answer",
+          "title_other": "{{count}} questions your agent couldn't answer",
+          "titleCapped": "{{count}}+ questions your agent couldn't answer",
+          "reason_one": "Most asked: “{{question}}” (asked once).",
+          "reason_other": "Most asked: “{{question}}” (asked {{count}} times).",
+          "fix": "Answer them, or add a source that covers them.",
+          "action": "Add the missing knowledge"
+        }
+      },
       "filter": {
         "searchLabel": "Search sources",
         "searchPlaceholder": "Search by name",
@@ -1709,7 +1734,8 @@
         "turnsLabel": "Most customer messages",
         "submit": "Save scenario",
         "cancel": "Cancel",
-        "required": "Required"
+        "required": "Required",
+        "replayedHint": "Saved from a conversation: the customer's own messages are replayed, so this can't be changed."
       },
       "dialects": {
         "saudi": "Saudi",
@@ -1789,6 +1815,16 @@
         "title": "Delete this scenario?",
         "description": "Earlier runs keep their results.",
         "confirm": "Delete"
+      },
+      "feedback": {
+        "title": "Draft vs live version {{version}} on rated conversations",
+        "scores": "Passed live: {{live}} of {{total}} · Passed on the draft: {{draft}} of {{total}}",
+        "changed": "Changed: {{fields}}",
+        "regressions": "Broken by the draft:",
+        "fixes": "Fixed by the draft:",
+        "livePassed": "Live: passed",
+        "liveFailed": "Live: failed",
+        "errored": "Not compared (couldn't be played): {{errored}}"
       }
     }
   },
@@ -2398,6 +2434,19 @@
       "connected": "Call transferred to a team member",
       "callback": "No one answered the transfer · call back {{number}}",
       "noAnswer": "No one answered the transfer · callback requested"
+    },
+    "rating": {
+      "label": "Rate the AI's handling",
+      "good": "Mark as handled well",
+      "bad": "Mark as handled badly",
+      "csatUp": "Customer: satisfied",
+      "csatDown": "Customer: not satisfied",
+      "saveCase": "Save as test",
+      "saveTitle": "Save as a test case",
+      "saveDescription": "The customer's messages are replayed against the draft before each release. Names, emails, phone numbers and links are removed.",
+      "outcomeLabel": "What the agent should do",
+      "saveSubmit": "Save test",
+      "saved": "Saved as a test case"
     }
   },
   "records": {
@@ -3662,6 +3711,10 @@
         "appointment_booked": {
           "title": "Appointment booked",
           "hint": "When the assistant records an appointment request in a WhatsApp conversation."
+        },
+        "cart_abandoned": {
+          "title": "Abandoned cart",
+          "hint": "Shopify or Salla: when a customer leaves checkout without buying. Sent once, after a delay (an hour by default), unless they order first."
         }
       },
       "variables": {
@@ -3673,7 +3726,9 @@
         "tracking_url": "Tracking link",
         "service": "Service",
         "time": "Appointment time",
-        "zone": "Time zone"
+        "zone": "Time zone",
+        "cart_total": "Cart total",
+        "cart_url": "Cart link"
       }
     },
     "eventLog": {
@@ -3778,7 +3833,7 @@
     "error": "That did not work. Please try again.",
     "keys": {
       "title": "API keys",
-      "description": "Call your agents from your own servers with POST /api/v1/messages. Keys belong to this workspace only.",
+      "description": "Call your agents from your own servers or from Zapier, Make and n8n. Keys belong to this workspace only.",
       "docs": "API reference",
       "name": "Key name",
       "namePlaceholder": "For example: Production server",
@@ -3794,6 +3849,7 @@
       "revokedBadge": "Revoked",
       "scopes": {
         "label": "What this key can do",
+        "webhooksManage": "Manage webhooks (Zapier triggers)",
         "messagesSend": "Send messages to agents",
         "agentsRead": "List agents (MCP)",
         "knowledgeWrite": "Add knowledge sources (MCP)",
@@ -3802,7 +3858,15 @@
     },
     "webhooks": {
       "title": "Webhooks",
-      "description": "We send a signed POST request to your HTTPS address when a new reply is created. Failed deliveries are retried with increasing delays.",
+      "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
+      "events": {
+        "legend": "Events to send",
+        "message_created": "New AI reply",
+        "conversation_created": "New conversation",
+        "conversation_handed_off": "Handed off to your team",
+        "conversation_resolved": "Conversation resolved",
+        "lead_created": "New lead"
+      },
       "url": "Endpoint URL (HTTPS)",
       "add": "Add endpoint",
       "invalidUrl": "Use a public HTTPS address.",

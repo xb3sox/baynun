@@ -736,6 +736,48 @@
       "when": 1797189664502,
       "tag": "0104_voice_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797201259925,
+      "tag": "0105_webhook_endpoint_origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797265501779,
+      "tag": "0106_org_data_region",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797267018920,
+      "tag": "0107_widget_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797267570191,
+      "tag": "0108_email_mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797271007066,
+      "tag": "0109_abandoned_cart",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797272134216,
+      "tag": "0110_feedback_eval_cases",
+      "breakpoints": true
     }
   ]
 }

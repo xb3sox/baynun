@@ -4,14 +4,28 @@
  * with the HTTP transport and DNS injected, so nothing leaves the machine.
  * Every query is scoped to this run's workspaces (the database is shared).
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
-import { organization, outboxEvent, user } from "@workspace/db/schema";
+import {
+  auditEvent,
+  organization,
+  outboxEvent,
+  user,
+  webhookEndpoint,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   assertWebhookUrlAllowed,
   dispatchDueWebhookEvents,
@@ -19,6 +33,7 @@ import {
   MAX_WEBHOOK_ATTEMPTS,
   signWebhookBody,
   verifyWebhookSignature,
+  WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
   WEBHOOK_RETRY_BASE_DELAY_MS,
   WEBHOOK_RETRY_MAX_DELAY_MS,
   webhookRetryDelayMs,
@@ -168,17 +183,28 @@ describe("outbound webhooks (issue #75)", () => {
   }
 
   it("signs with HMAC-SHA256 over the timestamp and the raw body", () => {
-    const header = signWebhookBody("whsec_test", '{"id":"evt_1"}', 1700000000);
+    const t = 1700000000;
+    const header = signWebhookBody("whsec_test", '{"id":"evt_1"}', t);
     expect(header).toMatch(/^t=1700000000,v1=[0-9a-f]{64}$/);
-    expect(verifyWebhookSignature("whsec_test", '{"id":"evt_1"}', header)).toBe(
-      true,
-    );
-    expect(
-      verifyWebhookSignature("whsec_other", '{"id":"evt_1"}', header),
-    ).toBe(false);
-    expect(verifyWebhookSignature("whsec_test", '{"id":"evt_2"}', header)).toBe(
-      false,
-    );
+    const verify = (secret: string, body: string) =>
+      verifyWebhookSignature(secret, body, header, t);
+    expect(verify("whsec_test", '{"id":"evt_1"}')).toBe(true);
+    expect(verify("whsec_other", '{"id":"evt_1"}')).toBe(false);
+    expect(verify("whsec_test", '{"id":"evt_2"}')).toBe(false);
+  });
+
+  it("refuses a replayed delivery once its timestamp is stale", () => {
+    const t = 1700000000;
+    const body = '{"id":"evt_1"}';
+    const header = signWebhookBody("whsec_test", body, t);
+    const at = (now: number) =>
+      verifyWebhookSignature("whsec_test", body, header, now);
+    expect(at(t + WEBHOOK_SIGNATURE_TOLERANCE_SECONDS)).toBe(true);
+    expect(at(t - WEBHOOK_SIGNATURE_TOLERANCE_SECONDS)).toBe(true);
+    expect(at(t + WEBHOOK_SIGNATURE_TOLERANCE_SECONDS + 1)).toBe(false);
+    expect(at(t - WEBHOOK_SIGNATURE_TOLERANCE_SECONDS - 1)).toBe(false);
+    // Without an explicit clock, "now" is used: a 2023 signature is stale.
+    expect(verifyWebhookSignature("whsec_test", body, header)).toBe(false);
   });
 
   it("backs off exponentially up to a ceiling", () => {
@@ -406,6 +432,121 @@ describe("outbound webhooks (issue #75)", () => {
       lastStatusCode: 500,
     });
     await call(owner, "DELETE", `${base(orgA)}/${endpoint.id}`);
+  });
+
+  it("removes a REST hook whose URL answers 410 Gone, not a settings endpoint (issue #495)", async () => {
+    // API-added hooks only get events while the Zapier app is on.
+    setZapierEnabledForTest(true);
+    onTestFinished(() => setZapierEnabledForTest(null));
+    const hook = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/zap`,
+    );
+    await db
+      .update(webhookEndpoint)
+      .set({ origin: "api" })
+      .where(eq(webhookEndpoint.id, hook.endpoint.id));
+    const settings = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/settings`,
+    );
+    try {
+      // Two events: the second one for the gone hook is never sent.
+      for (const leadId of ["lead-1", "lead-2"]) {
+        await enqueueWebhookEvent(db, {
+          workspaceId: orgA,
+          type: "lead.created",
+          data: { leadId },
+        });
+      }
+      const { sent, deps } = receiver([410]);
+      const result = await dispatchDueWebhookEvents(
+        { workspaceId: orgA },
+        deps(new Date(Date.now() + 1000)),
+      );
+
+      expect(sent.filter((r) => r.url.endsWith("/zap"))).toHaveLength(1);
+      expect(sent.filter((r) => r.url.endsWith("/settings"))).toHaveLength(2);
+      expect(result).toMatchObject({ delivered: 0, retry: 2 });
+      const left = await db
+        .select({ id: webhookEndpoint.id })
+        .from(webhookEndpoint)
+        .where(
+          inArray(webhookEndpoint.id, [hook.endpoint.id, settings.endpoint.id]),
+        );
+      expect(left).toEqual([{ id: settings.endpoint.id }]);
+      const [audit] = await db
+        .select()
+        .from(auditEvent)
+        .where(
+          and(
+            eq(auditEvent.resourceId, hook.endpoint.id),
+            eq(auditEvent.action, "webhook_endpoint.deleted"),
+          ),
+        );
+      expect(audit).toMatchObject({ workspaceId: orgA, actorType: "system" });
+      // The settings endpoint keeps its retries.
+      const rows = await db
+        .select({ status: outboxEvent.status })
+        .from(outboxEvent)
+        .where(eq(outboxEvent.endpointId, settings.endpoint.id));
+      expect(rows.map((r) => r.status)).toEqual(["pending", "pending"]);
+    } finally {
+      await db
+        .delete(webhookEndpoint)
+        .where(
+          inArray(webhookEndpoint.id, [hook.endpoint.id, settings.endpoint.id]),
+        );
+    }
+  });
+
+  it("holds events queued for a REST hook once ZAPIER_ENABLED turns off (issue #771)", async () => {
+    setZapierEnabledForTest(true);
+    onTestFinished(() => setZapierEnabledForTest(null));
+    const hook = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/zap-off`,
+    );
+    await db
+      .update(webhookEndpoint)
+      .set({ origin: "api" })
+      .where(eq(webhookEndpoint.id, hook.endpoint.id));
+    const settings = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/settings-off`,
+    );
+    try {
+      // Queued while the app was on...
+      await enqueueWebhookEvent(db, {
+        workspaceId: orgA,
+        type: "lead.created",
+        data: { leadId: "lead-queued" },
+      });
+      // ...and the flag turned off before the worker ran.
+      setZapierEnabledForTest(false);
+      const { sent, deps } = receiver([200]);
+      const result = await dispatchDueWebhookEvents(
+        { workspaceId: orgA },
+        deps(new Date(Date.now() + 1000)),
+      );
+
+      expect(sent.map((r) => r.url)).toEqual([
+        `https://hooks.example.com/${RUN_ID}/settings-off`,
+      ]);
+      expect(result).toMatchObject({ claimed: 2, delivered: 1 });
+      // Held without spending an attempt, like a disabled endpoint.
+      const [held] = await db
+        .select()
+        .from(outboxEvent)
+        .where(eq(outboxEvent.endpointId, hook.endpoint.id));
+      expect(held).toMatchObject({ status: "pending", attempts: 0 });
+    } finally {
+      await db
+        .delete(webhookEndpoint)
+        .where(
+          inArray(webhookEndpoint.id, [hook.endpoint.id, settings.endpoint.id]),
+        );
+    }
   });
 
   it("keeps a slow batch leased and ignores writes from a lost lease", async () => {

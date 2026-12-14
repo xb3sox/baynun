@@ -26,6 +26,11 @@ export const strategy = {
     const distinctId = typeof extra?.id === "string" ? extra.id : undefined;
     posthog?.captureException(exception, distinctId, extra);
   },
+  flush: async (timeoutMs) => {
+    // Waits for captureException's pending work, then sends the queue.
+    await posthogInstance?._shutdown(timeoutMs);
+    posthogInstance = null;
+  },
   initialize: () => {
     getPostHogServer();
   },

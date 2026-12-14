@@ -153,6 +153,70 @@ describe("knowledge sources API used by the Add sources sheet", () => {
     ]);
   });
 
+  it("flags unreadable and conflicting sources on the health endpoint (#623)", async () => {
+    const add = async (name: string, content: string) => {
+      const res = await call(cookie, `${sourcesUrl()}/inline`, {
+        body: { name, type: "text", contentType: "text/plain", content },
+      });
+      expect(res.status).toBe(202);
+      return z.object({ sourceId: z.string() }).parse(await res.json())
+        .sourceId;
+    };
+    const intro =
+      "Our stores sell home appliances and electronics across the kingdom.";
+    const oldFees = await add(
+      "Old fees",
+      `Delivery charge: 25 SAR\n${intro} Couriers call before they arrive.`,
+    );
+    const newFees = await add(
+      "New fees",
+      `Delivery charge: 35 SAR\n${intro} Card payment works at the door.`,
+    );
+    const blank = await add("Cover page", "Price list 2026");
+    await drainIngestionJobs(orgId);
+
+    const res = await call(cookie, `${sourcesUrl()}/health`, {
+      method: "GET",
+    });
+    expect(res.status).toBe(200);
+    const { sources } = z
+      .object({
+        sources: z.array(
+          z.object({
+            sourceId: z.string(),
+            status: z.string(),
+            flags: z.array(
+              z.object({
+                kind: z.string(),
+                reason: z.string(),
+                fix: z.string(),
+                relatedSource: z
+                  .object({ id: z.string(), name: z.string() })
+                  .optional(),
+              }),
+            ),
+          }),
+        ),
+      })
+      .parse(await res.json());
+    const byId = new Map(sources.map((s) => [s.sourceId, s]));
+
+    expect(byId.get(blank)?.status).toBe("unreadable");
+    expect(byId.get(oldFees)?.flags).toContainEqual(
+      expect.objectContaining({
+        kind: "conflicting",
+        relatedSource: { id: newFees, name: "New fees" },
+      }),
+    );
+    expect(byId.get(newFees)?.status).toBe("conflicting");
+
+    // A signed-out caller cannot read it.
+    const other = await call("", `/${orgId}/agents/${agentId}/sources/health`, {
+      method: "GET",
+    });
+    expect(other.status).toBe(401);
+  });
+
   it("returns a Q&A set's pairs for editing, saves the edit, and deletes its chunks with it", async () => {
     const created = await call(cookie, `${sourcesUrl()}/inline`, {
       body: {

@@ -9,16 +9,22 @@ import {
   scenarioBaselineFromReport,
   writeEvalBaseline,
 } from "./eval-gate";
-import { formatScenarioSuiteTable, runScenarioSuite } from "./scenario-suite";
+import {
+  formatConsistencyTable,
+  formatScenarioSuiteTable,
+  runScenarioSuiteRepeated,
+} from "./scenario-suite";
 
 /**
  * Scenario eval suite CLI (issue #614). Needs Postgres.
  *
  *   eval:scenarios                         play the suite, gate it (exit 1 on a drop)
  *   eval:scenarios -- --record-baseline    store this run as its mode's baseline
+ *   eval:scenarios -- --repeat 5           play it 5 times, report pass-all-5 (#602)
  *
  * Options: --report-out <file> (default reports/scenario-suite-report.md),
- * --baseline <file> (default docs/fixtures/eval-baseline.json). Paths are
+ * --baseline <file> (default docs/fixtures/eval-baseline.json), --repeat <k> (default 1;
+ * the gate and baseline use the first run). Paths are
  * relative to the repo root. CI gates the same suite in `pnpm test`
  * (src/test/eval-gate.test.ts) on the fake provider.
  */
@@ -27,12 +33,14 @@ interface CliOptions {
   reportOut: string;
   baselinePath?: string;
   recordBaseline: boolean;
+  repeat: number;
 }
 
 function parseCliArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     reportOut: "reports/scenario-suite-report.md",
     recordBaseline: false,
+    repeat: 1,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -44,6 +52,7 @@ function parseCliArgs(argv: string[]): CliOptions {
     if (value === undefined) break;
     if (arg === "--report-out") options.reportOut = value;
     else if (arg === "--baseline") options.baselinePath = value;
+    else if (arg === "--repeat") options.repeat = Number(value);
     else continue;
     i += 1;
   }
@@ -58,10 +67,15 @@ async function main(): Promise<number> {
     ? resolve(repoRoot, options.baselinePath)
     : undefined;
   const baseline = loadEvalBaseline(baselinePath);
-  const report = await runScenarioSuite();
+  const { reports, consistency } = await runScenarioSuiteRepeated(
+    options.repeat,
+  );
+  const [report] = reports;
+  if (!report) throw new Error("The scenario suite produced no run");
   const mode = report.generationMode;
 
   let markdown = formatScenarioSuiteTable(report);
+  if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
   let exitCode = 0;
   if (options.recordBaseline) {
     baseline.scenarios[mode] = scenarioBaselineFromReport(report, {

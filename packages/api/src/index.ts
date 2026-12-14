@@ -17,6 +17,10 @@ import { authRouter } from "./modules/auth/router";
 import { avatarsRouter } from "./modules/avatars/router";
 import { billingRouter } from "./modules/billing/router";
 import {
+  mailboxOAuthRouter,
+  redactMailboxOAuthCode,
+} from "./modules/channels/email/mailbox/router";
+import {
   emailInboundRouter,
   redactInboundToken,
 } from "./modules/channels/email/router";
@@ -31,6 +35,7 @@ import {
   redactChatwootBotToken,
 } from "./modules/escalation/chatwoot-bot/router";
 import { escalationRouter } from "./modules/escalation/webhook";
+import { notionCallbackRouter } from "./modules/integrations/notion/router";
 import { sallaPublicRouter } from "./modules/integrations/salla/router";
 import { shopifyCallbackRouter } from "./modules/integrations/shopify/router";
 import { shopifyWebhookRouter } from "./modules/integrations/shopify/webhooks";
@@ -123,9 +128,11 @@ const appRouter = new Hono()
   .use(
     loggerMiddleware((line, ...rest) =>
       logger.info(
-        redactMetaOAuthCode(
-          redactChatwootBotToken(
-            redactInboundToken(redactWebhookSecrets(line)),
+        redactMailboxOAuthCode(
+          redactMetaOAuthCode(
+            redactChatwootBotToken(
+              redactInboundToken(redactWebhookSecrets(line)),
+            ),
           ),
         ),
         ...rest,
@@ -142,6 +149,7 @@ const appRouter = new Hono()
   .route("/auth", authRouter)
   .route("/avatars", avatarsRouter)
   .route("/billing", billingRouter)
+  .route("/channels/email/mailbox", mailboxOAuthRouter)
   .route("/channels/email", emailInboundRouter)
   .route("/channels/chatwoot", chatwootBotWebhookRouter)
   .route("/channels/telegram", telegramWebhookRouter)
@@ -153,6 +161,7 @@ const appRouter = new Hono()
   .route("/integrations/zid", zidPublicRouter)
   .route("/integrations/shopify/webhooks", shopifyWebhookRouter)
   .route("/integrations/shopify", shopifyCallbackRouter)
+  .route("/integrations/notion", notionCallbackRouter)
   .route("/organizations", organizationRouter)
   .route("/user", userRouter)
   .route("/v1/mcp", mcpRouter)

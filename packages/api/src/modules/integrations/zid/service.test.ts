@@ -13,6 +13,7 @@ import {
   verifyZidWebhookAuthorization,
   ZID_AUTHORIZATION_SECRET,
   ZID_MANAGER_TOKEN_SECRET,
+  ZID_ORDER_EVENTS,
   ZID_PRODUCT_EVENTS,
   ZID_REFRESH_TOKEN_SECRET,
   ZID_STORE_ID_SECRET,
@@ -28,6 +29,8 @@ import type {
 } from "../../core/safe-http";
 
 const SECRET = "state-signing-secret-for-tests-only";
+const target = (event: string) =>
+  `https://app.example/api/integrations/zid/webhook?event=${event}&store=3`;
 const WEBHOOK_SECRET = "zid-webhook-secret-for-tests";
 const CREDENTIALS = {
   authorization: "jwt-authorization",
@@ -262,9 +265,12 @@ describe("Zid store API", () => {
       zid.deps,
     );
     expect(refused).toEqual(["product.delete"]);
-    expect(zid.calls).toHaveLength(ZID_PRODUCT_EVENTS.length);
-    const body = JSON.parse(zid.calls[0]?.body ?? "{}");
-    expect(zid.calls[0]?.url.toString()).toBe(
+    expect(zid.calls.filter((call) => call.method === "POST")).toHaveLength(
+      ZID_PRODUCT_EVENTS.length,
+    );
+    const post = zid.calls.find((call) => call.method === "POST");
+    const body = JSON.parse(post?.body ?? "{}");
+    expect(post?.url.toString()).toBe(
       "https://api.zid.sa/v1/managers/webhooks",
     );
     expect(body).toEqual({
@@ -275,6 +281,62 @@ describe("Zid store API", () => {
       username: "wasil",
       password: WEBHOOK_SECRET,
     });
+  });
+
+  it("subscribes the order webhooks, skipping one Zid already has for our URL", async () => {
+    const zid = mockZid((input) =>
+      input.method === "GET"
+        ? {
+            status: 200,
+            body: {
+              data: [
+                { event: "order.create", target_url: target("order.create") },
+                // Same event, another app's URL: not ours.
+                {
+                  event: "order.status.update",
+                  target_url: "https://other.example/hook",
+                },
+              ],
+            },
+          }
+        : { status: 201, body: {} },
+    );
+    const refused = await subscribeZidWebhooks(
+      {
+        ...CREDENTIALS,
+        targetUrl: "https://app.example/api/integrations/zid/webhook",
+        webhookSecret: WEBHOOK_SECRET,
+        events: ZID_ORDER_EVENTS,
+      },
+      zid.deps,
+    );
+    expect(refused).toEqual([]);
+    expect(
+      zid.calls
+        .filter((call) => call.method === "POST")
+        .map(
+          (call) => (JSON.parse(call.body ?? "{}") as { event?: string }).event,
+        ),
+    ).toEqual(["order.status.update"]);
+  });
+
+  it("registers every event when Zid's list cannot be read, and reports a refusal", async () => {
+    const zid = mockZid((input) =>
+      input.method === "GET"
+        ? { status: 500, body: {} }
+        : { status: 422, body: {} },
+    );
+    await expect(
+      subscribeZidWebhooks(
+        {
+          ...CREDENTIALS,
+          targetUrl: "https://app.example/api/integrations/zid/webhook",
+          webhookSecret: WEBHOOK_SECRET,
+          events: ["order.create"],
+        },
+        zid.deps,
+      ),
+    ).resolves.toEqual(["order.create"]);
   });
 });
 

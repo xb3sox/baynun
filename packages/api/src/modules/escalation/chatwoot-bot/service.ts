@@ -34,6 +34,7 @@ import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../../tools/secrets-vault";
+import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
   HandoffTransitionError,
   recordVisitorMessage,
@@ -240,6 +241,13 @@ async function findOrCreateConversation(
       })
       .returning({ id: conversation.id, status: conversation.status });
     if (!created) throw new Error("Chatwoot conversation could not be created");
+    // Webhook event (#495), committed with the new conversation.
+    await enqueueConversationCreated(tx, {
+      workspaceId: conn.workspaceId,
+      conversationId: created.id,
+      agentId: conn.agentId,
+      channel: "chatwoot",
+    });
     return created;
   });
 }

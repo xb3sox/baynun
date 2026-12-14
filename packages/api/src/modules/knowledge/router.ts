@@ -9,6 +9,7 @@ import {
   eq,
   getTableColumns,
   inArray,
+  lt,
   or,
   sql,
 } from "@workspace/db";
@@ -45,6 +46,7 @@ import { assertAgentInWorkspace } from "../chat/service";
 import { canonicalizeUrl, resolveCrawlSeed } from "./crawler";
 import { assertEmbeddingMigrationTarget } from "./embedding-migration";
 import { publicFailureReason } from "./failure-reason";
+import { checkKnowledgeHealth, HEALTH_MAX_CHUNKS } from "./health";
 import {
   isPublishableSource,
   publishSourceInputSchema,
@@ -54,6 +56,7 @@ import { agentEmbeddingModel, isRemoteSource } from "./indexer";
 import { parseQaChunkContent } from "./parser";
 import { insertActiveSourceJob, nextSyncAt } from "./schedule";
 
+import type { AuditTx } from "../audit/service";
 import type { InlineJobPayload } from "./indexer";
 import type { SelectDataSource } from "@workspace/db/schema";
 
@@ -421,6 +424,13 @@ export interface EnqueueInlineSourceInput {
   actor: { type: "user" | "system"; id: string };
   auditMeta: { ipAddress: string | null; userAgent: string | null };
   body: z.output<typeof inlineSourceInputSchema>;
+  /** Kept on a new source's metadata, e.g. the connector it came from. */
+  extraMetadata?: Record<string, unknown>;
+  /**
+   * Runs first in the transaction that adds the source, e.g. a connector
+   * checking it is still connected under its connection lock.
+   */
+  guard?: (tx: AuditTx) => Promise<void>;
 }
 
 /**
@@ -470,6 +480,7 @@ export async function enqueueInlineSource(
 
   // The text travels in the job; the worker parses and embeds it.
   return db.transaction(async (tx) => {
+    await input.guard?.(tx);
     let sourceId = body.sourceId;
     if (!sourceId) {
       // One source-adding request per agent at a time, so parallel
@@ -510,6 +521,7 @@ export async function enqueueInlineSource(
         articleBody: body.type === "text" ? body.content : null,
         // Counted against storage while the job waits.
         metadata: {
+          ...input.extraMetadata,
           contentType: body.contentType,
           sizeBytes: newBytes,
           inline: true,
@@ -634,7 +646,7 @@ export const knowledgeRouter = new Hono()
     },
   )
   .get(
-    "/:sourceId",
+    "/health",
     (c, next) =>
       enforceMembership({
         organizationId: c.req.param("id") ?? "",
@@ -642,10 +654,77 @@ export const knowledgeRouter = new Hono()
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
       const agentId = c.req.param("agentId") ?? "";
+      await assertAgentInWorkspace(workspaceId, agentId);
+
+      // Only ready sources hold the text the agent answers from; a failed
+      // one already says why on its lastError.
+      const sources = await db
+        .select({
+          id: dataSource.id,
+          name: dataSource.name,
+          type: dataSource.type,
+        })
+        .from(dataSource)
+        .where(
+          and(
+            eq(dataSource.workspaceId, workspaceId),
+            eq(dataSource.agentId, agentId),
+            eq(dataSource.status, "ready"),
+          ),
+        )
+        .orderBy(desc(dataSource.createdAt));
+
+      const chunks = sources.length
+        ? await db
+            .select({
+              sourceId: documentChunk.sourceId,
+              content: documentChunk.content,
+            })
+            .from(documentChunk)
+            .where(
+              and(
+                eq(documentChunk.workspaceId, workspaceId),
+                inArray(
+                  documentChunk.sourceId,
+                  sources.map((source) => source.id),
+                ),
+                // Only each source's start is checked: a bounded read.
+                lt(documentChunk.chunkIndex, HEALTH_MAX_CHUNKS),
+              ),
+            )
+            .orderBy(asc(documentChunk.sourceId), asc(documentChunk.chunkIndex))
+        : [];
+      const chunksBySource = new Map<string, string[]>();
+      for (const chunk of chunks) {
+        const list = chunksBySource.get(chunk.sourceId) ?? [];
+        list.push(chunk.content);
+        chunksBySource.set(chunk.sourceId, list);
+      }
+
+      return c.json({
+        sources: checkKnowledgeHealth(
+          sources.map((source) => ({
+            ...source,
+            chunks: chunksBySource.get(source.id) ?? [],
+          })),
+        ),
+      });
+    },
+  )
+  .get(
+    "/:sourceId",
+    (c, next) =>
+      enforceMembership({
+        organizationId: c.req.param("id") ?? "",
+      })(c, next),
+    validate("query", z.object({ jobId: z.string().optional() })),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const agentId = c.req.param("agentId") ?? "";
       const sourceId = c.req.param("sourceId") ?? "";
       // A caller waiting on the run it queued names that job; otherwise the
       // latest job is returned.
-      const jobId = c.req.query("jobId");
+      const { jobId } = c.req.valid("query");
       await assertAgentInWorkspace(workspaceId, agentId);
 
       // The job is read before the source: a job seen completed was committed

@@ -6,6 +6,7 @@ import {
   removeBillingCustomer,
   seedPremiumSandboxInvoice,
 } from "../helpers/database";
+import { fillWhenHydrated } from "../helpers/hydration";
 import { withWorkspace } from "../helpers/workspace";
 
 import type { E2eWorkspace } from "../helpers/workspace";
@@ -49,8 +50,15 @@ test("operator indexes a PDF, gets a cited answer in the Test tab and a strict-g
       name: "Sources and settings",
     });
     const composer = page.getByRole("textbox", { name: "Playground message" });
+    const send = page.getByRole("button", { name: "Send message" });
     const messages = page.getByLabel("Messages");
-    await composer.fill("What is the annual plan refund policy?");
+    // An Enter before hydration (WebKit hydrates later) sends nothing.
+    await fillWhenHydrated(
+      page,
+      composer,
+      "What is the annual plan refund policy?",
+      send,
+    );
     await composer.press("Enter");
 
     const citation = page.getByRole("button", {
@@ -193,12 +201,8 @@ async function askInPlayground(
   await expect(answers).toHaveCount(replies - 1);
   const composer = page.getByRole("textbox", { name: "Playground message" });
   const send = page.getByRole("button", { name: "Send message" });
-  // Send is enabled once React holds the text: a fill before hydration
-  // (WebKit hydrates later) is typed again.
-  await expect(async () => {
-    await composer.fill(OPENING_HOURS.question);
-    await expect(send).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  // Send is enabled once React holds the text (WebKit hydrates later).
+  await fillWhenHydrated(page, composer, OPENING_HOURS.question, send);
   await composer.press("Enter");
   await expect(answers).toHaveCount(replies, { timeout: 30_000 });
 }

@@ -35,6 +35,7 @@ import { getSignedUrl } from "@workspace/storage/server";
 import { env } from "../../env";
 import { assertWorkspaceSpendCap } from "../abuse/service";
 import { legacyInquiryKey, normalizeInquiryQuestion } from "../agents/inquiry";
+import { cascadeModelFor } from "../ai/model-cascade";
 import {
   agentChatModel,
   creditMultiplier,
@@ -86,6 +87,7 @@ import {
   createDefaultWebSearchProvider,
   webLookupCostUsd,
 } from "../tools/web-search";
+import { enqueueConversationCreated } from "../webhooks/outbox";
 import { sendWhatsAppMessage } from "../whatsapp/outbox";
 import {
   buildChatActionToolSet,
@@ -122,7 +124,6 @@ import {
 import {
   detectVisitorInjection,
   screenRetrievedChunks,
-  screenUntrustedText,
   screenVisitorHistory,
 } from "./injection-guard";
 import {
@@ -171,6 +172,7 @@ import {
   createSystemPromptLeakCheck,
 } from "./reply-guard";
 import { createTurnTaint } from "./tool-call-policy";
+import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
 import type { AuditTx } from "../audit/service";
@@ -1606,13 +1608,21 @@ async function runGroundedChatTurn(
   }
 
   if (!input.conversationId) {
-    await db.insert(conversation).values({
-      id: convId,
-      workspaceId: input.workspaceId,
-      agentId: input.foundAgent.id,
-      visitorId: effectiveVisitorId,
-      channel: input.channel,
-      status: "active",
+    await db.transaction(async (tx) => {
+      await tx.insert(conversation).values({
+        id: convId,
+        workspaceId: input.workspaceId,
+        agentId: input.foundAgent.id,
+        visitorId: effectiveVisitorId,
+        channel: input.channel,
+        status: "active",
+      });
+      await enqueueConversationCreated(tx, {
+        workspaceId: input.workspaceId,
+        conversationId: convId,
+        agentId: input.foundAgent.id,
+        channel: input.channel,
+      });
     });
   }
 
@@ -2091,6 +2101,7 @@ async function runGroundedChatTurn(
       },
     });
   }
+  const multiTurnRewriteStarted = Date.now();
   const retrievalQueries = firstTurnRewrite
     ? firstTurnRewrite.queries
     : modelHistory.length === 0 || isFlaggedQuery
@@ -2100,9 +2111,27 @@ async function runGroundedChatTurn(
             history: modelHistory,
             latestQuery: latestUserMessage.content,
             tokenBudget: rewriteBudget,
+            abortSignal: input.abortSignal,
             onUsage: recordRewriteUsage,
           }),
         ];
+  // Per-step timing (#617): the follow-up rewrite gets its own span too.
+  if (!firstTurnRewrite && modelHistory.length > 0 && !isFlaggedQuery) {
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "query.rewrite",
+      agentId: input.foundAgent.id,
+      input: { kind: "multi_turn" },
+      output: {
+        status:
+          retrievalQueries[0] === latestUserMessage.content
+            ? "unchanged"
+            : "rewritten",
+      },
+      durationMs: Date.now() - multiTurnRewriteStarted,
+    });
+  }
 
   const retrieval = await retrieveForQueries(
     retrievalQueries,
@@ -2124,7 +2153,7 @@ async function runGroundedChatTurn(
     )
     .map(
       (att) =>
-        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(screenUntrustedText(att.visionSummary?.trim() ?? ""))}`,
+        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(shapeAttachmentSummary(att.visionSummary?.trim() ?? ""))}`,
     );
   // Visitor text cannot carry a working directive into the model.
   const newModelMessage = neutralizeDirectiveTokens(
@@ -2490,6 +2519,35 @@ async function runGroundedChatTurn(
       agentId: input.foundAgent.id,
       model: modelName,
       fallbackModel: fallbackChatModel(modelName),
+      // Issue #610: off unless configured for this agent; never with
+      // actions or web lookups (the agent's model decides those). The
+      // choices tool alone does not count: a cheap call to it escalates.
+      cascadeModel: cascadeModelFor({
+        agentId: input.foundAgent.id,
+        model: modelName,
+        hasTools:
+          Object.keys(actionToolSet).length > 0 ||
+          Object.keys(web?.tools ?? {}).length > 0,
+        config: aiConfig,
+      }),
+      // The cheap answer was not used: its tokens are still the platform's
+      // cost (the turn's own event meters the model that answered).
+      onCascadeEscalation: async ({
+        model: cascadeModel,
+        promptTokens,
+        completionTokens,
+      }) => {
+        await db.insert(aiCostEvent).values({
+          workspaceId: input.workspaceId,
+          agentId: input.foundAgent.id,
+          model: cascadeModel,
+          promptTokens,
+          completionTokens,
+          estimatedCostUsd: gateway
+            .calculateCost(cascadeModel, promptTokens, completionTokens)
+            .toFixed(6),
+        });
+      },
       temperature: activeVersion?.temperature ?? 0.2,
       maxTokens: activeVersion?.maxTokens ?? 1000,
       systemInstructions: prompt.system,

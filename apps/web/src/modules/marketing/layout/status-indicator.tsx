@@ -47,7 +47,7 @@ export const StatusIndicator = async () => {
       target="_blank"
       rel="noopener noreferrer"
       data-volatile
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm transition-colors"
+      className="text-muted-foreground hover:text-foreground inline-flex min-h-6 items-center gap-2 text-sm transition-colors"
     >
       <span
         className={cn(

@@ -7,8 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RAMADAN_EID_PACK } from "../lib/season-pack";
 import { SeasonPackTab } from "./season-pack-tab";
 
+import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -141,7 +147,9 @@ describe("SeasonPackTab", () => {
     });
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe("/api/organizations/org_1/agents/agent_1/sources/inline");
+    expect(url).toBe(
+      "http://localhost/api/organizations/org_1/agents/agent_1/sources/inline",
+    );
     const raw = typeof init?.body === "string" ? init.body : "{}";
     const body = JSON.parse(raw) as {
       name: string;
