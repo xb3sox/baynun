@@ -6,7 +6,15 @@
  */
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
@@ -22,12 +30,20 @@ import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
 import {
+  setRateLimitStoreForTest,
+  setTrustedProxyProviderForTest,
+} from "../modules/abuse/rate-limiter";
+import {
   createFakeSpeechToText,
   createFakeTextToSpeech,
   fakeAudio,
 } from "../modules/voice/fake";
 import { getVoiceMinuteQuota } from "../modules/voice/metering";
 import { setVoiceProviders } from "../modules/voice/providers";
+import {
+  reserveVisitorCallMinutes,
+  visitorDailyCallMinutes,
+} from "../modules/voice/visitor-cap";
 
 const AI_TEXT = "We open at **9** in the morning.";
 
@@ -144,6 +160,8 @@ describe("web call from the widget (issue #527)", () => {
       token?: string;
       type?: string;
       callId?: string | null;
+      ip?: string;
+      origin?: string;
     } = {},
   ) {
     const query = new URLSearchParams({ lang: opts.lang ?? "ar" });
@@ -153,9 +171,10 @@ describe("web call from the widget (issue #527)", () => {
     return appRouter.request(`${api()}/voice/transcribe?${query}`, {
       method: "POST",
       headers: {
-        origin: SITE,
+        origin: opts.origin ?? SITE,
         "content-type": opts.type ?? "audio/webm;codecs=opus",
         ...(opts.token ? { "x-visitor-token": opts.token } : {}),
+        ...(opts.ip ? { "x-forwarded-for": opts.ip } : {}),
       },
       body: audio.slice(),
     });
@@ -479,6 +498,92 @@ describe("web call from the widget (issue #527)", () => {
       durationSeconds: 90,
       billedMinutes: 2,
     });
+  });
+
+  it("caps one visitor's call minutes per day; other visitors unaffected (#762)", async () => {
+    setVoiceProviders(fakeProviders());
+    // Visitors are told apart by their forwarded client IP.
+    setTrustedProxyProviderForTest("forwarded");
+    onTestFinished(() => setTrustedProxyProviderForTest(null));
+    const capped = `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
+    // This visitor already used today's minutes on earlier calls.
+    await reserveVisitorCallMinutes({
+      workspaceId,
+      clientIp: capped,
+      wanted: visitorDailyCallMinutes(),
+      now: new Date(),
+    });
+    const callId = newCallId();
+    const refused = await transcribe(fakeAudio("hi"), { callId, ip: capped });
+    expect(refused.status).toBe(429);
+    expect(((await refused.json()) as { code: string }).code).toBe(
+      "voice.visitor_minutes_exhausted",
+    );
+    expect(await callRow(callId)).toBeUndefined();
+    // Another visitor still gets a call.
+    const other = await transcribe(fakeAudio("hi"), {
+      callId: newCallId(),
+      ip: "203.0.113.77",
+    });
+    expect(other.status).toBe(200);
+  });
+
+  it("puts every voice route behind the widget origin and rate limits (#762)", async () => {
+    setVoiceProviders(fakeProviders());
+    setTrustedProxyProviderForTest("forwarded");
+    onTestFinished(() => setTrustedProxyProviderForTest(null));
+    const ip = "192.0.2.10";
+    const turn = await chatTurn("Hello");
+    const reply = turn.messages.find((m) => m.senderType === "agent");
+    const callId = newCallId();
+    const routes = (origin: string) => [
+      transcribe(fakeAudio("hi"), { callId, origin, ip }),
+      transcribe(fakeAudio("hi"), {
+        callId,
+        origin,
+        ip,
+        conversationId: turn.conversationId,
+        token: turn.token,
+      }),
+      appRouter.request(
+        `${api()}/conversations/${turn.conversationId}/messages/${reply!.id}/speech?callId=${callId}`,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            "x-visitor-token": turn.token,
+            "x-forwarded-for": ip,
+          },
+        },
+      ),
+      appRouter.request(`${api()}/voice/calls/${callId}/end`, {
+        method: "POST",
+        headers: { origin, "x-forwarded-for": ip },
+      }),
+    ];
+    for (const res of await Promise.all(
+      routes("https://evil.example.com").map(async (r) => r),
+    )) {
+      expect(res.status).toBe(403);
+    }
+    setRateLimitStoreForTest({
+      consume: async () => ({
+        allowed: false,
+        exceeded: {
+          scope: "ip",
+          limit: 1,
+          remaining: 0,
+          resetAtMs: Date.now() + 60_000,
+          retryAfterSeconds: 60,
+        },
+        headers: {},
+      }),
+    });
+    onTestFinished(() => setRateLimitStoreForTest(null));
+    for (const res of await Promise.all(routes(SITE).map(async (r) => r))) {
+      expect(res.status).toBe(429);
+    }
+    expect(await callRow(callId)).toBeUndefined();
   });
 
   it("stops offering calls once the plan's call minutes are used up", async () => {
