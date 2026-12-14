@@ -120,6 +120,31 @@ export async function accessTokenFor(
   }
 }
 
+/**
+ * Lock holders one process runs at once. Each holds one pooled connection
+ * (its transaction) while its work takes another, so with the pool's 10
+ * this leaves most for the work and for every other request: they can
+ * never all be held by locks waiting on each other.
+ */
+const MAX_LOCK_HOLDERS = 2;
+let lockHolders = 0;
+const lockWaiters: Array<() => void> = [];
+
+async function acquireLockSlot(): Promise<void> {
+  if (lockHolders < MAX_LOCK_HOLDERS) {
+    lockHolders += 1;
+    return;
+  }
+  // A releasing holder hands its slot straight to the first waiter.
+  await new Promise<void>((resolve) => lockWaiters.push(resolve));
+}
+
+function releaseLockSlot(): void {
+  const next = lockWaiters.shift();
+  if (next) next();
+  else lockHolders -= 1;
+}
+
 /** Well under the pool's idle-in-transaction timeout (60 s). */
 const LOCK_HEARTBEAT_MS = 15_000;
 
@@ -134,6 +159,21 @@ export async function withMailboxLock<T>(
   mailboxId: string,
   work: () => Promise<T>,
   options: { heartbeatMs?: number; idleTimeoutMs?: number } = {},
+): Promise<T | null> {
+  // Waiting here holds no connection; the transaction opens once a slot is
+  // free.
+  await acquireLockSlot();
+  try {
+    return await lockedTransaction(mailboxId, work, options);
+  } finally {
+    releaseLockSlot();
+  }
+}
+
+function lockedTransaction<T>(
+  mailboxId: string,
+  work: () => Promise<T>,
+  options: { heartbeatMs?: number; idleTimeoutMs?: number },
 ): Promise<T | null> {
   return db.transaction(async (tx) => {
     if (options.idleTimeoutMs !== undefined) {
