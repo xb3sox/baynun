@@ -11,6 +11,9 @@ export const preset = {
     S3_BUCKET: z.string(),
     S3_REGION: z.string().optional().default("us-east-1"),
     S3_ENDPOINT: z.string(),
+    // Per-region placeholders (#659): unset until EU/US hosts exist (#135).
+    S3_ENDPOINT_EU: z.string().optional(),
+    S3_ENDPOINT_US: z.string().optional(),
     S3_ACCESS_KEY_ID: z.string(),
     S3_SECRET_ACCESS_KEY: z.string(),
     // Whether objects can be read without a signature. "false" for a private

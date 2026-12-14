@@ -23,9 +23,10 @@ name: Load test / staging (G11)
 #
 # Spend: this workflow calls no provider itself. Whether a chat turn reaches a
 # paid model depends on staging's AI_CHAT_PROVIDER / AI_EMBEDDING_PROVIDER.
-# Before any runner starts, the probe job sends one chat turn: an `offline`
-# run stops unless staging answers `X-Ai-Offline: true` (both offline), a
-# `real` run stops if it does. A `real` run also needs `confirm_spend_cap`
+# Before any runner starts, the probe job reads widget config (no model call):
+# an `offline` run stops unless staging answers `X-Ai-Offline: true` (both
+# offline), a `real` run stops if it does. During an `offline` run, each
+# runner stops and fails on any chat 2xx without that header. A `real` run also needs `confirm_spend_cap`
 # ticked: a live key without a spend cap must never be used.
 #
 # Evidence: only a run at 50 RPS or more for the G11 minimum (600 s offline,
@@ -199,7 +200,8 @@ jobs:
           fi
           matrix="$(jq -cn --argjson n "$RUNNERS" '[range(1; $n + 1)]')"
           # G11 evidence needs the full 50 RPS for the minimum duration (600 s
-          # offline, 60 s real); anything less is a smoke run.
+          # offline, 60 s real); anything less is a smoke run. Keep in step
+          # with GATE and isG11Run in load-test.mjs (a unit test checks).
           min_duration=600
           [ "$MODEL" = "real" ] && min_duration=60
           kind=smoke
@@ -255,7 +257,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: 🧪 One chat turn before the load
+      - name: 🧪 Read the model flag before the load
         env:
           BASE_URL: ${{ needs.plan.outputs.base_url }}
           HOST: ${{ needs.plan.outputs.host }}
@@ -263,8 +265,9 @@ jobs:
           ORIGIN: ${{ needs.plan.outputs.origin }}
           MODEL: ${{ needs.plan.outputs.model }}
         run: |
-          # offline: staging must answer X-Ai-Offline: true (chat and
-          # embeddings offline), else no runner starts. real: it must not.
+          # Widget config, never a chat turn. offline: staging must answer
+          # X-Ai-Offline: true (chat and embeddings offline), else no runner
+          # starts. real: it must not.
           node tooling/scripts/src/load-test.mjs probe \
             --base-url "$BASE_URL" --confirm-host "$HOST" \
             --agent-id "$AGENT_ID" --origin "$ORIGIN" --model "$MODEL"

@@ -234,6 +234,8 @@ const emptyRoute = () => ({
   networkErrors: 0,
   streamErrors: 0,
   refusals: 0,
+  /** Offline-model chat 2xx without `X-Ai-Offline: true`: a live model answered. */
+  liveTurns: 0,
   /** @type {Record<string, number>} */
   degraded: {},
   /** @type {Record<string, number>} */
@@ -278,6 +280,7 @@ function summarizeRoute(stats, targetRps, durationS) {
     networkErrors: stats.networkErrors,
     streamErrors: stats.streamErrors,
     refusals: stats.refusals,
+    liveTurns: stats.liveTurns,
     degraded: stats.degraded,
     statuses: stats.statuses,
     // Chat: answered turns only. A refusal or a broken stream never shows how
@@ -330,6 +333,11 @@ export function evaluateGate(report) {
       const reasons = degraded.map(([k, v]) => `${k} ${v}`).join(", ");
       failures.push(
         `${name}: ${total} turns answered without the model (${reasons}): fix the test workspace's quota, hours or hand-off`,
+      );
+    }
+    if ((route.liveTurns ?? 0) > 0) {
+      failures.push(
+        `${name}: ${route.liveTurns} turns answered without X-Ai-Offline: true on an offline run: staging switched to a live model, the run stopped`,
       );
     }
     if ((route.refusals ?? 0) > route.ok * GATE.maxRefusalShare) {
@@ -395,12 +403,20 @@ export async function runLoad(options, deps = {}) {
   let dropped = 0;
   let skipped = 0;
   let turnIndex = 0;
+  // Set on the first offline-run turn a live model answered: stop spending.
+  let liveModelSeen = false;
+  // Aborts every request in flight once a live model is seen.
+  const stop = new AbortController();
+  const stopRun = () => {
+    liveModelSeen = true;
+    stop.abort();
+  };
 
   /**
    * @param {string} name
    * @param {string} url
    * @param {RequestInit} init
-   * @param {(res: Response, start: number) => Promise<string>} [readOk] reads a 2xx: "ok", "refusal", "error", or the reason it was degraded
+   * @param {(res: Response, start: number) => Promise<string>} [readOk] reads a 2xx: "ok", "refusal", "error", "live", or the reason it was degraded
    */
   const send = (name, url, init, readOk) => {
     if (inFlight.size >= options.maxInFlight) {
@@ -414,7 +430,10 @@ export async function runLoad(options, deps = {}) {
       try {
         const res = await fetchImpl(url, {
           ...init,
-          signal: AbortSignal.timeout(options.timeoutMs),
+          signal: AbortSignal.any([
+            stop.signal,
+            AbortSignal.timeout(options.timeoutMs),
+          ]),
         });
         route.statuses[res.status] = (route.statuses[res.status] ?? 0) + 1;
         if (res.ok) {
@@ -429,6 +448,8 @@ export async function runLoad(options, deps = {}) {
             // the model was called: its latency would flatter the p95.
             route.ok += 1;
             route.refusals += 1;
+          } else if (outcome === "live") {
+            route.liveTurns += 1;
           } else if (outcome === "error") {
             route.failed += 1;
             route.streamErrors += 1;
@@ -442,6 +463,8 @@ export async function runLoad(options, deps = {}) {
         }
         return res;
       } catch (error) {
+        // Cut off by the live-model stop: the gate already fails on it.
+        if (stop.signal.aborted) return null;
         route.failed += 1;
         if (error instanceof Error && error.name === "TimeoutError") {
           route.timeouts += 1;
@@ -511,6 +534,15 @@ export async function runLoad(options, deps = {}) {
         current.conversationId ??=
           res.headers.get("x-conversation-id") ?? undefined;
         current.token = res.headers.get("x-visitor-token") ?? current.token;
+        if (
+          options.model === "offline" &&
+          res.headers.get("x-ai-offline") !== "true"
+        ) {
+          // Stop first, then cancel: the server aborts the live turn.
+          stopRun();
+          await res.body?.cancel().catch(() => undefined);
+          return "live";
+        }
         const degraded = Object.entries(DEGRADED_HEADERS).find(
           ([header]) => res.headers.get(header) === "true",
         );
@@ -585,7 +617,7 @@ export async function runLoad(options, deps = {}) {
   let lastProgress = 0;
   for (;;) {
     const elapsed = performance.now() - t0;
-    if (elapsed >= durationMs) break;
+    if (elapsed >= durationMs || liveModelSeen) break;
     dispatchDue(elapsed);
     if (deps.onProgress && elapsed - lastProgress >= 10_000) {
       lastProgress = elapsed;
@@ -597,7 +629,7 @@ export async function runLoad(options, deps = {}) {
     }
     await new Promise((resolve) => setTimeout(resolve, tickMs));
   }
-  dispatchDue(durationMs);
+  if (!liveModelSeen) dispatchDue(durationMs);
   while (inFlight.size > 0) await Promise.allSettled(inFlight);
 
   const routes = Object.fromEntries(
@@ -735,6 +767,7 @@ export function mergeReports(reports) {
           networkErrors: sum("networkErrors"),
           streamErrors: sum("streamErrors"),
           refusals: sum("refusals"),
+          liveTurns: sum("liveTurns"),
           degraded: addCounts(parts.map((part) => part?.degraded)),
           statuses,
           latencyMs: spread(samples[name].ok),
@@ -792,7 +825,9 @@ export function isG11Run(report) {
   const minDuration =
     GATE.minDurationS[/** @type {"offline" | "real"} */ (report.model)];
   return (
-    report.rps >= GATE.targetRps - RPS_TOLERANCE &&
+    // Same cut as the workflow plan (`r >= 50` on a two-decimal input); the
+    // rounding absorbs the per-runner %.6f split.
+    Math.round(report.rps * 100) / 100 >= GATE.targetRps &&
     minDuration !== undefined &&
     report.durationS >= minDuration
   );
@@ -826,29 +861,19 @@ export function expectationFailures(report, expected) {
 }
 
 /**
- * Sends one first chat turn and reads `X-Ai-Offline`, which staging sets only
- * while chat and embeddings both run offline. An offline run must see it (no
- * turn can reach a paid model); a real run must not (it would measure the
- * offline path).
+ * Reads `X-Ai-Offline` from widget config, which never calls a model; staging
+ * sets it only while chat and embeddings both run offline. An offline run
+ * must see it (no turn can reach a paid model); a real run must not (it
+ * would measure the offline path).
  * @param {ReturnType<typeof parseOptions>} options
  * @param {{ fetchImpl?: typeof fetch }} [deps]
  */
 export async function probeModel(options, deps = {}) {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const url = `${options.baseUrl}/api/widget/${encodeURIComponent(options.agentId)}/chat/stream`;
+  const url = `${options.baseUrl}/api/widget/${encodeURIComponent(options.agentId)}/config`;
   const res = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      origin: options.origin,
-      "content-type": "application/json",
-      accept: "text/event-stream",
-    },
-    body: JSON.stringify({
-      messages: [{ role: "user", content: options.messages[0] }],
-      visitorId: `lt-probe-${randomUUID()}`,
-      channel: "widget",
-      ...(options.prechat ? { visitor: options.prechat } : {}),
-    }),
+    method: "GET",
+    headers: { origin: options.origin },
     signal: AbortSignal.timeout(options.timeoutMs),
   });
   await res.arrayBuffer().catch(() => undefined);
@@ -857,7 +882,7 @@ export async function probeModel(options, deps = {}) {
     return {
       pass: false,
       offline,
-      message: `probe turn answered ${res.status}: fix the test agent before loading it`,
+      message: `widget config answered ${res.status}: fix the test agent before loading it`,
     };
   }
   if (options.model === "offline" && !offline) {
@@ -879,7 +904,7 @@ export async function probeModel(options, deps = {}) {
   return {
     pass: true,
     offline,
-    message: `probe turn ${res.status}, staging model ${offline ? "offline" : "live"}`,
+    message: `widget config ${res.status}, staging model ${offline ? "offline" : "live"}`,
   };
 }
 
@@ -938,7 +963,7 @@ async function main() {
     const result = await probeModel(options).catch((error) => ({
       pass: false,
       offline: false,
-      message: `probe turn failed: ${error instanceof Error ? error.message : String(error)}`,
+      message: `probe failed: ${error instanceof Error ? error.message : String(error)}`,
     }));
     console.log(
       `Model probe: ${result.pass ? "PASS" : "FAIL"}, ${result.message}`,
