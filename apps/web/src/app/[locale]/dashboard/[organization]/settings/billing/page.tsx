@@ -89,7 +89,7 @@ export default async function BillingPage({
         title={t("billing.title")}
         description={t("billing.description")}
       />
-      <Suspense fallback={<SegmentLoading shape="settingsSection" />}>
+      <Suspense fallback={<SegmentLoading shape="settings" />}>
         <BillingSections
           organizationId={activeOrganization.id}
           organizationSlug={organization}

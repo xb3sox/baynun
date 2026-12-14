@@ -36,7 +36,7 @@ export default async function BillingPage() {
   return (
     <>
       <SettingsHeading title={t("billing")} />
-      <Suspense fallback={<SegmentLoading shape="settingsSection" />}>
+      <Suspense fallback={<SegmentLoading shape="settings" />}>
         <BillingSections userId={user.id} />
       </Suspense>
     </>
