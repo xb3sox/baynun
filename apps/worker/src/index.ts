@@ -450,9 +450,7 @@ export interface WorkerLoopOptions {
    * while EMAIL_MAILBOX_OAUTH_ENABLED is on, except in a worker scoped to
    * one workspace (the pass is platform-wide).
    */
-  mailboxPush?:
-    | (() => Promise<{ renewed: number; failed: number; synced?: number }>)
-    | null;
+  mailboxPush?: (() => Promise<{ renewed: number; failed: number }>) | null;
   aiMarginAlertIntervalMs?: number;
   /**
    * One AI margin alert pass; null turns it off. Default: on, except in a
@@ -1382,8 +1380,8 @@ export async function runMetaOutboxLoop(
 /**
  * Gmail and Outlook mailboxes (issue #523): a Gmail watch lasts 7 days and
  * a Graph mail subscription at most 7, so each pass renews the ones ending
- * within a day (and starts any that never started), then syncs a batch to
- * catch up on pushes whose work failed after the ack. Idle while the feature
+ * within a day (and starts any that never started). Only renewal runs
+ * here: syncing mail needs the chat stack, which the API process has. Idle while the feature
  * flag is off. Renewing twice is harmless, so several workers may run it.
  */
 export async function runMailboxPushLoop(
@@ -1396,7 +1394,7 @@ export async function runMailboxPushLoop(
     (async () =>
       isMailboxOAuthEnabled()
         ? runMailboxMaintenance()
-        : { renewed: 0, failed: 0, synced: 0 });
+        : { renewed: 0, failed: 0 });
   const intervalMs =
     options.mailboxPushIntervalMs ?? DEFAULT_MAILBOX_PUSH_INTERVAL_MS;
   let renewed = 0;
@@ -1407,9 +1405,9 @@ export async function runMailboxPushLoop(
     try {
       const result = await pass();
       renewed += result.renewed;
-      if (result.renewed > 0 || result.failed > 0 || (result.synced ?? 0) > 0) {
+      if (result.renewed > 0 || result.failed > 0) {
         // Counts only: no ids or addresses.
-        logger.info(result, "Mailbox maintenance pass");
+        logger.info(result, "Mailbox push renewed");
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Mailbox push renewal failed");
