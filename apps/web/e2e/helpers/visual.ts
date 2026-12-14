@@ -34,6 +34,15 @@ const CAPTURE_STYLE = `
 const VOLATILE =
   "time, [data-volatile], .recharts-xAxis .recharts-cartesian-axis-ticks";
 
+/**
+ * Live streams (the inbox presence EventSource) hold a request open, so
+ * `networkidle` never comes and the capture hangs until the test times out.
+ * A 204 closes an EventSource without a reconnect, and presence is per-run
+ * state the captures must not show anyway.
+ */
+const LIVE_STREAMS = "**/inbox/presence*";
+const pagesWithoutStreams = new WeakSet<Page>();
+
 /** Loading placeholders: no capture while one is on the page. */
 const LOADING = '[data-slot="skeleton"], [aria-busy="true"]';
 
@@ -55,6 +64,10 @@ export const expectScreen = async (
   page: Page,
   { locale, theme, viewport, route, runId }: VisualCheck,
 ) => {
+  if (!pagesWithoutStreams.has(page)) {
+    pagesWithoutStreams.add(page);
+    await page.route(LIVE_STREAMS, (route) => route.fulfill({ status: 204 }));
+  }
   await pinTheme(page, theme);
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.goto(localized(route.path, locale));
