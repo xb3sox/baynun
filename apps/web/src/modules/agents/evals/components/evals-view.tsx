@@ -42,7 +42,11 @@ import {
   setPublishGate,
   startEvalRun,
 } from "../lib/evals-api";
-import { RunResults, RunStatusBadge } from "./run-results";
+import {
+  FeedbackComparisonCard,
+  RunResults,
+  RunStatusBadge,
+} from "./run-results";
 import { ScenarioFormDialog } from "./scenario-form-dialog";
 
 import type {
@@ -382,6 +386,11 @@ export function EvalsView({ agentId }: { agentId: string }) {
                 <Icons.Info aria-hidden className="mt-0.5 size-4 shrink-0" />
                 {t("agents.evals.run.offlineNote")}
               </p>
+            )}
+            {latestDetail?.feedbackComparison && (
+              <FeedbackComparisonCard
+                comparison={latestDetail.feedbackComparison}
+              />
             )}
             {latestDetail && latestDetail.results.length > 0 && (
               <RunResults results={latestDetail.results} />
