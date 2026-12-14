@@ -22,6 +22,7 @@ import { sendEmail } from "@workspace/email/server";
 import { config, Locale } from "@workspace/i18n";
 import { getLocaleFromRequest } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
+import { DEFAULT_REGION } from "@workspace/shared/schema";
 
 import { env } from "./env";
 import { hooks } from "./hooks";
@@ -228,6 +229,20 @@ export const auth = betterAuth({
         allowRemovingAllTeams: true,
       },
       organizationHooks: hooks.organization,
+      // Issue #659: data region, set at signup (validated in the create
+      // hook) and refused on update. The DB default and trigger back this up.
+      schema: {
+        organization: {
+          additionalFields: {
+            region: {
+              type: "string",
+              required: false,
+              input: true,
+              defaultValue: DEFAULT_REGION,
+            },
+          },
+        },
+      },
     }),
     lastLoginMethod({
       customResolveMethod: (ctx) => {

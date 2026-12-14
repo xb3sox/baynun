@@ -10,6 +10,7 @@ export {
   adminClient,
   organizationClient,
   inferAdditionalFields,
+  inferOrgAdditionalFields,
   lastLoginMethodClient,
   oneTapClient,
 } from "better-auth/client/plugins";
