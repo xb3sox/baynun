@@ -258,27 +258,27 @@ export const googleDriveRouter = new Hono()
       workspaceId,
       c.var.user.id,
     );
-    const ids = new Set(fileIds);
-    if (folderId) {
-      const children = await listGoogleDriveFiles(
-        accessToken,
-        { folderId },
-        driveHttpDepsForTest,
-      );
-      // Files not imported yet come first, so importing a large folder again
-      // adds the rest instead of reading the same first files every time.
-      const imported = await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
-        workspaceId,
-        agentId,
-      });
-      const files = children.filter((child) => !child.isFolder);
-      for (const child of files) {
-        if (!imported.has(child.id)) ids.add(child.id);
-      }
-      for (const child of files) ids.add(child.id);
-    }
+    const folderFiles = folderId
+      ? (
+          await listGoogleDriveFiles(
+            accessToken,
+            { folderId },
+            driveHttpDepsForTest,
+          )
+        ).filter((child) => !child.isFolder)
+      : [];
+    const { batch, skipped } = planDriveImport({
+      fileIds,
+      folderFileIds: folderFiles.map((file) => file.id),
+      imported: folderId
+        ? await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+            workspaceId,
+            agentId,
+          })
+        : new Set(),
+    });
     const results: ImportResult[] = [];
-    for (const fileId of [...ids].slice(0, MAX_FILES_PER_IMPORT)) {
+    for (const fileId of batch) {
       try {
         results.push(
           await importFile({
@@ -301,10 +301,7 @@ export const googleDriveRouter = new Hono()
         });
       }
     }
-    return c.json(
-      { results, skipped: Math.max(0, ids.size - MAX_FILES_PER_IMPORT) },
-      202,
-    );
+    return c.json({ results, skipped }, 202);
   })
   .delete("/", async (c) => {
     const workspaceId = c.req.param("id") ?? "";
@@ -318,6 +315,34 @@ export const googleDriveRouter = new Hono()
     // app, which would break the same account in their other workspaces.
     return c.json({ disconnected: true, sources: removed.sources });
   });
+
+/**
+ * Which files one import reads (at most MAX_FILES_PER_IMPORT): the picked
+ * files, then the folder's files the agent has no source for yet, then its
+ * already imported ones (a refresh). So importing a large folder again adds
+ * the rest instead of the same first files. `skipped` counts only new files
+ * left out: an already imported one that did not fit is only a refresh.
+ */
+export function planDriveImport(input: {
+  fileIds: readonly string[];
+  folderFileIds: readonly string[];
+  imported: ReadonlySet<string>;
+}): { batch: string[]; skipped: number } {
+  const newFolderIds = input.folderFileIds.filter(
+    (id) => !input.imported.has(id),
+  );
+  const ids = new Set([
+    ...input.fileIds,
+    ...newFolderIds,
+    ...input.folderFileIds,
+  ]);
+  const batch = [...ids].slice(0, MAX_FILES_PER_IMPORT);
+  const queuedNow = new Set(batch);
+  return {
+    batch,
+    skipped: newFolderIds.filter((id) => !queuedNow.has(id)).length,
+  };
+}
 
 type ImportResult =
   | { fileId: string; status: "queued"; sourceId: string; jobId: string }
