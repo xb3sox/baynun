@@ -82,6 +82,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { appRouter } from "../index";
 import { setMetaSimulatorEnabledForTest } from "../modules/channels/meta/config";
+import { setNotionKnowledgeForTest } from "../modules/integrations/notion/router";
 import { hashVoiceVerificationCode } from "../modules/voice/service";
 import { setWhatsAppSimulatorEnabledForTest } from "../modules/whatsapp/router";
 
@@ -249,6 +250,12 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /integrations/shopify/install", "owner", 422],
   ["POST /integrations/shopify/orders/lookup", "owner", 422],
   ["DELETE /integrations/shopify", "owner", 404],
+  // 503: the Notion app is not configured in tests (no real provider call).
+  ["POST /integrations/notion/authorize", "admin", 503],
+  ["GET /integrations/notion", "admin", 200],
+  ["GET /integrations/notion/pages", "admin", 404],
+  ["POST /integrations/notion/import", "admin", 422],
+  ["DELETE /integrations/notion", "admin", 404],
   ["GET /channels/email/inboxes", "admin", 200],
   ["POST /channels/email/inboxes", "admin", 422],
   ["PATCH /channels/email/inboxes/:inboxId", "admin", 422],
@@ -760,11 +767,13 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     // The simulator routes only exist when the simulator is on.
     setWhatsAppSimulatorEnabledForTest(true);
     setMetaSimulatorEnabledForTest(true);
+    setNotionKnowledgeForTest({ enabled: true });
   }, 60_000);
 
   afterAll(async () => {
     setWhatsAppSimulatorEnabledForTest(null);
     setMetaSimulatorEnabledForTest(null);
+    setNotionKnowledgeForTest({ enabled: null });
     if (orgIds.length > 0) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }

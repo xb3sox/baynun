@@ -423,6 +423,8 @@ export interface EnqueueInlineSourceInput {
   actor: { type: "user" | "system"; id: string };
   auditMeta: { ipAddress: string | null; userAgent: string | null };
   body: z.output<typeof inlineSourceInputSchema>;
+  /** Kept on a new source's metadata, e.g. the connector it came from. */
+  extraMetadata?: Record<string, unknown>;
 }
 
 /**
@@ -512,6 +514,7 @@ export async function enqueueInlineSource(
         articleBody: body.type === "text" ? body.content : null,
         // Counted against storage while the job waits.
         metadata: {
+          ...input.extraMetadata,
           contentType: body.contentType,
           sizeBytes: newBytes,
           inline: true,
