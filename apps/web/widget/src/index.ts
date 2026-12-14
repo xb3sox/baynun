@@ -1250,6 +1250,8 @@ function boot() {
       humanBusy = true;
       showError(null);
       updateBanner();
+      // Bound to this site user: a reset meanwhile drops the answer and retry.
+      const gen = visitorGen;
       try {
         const res = await fetch(
           `${api}/conversations/${encodeURIComponent(current.conversationId)}/escalate`,
@@ -1266,6 +1268,10 @@ function boot() {
             signal: AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS),
           },
         );
+        if (gen !== visitorGen) {
+          humanBusy = false;
+          return;
+        }
         if (!res.ok) throw new Error(String(res.status));
         statusClock.wrote();
         handling = "waiting";
@@ -1277,8 +1283,12 @@ function boot() {
         schedulePoll(true);
       } catch {
         humanBusy = false;
+        if (gen !== visitorGen) return;
         updateBanner();
-        showError("generic", () => void askForHuman());
+        showError(
+          "generic",
+          retryAs(gen, () => void askForHuman()),
+        );
       }
     }
 
@@ -1290,7 +1300,9 @@ function boot() {
       // is not lost); the shown choice is always the stored one.
       csatBusy = true;
       showError(null);
-      const retry = () => void sendCsat(choice);
+      // Bound to this site user: a reset meanwhile drops the answer and retry.
+      const gen = visitorGen;
+      const retry = retryAs(gen, () => void sendCsat(choice));
       try {
         const res = await fetch(
           `${api}/conversations/${encodeURIComponent(current.conversationId)}/csat`,
@@ -1305,6 +1317,7 @@ function boot() {
             body: JSON.stringify({ rating: choice }),
           },
         );
+        if (gen !== visitorGen) return;
         if (res.status === 401 || res.status === 404) {
           if (session?.token === current.token) expire();
           return;
@@ -1326,7 +1339,7 @@ function boot() {
           live.textContent = t.csatThanks;
         }, 50);
       } catch {
-        showError("network", retry);
+        if (gen === visitorGen) showError("network", retry);
       } finally {
         csatBusy = false;
       }

@@ -316,3 +316,62 @@ test("WasilWidget.reset() during a stalled reply frees the widget for the next u
   expect(streams[1]).toMatchObject({ user: "user-b", conversationId: null });
   await expect(page.getByText("hello from A")).toHaveCount(0);
 });
+
+test("WasilWidget.reset() during a pending rating leaves B no retry of A's rating", async ({
+  page,
+}) => {
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let ratings = 0;
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "wasil_session_ag",
+      JSON.stringify({
+        conversationId: "conv-1",
+        token: "token-1",
+        savedAt: Date.now(),
+      }),
+    );
+  });
+  await stubSiteAndApi(page, {
+    preChat: false,
+    onRead: async (route) => {
+      if (route.request().url().includes("/csat")) {
+        ratings += 1;
+        await released;
+        await route.fulfill({ status: 500, headers: CORS, json: {} });
+        return true;
+      }
+      // A's conversation was resolved: the rating prompt shows.
+      await route.fulfill({
+        headers: CORS,
+        json: {
+          status: "closed",
+          messages: [{ id: "m-1", senderType: "ai", content: "Resolved." }],
+        },
+      });
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await page.getByRole("button", { name: "Yes, helpful" }).click();
+  await expect.poll(() => ratings).toBe(1);
+
+  await page.evaluate(() => {
+    const win = window as {
+      WasilWidgetConfig?: { identity?: unknown };
+      WasilWidget?: { reset: () => void };
+    };
+    if (win.WasilWidgetConfig) {
+      win.WasilWidgetConfig.identity = { userId: "user-b", signature: "bb" };
+    }
+    win.WasilWidget?.reset();
+  });
+  release?.();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(ratings).toBe(1);
+});
