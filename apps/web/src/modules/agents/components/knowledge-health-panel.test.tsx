@@ -129,6 +129,12 @@ describe("knowledge health panel (#623)", () => {
       host.querySelector('[role="region"]')?.getAttribute("aria-labelledby"),
     ).toBeTruthy();
     expect(text).toContain("agents.sources.health.conflicting.fix");
+    // A name in the other script keeps its own direction.
+    expect(
+      [...host.querySelectorAll("li > span:first-child")].map((el) =>
+        el.getAttribute("dir"),
+      ),
+    ).toEqual(["auto", "auto"]);
     expect(text).not.toContain("Returns");
   });
 

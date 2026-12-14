@@ -50,7 +50,9 @@ export function KnowledgeHealthPanel({
         <ul className="flex flex-col gap-3">
           {flagged.map((source) => (
             <li key={source.id} className="flex flex-col gap-1">
-              <span className="text-foreground font-medium">{source.name}</span>
+              <span dir="auto" className="text-foreground font-medium">
+                {source.name}
+              </span>
               {source.flags.map((flag) => (
                 <FlagText
                   key={`${flag.kind}-${flag.relatedSource?.id ?? ""}`}
