@@ -16,7 +16,21 @@ vi.mock("@workspace/i18n", () => ({
   }),
 }));
 
-const fetchMock = vi.fn<typeof fetch>();
+// The real client reads the app env, which tests do not have.
+const healthGet = vi.fn<(args: unknown) => Promise<Response>>();
+vi.mock("~/lib/api/client", () => ({
+  api: {
+    organizations: {
+      ":id": {
+        agents: {
+          ":agentId": {
+            sources: { health: { $get: (args: unknown) => healthGet(args) } },
+          },
+        },
+      },
+    },
+  },
+}));
 
 const ready = (id: string, name: string) => ({
   id,
@@ -38,8 +52,7 @@ describe("knowledge health panel (#623)", () => {
 
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-    fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
+    healthGet.mockReset();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -48,7 +61,6 @@ describe("knowledge health panel (#623)", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
-    vi.unstubAllGlobals();
   });
 
   const render = async (
@@ -56,7 +68,7 @@ describe("knowledge health panel (#623)", () => {
     status = 200,
     sources: typeof SOURCES = SOURCES,
   ) => {
-    fetchMock.mockResolvedValue(Response.json(body, { status }));
+    healthGet.mockResolvedValue(Response.json(body, { status }));
     await act(async () =>
       root.render(
         <QueryClientProvider
@@ -99,14 +111,9 @@ describe("knowledge health panel (#623)", () => {
       ],
     });
 
-    const input = fetchMock.mock.calls[0]?.[0];
-    const url =
-      input instanceof Request
-        ? input.url
-        : input instanceof URL
-          ? input.href
-          : (input ?? "");
-    expect(url).toContain("/organizations/org-1/agents/agent-1/sources/health");
+    expect(healthGet).toHaveBeenCalledWith({
+      param: { id: "org-1", agentId: "agent-1" },
+    });
     const text = host.textContent ?? "";
     expect(text).toContain("agents.sources.health.title:2");
     expect(text).toContain("Scanned menu.pdf");
@@ -165,7 +172,7 @@ describe("knowledge health panel (#623)", () => {
     await render({ sources: [] }, 200, [
       { ...ready("s-new", "New"), status: "indexing" },
     ]);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(healthGet).not.toHaveBeenCalled();
   });
 
   it("skips a flagged source that is no longer listed", async () => {
