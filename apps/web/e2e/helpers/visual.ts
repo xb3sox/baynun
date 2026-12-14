@@ -72,12 +72,7 @@ export const expectScreen = async (
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.goto(localized(route.path, locale));
   await page.waitForLoadState("networkidle");
-  // The display font is `display: optional`: on a cold load the browser can
-  // keep the fallback for the whole page. Once it is cached, a reload uses
-  // it from the first paint, every run.
-  await page.evaluate(() => document.fonts.ready);
-  await page.reload();
-  await page.waitForLoadState("networkidle");
+  await loadOptionalFonts(page);
   if (route.ready) {
     await expect(page.locator(route.ready).first()).toBeVisible({
       timeout: 15_000,
@@ -153,6 +148,44 @@ const settle = async (page: Page) => {
 };
 
 /** Replaces a run's random id in text and fields so captures match. */
+/**
+ * The display font is `display: optional`: when it misses the first paint,
+ * the page keeps the fallback, and which one a capture gets varies by run.
+ * Each optional face is added again with `display: block` and loaded, so
+ * every capture uses the real font.
+ */
+const loadOptionalFonts = (page: Page) =>
+  page.evaluate(async () => {
+    const loads: Promise<FontFace>[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of Array.from(rules)) {
+        if (!(rule instanceof CSSFontFaceRule)) continue;
+        const { style } = rule;
+        if (style.getPropertyValue("font-display") !== "optional") continue;
+        const face = new FontFace(
+          style.getPropertyValue("font-family").replace(/["']/g, ""),
+          style.getPropertyValue("src"),
+          {
+            weight: style.getPropertyValue("font-weight") || "normal",
+            style: style.getPropertyValue("font-style") || "normal",
+            unicodeRange:
+              style.getPropertyValue("unicode-range") || "U+0-10FFFF",
+            display: "block",
+          },
+        );
+        document.fonts.add(face);
+        loads.push(face.load());
+      }
+    }
+    await Promise.all(loads);
+  });
+
 /**
  * A mask hides a volatile value but keeps its size, and "7:05" or "now" is
  * not as wide as "11:58" or "1 minute ago": a fixed text keeps every mask
