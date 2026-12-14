@@ -151,7 +151,19 @@ export function parseSallaOrderEvent(payload: unknown): SallaOrderEvent | null {
  * ambiguous and never messaged (no country is guessed).
  */
 export function sallaOrderPhone(order: SallaOrder): string | null {
-  const customer = order.customer;
+  return sallaCustomerPhone(order.customer);
+}
+
+/** A Salla customer's phone as E.164, or null (see `sallaOrderPhone`). */
+export function sallaCustomerPhone(
+  customer:
+    | {
+        mobile?: string | number | null;
+        mobile_code?: string | null;
+      }
+    | null
+    | undefined,
+): string | null {
   const written = toAsciiDigits(String(customer?.mobile ?? "")).trim();
   const hasCode =
     /\d/.test(customer?.mobile_code ?? "") ||

@@ -3662,6 +3662,10 @@
         "appointment_booked": {
           "title": "Appointment booked",
           "hint": "When the assistant records an appointment request in a WhatsApp conversation."
+        },
+        "cart_abandoned": {
+          "title": "Abandoned cart",
+          "hint": "Shopify or Salla: when a customer leaves checkout without buying. Sent once, after a delay (an hour by default), unless they order first."
         }
       },
       "variables": {
@@ -3673,7 +3677,9 @@
         "tracking_url": "Tracking link",
         "service": "Service",
         "time": "Appointment time",
-        "zone": "Time zone"
+        "zone": "Time zone",
+        "cart_total": "Cart total",
+        "cart_url": "Cart link"
       }
     },
     "eventLog": {

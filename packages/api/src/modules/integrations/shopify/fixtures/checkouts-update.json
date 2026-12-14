@@ -1,0 +1,32 @@
+{
+  "id": 35210948821183,
+  "token": "4f9a3c2b8e1d47a6b5c0d9e8f7a6b5c4",
+  "cart_token": "Z2NwLWV1cm9wZS13ZXN0MTowMUhUQ0FSVA",
+  "email": "sara@example.com",
+  "phone": "+966555555555",
+  "customer_locale": "en",
+  "created_at": "2026-12-01T13:00:00+03:00",
+  "updated_at": "2026-12-01T13:05:00+03:00",
+  "completed_at": null,
+  "currency": "SAR",
+  "presentment_currency": "SAR",
+  "total_price": "149.00",
+  "subtotal_price": "139.00",
+  "abandoned_checkout_url": "https://ward-store.myshopify.com/68173054143/checkouts/ac/4f9a3c2b8e1d47a6b5c0d9e8f7a6b5c4/recover?key=never-logged",
+  "line_items": [{ "title": "Oud perfume", "quantity": 1, "price": "139.00" }],
+  "customer": {
+    "id": 7012345678901,
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "phone": "+966555555555",
+    "email": "sara@example.com"
+  },
+  "shipping_address": {
+    "first_name": "Sara",
+    "phone": "+966555555555",
+    "address1": "never stored",
+    "city": "Riyadh",
+    "country_code": "SA"
+  },
+  "billing_address": null
+}
