@@ -329,7 +329,9 @@ describe("Issue #603: per-contact memory", () => {
   });
 
   it("reads no memory on a phone call or an unverified web chat", async () => {
-    const read = async (channel: "voice" | "widget" | "hosted" | "api") => {
+    const read = async (
+      channel: "voice" | "widget" | "hosted" | "api" | "chatwoot",
+    ) => {
       const id = await newConversation({
         workspaceId: orgA,
         agentId: agentA,
@@ -346,6 +348,20 @@ describe("Issue #603: per-contact memory", () => {
     expect(await read("widget")).toEqual([]);
     expect(await read("hosted")).toEqual([]);
     expect(await read("api")).toEqual([]);
+    // A verified website identity opens web chats, never Chatwoot (#801).
+    await db
+      .update(contact)
+      .set({ externalId: `user-${RUN_ID}` })
+      .where(eq(contact.id, knownContact));
+    try {
+      expect((await read("widget")).length).toBeGreaterThan(0);
+      expect(await read("chatwoot")).toEqual([]);
+    } finally {
+      await db
+        .update(contact)
+        .set({ externalId: null })
+        .where(eq(contact.id, knownContact));
+    }
   });
 
   it("cuts named secrets, codes and card expiry dates", () => {
