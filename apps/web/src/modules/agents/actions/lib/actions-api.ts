@@ -83,22 +83,12 @@ export const secretsKey = (orgId: string) => ["vault-secrets", orgId] as const;
 /** The agent's tools API, through the typed client (#97). */
 const tools = () => api.organizations[":id"].agents[":agentId"].tools;
 
-const json = {
-  credentials: "include",
-  headers: { "content-type": "application/json" },
-} as const;
+/** The workspace secrets vault, through the typed client (#97). */
+const secrets = () => api.organizations[":id"].secrets;
 
 /** The API refused for lack of permission (or membership). */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
-}
-
-async function send<T>(
-  url: string,
-  init: RequestInit,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  return parse(await fetch(url, init), schema);
 }
 
 async function parse<T>(
@@ -201,9 +191,8 @@ export async function fetchInvocations(orgId: string, agentId: string) {
 }
 
 export async function fetchSecrets(orgId: string) {
-  const data = await send(
-    `/api/organizations/${orgId}/secrets`,
-    { credentials: "include" },
+  const data = await parse(
+    await secrets().$get({ param: { id: orgId } }),
     z.object({ secrets: z.array(secretSchema) }),
   );
   return data.secrets;
@@ -216,13 +205,11 @@ export async function createSecret(
   value: string,
   allowedHosts: string[],
 ) {
-  return send(
-    `/api/organizations/${orgId}/secrets`,
-    {
-      ...json,
-      method: "POST",
-      body: JSON.stringify({ name, value, allowedHosts }),
-    },
+  return parse(
+    await secrets().$post({
+      param: { id: orgId },
+      json: { name, value, allowedHosts },
+    }),
     z.object({ secret: secretSchema }),
   );
 }
@@ -233,9 +220,11 @@ export async function updateSecretHosts(
   secretId: string,
   allowedHosts: string[],
 ) {
-  return send(
-    `/api/organizations/${orgId}/secrets/${secretId}`,
-    { ...json, method: "PATCH", body: JSON.stringify({ allowedHosts }) },
+  return parse(
+    await secrets()[":secretId"].$patch({
+      param: { id: orgId, secretId },
+      json: { allowedHosts },
+    }),
     z.object({ secret: secretSchema }),
   );
 }
