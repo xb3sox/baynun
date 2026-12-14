@@ -25,6 +25,10 @@ import {
 import { getVoiceProviders } from "./providers";
 import { endInboundCall, MAX_CALL_MINUTES } from "./service";
 import { toSpeakableText } from "./speakable";
+import {
+  reserveVisitorCallMinutes,
+  visitorMinutesExhausted,
+} from "./visitor-cap";
 
 import type { AudioChunk, VoiceProviders } from "./providers";
 import type { VoiceCallRow } from "./service";
@@ -194,11 +198,14 @@ export async function closeStaleWebCalls(
  * of its reservation, reserves `WEB_CALL_RESERVE_MINUTES` more of the
  * plan's minutes left (shared with phone calls, under the same lock), up to
  * `MAX_CALL_MINUTES`. Refused (503) once no minute is left: the call ends.
+ * Each reservation also counts against the visitor's daily cap (#762,
+ * `clientIp`); refused (429) once that is used up.
  */
 export async function meterWebCallTurn(input: {
   workspaceId: string;
   callId: string;
   conversationId?: string | null;
+  clientIp?: string | null;
   now?: Date;
 }): Promise<VoiceCallRow> {
   const now = input.now ?? new Date();
@@ -225,17 +232,29 @@ export async function meterWebCallTurn(input: {
       });
     }
     if (current?.endedAt) throw callEnded();
+    let visitorCapped = false;
     const reserve = async (held: number) => {
       const quota = await getVoiceMinuteQuota(input.workspaceId, now, tx);
-      return Math.min(
+      const wanted = Math.min(
         quota.remaining,
         WEB_CALL_RESERVE_MINUTES,
         MAX_CALL_MINUTES - held,
       );
+      if (wanted <= 0) return 0;
+      const granted = await reserveVisitorCallMinutes({
+        workspaceId: input.workspaceId,
+        clientIp: input.clientIp ?? null,
+        wanted,
+        now,
+      });
+      visitorCapped = granted === 0;
+      return granted;
     };
     if (!current) {
       const allowedMinutes = await reserve(0);
-      if (allowedMinutes <= 0) throw minutesExhausted();
+      if (allowedMinutes <= 0) {
+        throw visitorCapped ? visitorMinutesExhausted() : minutesExhausted();
+      }
       const [row] = await tx
         .insert(voiceCall)
         .values({
@@ -253,7 +272,7 @@ export async function meterWebCallTurn(input: {
         })
         .returning();
       if (!row) throw new Error("Web call could not be stored");
-      return { row, exhausted: false };
+      return { row, exhausted: false, visitorCapped };
     }
     const answeredAt = current.answeredAt ?? current.startedAt;
     const elapsedMs = now.getTime() - answeredAt.getTime();
@@ -263,7 +282,7 @@ export async function meterWebCallTurn(input: {
       allowedMinutes += Math.max(0, await reserve(allowedMinutes));
     }
     if (elapsedMs >= allowedMinutes * 60_000) {
-      return { row: current, exhausted: true };
+      return { row: current, exhausted: true, visitorCapped };
     }
     // Activity keeps the call alive (`updatedAt`); the thread joins once known.
     const [row] = await tx
@@ -277,7 +296,7 @@ export async function meterWebCallTurn(input: {
       .where(and(eq(voiceCall.id, current.id), isNull(voiceCall.endedAt)))
       .returning();
     if (!row) throw callEnded();
-    return { row, exhausted: false };
+    return { row, exhausted: false, visitorCapped };
   });
   if (result.exhausted) {
     await endInboundCall(
@@ -285,7 +304,7 @@ export async function meterWebCallTurn(input: {
       { status: "completed", reason: "minutes_exhausted" },
       webCallBillEnd(result.row, now),
     );
-    throw minutesExhausted();
+    throw result.visitorCapped ? visitorMinutesExhausted() : minutesExhausted();
   }
   return result.row;
 }

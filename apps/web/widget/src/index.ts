@@ -1052,6 +1052,7 @@ function boot() {
       failed: t.callFailed,
       idle: t.callIdle,
       limit: t.callLimit,
+      daily: t.callDailyLimit,
     };
 
     function setCallUi(active: boolean, text = "") {
