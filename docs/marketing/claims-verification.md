@@ -40,6 +40,8 @@ Abbreviations:
 | C8  | M `challenge.*`                                              | Live counts per dialect; wrong answers stay visible                           | `apps/web/src/modules/marketing/challenge/scoreboard.ts`, which has a "not started" state                                                              | PASS    |
 | C39 | M `demo.*`                                                   | Demo agent in about a minute; the link lasts 14 days; reads public pages only | `packages/api/src/modules/demo/config.ts` (`DEMO_TTL_MS`). "About a minute" hasn't been timed                                                          | PASS    |
 
+#281 removed the landing's proof strip (`proof.items.*`, in C1) and Arabic proof section (`arabicProof.*`, C4–C6), with their strings. Those rows now describe copy that no longer ships.
+
 ## Pricing and payments
 
 | ID  | Where                                                                                 | Claim                                                                                | Evidence                                                                                                                                                 | Verdict                                      |

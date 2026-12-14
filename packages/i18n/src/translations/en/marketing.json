@@ -121,26 +121,6 @@
       },
       "ready": "Ready"
     },
-    "arabicProof": {
-      "title": "Output from our Arabic test set",
-      "body": "We ran an Arabic test set: the same question in Modern Standard Arabic and in Saudi dialect reaches the same passage in the source.",
-      "stats": {
-        "dialect": "of dialect questions ({{n}}) found the right passage in the top 5 results",
-        "arabic": "of all answerable Arabic questions ({{n}}) found the right passage in the top 5 results"
-      },
-      "set": "Set {{version}}: {{questions}} questions over {{passages}} passages.",
-      "measuredOn": "Evaluated on {{date}}.",
-      "mockLabel": "Output from the Arabic test set: two questions, the passage that answers both, and a question with no answer",
-      "ask": {
-        "msa": "Question in Modern Standard Arabic",
-        "dialect": "The same question in Saudi dialect",
-        "unknown": "A question the content does not answer"
-      },
-      "passage": "Passage retrieved for both questions",
-      "handoff": "Nothing in the sources answers it, so the agent is set up to decline instead of guessing, and the customer can ask for your team.",
-      "sample": "Sample data",
-      "caption": "Questions and content come from the test set, written for three invented businesses. Retrieval was measured with an offline test embedder, so the figures measure search, not how well answers are worded. Both figures are search ranking with no answer threshold ({{threshold}}). Refusal is not scored here: at the production threshold the test embedder also declines most answerable questions."
-    },
     "inbox": {
       "rows": {
         "two": {
@@ -276,27 +256,6 @@
         "support": "Support"
       }
     },
-    "proof": {
-      "label": "What Wasil does today",
-      "items": {
-        "rtl": {
-          "title": "Arabic first, right to left",
-          "body": "The dashboard and the chat widget are built right to left, in Arabic and English."
-        },
-        "sources": {
-          "title": "Answers can show their source",
-          "body": "An answer can point to the page or file it came from."
-        },
-        "unsure": {
-          "title": "Says when it can't verify",
-          "body": "When your sources don't cover a question, it is set up to say so, and the customer can ask for a person."
-        },
-        "install": {
-          "title": "One line to install",
-          "body": "Add one script tag to your site once its domain is on the agent's allowed list."
-        }
-      }
-    },
     "features": {
       "title": "Train it once. It answers, hands over and keeps your leads.",
       "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
@@ -360,9 +319,12 @@
       }
     },
     "security": {
-      "title": "Each business's data stays its own, and you decide what the agent sees.",
-      "body": "What Wasil does today to keep your workspace and your customers' conversations in your hands.",
+      "title": "Ready for Saudi stores: priced in riyals, your data kept apart.",
+      "body": "What Wasil does today for stores in Saudi Arabia, and what comes next.",
       "items": {
+        "riyals": {
+          "title": "Plans in riyals"
+        },
         "isolation": {
           "title": "Separate workspaces",
           "body": "One workspace's conversations, sources and leads can't be opened from another workspace."
@@ -371,13 +333,10 @@
           "title": "Only on your sites",
           "body": "When embedded on another site, the chat widget works only on domains on the agent's allowed list."
         },
-        "sources": {
-          "title": "Sources you control",
-          "body": "Add or remove the pages and files the agent learns from."
-        },
-        "abuse": {
-          "title": "Limits on the public chat",
-          "body": "Repeated requests to the public chat are rate-limited, to curb abuse."
+        "whatsapp": {
+          "title": "WhatsApp",
+          "body": "Today the agent answers on your website. WhatsApp is next.",
+          "bodyLive": "The agent also answers on WhatsApp, with manual setup on WhatsApp Business."
         }
       },
       "note": "We don't show compliance badges we haven't earned. Questions about your data or the Saudi PDPL? Contact us, or",

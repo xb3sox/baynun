@@ -207,6 +207,35 @@ Rules:
   under reduced motion, or without `animation-timeline` support, the final
   state shows with no motion. Nothing loops longer than 5 s.
 
+## Landing formula
+
+Six sections, in this order (#94, #281); nav and footer are not counted:
+
+1. **Hero** (#278): neutral background, real product windows, the scripted
+   demo. The page's one ambient loop, with a keyboard pause control; static
+   under reduced motion.
+2. **Video** (#280): a static poster; playback starts only on an explicit
+   Play, never beside a playing hero. Left out until the clip is approved.
+3. **Feature tabs** (#279): Train → Answer → Hand off → Leads, the
+   `#how-it-works` target.
+4. **Saudi-ready** (night band): riyals, workspace isolation, allowed
+   domains, WhatsApp "coming soon"; each line follows its claim flag
+   (`config/claims.ts`). No prices on the landing.
+5. **FAQ**: copy from #114, kept in step with the JSON-LD.
+6. **Final CTA** on the indigo stage.
+
+The waitlist form (#582) sits above the FAQ while signups are gated; it is a
+form, not a story section. Header and footer show the واصل / Wasil wordmark
+as text, with no icon mark; every nav and footer target is at least 24 px.
+
+**Banned on the landing:** fake logos, quotes or numbers (until
+`hasCustomerProof`); compliance badges or "compliant" wording; SAR prices;
+a second autoplaying player; icon-library marks as the logo; Latin UI
+strings on Arabic pages (emails and version numbers are data, set in
+`<bdi dir="ltr">`); gradient blobs, grain and glass; more than 4 blurred
+layers or 8 font sizes; review flags that work in production (the hero's
+`?motion=force` is development-only; `?direction` never lands).
+
 ## Brand surfaces
 
 Defined in `packages/ui/shared/src/styles/themes/brand.css`.
