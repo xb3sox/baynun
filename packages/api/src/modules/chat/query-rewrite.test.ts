@@ -244,6 +244,10 @@ describe("mergeRetrievals", () => {
   });
 });
 
+function delay(ms: number, out: RetrievalOutput): Promise<RetrievalOutput> {
+  return new Promise((r) => setTimeout(() => r(out), ms));
+}
+
 describe("retrieveForQueries", () => {
   it("drops a failed part search and logs only the count", async () => {
     const warn = vi.spyOn(logger, "warn");
@@ -261,6 +265,37 @@ describe("retrieveForQueries", () => {
     );
     expect(logged?.[0]).toMatchObject({ failedParts: 1 });
     expect(JSON.stringify(warn.mock.calls)).not.toContain("secret part");
+  });
+
+  it("drops a part search that outlasts its timeout (#617)", async () => {
+    const warn = vi.spyOn(logger, "warn");
+    const merged = await retrieveForQueries(
+      ["original", "slow part"],
+      (query) =>
+        query === "slow part"
+          ? new Promise<RetrievalOutput>(() => undefined)
+          : Promise.resolve(output([result("o1", 0.5)])),
+      5,
+      { partTimeoutMs: 10 },
+    );
+    expect(merged.chunks.map((c) => c.chunkId)).toEqual(["o1"]);
+    const logged = warn.mock.calls.find(
+      ([, msg]) => msg === "Rewritten-query retrieval failed",
+    );
+    expect(logged?.[0]).toMatchObject({ failedParts: 1 });
+  });
+
+  it("keeps a part that finishes before a slower original (#617)", async () => {
+    const merged = await retrieveForQueries(
+      ["original", "part"],
+      (query) =>
+        query === "part"
+          ? delay(30, output([result("p1", 0.6)]))
+          : delay(60, output([result("o1", 0.5)])),
+      5,
+      { partTimeoutMs: 10 },
+    );
+    expect(merged.chunks.map((c) => c.chunkId)).toEqual(["o1", "p1"]);
   });
 
   it("fails the turn when the original query's search fails", async () => {
