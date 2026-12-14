@@ -124,6 +124,39 @@ describe("identity verification card (#514)", () => {
     await settle(() => expect(host.textContent).toContain(ROTATED));
   });
 
+  it("a read still pending at a rotation cannot bring the old secret back", async () => {
+    const pendingReads: (() => void)[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const method =
+        input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (url.endsWith("/rotate") && method === "POST") {
+        return Response.json({ secret: ROTATED });
+      }
+      // The read answers only after the rotation, with the old secret.
+      await new Promise<void>((resolve) => {
+        pendingReads.push(resolve);
+      });
+      return Response.json({ secret: SECRET });
+    });
+    await render(true);
+    await act(async () => button("agents.identity.reveal").click());
+    await act(async () => button("agents.identity.rotate").click());
+    await act(async () => button("agents.identity.rotateConfirm").click());
+    await settle(() => expect(host.textContent).toContain(ROTATED));
+
+    expect(pendingReads.length).toBeGreaterThan(0);
+    await act(async () => {
+      for (const release of pendingReads) release();
+    });
+    // Let the late read land, if it is going to.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(host.textContent).toContain(ROTATED);
+    expect(host.textContent).not.toContain(SECRET);
+  });
+
   it("tells members it is for admins and loads nothing", async () => {
     await render(false);
     expect(host.textContent).toContain("agents.identity.restricted");

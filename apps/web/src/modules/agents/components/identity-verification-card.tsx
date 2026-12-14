@@ -65,7 +65,11 @@ export function IdentityVerificationCard({
       if (!res.ok) throw new Error(`Failed to rotate (${res.status})`);
       return secretSchema.parse(await res.json()).secret;
     },
-    onSuccess: (secret) => {
+    // A read started before (or during) the rotation must not put the
+    // revoked secret back over the new one.
+    onMutate: () => queryClient.cancelQueries({ queryKey: secretKey(orgId) }),
+    onSuccess: async (secret) => {
+      await queryClient.cancelQueries({ queryKey: secretKey(orgId) });
       queryClient.setQueryData(secretKey(orgId), secret);
       setIsConfirming(false);
       setIsRevealed(true);
