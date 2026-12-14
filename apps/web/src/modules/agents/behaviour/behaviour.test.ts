@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildBusinessHoursPatch,
@@ -11,6 +11,14 @@ import {
   toVariableRows,
   weekdayName,
 } from "./behaviour";
+
+import type { AppRouter } from "@workspace/api";
+
+// The real typed client (the app's one checks env on import) over the stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 
 describe("starter prompts", () => {
   it("trims, drops empty rows and duplicates, and reports no change", () => {

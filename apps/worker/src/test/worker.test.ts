@@ -45,6 +45,7 @@ import {
   runAiMarginAlertLoop,
   runHealthDigestLoop,
   runWinBackLoop,
+  runAbandonedCartLoop,
   runWhatsAppOutboxTick,
   startWorkerLoop,
 } from "../index";
@@ -1100,5 +1101,35 @@ describe("Win-back email loop (issue #585)", () => {
     });
     expect(calls).toBe(3);
     expect(sent).toBe(2);
+  });
+});
+
+describe("Abandoned-cart reminder loop (issue #535)", () => {
+  it("is off when turned off, and by default in a workspace-scoped worker", async () => {
+    expect(
+      await runAbandonedCartLoop({ abandonedCarts: null, maxIterations: 2 }),
+    ).toBe(0);
+    expect(
+      await runAbandonedCartLoop({
+        workspaceId: `wrk_carts_${generateId()}`,
+        maxIterations: 2,
+        abandonedCartIntervalMs: 1,
+      }),
+    ).toBe(0);
+  });
+
+  it("counts reminders and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const reminded = await runAbandonedCartLoop({
+      maxIterations: 3,
+      abandonedCartIntervalMs: 1,
+      abandonedCarts: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("db down");
+        return { reminded: calls === 1 ? 2 : 0, skipped: 1 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(reminded).toBe(2);
   });
 });

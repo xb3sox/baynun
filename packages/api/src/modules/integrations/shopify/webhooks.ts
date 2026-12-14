@@ -4,6 +4,17 @@ import * as z from "zod";
 import { logger } from "@workspace/shared/logger";
 
 import { env } from "../../../env";
+import {
+  eraseStoreCarts,
+  redactCustomerCarts,
+} from "../../whatsapp/abandoned-carts";
+import { internationalPhone } from "../../whatsapp/event-templates";
+import {
+  handleShopifyCartOrder,
+  handleShopifyCheckout,
+  isShopifyCartTopic,
+  parseShopifyCheckout,
+} from "./cart-events";
 import { disconnectShopifyShopOwner, withShopifyShopOwner } from "./connection";
 import {
   dbShopifyOrderDataStore,
@@ -14,6 +25,7 @@ import {
 } from "./order-events";
 import { normalizeShopDomain, verifyShopifyWebhookHmac } from "./service";
 
+import type { ShopifyCheckout } from "./cart-events";
 import type {
   DisconnectShopifyShopInput,
   ShopifyHttpDeps,
@@ -38,6 +50,12 @@ const customerRequestSchema = z
   .object({
     orders_to_redact: z.array(shopifyOrderIdSchema).nullable().optional(),
     orders_requested: z.array(shopifyOrderIdSchema).nullable().optional(),
+    customer: z
+      .object({ phone: z.string().nullable().optional() })
+      .loose()
+      .nullable()
+      .optional()
+      .catch(null),
   })
   .loose();
 
@@ -50,6 +68,14 @@ export interface ShopifyCredentialStore {
    * when the shop is connected to none.
    */
   deliverOrderEvent: (event: ShopifyOrderEvent) => Promise<string | null>;
+  /**
+   * Hands an abandoned checkout to the shop's workspace (#535), as an order
+   * event. Returns that workspace; null when none holds the shop.
+   */
+  deliverCheckout?: (input: {
+    shop: string;
+    checkout: ShopifyCheckout;
+  }) => Promise<string | null>;
   /**
    * Disconnects the workspace connected to the shop: deletes its
    * `integration:shopify:*` rows. `kept` when the webhook is about an
@@ -93,6 +119,29 @@ export async function handleShopifyOrderEvent(
 }
 
 /**
+ * Hands an abandoned checkout to the workspace connected to the shop
+ * (#535). A failure throws (500) so Shopify retries; a retry changes
+ * nothing. Returns 1, or 0 when none holds the shop or the body is no
+ * checkout.
+ */
+export async function handleShopifyCheckoutEvent(
+  rawShop: string,
+  rawBody: Buffer,
+  store: ShopifyCredentialStore,
+): Promise<number> {
+  if (!store.deliverCheckout) return 0;
+  let shop: string;
+  try {
+    shop = normalizeShopDomain(rawShop);
+  } catch {
+    return 0;
+  }
+  const checkout = parseShopifyCheckout(rawBody);
+  if (!checkout) return 0;
+  return (await store.deliverCheckout({ shop, checkout })) ? 1 : 0;
+}
+
+/**
  * A customer's GDPR request: `customers/redact` erases what the listed
  * orders' events left, `customers/data_request` reports where it is. Returns
  * how many workspaces held any; 0 for another topic, shop or body.
@@ -121,6 +170,9 @@ export async function handleShopifyCustomerRequest(
     return 0;
   }
   if (topic === "customers/redact") {
+    // Their abandoned carts still waiting (#535): no reminder goes.
+    const phone = internationalPhone(body.customer?.phone);
+    if (phone) await redactCustomerCarts("shopify", shop, phone);
     const orderIds = body.orders_to_redact ?? [];
     return orderIds.length ? orderData.erase({ shop, orderIds, topic }) : 0;
   }
@@ -171,18 +223,13 @@ async function eraseShopOrderData(
   } catch {
     return 0;
   }
-  return orderData.erase({
-    shop,
-    orderIds: null,
-    topic: "shop/redact",
-    keep:
-      disconnect.status === "kept"
-        ? {
-            workspaceId: disconnect.workspaceId,
-            since: disconnect.authorizedAt,
-          }
-        : undefined,
-  });
+  const keep =
+    disconnect.status === "kept"
+      ? { workspaceId: disconnect.workspaceId, since: disconnect.authorizedAt }
+      : undefined;
+  // The shop's abandoned carts (#535) go with its orders' data.
+  await eraseStoreCarts("shopify", shop, keep);
+  return orderData.erase({ shop, orderIds: null, topic: "shop/redact", keep });
 }
 
 /** The store backed by the database; `deps` reach Shopify (`shop/redact`). */
@@ -191,8 +238,21 @@ export function createDbShopifyCredentialStore(
 ): ShopifyCredentialStore {
   return {
     deliverOrderEvent: (event) =>
-      withShopifyShopOwner(event.shop, (tx, workspaceId) =>
-        dispatchShopifyOrderEvent(tx, workspaceId, event),
+      withShopifyShopOwner(event.shop, async (tx, workspaceId) => {
+        // A new order may be an abandoned cart bought (#535).
+        if (event.topic === "orders/create") {
+          await handleShopifyCartOrder(
+            tx,
+            workspaceId,
+            event.shop,
+            event.order,
+          );
+        }
+        return dispatchShopifyOrderEvent(tx, workspaceId, event);
+      }),
+    deliverCheckout: ({ shop, checkout }) =>
+      withShopifyShopOwner(shop, (tx, workspaceId) =>
+        handleShopifyCheckout(tx, workspaceId, shop, checkout),
       ),
     disconnectShop: (input) => disconnectShopifyShopOwner(input, deps),
   };
@@ -286,6 +346,13 @@ export function createShopifyWebhookRouter(
         deps.store,
       );
       logger.info({ topic, workspaces }, "Shopify order webhook handled");
+    } else if (isShopifyCartTopic(topic)) {
+      const workspaces = await handleShopifyCheckoutEvent(
+        shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
+        rawBody,
+        deps.store,
+      );
+      logger.info({ topic, workspaces }, "Shopify checkout webhook handled");
     }
     return c.json({ received: true }, 200);
   });
