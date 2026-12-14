@@ -9,6 +9,7 @@ import { config } from "@workspace/i18n";
 import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isDocPublished } from "~/lib/docs-visibility";
 import { seoOptions } from "~/lib/metadata";
 import { buildSitemap } from "~/lib/seo";
 import { IS_PRICING_PUBLISHED } from "~/modules/billing/pricing/plans";
@@ -16,10 +17,17 @@ import { IS_PRICING_PUBLISHED } from "~/modules/billing/pricing/plans";
 import type { MetadataRoute } from "next";
 import type { SitemapRoute } from "~/lib/seo";
 
+/**
+ * Built per request, not at build time: flagged help articles (Zapier,
+ * issue #771) follow the runtime env, not the one the image was built with.
+ */
+export const dynamic = "force-dynamic";
+
 /** Slugs of a collection with the languages each one exists in. */
 const getContentRoutes = (
   collection: CollectionType,
   toPath: (slug: string) => string,
+  isShown: (slug: string) => boolean = () => true,
 ): SitemapRoute[] => {
   const bySlug = new Map<string, { locales: string[]; modified: Date }>();
 
@@ -31,6 +39,7 @@ const getContentRoutes = (
     });
 
     for (const item of items) {
+      if (!isShown(item.slug)) continue;
       const entry = bySlug.get(item.slug) ?? {
         locales: [],
         modified: new Date(0),
@@ -81,6 +90,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...getContentRoutes(
       CollectionType.DOCS,
       pathsConfig.marketing.docs.article,
+      isDocPublished,
     ),
     ...(changelogLocales.length
       ? [

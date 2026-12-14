@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
+import { isZapierEnabled } from "@workspace/api/zapier-flag";
+
 import { pathsConfig } from "~/config/paths";
 import {
   getMemberByUserId,
@@ -42,5 +44,5 @@ export default async function IntegrationsPage({
     return redirect(pathsConfig.dashboard.organization(organization).index);
   }
 
-  return <IntegrationsView />;
+  return <IntegrationsView isZapierEnabled={isZapierEnabled()} />;
 }

@@ -75,6 +75,63 @@ function verifiedEvents(bundle) {
 }
 
 /**
+ * How long a delivered event id is remembered. A signed request stays valid
+ * while its timestamp is within the tolerance either way, so a replay can
+ * arrive up to twice the tolerance after the first receipt.
+ */
+const SEEN_TTL_SECONDS = 2 * SIGNATURE_TOLERANCE_SECONDS;
+
+/**
+ * Fallback when `z.cache` is missing: event key → expiry (ms).
+ * @type {Map<string, number>}
+ */
+const seenInMemory = new Map();
+
+/**
+ * Whether this hook already ran for this event; marks it seen otherwise.
+ * Wasil retries and replays keep the event id, so each hook (Zap) triggers
+ * once per event. Keyed by hook too: several Zaps get the same event.
+ * @param {Z} z
+ * @param {string} hookId
+ * @param {string} eventId
+ * @returns {Promise<boolean>}
+ */
+async function isDuplicateDelivery(z, hookId, eventId) {
+  const key = `wasil:seen:${hookId}:${eventId}`;
+  if (z.cache) {
+    if (await z.cache.get(key)) return true;
+    await z.cache.set(key, true, SEEN_TTL_SECONDS);
+    return false;
+  }
+  const now = Date.now();
+  for (const [seenKey, expiresAt] of seenInMemory) {
+    if (expiresAt <= now) seenInMemory.delete(seenKey);
+  }
+  if (seenInMemory.has(key)) return true;
+  seenInMemory.set(key, now + SEEN_TTL_SECONDS * 1000);
+  return false;
+}
+
+/**
+ * Verified events this hook has not run for yet, flattened. Validated
+ * before being marked seen, so a bad body keeps failing loudly on retry.
+ * @param {Z} z
+ * @param {Bundle} bundle
+ * @returns {Promise<Record<string, unknown>[]>}
+ */
+async function newVerifiedEvents(z, bundle) {
+  const items = verifiedEvents(bundle).map(flattenEvent);
+  const hookId = bundle.subscribeData?.id ?? "";
+  const fresh = [];
+  for (const item of items) {
+    if (!(await isDuplicateDelivery(z, hookId, String(item.id)))) {
+      fresh.push(item);
+    }
+  }
+  return fresh;
+}
+
+/**
  * Instant (REST hook) trigger for one Wasil event type. Turning a Zap on
  * subscribes its URL (`POST /api/v1/hooks`); turning it off unsubscribes
  * (`DELETE /api/v1/hooks/:id`). Wasil then POSTs each event as it happens.
@@ -126,10 +183,10 @@ function hookTrigger(spec) {
         return response.data;
       },
       /**
-       * @param {Z} _z
+       * @param {Z} z
        * @param {Bundle} bundle
        */
-      perform: async (_z, bundle) => verifiedEvents(bundle).map(flattenEvent),
+      perform: async (z, bundle) => newVerifiedEvents(z, bundle),
       /**
        * A sample while the Zap is built (no real event exists yet).
        * @param {Z} z

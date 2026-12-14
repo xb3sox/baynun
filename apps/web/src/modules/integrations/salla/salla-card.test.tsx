@@ -179,7 +179,7 @@ describe("SallaCard", () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <IntegrationsView />
+          <IntegrationsView isZapierEnabled={false} />
         </QueryClientProvider>,
       ),
     );
@@ -190,6 +190,9 @@ describe("SallaCard", () => {
     expect(host.textContent?.includes("integrations.salla.title")).toBe(
       shown === 1,
     );
+    // The owner's key form offers no Zapier-only scope while it is off (#771).
+    expect(host.textContent?.includes("messages:send")).toBe(shown === 1);
+    expect(host.textContent).not.toContain("webhooks:manage");
   });
 
   it("says when Salla is not set up on the server, with no connect button", async () => {

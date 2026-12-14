@@ -12,6 +12,7 @@ import { Input } from "@workspace/ui-web/input";
 
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isDocPublished } from "~/lib/docs-visibility";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -144,7 +145,7 @@ const getArticles = (locale: string) =>
     locale,
     sortBy: "order",
     sortOrder: SortOrder.ASCENDING,
-  }).items;
+  }).items.filter(({ slug }) => isDocPublished(slug));
 
 const readQuery = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 100) ?? "";

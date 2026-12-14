@@ -465,7 +465,8 @@ async function removeGoneHook(endpoint: SelectWebhookEndpoint): Promise<void> {
  * One worker pass: delivers due events, schedules retries with exponential
  * backoff and dead-letters events that used every attempt. Deliveries to a
  * disabled endpoint are parked (no attempt is spent); enabling it again
- * re-queues them at once (`resumeWebhookDeliveries`).
+ * re-queues them at once (`resumeWebhookDeliveries`). Deliveries to a Zapier
+ * hook while ZAPIER_ENABLED is off are dead-lettered unsent.
  */
 export async function dispatchDueWebhookEvents(
   options: { workspaceId?: string; limit?: number } = {},
@@ -505,6 +506,21 @@ export async function dispatchDueWebhookEvents(
     // Its rows went with the endpoint (cascade): nothing left to send.
     if (removedEndpointIds.has(row.endpointId)) continue;
     const endpoint = endpointById.get(row.endpointId);
+    // Events queued for a Zapier hook (origin api) before ZAPIER_ENABLED
+    // turned off are dropped, not sent and not kept for later: turning the
+    // flag on again must not fire a burst of stale events (issue #771).
+    if (endpoint?.origin === "api" && !isZapierEnabled()) {
+      result.dead += 1;
+      await db
+        .update(outboxEvent)
+        .set({
+          status: "dead",
+          lockedUntil: null,
+          lastError: "zapier_disabled",
+        })
+        .where(heldByThisPass(row.id));
+      continue;
+    }
     if (!endpoint?.enabled) {
       await db
         .update(outboxEvent)

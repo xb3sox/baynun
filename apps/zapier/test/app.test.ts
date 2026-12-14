@@ -229,6 +229,67 @@ describe("Wasil Zapier app (issue #495)", () => {
     ).resolves.toEqual([]);
   });
 
+  it("triggers once per event id and hook, even when redelivered (issue #771)", async () => {
+    const event = {
+      id: `evt_dedupe_${Date.now()}`,
+      type: "lead.created",
+      createdAt: "2026-12-08T10:00:00.000Z",
+      workspaceId: "ws_fixture",
+      data: { leadId: "lead_1" },
+    };
+    const deliver = (data: Bundle, z = run(data)) =>
+      trigger("new_lead").operation.perform(z, data);
+
+    // A retry (freshly signed) or a replay of the same event: one Zap run.
+    await expect(deliver(signedBundle(event))).resolves.toHaveLength(1);
+    await expect(deliver(signedBundle(event))).resolves.toEqual([]);
+
+    // Another Zap subscribed to the same event still gets it.
+    const otherHook = signedBundle(event);
+    otherHook.subscribeData = { ...otherHook.subscribeData, id: "hook_other" };
+    await expect(deliver(otherHook)).resolves.toHaveLength(1);
+
+    // A forged copy is refused before it can mark the event as seen.
+    const fresh = { ...event, id: `${event.id}_fresh` };
+    const forged = signedBundle(fresh, "whsec_wrong");
+    forged.subscribeData = { id: "hook_fixture", secret: "whsec_fixture" };
+    await expect(deliver(forged)).resolves.toEqual([]);
+    await expect(deliver(signedBundle(fresh))).resolves.toHaveLength(1);
+  });
+
+  it("remembers seen events in Zapier's shared cache, across instances (issue #771)", async () => {
+    const store = new Map<string, { value: unknown; ttl?: number }>();
+    const cache = {
+      get: async (key: string) => store.get(key)?.value ?? null,
+      set: async (key: string, value: unknown, ttl?: number) => {
+        store.set(key, { value, ttl });
+        return true;
+      },
+    };
+    const event = {
+      id: `evt_cache_${Date.now()}`,
+      type: "lead.created",
+      createdAt: "2026-12-08T10:00:00.000Z",
+      workspaceId: "ws_fixture",
+      data: { leadId: "lead_1" },
+    };
+    const deliver = (data: Bundle) =>
+      trigger("new_lead").operation.perform(
+        Object.assign(run(data), { cache }),
+        data,
+      );
+
+    await expect(deliver(signedBundle(event))).resolves.toHaveLength(1);
+    const [entry] = [...store.values()];
+    // Kept for the whole replay window (timestamps may be ahead or behind).
+    expect(entry?.ttl).toBe(2 * SIGNATURE_TOLERANCE_SECONDS);
+    for (const key of store.keys()) expect(key).toContain(event.id);
+    await expect(deliver(signedBundle(event))).resolves.toEqual([]);
+    // The shared cache is the source of truth, not this instance's memory.
+    store.clear();
+    await expect(deliver(signedBundle(event))).resolves.toHaveLength(1);
+  });
+
   it.each(Object.entries(HOOK_TRIGGERS))(
     "%s lists a sample for %s, matching the API and its static sample",
     async (key, event) => {

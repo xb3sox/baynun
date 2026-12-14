@@ -32,6 +32,9 @@ import { SallaCard } from "~/modules/integrations/salla/salla-card";
 import { ZidCard } from "~/modules/integrations/zid/zid-card";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
+import { getApiKeyScopeOptions, SCOPE_LABEL_KEYS } from "./api-key-scopes";
+
+import type { ApiKeyScope } from "./api-key-scopes";
 import type { InferResponseType } from "hono/client";
 
 const KEY = "integrations";
@@ -58,22 +61,6 @@ const EVENT_LABELS = {
 
 const keysRoute = () => api.organizations[":id"]["api-keys"];
 
-/** Mirrors `API_KEY_SCOPES` in `@workspace/api`. */
-const API_KEY_SCOPE_OPTIONS = [
-  "messages:send",
-  "webhooks:manage",
-  "agents:read",
-  "knowledge:write",
-  "stats:read",
-] as const;
-type ApiKeyScope = (typeof API_KEY_SCOPE_OPTIONS)[number];
-const SCOPE_LABEL_KEYS = {
-  "messages:send": "messagesSend",
-  "webhooks:manage": "webhooksManage",
-  "agents:read": "agentsRead",
-  "knowledge:write": "knowledgeWrite",
-  "stats:read": "statsRead",
-} as const satisfies Record<ApiKeyScope, string>;
 const hooksRoute = () => api.organizations[":id"].webhooks;
 
 type ApiKeyRow = InferResponseType<
@@ -95,13 +82,19 @@ type DeliveryRow = InferResponseType<
  * API and outbound webhook endpoints with a test button and delivery log.
  * Owners manage both; admins can look. Secrets are shown once, on creation.
  */
-export function IntegrationsView() {
+export function IntegrationsView({
+  isZapierEnabled,
+}: {
+  /** ZAPIER_ENABLED, read on the server: hides the Zapier-only scope. */
+  isZapierEnabled: boolean;
+}) {
   const { activeOrganization, activeMember } = useActiveOrganization();
   if (!activeOrganization) return <ViewSkeleton />;
   return (
     <Integrations
       organizationId={activeOrganization.id}
       canManage={activeMember?.role === "owner"}
+      isZapierEnabled={isZapierEnabled}
     />
   );
 }
@@ -123,9 +116,11 @@ function ViewSkeleton() {
 function Integrations({
   organizationId,
   canManage,
+  isZapierEnabled,
 }: {
   organizationId: string;
   canManage: boolean;
+  isZapierEnabled: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   return (
@@ -140,7 +135,11 @@ function Integrations({
           <AlertDescription>{t("integrations.ownerOnly")}</AlertDescription>
         </Alert>
       )}
-      <ApiKeysCard organizationId={organizationId} canManage={canManage} />
+      <ApiKeysCard
+        organizationId={organizationId}
+        canManage={canManage}
+        isZapierEnabled={isZapierEnabled}
+      />
       <WebhooksCard organizationId={organizationId} canManage={canManage} />
       {canManage ? (
         <Suspense fallback={<Skeleton className="h-40 w-full" />}>
@@ -241,9 +240,11 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
 function ApiKeysCard({
   organizationId,
   canManage,
+  isZapierEnabled,
 }: {
   organizationId: string;
   canManage: boolean;
+  isZapierEnabled: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -338,7 +339,11 @@ function ApiKeysCard({
                 {t("integrations.keys.create")}
               </Button>
             </div>
-            <ScopePicker value={scopes} onChange={setScopes} />
+            <ScopePicker
+              options={getApiKeyScopeOptions(isZapierEnabled)}
+              value={scopes}
+              onChange={setScopes}
+            />
           </form>
         ) : null}
         {created ? (
@@ -378,9 +383,11 @@ function ApiKeysCard({
 
 /** What a new key may do; the MCP server (#591) uses the last three. */
 function ScopePicker({
+  options,
   value,
   onChange,
 }: {
+  options: readonly ApiKeyScope[];
   value: ApiKeyScope[];
   onChange: (next: ApiKeyScope[]) => void;
 }) {
@@ -391,7 +398,7 @@ function ScopePicker({
       <legend className="mb-2 text-sm font-medium">
         {t("integrations.keys.scopes.label")}
       </legend>
-      {API_KEY_SCOPE_OPTIONS.map((scope) => {
+      {options.map((scope) => {
         const id = `${baseId}-${scope}`;
         return (
           <div key={scope} className="flex items-center gap-2">

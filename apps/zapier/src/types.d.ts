@@ -19,8 +19,16 @@ export interface ZapierResponse {
   data: unknown;
 }
 
+/** Zapier's key-value store shared across runs (`z.cache`); TTL in seconds. */
+export interface ZapierCache {
+  get: (key: string) => Promise<unknown>;
+  set: (key: string, value: unknown, ttl?: number) => Promise<unknown>;
+}
+
 export interface Z {
   request: (options: ZapierRequestOptions) => Promise<ZapierResponse>;
+  /** Absent on older platform versions: the app then dedupes in memory. */
+  cache?: ZapierCache;
 }
 
 export interface Bundle {

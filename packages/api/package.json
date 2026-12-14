@@ -21,6 +21,7 @@
     "./voice-campaigns": "./src/modules/voice/campaign-pass.ts",
     "./webhook-outbox": "./src/modules/webhooks/outbox.ts",
     "./webhook-events": "./src/modules/webhooks/events.ts",
+    "./zapier-flag": "./src/modules/public-api/zapier-flag.ts",
     "./appointment-email-outbox": "./src/modules/appointments/notice-email.ts",
     "./billing-reconcile": "./src/modules/billing/reconcile.ts",
     "./billing-provider": "./src/modules/billing/provider.ts",

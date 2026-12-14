@@ -500,6 +500,61 @@ describe("outbound webhooks (issue #75)", () => {
     }
   });
 
+  it("drops Zapier hook deliveries queued before ZAPIER_ENABLED turned off (issue #771)", async () => {
+    setZapierEnabledForTest(true);
+    onTestFinished(() => setZapierEnabledForTest(null));
+    const hook = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/zap-off`,
+    );
+    await db
+      .update(webhookEndpoint)
+      .set({ origin: "api" })
+      .where(eq(webhookEndpoint.id, hook.endpoint.id));
+    const settings = await createEndpoint(
+      ["lead.created"],
+      `https://hooks.example.com/${RUN_ID}/settings-on`,
+    );
+    try {
+      const { enqueued } = await enqueueWebhookEvent(db, {
+        workspaceId: orgA,
+        type: "lead.created",
+        data: { leadId: "lead-queued" },
+      });
+      expect(enqueued).toBe(2);
+
+      // The flag goes off while the event waits in the outbox.
+      setZapierEnabledForTest(false);
+      const { sent, deps } = receiver([200]);
+      const result = await dispatchDueWebhookEvents(
+        { workspaceId: orgA },
+        deps(new Date(Date.now() + 1000)),
+      );
+
+      expect(sent.map((r) => r.url)).toEqual([
+        `https://hooks.example.com/${RUN_ID}/settings-on`,
+      ]);
+      expect(result).toMatchObject({ claimed: 2, delivered: 1, dead: 1 });
+      const [dropped] = await db
+        .select()
+        .from(outboxEvent)
+        .where(eq(outboxEvent.endpointId, hook.endpoint.id));
+      // Dropped, never sent: turning the flag on later does not fire a
+      // burst of stale events at the Zaps.
+      expect(dropped).toMatchObject({
+        status: "dead",
+        attempts: 0,
+        lastError: "zapier_disabled",
+      });
+    } finally {
+      await db
+        .delete(webhookEndpoint)
+        .where(
+          inArray(webhookEndpoint.id, [hook.endpoint.id, settings.endpoint.id]),
+        );
+    }
+  });
+
   it("keeps a slow batch leased and ignores writes from a lost lease", async () => {
     const { endpoint } = await createEndpoint();
     await enqueueWebhookEvent(db, {
