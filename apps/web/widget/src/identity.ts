@@ -19,7 +19,11 @@ export function identityHeaders(
   const userId = text(input?.userId);
   const signature = text(input?.signature);
   return userId && signature
-    ? { "X-Widget-User-Id": userId, "X-Widget-User-Signature": signature }
+    ? {
+        // Percent-encoded: header values must be Latin-1, user ids may not be.
+        "X-Widget-User-Id": encodeURIComponent(userId),
+        "X-Widget-User-Signature": signature,
+      }
     : {};
 }
 

@@ -24,7 +24,8 @@ workspace's identity secret (Deploy tab → Identity verification):
 `hex(HMAC-SHA256(secret, userId))`. Pass it as
 `WasilWidgetConfig.identity = { userId, signature }` (or `data-user-id` /
 `data-user-signature`). Every conversation request then carries
-`X-Widget-User-Id` / `X-Widget-User-Signature`. A missing or bad signature
+`X-Widget-User-Id` (percent-encoded, so any Unicode id works) /
+`X-Widget-User-Signature`. A missing or bad signature
 chats anonymously. A conversation verified as one user answers 409
 `widget.identity_mismatch` to anyone else, for example after a logout or an
 account switch, and the widget then starts a new conversation. The agent's `branding` from `/api/widget/:id/config` sets the

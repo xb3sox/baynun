@@ -15,6 +15,18 @@ describe("widget identity (#514)", () => {
     expect(identityHeaders({ userId: " ", signature: "ab12" })).toEqual({});
   });
 
+  it("percent-encodes the user id so any Unicode id fits a header", () => {
+    const headers = identityHeaders({ userId: "مستخدم-42", signature: "ab12" });
+    expect(headers["X-Widget-User-Id"]).toBe(encodeURIComponent("مستخدم-42"));
+    // A real Headers object accepts it (raw Arabic would throw).
+    expect(() => new Headers(headers)).not.toThrow();
+    expect(identityHeaders({ userId: "a%b", signature: "ab12" })).toMatchObject(
+      {
+        "X-Widget-User-Id": "a%25b",
+      },
+    );
+  });
+
   it("tells an identity mismatch from other conflicts", async () => {
     const mismatch = Response.json(
       { code: "widget.identity_mismatch" },

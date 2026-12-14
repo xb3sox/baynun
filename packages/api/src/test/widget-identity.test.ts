@@ -488,6 +488,53 @@ describe("identity verification through the widget routes", () => {
     ).toBe("conflict");
   });
 
+  it("reads a percent-encoded Unicode user id from headers", async () => {
+    const w = ws[0] as Workspace;
+    const secret = await secretOf(w.id);
+    const userId = "مستخدم-42";
+    const visitorId = `vis_uni${RUN_ID}`;
+    const headers = {
+      "x-widget-user-id": encodeURIComponent(userId),
+      "x-widget-user-signature": signWidgetIdentity(secret, userId),
+    };
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/${w.agentId}/chat/stream`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: SITE,
+          ...headers,
+        },
+        body: JSON.stringify({
+          channel: "widget",
+          visitorId,
+          messages: [{ role: "user", content: "When are you open?" }],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(res.headers.get("x-identity-verified")).toBe("true");
+    const conversationId = res.headers.get("x-conversation-id") ?? "";
+    const [conv] = await db
+      .select({ externalId: contact.externalId })
+      .from(conversation)
+      .innerJoin(contact, eq(contact.id, conversation.contactId))
+      .where(eq(conversation.id, conversationId));
+    expect(conv?.externalId).toBe(userId);
+
+    const token = issueVisitorToken(
+      { workspaceId: w.id, agentId: w.agentId, conversationId },
+      visitorId,
+    );
+    const read = await appRouter.request(
+      `${ORIGIN}/api/widget/${w.agentId}/conversations/${conversationId}/messages`,
+      { headers: { origin: SITE, "x-visitor-token": token, ...headers } },
+    );
+    expect(read.status).toBe(200);
+  });
+
   it("keeps verified identities through contact merges", async () => {
     const w = ws[0] as Workspace;
     const merge = (targetId: string, sourceContactId: string) =>
