@@ -911,8 +911,13 @@ function boot() {
       for (const key of Object.keys(preInputs) as PreKey[]) {
         delete preInputs[key];
       }
-      // A retry left by the previous user must not resend their text.
+      // A retry or an unsent draft left by the previous user must not be
+      // sent as the next.
       if (errRow) showError(null);
+      if (input) {
+        input.value = "";
+        onInput();
+      }
       updateView();
     }
 
@@ -1348,19 +1353,21 @@ function boot() {
         preInputs[preFields[0]?.key ?? "name"]?.focus();
         return;
       }
+      // The turn belongs to the site's user as of now (needsPre re-read the
+      // identity). A switch noticed later, even while the restored history
+      // loads below, drops the rest of it.
+      const gen = visitorGen;
+      const isStale = () => gen !== visitorGen;
       if (liveSession() && !historyLoaded) {
         // Load the stored history first so it cannot interleave with this turn.
         busy = true;
         await sync(true);
         busy = false;
       }
+      if (isStale()) return;
       expired = false;
       updateBanner();
       showError(null);
-      // This turn belongs to the site's user now; a switch mid-turn (noticed
-      // by any later read) makes the rest of it stale.
-      const gen = visitorGen;
-      const isStale = () => gen !== visitorGen;
       const userMsg = pending ?? { role: "user", text };
       // The stored copy already on screen stands for a retried stored turn.
       const retry = storedRetry(messages, userMsg.storedId, !!liveSession());

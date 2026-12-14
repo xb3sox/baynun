@@ -292,3 +292,63 @@ test("a reply still streaming at a user switch leaves nothing of A's behind", as
   await expect(page.getByText("Half")).toHaveCount(0);
   expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
 });
+
+const switchToB = (page: Page) =>
+  page.evaluate(() => {
+    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
+      .WasilWidgetConfig;
+    if (config) config.identity = { userId: "user-b", signature: "bb" };
+  });
+
+test("an unsent draft does not survive a user switch", async ({ page }) => {
+  const streams = await stubSiteAndApi(page, { preChat: false });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "hello from A");
+  await expect.poll(() => streams.length).toBe(1);
+  const box = page.getByRole("textbox", { name: "Your message" });
+  await box.fill("A draft");
+
+  await switchToB(page);
+  // The open panel's poll notices the switch and clears A's draft.
+  await expect(box).toHaveValue("", { timeout: 15_000 });
+});
+
+test("a turn waiting on the restored history is dropped at a user switch", async ({
+  page,
+}) => {
+  let release: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let historyRequested = false;
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "wasil_session_ag",
+      JSON.stringify({
+        conversationId: "conv-1",
+        token: "token-1",
+        savedAt: Date.now(),
+      }),
+    );
+  });
+  const streams = await stubSiteAndApi(page, {
+    preChat: false,
+    onRead: async (route) => {
+      historyRequested = true;
+      await released;
+      await route.fulfill({ headers: CORS, json: { messages: [] } });
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await expect.poll(() => historyRequested).toBe(true);
+  await sendMessage(page, "A pending");
+  await switchToB(page);
+  release?.();
+
+  await page.waitForTimeout(800);
+  expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
+  await expect(page.getByText("A pending")).toHaveCount(0);
+});
