@@ -60,35 +60,46 @@ export function estimateChatPromptTokens(
 
 /**
  * Trims a chat prompt to `budget`, strictly in order: all history, oldest
- * first, then retrieved chunks, lowest rank first. The new message is never
- * dropped. Returns null when the system prompt and the new message alone
- * exceed the budget.
+ * first, then the contact's memory (issue #603), oldest first, then
+ * retrieved chunks, lowest rank first. The new message is never dropped.
+ * Returns null when the system prompt and the new message alone exceed the
+ * budget.
  *
- * `chunks` are in rank order (best first), `history` oldest first.
+ * `chunks` are in rank order (best first), `memory` newest first, `history`
+ * oldest first.
  */
 export function fitPromptBudget<
   Chunk,
   Message extends { content: string },
+  Memory = never,
 >(input: {
   budget: number;
-  buildSystem: (chunks: Chunk[]) => string;
+  buildSystem: (chunks: Chunk[], memory: Memory[]) => string;
   chunks: Chunk[];
+  memory?: Memory[];
   history: Message[];
   newMessage: string;
-}): { system: string; chunks: Chunk[]; history: Message[] } | null {
+}): {
+  system: string;
+  chunks: Chunk[];
+  memory: Memory[];
+  history: Message[];
+} | null {
   let chunks = input.chunks;
+  let memory = input.memory ?? [];
   let history = input.history;
   const steps = [
     () => history.length > 0 && (history = history.slice(1)),
+    () => memory.length > 0 && (memory = memory.slice(0, -1)),
     () => chunks.length > 0 && (chunks = chunks.slice(0, -1)),
   ];
   for (;;) {
-    const system = input.buildSystem(chunks);
+    const system = input.buildSystem(chunks, memory);
     const tokens = estimateChatPromptTokens(system, [
       ...history,
       { content: input.newMessage },
     ]);
-    if (tokens <= input.budget) return { system, chunks, history };
+    if (tokens <= input.budget) return { system, chunks, memory, history };
     if (!steps.some((step) => step())) return null;
   }
 }

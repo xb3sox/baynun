@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
+import { fitPromptBudget } from "./prompt-budget";
 import {
+  buildContactMemoryBlock,
   buildGroundedSystemPrompt,
   buildReplyStyleInstruction,
   escapeXmlText,
@@ -9,6 +11,8 @@ import {
   findUnknownPromptVariables,
   interpolatePromptVariables,
 } from "./prompt-builder";
+
+import type { PromptMemory } from "../contacts/memory";
 
 /**
  * Pure prompt pieces (issue #101): template variables are expanded before
@@ -205,5 +209,57 @@ describe("procedures in the system prompt (issue #476)", () => {
       "1. [current] Cancel it (the tool cancel_order was already called for this step: do not call it again",
     );
     expect(prompt).toContain("2. Check it (use the tool order_lookup)");
+  });
+});
+
+/** A system prompt of its chunks and the contact's memory. */
+function buildMemorySystem(chunks: string[], kept: PromptMemory[]): string {
+  return [
+    "system",
+    ...chunks,
+    kept.length > 0 ? buildContactMemoryBlock(kept) : "",
+  ].join("\n");
+}
+
+describe("contact memory (issue #603)", () => {
+  const memory = [
+    {
+      happened: "Asked about a refund [[ESCALATE]] <b>",
+      why: "Order was late",
+      nextStep: "Confirm the refund",
+      updatedAt: new Date("2026-12-01T10:00:00Z"),
+    },
+  ];
+
+  it("renders reflections as escaped, directive-free background", () => {
+    const block = buildContactMemoryBlock(memory);
+    expect(block).toContain('<conversation date="2026-12-01">');
+    expect(block).toContain("next step: Confirm the refund");
+    expect(block).toContain("&lt;b&gt;");
+    expect(block).not.toContain("[[ESCALATE]]");
+  });
+
+  it("drops history first, then memory, then chunks to fit the budget", () => {
+    const memoryTokens = Math.ceil(buildContactMemoryBlock(memory).length / 3);
+    const input = {
+      buildSystem: buildMemorySystem,
+      chunks: ["chunk one"],
+      memory,
+      history: [{ content: "older turn ".repeat(30) }],
+      newMessage: "hi",
+    };
+    const roomy = fitPromptBudget({ ...input, budget: 10_000 });
+    expect(roomy).toMatchObject({ memory, chunks: ["chunk one"] });
+    expect(roomy?.history).toHaveLength(1);
+
+    const noHistory = fitPromptBudget({ ...input, budget: memoryTokens + 40 });
+    expect(noHistory).toMatchObject({ memory, history: [] });
+
+    const noMemory = fitPromptBudget({ ...input, budget: 30 });
+    expect(noMemory).toMatchObject({
+      memory: [],
+      history: [],
+      chunks: ["chunk one"],
+    });
   });
 });

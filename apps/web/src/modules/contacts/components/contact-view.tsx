@@ -139,6 +139,9 @@ function Contact(props: ContactProps) {
             detail={detail}
           />
           <NotesCard {...props} detail={detail} />
+          {detail.memory.length > 0 ? (
+            <MemoryCard {...props} detail={detail} />
+          ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <WhatsAppCard detail={detail} />
@@ -528,6 +531,93 @@ function NotesCard({
         </ul>
       )}
     </Section>
+  );
+}
+
+/**
+ * What the assistant remembers from this contact's earlier conversations
+ * (issue #603); an admin or the owner can delete any of it.
+ */
+function MemoryCard({ organizationId, contactId, isAdmin, detail }: CardProps) {
+  const { t, i18n } = useTranslation("dashboard");
+  const queryClient = useQueryClient();
+  const contactError = useContactError();
+  const remove = useMutation({
+    ...contacts.mutations.deleteMemory,
+    onSuccess: async () => {
+      toast.add({ title: t("contacts.detail.memoryDeleted"), type: "success" });
+      await queryClient.invalidateQueries({
+        queryKey: contacts.queries.detail(organizationId, contactId).queryKey,
+      });
+    },
+    onError: (error) =>
+      toast.add({ title: contactError(error), type: "error" }),
+  });
+
+  return (
+    <Section
+      title={t("contacts.detail.memory")}
+      description={t("contacts.detail.memoryHint")}
+    >
+      <ul className="flex flex-col divide-y">
+        {detail.memory.map((item) => (
+          <li key={item.id} className="flex flex-col gap-1 py-3">
+            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+              <time
+                dateTime={item.updatedAt}
+                title={formatDateTime(item.updatedAt, i18n.language)}
+              >
+                {formatRelativeTime(item.updatedAt, i18n.language)}
+              </time>
+              {isAdmin ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ms-auto"
+                  aria-label={t("contacts.detail.deleteMemory")}
+                  disabled={remove.isPending}
+                  onClick={() =>
+                    remove.mutate({
+                      organizationId,
+                      contactId,
+                      memoryId: item.id,
+                    })
+                  }
+                >
+                  <Icons.Trash aria-hidden />
+                </Button>
+              ) : null}
+            </div>
+            <dl className="grid gap-1 text-sm">
+              <MemoryLine label={t("contacts.detail.memoryHappened")}>
+                {item.happened}
+              </MemoryLine>
+              <MemoryLine label={t("contacts.detail.memoryWhy")}>
+                {item.why}
+              </MemoryLine>
+              <MemoryLine label={t("contacts.detail.memoryNextStep")}>
+                {item.nextStep}
+              </MemoryLine>
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function MemoryLine({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd dir="auto">{children || "—"}</dd>
+    </div>
   );
 }
 
