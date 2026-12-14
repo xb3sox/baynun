@@ -67,12 +67,23 @@ type Locale = "ar" | "en";
  * Error responses from, and failed requests to, the given origins. A request
  * the browser cancelled (navigation, page close) is not a failure.
  */
+/**
+ * A knowledge connector that is off answers its status GET with 404, and
+ * the panel then hides its card (#814): an answer, not a failure.
+ */
+const CONNECTOR_OFF =
+  /\/organizations\/[^/]+\/integrations\/(?:notion|google-drive)$/;
+
 const watchFailedRequests = (page: Page, origins: () => string[]) => {
   const failures: string[] = [];
   const ours = (url: string) =>
     origins().some((origin) => origin && url.startsWith(`${origin}/`));
   page.on("response", (response: Response) => {
-    if (response.status() >= 400 && ours(response.url())) {
+    const isConnectorOff =
+      response.status() === 404 &&
+      response.request().method() === "GET" &&
+      CONNECTOR_OFF.test(new URL(response.url()).pathname);
+    if (response.status() >= 400 && ours(response.url()) && !isConnectorOff) {
       failures.push(
         `${response.request().method()} ${response.url()} → ${response.status()}`,
       );
@@ -98,7 +109,15 @@ const ARABIC_NAME = translator("ar")("agents.create.language.ar");
  * the Arabic UI, is what the i18n parity test and the fixme below catch.
  */
 const expectTranslated = async (page: Page, locale: Locale) => {
-  const text = await page.locator("body").innerText();
+  // Code samples (the identity verification snippet's `user.id`) are not
+  // copy: their text is left out.
+  const text = await page.evaluate(() => {
+    let body = document.body.innerText;
+    for (const code of document.querySelectorAll<HTMLElement>("pre, code")) {
+      body = body.replace(code.innerText, "");
+    }
+    return body;
+  });
   expect(text, "a translation key is shown instead of copy").not.toMatch(
     RAW_KEY,
   );

@@ -1,7 +1,8 @@
 // Prints where each failed visual capture differs from its baseline (#357):
-// the bounding box of the changed pixels, so a CI log shows the unstable
-// region without downloading the images. Usage: node diff-boxes.mjs <dir>
-import { readdirSync, readFileSync } from "node:fs";
+// the bounding box of the changed pixels, as a Markdown list, so a CI log
+// and job summary show the unstable region without the images.
+// Usage: node diff-boxes.mjs <dir>
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -19,7 +20,9 @@ const files = (dir) =>
       : [join(dir, entry.name)],
   );
 
-for (const actual of files(process.argv[2] ?? "e2e/test-results")) {
+const root = process.argv[2] ?? "e2e/test-results";
+// No results folder: the job failed before any test ran.
+for (const actual of existsSync(root) ? files(root) : []) {
   if (!actual.endsWith("-actual.png")) continue;
   const expectedPath = actual.replace(/-actual\.png$/, "-expected.png");
   let expected;
@@ -35,7 +38,7 @@ for (const actual of files(process.argv[2] ?? "e2e/test-results")) {
     expected.height !== received.height
   ) {
     console.log(
-      `${name}: size ${expected.width}x${expected.height} -> ${received.width}x${received.height}`,
+      `- ${name}: size ${expected.width}x${expected.height} -> ${received.width}x${received.height}`,
     );
     continue;
   }
@@ -58,7 +61,7 @@ for (const actual of files(process.argv[2] ?? "e2e/test-results")) {
   }
   console.log(
     count
-      ? `${name}: ${count} px in x ${left}-${right}, y ${top}-${bottom} (page ${received.width}x${received.height})`
-      : `${name}: identical`,
+      ? `- ${name}: ${count} px in x ${left}-${right}, y ${top}-${bottom} (page ${received.width}x${received.height})`
+      : `- ${name}: identical`,
   );
 }

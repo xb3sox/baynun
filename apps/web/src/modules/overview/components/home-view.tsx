@@ -524,6 +524,7 @@ function Metrics({
             limit: formatCount(aiReplyQuota.limit, locale),
           })}
           note={t("home.metrics.aiRepliesNote")}
+          isVolatile
           className="col-span-2 sm:col-span-1"
         >
           <dd className="py-1">
