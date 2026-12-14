@@ -946,6 +946,31 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     expect(await snapshotChildren()).toEqual(before);
   });
 
+  it("knowledge connector status answers available: false while its flag is off", async () => {
+    setNotionKnowledgeForTest({ enabled: false });
+    setGoogleDriveKnowledgeForTest({ enabled: false });
+    try {
+      for (const connector of ["notion", "google-drive"]) {
+        const res = await appRouter.request(
+          `${ORIGIN}${ORG_PREFIX}/integrations/${connector}`.replace(
+            ":id",
+            workspaceId,
+          ),
+          { headers: { cookie: requireActor("admin").cookie, origin: ORIGIN } },
+        );
+        // 200, not 404: the dashboard hides the card without a failed request.
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          available: false,
+          isConnected: false,
+        });
+      }
+    } finally {
+      setNotionKnowledgeForTest({ enabled: true });
+      setGoogleDriveKnowledgeForTest({ enabled: true });
+    }
+  });
+
   it("PATCH /abuse-controls with {} leaves the workspace settings as they were", async () => {
     // Generous limits, so the rest of the matrix is never throttled by them.
     await db

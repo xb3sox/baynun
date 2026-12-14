@@ -181,16 +181,28 @@ export const notionCallbackRouter = new Hono().get(
   },
 );
 
+const canManageKnowledge = createMiddleware((c, next) =>
+  enforceOrganizationPermission({
+    organizationId: c.req.param("id"),
+    permissions: { knowledge: ["create"] },
+  })(c, next),
+);
+
 /** Workspace-scoped Notion endpoints: /organizations/:id/integrations/notion */
 export const notionRouter = new Hono()
+  // Status first, before the flag check: while the flag is off it answers
+  // `available: false` (not 404), so the dashboard hides the card without a
+  // failed request. Every other route answers 404 while off.
+  .get("/", enforceAuth, canManageKnowledge, async (c) => {
+    const available = isNotionKnowledgeEnabled();
+    const isConnected =
+      available &&
+      (await readNotionAccessToken(c.req.param("id") ?? "")) !== null;
+    return c.json({ available, isConnected });
+  })
   .use(requireNotionEnabled)
   .use(enforceAuth, enforceVerifiedUserOnWrites)
-  .use((c, next) =>
-    enforceOrganizationPermission({
-      organizationId: c.req.param("id"),
-      permissions: { knowledge: ["create"] },
-    })(c, next),
-  )
+  .use(canManageKnowledge)
   .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getNotionConfig();
     const state = createNotionState(
@@ -207,10 +219,6 @@ export const notionRouter = new Hono()
       state,
     });
     return c.json({ url });
-  })
-  .get("/", async (c) => {
-    const accessToken = await readNotionAccessToken(c.req.param("id") ?? "");
-    return c.json({ isConnected: accessToken !== null });
   })
   .get("/pages", async (c) => {
     const accessToken = await requireAccessToken(c.req.param("id") ?? "");
