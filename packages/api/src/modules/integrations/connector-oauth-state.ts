@@ -11,9 +11,19 @@ import { HttpException } from "@workspace/shared/utils";
 
 const STATE_TTL_MS = 10 * 60_000;
 
+/**
+ * Where the browser goes back to after the connect: a dashboard path of this
+ * app only (no host, no `//`, no query), so the state cannot redirect away.
+ */
+export const connectorReturnPathSchema = z
+  .string()
+  .max(300)
+  .regex(/^\/dashboard(\/[A-Za-z0-9_-]+)*$/);
+
 const stateSchema = z.object({
   workspaceId: z.string().min(1),
   userId: z.string().min(1),
+  returnPath: connectorReturnPathSchema.optional(),
   nonce: z.string().min(1),
   expiresAt: z.number(),
 });
@@ -29,7 +39,7 @@ function safeEqual(a: Buffer, b: Buffer): boolean {
 }
 
 export function createConnectorState(
-  input: { workspaceId: string; userId: string },
+  input: { workspaceId: string; userId: string; returnPath?: string },
   secret: string,
   now: number = Date.now(),
 ): string {
@@ -69,4 +79,13 @@ export function verifyConnectorState(
   const parsed = stateSchema.safeParse(decoded);
   if (!parsed.success || parsed.data.expiresAt < now) throw invalid;
   return parsed.data;
+}
+
+/** The callback's redirect: the state's dashboard path, flagged `connected`. */
+export function connectorReturnUrl(
+  baseUrl: string,
+  state: ConnectorOAuthState,
+  flag: string,
+): string {
+  return `${baseUrl}${state.returnPath ?? "/dashboard"}?${flag}=connected`;
 }

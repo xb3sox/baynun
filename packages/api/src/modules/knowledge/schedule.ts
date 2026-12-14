@@ -23,6 +23,7 @@ import {
   getWorkspaceQuotaUsage,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
+import { CONNECTOR_SOURCE_INTEGRATIONS } from "../integrations/knowledge-sync";
 import {
   SALLA_PRODUCT_RESYNC_DELAY_MS,
   SALLA_SOURCE_INTEGRATION,
@@ -176,12 +177,23 @@ function dueSourceCondition(now: Date) {
   return and(
     inArray(dataSource.syncSchedule, SCHEDULED_SYNCS),
     inArray(dataSource.status, ["ready", "failed"]),
-    eq(dataSource.type, "url"),
     isNull(dataSource.storagePath),
-    // isRemoteSource: a website, or a store synced from Salla or Zid.
+    // isRemoteSource: a website, a store synced from Salla or Zid, or a page
+    // or file imported by a knowledge connector.
     or(
-      sql`${dataSource.metadata}->>'seedUrl' is not null`,
-      sql`${dataSource.metadata}->>'integration' in (${SALLA_SOURCE_INTEGRATION}, ${ZID_SOURCE_INTEGRATION})`,
+      and(
+        eq(dataSource.type, "url"),
+        or(
+          sql`${dataSource.metadata}->>'seedUrl' is not null`,
+          sql`${dataSource.metadata}->>'integration' in (${SALLA_SOURCE_INTEGRATION}, ${ZID_SOURCE_INTEGRATION})`,
+        ),
+      ),
+      and(
+        sql`${dataSource.metadata}->>'externalId' is not null`,
+        inArray(sql`${dataSource.metadata}->>'integration'`, [
+          ...CONNECTOR_SOURCE_INTEGRATIONS,
+        ]),
+      ),
     ),
     notExists(
       db

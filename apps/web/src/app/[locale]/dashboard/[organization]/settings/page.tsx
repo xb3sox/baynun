@@ -1,15 +1,23 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
+import { firstPaint } from "~/lib/api/first-paint";
+import { api } from "~/lib/api/server";
 import { getOrganization } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
+import { createQueryClient } from "~/lib/query/utils";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SegmentLoading } from "~/modules/common/states/segment-loading";
+import { organization as organizationApi } from "~/modules/organization/lib/api";
 import { EditLogo } from "~/modules/organization/settings/edit-logo";
 import { EditName } from "~/modules/organization/settings/edit-name";
 import { EditTimeZone } from "~/modules/organization/settings/edit-time-zone";
 import { EditTwoFactorPolicy } from "~/modules/organization/settings/edit-two-factor-policy";
 import { EditWeeklyReport } from "~/modules/organization/settings/edit-weekly-report";
 import { WorkspaceDangerZone } from "~/modules/organization/settings/workspace-danger-zone";
+import { ownerAssistant } from "~/modules/overview/lib/assistant";
 
 export const generateMetadata = getMetadata({
   title: "organization:settings.title",
@@ -35,12 +43,58 @@ export default async function SettingsPage({
         title={t("settings.header.title")}
         description={t("settings.header.description")}
       />
-      <EditLogo organizationId={activeOrganization.id} />
-      <EditName organizationId={activeOrganization.id} />
-      <EditTimeZone organizationId={activeOrganization.id} />
-      <EditTwoFactorPolicy organizationId={activeOrganization.id} />
-      <EditWeeklyReport organizationId={activeOrganization.id} />
-      <WorkspaceDangerZone organizationId={activeOrganization.id} />
+      <Suspense fallback={<SegmentLoading shape="settings" />}>
+        <SettingsCards organizationId={activeOrganization.id} />
+      </Suspense>
     </>
+  );
+}
+
+/**
+ * Reads the time zone, 2FA policy and weekly report settings on the server
+ * (#97), so the first paint shows saved values instead of empty forms. The
+ * organization itself is seeded by the workspace layout. A failed read (or a
+ * role that may not read it) seeds nothing and the client query fetches.
+ * Its own client, not the request-shared one: the layout dehydrates that one
+ * in parallel and would ship these queries as "pending" (React #418).
+ */
+async function SettingsCards({ organizationId }: { organizationId: string }) {
+  const queryClient = createQueryClient();
+  const param = { id: organizationId };
+  const [timeZone, twoFactorPolicy, reportSettings] = await Promise.all([
+    firstPaint(api.organizations[":id"]["time-zone"].$get({ param })),
+    firstPaint(api.organizations[":id"]["two-factor-policy"].$get({ param })),
+    firstPaint(
+      api.organizations[":id"].assistant["report-settings"].$get({ param }),
+    ),
+  ]);
+  if (timeZone) {
+    queryClient.setQueryData(
+      organizationApi.queries.timeZone(organizationId).queryKey,
+      timeZone,
+    );
+  }
+  if (twoFactorPolicy) {
+    queryClient.setQueryData(
+      organizationApi.queries.twoFactorPolicy(organizationId).queryKey,
+      twoFactorPolicy,
+    );
+  }
+  if (reportSettings) {
+    queryClient.setQueryData(
+      ownerAssistant.queries.reportSettings(organizationId).queryKey,
+      reportSettings,
+    );
+  }
+
+  return (
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <EditLogo organizationId={organizationId} />
+      <EditName organizationId={organizationId} />
+      <EditTimeZone organizationId={organizationId} />
+      <EditTwoFactorPolicy organizationId={organizationId} />
+      <EditWeeklyReport organizationId={organizationId} />
+      <WorkspaceDangerZone organizationId={organizationId} />
+    </HydrationBoundary>
   );
 }

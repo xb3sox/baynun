@@ -66,6 +66,7 @@ import { embedDomain, widgetActivityQuery } from "../lib/widget-activity";
 import { CopyButton } from "./copy-button";
 import { CountryAccessCard } from "./country-access-card";
 import { DeployChannelsCard } from "./deploy-channels-card";
+import { IdentityVerificationCard } from "./identity-verification-card";
 
 import type { DeployChannel } from "../lib/deploy";
 import type { DomainErrorKey } from "../lib/domains-api";
@@ -616,9 +617,12 @@ function PlatformGuides({ snippet }: { snippet: string }) {
 
 export function DeployView({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation("dashboard");
-  const { activeOrganization } = useActiveOrganization();
+  const { activeOrganization, activeMember } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
+  // The identity secret API is admins and owners only (#514).
+  const isAdmin =
+    activeMember?.role === "owner" || activeMember?.role === "admin";
   const origin = useSyncExternalStore(
     subscribeNothing,
     readOrigin,
@@ -704,6 +708,7 @@ export function DeployView({ agentId }: { agentId: string }) {
         <AppearanceCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
         <PreChatFormCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
         <CountryAccessCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
+        <IdentityVerificationCard orgId={orgId} canManage={isAdmin} />
       </section>
     </div>
   );

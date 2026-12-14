@@ -44,11 +44,21 @@ export const widgetIdentitySchema = z
 
 export type WidgetIdentity = z.infer<typeof widgetIdentitySchema>;
 
-/** The same identity from headers, for routes without a JSON body (GET). */
+/**
+ * The same identity from headers, for routes without a JSON body (GET). The
+ * user id is percent-encoded (header values must be Latin-1); one that does
+ * not decode is anonymous.
+ */
 export function widgetIdentityFromHeaders(headers: Headers): WidgetIdentity {
-  const userId = headers.get("x-widget-user-id");
+  const rawUserId = headers.get("x-widget-user-id");
   const signature = headers.get("x-widget-user-signature");
-  if (!userId || !signature) return undefined;
+  if (!rawUserId || !signature) return undefined;
+  let userId: string;
+  try {
+    userId = decodeURIComponent(rawUserId);
+  } catch {
+    return undefined;
+  }
   return widgetIdentitySchema.parse({ userId, signature });
 }
 
