@@ -376,3 +376,24 @@ export async function findConnectorSource(
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
+
+/** The external items the agent already has a source for, by this connector. */
+export async function importedExternalIds(
+  connector: KnowledgeConnector,
+  input: { workspaceId: string; agentId: string },
+): Promise<ReadonlySet<string>> {
+  const rows = await db
+    .select({
+      externalId: sql<string | null>`${dataSource.metadata}->>'externalId'`,
+    })
+    .from(dataSource)
+    .where(
+      and(
+        connectorSourceCondition(connector, input.workspaceId),
+        eq(dataSource.agentId, input.agentId),
+      ),
+    );
+  return new Set(
+    rows.flatMap((row) => (row.externalId ? [row.externalId] : [])),
+  );
+}

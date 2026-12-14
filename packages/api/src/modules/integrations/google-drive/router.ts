@@ -29,6 +29,7 @@ import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
+  importedExternalIds,
   removeConnectorSource,
 } from "../knowledge-connector";
 import {
@@ -264,9 +265,17 @@ export const googleDriveRouter = new Hono()
         { folderId },
         driveHttpDepsForTest,
       );
-      for (const child of children) {
-        if (!child.isFolder) ids.add(child.id);
+      // Files not imported yet come first, so importing a large folder again
+      // adds the rest instead of reading the same first files every time.
+      const imported = await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+        workspaceId,
+        agentId,
+      });
+      const files = children.filter((child) => !child.isFolder);
+      for (const child of files) {
+        if (!imported.has(child.id)) ids.add(child.id);
       }
+      for (const child of files) ids.add(child.id);
     }
     const results: ImportResult[] = [];
     for (const fileId of [...ids].slice(0, MAX_FILES_PER_IMPORT)) {

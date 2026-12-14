@@ -1545,7 +1545,8 @@
           "plan": "Your plan doesn't allow this. Try a manual refresh, or upgrade.",
           "generic": "Something went wrong. Try again."
         },
-        "limit": "You can import up to {{count}} at a time. Import these, then choose more."
+        "limit": "You can import up to {{count}} at a time. Import these, then choose more.",
+        "importMore": "{{count}} more files in this folder. Import the folder again to add them."
       }
     },
     "actions": {

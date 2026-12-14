@@ -58,8 +58,10 @@ export interface ConnectorItem {
   isFolder: boolean;
 }
 
-interface ImportResult {
-  status: string;
+interface ImportOutcome {
+  results: { status: string }[];
+  /** Folder files left for a later import (over the per-import limit). */
+  skipped: number;
 }
 
 const notionRoute = () => api.organizations[":id"].integrations.notion;
@@ -88,7 +90,7 @@ function connectorApi(connector: Connector, orgId: string) {
         agentId: string;
         ids: string[];
         syncSchedule: Schedule;
-      }): Promise<ImportResult[]> => {
+      }): Promise<ImportOutcome> => {
         const { results } = await unwrap(
           notionRoute().import.$post({
             param,
@@ -99,7 +101,7 @@ function connectorApi(connector: Connector, orgId: string) {
             },
           }),
         );
-        return results;
+        return { results, skipped: 0 };
       },
       disconnect: () => unwrap(notionRoute().$delete({ param })),
     };
@@ -123,8 +125,8 @@ function connectorApi(connector: Connector, orgId: string) {
       ids: string[];
       folderId?: string;
       syncSchedule: Schedule;
-    }): Promise<ImportResult[]> => {
-      const { results } = await unwrap(
+    }): Promise<ImportOutcome> => {
+      return unwrap(
         driveRoute().import.$post({
           param,
           json: {
@@ -135,7 +137,6 @@ function connectorApi(connector: Connector, orgId: string) {
           },
         }),
       );
-      return results;
     },
     disconnect: () => unwrap(driveRoute().$delete({ param })),
   };
@@ -342,7 +343,7 @@ function ConnectorPicker({
   const runImport = useMutation({
     mutationFn: (input: { ids: string[]; folderId?: string }) =>
       calls.import({ agentId, syncSchedule: schedule, ...input }),
-    onSuccess: (results) => {
+    onSuccess: ({ results, skipped }) => {
       const queued = results.filter((r) => r.status === "queued").length;
       const failed = results.filter((r) => r.status === "failed").length;
       toast.add({
@@ -350,7 +351,15 @@ function ConnectorPicker({
           failed > 0
             ? t("agents.sources.connectors.importPartial", { queued, failed })
             : t("agents.sources.connectors.importQueued", { count: queued }),
-        type: failed > 0 ? "warning" : "success",
+        // A large folder: the rest come with the next "Import folder".
+        ...(skipped > 0
+          ? {
+              description: t("agents.sources.connectors.importMore", {
+                count: skipped,
+              }),
+            }
+          : {}),
+        type: failed > 0 || skipped > 0 ? "warning" : "success",
       });
       void queryClient.invalidateQueries({
         queryKey: sourcesKey(orgId, agentId),

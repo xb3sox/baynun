@@ -283,6 +283,57 @@ describe("KnowledgeConnectorsPanel", () => {
     );
   });
 
+  it("says when a large folder left files for the next import", async () => {
+    await render({
+      [`GET ${DRIVE}`]: () => Response.json({ isConnected: true }),
+      [`GET ${DRIVE}/files`]: () =>
+        Response.json({
+          files: [
+            {
+              id: "1FolderFixtureBBBBBBBBBBBBB",
+              name: "Policies",
+              mimeType: "application/vnd.google-apps.folder",
+              isFolder: true,
+              modifiedAt: null,
+              url: null,
+            },
+          ],
+        }),
+      [`POST ${DRIVE}/import`]: () =>
+        Response.json(
+          {
+            results: [
+              { fileId: "a", status: "queued", sourceId: "s", jobId: "j" },
+            ],
+            skipped: 7,
+          },
+          { status: 202 },
+        ),
+    });
+    await vi.waitFor(() =>
+      expect(
+        findButton("agents.sources.connectors.googleDrive.choose"),
+      ).toBeTruthy(),
+    );
+    await act(async () =>
+      findButton("agents.sources.connectors.googleDrive.choose")!.click(),
+    );
+    await vi.waitFor(() =>
+      expect(findButton("agents.sources.connectors.importFolder")).toBeTruthy(),
+    );
+    await act(async () =>
+      findButton("agents.sources.connectors.importFolder")!.click(),
+    );
+    await vi.waitFor(() =>
+      expect(state.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "warning",
+          description: 'agents.sources.connectors.importMore {"count":7}',
+        }),
+      ),
+    );
+  });
+
   it("disconnects after confirming", async () => {
     await render({
       [`GET ${NOTION}`]: () => Response.json({ isConnected: true }),
