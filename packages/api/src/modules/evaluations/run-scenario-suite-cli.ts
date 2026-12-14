@@ -13,6 +13,8 @@ import {
 import {
   createEvalBudget,
   formatBudgetLine,
+  isCappedRun,
+  isEvalBudgetError,
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
@@ -80,20 +82,29 @@ async function main(): Promise<number> {
   const baseline = loadEvalBaseline(baselinePath);
   const caps = parseEvalCaps(process.argv.slice(2));
   const budget = createEvalBudget(caps.maxTokens);
-  const { reports, consistency } = await runScenarioSuiteRepeated(
-    options.repeat,
-    {
+  const total = loadScenarioSuite().suite.scenarios.length;
+  const target = resolve(repoRoot, options.reportOut);
+  let suiteRun: Awaited<ReturnType<typeof runScenarioSuiteRepeated>>;
+  try {
+    suiteRun = await runScenarioSuiteRepeated(options.repeat, {
       maxCases: caps.maxCases,
       budget,
       gateway: withTokenBudget(createDefaultModelGateway(), budget),
-    },
-  );
-  const total = loadScenarioSuite().suite.scenarios.length;
+    });
+  } catch (error) {
+    if (!isEvalBudgetError(error)) throw error;
+    writeReport(
+      target,
+      `## Scenario suite\n\nThe token cap was reached before one full run finished: raise max_tokens or lower max_cases.\n${formatBudgetLine(budget, { run: 0, total })}`,
+    );
+    return 1;
+  }
+  const { reports, consistency } = suiteRun;
   const [report] = reports;
   if (!report) throw new Error("The scenario suite produced no run");
   const mode = report.generationMode;
-  // Fewer scenarios than the baseline's: report only, never gated or recorded.
-  const isCapped = report.results.length < total;
+  // A capped run is report only: never gated or recorded as a baseline.
+  const isCapped = isCappedRun(caps, budget) || report.results.length < total;
 
   let markdown = formatScenarioSuiteTable(report);
   if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
@@ -106,7 +117,7 @@ async function main(): Promise<number> {
   }
   let exitCode = 0;
   if (isCapped) {
-    markdown += `\nCapped run (${report.results.length} of ${total} scenarios): report only, no gate.\n`;
+    markdown += `\nCapped run (${report.results.length} of ${total} scenarios): report only, no gate or baseline.\n`;
   } else if (options.recordBaseline) {
     baseline.scenarios[mode] = scenarioBaselineFromReport(report, {
       tolerance: DEFAULT_GATE_TOLERANCE[mode],
@@ -120,13 +131,16 @@ async function main(): Promise<number> {
     if (gate.status === "failed") exitCode = 1;
   }
 
-  const target = resolve(repoRoot, options.reportOut);
+  writeReport(target, markdown);
+  return exitCode;
+}
+
+function writeReport(target: string, markdown: string): void {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, markdown, "utf8");
   const stepSummaryPath = process.env.GITHUB_STEP_SUMMARY?.trim();
   if (stepSummaryPath) appendFileSync(stepSummaryPath, `${markdown}\n`, "utf8");
   process.stdout.write(markdown);
-  return exitCode;
 }
 
 main()

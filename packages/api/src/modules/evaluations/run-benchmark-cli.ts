@@ -25,6 +25,7 @@ import {
   createEvalBudget,
   formatBudgetLine,
   formatClaimJudgeReport,
+  isCappedRun,
   parseEvalCaps,
   runClaimJudge,
   withTokenBudget,
@@ -119,8 +120,8 @@ async function main(): Promise<void> {
   const total = goldenSetSchema.parse(
     JSON.parse(readFileSync(resolveGoldenDatasetPath(datasetResolved), "utf8")),
   ).questions.length;
-  // Fewer questions than the baseline's: report only, never gated or trended.
-  const isCapped = report.fixtures.length < total;
+  // A capped run is report only: never gated or trended.
+  const isCapped = isCappedRun(caps, budget) || report.fixtures.length < total;
 
   // Compare like with like (#624): a live run only against a live baseline.
   const baseline = selectRagasBaseline(
@@ -151,7 +152,7 @@ async function main(): Promise<void> {
     total,
   });
   if (isCapped) {
-    markdown += `\nCapped run (${report.fixtures.length} of ${total} questions): report only, no gate.\n`;
+    markdown += `\nCapped run (${report.fixtures.length} of ${total} questions): report only, no gate or trend.\n`;
   }
 
   mkdirSync(dirname(reportOutPath), { recursive: true });

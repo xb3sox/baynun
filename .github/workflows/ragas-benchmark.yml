@@ -40,7 +40,8 @@ permissions:
 concurrency:
   # Adding some other label starts a skipped run; keep it out of the real run's group
   # so it cannot cancel a benchmark in progress.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || 'run' }}
+  # A live-evals run has its own group so the nightly never cancels it (or it the nightly).
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || (inputs.live_evals && 'live' || 'run') }}
   cancel-in-progress: true
 
 env:
@@ -138,8 +139,9 @@ jobs:
       - name: 🧮 Check spend caps
         id: caps
         run: |
+          # Digits only, at most 7 (no 64-bit wrap), then the range.
           check() { # name value min max
-            if ! [[ "$2" =~ ^[0-9]+$ ]] || (( 10#$2 < $3 || 10#$2 > $4 )); then
+            if ! [[ "$2" =~ ^[0-9]{1,7}$ ]] || (( 10#$2 < $3 || 10#$2 > $4 )); then
               echo "::error::$1 must be an integer from $3 to $4 (got '$2')"; exit 1
             fi
           }
@@ -152,6 +154,9 @@ jobs:
             suites=4; cascade=true
           fi
           per_suite=$(( 10#$MAX_TOKENS / suites ))
+          # The CLIs get these checked, normalised values, never the raw inputs.
+          echo "max_cases=$(( 10#$MAX_CASES ))" >> "$GITHUB_OUTPUT"
+          echo "repeat=$(( 10#$REPEAT ))" >> "$GITHUB_OUTPUT"
           echo "cascade=$cascade" >> "$GITHUB_OUTPUT"
           echo "per_suite_tokens=$per_suite" >> "$GITHUB_OUTPUT"
           {
@@ -181,9 +186,11 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:scenarios -- \
-            --repeat "$REPEAT" --max-cases "$MAX_CASES" --max-tokens "$SUITE_TOKENS" \
+            --repeat "$SUITE_REPEAT" --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/scenarios.md
 
       - name: 🔎 Claim faithfulness, RAGAS set (#604)
@@ -191,9 +198,11 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:ragas -- \
-            --claim-judge --max-cases "$MAX_CASES" --max-tokens "$SUITE_TOKENS" \
+            --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/ragas-claims.md \
             --trend-file reports/live-evals/ragas-trend.json
 
@@ -202,9 +211,11 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:ar -- \
-            --claim-judge --max-cases "$MAX_CASES" --max-tokens "$SUITE_TOKENS" \
+            --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/arabic-claims.md
 
       # #610: runs once a cascade sweep CLI (PR #804 and its follow-up) adds
@@ -214,9 +225,11 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:cascade -- \
-            --max-cases "$MAX_CASES" --max-tokens "$SUITE_TOKENS" \
+            --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/cascade.md
 
       - name: ⏭️ Note skipped cascade sweep

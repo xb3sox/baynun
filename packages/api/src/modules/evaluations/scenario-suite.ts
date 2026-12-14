@@ -17,7 +17,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
-import { capCases } from "./live-eval-budget";
+import { budgetStop, capCases, isEvalBudgetError } from "./live-eval-budget";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { executeEvalRun } from "./scenario-runner";
 import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
@@ -95,6 +95,8 @@ export async function runScenarioSuite(
     gateway?: IModelGateway;
     /** Live spend cap (#602): the first n scenarios only. */
     maxCases?: number;
+    /** Token cap; a run it cut short throws (never scored as failures). */
+    budget?: EvalBudget;
   } = {},
 ): Promise<ScenarioSuiteReport> {
   const loaded = loadScenarioSuite(options.suitePath);
@@ -156,7 +158,10 @@ export async function runScenarioSuite(
       runId: run.id,
       gateway: options.gateway,
       simulator: createScriptedCustomerSimulator(),
+      budget: options.budget,
     });
+    // Scenarios the cap stopped read as failed: the run is not a result.
+    if (options.budget?.isExhausted()) throw budgetStop();
 
     const [finished] = await db
       .select({ status: agentEvalRun.status, results: agentEvalRun.results })
@@ -234,10 +239,7 @@ export function formatScenarioSuiteTable(report: ScenarioSuiteReport): string {
  */
 export async function runScenarioSuiteRepeated(
   k: number,
-  options: Parameters<typeof runScenarioSuite>[0] & {
-    /** Token cap: later runs stop once it is reached (k shrinks). */
-    budget?: EvalBudget;
-  } = {},
+  options: Parameters<typeof runScenarioSuite>[0] = {},
 ): Promise<{
   reports: ScenarioSuiteReport[];
   consistency: ConsistencySummary;
@@ -249,14 +251,14 @@ export async function runScenarioSuiteRepeated(
   const reports = [first];
   const runs = [first.results];
   for (let i = 1; i < k; i += 1) {
-    // A run cut off by the token cap is not a failing run: stop repeating.
-    if (options.budget?.isExhausted()) break;
     try {
       const report = await runScenarioSuite(options);
       reports.push(report);
       runs.push(report.results);
     } catch (error) {
-      if (options.budget?.isExhausted()) break;
+      // A run cut off by the token cap is not a failing run: stop repeating
+      // (k shrinks to the runs that finished).
+      if (isEvalBudgetError(error)) break;
       logger.warn(
         {
           run: i + 1,

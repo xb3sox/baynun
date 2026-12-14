@@ -41,6 +41,7 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
+import { budgetStop } from "./live-eval-budget";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -50,6 +51,7 @@ import {
 } from "./scenario-play";
 
 import type { IModelGateway } from "../core/contracts";
+import type { EvalBudget } from "./live-eval-budget";
 import type { AgentResponder, CustomerSimulator } from "./scenario-play";
 import type {
   EvalRunStatus,
@@ -284,6 +286,11 @@ export async function executeEvalRun(input: {
   gateway?: IModelGateway;
   simulator?: CustomerSimulator;
   now?: Date;
+  /**
+   * Live eval token cap (#602): query rewrites (outside the gateway) are
+   * charged to it, and no turn starts once it is reached.
+   */
+  budget?: EvalBudget;
 }): Promise<void> {
   const [run] = await db
     .select()
@@ -325,11 +332,18 @@ export async function executeEvalRun(input: {
       .orderBy(asc(agentEvalScenario.createdAt), asc(agentEvalScenario.id));
 
     const isLive = run.simulator === "live";
-    const recordUsage = createUsageRecorder(
+    const recordRunUsage = createUsageRecorder(
       run.workspaceId,
       run.agentId,
       isLive,
     );
+    const { budget } = input;
+    const recordUsage: UsageRecorder = budget
+      ? async (usage) => {
+          budget.charge(usage.promptTokens + usage.completionTokens);
+          await recordRunUsage(usage);
+        }
+      : recordRunUsage;
     const gateway = input.gateway ?? createDefaultModelGateway();
     const simulator =
       input.simulator ??
@@ -353,6 +367,7 @@ export async function executeEvalRun(input: {
 
     // Keeps the run fresh while a long chat plays (see EVAL_RUN_STALE_MS).
     const respondAndBeat: AgentResponder = async (turn) => {
+      if (budget?.isExhausted()) throw budgetStop();
       const reply = await respond(turn);
       await touchRun(run.id);
       return reply;

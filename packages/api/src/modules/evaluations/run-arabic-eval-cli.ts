@@ -29,6 +29,7 @@ import {
   createEvalBudget,
   formatBudgetLine,
   formatClaimJudgeReport,
+  isCappedRun,
   parseEvalCaps,
   runClaimJudge,
   withTokenBudget,
@@ -169,7 +170,7 @@ async function main(): Promise<number> {
     report = run;
     clarify = run.clarify;
     const total = loadArabicDialectSet(datasetPath).dataset.cases.length;
-    isCapped = run.cases.length < total;
+    isCapped = isCappedRun(caps, budget) || run.cases.length < total;
     if (caps.claimJudge) {
       const judged = await runClaimJudge({
         answers,
@@ -189,7 +190,7 @@ async function main(): Promise<number> {
   markdown += extra;
   let exitCode = 0;
   if (isCapped) {
-    markdown += `\nCapped run (${report.cases.length} cases): report only, no gate.\n`;
+    markdown += `\nCapped run (${report.cases.length} cases): report only, no gate or baseline.\n`;
   } else if (options.model && !options.answersPath) {
     // Issue #534: a catalog model is judged by the golden-set gate, not
     // against the platform model's baseline.

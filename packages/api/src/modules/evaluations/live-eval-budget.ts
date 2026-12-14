@@ -1,6 +1,5 @@
 import { logger } from "@workspace/shared/logger";
 
-import { estimateTokens } from "../knowledge/chunker";
 import {
   createLexicalClaimVerifier,
   judgeAnswerFaithfulness,
@@ -17,16 +16,21 @@ import type {
 
 /**
  * Spend cap for live (paid) eval runs (issues #602, #604): a case cap and a
- * token cap. Each model call reserves its prompt estimate plus its full
- * output allowance before it runs, so the reserved total is an upper bound
- * on the tokens billed. Calls outside the gateway (the first-turn query
- * rewrite) are charged after they run, so the cap can be passed by at most
- * one such small call.
+ * token cap on chat and judge generations. Each gateway call reserves a
+ * conservative prompt estimate (2 characters a token, Arabic included) plus
+ * its full output allowance before it runs. Query rewrites run outside the
+ * gateway and are charged after they run, so the cap can be passed by at
+ * most one rewrite. Embeddings (retrieval, seeding) are not counted: they
+ * cost a small fraction of generation and are bounded by the case cap.
  */
 
 const BUDGET_ERROR = "EvalBudgetExceededError";
-/** Output allowance of the claim judge: one word. */
-const JUDGE_MAX_OUTPUT_TOKENS = 5;
+/** Characters a token, low on purpose: Arabic takes more tokens than English. */
+const CHARS_PER_TOKEN = 2;
+/** Output allowance of the claim judge: one word (16 is the OpenAI minimum). */
+const JUDGE_MAX_OUTPUT_TOKENS = 16;
+/** Largest --max-cases / --max-tokens a CLI accepts. */
+const CAP_LIMITS = { "--max-cases": 1000, "--max-tokens": 10_000_000 } as const;
 const JUDGE_TIMEOUT_MS = 30_000;
 
 export interface EvalBudget {
@@ -96,6 +100,11 @@ function budgetError(tokens: number, budget: EvalBudget): Error {
   );
 }
 
+/** Prompt tokens to reserve: over the real count for English and Arabic. */
+export function reserveEstimate(text: string): number {
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
 /** Wraps a gateway so every call first reserves its worst case from the budget. */
 export function withTokenBudget(
   gateway: IModelGateway,
@@ -113,13 +122,13 @@ export function withTokenBudget(
         input.systemInstructions,
         ...input.messages.map((m) => m.content),
       ].join("\n");
-      reserve(estimateTokens(prompt) + input.maxTokens);
+      reserve(reserveEstimate(prompt) + input.maxTokens);
       return gateway.streamText(input);
     },
     ...(generateText && {
       async generateText(input) {
         reserve(
-          estimateTokens(`${input.system}\n${input.prompt}`) +
+          reserveEstimate(`${input.system}\n${input.prompt}`) +
             input.maxOutputTokens,
         );
         return generateText(input);
@@ -235,6 +244,9 @@ export function formatClaimJudgeReport(
   report: ClaimJudgeReport,
 ): string {
   const { summary } = report;
+  if (summary.answers === 0) {
+    return `### ${title}\n\n**No answer was judged** (${report.skipped} skipped): no claim faithfulness measured.\n`;
+  }
   return [
     `### ${title}`,
     "",
@@ -264,13 +276,25 @@ export function parseEvalCaps(argv: string[]): EvalCaps {
     const index = argv.indexOf(flag);
     if (index === -1) continue;
     const value = Number(argv[index + 1]);
-    if (!Number.isInteger(value) || value < 1) {
-      throw new Error(`${flag} must be a positive integer`);
+    if (!Number.isInteger(value) || value < 1 || value > CAP_LIMITS[flag]) {
+      throw new Error(
+        `${flag} must be an integer from 1 to ${CAP_LIMITS[flag]}`,
+      );
     }
     if (flag === "--max-cases") caps.maxCases = value;
     else caps.maxTokens = value;
   }
   return caps;
+}
+
+/** Any cap or the claim judge makes a run report only (no gate, baseline or trend). */
+export function isCappedRun(caps: EvalCaps, budget: EvalBudget): boolean {
+  return (
+    caps.maxCases !== undefined ||
+    caps.maxTokens !== undefined ||
+    caps.claimJudge ||
+    budget.isExhausted()
+  );
 }
 
 /** The first `maxCases` items (all when uncapped). */

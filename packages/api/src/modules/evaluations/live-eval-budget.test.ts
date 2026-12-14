@@ -4,6 +4,8 @@ import {
   capCases,
   createEvalBudget,
   formatBudgetLine,
+  formatClaimJudgeReport,
+  isCappedRun,
   isEvalBudgetError,
   parseEvalCaps,
   parseJudgeVerdict,
@@ -59,8 +61,8 @@ const streamInput = (maxTokens: number): StreamGenerationInput => ({
   model: "m",
   temperature: 0,
   maxTokens,
-  systemInstructions: "abcd", // 1 token
-  messages: [{ role: "user", content: "abcd" }], // + "\n" → 3 tokens total
+  systemInstructions: "abcd",
+  messages: [{ role: "user", content: "abcd" }], // 9 chars → 5 tokens reserved
 });
 
 describe("eval budget", () => {
@@ -115,11 +117,22 @@ describe("eval budget", () => {
     ).toEqual({ maxCases: 4, maxTokens: 900, claimJudge: true });
     expect(parseEvalCaps([])).toEqual({ claimJudge: false });
     expect(() => parseEvalCaps(["--max-cases", "0"])).toThrow(
-      "--max-cases must be a positive integer",
+      "--max-cases must be an integer from 1 to 1000",
     );
     expect(() => parseEvalCaps(["--max-tokens", "abc"])).toThrow(
-      "--max-tokens must be a positive integer",
+      "--max-tokens must be an integer from 1 to 10000000",
     );
+  });
+
+  it("makes any cap or the claim judge report only", () => {
+    const budget = createEvalBudget();
+    expect(isCappedRun({ claimJudge: false }, budget)).toBe(false);
+    expect(isCappedRun({ claimJudge: false, maxCases: 50 }, budget)).toBe(true);
+    expect(isCappedRun({ claimJudge: false, maxTokens: 9 }, budget)).toBe(true);
+    expect(isCappedRun({ claimJudge: true }, budget)).toBe(true);
+    const spent = createEvalBudget(1);
+    spent.charge(1);
+    expect(isCappedRun({ claimJudge: false }, spent)).toBe(true);
   });
 
   it("formats the spend line", () => {
@@ -180,6 +193,9 @@ describe("claim judge run", () => {
     });
     expect(noVerdict.summary.answers).toBe(0);
     expect(noVerdict.skipped).toBe(2);
+    expect(formatClaimJudgeReport("t", noVerdict)).toContain(
+      "No answer was judged",
+    );
 
     const gateway = fakeGateway(() => "SUPPORTED");
     const budget = createEvalBudget(1);
