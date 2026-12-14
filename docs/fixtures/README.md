@@ -7,6 +7,7 @@
 | `ragas-benchmark-trend.json`         | Ragas golden-set trend and baseline, one history per generation mode (#624).                        |
 | `golden-set-ar-dialects-v1.json`     | 110 Saudi dialect questions (Najdi, Hijazi, Gulf, MSA, Arabizi) over the `golden-set-ar-v1` chunks. |
 | `eval-gate-scenarios-v1.json`        | 13 simulated-customer scenarios (answered, declined) gated in CI (#614).                            |
+| `eval-multi-session-v1.json`         | 4 returning contacts (2-3 chats each): repetition, memory recall, objection handling (#601).        |
 | `eval-baseline.json`                 | Recorded baselines the dialect and scenario gates check against (#614).                             |
 | `conversation-outcome-v1.json`       | 120 hand-labelled Arabic and English conversations with their outcome (#607).                       |
 | `handoff-refusal-ar-v1.json`         | 42 escalation and 24 refusal cases in MSA, Saudi dialect and Arabizi (#615).                        |

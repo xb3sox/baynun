@@ -1,6 +1,6 @@
 {
-  "id": "fadeeaae-29b1-42e3-a821-daada7ca310a",
-  "prevId": "c48c32bc-72f1-4dea-8f27-f4b964517c8f",
+  "id": "ac00da1b-af3b-4ade-be8f-b4fd44678ec8",
+  "prevId": "742147b4-1e98-4da0-ad95-58007e2382e4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1548,6 +1548,13 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ksa'"
         }
       },
       "indexes": {},
@@ -1567,6 +1574,10 @@
         "organization_conversation_retention_days_check": {
           "name": "organization_conversation_retention_days_check",
           "value": "\"organization\".\"conversation_retention_days\" is null or \"organization\".\"conversation_retention_days\" in (90, 180, 365)"
+        },
+        "organization_region_check": {
+          "name": "organization_region_check",
+          "value": "\"organization\".\"region\" in ('ksa', 'eu', 'us')"
         }
       },
       "isRLSEnabled": false
@@ -7780,6 +7791,58 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.widget_identity_secret": {
+      "name": "widget_identity_secret",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "secret_encrypted": {
+          "name": "secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "rotated_at": {
+          "name": "rotated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "widget_identity_secret_workspace_id_organization_id_fk": {
+          "name": "widget_identity_secret_workspace_id_organization_id_fk",
+          "tableFrom": "widget_identity_secret",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.demo_bot": {
       "name": "demo_bot",
       "schema": "",
@@ -8225,6 +8288,12 @@
           "notNull": true,
           "default": false
         },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "custom_fields": {
           "name": "custom_fields",
           "type": "jsonb",
@@ -8307,6 +8376,28 @@
           ],
           "isUnique": true,
           "where": "\"contact\".\"email_trusted\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_workspace_external_id_idx": {
+          "name": "contact_workspace_external_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"contact\".\"external_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
