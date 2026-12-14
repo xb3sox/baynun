@@ -48,6 +48,7 @@ import {
 import { isActive } from "../lib/upload-queue";
 import { AgentEmptyState } from "./agent-empty-state";
 import { KnowledgeAddSheet } from "./knowledge-add-sheet";
+import { KnowledgeConnectorsPanel } from "./knowledge-connectors-panel";
 import { KnowledgeHealthPanel } from "./knowledge-health-panel";
 import { KnowledgeQaEditSheet } from "./knowledge-qa-edit-sheet";
 import {
@@ -357,6 +358,10 @@ export function KnowledgeView({ agentId }: { agentId: string }) {
       </div>
 
       <KnowledgeHealthPanel orgId={orgId} agentId={agentId} sources={sources} />
+
+      {orgId ? (
+        <KnowledgeConnectorsPanel orgId={orgId} agentId={agentId} />
+      ) : null}
 
       {(reading || busyUploads > 0 || failedUploads > 0) && (
         <div role="status" aria-live="polite" className="flex flex-col gap-2">

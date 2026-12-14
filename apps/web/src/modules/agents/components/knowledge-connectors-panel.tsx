@@ -1,0 +1,534 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
+import { Button } from "@workspace/ui-web/button";
+import { Checkbox } from "@workspace/ui-web/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui-web/dialog";
+import { Icons } from "@workspace/ui-web/icons";
+import { Label } from "@workspace/ui-web/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
+import { Skeleton } from "@workspace/ui-web/skeleton";
+import { Spinner } from "@workspace/ui-web/spinner";
+import { toast } from "@workspace/ui-web/toast";
+
+import { api } from "~/lib/api/client";
+import { ConfirmAction } from "~/modules/channels/components/confirm-action";
+import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
+
+import { sourcesKey } from "../lib/knowledge-api";
+
+/** The knowledge connectors (issue #513), as the API names them. */
+export const CONNECTORS = ["notion", "googleDrive"] as const;
+export type Connector = (typeof CONNECTORS)[number];
+
+/** The `?<flag>=connected` the OAuth callback adds on the way back. */
+const RETURN_FLAG: Record<Connector, string> = {
+  notion: "notion",
+  googleDrive: "google_drive",
+};
+
+const SCHEDULES = ["manual", "daily", "weekly"] as const;
+type Schedule = (typeof SCHEDULES)[number];
+
+/** One page or file the owner can pick. */
+export interface ConnectorItem {
+  id: string;
+  name: string;
+  isFolder: boolean;
+}
+
+interface ImportResult {
+  status: string;
+}
+
+const notionRoute = () => api.organizations[":id"].integrations.notion;
+const driveRoute = () => api.organizations[":id"].integrations["google-drive"];
+
+/**
+ * Status, list, import and disconnect, per connector. A connector whose
+ * flag is off answers 404 on every route: its card is not shown.
+ */
+function connectorApi(connector: Connector, orgId: string) {
+  const param = { id: orgId };
+  if (connector === "notion") {
+    return {
+      status: () => unwrap(notionRoute().$get({ param })),
+      authorize: (returnPath: string) =>
+        unwrap(notionRoute().authorize.$post({ param, json: { returnPath } })),
+      list: async (): Promise<ConnectorItem[]> => {
+        const { pages } = await unwrap(notionRoute().pages.$get({ param }));
+        return pages.map((page) => ({
+          id: page.id,
+          name: page.title,
+          isFolder: false,
+        }));
+      },
+      import: async (input: {
+        agentId: string;
+        ids: string[];
+        syncSchedule: Schedule;
+      }): Promise<ImportResult[]> => {
+        const { results } = await unwrap(
+          notionRoute().import.$post({
+            param,
+            json: {
+              agentId: input.agentId,
+              pageIds: input.ids,
+              syncSchedule: input.syncSchedule,
+            },
+          }),
+        );
+        return results;
+      },
+      disconnect: () => unwrap(notionRoute().$delete({ param })),
+    };
+  }
+  return {
+    status: () => unwrap(driveRoute().$get({ param })),
+    authorize: (returnPath: string) =>
+      unwrap(driveRoute().authorize.$post({ param, json: { returnPath } })),
+    list: async (): Promise<ConnectorItem[]> => {
+      const { files } = await unwrap(
+        driveRoute().files.$get({ param, query: {} }),
+      );
+      return files.map((file) => ({
+        id: file.id,
+        name: file.name,
+        isFolder: file.isFolder,
+      }));
+    },
+    import: async (input: {
+      agentId: string;
+      ids: string[];
+      folderId?: string;
+      syncSchedule: Schedule;
+    }): Promise<ImportResult[]> => {
+      const { results } = await unwrap(
+        driveRoute().import.$post({
+          param,
+          json: {
+            agentId: input.agentId,
+            fileIds: input.ids,
+            folderId: input.folderId,
+            syncSchedule: input.syncSchedule,
+          },
+        }),
+      );
+      return results;
+    },
+    disconnect: () => unwrap(driveRoute().$delete({ param })),
+  };
+}
+
+/**
+ * Knowledge → connected sources (issue #513): connect Notion or Google
+ * Drive, pick pages or files (or a Drive folder) for this agent, choose how
+ * often they are read again, and disconnect, which also removes everything
+ * imported from it. Shown only for connectors the workspace has switched on.
+ */
+export function KnowledgeConnectorsPanel({
+  orgId,
+  agentId,
+}: {
+  orgId: string;
+  agentId: string;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {CONNECTORS.map((connector) => (
+        <ConnectorCard
+          key={connector}
+          connector={connector}
+          orgId={orgId}
+          agentId={agentId}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ConnectorCard({
+  connector,
+  orgId,
+  agentId,
+}: {
+  connector: Connector;
+  orgId: string;
+  agentId: string;
+}) {
+  const { t } = useTranslation("dashboard");
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+  const calls = connectorApi(connector, orgId);
+  const queryKey = ["knowledge-connector", orgId, connector];
+  const status = useQuery({
+    queryKey,
+    queryFn: calls.status,
+    // Off (404) is an answer, not a failure to retry.
+    retry: (count, error) =>
+      !(error instanceof RecordsApiError && error.status === 404) && count < 2,
+  });
+  const [isPicking, setIsPicking] = useState(false);
+  useConnectedToast(connector);
+  const keyPrefix = `agents.sources.connectors.${connector}` as const;
+
+  const connect = useMutation({
+    mutationFn: () => calls.authorize(stripLocale(pathname)),
+    onSuccess: ({ url }) => router.push(url),
+    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
+  });
+  const disconnect = useMutation({
+    mutationFn: calls.disconnect,
+    onSuccess: () => {
+      toast.add({
+        title: t("agents.sources.connectors.disconnected"),
+        type: "success",
+      });
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({
+        queryKey: sourcesKey(orgId, agentId),
+      });
+    },
+    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
+  });
+
+  if (status.error instanceof RecordsApiError && status.error.status === 404) {
+    return null;
+  }
+
+  return (
+    <section
+      aria-labelledby={`${connector}-connector-title`}
+      className="flex flex-col gap-3 rounded-lg border p-4"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h3
+            id={`${connector}-connector-title`}
+            className="flex items-center gap-2 font-medium"
+          >
+            {connector === "notion" ? (
+              <Icons.BookOpen aria-hidden="true" />
+            ) : (
+              <Icons.FileText aria-hidden="true" />
+            )}
+            {t(`${keyPrefix}.title`)}
+            {status.data?.isConnected ? (
+              <Badge variant="success">
+                {t("agents.sources.connectors.connected")}
+              </Badge>
+            ) : null}
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            {t(`${keyPrefix}.description`)}
+          </p>
+        </div>
+      </div>
+      {status.isPending ? (
+        <Skeleton className="h-9 w-40" />
+      ) : status.isError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-destructive text-sm">
+            {t("agents.sources.connectors.loadError")}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void status.refetch()}
+          >
+            {t("agents.retry")}
+          </Button>
+        </div>
+      ) : status.data.isConnected ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setIsPicking(true)}>
+            <Icons.Plus aria-hidden="true" />
+            {t(`${keyPrefix}.choose`)}
+          </Button>
+          <ConfirmAction
+            trigger={
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disconnect.isPending}
+              >
+                {disconnect.isPending ? <Spinner aria-hidden /> : null}
+                {t("agents.sources.connectors.disconnect")}
+              </Button>
+            }
+            title={t("agents.sources.connectors.disconnectTitle", {
+              name: t(`${keyPrefix}.title`),
+            })}
+            description={t("agents.sources.connectors.disconnectDescription")}
+            confirmLabel={t("agents.sources.connectors.disconnect")}
+            destructive
+            pending={disconnect.isPending}
+            onConfirm={() => disconnect.mutate()}
+          />
+        </div>
+      ) : (
+        <div>
+          <Button
+            size="sm"
+            disabled={connect.isPending}
+            onClick={() => connect.mutate()}
+          >
+            {connect.isPending ? (
+              <Spinner aria-hidden />
+            ) : (
+              <Icons.Plug aria-hidden="true" />
+            )}
+            {t(`${keyPrefix}.connect`)}
+          </Button>
+        </div>
+      )}
+      {isPicking ? (
+        <ConnectorPicker
+          connector={connector}
+          orgId={orgId}
+          agentId={agentId}
+          onClose={() => setIsPicking(false)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/** Lists the connector's pages or files; imports the ones picked. */
+function ConnectorPicker({
+  connector,
+  orgId,
+  agentId,
+  onClose,
+}: {
+  connector: Connector;
+  orgId: string;
+  agentId: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  const queryClient = useQueryClient();
+  const calls = connectorApi(connector, orgId);
+  const scheduleId = useId();
+  const keyPrefix = `agents.sources.connectors.${connector}` as const;
+  const items = useQuery({
+    queryKey: ["knowledge-connector-items", orgId, connector],
+    queryFn: calls.list,
+    retry: false,
+  });
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [schedule, setSchedule] = useState<Schedule>("manual");
+
+  const runImport = useMutation({
+    mutationFn: (input: { ids: string[]; folderId?: string }) =>
+      calls.import({ agentId, syncSchedule: schedule, ...input }),
+    onSuccess: (results) => {
+      const queued = results.filter((r) => r.status === "queued").length;
+      const failed = results.filter((r) => r.status === "failed").length;
+      toast.add({
+        title:
+          failed > 0
+            ? t("agents.sources.connectors.importPartial", { queued, failed })
+            : t("agents.sources.connectors.importQueued", { count: queued }),
+        type: failed > 0 ? "warning" : "success",
+      });
+      void queryClient.invalidateQueries({
+        queryKey: sourcesKey(orgId, agentId),
+      });
+      onClose();
+    },
+    onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
+  });
+
+  const toggle = (id: string, isChecked: boolean) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      if (isChecked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const scheduleItems = SCHEDULES.map((value) => ({
+    value,
+    label: t(`agents.sources.schedule.${value}`),
+  }));
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t(`${keyPrefix}.pickTitle`)}</DialogTitle>
+          <DialogDescription>
+            {t(`${keyPrefix}.pickDescription`)}
+          </DialogDescription>
+        </DialogHeader>
+        {items.isPending ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ) : items.isError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t(errorKey(items.error))}
+          </p>
+        ) : items.data.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t(`${keyPrefix}.empty`)}
+          </p>
+        ) : (
+          <ul
+            className="flex max-h-80 flex-col gap-1 overflow-y-auto"
+            aria-label={t(`${keyPrefix}.pickTitle`)}
+          >
+            {items.data.map((item) => (
+              <li
+                key={item.id}
+                className="hover:bg-muted flex min-h-10 items-center justify-between gap-2 rounded-md px-2"
+              >
+                {item.isFolder ? (
+                  <>
+                    <span className="flex min-w-0 items-center gap-2 text-sm">
+                      <Badge variant="outline">
+                        {t("agents.sources.connectors.folder")}
+                      </Badge>
+                      <bdi dir="auto" className="truncate">
+                        {item.name}
+                      </bdi>
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={runImport.isPending}
+                      onClick={() =>
+                        runImport.mutate({ ids: [], folderId: item.id })
+                      }
+                    >
+                      {t("agents.sources.connectors.importFolder")}
+                    </Button>
+                  </>
+                ) : (
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={picked.has(item.id)}
+                      onCheckedChange={(checked) => toggle(item.id, checked)}
+                    />
+                    <bdi dir="auto" className="truncate">
+                      {item.name}
+                    </bdi>
+                  </label>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={scheduleId}>
+            {t("agents.sources.schedule.label")}
+          </Label>
+          <Select
+            items={scheduleItems}
+            value={schedule}
+            onValueChange={(next) => next && setSchedule(next)}
+          >
+            <SelectTrigger id={scheduleId}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {scheduleItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("agents.sources.delete.cancel")}
+          </Button>
+          <Button
+            disabled={picked.size === 0 || runImport.isPending}
+            onClick={() => runImport.mutate({ ids: [...picked] })}
+          >
+            {runImport.isPending ? <Spinner aria-hidden /> : null}
+            {t("agents.sources.connectors.import", { count: picked.size })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A toast when the OAuth callback brings the owner back connected. */
+function useConnectedToast(connector: Connector) {
+  const { t } = useTranslation("dashboard");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const isBack = searchParams.get(RETURN_FLAG[connector]) === "connected";
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!isBack || shown.current) return;
+    shown.current = true;
+    toast.add({
+      title: t(`agents.sources.connectors.${connector}.connectedToast`),
+      type: "success",
+    });
+    router.replace(pathname, { scroll: false });
+  }, [connector, isBack, pathname, router, t]);
+}
+
+/** The API's error code as a message key the owner can act on. */
+export function errorKey(
+  error: unknown,
+):
+  | "agents.sources.connectors.errors.notYours"
+  | "agents.sources.connectors.errors.unconfigured"
+  | "agents.sources.connectors.errors.reconnect"
+  | "agents.sources.connectors.errors.plan"
+  | "agents.sources.connectors.errors.generic" {
+  if (!(error instanceof RecordsApiError)) {
+    return "agents.sources.connectors.errors.generic";
+  }
+  if (error.code === "google_drive.not_connecting_user") {
+    return "agents.sources.connectors.errors.notYours";
+  }
+  if (error.code?.endsWith(".unconfigured")) {
+    return "agents.sources.connectors.errors.unconfigured";
+  }
+  if (
+    error.code?.endsWith(".unauthorized") ||
+    error.code?.endsWith(".not_connected")
+  ) {
+    return "agents.sources.connectors.errors.reconnect";
+  }
+  if (error.status === 402 || error.status === 403) {
+    return "agents.sources.connectors.errors.plan";
+  }
+  return "agents.sources.connectors.errors.generic";
+}
+
+/** `/ar/dashboard/...` → `/dashboard/...`: the API keeps dashboard paths. */
+export function stripLocale(pathname: string): string {
+  const index = pathname.indexOf("/dashboard");
+  return index >= 0 ? pathname.slice(index) : "/dashboard";
+}

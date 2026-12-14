@@ -66,7 +66,8 @@ export async function readConnectorSource(
   source: { workspaceId: string; metadata: Record<string, unknown> | null },
   deps: ConnectorSyncDeps = {},
 ): Promise<{ buffer: Buffer; name: string }> {
-  const externalId = String(source.metadata?.externalId ?? "");
+  const rawId = source.metadata?.externalId;
+  const externalId = typeof rawId === "string" ? rawId : "";
   try {
     const item =
       source.metadata?.integration === NOTION_SOURCE_INTEGRATION

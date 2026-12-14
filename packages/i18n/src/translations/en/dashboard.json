@@ -1501,6 +1501,46 @@
         "view": "View page",
         "publishedToast": "Published to your help center",
         "unpublishedToast": "Removed from your help center"
+      },
+      "connectors": {
+        "connected": "Connected",
+        "loadError": "This connection could not be loaded.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect {{name}}?",
+        "disconnectDescription": "Everything imported from it is removed from this workspace's knowledge, and your agents stop answering from it.",
+        "disconnected": "Disconnected. Its imported content was removed.",
+        "folder": "Folder",
+        "importFolder": "Import folder",
+        "import": "Import selected ({{count}})",
+        "importQueued": "Import started: {{count}} queued for reading",
+        "importPartial": "{{queued}} queued, {{failed}} could not be imported",
+        "notion": {
+          "title": "Notion",
+          "description": "Answer from Notion pages you share with Wasil. They stay in sync on the schedule you choose.",
+          "connect": "Connect Notion",
+          "connectedToast": "Notion connected",
+          "choose": "Choose pages",
+          "pickTitle": "Choose Notion pages",
+          "pickDescription": "Only pages you shared with Wasil in Notion are listed.",
+          "empty": "No pages are shared with Wasil yet. Share pages in Notion, then try again."
+        },
+        "googleDrive": {
+          "title": "Google Drive",
+          "description": "Answer from Google Docs and text files in your Drive. They stay in sync on the schedule you choose.",
+          "connect": "Connect Google Drive",
+          "connectedToast": "Google Drive connected",
+          "choose": "Choose files",
+          "pickTitle": "Choose Drive files",
+          "pickDescription": "Google Docs and text files you can open. Import a folder to add its files.",
+          "empty": "No Google Docs or text files were found."
+        },
+        "errors": {
+          "notYours": "Only the member who connected Google Drive can choose its files.",
+          "unconfigured": "This connection isn't set up for the workspace yet. Ask the owner.",
+          "reconnect": "The connection has expired. Disconnect, then connect again.",
+          "plan": "Your plan doesn't allow this. Try a manual refresh, or upgrade.",
+          "generic": "Something went wrong. Try again."
+        }
       }
     },
     "actions": {
