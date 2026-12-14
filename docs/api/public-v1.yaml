@@ -11,7 +11,7 @@
 # never runtime validation.
 openapi: 3.0.3
 info:
-  title: Wasil AI — Public API v1
+  title: Baynun AI — Public API v1
   version: "1.1.0"
   description: |
     REST chat for integrators. Runs the same engine as the website widget
@@ -29,7 +29,7 @@ info:
     Answer 2xx to acknowledge; anything else is retried with exponential
     backoff and dead-lettered after 8 attempts.
 servers:
-  - url: https://app.wasil.ai
+  - url: https://app.baynun.com
   - url: http://localhost:3000
 tags:
   - name: chat

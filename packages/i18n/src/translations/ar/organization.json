@@ -53,7 +53,7 @@
     },
     "invitation": {
       "title": "الانضمام إلى {{organizationName}}",
-      "description": "دعاك <bold>{{inviterEmail}}</bold> للانضمام إلى <bold>{{organizationName}}</bold> على واصل.",
+      "description": "دعاك <bold>{{inviterEmail}}</bold> للانضمام إلى <bold>{{organizationName}}</bold> على بَيْنُون.",
       "skip": "الانتقال إلى لوحة التحكم"
     },
     "user": {
@@ -91,8 +91,8 @@
       "success_other": "تمت دعوة الأعضاء بنجاح!",
       "email": {
         "subject": "تمت دعوتك للانضمام إلى مساحة عمل",
-        "preview": "انضم إلى {{inviter}} على واصل",
-        "body": "دعاك <bold>{{inviter}}</bold> للانضمام إلى <bold>{{organization}}</bold> على واصل.",
+        "preview": "انضم إلى {{inviter}} على بَيْنُون",
+        "body": "دعاك <bold>{{inviter}}</bold> للانضمام إلى <bold>{{organization}}</bold> على بَيْنُون.",
         "or": "أو انسخ هذا الرابط والصقه في المتصفح:",
         "cta": "الانضمام إلى {{organization}}",
         "disclaimer": "إذا لم تكن تتوقع هذه الدعوة، فلا داعي للقلق، يمكنك تجاهل هذه الرسالة بأمان."
@@ -435,7 +435,7 @@
     "roleAgentManager": "مدير وكلاء",
     "roleSupportAgent": "موظف دعم",
     "roleViewer": "مشاهدة",
-    "rolesScopeHint": "هذه الأدوار تخص مساحتك فقط — صلاحيات فريق واصل منفصلة تمامًا.",
+    "rolesScopeHint": "هذه الأدوار تخص مساحتك فقط — صلاحيات فريق بَيْنُون منفصلة تمامًا.",
     "roleChangedToast": "تم تحديث الدور",
     "transferAction": "نقل الملكية",
     "transferTitle": "نقل ملكية المساحة إلى {{name}}؟",
@@ -541,7 +541,7 @@
     "revokeDesc": "لن يعمل الرابط للتسجيل بعد الإبطال.",
     "webhookDeleted": "تم حذف الويب هوك",
     "integrations": "التكاملات",
-    "intHeading": "اربط واصل بأنظمتك",
+    "intHeading": "اربط بَيْنُون بأنظمتك",
     "intLead": "مفاتيح API تشغّل وكلاءك من أي نظام، وويب هوكس موقّعة توصلك بأحداث المنصة لحظيًا.",
     "emailInvalid": "أدخل بريدًا إلكترونيًا صحيحًا",
     "phoneInvalid": "أدخل رقمًا صحيحًا مع رمز الدولة، مثل ‎+9665XXXXXXXX",

@@ -1,4 +1,4 @@
-import { HttpStatusCode } from "@workspace/shared/constants";
+import { BRAND, HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import {
@@ -15,7 +15,7 @@ const DEFAULT_MAX_PAGES = 50;
 const MAX_ALLOWED_PAGES = 50;
 const CRAWL_TIMEOUT_MS = 10_000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
-const USER_AGENT = "WasilBot/1.0 (+https://wasil.ai)";
+const USER_AGENT = `${BRAND.name}Bot/1.0 (+${BRAND.url})`;
 
 export interface CrawledPage {
   url: string;

@@ -4,6 +4,8 @@
  * in sync). Documentation only: v1.ts validates with zod.
  */
 
+import { BRAND } from "@workspace/shared/constants";
+
 const errorResponse = (description: string) => ({
   description,
   content: {
@@ -14,12 +16,12 @@ const errorResponse = (description: string) => ({
 export const PUBLIC_V1_OPENAPI = {
   openapi: "3.0.3",
   info: {
-    title: "Wasil AI — Public API v1",
+    title: `${BRAND.name} AI — Public API v1`,
     version: "1.1.0",
     description:
       "REST chat for integrators: the widget's engine, non-streaming, one fresh conversation per call. Outbound webhooks are POSTed as `{ id, type, createdAt, workspaceId, data }` with `X-Wasil-Event-Id`, `X-Wasil-Event-Type` and `X-Wasil-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of '<t>.<raw body>'>`. The body and its id never change across retries; non-2xx answers are retried with exponential backoff and dead-lettered after 8 attempts.",
   },
-  servers: [{ url: "https://app.wasil.ai" }, { url: "http://localhost:3000" }],
+  servers: [{ url: BRAND.appUrl }, { url: "http://localhost:3000" }],
   tags: [
     { name: "chat" },
     { name: "hooks" },

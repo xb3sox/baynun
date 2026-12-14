@@ -4,7 +4,7 @@
     "promptsSub": "Buttons under the greeting — visitors send them in one tap (max 4)",
     "promptsPh": "e.g. How much is shipping to Riyadh?",
     "addPrompt": "Add prompt",
-    "branding": "Show “Powered by Wasil” badge"
+    "branding": "Show “Powered by Baynun” badge"
   },
   "sharepage": {
     "inputPlaceholder": "Type your message…",
@@ -25,7 +25,7 @@
     "transcriptMe": "Me",
     "transcriptAgent": "Agent",
     "transcriptSystem": "System",
-    "poweredBy": "Powered by Wasil AI",
+    "poweredBy": "Powered by Baynun AI",
     "notAvailable": "Page not available",
     "notAvailableDesc": "The link may be wrong or the agent inactive — ask the business for a valid one.",
     "aiAssisted": "Replies instantly · AI-powered",

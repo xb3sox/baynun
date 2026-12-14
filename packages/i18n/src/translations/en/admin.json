@@ -175,7 +175,7 @@
   },
   "pl": {
     "title": "Platform operations",
-    "subtitle": "Wasil staff console — workspaces, users, usage. Separate from workspace roles.",
+    "subtitle": "Baynun staff console — workspaces, users, usage. Separate from workspace roles.",
     "nav": "Platform staff",
     "kpiOrgs": "Workspaces",
     "kpiUsers": "Users",

@@ -363,7 +363,7 @@
     "delayHint": "Opens the chat panel automatically after page load — 0 keeps it off",
     "delayInvalid": "Enter a number between 0 and 60",
     "hideBranding": "Hide branding",
-    "hideBrandingHint": "Hide the \"Powered by Wasil AI\" bar from the chat widget",
+    "hideBrandingHint": "Hide the \"Powered by Baynun AI\" bar from the chat widget",
     "avatarInitial": "Avatar initial",
     "avatarInitialPh": "e.g. W",
     "avatarInitialHint": "One or two letters instead of the icon — empty reuses the name's first letter",
