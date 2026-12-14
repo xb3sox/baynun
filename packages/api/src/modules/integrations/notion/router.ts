@@ -2,9 +2,6 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 
-import { and, eq, sql } from "@workspace/db";
-import { dataSource } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
 import {
   HttpStatusCode,
   KNOWLEDGE_MAX_INLINE_CHARS,
@@ -23,8 +20,13 @@ import {
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
+  connectorImportGuard,
+  findConnectorSource,
+} from "../knowledge-connector";
+import {
   connectNotion,
   disconnectNotion,
+  NOTION_CONNECTOR,
   readNotionAccessToken,
 } from "./connection";
 import {
@@ -125,27 +127,6 @@ async function requireAccessToken(workspaceId: string): Promise<string> {
     });
   }
   return accessToken;
-}
-
-/** The agent's source already imported from this Notion page, if any. */
-async function findImportedSource(
-  workspaceId: string,
-  agentId: string,
-  pageId: string,
-): Promise<string | undefined> {
-  const [row] = await db
-    .select({ id: dataSource.id })
-    .from(dataSource)
-    .where(
-      and(
-        eq(dataSource.workspaceId, workspaceId),
-        eq(dataSource.agentId, agentId),
-        sql`${dataSource.metadata}->>'integration' = ${NOTION_SOURCE_INTEGRATION}`,
-        sql`${dataSource.metadata}->>'externalId' = ${pageId}`,
-      ),
-    )
-    .limit(1);
-  return row?.id;
 }
 
 /** Browser redirect target registered as the Notion integration's redirect URI. */
@@ -284,9 +265,9 @@ type ImportResult =
   | { pageId: string; status: "failed"; code: string };
 
 /**
- * Reads one page and queues it as a knowledge source. The token is read
- * again for each page, so an import racing a disconnect stops at the next
- * page instead of re-creating the sources the disconnect removed.
+ * Reads one page and queues it as a knowledge source. The source is added
+ * under the connection lock only while the token is there, so an import
+ * racing a disconnect never re-creates the sources it removed.
  */
 async function importPage(input: {
   workspaceId: string;
@@ -302,14 +283,12 @@ async function importPage(input: {
     notionHttpDepsForTest,
   );
   if (!page.content) return { pageId: page.id, status: "empty" };
-  // Reading the page can take a while: still connected?
-  await requireAccessToken(input.workspaceId);
   // Importing a page again replaces the text of its source.
-  const sourceId = await findImportedSource(
-    input.workspaceId,
-    input.agentId,
-    page.id,
-  );
+  const sourceId = await findConnectorSource(NOTION_CONNECTOR, {
+    workspaceId: input.workspaceId,
+    agentId: input.agentId,
+    externalId: page.id,
+  });
   const queued = await enqueueInlineSource({
     workspaceId: input.workspaceId,
     agentId: input.agentId,
@@ -322,6 +301,8 @@ async function importPage(input: {
       content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
     },
+    // Added only while still connected, under the connection lock.
+    guard: connectorImportGuard(NOTION_CONNECTOR, input.workspaceId),
     extraMetadata: {
       integration: NOTION_SOURCE_INTEGRATION,
       externalId: page.id,

@@ -1,0 +1,24 @@
+{
+  "files": [
+    {
+      "id": "1DocFixtureAAAAAAAAAAAAAAAA",
+      "name": "Shipping FAQ",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-01T08:00:00.000Z",
+      "webViewLink": "https://docs.google.com/document/d/1DocFixtureAAAAAAAAAAAAAAAA/edit"
+    },
+    {
+      "id": "1FolderFixtureBBBBBBBBBBBBB",
+      "name": "Policies",
+      "mimeType": "application/vnd.google-apps.folder",
+      "modifiedTime": "2026-11-20T08:00:00.000Z",
+      "webViewLink": "https://drive.google.com/drive/folders/1FolderFixtureBBBBBBBBBBBBB"
+    },
+    {
+      "id": "1TextFixtureCCCCCCCCCCCCCCC",
+      "name": "hours.md",
+      "mimeType": "text/markdown",
+      "modifiedTime": "2026-11-10T08:00:00.000Z"
+    }
+  ]
+}

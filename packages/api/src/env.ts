@@ -83,6 +83,11 @@ export const preset = {
     NOTION_KNOWLEDGE_ENABLED: z.stringbool().optional(),
     NOTION_CLIENT_ID: z.string().trim().min(1).optional(),
     NOTION_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    // Google Drive knowledge connector (issue #513): its routes answer 404
+    // until "true". Unset client id or secret: no OAuth connect.
+    GOOGLE_DRIVE_KNOWLEDGE_ENABLED: z.stringbool().optional(),
+    GOOGLE_DRIVE_CLIENT_ID: z.string().trim().min(1).optional(),
+    GOOGLE_DRIVE_CLIENT_SECRET: z.string().trim().min(16).optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
     // Messenger and Instagram DMs (issue #107): the platform's Meta app.

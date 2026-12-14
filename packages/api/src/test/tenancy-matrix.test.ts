@@ -82,6 +82,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { appRouter } from "../index";
 import { setMetaSimulatorEnabledForTest } from "../modules/channels/meta/config";
+import { setGoogleDriveKnowledgeForTest } from "../modules/integrations/google-drive/router";
 import { setNotionKnowledgeForTest } from "../modules/integrations/notion/router";
 import { hashVoiceVerificationCode } from "../modules/voice/service";
 import { setWhatsAppSimulatorEnabledForTest } from "../modules/whatsapp/router";
@@ -256,6 +257,12 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /integrations/notion/pages", "admin", 404],
   ["POST /integrations/notion/import", "admin", 422],
   ["DELETE /integrations/notion", "admin", 404],
+  // 404: no Drive connection in tests (no real provider call).
+  ["POST /integrations/google-drive/authorize", "admin", 503],
+  ["GET /integrations/google-drive", "admin", 200],
+  ["GET /integrations/google-drive/files", "admin", 404],
+  ["POST /integrations/google-drive/import", "admin", 422],
+  ["DELETE /integrations/google-drive", "admin", 404],
   ["GET /channels/email/inboxes", "admin", 200],
   ["POST /channels/email/inboxes", "admin", 422],
   ["PATCH /channels/email/inboxes/:inboxId", "admin", 422],
@@ -768,12 +775,14 @@ describe("tenancy matrix: every org-scoped route x every actor", () => {
     setWhatsAppSimulatorEnabledForTest(true);
     setMetaSimulatorEnabledForTest(true);
     setNotionKnowledgeForTest({ enabled: true });
+    setGoogleDriveKnowledgeForTest({ enabled: true });
   }, 60_000);
 
   afterAll(async () => {
     setWhatsAppSimulatorEnabledForTest(null);
     setMetaSimulatorEnabledForTest(null);
     setNotionKnowledgeForTest({ enabled: null });
+    setGoogleDriveKnowledgeForTest({ enabled: null });
     if (orgIds.length > 0) {
       await db.delete(organization).where(inArray(organization.id, orgIds));
     }
