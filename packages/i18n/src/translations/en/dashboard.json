@@ -1774,7 +1774,8 @@
         "turnsLabel": "Most customer messages",
         "submit": "Save scenario",
         "cancel": "Cancel",
-        "required": "Required"
+        "required": "Required",
+        "replayedHint": "Saved from a conversation: the customer's own messages are replayed, so this can't be changed."
       },
       "dialects": {
         "saudi": "Saudi",
@@ -1854,6 +1855,16 @@
         "title": "Delete this scenario?",
         "description": "Earlier runs keep their results.",
         "confirm": "Delete"
+      },
+      "feedback": {
+        "title": "Draft vs live version {{version}} on rated conversations",
+        "scores": "Passed live: {{live}} of {{total}} · Passed on the draft: {{draft}} of {{total}}",
+        "changed": "Changed: {{fields}}",
+        "regressions": "Broken by the draft:",
+        "fixes": "Fixed by the draft:",
+        "livePassed": "Live: passed",
+        "liveFailed": "Live: failed",
+        "errored": "Not compared (couldn't be played): {{errored}}"
       }
     }
   },
@@ -2463,6 +2474,19 @@
       "connected": "Call transferred to a team member",
       "callback": "No one answered the transfer · call back {{number}}",
       "noAnswer": "No one answered the transfer · callback requested"
+    },
+    "rating": {
+      "label": "Rate the AI's handling",
+      "good": "Mark as handled well",
+      "bad": "Mark as handled badly",
+      "csatUp": "Customer: satisfied",
+      "csatDown": "Customer: not satisfied",
+      "saveCase": "Save as test",
+      "saveTitle": "Save as a test case",
+      "saveDescription": "The customer's messages are replayed against the draft before each release. Names, emails, phone numbers and links are removed.",
+      "outcomeLabel": "What the agent should do",
+      "saveSubmit": "Save test",
+      "saved": "Saved as a test case"
     }
   },
   "records": {

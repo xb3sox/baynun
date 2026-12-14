@@ -23,6 +23,7 @@ import { MacroMenu } from "./macro-menu";
 import { ThreadPresence } from "./presence-indicator";
 import { SlaBadge } from "./sla-badge";
 import { ThreadLabels } from "./thread-labels";
+import { ThreadRating } from "./thread-rating";
 
 import type { HandoffAction } from "../lib/api";
 import type { ThreadAction } from "../lib/state";
@@ -189,6 +190,11 @@ export function ThreadHeader({
         </Button>
       </div>
       <ThreadLabels
+        organizationId={organizationId}
+        conversation={conversation}
+        canManage={canManage}
+      />
+      <ThreadRating
         organizationId={organizationId}
         conversation={conversation}
         canManage={canManage}

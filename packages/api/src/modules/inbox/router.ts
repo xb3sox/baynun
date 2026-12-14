@@ -208,10 +208,16 @@ const flagsBodySchema = z
   .object({
     pinned: z.boolean().optional(),
     priority: z.enum(conversationPriorityEnum.enumValues).optional(),
+    // Issue #611: the workspace's good (up) / bad (down) mark; null clears it.
+    ownerRating: z.enum(["up", "down"]).nullable().optional(),
   })
-  .refine((v) => v.pinned !== undefined || v.priority !== undefined, {
-    message: "Nothing to update",
-  });
+  .refine(
+    (v) =>
+      v.pinned !== undefined ||
+      v.priority !== undefined ||
+      v.ownerRating !== undefined,
+    { message: "Nothing to update" },
+  );
 
 const labelColor = z
   .string()

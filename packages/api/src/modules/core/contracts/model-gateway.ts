@@ -24,6 +24,14 @@ export type StreamGenerationInputBase = z.infer<
   typeof streamGenerationInputSchema
 >;
 
+/** Why the cascade's cheap answer was not used (issue #610). */
+export type CascadeEscalationReason =
+  | "unsure"
+  | "empty"
+  | "unfinished"
+  | "tool-calls"
+  | "error";
+
 export interface GenerationMetrics {
   promptTokens: number;
   completionTokens: number;
@@ -38,6 +46,23 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
    * streaming (issue #102). Callbacks report which model answered.
    */
   fallbackModel?: string;
+  /**
+   * Model cascade (issue #610): this cheaper model answers first; `model`
+   * answers instead when it is unsure (model-cascade.ts). Only for turns
+   * without tools. Callbacks report which model answered.
+   */
+  cascadeModel?: string;
+  /**
+   * The cheap model's answer was not used: its usage, for the caller's AI
+   * cost event (the turn's own callbacks meter the model that answered).
+   */
+  onCascadeEscalation?: (attempt: {
+    model: string;
+    reason: CascadeEscalationReason;
+    promptTokens: number;
+    completionTokens: number;
+    durationMs: number;
+  }) => Promise<void>;
   /**
    * Chat turns: given the raw model text at the end of the generation's
    * step, returns the deterministic text the visitor gets instead of the

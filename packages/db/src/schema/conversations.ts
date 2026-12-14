@@ -345,6 +345,11 @@ export const conversation = pgTable(
     // one per conversation, the latest answer wins.
     csatRating: feedbackRatingEnum(),
     csatAt: timestamp(),
+    // Issue #611: the workspace's own good (up) / bad (down) mark on the AI's
+    // handling of the conversation; a marked conversation can become a test.
+    ownerRating: feedbackRatingEnum(),
+    ownerRatedAt: timestamp(),
+    ownerRatedBy: text().references(() => user.id, { onDelete: "set null" }),
     // AI-side conversation state, e.g. the procedure being followed (#476).
     metadata: jsonb().$type<ConversationMetadata>(),
     lastMessageAt: timestamp().notNull().defaultNow(),
