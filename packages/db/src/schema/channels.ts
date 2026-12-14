@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -268,6 +269,7 @@ export const whatsappEventEnum = pgEnum("whatsapp_event", [
   "order_created",
   "order_fulfilled",
   "appointment_booked",
+  "cart_abandoned",
 ]);
 
 /**
@@ -359,6 +361,93 @@ export const whatsappEventSend = pgTable(
     index("whatsapp_event_send_message_idx").on(t.messageId),
     // A Shopify retry after the shop moved to another workspace (#577).
     index("whatsapp_event_send_event_key_idx").on(t.eventKey),
+  ],
+);
+
+/** The owner's abandoned-cart reminder delay (#535); no row: the default. */
+export const abandonedCartSetting = pgTable(
+  "abandoned_cart_setting",
+  {
+    workspaceId: text()
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    delayMinutes: integer().notNull(),
+    updatedBy: text().references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check(
+      "abandoned_cart_setting_delay_check",
+      sql`${t.delayMinutes} between 15 and 10080`,
+    ),
+  ],
+);
+
+export const abandonedCartStatusEnum = pgEnum("abandoned_cart_status", [
+  "pending",
+  "reminded",
+  "skipped",
+  "ordered",
+  "recovered",
+]);
+
+export const abandonedCartPlatformEnum = pgEnum("abandoned_cart_platform", [
+  "shopify",
+  "salla",
+]);
+
+/**
+ * One abandoned checkout of a connected store (#535), at most one reminder
+ * sequence each: the unique key is the store's cart id. A `pending` cart
+ * keeps how to reach the buyer until the owner's delay passes; once
+ * resolved the phone, name and link are cleared, and only the store, cart,
+ * totals and outcome are kept (for recovered orders and revenue).
+ */
+export const abandonedCart = pgTable(
+  "abandoned_cart",
+  {
+    id: text().primaryKey().$defaultFn(generateId),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    platform: abandonedCartPlatformEnum().notNull(),
+    // `<shop>.myshopify.com`, or the Salla merchant id.
+    store: text().notNull(),
+    cartId: text().notNull(),
+    status: abandonedCartStatusEnum().notNull().default("pending"),
+    reason: text(),
+    phone: text(),
+    customerName: text(),
+    cartUrl: text(),
+    language: text(),
+    total: numeric({ precision: 14, scale: 2, mode: "number" }),
+    currency: text(),
+    // The buyer's last activity on the cart: the delay counts from it.
+    abandonedAt: timestamp({ withTimezone: true }).notNull(),
+    remindedAt: timestamp({ withTimezone: true }),
+    orderId: text(),
+    orderTotal: numeric({ precision: 14, scale: 2, mode: "number" }),
+    orderCurrency: text(),
+    orderedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("abandoned_cart_workspace_cart_idx").on(
+      t.workspaceId,
+      t.platform,
+      t.store,
+      t.cartId,
+    ),
+    index("abandoned_cart_pending_idx")
+      .on(t.abandonedAt)
+      .where(sql`${t.status} = 'pending'`),
   ],
 );
 

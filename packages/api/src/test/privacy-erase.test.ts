@@ -247,6 +247,11 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   mission: ERASED,
   mission_contact: ERASED,
   whatsapp_event_template: ERASED,
+  // Abandoned-cart recovery (issue #535): the owner's delay, and carts whose
+  // buyer details are cleared once resolved (at most delay + 48 h); both
+  // cascade from the workspace.
+  abandoned_cart: ERASED,
+  abandoned_cart_setting: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
   email_mailbox: ERASED,
@@ -1075,6 +1080,24 @@ async function seedWorkspace(
     })
     .returning();
   t(whatsappEventSend, eventSend!.id);
+
+  await db
+    .insert(schema.abandonedCartSetting)
+    .values({ workspaceId, delayMinutes: 30 });
+  t(schema.abandonedCartSetting, workspaceId, "workspace_id");
+  const [cart] = await db
+    .insert(schema.abandonedCart)
+    .values({
+      workspaceId,
+      platform: "shopify",
+      store: `shop-${tag}.myshopify.com`,
+      cartId: `cart-${tag}`,
+      phone: "+966500000001",
+      customerName: "Sara",
+      abandonedAt: new Date(),
+    })
+    .returning();
+  t(schema.abandonedCart, cart!.id);
 
   const [optOut] = await db
     .insert(whatsappOptOut)

@@ -372,6 +372,8 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
     404,
   ],
   ["GET /whatsapp/event-sends", "admin", 200],
+  ["GET /whatsapp/abandoned-carts", "admin", 200],
+  ["PUT /whatsapp/abandoned-carts/settings", "admin", 422],
   ["GET /whatsapp/stuck-sends", "admin", 200],
   ["POST /whatsapp/simulate", "admin", 422],
   ["GET /agents", "member", 200],

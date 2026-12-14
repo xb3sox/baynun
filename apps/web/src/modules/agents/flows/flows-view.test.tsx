@@ -176,7 +176,9 @@ describe("flows tab (issue #494)", () => {
     await settle();
 
     const [patch] = sent("PATCH");
-    expect(patch?.url).toBe("/api/organizations/org-1/agents/agent-1");
+    expect(patch?.url).toBe(
+      "http://localhost/api/organizations/org-1/agents/agent-1",
+    );
     const body = patch?.body as { flows: Array<Record<string, unknown>> };
     expect(body.flows).toHaveLength(2);
     expect(body.flows[0]).toEqual(SAVED);
@@ -212,7 +214,7 @@ describe("flows tab (issue #494)", () => {
     await settle();
     expect(sent("POST")).toEqual([
       {
-        url: "/api/organizations/org-1/agents/agent-1/versions/v2/restore",
+        url: "http://localhost/api/organizations/org-1/agents/agent-1/versions/v2/restore",
         body: { scope: "flows" },
       },
     ]);
