@@ -10,6 +10,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
 } from "@workspace/db";
 import { outboxEvent, webhookEndpoint } from "@workspace/db/schema";
@@ -19,6 +20,7 @@ import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import { isPrivateOrReservedIp, safeHttpRequest } from "../core/safe-http";
+import { isZapierEnabled } from "../public-api/zapier-flag";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
@@ -240,6 +242,8 @@ export async function enqueueWebhookEvent(
           : and(
               eq(webhookEndpoint.enabled, true),
               arrayContains(webhookEndpoint.events, [input.type]),
+              // Hooks the Zapier app added get nothing while it is off.
+              isZapierEnabled() ? undefined : ne(webhookEndpoint.origin, "api"),
             ),
       ),
     );
@@ -374,14 +378,15 @@ type AttemptOutcome =
 async function attemptDelivery(
   row: SelectOutboxEvent,
   endpoint: SelectWebhookEndpoint,
-  now: Date,
   deps: WebhookDeliveryDeps,
 ): Promise<AttemptOutcome> {
   try {
+    // Signed at send time (not the pass's start): a pass sends rows one
+    // after another, and receivers refuse stale signatures.
     const signature = signWebhookBody(
       decryptWebhookSecret(endpoint),
       row.body,
-      Math.floor(now.getTime() / 1000),
+      Math.floor(Date.now() / 1000),
     );
     const response = await safeHttpRequest(
       {
@@ -511,7 +516,7 @@ export async function dispatchDueWebhookEvents(
       continue;
     }
 
-    const outcome = await attemptDelivery(row, endpoint, now, deps);
+    const outcome = await attemptDelivery(row, endpoint, deps);
     const attempts = row.attempts + 1;
     if (outcome.kind === "delivered") {
       result.delivered += 1;

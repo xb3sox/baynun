@@ -1,4 +1,4 @@
-import { sql, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, sql, TransactionRollbackError } from "drizzle-orm";
 
 import { logger } from "@workspace/shared/logger";
 
@@ -185,4 +185,40 @@ export async function consumeRateLimitBuckets(
   }
 
   return states;
+}
+
+/**
+ * Reads buckets without recording a hit: `allowed` says whether one more hit
+ * would fit. For a guard that must run before the request is known to count
+ * (failed API-key attempts are only charged once the key is rejected).
+ */
+export async function peekRateLimitBuckets(
+  database: RateLimitDatabase,
+  buckets: RateLimitBucketInput[],
+  nowMs = Date.now(),
+): Promise<RateLimitBucketState[]> {
+  return Promise.all(
+    buckets.map(async (bucket) => {
+      const windowStartMs =
+        Math.floor(nowMs / bucket.windowMs) * bucket.windowMs;
+      const [row] = await database
+        .select({ count: rateLimitBucket.count })
+        .from(rateLimitBucket)
+        .where(
+          and(
+            eq(rateLimitBucket.scope, bucket.scope),
+            eq(rateLimitBucket.key, bucket.key),
+            eq(rateLimitBucket.windowStartMs, windowStartMs),
+          ),
+        )
+        .limit(1);
+      const count = row?.count ?? 0;
+      return {
+        ...bucket,
+        allowed: count < bucket.limit,
+        count,
+        resetAtMs: windowStartMs + bucket.windowMs,
+      };
+    }),
+  );
 }

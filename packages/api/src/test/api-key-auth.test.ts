@@ -380,6 +380,10 @@ describe("API keys and public v1 messages (issue #75)", () => {
       const limited = await sendMessage(null, body, ip);
       expect(limited.status).toBe(429);
       expect(limited.headers.get("retry-after")).toBeTruthy();
+      // A valid key from that address is refused too: the limit is checked
+      // before the key, so guessing stops at the limit (and so do lookups).
+      const { secret } = await createKey();
+      expect(await statusOf(sendMessage(secret, body, ip))).toBe(429);
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
     } finally {

@@ -1,7 +1,6 @@
 import { createMiddleware } from "hono/factory";
 
-import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
-import { HttpException } from "@workspace/shared/utils";
+import { NodeEnv } from "@workspace/shared/constants";
 
 import { env } from "../../env";
 
@@ -18,13 +17,21 @@ export function setZapierEnabledForTest(value: boolean | null): void {
   zapierEnabledTestOverride = value;
 }
 
-/** Answers 404 (as if the route did not exist) while the flag is off. */
-export const requireZapierEnabled = createMiddleware(async (_c, next) => {
-  if (!isZapierEnabled()) {
-    throw new HttpException(HttpStatusCode.NOT_FOUND, {
-      code: "error.not_found",
-      message: "Not found",
-    });
-  }
+/**
+ * While the flag is off, answers exactly like a route that does not exist,
+ * before any key check, so nothing tells the two apart.
+ */
+export const requireZapierEnabled = createMiddleware(async (c, next) => {
+  if (!isZapierEnabled()) return c.notFound();
   await next();
 });
+
+/** Public API paths that only exist while the Zapier app is on. */
+export const ZAPIER_API_PATHS: ReadonlySet<string> = new Set([
+  "/api/v1/me",
+  "/api/v1/agents",
+  "/api/v1/hooks",
+  "/api/v1/hooks/{hookId}",
+  "/api/v1/hooks/sample",
+  "/api/v1/knowledge/text",
+]);

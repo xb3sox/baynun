@@ -29,6 +29,7 @@ import { hasApiKeyScope } from "../modules/public-api/api-keys";
 import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   enqueueConversationCreated,
+  enqueueWebhookEvent,
   SUBSCRIBABLE_WEBHOOK_EVENT_TYPES,
 } from "../modules/webhooks/outbox";
 
@@ -239,23 +240,73 @@ describe("REST hooks and business webhook events (issue #495)", () => {
           "/hooks",
           { url: "https://hooks.zapier.example/x", events: ["lead.created"] },
         ],
-        ["DELETE", "/hooks/hook_missing"],
         ["GET", "/hooks/sample?event=lead.created"],
         ["POST", "/knowledge/text", { agentId: agentA, name: "n", text: "t" }],
       ];
+      // Same answer as a route that does not exist, key or no key.
+      const unknown = await v1(fullKey, "GET", "/no-such-route");
+      const unknownBody = await unknown.text();
+      expect(unknown.status).toBe(404);
       for (const [method, path, body] of routes) {
-        expect([
-          method,
-          path,
-          await statusOf(v1(fullKey, method, path, body)),
-        ]).toEqual([method, path, 404]);
+        for (const key of [fullKey, "wasil_not_a_key"]) {
+          const res = await v1(key, method, path, body);
+          expect([method, path, res.status, await res.text()]).toEqual([
+            method,
+            path,
+            404,
+            unknownBody,
+          ]);
+        }
       }
+      // The contract does not advertise them either.
+      const spec = await json<{ paths: Record<string, unknown> }>(
+        appRouter.request(`${ORIGIN}/api/v1/openapi.json`),
+        200,
+      );
+      expect(Object.keys(spec.paths).sort()).toEqual([
+        "/api/v1/messages",
+        "/api/v1/openapi.json",
+      ]);
       // The pre-existing public API is unaffected.
       expect(
         await statusOf(v1(fullKey, "POST", "/messages", { publicId: agentA })),
       ).toBe(422);
     } finally {
       setZapierEnabledForTest(true);
+    }
+  });
+
+  it("still unsubscribes, and stops delivering to API hooks, while off", async () => {
+    const hook = await subscribe(["lead.created"]);
+    const kept = await subscribe(["lead.created"]);
+    const dashboard = await json<{ endpoint: { id: string } }>(
+      call(owner, "POST", `/api/organizations/${orgA}/webhooks`, {
+        url: `https://hooks.example.com/${RUN_ID}/dashboard-off`,
+        events: ["lead.created"],
+      }),
+      201,
+    );
+    setZapierEnabledForTest(false);
+    try {
+      // Turning a Zap off must really remove its hook.
+      await json(v1(fullKey, "DELETE", `/hooks/${hook.id}`), 200);
+      // New events skip the hooks Zapier added; dashboard ones still get them.
+      await db.transaction((tx) =>
+        enqueueWebhookEvent(tx, {
+          workspaceId: orgA,
+          type: "lead.created",
+          data: { leadId: `lead-off-${RUN_ID}` },
+        }),
+      );
+      expect(await eventsOf(kept.id, "lead.created")).toEqual([]);
+      expect(
+        await eventsOf(dashboard.endpoint.id, "lead.created"),
+      ).toHaveLength(1);
+    } finally {
+      setZapierEnabledForTest(true);
+      await db
+        .delete(webhookEndpoint)
+        .where(inArray(webhookEndpoint.id, [kept.id, dashboard.endpoint.id]));
     }
   });
 

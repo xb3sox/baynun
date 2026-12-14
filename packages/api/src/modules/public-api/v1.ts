@@ -17,6 +17,7 @@ import { localize, validate } from "../../middleware";
 import { onError } from "../../utils/on-error";
 import {
   checkAndConsumeRateLimits,
+  checkRateLimits,
   extractClientIpFromContext,
   rateLimitIpKey,
   throwRateLimitExceeded,
@@ -43,7 +44,11 @@ import {
 } from "../webhooks/outbox";
 import { authenticateApiKey, hasApiKeyScope } from "./api-keys";
 import { PUBLIC_V1_OPENAPI } from "./openapi";
-import { requireZapierEnabled } from "./zapier-flag";
+import {
+  isZapierEnabled,
+  requireZapierEnabled,
+  ZAPIER_API_PATHS,
+} from "./zapier-flag";
 
 import type { RateLimitBucketSpec } from "../abuse/rate-limiter";
 import type { WebhookEndpointActor } from "../webhooks/endpoints";
@@ -114,27 +119,40 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
  * Valid keys are limited per key only: Zapier and other integrations call
  * for every customer from a few shared addresses, so a per-IP budget would
  * let one customer's traffic throttle another's (issue #495). Failed
- * attempts are limited per IP, so key guessing is still throttled, and the
- * global flood guard sits in front. Shared by the v1 routes and the MCP
- * server: one budget per key.
+ * attempts are limited per IP: the bucket is checked before the key is
+ * looked up (an address out of attempts gets 429 even with a valid key, and
+ * costs no database lookup) and charged only when the key is rejected.
+ * Shared by the v1 routes and the MCP server: one budget per key.
  */
 export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
-  let key: AuthenticatedApiKey;
-  try {
-    key = await authenticateApiKey(c.req.header("authorization"));
-  } catch (error) {
-    const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
-    if (ipKey) {
-      await consumeOrThrow([
+  const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
+  const failedAttempts: RateLimitBucketSpec[] = ipKey
+    ? [
         {
           scope: "ip",
           key: `public-v1:ip:${ipKey}`,
           limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
           windowMs: WINDOW_MS,
         },
-      ]);
+      ]
+    : [];
+  if (failedAttempts.length > 0) {
+    const outcome = await checkRateLimits(failedAttempts);
+    if (!outcome.allowed && outcome.exceeded) {
+      throwRateLimitExceeded(outcome.exceeded);
+    }
+  }
+  let key: AuthenticatedApiKey;
+  try {
+    key = await authenticateApiKey(c.req.header("authorization"));
+  } catch (error) {
+    const rejected =
+      error instanceof HttpException &&
+      error.status === HttpStatusCode.UNAUTHORIZED;
+    if (rejected && failedAttempts.length > 0) {
+      await consumeOrThrow(failedAttempts);
     }
     throw error;
   }
@@ -220,7 +238,20 @@ async function findReplyMessageId(
 export const publicV1Router = new Hono()
   .use(localize)
   .onError(onError)
-  .get("/openapi.json", (c) => c.json(PUBLIC_V1_OPENAPI))
+  .get("/openapi.json", (c) =>
+    c.json(
+      isZapierEnabled()
+        ? PUBLIC_V1_OPENAPI
+        : {
+            ...PUBLIC_V1_OPENAPI,
+            paths: Object.fromEntries(
+              Object.entries(PUBLIC_V1_OPENAPI.paths).filter(
+                ([path]) => !ZAPIER_API_PATHS.has(path),
+              ),
+            ),
+          },
+    ),
+  )
   // Connection test for integrations (Zapier "test auth", Make, n8n).
   .get("/me", requireZapierEnabled, enforceApiKey, async (c) => {
     const key = c.var.apiKey;
@@ -277,7 +308,8 @@ export const publicV1Router = new Hono()
       );
     },
   )
-  .delete("/hooks/:hookId", requireZapierEnabled, enforceApiKey, async (c) => {
+  // Ungated: turning a Zap off must always remove its hook, flag or not.
+  .delete("/hooks/:hookId", enforceApiKey, async (c) => {
     const key = c.var.apiKey;
     requireScope(key, "webhooks:manage");
     await deleteWebhookEndpoint({

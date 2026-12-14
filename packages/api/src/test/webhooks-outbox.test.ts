@@ -4,7 +4,14 @@
  * with the HTTP transport and DNS injected, so nothing leaves the machine.
  * Every query is scoped to this run's workspaces (the database is shared).
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
@@ -18,6 +25,7 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   assertWebhookUrlAllowed,
   dispatchDueWebhookEvents,
@@ -427,6 +435,9 @@ describe("outbound webhooks (issue #75)", () => {
   });
 
   it("removes a REST hook whose URL answers 410 Gone, not a settings endpoint (issue #495)", async () => {
+    // API-added hooks only get events while the Zapier app is on.
+    setZapierEnabledForTest(true);
+    onTestFinished(() => setZapierEnabledForTest(null));
     const hook = await createEndpoint(
       ["lead.created"],
       `https://hooks.example.com/${RUN_ID}/zap`,
