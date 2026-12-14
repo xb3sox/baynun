@@ -15,4 +15,10 @@ const signature = createHmac("sha256", process.env.WASIL_IDENTITY_SECRET)
   window.WasilWidgetConfig = {
     identity: { userId: "USER_ID", signature: "SIGNATURE" },
   };
+</script>
+
+<!-- 3. On login or logout without a page reload -->
+<script>
+  window.WasilWidgetConfig.identity = newIdentity; // or delete it on logout
+  window.WasilWidget.reset();
 </script>`;

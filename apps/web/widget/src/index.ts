@@ -111,6 +111,8 @@ declare global {
   interface Window {
     WasilWidgetConfig?: EmbedConfig;
     __wasilWidget?: boolean;
+    /** Public API (#514): `reset()` on login or logout of the site's user. */
+    WasilWidget?: { reset: () => void };
   }
 }
 
@@ -145,6 +147,11 @@ function boot() {
   if (!configuredId) return;
   const agentId: string = configuredId;
   window.__wasilWidget = true;
+  // Set once the panel logic exists; before that there is nothing to drop.
+  let resetVisitor: (() => void) | null = null;
+  window.WasilWidget = {
+    reset: () => resetVisitor?.(),
+  };
 
   let scriptOrigin = "";
   try {
@@ -898,6 +905,13 @@ function boot() {
       };
     }
 
+    // The documented login/logout step: drop the previous user now, then
+    // use whatever identity the site set.
+    resetVisitor = () => {
+      identity.refresh();
+      forgetVisitor();
+    };
+
     function forgetVisitor() {
       visitorGen += 1;
       // The previous user's call ends: their words never become B's turns.
@@ -1405,6 +1419,9 @@ function boot() {
           fail("network");
           return;
         }
+        // Reset or switched while this request was out: its answer (and the
+        // session it would save) belong to the previous user.
+        if (isStale()) return;
         if (
           (res.status === 401 ||
             res.status === 404 ||

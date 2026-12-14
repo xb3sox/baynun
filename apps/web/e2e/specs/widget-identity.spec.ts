@@ -66,6 +66,8 @@ test("a 409 identity mismatch starts a new conversation", async ({ page }) => {
   await page.getByRole("button", { name: "Open chat" }).click();
   await sendMessage(page, "first");
   await expect.poll(() => streams.length).toBe(1);
+  // The first turn is done (its reply is shown) before the next is typed.
+  await expect(page.getByText("Hi", { exact: true })).toBeVisible();
   await sendMessage(page, "second");
 
   // Refused on the stored conversation, then resent once without it.
@@ -253,4 +255,31 @@ test("a turn waiting on the restored history is dropped at a user switch", async
   await page.waitForTimeout(800);
   expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
   await expect(page.getByText("A pending")).toHaveCount(0);
+});
+
+test("WasilWidget.reset() on logout clears the previous user at once", async ({
+  page,
+}) => {
+  const streams = await stubSiteAndApi(page, { preChat: false });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "hello from A");
+  await expect.poll(() => streams.length).toBe(1);
+  await expect(page.getByText("hello from A")).toBeVisible();
+  await expect(page.getByText("Hi", { exact: true })).toBeVisible();
+
+  // The documented logout step: drop the identity, then reset the widget.
+  await page.evaluate(() => {
+    const win = window as {
+      WasilWidgetConfig?: { identity?: unknown };
+      WasilWidget?: { reset: () => void };
+    };
+    if (win.WasilWidgetConfig) delete win.WasilWidgetConfig.identity;
+    win.WasilWidget?.reset();
+  });
+  await expect(page.getByText("hello from A")).toHaveCount(0);
+
+  await sendMessage(page, "hello anonymous");
+  await expect.poll(() => streams.length).toBe(2);
+  expect(streams[1]).toMatchObject({ user: null, conversationId: null });
 });
