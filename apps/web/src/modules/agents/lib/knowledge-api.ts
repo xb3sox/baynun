@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { api } from "~/lib/api/client";
+
 import { ApiError, toApiError } from "./api-error";
 import { sourceStatus } from "./knowledge";
 
@@ -47,8 +49,6 @@ export const sourceSchema = z.object({
 
 export type KnowledgeSource = z.infer<typeof sourceSchema>;
 
-const sourcesSchema = z.object({ sources: z.array(sourceSchema) });
-
 const singleSourceSchema = z.object({
   source: sourceSchema,
   /** The source's latest ingestion job. */
@@ -83,10 +83,13 @@ const json = {
   headers: { "content-type": "application/json" },
 } as const;
 
+/** The agent's sources, through the typed API client (#97). */
 export async function fetchSources(orgId: string, agentId: string) {
-  const res = await fetch(base(orgId, agentId), { credentials: "include" });
+  const res = await api.organizations[":id"].agents[":agentId"].sources.$get({
+    param: { id: orgId, agentId },
+  });
   if (!res.ok) throw await toApiError(res);
-  return sourcesSchema.parse(await res.json()).sources;
+  return (await res.json()).sources;
 }
 
 /** One raw status request; use fetchSourceStatus, which retries. */

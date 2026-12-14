@@ -9,6 +9,8 @@ import { SeasonPackTab } from "./season-pack-tab";
 
 import type { Root } from "react-dom/client";
 
+// knowledge-api imports the typed client, which checks env on import.
+vi.mock("~/lib/api/client", () => ({ api: {} }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
