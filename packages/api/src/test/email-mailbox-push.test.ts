@@ -797,6 +797,34 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(results.reduce((a, b) => a + b, 0)).toBe(1);
   });
 
+  it("holds the cursor when the token expires mid-sync (401), so nothing is lost", async () => {
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "110" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    fixtures.gmailHistory = [
+      { id: "111", messages: ["before401"] },
+      { id: "112", messages: ["expired"] },
+      { id: "113", messages: ["after401"] },
+    ];
+    fixtures.gmailMessages = {
+      before401: { text: "Before the expiry" },
+      expired: { status: 401 },
+      after401: { text: "After the expiry" },
+    };
+    await syncMailbox(gmailMailboxId, runtime);
+    await flush();
+    const texts = (await inboxMessages(gmailInboxId)).map((r) => r.content);
+    expect(texts).toContain("Before the expiry");
+    expect(texts).not.toContain("After the expiry");
+    const [row] = await db
+      .select()
+      .from(emailMailbox)
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    // Resumes at the record before the 401: "expired" is fetched again.
+    expect(row?.syncCursor).toBe("111");
+  });
+
   it("acks an authentic notification for a disabled mailbox (no Graph retries)", async () => {
     await db
       .update(emailMailbox)

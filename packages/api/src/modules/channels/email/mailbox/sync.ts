@@ -41,11 +41,19 @@ export {
 
 const MAX_MESSAGES_PER_SYNC = 50;
 
-/** Worth retrying (5xx, 429, network); anything else is skipped. */
+/**
+ * Worth retrying (5xx, 429, network, or 401: the token expired mid-sync and
+ * the next sync refreshes it); anything else is skipped.
+ */
 function isTransient(error: unknown): boolean {
   if (!isMailboxProviderError(error)) return true;
   if (error.code !== "http_error") return false;
-  return error.status === null || error.status === 429 || error.status >= 500;
+  return (
+    error.status === null ||
+    error.status === 401 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
 }
 
 type IngestOutcome = "stored" | "skipped" | "transient";
