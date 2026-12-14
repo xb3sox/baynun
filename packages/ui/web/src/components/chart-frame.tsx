@@ -151,28 +151,31 @@ export function ChartFrame<TDatum extends Record<string, unknown>>({
         {summary}
       </figcaption>
       {hasData && (
-        <table className="sr-only">
-          <thead>
-            <tr>
-              <th scope="col">{xLabel}</th>
-              {series.map((s) => (
-                <th key={s.key} scope="col">
-                  {s.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((datum, index) => (
-              <tr key={index}>
-                <th scope="row">{formatCategory(datum[xKey])}</th>
+        // A table cannot shrink to `sr-only` size and would widen the page.
+        <div className="sr-only">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{xLabel}</th>
                 {series.map((s) => (
-                  <td key={s.key}>{formatCell(datum[s.key], formatter)}</td>
+                  <th key={s.key} scope="col">
+                    {s.label}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.map((datum, index) => (
+                <tr key={index}>
+                  <th scope="row">{formatCategory(datum[xKey])}</th>
+                  {series.map((s) => (
+                    <td key={s.key}>{formatCell(datum[s.key], formatter)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </figure>
   );

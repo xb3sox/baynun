@@ -91,6 +91,7 @@
         "URL",
         "PORT",
         "E2E_BASE_URL",
+        "E2E_UPDATE_TOKENS",
         "E2E_USER_EMAIL",
         "E2E_USER_PASSWORD",
         "VISUAL_TEXT_LOG",

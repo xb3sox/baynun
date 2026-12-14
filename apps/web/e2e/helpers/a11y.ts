@@ -4,6 +4,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { localized } from "../constants";
 
 import type { MatrixRoute, MatrixTheme } from "../routes";
+import type { tokenBaseline } from "./ux-gates";
 
 /** WCAG 2.0/2.1/2.2 A and AA rules. */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -69,6 +70,8 @@ interface RouteCheck {
    * dashboard joins once its user data is isolated in `<bdi>`.
    */
   checkLatin?: boolean;
+  /** Token drift baseline of this test (#357), from `tokenBaseline`. */
+  tokens?: ReturnType<typeof tokenBaseline>;
 }
 
 /**
@@ -102,18 +105,13 @@ const findLatinText = (page: Page) =>
     return [...found];
   });
 
-/**
- * Opens one route of the matrix and checks it without stopping the test
- * (soft assertions, so one run reports every failing route): locale and
- * direction, theme, no horizontal overflow and no axe violations. Attaches a full-page
- * screenshot to the report, which CI uploads as an artifact.
- */
-export const checkRoute = async (
+/** Opens a route in a locale and waits for its content and fonts. */
+export const openRoute = async (
   page: Page,
-  testInfo: TestInfo,
-  { locale, dir, theme, viewport, route, checkLatin = false }: RouteCheck,
+  route: MatrixRoute,
+  locale: string,
+  label: string,
 ) => {
-  const label = `${locale}-${theme}-${viewport}-${route.name}`;
   await page.goto(localized(route.path, locale));
   await page.waitForLoadState("load");
   if (route.ready) {
@@ -122,6 +120,30 @@ export const checkRoute = async (
       .toBeVisible({ timeout: 15_000 });
   }
   await page.evaluate(() => document.fonts.ready);
+};
+
+/**
+ * Opens one route of the matrix and checks it without stopping the test
+ * (soft assertions, so one run reports every failing route): locale and
+ * direction, theme, no horizontal overflow, no axe violations, Latin text
+ * in Arabic and token drift. Attaches a full-page
+ * screenshot to the report, which CI uploads as an artifact.
+ */
+export const checkRoute = async (
+  page: Page,
+  testInfo: TestInfo,
+  {
+    locale,
+    dir,
+    theme,
+    viewport,
+    route,
+    checkLatin = false,
+    tokens,
+  }: RouteCheck,
+) => {
+  const label = `${locale}-${theme}-${viewport}-${route.name}`;
+  await openRoute(page, route, locale, label);
 
   const html = page.locator("html");
   await expect.soft(html, `${label}: dir`).toHaveAttribute("dir", dir);
@@ -180,4 +202,8 @@ export const checkRoute = async (
     body: screenshot,
     contentType: "image/png",
   });
+
+  // Token drift (#357): no colour, radius or font size beyond the baseline.
+  // Last: it settles running animations, which changes the page.
+  await tokens?.check(page, route, label);
 };

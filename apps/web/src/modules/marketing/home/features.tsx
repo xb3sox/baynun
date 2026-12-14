@@ -86,7 +86,7 @@ export const Features = async () => {
             icon,
             label: t(`landing.features.tabs.${value}.label`),
             panel: (
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-12">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-12">
                 <div className="flex flex-col gap-3 lg:pt-6">
                   <h3 className="font-heading text-xl font-bold text-balance">
                     {t(`landing.features.tabs.${value}.title`)}
