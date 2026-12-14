@@ -1,6 +1,6 @@
 {
-  "id": "624916aa-8388-4fcc-a8b4-05c76269f962",
-  "prevId": "8b855943-c517-4289-897a-7c34b789dee5",
+  "id": "6d801c1d-44e8-49ef-ae17-07d3f4eb2287",
+  "prevId": "ac00da1b-af3b-4ade-be8f-b4fd44678ec8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5961,6 +5961,239 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.email_mailbox": {
+      "name": "email_mailbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_channel_id": {
+          "name": "email_channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "email_mailbox_provider",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_email": {
+          "name": "account_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tokens_encrypted": {
+          "name": "tokens_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "push_subscription_id": {
+          "name": "push_subscription_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_client_state_hash": {
+          "name": "push_client_state_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_expires_at": {
+          "name": "push_expires_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sync_cursor": {
+          "name": "sync_cursor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "channel_connection_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'connected'"
+        },
+        "disabled_reason": {
+          "name": "disabled_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "email_mailbox_email_channel_idx": {
+          "name": "email_mailbox_email_channel_idx",
+          "columns": [
+            {
+              "expression": "email_channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_mailbox_provider_account_idx": {
+          "name": "email_mailbox_provider_account_idx",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_mailbox_push_subscription_idx": {
+          "name": "email_mailbox_push_subscription_idx",
+          "columns": [
+            {
+              "expression": "push_subscription_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_mailbox_workspace_idx": {
+          "name": "email_mailbox_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "email_mailbox_workspace_id_organization_id_fk": {
+          "name": "email_mailbox_workspace_id_organization_id_fk",
+          "tableFrom": "email_mailbox",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "email_mailbox_email_channel_id_email_channel_id_fk": {
+          "name": "email_mailbox_email_channel_id_email_channel_id_fk",
+          "tableFrom": "email_mailbox",
+          "tableTo": "email_channel",
+          "columnsFrom": [
+            "email_channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "email_mailbox_created_by_user_id_fk": {
+          "name": "email_mailbox_created_by_user_id_fk",
+          "tableFrom": "email_mailbox",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.meta_channel": {
       "name": "meta_channel",
       "schema": "",
@@ -7836,6 +8069,58 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.widget_identity_secret": {
+      "name": "widget_identity_secret",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "secret_encrypted": {
+          "name": "secret_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "rotated_at": {
+          "name": "rotated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "widget_identity_secret_workspace_id_organization_id_fk": {
+          "name": "widget_identity_secret_workspace_id_organization_id_fk",
+          "tableFrom": "widget_identity_secret",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.demo_bot": {
       "name": "demo_bot",
       "schema": "",
@@ -8281,6 +8566,12 @@
           "notNull": true,
           "default": false
         },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "custom_fields": {
           "name": "custom_fields",
           "type": "jsonb",
@@ -8363,6 +8654,28 @@
           ],
           "isUnique": true,
           "where": "\"contact\".\"email_trusted\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_workspace_external_id_idx": {
+          "name": "contact_workspace_external_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"contact\".\"external_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -18188,6 +18501,14 @@
       "schema": "public",
       "values": [
         "whatsapp"
+      ]
+    },
+    "public.email_mailbox_provider": {
+      "name": "email_mailbox_provider",
+      "schema": "public",
+      "values": [
+        "gmail",
+        "outlook"
       ]
     },
     "public.email_reply_mode": {

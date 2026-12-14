@@ -56,6 +56,7 @@ import {
   dataSource,
   documentChunk,
   emailChannel,
+  emailMailbox,
   embeddingMigrationStage,
   helpdeskConnection,
   helpdeskTicket,
@@ -253,6 +254,7 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   abandoned_cart_setting: ERASED,
   whatsapp_event_send: ERASED,
   email_channel: ERASED,
+  email_mailbox: ERASED,
   telegram_channel: ERASED,
   // Widget identity secret (issue #514): no contact data; cascades from the
   // workspace.
@@ -1178,6 +1180,21 @@ async function seedWorkspace(
     })
     .returning();
   t(emailChannel, inbox!.id);
+
+  const [mailbox] = await db
+    .insert(emailMailbox)
+    .values({
+      workspaceId,
+      emailChannelId: inbox!.id,
+      provider: "gmail",
+      accountEmail: `support-${tag}@example.com`,
+      accountId: `support-${tag}@example.com`,
+      tokensEncrypted: "not-a-real-ciphertext",
+      accessTokenExpiresAt: new Date(),
+      scope: "https://www.googleapis.com/auth/gmail.modify",
+    })
+    .returning();
+  t(emailMailbox, mailbox!.id);
 
   const [telegramBot] = await db
     .insert(telegramChannel)
