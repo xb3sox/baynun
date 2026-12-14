@@ -20,6 +20,10 @@ import {
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
+  connectorReturnPathSchema,
+  connectorReturnUrl,
+} from "../connector-oauth-state";
+import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
@@ -73,6 +77,11 @@ export function setNotionKnowledgeForTest(input: {
 const requireNotionEnabled = createMiddleware(async (c, next) => {
   if (!isNotionKnowledgeEnabled()) return c.notFound();
   await next();
+});
+
+/** Where the browser comes back to (default: the dashboard). */
+const authorizeSchema = z.object({
+  returnPath: connectorReturnPathSchema.optional(),
 });
 
 const callbackQuerySchema = z.object({
@@ -168,7 +177,7 @@ export const notionCallbackRouter = new Hono().get(
       token,
       requestMeta: extractRequestAuditMeta(c),
     });
-    return c.redirect(`${config.baseUrl}/dashboard?notion=connected`, 302);
+    return c.redirect(connectorReturnUrl(config.baseUrl, state, "notion"), 302);
   },
 );
 
@@ -182,10 +191,14 @@ export const notionRouter = new Hono()
       permissions: { knowledge: ["create"] },
     })(c, next),
   )
-  .post("/authorize", async (c) => {
+  .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getNotionConfig();
     const state = createNotionState(
-      { workspaceId: c.req.param("id") ?? "", userId: c.var.user.id },
+      {
+        workspaceId: c.req.param("id") ?? "",
+        userId: c.var.user.id,
+        returnPath: c.req.valid("json").returnPath,
+      },
       config.clientSecret,
     );
     const url = buildNotionAuthorizeUrl({
