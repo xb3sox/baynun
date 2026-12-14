@@ -25,7 +25,10 @@ locals {
     WORKER_DRAIN_MS = "8000"
     # One JSON line per log entry with `severity`, for Cloud Logging (#700).
     LOG_FORMAT = "json"
-  }, var.app_env)
+    }, var.app_env, {
+    # Worker errors go to the web app's PostHog project (#702).
+    for k, v in var.web_env : k => v if startswith(k, "NEXT_PUBLIC_POSTHOG_")
+  })
   web_env = merge(local.base_env, {
     NEXT_PUBLIC_URL = local.public_url
     LOG_FORMAT      = "json"

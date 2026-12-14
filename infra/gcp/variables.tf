@@ -92,7 +92,7 @@ variable "app_env" {
 }
 
 variable "web_env" {
-  description = "Non-secret settings for the web service and image build only (CONTACT_EMAIL, NEXT_PUBLIC_*)."
+  description = "Non-secret settings for the web service and image build only (CONTACT_EMAIL, NEXT_PUBLIC_*); NEXT_PUBLIC_POSTHOG_* also go to the worker."
   type        = map(string)
   default     = {}
 }
