@@ -216,3 +216,32 @@ test("a history read still in flight at a user switch is dropped", async ({
   await expect(page.getByText("A private")).toHaveCount(0);
   await expect(page.getByText("A answer")).toHaveCount(0);
 });
+
+test("a failed message's retry does not survive a user switch", async ({
+  page,
+}) => {
+  const streams = await stubSiteAndApi(page, {
+    preChat: false,
+    onStream: async (route) => {
+      await route.fulfill({ status: 500, headers: CORS, json: {} });
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "A only");
+  await expect.poll(() => streams.length).toBe(1);
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+
+  await page.evaluate(() => {
+    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
+      .WasilWidgetConfig;
+    if (config) config.identity = { userId: "user-b", signature: "bb" };
+  });
+  // B clicks the retry A left behind: nothing of A's goes out as B.
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await page.waitForTimeout(300);
+  expect(streams.filter((call) => call.user === "user-b")).toEqual([]);
+});

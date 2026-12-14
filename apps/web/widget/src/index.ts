@@ -318,6 +318,8 @@ function boot() {
     const preInputs: Partial<Record<PreKey, HTMLInputElement>> = {};
     const preErrs: Partial<Record<PreKey, HTMLElement>> = {};
 
+    /** Bumped when the site's user changes: stale retries check it. */
+    let visitorGen = 0;
     const needsPre = () => {
       // First: a changed site user clears `pre` (see forgetVisitor).
       const live = liveSession();
@@ -888,7 +890,16 @@ function boot() {
      * The site's user changed (#514): drop everything that was theirs, the
      * conversation and the pre-chat answers, typed fields and held turn too.
      */
+    /** Runs `action` only if the site's user is still the one it was made for. */
+    function retryAs(gen: number, action: () => void) {
+      return () => {
+        liveSession();
+        if (gen === visitorGen) action();
+      };
+    }
+
     function forgetVisitor() {
+      visitorGen += 1;
       if (session) expire();
       pre = null;
       held = null;
@@ -897,6 +908,8 @@ function boot() {
       for (const key of Object.keys(preInputs) as PreKey[]) {
         delete preInputs[key];
       }
+      // A retry left by the previous user must not resend their text.
+      if (errRow) showError(null);
       updateView();
     }
 
@@ -1355,7 +1368,9 @@ function boot() {
         shown.el?.classList.add("failed");
         showError(
           kind,
-          canRetry ? () => void send(text, userMsg) : undefined,
+          canRetry
+            ? retryAs(visitorGen, () => void send(text, userMsg))
+            : undefined,
           message,
         );
       };
