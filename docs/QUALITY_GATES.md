@@ -100,7 +100,7 @@ Run inside the E2E route matrix (`apps/web/e2e/routes.ts`,
 | 320 px / 200 % zoom | reflow with no clipping                                                                                                                                                                                 | Planned (#357)      |
 | Performance         | LCP ≤ 2.5 s, CLS ≤ 0.1, INP ≤ 200 ms (mobile)                                                                                                                                                           | Partial (#97), §3.6 |
 
-Visual baselines live in `apps/web/e2e/__screenshots__/` and come from CI (Chrome on Linux): a failing run uploads `*-actual.png` in the `e2e-web-chrome-results` artifact. Change them only in an owner-approved PR. The Founding-50 block on `/pricing` closes on 2027-02-01 (`FOUNDING_OFFER.signBefore`): the `pricing-*` baselines must be regenerated then.
+Visual baselines live in `apps/web/e2e/__screenshots__/` and come from CI (Chrome on Linux, `ubuntu-24.04`): add the `update-visual-baselines` label to a PR and `visual-baselines.yml` renders them read-only, checks they are stable, and commits the changed PNGs to the branch. Retrigger CI after that commit (a bot push starts no workflow) and review the PNG diff. Change them only in an owner-approved PR. The Founding-50 block on `/pricing` closes on 2027-02-01 (`FOUNDING_OFFER.signBefore`): the `pricing-*` baselines must be regenerated then.
 
 ### 3.6 Performance budgets (#97)
 
