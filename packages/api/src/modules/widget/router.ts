@@ -613,6 +613,8 @@ export const widgetRouter = new Hono()
     );
     if (embedOrigin) await recordWidgetEmbed(found.id, embedOrigin);
 
+    // The load-test probe reads it here, so it never spends a chat turn.
+    if (isAiOffline()) c.header("X-Ai-Offline", "true");
     return c.json({ agent: await serializePublicAgent(found) });
   })
   .get("/:agentId/conversations/:conversationId/messages", async (c) => {
