@@ -750,6 +750,13 @@
       "when": 1797265501779,
       "tag": "0106_org_data_region",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797266859388,
+      "tag": "0107_abandoned_cart",
+      "breakpoints": true
     }
   ]
 }
