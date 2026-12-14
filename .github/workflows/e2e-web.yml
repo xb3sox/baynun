@@ -34,13 +34,17 @@ env:
 
 jobs:
   e2e:
-    name: ${{ matrix.project }}
+    name: ${{ matrix.project }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # WebKit runs the single-worker suite about twice as slowly as
+      # Chromium (~28 min of tests), so Safari is split in three shards to
+      # stay well under the job limit (#769). Shards split in file order and
+      # the slow signed-in specs come last, so two left one at ~20 min.
       matrix:
-        project: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome","firefox","safari"]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"chrome","shard":1,"shards":1}]' || '[{"project":"chrome","shard":1,"shards":1},{"project":"firefox","shard":1,"shards":1},{"project":"safari","shard":1,"shards":3},{"project":"safari","shard":2,"shards":3},{"project":"safari","shard":3,"shards":3}]') }}
 
     steps:
       - name: ✅ Checkout code
@@ -76,13 +80,13 @@ jobs:
           pnpm --filter web exec playwright install --with-deps "$browser"
 
       - name: 🧪 Run E2E
-        run: pnpm with-env pnpm --filter web exec playwright test --project='${{ matrix.project }}*'
+        run: pnpm with-env pnpm --filter web exec playwright test --project='${{ matrix.project }}*' --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       - name: 📎 Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-web-${{ matrix.project }}-report
+          name: e2e-web-${{ matrix.project }}-${{ matrix.shard }}-report
           path: apps/web/e2e/playwright-report/
           retention-days: 7
           if-no-files-found: ignore
@@ -91,7 +95,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-web-${{ matrix.project }}-results
+          name: e2e-web-${{ matrix.project }}-${{ matrix.shard }}-results
           path: apps/web/e2e/test-results/
           retention-days: 7
           if-no-files-found: ignore

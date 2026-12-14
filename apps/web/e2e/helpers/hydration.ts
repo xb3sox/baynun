@@ -15,18 +15,35 @@ import {
  * empty, and only React enables it. Once it is enabled, React owns the form,
  * so the submit goes through React rather than a native form post. WebKit
  * hydrates later than Chromium, and a click before hydration was lost.
- *
- * On failure the error lists what the page reported meanwhile (page errors,
- * failed or rejected requests, document loads), so a page that never
- * hydrates explains itself.
  */
 export const fillPasswordWhenHydrated = async (
   page: Page,
   field: Locator,
   value: string,
   toggleName: string | RegExp = "Show password",
+) =>
+  fillWhenHydrated(
+    page,
+    field,
+    value,
+    page.getByRole("button", { name: toggleName }),
+  );
+
+/**
+ * Fills `field` until `ready` (a control only React enables once it holds
+ * the value, e.g. a Send button) is enabled: React has hydrated and owns
+ * the value, so a following Enter or click goes through React.
+ *
+ * On failure the error lists what the page reported meanwhile (page errors,
+ * failed or rejected requests, document loads), so a page that never
+ * hydrates explains itself.
+ */
+export const fillWhenHydrated = async (
+  page: Page,
+  field: Locator,
+  value: string,
+  ready: Locator,
 ) => {
-  const toggle = page.getByRole("button", { name: toggleName });
   const events: string[] = [];
   const onPageError = (error: Error) =>
     events.push(`pageerror: ${error.name}: ${error.message}`);
@@ -55,10 +72,10 @@ export const fillPasswordWhenHydrated = async (
       // Clear first: a fill before hydration leaves the value in the DOM,
       // React's input tracker adopts it on hydration, and refilling the same
       // value then fires no change, so React state stays empty (seen in
-      // WebKit, which hydrates later: the toggle never enabled).
+      // WebKit, which hydrates later: the control never enabled).
       await field.clear();
       await field.fill(value);
-      await expect(toggle).toBeEnabled({ timeout: 1_000 });
+      await expect(ready).toBeEnabled({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
   } catch (error) {
     const context = events.length
