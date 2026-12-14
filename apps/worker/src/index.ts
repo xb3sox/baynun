@@ -56,7 +56,7 @@ import { dataSource, dbClockUtc, ingestionJob } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger, safeErrorSummary } from "@workspace/shared/logger";
 
-import { DEFAULT_DRAIN_TIMEOUT_MS } from "./drain";
+import { DEFAULT_DRAIN_TIMEOUT_MS, flushBudgetMs } from "./drain";
 import { startHeartbeat } from "./heartbeat";
 
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
@@ -545,6 +545,11 @@ export interface RunWorkerOptions extends WorkerLoopOptions {
   livenessIntervalMs?: number;
   /** `Worker heartbeat` log interval (default 5 min) for Cloud Run alerts. */
   heartbeatIntervalMs?: number;
+  /**
+   * Sends pending error-tracking events (#702), waiting at most the given
+   * time; called once on the way out, within the drain deadline.
+   */
+  flushErrors?: (timeoutMs: number) => Promise<void>;
 }
 
 /**
@@ -611,12 +616,14 @@ export async function runWorker(
   });
 
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  let drainDeadline: number | undefined;
   try {
     const finished = await Promise.race([loop, aborted]);
     if (!finished) {
       // Shutdown started: stop reporting alive and bound the drain.
       clearInterval(liveness);
       stopHeartbeat();
+      drainDeadline = Date.now() + drainTimeoutMs;
       const deadline = new Promise<false>((resolve) => {
         drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
       });
@@ -640,6 +647,10 @@ export async function runWorker(
       exitCode = 1;
       logger.error(safeErrorSummary(error), "Closing the database pool failed");
     }
+    // Last, so a pool-close error above is sent too.
+    await options
+      .flushErrors?.(flushBudgetMs(drainTimeoutMs, drainDeadline))
+      .catch(() => undefined);
   }
   return exitCode;
 }
