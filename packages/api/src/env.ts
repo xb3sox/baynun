@@ -103,6 +103,8 @@ export const preset = {
       .trim()
       .regex(/^[A-Za-z0-9.-]{1,64}$/)
       .optional(),
+    // Per-contact memory (issue #603): reflections written and read only when "true".
+    CONTACT_MEMORY_ENABLED: z.stringbool().optional(),
     // Local development and tests only: the WhatsApp simulator is always off in production.
     WHATSAPP_SIMULATOR_ENABLED: z.stringbool().optional(),
     // Messenger and Instagram DMs (issue #107): the platform's Meta app.

@@ -14,6 +14,7 @@ import { staffActorOf } from "../leads/router";
 import { MAX_IMPORT_BYTES, MAX_NAME_CHARS } from "./csv";
 import { FIELD_KEY, MAX_SELECT_OPTIONS } from "./fields";
 import { contactFilterParam, contactFilterSchema } from "./filters";
+import { deleteContactMemory } from "./memory";
 import {
   addContactNote,
   createContactField,
@@ -287,6 +288,22 @@ export const contactsRouter = new Hono<{ Variables: { user: User } }>()
         },
         201,
       ),
+  )
+  // Contact memory (issue #603): an admin or the owner forgets one
+  // reflection, or all of them.
+  .delete("/:contactId/memory", member(MemberRole.ADMIN), async (c) =>
+    c.json(
+      await deleteContactMemory(staffActorOf(c), c.req.param("contactId")),
+    ),
+  )
+  .delete("/:contactId/memory/:memoryId", member(MemberRole.ADMIN), async (c) =>
+    c.json(
+      await deleteContactMemory(
+        staffActorOf(c),
+        c.req.param("contactId"),
+        c.req.param("memoryId"),
+      ),
+    ),
   )
   .delete("/:contactId/notes/:noteId", member(), async (c) => {
     await deleteContactNote(

@@ -15,7 +15,9 @@ import {
   CONVERSATION_SENTIMENTS,
 } from "@workspace/db/schema";
 
+import { redactContactDetails } from "../challenge/scoreboard";
 import { estimateTokens } from "../chat/model-gateway";
+import { scrubPii } from "../core/adapters/trace-adapter";
 
 import type {
   AgentAnalysisField,
@@ -41,6 +43,15 @@ export interface ExtractedAnalysis {
   /** The model's proposal; `deriveConversationOutcome` settles it. */
   outcome: ConversationOutcome;
   fields: Record<string, ConversationAnalysisFieldValue>;
+  /** Asked for an identified contact only (issue #603); null when empty. */
+  reflection?: ContactReflection | null;
+}
+
+/** Post-conversation reflection for the contact's memory (issue #603). */
+export interface ContactReflection {
+  happened: string;
+  why: string;
+  nextStep: string;
 }
 
 export interface AnalysisUsage {
@@ -58,6 +69,8 @@ export const ANALYSIS_TIMEOUT_MS = 30_000;
 export const ANALYSIS_TRANSCRIPT_MAX_CHARS = 12_000;
 const LABEL_MAX = { intent: 80, topic: 60 } as const;
 const TEXT_VALUE_MAX = 200;
+/** Each reflection part is cut to this many characters. */
+export const REFLECTION_PART_MAX = 240;
 
 const ROLE_NAMES: Record<TranscriptLine["role"], string> = {
   visitor: "customer",
@@ -88,11 +101,20 @@ function customFieldSchema(field: AgentAnalysisField) {
   }
 }
 
+const REFLECTION_SCHEMA = z.object({
+  happened: z.string(),
+  why: z.string(),
+  nextStep: z.string(),
+});
+
 /**
  * The output schema: every custom field is nullable (unknown from the
  * conversation). Lenient on lengths and dates; `normalizeAnalysis` cleans.
  */
-export function buildAnalysisOutputSchema(fields: AgentAnalysisField[]) {
+export function buildAnalysisOutputSchema(
+  fields: AgentAnalysisField[],
+  reflect = false,
+) {
   const base = {
     sentiment: z.enum(CONVERSATION_SENTIMENTS),
     intent: z.string(),
@@ -101,6 +123,12 @@ export function buildAnalysisOutputSchema(fields: AgentAnalysisField[]) {
     // A missing or unknown outcome must not lose the rest of the analysis:
     // `ongoing` (claims nothing), which `deriveConversationOutcome` settles.
     outcome: z.enum(CONVERSATION_OUTCOMES).catch("ongoing"),
+    // A malformed reflection never loses the analysis: none is stored.
+    ...(reflect
+      ? {
+          reflection: REFLECTION_SCHEMA.nullable().catch(null),
+        }
+      : {}),
   };
   if (fields.length === 0) return z.object(base);
   return z.object({
@@ -130,6 +158,8 @@ export function buildAnalysisPrompt(input: {
   language: "ar" | "en";
   fields: AgentAnalysisField[];
   transcript: TranscriptLine[];
+  /** Also ask for the contact's reflection (issue #603). */
+  reflect?: boolean;
 }): { system: string; prompt: string } {
   const language = LANGUAGE_NAMES[input.language];
   const system = [
@@ -143,6 +173,11 @@ export function buildAnalysisPrompt(input: {
     ...(input.fields.length > 0
       ? [
           "- fields: the custom values listed below; null when the conversation does not say.",
+        ]
+      : []),
+    ...(input.reflect
+      ? [
+          "- reflection: a short note the assistant reads the next time this customer returns, one sentence each: happened (what the customer asked and what was done), why (why it ended that way), nextStep (what to do or check next time). Never include passwords, codes, card or payment details, ID numbers, phone numbers or email addresses. null when nothing worth remembering happened.",
         ]
       : []),
     `Write intent and topic in ${language}, whatever language the customer used, with the same wording for the same subject. Use lowercase for English labels.`,
@@ -208,6 +243,27 @@ function normalizeFieldValue(
   }
 }
 
+/** One reflection part: single-spaced, secrets and contact details cut. */
+export function normalizeReflectionPart(value: string): string {
+  return redactContactDetails(scrubPii(value.normalize("NFKC")))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, REFLECTION_PART_MAX)
+    .trim();
+}
+
+function normalizeReflection(value: unknown): ContactReflection | null {
+  const parsed = REFLECTION_SCHEMA.safeParse(value);
+  if (!parsed.success) return null;
+  const raw = parsed.data;
+  const reflection = {
+    happened: normalizeReflectionPart(raw.happened),
+    why: normalizeReflectionPart(raw.why),
+    nextStep: normalizeReflectionPart(raw.nextStep),
+  };
+  return reflection.happened ? reflection : null;
+}
+
 function normalizeAnalysis(
   output: {
     sentiment: ConversationSentiment;
@@ -216,10 +272,13 @@ function normalizeAnalysis(
     needsFollowUp: boolean;
     outcome: ConversationOutcome;
     fields?: Record<string, unknown>;
+    reflection?: unknown;
   },
   fields: AgentAnalysisField[],
+  reflect: boolean,
 ): ExtractedAnalysis {
   return {
+    ...(reflect ? { reflection: normalizeReflection(output.reflection) } : {}),
     sentiment: output.sentiment,
     intent: normalizeAnalysisLabel(output.intent, LABEL_MAX.intent),
     topic: normalizeAnalysisLabel(output.topic, LABEL_MAX.topic),
@@ -247,8 +306,10 @@ export async function extractConversationAnalysis(input: {
   language: "ar" | "en";
   fields: AgentAnalysisField[];
   transcript: TranscriptLine[];
+  reflect?: boolean;
   timeoutMs?: number;
 }): Promise<ExtractionResult> {
+  const reflect = input.reflect === true;
   const { system, prompt } = buildAnalysisPrompt(input);
   const timeout = AbortSignal.timeout(input.timeoutMs ?? ANALYSIS_TIMEOUT_MS);
   try {
@@ -257,14 +318,14 @@ export async function extractConversationAnalysis(input: {
       system,
       prompt,
       output: Output.object({
-        schema: buildAnalysisOutputSchema(input.fields),
+        schema: buildAnalysisOutputSchema(input.fields, reflect),
         name: "conversation_analysis",
       }),
       abortSignal: timeout,
     });
     return {
       ok: true,
-      analysis: normalizeAnalysis(res.output, input.fields),
+      analysis: normalizeAnalysis(res.output, input.fields, reflect),
       usage: {
         promptTokens:
           res.usage.inputTokens ?? estimateTokens(`${system}\n${prompt}`),

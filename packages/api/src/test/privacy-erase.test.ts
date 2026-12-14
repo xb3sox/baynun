@@ -45,6 +45,7 @@ import {
   chatwootMapping,
   contact,
   contactField,
+  contactMemory,
   contactNote,
   contactSegment,
   conversation,
@@ -187,6 +188,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   // the workspace; staff notes from the workspace and from their contact.
   contact_field: ERASED,
   contact_note: ERASED,
+  // Per-contact memory (issue #603): model-written reflections cascade from
+  // the workspace, the contact and the conversation.
+  contact_memory: ERASED,
   contact_segment: ERASED,
   conversation: ERASED,
   // Workspace-defined inbox statuses (issue #518), no contact data: cascade
@@ -690,6 +694,18 @@ async function seedWorkspace(
     topic: "opening hours",
   });
   t(conversationAnalysis, conversationId, "conversation_id");
+  const [baseMemory] = await db
+    .insert(contactMemory)
+    .values({
+      workspaceId,
+      contactId: baseContact!.id,
+      conversationId,
+      happened: "Asked about opening hours",
+      why: "Planning a visit",
+      nextStep: "None",
+    })
+    .returning();
+  t(contactMemory, baseMemory!.id);
 
   const [msg] = await db
     .insert(message)
@@ -1757,6 +1773,18 @@ async function seedTargetContact(
     fields: { phone: { name: "Phone", value: TARGET.phone } },
   });
   t(conversationAnalysis, conv1, "conversation_id");
+  const [targetMemory] = await db
+    .insert(contactMemory)
+    .values({
+      workspaceId,
+      contactId,
+      conversationId: conv1,
+      happened: "Complained about a late order",
+      why: "The courier was delayed",
+      nextStep: "Offer a refund",
+    })
+    .returning();
+  t(contactMemory, targetMemory!.id);
 
   // The same visitor's earlier widget chat, before they left their details:
   // never linked to the contact, but their own words.
