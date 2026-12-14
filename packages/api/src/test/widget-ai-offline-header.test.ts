@@ -1,7 +1,8 @@
 /**
  * Issue #708: the widget chat stream sends `X-Ai-Offline: true` only while
  * chat and embeddings both run offline, so the staging load test can refuse
- * to start when a turn could reach a paid model.
+ * to start when a turn could reach a paid model. Issue #741: widget config
+ * sends it too, so the probe never needs a chat turn.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -114,6 +115,25 @@ describe("widget chat X-Ai-Offline header", () => {
   it("is absent when a live provider is configured", async () => {
     state.offline = false;
     const res = await sendTurn(`vis_live${RUN_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-ai-offline")).toBeNull();
+  });
+
+  const getConfig = () =>
+    appRouter.request(`${ORIGIN}/api/widget/${agentId}/config`, {
+      headers: { origin: SITE },
+    });
+
+  it("widget config says offline without a model call (#741)", async () => {
+    state.offline = true;
+    const res = await getConfig();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-ai-offline")).toBe("true");
+  });
+
+  it("widget config omits it when a live provider is configured (#741)", async () => {
+    state.offline = false;
+    const res = await getConfig();
     expect(res.status).toBe(200);
     expect(res.headers.get("x-ai-offline")).toBeNull();
   });

@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -19,18 +18,9 @@ import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { formatCount } from "~/modules/overview/lib/format";
 
-const inquirySchema = z.object({
-  id: z.string(),
-  sampleQuestion: z.string(),
-  occurrenceCount: z.number(),
-  lastSeenAt: z.string(),
-});
+import { inquiriesPath, openInquiriesQuery } from "../lib/inquiries";
 
-const inquiriesResponseSchema = z.object({
-  inquiries: z.array(inquirySchema),
-});
-
-type Inquiry = z.infer<typeof inquirySchema>;
+import type { Inquiry } from "../lib/inquiries";
 
 /**
  * Issue #90: questions the agent could not answer, grouped by a normalised
@@ -43,20 +33,10 @@ export function UnansweredQueue({ agentId }: { agentId: string }) {
   const queryClient = useQueryClient();
   const orgId = activeOrganization?.id ?? "";
   const orgSlug = activeOrganization?.slug ?? "";
-  const queryKey = ["agent-inquiries", orgId, agentId, "open"];
+  const openQuery = openInquiriesQuery(orgId, agentId);
+  const inquiriesQuery = useQuery(openQuery);
+  const { queryKey } = openQuery;
   const base = inquiriesPath(orgId, agentId);
-
-  const inquiriesQuery = useQuery({
-    queryKey,
-    enabled: !!orgId && !!agentId,
-    queryFn: async () => {
-      const res = await fetch(inquiriesPath(orgId, agentId, "?status=open"), {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(`Failed to load inquiries (${res.status})`);
-      return inquiriesResponseSchema.parse(await res.json());
-    },
-  });
 
   const refresh = () =>
     Promise.all([
@@ -166,10 +146,6 @@ export function UnansweredQueue({ agentId }: { agentId: string }) {
       )}
     </section>
   );
-}
-
-function inquiriesPath(orgId: string, agentId: string, suffix = "") {
-  return `/api/organizations/${orgId}/agents/${agentId}/inquiries${suffix}`;
 }
 
 function InquiryItem({

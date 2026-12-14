@@ -232,6 +232,8 @@ const conversationSummarySelect = {
     name: contact.name,
     email: contact.email,
     phone: contact.phone,
+    // The website's verified user id (issue #514); null when anonymous.
+    externalId: contact.externalId,
   },
   assignee: {
     id: user.id,
