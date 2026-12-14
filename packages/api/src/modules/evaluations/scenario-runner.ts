@@ -3,6 +3,7 @@ import {
   agent,
   agentEvalRun,
   agentEvalScenario,
+  agentRelease,
   agentVersion,
   aiCostEvent,
   organization,
@@ -41,6 +42,7 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
+import { createReplaySimulator, isFeedbackCase } from "./feedback-cases";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -331,17 +333,18 @@ export async function executeEvalRun(input: {
       isLive,
     );
     const gateway = input.gateway ?? createDefaultModelGateway();
-    const simulator =
+    const simulator = createReplaySimulator(
       input.simulator ??
-      (isLive
-        ? createModelCustomerSimulator({
-            gateway,
-            workspaceId: run.workspaceId,
-            agentId: run.agentId,
-            model: aiConfig.utilityModel,
-            onUsage: recordUsage,
-          })
-        : createScriptedCustomerSimulator());
+        (isLive
+          ? createModelCustomerSimulator({
+              gateway,
+              workspaceId: run.workspaceId,
+              agentId: run.agentId,
+              model: aiConfig.utilityModel,
+              onUsage: recordUsage,
+            })
+          : createScriptedCustomerSimulator()),
+    );
     const respond = await createAgentResponder({
       workspaceId: run.workspaceId,
       agent: foundAgent,
@@ -358,29 +361,65 @@ export async function executeEvalRun(input: {
       return reply;
     };
 
-    const results: EvalScenarioResult[] = [];
-    for (const scenario of scenarios) {
+    // Issue #611: feedback cases are also played on the live release's
+    // version, so the draft is scored against what customers get today.
+    const baselineVersion = scenarios.some(isFeedbackCase)
+      ? await liveVersionOf(run.agentId, run.versionId)
+      : null;
+    const respondBaseline = baselineVersion
+      ? await createAgentResponder({
+          workspaceId: run.workspaceId,
+          agent: foundAgent,
+          version: baselineVersion,
+          gateway,
+          recordUsage,
+          now: input.now,
+        })
+      : null;
+    const respondBaselineAndBeat: AgentResponder | null = respondBaseline
+      ? async (turn) => {
+          const reply = await respondBaseline(turn);
+          await touchRun(run.id);
+          return reply;
+        }
+      : null;
+
+    const play = async (
+      scenario: (typeof scenarios)[number],
+      respondWith: AgentResponder,
+    ) => {
       if (!(await touchRun(run.id))) throw new Error(RUN_CLOSED);
       // A live run is metered: it stops at the workspace's spend cap, as a
       // chat does, instead of spending past it.
       if (isLive && !(await checkWorkspaceSpendCap(run.workspaceId)).allowed) {
         throw new Error("The workspace reached its monthly AI spend cap");
       }
-      results.push(
-        await runScenario({
-          scenario,
-          simulator,
-          respond: respondAndBeat,
-          onError: (error) =>
-            logger.warn(
-              { error, runId: run.id, scenarioId: scenario.id },
-              "A simulated-customer chat could not be played",
-            ),
-        }),
-      );
+      return runScenario({
+        scenario,
+        simulator,
+        respond: respondWith,
+        onError: (error) =>
+          logger.warn(
+            { error, runId: run.id, scenarioId: scenario.id },
+            "A simulated-customer chat could not be played",
+          ),
+      });
+    };
+
+    const results: EvalScenarioResult[] = [];
+    for (const scenario of scenarios) {
+      const result = await play(scenario, respondAndBeat);
+      if (respondBaselineAndBeat && isFeedbackCase(scenario)) {
+        const baseline = await play(scenario, respondBaselineAndBeat);
+        result.baseline = baseline.error
+          ? { passed: false, error: baseline.error }
+          : { passed: baseline.passed };
+      }
+      results.push(result);
     }
     const passedCount = results.filter((result) => result.passed).length;
     await finishRun(run.id, {
+      baselineVersionId: baselineVersion?.id ?? null,
       status:
         results.length > 0 && passedCount === results.length
           ? "passed"
@@ -421,6 +460,7 @@ async function finishRun(
     scenarioCount?: number;
     passedCount?: number;
     results?: EvalScenarioResult[];
+    baselineVersionId?: string | null;
   },
 ): Promise<void> {
   const finished = await db
@@ -434,6 +474,25 @@ async function finishRun(
       "A simulated-customer run was closed before it finished: its results were not stored",
     );
   }
+}
+
+/**
+ * The version customers get today: the latest release's, unless it is the
+ * version under test (nothing to compare) or there is no release yet.
+ */
+async function liveVersionOf(
+  agentId: string,
+  testedVersionId: string,
+): Promise<VersionRow | null> {
+  const [live] = await db
+    .select({ version: agentVersion })
+    .from(agentRelease)
+    .innerJoin(agentVersion, eq(agentVersion.id, agentRelease.versionId))
+    .where(eq(agentRelease.agentId, agentId))
+    .orderBy(desc(agentRelease.publishedAt), desc(agentRelease.id))
+    .limit(1);
+  if (!live || live.version.id === testedVersionId) return null;
+  return live.version;
 }
 
 /** Runs with no heartbeat since this time were cut off. */

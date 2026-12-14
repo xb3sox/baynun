@@ -10,7 +10,11 @@ import {
 import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
 
-import type { EvalRunSummary, EvalScenarioResult } from "../lib/evals-api";
+import type {
+  EvalRunSummary,
+  EvalScenarioResult,
+  FeedbackComparison,
+} from "../lib/evals-api";
 
 const STATUS_VARIANTS = {
   running: "secondary",
@@ -99,6 +103,15 @@ export function RunResults({ results }: { results: EvalScenarioResult[] }) {
                 <Badge variant="outline">
                   {t(`agents.evals.dialects.${result.dialect}`)}
                 </Badge>
+                {result.baseline && (
+                  <Badge variant="outline">
+                    {t(
+                      result.baseline.passed
+                        ? "agents.evals.feedback.livePassed"
+                        : "agents.evals.feedback.liveFailed",
+                    )}
+                  </Badge>
+                )}
               </span>
             </span>
           </AccordionTrigger>
@@ -150,6 +163,60 @@ export function RunResults({ results }: { results: EvalScenarioResult[] }) {
         </AccordionItem>
       ))}
     </Accordion>
+  );
+}
+
+/**
+ * Issue #611: the draft scored against the live version on test cases saved
+ * from rated conversations, before it is released.
+ */
+export function FeedbackComparisonCard({
+  comparison,
+}: {
+  comparison: FeedbackComparison;
+}) {
+  const { t } = useTranslation("dashboard");
+  if (comparison.cases === 0) return null;
+  return (
+    <div className="bg-card flex flex-col gap-2 rounded-lg border p-4 text-sm">
+      <p className="font-medium">
+        {t("agents.evals.feedback.title", {
+          version: comparison.baselineVersionNumber,
+        })}
+      </p>
+      <p>
+        {t("agents.evals.feedback.scores", {
+          live: comparison.baselinePassed,
+          draft: comparison.candidatePassed,
+          total: comparison.cases,
+        })}
+      </p>
+      {comparison.changedFields.length > 0 && (
+        <p className="text-muted-foreground text-xs">
+          {t("agents.evals.feedback.changed", {
+            fields: comparison.changedFields.join(", "),
+          })}
+        </p>
+      )}
+      {comparison.regressions.length > 0 && (
+        <p className="text-destructive flex items-start gap-1.5">
+          <Icons.TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {t("agents.evals.feedback.regressions")}{" "}
+            <bdi dir="auto">{comparison.regressions.join("، ")}</bdi>
+          </span>
+        </p>
+      )}
+      {comparison.fixes.length > 0 && (
+        <p className="text-success flex items-start gap-1.5">
+          <Icons.CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {t("agents.evals.feedback.fixes")}{" "}
+            <bdi dir="auto">{comparison.fixes.join("، ")}</bdi>
+          </span>
+        </p>
+      )}
+    </div>
   );
 }
 

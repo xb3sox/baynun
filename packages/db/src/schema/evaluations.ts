@@ -12,6 +12,7 @@ import { generateId } from "@workspace/shared/utils";
 
 import { agent, agentVersion } from "./agents";
 import { organization, user } from "./auth";
+import { conversation } from "./conversations";
 
 /**
  * Simulated-customer tests (issue #511): the owner writes scenarios per
@@ -77,6 +78,11 @@ export interface EvalScenarioResult {
   /** The chat could not be played (provider failure): never a pass. */
   error?: string;
   transcript: EvalTranscriptTurn[];
+  /**
+   * Feedback cases (issue #611): the same case played on the live release's
+   * version (the run's `baselineVersionId`), to compare against.
+   */
+  baseline?: { passed: boolean; error?: string };
 }
 
 export const agentEvalScenario = pgTable(
@@ -101,6 +107,18 @@ export const agentEvalScenario = pgTable(
     /** The customer's first message; generated from the goal when null. */
     openingMessage: text(),
     maxTurns: integer().notNull().default(4),
+    /**
+     * Feedback cases (issue #611): the real customer's messages, contact
+     * details removed, replayed in order instead of a simulated customer.
+     */
+    customerTurns: jsonb().$type<string[]>(),
+    /**
+     * The marked conversation the case was saved from: erasing the
+     * conversation (privacy, retention) erases the case too.
+     */
+    sourceConversationId: text().references(() => conversation.id, {
+      onDelete: "cascade",
+    }),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp()
@@ -131,6 +149,10 @@ export const agentEvalRun = pgTable(
     scenarioCount: integer().notNull().default(0),
     passedCount: integer().notNull().default(0),
     results: jsonb().$type<EvalScenarioResult[]>().notNull().default([]),
+    /** Issue #611: the live release's version feedback cases were compared to. */
+    baselineVersionId: text().references(() => agentVersion.id, {
+      onDelete: "set null",
+    }),
     startedBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp().notNull().defaultNow(),
     /** Bumped while the run plays: a `running` run gone quiet was cut off. */

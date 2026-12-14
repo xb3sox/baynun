@@ -14,8 +14,13 @@ import {
   agent,
   agentEvalRun,
   agentEvalScenario,
+  agentRelease,
   agentVersion,
   aiCostEvent,
+  contact,
+  conversation,
+  message,
+  messageFeedback,
   organization,
   user,
 } from "@workspace/db/schema";
@@ -675,6 +680,219 @@ describe("simulated-customer tests (issue #511)", () => {
       { systemPrompt: "You help store customers." },
     );
     expect((await publish()).status).toBe(201);
+  });
+
+  it("turns rated conversations into test cases and scores the draft against the live version (issue #611)", async () => {
+    // The previous test published a release; edit the draft so they differ.
+    const edited = await call(
+      as("owner"),
+      "PATCH",
+      `/api/organizations/${workspaceId}/agents/${agentId}`,
+      { systemPrompt: "You help store customers. Be brief." },
+    );
+    expect(edited.status).toBe(200);
+
+    const [customer] = await db
+      .insert(contact)
+      .values({
+        workspaceId,
+        name: "Sara Al-Qahtani",
+        email: "sara.q@example.com",
+        phone: "+966501234567",
+      })
+      .returning();
+    const conversationIn = async (workspace: string, agentRef: string) => {
+      const [row] = await db
+        .insert(conversation)
+        .values({
+          workspaceId: workspace,
+          agentId: agentRef,
+          contactId: workspace === workspaceId ? customer!.id : null,
+          visitorId: `vis_611_${crypto.randomUUID().slice(0, 6)}`,
+          channel: "widget",
+        })
+        .returning();
+      return row!.id;
+    };
+    const rated = await conversationIn(workspaceId, agentId);
+    const thumbed = await conversationIn(workspaceId, agentId);
+    await db.insert(message).values([
+      {
+        conversationId: rated,
+        senderType: "visitor",
+        content: "Hi, I'm Sara. When does the store open?",
+        createdAt: new Date(Date.now() - 3000),
+      },
+      {
+        conversationId: rated,
+        senderType: "agent",
+        content: "I don't know.",
+        createdAt: new Date(Date.now() - 2000),
+      },
+      {
+        conversationId: rated,
+        senderType: "visitor",
+        content: "Email me at sara.q@example.com or call 0501234567",
+        createdAt: new Date(Date.now() - 1000),
+      },
+    ]);
+    const [thumbedReply] = await db
+      .insert(message)
+      .values([
+        { conversationId: thumbed, senderType: "visitor", content: "Hours?" },
+        { conversationId: thumbed, senderType: "agent", content: "9am [1]" },
+      ])
+      .returning();
+
+    const save = (actor: Actor, conversationId: string) =>
+      call(actor, "POST", evalsPath("/scenarios/from-conversation"), {
+        conversationId,
+        expectedOutcome: "answered",
+        expectedAnswer: "9am",
+      });
+
+    // Nobody rated it yet: nothing to learn from.
+    const unrated = await save(as("admin"), rated);
+    expect(unrated.status).toBe(422);
+    expect(await unrated.json()).toMatchObject({
+      code: "eval.conversation_not_rated",
+    });
+
+    // Any member marks the AI's handling good or bad; it is stored per
+    // conversation next to the customer's CSAT.
+    const mark = await call(
+      as("member"),
+      "PATCH",
+      `/api/organizations/${workspaceId}/inbox/conversations/${rated}`,
+      { ownerRating: "down" },
+    );
+    expect(mark.status).toBe(200);
+    expect(await mark.json()).toMatchObject({
+      conversation: { ownerRating: "down", csatRating: null },
+    });
+    const [markedRow] = await db
+      .select()
+      .from(conversation)
+      .where(eq(conversation.id, rated));
+    expect(markedRow).toMatchObject({
+      ownerRating: "down",
+      ownerRatedBy: as("member").id,
+    });
+    expect(markedRow?.ownerRatedAt).toBeInstanceOf(Date);
+
+    // Saving a case is an admin's job; personal data never reaches it.
+    expect((await save(as("member"), rated)).status).toBe(403);
+    const saved = await save(as("admin"), rated);
+    expect(saved.status).toBe(201);
+    const { scenario: savedCase, verdict } = z
+      .object({
+        scenario: z.object({
+          id: z.string(),
+          customerTurns: z.array(z.string()),
+          sourceConversationId: z.string(),
+          maxTurns: z.number(),
+          dialect: z.string(),
+          name: z.string(),
+          persona: z.string(),
+        }),
+        verdict: z.enum(["good", "bad"]),
+      })
+      .parse(await saved.json());
+    expect(verdict).toBe("bad");
+    expect(savedCase).toMatchObject({
+      customerTurns: [
+        "Hi, I'm •••. When does the store open?",
+        "Email me at ••• or call •••",
+      ],
+      sourceConversationId: rated,
+      maxTurns: 2,
+      dialect: "english",
+    });
+    expect(JSON.stringify(savedCase)).not.toMatch(/Sara|sara|0501234567/);
+
+    // Once per conversation.
+    expect((await save(as("admin"), rated)).status).toBe(409);
+
+    // A customer's thumbs-down rates a conversation too.
+    await db.insert(messageFeedback).values({
+      workspaceId,
+      agentId,
+      conversationId: thumbed,
+      messageId: thumbedReply!.id,
+      rating: "down",
+    });
+    const fromThumbs = await save(as("admin"), thumbed);
+    expect(fromThumbs.status).toBe(201);
+    expect(await fromThumbs.json()).toMatchObject({ verdict: "bad" });
+
+    // Another workspace's conversation is never reached.
+    const otherConversation = await conversationIn(
+      otherWorkspaceId,
+      otherAgentId,
+    );
+    await db
+      .update(conversation)
+      .set({ ownerRating: "down" })
+      .where(eq(conversation.id, otherConversation));
+    expect((await save(as("admin"), otherConversation)).status).toBe(404);
+
+    // The run plays each feedback case on the draft and on the live
+    // release's version, and compares the two.
+    const run = await waitForRun((await startRun()).id);
+    const [live] = await db
+      .select({ versionId: agentRelease.versionId })
+      .from(agentRelease)
+      .where(eq(agentRelease.agentId, agentId))
+      .orderBy(desc(agentRelease.publishedAt))
+      .limit(1);
+    expect(run.versionId).not.toBe(live!.versionId);
+    const res = await call(as("member"), "GET", evalsPath(`/runs/${run.id}`));
+    expect(res.status).toBe(200);
+    const detail = z
+      .object({
+        run: z.object({
+          baselineVersionId: z.string().nullable(),
+          results: z.array(
+            resultSchema.extend({
+              baseline: z.object({ passed: z.boolean() }).optional(),
+            }),
+          ),
+        }),
+        feedbackComparison: z.object({
+          baselineVersionNumber: z.number(),
+          changedFields: z.array(z.string()),
+          cases: z.number(),
+          candidatePassed: z.number(),
+          baselinePassed: z.number(),
+          regressions: z.array(z.string()),
+          fixes: z.array(z.string()),
+        }),
+      })
+      .parse(await res.json());
+    expect(detail.run.baselineVersionId).toBe(live!.versionId);
+    expect(detail.feedbackComparison.cases).toBe(2);
+    expect(detail.feedbackComparison.changedFields).toContain("systemPrompt");
+    const replayed = detail.run.results.find(
+      (result) => result.scenarioId === savedCase.id,
+    );
+    expect(replayed?.baseline).toBeDefined();
+    expect(
+      replayed?.transcript
+        .filter((turn) => turn.role === "customer")
+        .map((turn) => turn.content),
+    ).toEqual(savedCase.customerTurns);
+    // Simulated scenarios are not compared.
+    expect(
+      detail.run.results.filter((result) => result.baseline === undefined),
+    ).toHaveLength(detail.run.results.length - 2);
+
+    // Erasing the conversation erases its case.
+    await db.delete(conversation).where(eq(conversation.id, rated));
+    const left = await db
+      .select({ id: agentEvalScenario.id })
+      .from(agentEvalScenario)
+      .where(eq(agentEvalScenario.id, savedCase.id));
+    expect(left).toHaveLength(0);
   });
 
   it("refuses outsiders and never reaches another workspace's agent, scenarios or runs", async () => {
