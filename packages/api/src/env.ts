@@ -29,6 +29,10 @@ export const preset = {
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().optional(),
     // "model=input/output,..." USD per 1M tokens (issue #228).
     AI_MODEL_PRICES: z.string().trim().min(1).optional(),
+    // Model cascade (issue #610): cheap model first, the agent's model when
+    // it is unsure. Off unless both are set.
+    AI_CASCADE_MODEL: z.string().trim().min(1).optional(),
+    AI_CASCADE_AGENT_IDS: z.string().trim().min(1).optional(),
     // Other chat model providers (issue #534). Each is offered in the model
     // picker only when set, and only for models with a passing Arabic
     // golden-set run (modules/ai/golden-gate.ts).
