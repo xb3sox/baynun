@@ -11,6 +11,7 @@ import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
 import { createWriteClock, handlingOf } from "./handoff";
 import { dirOf, resolveLang, STRINGS } from "./i18n";
+import { identityHeaders, isIdentityMismatch } from "./identity";
 import { renderMarkdown } from "./markdown";
 import { checkPre, preErrorOf, preFieldsOf } from "./prechat";
 import { currentQuickReplies, quickRepliesOf } from "./quick-replies";
@@ -31,6 +32,7 @@ import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 import type { Choices } from "./choices";
 import type { Handling } from "./handoff";
 import type { Lang, Strings } from "./i18n";
+import type { IdentityInput } from "./identity";
 import type { PreError, PreKey, PreValues } from "./prechat";
 import type { QuickReply } from "./quick-replies";
 import type { StoredSession } from "./session";
@@ -44,6 +46,8 @@ interface EmbedConfig {
   host?: string;
   lang?: string;
   theme?: string;
+  /** Signed website user (#514): `{ userId, signature }` from the site's server. */
+  identity?: IdentityInput;
 }
 
 interface PublicAgent {
@@ -154,6 +158,10 @@ function boot() {
     (scriptOrigin || window.location.origin)
   ).replace(/\/+$/, "");
   const api = `${host}/api/widget/${encodeURIComponent(agentId)}`;
+  const idHeaders = identityHeaders({
+    userId: attr("user-id") ?? embed.identity?.userId,
+    signature: attr("user-signature") ?? embed.identity?.signature,
+  });
 
   const start = () => {
     const run = () => void loadConfig();
@@ -896,7 +904,7 @@ function boot() {
             const raw = await fetch(
               `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages${query}`,
               {
-                headers: { "X-Visitor-Token": current.token },
+                headers: { "X-Visitor-Token": current.token, ...idHeaders },
                 credentials: "omit",
                 signal,
               },
@@ -907,7 +915,11 @@ function boot() {
             });
           },
         );
-        if (res.status === 401 || res.status === 404) {
+        if (
+          res.status === 401 ||
+          res.status === 404 ||
+          (await isIdentityMismatch(res))
+        ) {
           // Only if these credentials are still stored: a send may have
           // replaced them while this read was in flight.
           if (session?.token === current.token) expire();
@@ -1120,7 +1132,9 @@ function boot() {
         credentials: "omit",
         headers: {
           "Content-Type": audio.type || "application/octet-stream",
-          ...(current ? { "X-Visitor-Token": current.token } : {}),
+          ...(current
+            ? { "X-Visitor-Token": current.token, ...idHeaders }
+            : {}),
         },
         body: audio,
       });
@@ -1145,7 +1159,7 @@ function boot() {
         {
           method: "POST",
           credentials: "omit",
-          headers: { "X-Visitor-Token": current.token },
+          headers: { "X-Visitor-Token": current.token, ...idHeaders },
         },
       );
       if (res.status === 204) return null;
@@ -1169,6 +1183,7 @@ function boot() {
               "content-type": "application/json",
               "Accept-Language": lang,
               "X-Visitor-Token": current.token,
+              ...idHeaders,
             },
             body: JSON.stringify({ reason: "user_request" }),
             signal: AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS),
@@ -1208,6 +1223,7 @@ function boot() {
             headers: {
               "Content-Type": "application/json",
               "X-Visitor-Token": current.token,
+              ...idHeaders,
             },
             body: JSON.stringify({ rating: choice }),
           },
@@ -1244,6 +1260,7 @@ function boot() {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Accept-Language": lang,
+        ...idHeaders,
       };
       const current = liveSession();
       if (current) headers["X-Visitor-Token"] = current.token;
@@ -1324,11 +1341,14 @@ function boot() {
           return;
         }
         if (
-          (res.status === 401 || res.status === 404) &&
+          (res.status === 401 ||
+            res.status === 404 ||
+            (await isIdentityMismatch(res))) &&
           hadSession &&
           !isRestart
         ) {
-          // The stored conversation is gone or its token was rejected: start fresh once.
+          // The stored conversation is gone, its token was rejected, or it
+          // belongs to another signed-in user (#514): start fresh once.
           expire();
           setBusy(false);
           // A new conversation stores the turn afresh.

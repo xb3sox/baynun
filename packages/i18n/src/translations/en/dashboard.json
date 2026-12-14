@@ -1815,6 +1815,26 @@
         "description": "Earlier runs keep their results.",
         "confirm": "Delete"
       }
+    },
+    "identity": {
+      "title": "Identity verification",
+      "description": "Let the agent know which logged-in user it is talking to. Your website signs the user's ID with this secret, and the widget sends both.",
+      "secretLabel": "Identity secret",
+      "reveal": "Show secret",
+      "hide": "Hide",
+      "copySecret": "Copy secret",
+      "loadError": "Couldn't load the secret.",
+      "rotate": "Rotate secret",
+      "rotateWarning": "Rotating replaces the secret right away. Signatures made with the old one stop working, so visitors chat anonymously until your server uses the new one.",
+      "rotateConfirm": "Rotate now",
+      "rotateCancel": "Cancel",
+      "rotated": "Secret rotated. Update it on your server.",
+      "rotateError": "Couldn't rotate the secret. Try again.",
+      "restricted": "Only workspace owners and admins can see or rotate the secret.",
+      "guideTitle": "Sign your logged-in users",
+      "guideBody": "Keep the secret on your server. Sign each user's ID there, then pass the ID and signature to the widget. A missing or wrong signature means the visitor chats anonymously.",
+      "guideLabel": "Signing example",
+      "copyGuide": "Copy signing example"
     }
   },
   "inbox": {

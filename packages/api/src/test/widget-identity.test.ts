@@ -138,6 +138,33 @@ describe("widget identity signatures", () => {
   });
 });
 
+describe("widget identity over CORS", () => {
+  it("lets customer sites send the identity headers", async () => {
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/agent-x/conversations/c-1/messages`,
+      {
+        method: "OPTIONS",
+        headers: {
+          origin: SITE,
+          "access-control-request-method": "GET",
+          "access-control-request-headers":
+            "x-visitor-token,x-widget-user-id,x-widget-user-signature",
+        },
+      },
+    );
+    const allowed = (res.headers.get("access-control-allow-headers") ?? "")
+      .toLowerCase()
+      .split(/\s*,\s*/);
+    expect(allowed).toEqual(
+      expect.arrayContaining([
+        "x-visitor-token",
+        "x-widget-user-id",
+        "x-widget-user-signature",
+      ]),
+    );
+  });
+});
+
 describe("identity verification through the widget routes", () => {
   let cookie = "";
   const ws: Workspace[] = [];

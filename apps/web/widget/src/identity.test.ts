@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { identityHeaders, isIdentityMismatch } from "./identity";
+
+describe("widget identity (#514)", () => {
+  it("sends a signed user only when both parts are set", () => {
+    expect(identityHeaders({ userId: "u-1", signature: "ab12" })).toEqual({
+      "X-Widget-User-Id": "u-1",
+      "X-Widget-User-Signature": "ab12",
+    });
+    expect(identityHeaders({ userId: "u-1" })).toEqual({});
+    expect(identityHeaders({ signature: "ab12" })).toEqual({});
+    expect(identityHeaders(undefined)).toEqual({});
+    expect(identityHeaders({ userId: 42, signature: "ab12" })).toEqual({});
+    expect(identityHeaders({ userId: " ", signature: "ab12" })).toEqual({});
+  });
+
+  it("tells an identity mismatch from other conflicts", async () => {
+    const mismatch = Response.json(
+      { code: "widget.identity_mismatch" },
+      { status: 409 },
+    );
+    expect(await isIdentityMismatch(mismatch)).toBe(true);
+    // The body stays readable for the caller.
+    expect(await mismatch.json()).toEqual({ code: "widget.identity_mismatch" });
+
+    const other = Response.json(
+      { code: "chat.retry_in_flight" },
+      { status: 409 },
+    );
+    expect(await isIdentityMismatch(other)).toBe(false);
+    const notJson = new Response("nope", { status: 409 });
+    expect(await isIdentityMismatch(notJson)).toBe(false);
+    const ok = Response.json({ code: "widget.identity_mismatch" });
+    expect(await isIdentityMismatch(ok)).toBe(false);
+  });
+});

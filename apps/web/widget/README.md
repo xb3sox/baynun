@@ -17,7 +17,17 @@ TypeScript source for `apps/web/public/widget.js`, the script customers embed.
 | `data-host`          | API origin              | the script's own origin                                   |
 
 `window.WasilWidgetConfig = { agentId, host, lang, theme }` works too (the
-attributes win). The agent's `branding` from `/api/widget/:id/config` sets the
+attributes win).
+
+**Logged-in users (#514):** sign the user id on your server with the
+workspace's identity secret (Deploy tab → Identity verification):
+`hex(HMAC-SHA256(secret, userId))`. Pass it as
+`WasilWidgetConfig.identity = { userId, signature }` (or `data-user-id` /
+`data-user-signature`). Every conversation request then carries
+`X-Widget-User-Id` / `X-Widget-User-Signature`. A missing or bad signature
+chats anonymously. A conversation verified as one user answers 409
+`widget.identity_mismatch` to anyone else, for example after a logout or an
+account switch, and the widget then starts a new conversation. The agent's `branding` from `/api/widget/:id/config` sets the
 launcher side (`bottom-left` = inline start, so it mirrors in RTL), the brand
 colour (text colour is picked for contrast) and the "Powered by" line.
 
