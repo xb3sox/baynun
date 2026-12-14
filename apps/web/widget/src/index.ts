@@ -327,6 +327,8 @@ function boot() {
 
     /** Bumped when the site's user changes: stale retries check it. */
     let visitorGen = 0;
+    /** The in-flight turn's request, aborted when the site's user changes. */
+    let sendAbort: AbortController | null = null;
     const needsPre = () => {
       // First: a changed site user clears `pre` (see forgetVisitor).
       const live = liveSession();
@@ -916,6 +918,10 @@ function boot() {
       visitorGen += 1;
       // The previous user's call ends: their words never become B's turns.
       endCall();
+      // Their turn still in flight is aborted, and the widget is free again.
+      sendAbort?.abort();
+      sendAbort = null;
+      if (busy) setBusy(false);
       // Also with no session yet (a first message that failed): the old
       // user's messages leave the screen either way. Not "expired" for B.
       expire();
@@ -1327,7 +1333,11 @@ function boot() {
     }
 
     // ── Sending ──
-    function post(text: string, retryOfMessageId?: string) {
+    function post(
+      text: string,
+      retryOfMessageId: string | undefined,
+      signal: AbortSignal,
+    ) {
       // First: it re-reads the site's identity (and drops a changed user's session).
       const current = liveSession();
       const headers: Record<string, string> = {
@@ -1339,6 +1349,7 @@ function boot() {
       return fetch(`${api}/chat/stream`, {
         method: "POST",
         credentials: "omit",
+        signal,
         headers,
         body: JSON.stringify({
           conversationId: current?.conversationId,
@@ -1382,9 +1393,9 @@ function boot() {
         // Load the stored history first so it cannot interleave with this turn.
         busy = true;
         await sync(true);
+        if (isStale()) return;
         busy = false;
       }
-      if (isStale()) return;
       expired = false;
       updateBanner();
       showError(null);
@@ -1408,13 +1419,16 @@ function boot() {
         );
       };
       setBusy(true);
+      // A reset aborts this turn's request so the next user is not kept waiting.
+      const turnAbort = new AbortController();
+      sendAbort = turnAbort;
       let reply = null as Msg | null;
       try {
         let res: Response;
         // Whether this request carried a session, even if a poll drops it meanwhile.
         const hadSession = !!liveSession();
         try {
-          res = await post(text, retryOf);
+          res = await post(text, retryOf, turnAbort.signal);
         } catch {
           fail("network");
           return;
@@ -1517,6 +1531,7 @@ function boot() {
         } catch {
           broken = true;
         }
+        if (isStale()) return;
         // A body that ends without [DONE] was cut off mid-answer.
         if (!complete) broken = true;
         cancelAnimationFrame(frame);
@@ -1544,7 +1559,10 @@ function boot() {
         schedulePoll(true);
         return answer;
       } finally {
-        if (busy) setBusy(false);
+        // A stale turn leaves busy alone: the reset freed it, and a newer
+        // turn may hold it now.
+        if (!isStale() && busy) setBusy(false);
+        if (sendAbort === turnAbort) sendAbort = null;
       }
     }
   }

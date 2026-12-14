@@ -283,3 +283,36 @@ test("WasilWidget.reset() on logout clears the previous user at once", async ({
   await expect.poll(() => streams.length).toBe(2);
   expect(streams[1]).toMatchObject({ user: null, conversationId: null });
 });
+
+test("WasilWidget.reset() during a stalled reply frees the widget for the next user", async ({
+  page,
+}) => {
+  const streams = await stubSiteAndApi(page, {
+    preChat: false,
+    // A's reply never arrives.
+    onStream: async (route) => {
+      if (streams.length > 1) return false;
+      await new Promise<void>(() => undefined);
+      return true;
+    },
+  });
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "hello from A");
+  await expect.poll(() => streams.length).toBe(1);
+
+  await page.evaluate(() => {
+    const win = window as {
+      WasilWidgetConfig?: { identity?: unknown };
+      WasilWidget?: { reset: () => void };
+    };
+    if (win.WasilWidgetConfig) {
+      win.WasilWidgetConfig.identity = { userId: "user-b", signature: "bb" };
+    }
+    win.WasilWidget?.reset();
+  });
+  await sendMessage(page, "hello from B");
+  await expect.poll(() => streams.length).toBe(2);
+  expect(streams[1]).toMatchObject({ user: "user-b", conversationId: null });
+  await expect(page.getByText("hello from A")).toHaveCount(0);
+});
