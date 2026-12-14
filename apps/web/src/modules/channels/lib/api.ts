@@ -6,6 +6,7 @@ import { unwrap } from "~/modules/common/records/errors";
 import type { CampaignBody, MessagingLimit } from "./campaigns";
 import type { EmailReplyMode } from "./email";
 import type { HelpdeskConnectBody } from "./helpdesk";
+import type { MailboxProvider } from "./mailboxes";
 import type { CreateConnectionBody } from "./state";
 import type { WhatsAppEvent } from "@workspace/shared/constants";
 import type { InferResponseType } from "hono/client";
@@ -59,6 +60,15 @@ export type EmailInbox = InferResponseType<
   EmailInboxesRoute["$get"],
   200
 >["inboxes"][number];
+
+// Gmail / Outlook mailboxes (#523). The routes answer 404 while the
+// feature flag is off: the list query then resolves to null.
+const mailboxes = () => api.organizations[":id"].channels.email.mailboxes;
+
+type MailboxesRoute =
+  (typeof api.organizations)[":id"]["channels"]["email"]["mailboxes"];
+export type MailboxList = InferResponseType<MailboxesRoute["$get"], 200>;
+export type Mailbox = MailboxList["mailboxes"][number];
 
 const telegramBots = () => api.organizations[":id"].channels.telegram.bots;
 
@@ -159,6 +169,16 @@ const queries = {
       queryKey: [KEY, organizationId, "email-inboxes"],
       queryFn: () =>
         unwrap(emailInboxes().$get({ param: { id: organizationId } })),
+    }),
+  mailboxes: (organizationId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "mailboxes"],
+      queryFn: async (): Promise<MailboxList | null> => {
+        const request = mailboxes().$get({ param: { id: organizationId } });
+        const res = await request;
+        if (res.status === 404) return null;
+        return unwrap(Promise.resolve(res));
+      },
     }),
   telegramBots: (organizationId: string) =>
     queryOptions({
@@ -419,6 +439,40 @@ const mutations = {
           param: { id: organizationId, numberId },
         }),
       ),
+  }),
+  // Gmail / Outlook (#523): the answer is the provider's consent URL.
+  startMailboxOAuth: mutationOptions({
+    mutationKey: [KEY, "start-mailbox-oauth"],
+    mutationFn: ({
+      organizationId,
+      provider,
+      agentId,
+    }: {
+      organizationId: string;
+      provider: MailboxProvider;
+      agentId: string;
+    }) =>
+      unwrap(
+        mailboxes().oauth.start.$post({
+          param: { id: organizationId },
+          json: { provider, agentId },
+        }),
+      ),
+  }),
+  disconnectMailbox: mutationOptions({
+    mutationKey: [KEY, "disconnect-mailbox"],
+    mutationFn: async ({
+      organizationId,
+      mailboxId,
+    }: {
+      organizationId: string;
+      mailboxId: string;
+    }) => {
+      const res = await mailboxes()[":mailboxId"].$delete({
+        param: { id: organizationId, mailboxId },
+      });
+      if (!res.ok) await unwrap(Promise.resolve(res));
+    },
   }),
   // Messenger and Instagram (issue #107): the answer is Meta's sign-in URL.
   startMetaOAuth: mutationOptions({
