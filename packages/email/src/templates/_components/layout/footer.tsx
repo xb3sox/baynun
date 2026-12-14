@@ -55,7 +55,7 @@ export const Footer = ({
           className="text-muted-foreground"
           style={{ textDecoration: "underline" }}
         >
-          {env.PRODUCT_NAME}
+          {env.PRODUCT_NAME ?? BRAND.name}
         </Link>
       </Text>
     </>
