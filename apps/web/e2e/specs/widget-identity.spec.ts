@@ -169,7 +169,7 @@ test("a history read still in flight at a user switch is dropped", async ({
   page,
 }) => {
   let reads = 0;
-  let release: () => void = () => undefined;
+  let release: (() => void) | undefined;
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -210,7 +210,7 @@ test("a history read still in flight at a user switch is dropped", async ({
   });
   await sendMessage(page, "hello from B");
   await expect.poll(() => streams.length).toBe(2);
-  release();
+  release?.();
 
   await page.waitForTimeout(500);
   await expect(page.getByText("A private")).toHaveCount(0);
