@@ -900,6 +900,8 @@ function boot() {
 
     function forgetVisitor() {
       visitorGen += 1;
+      // The previous user's call ends: their words never become B's turns.
+      endCall();
       // Also with no session yet (a first message that failed): the old
       // user's messages leave the screen either way. Not "expired" for B.
       expire();
@@ -1200,6 +1202,10 @@ function boot() {
         if (!busy) break;
         await new Promise((r) => setTimeout(r, 250));
       }
+      // A user switch since these words were recorded ends the call (via
+      // liveSession): they are not sent.
+      liveSession();
+      if (id !== callId) return null;
       const answer = await send(text.slice(0, MAX_CHARS));
       // Hung up while the reply streamed: nothing more to speak or bill.
       if (id !== callId) return null;
