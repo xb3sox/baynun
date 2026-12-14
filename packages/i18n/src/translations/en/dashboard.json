@@ -1520,13 +1520,13 @@
         "importPartial": "{{queued}} queued, {{failed}} could not be imported",
         "notion": {
           "title": "Notion",
-          "description": "Answer from Notion pages you share with Wasil. They stay in sync on the schedule you choose.",
+          "description": "Answer from Notion pages you share with Baynun. They stay in sync on the schedule you choose.",
           "connect": "Connect Notion",
           "connectedToast": "Notion connected",
           "choose": "Choose pages",
           "pickTitle": "Choose Notion pages",
-          "pickDescription": "Only pages you shared with Wasil in Notion are listed.",
-          "empty": "No pages are shared with Wasil yet. Share pages in Notion, then try again."
+          "pickDescription": "Only pages you shared with Baynun in Notion are listed.",
+          "empty": "No pages are shared with Baynun yet. Share pages in Notion, then try again."
         },
         "googleDrive": {
           "title": "Google Drive",
