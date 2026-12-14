@@ -20,6 +20,10 @@ import {
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
 import {
+  connectorReturnPathSchema,
+  connectorReturnUrl,
+} from "../connector-oauth-state";
+import {
   connectorImportGuard,
   connectorNotConnected,
   findConnectorSource,
@@ -75,6 +79,11 @@ const requireNotionEnabled = createMiddleware(async (c, next) => {
   await next();
 });
 
+/** Where the browser comes back to (default: the dashboard). */
+const authorizeSchema = z.object({
+  returnPath: connectorReturnPathSchema.optional(),
+});
+
 const callbackQuerySchema = z.object({
   code: z.string().min(1).max(1024),
   state: z.string().min(1).max(2048),
@@ -82,6 +91,8 @@ const callbackQuerySchema = z.object({
 
 const importSchema = z.object({
   agentId: z.string().trim().min(1).max(128),
+  /** Re-read on this schedule (hourly/daily/weekly: plans that allow it). */
+  syncSchedule: z.enum(["manual", "hourly", "daily", "weekly"]).optional(),
   pageIds: z.array(notionPageIdSchema).min(1).max(MAX_PAGES_PER_IMPORT),
 });
 
@@ -166,7 +177,7 @@ export const notionCallbackRouter = new Hono().get(
       token,
       requestMeta: extractRequestAuditMeta(c),
     });
-    return c.redirect(`${config.baseUrl}/dashboard?notion=connected`, 302);
+    return c.redirect(connectorReturnUrl(config.baseUrl, state, "notion"), 302);
   },
 );
 
@@ -180,10 +191,14 @@ export const notionRouter = new Hono()
       permissions: { knowledge: ["create"] },
     })(c, next),
   )
-  .post("/authorize", async (c) => {
+  .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getNotionConfig();
     const state = createNotionState(
-      { workspaceId: c.req.param("id") ?? "", userId: c.var.user.id },
+      {
+        workspaceId: c.req.param("id") ?? "",
+        userId: c.var.user.id,
+        returnPath: c.req.valid("json").returnPath,
+      },
       config.clientSecret,
     );
     const url = buildNotionAuthorizeUrl({
@@ -204,7 +219,7 @@ export const notionRouter = new Hono()
   })
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const { agentId, pageIds } = c.req.valid("json");
+    const { agentId, syncSchedule, pageIds } = c.req.valid("json");
     // One grant for the whole request; each source is added only while the
     // workspace still holds it.
     const grant = await readNotionGrant(workspaceId);
@@ -217,6 +232,7 @@ export const notionRouter = new Hono()
           await importPage({
             workspaceId,
             agentId,
+            syncSchedule,
             pageId,
             grant,
             userId: c.var.user.id,
@@ -281,6 +297,7 @@ type ImportResult =
 async function importPage(input: {
   workspaceId: string;
   agentId: string;
+  syncSchedule?: "manual" | "hourly" | "daily" | "weekly";
   pageId: string;
   grant: { token: string; revision: string };
   userId: string;
@@ -321,6 +338,7 @@ async function importPage(input: {
       contentType: "text/markdown",
       content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
+      syncSchedule: input.syncSchedule,
     },
     // Added only while the workspace still holds this grant.
     guard: connectorImportGuard(NOTION_CONNECTOR, input.workspaceId, {

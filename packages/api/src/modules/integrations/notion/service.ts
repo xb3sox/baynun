@@ -112,7 +112,7 @@ export function normalizeNotionPageId(pageId: string): string {
 }
 
 export function createNotionState(
-  input: { workspaceId: string; userId: string },
+  input: { workspaceId: string; userId: string; returnPath?: string },
   secret: string,
   now: number = Date.now(),
 ): string {

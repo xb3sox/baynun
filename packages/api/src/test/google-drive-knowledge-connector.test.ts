@@ -35,7 +35,10 @@ import {
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
 } from "../modules/integrations/google-drive/service";
-import { connectorImportGuard } from "../modules/integrations/knowledge-connector";
+import {
+  connectorImportGuard,
+  importedExternalIds,
+} from "../modules/integrations/knowledge-connector";
 import { connectNotion } from "../modules/integrations/notion/connection";
 import { NOTION_ACCESS_TOKEN_SECRET } from "../modules/integrations/notion/service";
 import { onError } from "../utils/on-error";
@@ -271,6 +274,21 @@ describe("Issue #513: Google Drive knowledge connector", () => {
     expect(String((rejected as PromiseRejectedResult).reason)).toMatch(
       /imported meanwhile/,
     );
+  });
+
+  it("knows which folder files the agent already has", async () => {
+    const ws = await workspace("imported");
+    await db
+      .insert(dataSource)
+      .values([
+        sourceValues(ws, { integration: "google_drive", externalId: "f-old" }),
+        sourceValues(ws, { integration: "notion", externalId: "p-other" }),
+      ]);
+    const imported = await importedExternalIds(GOOGLE_DRIVE_CONNECTOR, {
+      workspaceId: ws.id,
+      agentId: ws.agentId,
+    });
+    expect([...imported]).toEqual(["f-old"]);
   });
 
   it("answers 404 on every route while the flag is off", async () => {
