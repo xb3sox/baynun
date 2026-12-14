@@ -58,6 +58,20 @@ const serverEnv = {
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./e2e/test-results",
+  // Visual baselines (#357): one set, from Chrome on Linux (CI).
+  snapshotPathTemplate: "{testDir}/__screenshots__/{testFileName}/{arg}{ext}",
+  expect: {
+    toHaveScreenshot: {
+      // Zero differing pixels: a full-page ratio would let a radius change
+      // pass. A low per-pixel colour tolerance: subtle surfaces (a card on the
+      // page background) differ by little more than 0.05 at their corners.
+      maxDiffPixels: 0,
+      threshold: 0.02,
+      animations: "disabled",
+      caret: "hide",
+      scale: "css",
+    },
+  },
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,

@@ -1,0 +1,170 @@
+name: CI / Visual baselines
+
+# Regenerates the visual regression baselines (#357) in CI (Chrome on Linux,
+# the only place they are valid) and commits them to the PR branch, where the
+# owner reviews the PNG diff. Runs when the `update-visual-baselines` label is
+# added to a same-repo PR, or manually on a branch.
+#
+# Two jobs, so PR code never runs with a write token:
+# - render: read-only token, no secrets. Runs the visual specs with
+#   --update-snapshots, then again without it to prove the captures are
+#   stable, and uploads the baselines.
+# - commit: contents: write. Checks out only the screenshots folder, runs no
+#   PR code, copies in allow-listed PNGs and pushes.
+#
+# A push made with GITHUB_TOKEN starts no workflow: retrigger CI on the new
+# baselines with the next push to the branch (or a merge of the base).
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  FORCE_COLOR: "1"
+  # Same test-only, non-secret settings as `e2e-web.yml`.
+  TRUSTED_PROXY_PROVIDER: none
+  NEXT_PUBLIC_URL: http://localhost:3000
+  URL: http://localhost:3000
+  SECRETS_ENCRYPTION_KEY: ci-e2e-only-not-a-real-secret-key-0123456789
+  MOYASAR_SECRET_KEY: sk_test_ci_not_a_real_key
+  MOYASAR_WEBHOOK_SECRET: ci_only_not_a_real_moyasar_webhook_secret
+  SCREENSHOTS: apps/web/e2e/__screenshots__
+
+jobs:
+  render:
+    name: Render visual baselines
+    # Same-repo PRs only: a fork's PR never reaches the commit job.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'update-visual-baselines' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    # Same runner image as the gate (`e2e-web.yml`): fonts and anti-aliasing
+    # must match. Playwright comes from the lockfile in both.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: ✅ Checkout branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      # `pnpm install --frozen-lockfile` inside.
+      - name: 🔨 Setup
+        uses: ./tooling/github/setup
+
+      - name: 📋 Setup environment
+        run: |
+          cp .env.example .env
+          cp apps/web/.env.example apps/web/.env.local
+
+      - name: 🐘 Start services
+        uses: ./tooling/github/docker
+
+      - name: 🎭 Install Playwright
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      # The helper waits for web fonts (Arabic and Latin), loading states and
+      # a stable page height; captures run with reduced motion and
+      # toHaveScreenshot's default `animations: "disabled"`.
+      - name: 📸 Capture baselines
+        run: >-
+          pnpm with-env pnpm --filter web exec playwright test
+          e2e/specs/visual.spec.ts e2e/specs/visual.authenticated.spec.ts
+          --project='chrome*' --update-snapshots=changed
+
+      - name: 🔁 Prove the captures are stable
+        run: >-
+          pnpm with-env pnpm --filter web exec playwright test
+          e2e/specs/visual.spec.ts e2e/specs/visual.authenticated.spec.ts
+          --project='chrome*' --update-snapshots=none --retries=0
+
+      - name: 🔎 Where the captures differ
+        if: failure()
+        working-directory: apps/web
+        run: node e2e/scripts/diff-boxes.mjs e2e/test-results | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 📎 Upload baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: visual-baselines
+          path: ${{ env.SCREENSHOTS }}/
+          retention-days: 7
+          if-no-files-found: error
+
+  commit:
+    name: Commit visual baselines
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Push the baseline commit to this branch; nothing else.
+      contents: write
+
+    steps:
+      # Only the screenshots folder: no PR code is checked out or run here.
+      - name: ✅ Checkout screenshots only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The rendered commit: if the branch moved since, the push fails
+          # instead of landing baselines for other code.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: apps/web/e2e/__screenshots__
+          sparse-checkout-cone-mode: false
+
+      - name: 📥 Download baselines
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: visual-baselines
+          path: ${{ runner.temp }}/baselines
+
+      # Allow-list: `<spec>.spec.ts/<screen>.png`, real PNGs, nothing else.
+      - name: 🛡️ Copy allow-listed PNGs
+        env:
+          SOURCE: ${{ runner.temp }}/baselines
+        run: |
+          cd "$SOURCE"
+          if find . ! -type f ! -type d | grep -q .; then
+            echo "::error::Only regular files are allowed"
+            exit 1
+          fi
+          find . -type f | sed 's#^\./##' | while IFS= read -r file; do
+            if ! [[ "$file" =~ ^visual(\.authenticated)?\.spec\.ts/[a-z0-9-]+\.png$ ]]; then
+              echo "::error::Not an allowed baseline path: $file"
+              exit 1
+            fi
+            if [ "$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+              echo "::error::Not a PNG: $file"
+              exit 1
+            fi
+            mkdir -p "$GITHUB_WORKSPACE/$SCREENSHOTS/$(dirname "$file")"
+            cp "$file" "$GITHUB_WORKSPACE/$SCREENSHOTS/$file"
+          done
+
+      - name: 📤 Commit and push
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          git add -- "$SCREENSHOTS"
+          if git diff --cached --quiet; then
+            echo "Baselines unchanged."
+            exit 0
+          fi
+          if git diff --cached --name-only | grep -vE "^$SCREENSHOTS/visual(\.authenticated)?\.spec\.ts/[a-z0-9-]+\.png$"; then
+            echo "::error::Staged files outside the baseline allow-list"
+            exit 1
+          fi
+          git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "test(web): update visual baselines (#357)"
+          git push origin "HEAD:refs/heads/$BRANCH"
