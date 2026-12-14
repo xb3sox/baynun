@@ -15,7 +15,10 @@ const DEFAULT_MAX_PAGES = 50;
 const MAX_ALLOWED_PAGES = 50;
 const CRAWL_TIMEOUT_MS = 10_000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
-const USER_AGENT = `${BRAND.name}Bot/1.0 (+${BRAND.url})`;
+const BOT_NAME = `${BRAND.name}Bot`;
+const USER_AGENT = `${BOT_NAME}/1.0 (+${BRAND.url})`;
+/** robots.txt sections this crawler obeys: its name, and the pre-#658 one. */
+const ROBOTS_AGENTS = new Set([BOT_NAME.toLowerCase(), "wasilbot"]);
 
 export interface CrawledPage {
   url: string;
@@ -102,7 +105,7 @@ export function parseRobotsTxtRules(robotsText: string): RobotsRules {
         seenRuleInGroup = false;
       }
       const agentLower = value.toLowerCase();
-      if (agentLower === "wasilbot") {
+      if (ROBOTS_AGENTS.has(agentLower)) {
         activeTarget = "bot";
       } else if (agentLower === "*" && activeTarget !== "bot") {
         activeTarget = "wildcard";
