@@ -520,6 +520,20 @@ describe("reply MIME", () => {
     ).toThrow("Invalid reply address");
   });
 
+  it("keeps a long Message-ID the inbound parser accepts, within 998 characters a line", () => {
+    const long = `<${"y".repeat(978)}@customer.example>`;
+    const mime = buildReplyMime(
+      { ...reply, inReplyTo: long, references: [long] },
+      new Date(NOW),
+    );
+    for (const line of mime.split("\r\n")) {
+      expect(line.length).toBeLessThanOrEqual(998);
+    }
+    const headers = headersOf(mime);
+    expect(headers.get("in-reply-to")).toBe(long);
+    expect(headers.get("references")).toBe(long);
+  });
+
   it("keeps every line within RFC 5322's 998 characters on a long thread", () => {
     const references = Array.from(
       { length: 50 },

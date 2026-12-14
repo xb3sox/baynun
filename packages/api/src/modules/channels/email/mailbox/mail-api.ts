@@ -92,7 +92,9 @@ export interface MailboxReply {
 const PLAIN_ADDRESS = new RegExp(
   String.raw`^[!#-'*+\-./0-9=?A-Z^-~]+@[!#-'*+\-./0-9=?A-Z^-~]+\.[!#-'*+\-./0-9=?A-Z^-~]+$`,
 );
-const ANGLE_ID = /^<[\x21-\x3b\x3d\x3f-\x7e]{1,200}>$/;
+// As long as the inbound parser keeps (996), less one: an id alone on a
+// folded line (" <id>") then still fits RFC 5322's 998 characters.
+const ANGLE_ID = /^<[\x21-\x3b\x3d\x3f-\x7e]{1,995}>$/;
 /** RFC 5322 caps a line at 998 characters; folded lines stay far below. */
 const FOLD = "\r\n ";
 const MAX_SUBJECT_CHARS = 900;
@@ -157,7 +159,7 @@ function messageIds(values: Array<string | null | undefined>): string[] {
 /**
  * A plain-text reply carrying the thread: our Message-ID, the customer's
  * In-Reply-To and References, so it threads in their mail client and their
- * answer threads back to the conversation. Every header is one line.
+ * answer threads back to the conversation. No line passes 998 characters.
  */
 export function buildReplyMime(
   reply: MailboxReply,
@@ -176,9 +178,11 @@ export function buildReplyMime(
     `Subject: ${headerText(reply.subject)}`,
     `Date: ${date.toUTCString()}`,
     `Message-ID: ${messageId}`,
-    ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`] : []),
-    // One id per line: a long thread never makes an over-long line.
-    ...(references.length > 0 ? [`References: ${references.join(FOLD)}`] : []),
+    // One id per folded line: a long id or thread never makes an over-long line.
+    ...(inReplyTo ? [`In-Reply-To:${FOLD}${inReplyTo}`] : []),
+    ...(references.length > 0
+      ? [`References:${FOLD}${references.join(FOLD)}`]
+      : []),
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
