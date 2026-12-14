@@ -16,7 +16,9 @@ import {
   widgetIdentitySecret,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
+import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import {
@@ -41,6 +43,14 @@ export const widgetIdentitySchema = z
   .catch(undefined);
 
 export type WidgetIdentity = z.infer<typeof widgetIdentitySchema>;
+
+/** The same identity from headers, for routes without a JSON body (GET). */
+export function widgetIdentityFromHeaders(headers: Headers): WidgetIdentity {
+  const userId = headers.get("x-widget-user-id");
+  const signature = headers.get("x-widget-user-signature");
+  if (!userId || !signature) return undefined;
+  return widgetIdentitySchema.parse({ userId, signature });
+}
 
 /** What the website computes on its server (also used by tests). */
 export function signWidgetIdentity(secret: string, userId: string): string {
@@ -166,34 +176,43 @@ export async function resolveWidgetIdentity(
     : null;
 }
 
+export const identityMismatch = () =>
+  new HttpException(HttpStatusCode.CONFLICT, {
+    code: "widget.identity_mismatch",
+    message: "This conversation belongs to another signed-in user",
+  });
+
 /**
- * The website user id a conversation is verified as (its contact's external
- * id), or null when it is anonymous. A turn on a verified conversation must
- * carry that same identity (see the chat route).
+ * A conversation verified as one website user is that user's only: every
+ * read or write on it must carry the same verified identity, so another
+ * user (or a logged-out visitor) on the same device gets a 409 and starts a
+ * new conversation. Anonymous conversations pass.
  */
-export async function conversationExternalId(
-  workspaceId: string,
-  conversationId: string,
-): Promise<string | null> {
+export async function assertConversationIdentity(input: {
+  workspaceId: string;
+  contactId: string | null;
+  identity: WidgetIdentity;
+}): Promise<void> {
+  if (!input.contactId) return;
   const [row] = await db
     .select({ externalId: contact.externalId })
-    .from(conversation)
-    .innerJoin(
-      contact,
-      and(
-        eq(contact.id, conversation.contactId),
-        eq(contact.workspaceId, conversation.workspaceId),
-      ),
-    )
+    .from(contact)
     .where(
       and(
-        eq(conversation.id, conversationId),
-        eq(conversation.workspaceId, workspaceId),
+        eq(contact.id, input.contactId),
+        eq(contact.workspaceId, input.workspaceId),
       ),
     )
     .limit(1);
-  return row?.externalId ?? null;
+  if (!row?.externalId) return;
+  const verified = await resolveWidgetIdentity(
+    input.workspaceId,
+    input.identity,
+  );
+  if (verified !== row.externalId) throw identityMismatch();
 }
+
+export type IdentityLink = "linked" | "conflict" | "skipped";
 
 /**
  * Links the conversation to the workspace's contact for this verified user.
@@ -203,7 +222,8 @@ export async function conversationExternalId(
  *   so nothing it holds is orphaned.
  * - An anonymous contact, and the user already has a verified contact: left
  *   alone (merging contacts is a staff decision, #480).
- * - Another verified user's contact: left alone (the route refuses that turn).
+ * - Another verified user's contact: "conflict" (checked under the row
+ *   lock, so overlapping turns of two users cannot both pass).
  * A failure is logged, never thrown, so the visitor's reply still streams.
  */
 export async function linkVerifiedIdentity(input: {
@@ -211,9 +231,9 @@ export async function linkVerifiedIdentity(input: {
   agentId: string;
   conversationId: string;
   externalId: string;
-}): Promise<boolean> {
+}): Promise<IdentityLink> {
   try {
-    return await db.transaction(async (tx) => {
+    return await db.transaction(async (tx): Promise<IdentityLink> => {
       const [conv] = await tx
         .select({
           contactId: conversation.contactId,
@@ -230,7 +250,7 @@ export async function linkVerifiedIdentity(input: {
         )
         .limit(1)
         .for("update");
-      if (!conv) return false;
+      if (!conv) return "skipped";
 
       const findVerified = async () => {
         const [row] = await tx
@@ -258,9 +278,13 @@ export async function linkVerifiedIdentity(input: {
           )
           .limit(1)
           .for("update");
-        if (!current) return false;
-        if (current.externalId) return current.externalId === input.externalId;
-        if (await findVerified()) return false;
+        if (!current) return "skipped";
+        if (current.externalId) {
+          return current.externalId === input.externalId
+            ? "linked"
+            : "conflict";
+        }
+        if (await findVerified()) return "skipped";
         const promoted = await tx
           .update(contact)
           .set({ externalId: input.externalId })
@@ -271,7 +295,7 @@ export async function linkVerifiedIdentity(input: {
             ),
           )
           .returning({ id: contact.id });
-        return promoted.length > 0;
+        return promoted.length > 0 ? "linked" : "skipped";
       }
 
       await tx
@@ -287,7 +311,7 @@ export async function linkVerifiedIdentity(input: {
           where: sql`${contact.externalId} IS NOT NULL`,
         });
       const verified = await findVerified();
-      if (!verified) return false;
+      if (!verified) return "skipped";
       await tx
         .update(conversation)
         .set({ contactId: verified.id })
@@ -308,10 +332,10 @@ export async function linkVerifiedIdentity(input: {
             isNull(lead.contactId),
           ),
         );
-      return true;
+      return "linked";
     });
   } catch (error) {
     logger.warn({ error }, "Verified widget identity could not be linked");
-    return false;
+    return "skipped";
   }
 }

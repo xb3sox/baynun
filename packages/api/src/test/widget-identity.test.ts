@@ -24,6 +24,7 @@ import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
 import {
+  linkVerifiedIdentity,
   signWidgetIdentity,
   verifyWidgetIdentitySignature,
 } from "../modules/widget/identity";
@@ -405,6 +406,95 @@ describe("identity verification through the widget routes", () => {
     );
     expect(sameUser.status).toBe(200);
     await sameUser.text();
+  });
+
+  it("guards history reads and concurrent binds of a verified conversation", async () => {
+    const w = ws[0] as Workspace;
+    const secret = await secretOf(w.id);
+    const visitorId = `vis_hist${RUN_ID}`;
+    const first = await turnContact(w, {
+      visitorId,
+      identity: {
+        userId: "user-h",
+        signature: signWidgetIdentity(secret, "user-h"),
+      },
+    });
+    const token = issueVisitorToken(
+      {
+        workspaceId: w.id,
+        agentId: w.agentId,
+        conversationId: first.conversationId,
+      },
+      visitorId,
+    );
+    const read = (headers: Record<string, string>) =>
+      appRouter.request(
+        `${ORIGIN}/api/widget/${w.agentId}/conversations/${first.conversationId}/messages`,
+        { headers: { origin: SITE, "x-visitor-token": token, ...headers } },
+      );
+    expect((await read({})).status).toBe(409);
+    expect(
+      (
+        await read({
+          "x-widget-user-id": "user-other",
+          "x-widget-user-signature": signWidgetIdentity(secret, "user-other"),
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await read({
+          "x-widget-user-id": "user-h",
+          "x-widget-user-signature": signWidgetIdentity(secret, "user-h"),
+        })
+      ).status,
+    ).toBe(200);
+
+    // A bind racing past the route check is refused under the row lock.
+    expect(
+      await linkVerifiedIdentity({
+        workspaceId: w.id,
+        agentId: w.agentId,
+        conversationId: first.conversationId,
+        externalId: "user-other",
+      }),
+    ).toBe("conflict");
+  });
+
+  it("keeps verified identities through contact merges", async () => {
+    const w = ws[0] as Workspace;
+    const merge = (targetId: string, sourceContactId: string) =>
+      appRouter.request(
+        `${ORIGIN}/api/organizations/${w.id}/contacts/${targetId}/merge`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: ORIGIN,
+            cookie,
+          },
+          body: JSON.stringify({ sourceContactId }),
+        },
+      );
+    const [anonTarget, verifiedSource, otherVerified] = await db
+      .insert(contact)
+      .values([
+        { workspaceId: w.id, name: "Anon" },
+        { workspaceId: w.id, externalId: `merge-a-${RUN_ID}` },
+        { workspaceId: w.id, externalId: `merge-b-${RUN_ID}` },
+      ])
+      .returning();
+
+    const moved = await merge(anonTarget?.id ?? "", verifiedSource?.id ?? "");
+    expect(moved.status).toBe(200);
+    const [kept] = await db
+      .select({ externalId: contact.externalId })
+      .from(contact)
+      .where(eq(contact.id, anonTarget?.id ?? ""));
+    expect(kept?.externalId).toBe(`merge-a-${RUN_ID}`);
+
+    const refused = await merge(anonTarget?.id ?? "", otherVerified?.id ?? "");
+    expect(refused.status).toBe(409);
   });
 
   it("verifies an anonymous contact in place, leaving no orphan", async () => {

@@ -69,9 +69,11 @@ import { leadCreatedEventData } from "../webhooks/events";
 import { enqueueWebhookEvent } from "../webhooks/outbox";
 import { matchesAllowedDomain } from "./allowed-origin";
 import {
-  conversationExternalId,
+  assertConversationIdentity,
+  identityMismatch,
   linkVerifiedIdentity,
   resolveWidgetIdentity,
+  widgetIdentityFromHeaders,
   widgetIdentitySchema,
 } from "./identity";
 import {
@@ -92,6 +94,8 @@ import {
   shouldRefreshVisitorToken,
   verifyIssuedVisitorToken,
 } from "./visitor-token";
+
+import type { WidgetIdentity } from "./identity";
 
 const widgetChatStreamSchema = z
   .object({
@@ -303,6 +307,8 @@ async function requireWidgetConversationAuth(input: {
   foundAgent: typeof agent.$inferSelect;
   conversationId: string;
   visitorToken?: string;
+  /** The signed website user (#514); a verified conversation requires it. */
+  identity: WidgetIdentity;
 }) {
   const [conv] = await db
     .select()
@@ -346,6 +352,11 @@ async function requireWidgetConversationAuth(input: {
       message: "Invalid or missing visitor session token",
     });
   }
+  await assertConversationIdentity({
+    workspaceId: input.foundAgent.workspaceId,
+    contactId: conv.contactId,
+    identity: input.identity,
+  });
 
   return Object.assign(conv, { tokenExp: verified.exp });
 }
@@ -419,6 +430,7 @@ async function guardAuthenticatedWidgetAction(input: {
     foundAgent: found,
     conversationId: input.conversationId,
     visitorToken: input.visitorToken,
+    identity: widgetIdentityFromHeaders(input.headers),
   });
 
   const sessionHeaders = await enforceWorkspaceSessionAndQuotaRateLimits({
@@ -639,6 +651,7 @@ export const widgetRouter = new Hono()
       foundAgent: found,
       conversationId,
       visitorToken: c.req.header("x-visitor-token"),
+      identity: widgetIdentityFromHeaders(c.req.raw.headers),
     });
 
     if (shouldRefreshVisitorToken(conv.tokenExp)) {
@@ -704,11 +717,15 @@ export const widgetRouter = new Hono()
       let verifiedSessionKey: string | null = clientIp
         ? `anon:${clientIp}`
         : null;
+      // Signed website user (#514): body, or headers for older snippets.
+      const identity =
+        body.identity ?? widgetIdentityFromHeaders(c.req.raw.headers);
       if (body.conversationId) {
         const conv = await requireWidgetConversationAuth({
           foundAgent: found,
           conversationId: body.conversationId,
           visitorToken,
+          identity,
         });
         verifiedSessionKey = `visitor:${conv.visitorId}`;
         // The chat service checks its own internal token: hand it one only
@@ -716,38 +733,23 @@ export const widgetRouter = new Hono()
         visitorToken = createVisitorToken(found.id, conv.id, conv.visitorId);
       }
 
-      // Signed website user (#514). A conversation verified as one user only
-      // takes turns from that user: another user (or a logged-out visitor)
-      // on the same device starts a new conversation instead of writing to,
-      // and reading, the first user's.
+      // A conversation verified as another user was refused above; bind this
+      // one before the turn (under the row lock, so an overlapping turn of a
+      // different user is refused too) so details it captures land here.
       const verifiedUserId = await resolveWidgetIdentity(
         found.workspaceId,
-        body.identity,
+        identity,
       );
       let isIdentityLinked = false;
-      if (body.conversationId) {
-        const boundUserId = await conversationExternalId(
-          found.workspaceId,
-          body.conversationId,
-        );
-        if (boundUserId && boundUserId !== verifiedUserId) {
-          return c.json(
-            {
-              code: "widget.identity_mismatch",
-              message: "This conversation belongs to another signed-in user",
-            },
-            409,
-          );
-        }
-        // Linked before the turn, so details it captures land on this contact.
-        if (verifiedUserId) {
-          isIdentityLinked = await linkVerifiedIdentity({
-            workspaceId: found.workspaceId,
-            agentId: found.id,
-            conversationId: body.conversationId,
-            externalId: verifiedUserId,
-          });
-        }
+      if (body.conversationId && verifiedUserId) {
+        const link = await linkVerifiedIdentity({
+          workspaceId: found.workspaceId,
+          agentId: found.id,
+          conversationId: body.conversationId,
+          externalId: verifiedUserId,
+        });
+        if (link === "conflict") throw identityMismatch();
+        isIdentityLinked = link === "linked";
       }
 
       const sessionHeaders = await enforceWorkspaceSessionAndQuotaRateLimits({
@@ -815,12 +817,13 @@ export const widgetRouter = new Hono()
       // A new conversation exists only now; before the pre-chat save, so its
       // details fill the verified contact.
       if (verifiedUserId && turnConversationId && !body.conversationId) {
-        isIdentityLinked = await linkVerifiedIdentity({
-          workspaceId: found.workspaceId,
-          agentId: found.id,
-          conversationId: turnConversationId,
-          externalId: verifiedUserId,
-        });
+        isIdentityLinked =
+          (await linkVerifiedIdentity({
+            workspaceId: found.workspaceId,
+            agentId: found.id,
+            conversationId: turnConversationId,
+            externalId: verifiedUserId,
+          })) === "linked";
       }
       if (isIdentityLinked) response.headers.set("X-Identity-Verified", "true");
       if (preChat && turnConversationId) {
