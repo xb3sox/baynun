@@ -67,23 +67,12 @@ type Locale = "ar" | "en";
  * Error responses from, and failed requests to, the given origins. A request
  * the browser cancelled (navigation, page close) is not a failure.
  */
-/**
- * A knowledge connector that is off answers its status GET with 404, and
- * the panel then hides its card (#814): an answer, not a failure.
- */
-const CONNECTOR_OFF =
-  /\/organizations\/[^/]+\/integrations\/(?:notion|google-drive)$/;
-
 const watchFailedRequests = (page: Page, origins: () => string[]) => {
   const failures: string[] = [];
   const ours = (url: string) =>
     origins().some((origin) => origin && url.startsWith(`${origin}/`));
   page.on("response", (response: Response) => {
-    const isConnectorOff =
-      response.status() === 404 &&
-      response.request().method() === "GET" &&
-      CONNECTOR_OFF.test(new URL(response.url()).pathname);
-    if (response.status() >= 400 && ours(response.url()) && !isConnectorOff) {
+    if (response.status() >= 400 && ours(response.url())) {
       failures.push(
         `${response.request().method()} ${response.url()} → ${response.status()}`,
       );
