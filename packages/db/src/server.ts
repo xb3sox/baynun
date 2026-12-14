@@ -2,7 +2,10 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
 import { env } from "./env";
+import { getDatabaseUrl } from "./region";
 import * as schema from "./schema";
+
+import type { Region } from "@workspace/shared/schema";
 
 /**
  * Longest a statement waits for a row, table or advisory lock before it
@@ -54,3 +57,20 @@ export const createDatabase = (
   });
 
 export const db = createDatabase();
+
+type Database = ReturnType<typeof createDatabase>;
+
+const regionDatabases = new Map<Region, Database>();
+
+/**
+ * The database client for an organisation's region (#659). `ksa` is the
+ * shared `db`; any other region throws until its URL is configured.
+ */
+export const getDatabase = (region: Region): Database => {
+  if (region === "ksa") return db;
+  const existing = regionDatabases.get(region);
+  if (existing) return existing;
+  const database = createDatabase(getDatabaseUrl(region));
+  regionDatabases.set(region, database);
+  return database;
+};

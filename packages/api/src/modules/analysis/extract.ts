@@ -15,9 +15,9 @@ import {
   CONVERSATION_SENTIMENTS,
 } from "@workspace/db/schema";
 
-import { redactContactDetails } from "../challenge/scoreboard";
 import { estimateTokens } from "../chat/model-gateway";
 import { scrubPii } from "../core/adapters/trace-adapter";
+import { redactContactDetails } from "../privacy/redact-contact";
 
 import type {
   AgentAnalysisField,

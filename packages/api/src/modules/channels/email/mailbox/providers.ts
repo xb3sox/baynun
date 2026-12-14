@@ -40,6 +40,8 @@ export interface MailboxAdapter {
    * routing) and an id its owner cannot change, which keys the mailbox.
    */
   fetchAccount(accessToken: string): Promise<MailboxAccount>;
+  /** Best effort: ends the grant (Google). Microsoft has no such call. */
+  revoke(refreshToken: string): Promise<void>;
 }
 
 export interface MailboxAccount {
@@ -284,6 +286,17 @@ export function createMailboxAdapter(
         },
         refreshToken,
       );
+    },
+    async revoke(refreshToken) {
+      if (client.provider !== MailboxProvider.GMAIL) return;
+      const response = await request("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: refreshToken }).toString(),
+      });
+      if (!response.ok) {
+        throw mailboxProviderError("http_error", response.status);
+      }
     },
     async fetchAccount(accessToken) {
       const response = await request(spec.profileUrl, {

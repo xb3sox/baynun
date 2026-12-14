@@ -87,6 +87,11 @@ export const preset = {
     NOTION_KNOWLEDGE_ENABLED: z.stringbool().optional(),
     NOTION_CLIENT_ID: z.string().trim().min(1).optional(),
     NOTION_CLIENT_SECRET: z.string().trim().min(16).optional(),
+    // Google Drive knowledge connector (issue #513): its routes answer 404
+    // until "true". Unset client id or secret: no OAuth connect.
+    GOOGLE_DRIVE_KNOWLEDGE_ENABLED: z.stringbool().optional(),
+    GOOGLE_DRIVE_CLIENT_ID: z.string().trim().min(1).optional(),
+    GOOGLE_DRIVE_CLIENT_SECRET: z.string().trim().min(16).optional(),
     // Gmail / Outlook mailboxes over OAuth (issue #523): routes answer 404
     // until "true". Each provider also needs its OAuth app (id + secret).
     EMAIL_MAILBOX_OAUTH_ENABLED: z.stringbool().optional(),
@@ -95,6 +100,14 @@ export const preset = {
     // Pub/Sub push subscription's OIDC audience and service account.
     GMAIL_PUSH_AUDIENCE: z.string().trim().min(1).optional(),
     GMAIL_PUSH_SERVICE_ACCOUNT: z.string().trim().email().optional(),
+    // Topic users.watch publishes to: projects/<project>/topics/<topic>.
+    GMAIL_PUBSUB_TOPIC: z
+      .string()
+      .trim()
+      .regex(
+        /^projects\/[a-z][a-z0-9-]{4,61}\/topics\/[A-Za-z][\w.~+%-]{2,254}$/,
+      )
+      .optional(),
     OUTLOOK_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
     OUTLOOK_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
     // Entra tenant: "common" (default), "organizations" or a tenant id.
