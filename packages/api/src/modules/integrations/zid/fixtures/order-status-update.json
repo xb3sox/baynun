@@ -1,0 +1,36 @@
+{
+  "id": 25304285,
+  "code": "8OVNEhyqcf",
+  "store_id": 251073,
+  "order_url": "https://ward.zid.store/o/8OVNEhyqcf/inv",
+  "store_name": "Ward",
+  "store_url": "https://ward.zid.store/",
+  "order_status": { "name": "Delivery in progress", "code": "indelivery" },
+  "currency_code": "SAR",
+  "is_marketplace_order": false,
+  "customer": {
+    "id": "2083543",
+    "name": "Sara",
+    "email": "sara@example.com",
+    "mobile": "+966555555555",
+    "verified": "1",
+    "type": "individual"
+  },
+  "shipping": {
+    "method": {
+      "id": 1,
+      "name": "Aramex",
+      "code": "aramex",
+      "tracking": {
+        "number": "ARX846984645",
+        "url": "https://track.example.com/ARX846984645"
+      }
+    },
+    "address": { "city": { "name": "Riyadh" } }
+  },
+  "order_total": "230.50",
+  "order_total_string": "230.50 SAR",
+  "payment_status": "paid",
+  "language": "ar",
+  "updated_at": "2026-12-02 10:00:00"
+}

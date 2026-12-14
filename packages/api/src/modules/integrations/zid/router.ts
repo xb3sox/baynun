@@ -24,6 +24,7 @@ import {
   getZidCredentials,
   isConnectedToOtherZidStore,
   isZidConfigured,
+  isZidConnected,
   lockZidStore,
   lockZidStoreOwners,
   readZidCredentials,
@@ -35,6 +36,7 @@ import {
   ZID_WEBHOOK_PATH,
   zidConnectedAt,
 } from "./connection";
+import { dispatchZidOrderEvent, parseZidOrderEvent } from "./order-events";
 import {
   buildZidInstallUrl,
   createZidState,
@@ -44,6 +46,8 @@ import {
   subscribeZidWebhooks,
   verifyZidState,
   verifyZidWebhookAuthorization,
+  ZID_ORDER_EVENTS,
+  ZID_PRODUCT_EVENTS,
   ZID_STORE_ID_SECRET,
   ZID_UNINSTALL_EVENT,
   zidStoreMarker,
@@ -55,6 +59,8 @@ import {
   queueZidCatalogSync,
   requestZidProductResync,
 } from "./sync";
+
+import type { StoreEventsStatus } from "@workspace/shared/constants";
 
 const orderLookupSchema = z.object({
   orderNumber: z
@@ -199,8 +205,10 @@ export const zidPublicRouter = new Hono()
         );
       });
 
-      // Product changes re-read the synced catalog. Best effort: the daily
-      // sync and the card's sync button still read the store without them.
+      // Product changes re-read the synced catalog; orders send the mapped
+      // WhatsApp templates (#633). Best effort: the daily sync and the
+      // card's sync button read the store without them, and saving an
+      // order mapping subscribes the order events again.
       if (env.ZID_WEBHOOK_SECRET) {
         try {
           const refused = await subscribeZidWebhooks({
@@ -208,6 +216,7 @@ export const zidPublicRouter = new Hono()
             storeId,
             targetUrl: `${config.baseUrl}${ZID_WEBHOOK_PATH}`,
             webhookSecret: env.ZID_WEBHOOK_SECRET,
+            events: [...ZID_PRODUCT_EVENTS, ...ZID_ORDER_EVENTS],
           });
           if (refused.length > 0) {
             logger.warn({ refused }, "Zid refused some webhook subscriptions");
@@ -268,13 +277,40 @@ export const zidPublicRouter = new Hono()
     const event = parsed.data.event_name ?? query.data.event ?? "";
     const storeId = parsed.data.store_id ?? query.data.store;
     const isProductEvent = isZidProductEventName(event);
+    // The store the webhook was registered for (on its URL); a body naming
+    // another store is not an order event of it.
+    const orderStore = query.data.store ?? storeId;
+    const orderEvent = orderStore
+      ? parseZidOrderEvent(event, orderStore, payload)
+      : null;
     // Other events, and any without a store, are acknowledged so Zid does
     // not retry them (repeated failures would mark the webhook broken).
-    if (!storeId || (!isProductEvent && event !== ZID_UNINSTALL_EVENT)) {
+    if (
+      !storeId ||
+      (!isProductEvent && !orderEvent && event !== ZID_UNINSTALL_EVENT)
+    ) {
       return c.json({ ok: true });
     }
 
     try {
+      if (orderEvent) {
+        // New and shipped orders send the WhatsApp template the workspace
+        // connected to the store mapped to them, once per event. The
+        // marker stays share-locked until the send is logged: a removal in
+        // flight is waited for, and then there is no owner.
+        const workspaces = await db.transaction(async (tx) => {
+          const owners = await findZidStoreOwners(tx, orderEvent.storeId, {
+            share: true,
+          });
+          for (const { workspaceId } of owners) {
+            await dispatchZidOrderEvent(tx, workspaceId, orderEvent);
+          }
+          return owners.length;
+        });
+        logger.info({ event, workspaces }, "Zid order webhook handled");
+        return c.json({ ok: true });
+      }
+
       if (isProductEvent) {
         // A product hidden, deleted or changed: the synced catalog is read
         // again shortly (once per burst of changes). Plan, spend and
@@ -346,6 +382,37 @@ export const zidPublicRouter = new Hono()
       throw webhookFailure(error);
     }
   });
+
+/**
+ * Makes sure the connected Zid store sends its order webhooks (#633), when
+ * an order event template is saved: a store connected before order events
+ * existed, or whose subscription failed, starts sending. Safe to repeat.
+ */
+export async function ensureZidOrderWebhooks(
+  workspaceId: string,
+): Promise<StoreEventsStatus> {
+  if (!(await isZidConnected(workspaceId))) return "not_connected";
+  try {
+    const config = getZidConfig();
+    if (!env.ZID_WEBHOOK_SECRET) return "failed";
+    const credentials = await getZidCredentials(workspaceId);
+    const refused = await subscribeZidWebhooks({
+      ...credentials,
+      targetUrl: `${config.baseUrl}${ZID_WEBHOOK_PATH}`,
+      webhookSecret: env.ZID_WEBHOOK_SECRET,
+      events: ZID_ORDER_EVENTS,
+    });
+    if (refused.length === 0) return "subscribed";
+    logger.warn({ refused }, "Zid refused an order webhook subscription");
+    return "failed";
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Zid order webhook subscription failed",
+    );
+    return "failed";
+  }
+}
 
 /**
  * Whether the workspace's stored tokens still read the store. Only Zid

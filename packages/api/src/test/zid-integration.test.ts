@@ -396,7 +396,7 @@ describe("Zid OAuth install", () => {
     expect(await secretNamesOf(wsA.orgId)).toEqual([]);
   });
 
-  it("stores the tokens and store marker, and subscribes product webhooks", async () => {
+  it("stores the tokens and store marker, and subscribes product and order webhooks", async () => {
     zid.requests.length = 0;
     const res = await connect(ownerA, wsA.orgId, "manager-a");
     expect(res.status).toBe(302);
@@ -421,21 +421,24 @@ describe("Zid OAuth install", () => {
       .where(eq(workspaceSecret.workspaceId, wsA.orgId));
     for (const row of rows) expect(row.value).not.toContain("manager-a");
 
-    const subscriptions = zid.requests.filter((request) =>
-      request.url.endsWith("/v1/managers/webhooks"),
+    const subscriptions = zid.requests.filter(
+      (request) =>
+        request.method === "POST" &&
+        request.url.endsWith("/v1/managers/webhooks"),
     );
     expect(
       subscriptions.map((request) => JSON.parse(request.body ?? "{}")),
     ).toEqual(
-      service.ZID_PRODUCT_EVENTS.map((event) =>
-        expect.objectContaining({
-          event,
-          username: "wasil",
-          password: WEBHOOK_SECRET,
-          target_url: expect.stringContaining(
-            `/api/integrations/zid/webhook?event=${event}&store=3001`,
-          ),
-        }),
+      [...service.ZID_PRODUCT_EVENTS, ...service.ZID_ORDER_EVENTS].map(
+        (event) =>
+          expect.objectContaining({
+            event,
+            username: "wasil",
+            password: WEBHOOK_SECRET,
+            target_url: expect.stringContaining(
+              `/api/integrations/zid/webhook?event=${event}&store=3001`,
+            ),
+          }),
       ),
     );
     const [audit] = await db
