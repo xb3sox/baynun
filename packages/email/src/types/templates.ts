@@ -211,7 +211,7 @@ export type EmailVariables = AuthEmailVariables &
   } & {
     /**
      * Waitlist emails (issue #582). `url` is the one action (confirm, sign
-     * up, open Wasil); `unsubscribeUrl` leaves the waitlist.
+     * up, open Baynun); `unsubscribeUrl` leaves the waitlist.
      */
     [
       K in

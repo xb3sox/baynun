@@ -202,7 +202,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 - **Do (Owner):** publish SPF, DKIM and DMARC for the `EMAIL_FROM` domain at the mail provider and the DNS host. **Do (Agent):** `dig +short TXT <domain>` (SPF `v=spf1`), `dig +short TXT _dmarc.<domain>` (`v=DMARC1`), `dig +short TXT <selector>._domainkey.<domain>` (selector from the owner); send one Arabic and one English template from staging to a mail tester.
 - **Evidence:** the three `dig` outputs; the two mail-tester scores (9/10 or more).
-- **Repo covers:** templates in `packages/email/src/templates/`, SMTP settings in [`deploy.md`](deploy.md) (Environment).
+- **Repo covers:** exact records, `dig` checks, DMARC rollout and the mail-tester steps in [`email-dns.md`](email-dns.md); templates in `packages/email/src/templates/`, SMTP settings in [`deploy.md`](deploy.md) (Environment).
 - **Missing:** the mail provider and DKIM selector: **owner to confirm**.
 
 ### G26 Incident response runbook
