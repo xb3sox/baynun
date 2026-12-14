@@ -123,7 +123,6 @@ import {
 import {
   detectVisitorInjection,
   screenRetrievedChunks,
-  screenUntrustedText,
   screenVisitorHistory,
 } from "./injection-guard";
 import {
@@ -172,6 +171,7 @@ import {
   createSystemPromptLeakCheck,
 } from "./reply-guard";
 import { createTurnTaint } from "./tool-call-policy";
+import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
 import type { AuditTx } from "../audit/service";
@@ -2133,7 +2133,7 @@ async function runGroundedChatTurn(
     )
     .map(
       (att) =>
-        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(screenUntrustedText(att.visionSummary?.trim() ?? ""))}`,
+        `- ${escapeXmlText(att.filename)} (${escapeXmlText(att.mimeType)}): ${escapeXmlText(shapeAttachmentSummary(att.visionSummary?.trim() ?? ""))}`,
     );
   // Visitor text cannot carry a working directive into the model.
   const newModelMessage = neutralizeDirectiveTokens(
