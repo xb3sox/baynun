@@ -318,7 +318,11 @@ function boot() {
     const preInputs: Partial<Record<PreKey, HTMLInputElement>> = {};
     const preErrs: Partial<Record<PreKey, HTMLElement>> = {};
 
-    const needsPre = () => preFields.length > 0 && !pre && !liveSession();
+    const needsPre = () => {
+      // First: a changed site user clears `pre` (see forgetVisitor).
+      const live = liveSession();
+      return preFields.length > 0 && !pre && !live;
+    };
 
     function buildPre(): HTMLFormElement {
       const f = h("form", "pre", {
@@ -859,7 +863,7 @@ function boot() {
     /** The stored session, unless it idled past the TTL while the tab stayed open. */
     function liveSession() {
       // Another (or no) signed-in user now: never send or show the old one's.
-      if (identity.refresh() && session) expire();
+      if (identity.refresh()) forgetVisitor();
       if (session && Date.now() - session.savedAt >= SESSION_TTL_MS) expire();
       return session;
     }
@@ -878,6 +882,22 @@ function boot() {
       messages = [];
       updateQuickReplies();
       updateBanner();
+    }
+
+    /**
+     * The site's user changed (#514): drop everything that was theirs, the
+     * conversation and the pre-chat answers, typed fields and held turn too.
+     */
+    function forgetVisitor() {
+      if (session) expire();
+      pre = null;
+      held = null;
+      preForm?.remove();
+      preForm = null;
+      for (const key of Object.keys(preInputs) as PreKey[]) {
+        delete preInputs[key];
+      }
+      updateView();
     }
 
     // ── Server sync: history on open, ids/citations after a reply, staff replies while open ──
