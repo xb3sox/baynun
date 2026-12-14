@@ -46,6 +46,9 @@ const RETURN_FLAG: Record<Connector, string> = {
 };
 
 const SCHEDULES = ["manual", "daily", "weekly"] as const;
+
+/** Items one import request takes (the API's limit). */
+export const MAX_ITEMS_PER_IMPORT = 20;
 type Schedule = (typeof SCHEDULES)[number];
 
 /** One page or file the owner can pick. */
@@ -427,6 +430,10 @@ function ConnectorPicker({
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
                     <Checkbox
                       checked={picked.has(item.id)}
+                      disabled={
+                        !picked.has(item.id) &&
+                        picked.size >= MAX_ITEMS_PER_IMPORT
+                      }
                       onCheckedChange={(checked) => toggle(item.id, checked)}
                     />
                     <bdi dir="auto" className="truncate">
@@ -438,6 +445,13 @@ function ConnectorPicker({
             ))}
           </ul>
         )}
+        {picked.size >= MAX_ITEMS_PER_IMPORT ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            {t("agents.sources.connectors.limit", {
+              count: MAX_ITEMS_PER_IMPORT,
+            })}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={scheduleId}>
             {t("agents.sources.schedule.label")}

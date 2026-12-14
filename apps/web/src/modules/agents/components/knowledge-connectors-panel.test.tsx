@@ -84,6 +84,10 @@ const findButton = (label: string) =>
     b.textContent?.trim().startsWith(label),
   );
 
+const boxes = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="checkbox"]'),
+];
+
 /** Issue #513: Notion and Google Drive on the agent's knowledge page. */
 describe("KnowledgeConnectorsPanel", () => {
   let host: HTMLDivElement;
@@ -243,6 +247,39 @@ describe("KnowledgeConnectorsPanel", () => {
       expect(state.toast).toHaveBeenCalledWith(
         expect.objectContaining({ type: "success" }),
       ),
+    );
+  });
+
+  it("stops picking at the import limit, with a note", async () => {
+    const pages = Array.from({ length: 22 }, (_, index) => ({
+      id: `1a2b3c4d-0000-4000-8000-0000000000${String(index).padStart(2, "0")}`,
+      title: `Page ${index}`,
+      url: null,
+      lastEditedAt: null,
+    }));
+    await render({
+      [`GET ${NOTION}`]: () => Response.json({ isConnected: true }),
+      [`GET ${NOTION}/pages`]: () => Response.json({ pages }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        findButton("agents.sources.connectors.notion.choose"),
+      ).toBeTruthy(),
+    );
+    await act(async () =>
+      findButton("agents.sources.connectors.notion.choose")!.click(),
+    );
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("Page 21"),
+    );
+    for (const box of boxes().slice(0, 21)) {
+      await act(async () => box.click());
+    }
+    expect(
+      boxes().filter((box) => box.getAttribute("aria-checked") === "true"),
+    ).toHaveLength(20);
+    expect(document.body.textContent).toContain(
+      'agents.sources.connectors.limit {"count":20}',
     );
   });
 
