@@ -196,6 +196,15 @@ const fixtures = {
   sendFails: false,
 };
 
+/** A promise and the function that settles it. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: (() => void) | null = null;
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve: () => resolve?.() };
+}
+
 /** A fake request's body (the clients only send strings). */
 function bodyText(init: RequestInit): string {
   return typeof init.body === "string" ? init.body : "";
@@ -1075,4 +1084,94 @@ describe("Issue #523: mailbox push ingest", () => {
       `DELETE https://graph.microsoft.com/v1.0/subscriptions/sub-new-${RUN_ID}`,
     );
   });
+
+  it("never falls back to the platform when a disconnect races a send", async () => {
+    // A fresh mailbox-backed inbox with one draft, in an existing thread.
+    const address = `race-${RUN_ID}@shop.example`;
+    const [inbox] = await db
+      .insert(emailChannel)
+      .values({
+        workspaceId: orgId,
+        agentId,
+        address,
+        inboundTokenHash: `push-${RUN_ID}-race`,
+        replyMode: "draft",
+      })
+      .returning();
+    const mailboxId = `mbx-race-${RUN_ID}`;
+    await db.insert(emailMailbox).values({
+      id: mailboxId,
+      workspaceId: orgId,
+      emailChannelId: inbox!.id,
+      provider: "gmail",
+      accountEmail: address,
+      accountId: address,
+      tokensEncrypted: encryptMailboxTokens(orgId, mailboxId, {
+        accessToken: "race-access",
+        refreshToken: "race-refresh",
+      }),
+      accessTokenExpiresAt: new Date(Date.now() + 60 * 60_000),
+      scope: "test",
+    });
+    const [thread] = await db
+      .select({ conversationId: message.conversationId })
+      .from(message)
+      .where(
+        sql`${message.metadata} -> 'email' ->> 'channelId' = ${gmailInboxId}`,
+      )
+      .limit(1);
+    const [draft] = await db
+      .insert(message)
+      .values({
+        conversationId: thread!.conversationId,
+        senderType: "agent",
+        content: "Racing reply",
+        deliveryStatus: "pending",
+        metadata: {
+          email: {
+            state: "draft",
+            channelId: inbox!.id,
+            to: `sara-${RUN_ID}@customer.example`,
+            subject: "Re: Race",
+            inReplyTo: `<race-${RUN_ID}@customer.example>`,
+            references: [`<race-${RUN_ID}@customer.example>`],
+          },
+        },
+      })
+      .returning();
+
+    // A disconnect in flight: it holds the inbox, then removes the mailbox
+    // and pauses the inbox once the send has started.
+    const { promise: gate, resolve: release } = deferred();
+    const { promise: held, resolve: isHeld } = deferred();
+    const disconnect = db.transaction(async (tx) => {
+      await tx
+        .select({ id: emailChannel.id })
+        .from(emailChannel)
+        .where(eq(emailChannel.id, inbox!.id))
+        .for("update");
+      isHeld();
+      await gate;
+      await tx.delete(emailMailbox).where(eq(emailMailbox.id, mailboxId));
+      await tx
+        .update(emailChannel)
+        .set({ status: "disabled" })
+        .where(eq(emailChannel.id, inbox!.id));
+    });
+    await held;
+    const sending = sendEmailReply(
+      { workspaceId: orgId, messageId: draft!.id },
+      { send: runtime.send },
+    ).then(
+      () => "sent",
+      (error: { status?: number }) => error.status,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await disconnect;
+    // The send waited for the disconnect, then saw the inbox paused.
+    expect(await sending).toBe(409);
+    expect(spy.sent).toEqual([]);
+    expect(fixtures.sent).toEqual([]);
+  }, 20_000);
 });

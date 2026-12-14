@@ -28,8 +28,10 @@ import type { MailboxRuntime } from "./clients";
 export async function mailboxSenderFor(
   emailChannelId: string,
   runtime: MailboxRuntime = {},
+  /** The caller's transaction, so the lookup sees what it holds. */
+  executor: Pick<typeof db, "select"> = db,
 ): Promise<EmailSender | null> {
-  const [row] = await db
+  const [row] = await executor
     .select()
     .from(emailMailbox)
     .where(and(eq(emailMailbox.emailChannelId, emailChannelId)))

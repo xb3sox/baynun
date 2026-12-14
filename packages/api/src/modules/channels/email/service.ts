@@ -506,6 +506,19 @@ export async function sendEmailReply(
   const approvedBy = input.approvedBy;
   const sending = sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`;
   const claimed = await db.transaction(async (tx) => {
+    // The inbox, held until the claim commits: a mailbox disconnect (which
+    // pauses the inbox) runs wholly before or after this, so the sender is
+    // never chosen from a half-disconnected inbox (#523).
+    const [channelNow] = await tx
+      .select({ status: emailChannel.status })
+      .from(emailChannel)
+      .where(eq(emailChannel.id, meta.channelId))
+      .for("share");
+    if (!channelNow || channelNow.status === "disabled") {
+      return { claimed: [], mailboxSender: null, isDisabled: true };
+    }
+    // A connected Gmail / Outlook mailbox sends as itself.
+    const mailboxSender = await mailboxSenderFor(meta.channelId, {}, tx);
     if (approvedBy) {
       // Same lock as a staff reply: of a reply and an approval, the second
       // sees the first.
@@ -524,7 +537,7 @@ export async function sendEmailReply(
         input.collision ?? {},
       );
     }
-    return tx
+    const rows = await tx
       .update(message)
       .set({
         content,
@@ -540,8 +553,15 @@ export async function sendEmailReply(
         ),
       )
       .returning({ id: message.id });
+    return { claimed: rows, mailboxSender, isDisabled: false };
   });
-  if (claimed.length === 0) {
+  if (claimed.isDisabled) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      code: "email.channel_disabled",
+      message: "This email inbox is disabled",
+    });
+  }
+  if (claimed.claimed.length === 0) {
     throw new HttpException(HttpStatusCode.CONFLICT, {
       code: "email.draft_not_pending",
       message: "This draft is already being sent or was sent",
@@ -549,9 +569,7 @@ export async function sendEmailReply(
   }
 
   try {
-    // A connected Gmail / Outlook mailbox sends as itself (#523).
-    const send =
-      (await mailboxSenderFor(meta.channelId)) ?? deps.send ?? defaultSender;
+    const send = claimed.mailboxSender ?? deps.send ?? defaultSender;
     await send({
       to: meta.to,
       subject: meta.subject,
