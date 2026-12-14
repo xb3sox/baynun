@@ -11,6 +11,7 @@ import {
   adminClient,
   organizationClient,
   inferAdditionalFields,
+  inferOrgAdditionalFields,
 } from "@workspace/auth/client/web";
 import { ExecutionSide, Platform } from "@workspace/shared/constants";
 
@@ -35,6 +36,8 @@ export const authClient = createAuthClient({
       ac,
       roles,
       teams: { enabled: true },
+      // Issue #659: types the organisation `region` field.
+      schema: inferOrgAdditionalFields<typeof auth>(),
     }),
     passkeyClient(),
     lastLoginMethodClient(),

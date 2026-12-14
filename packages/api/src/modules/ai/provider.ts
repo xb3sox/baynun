@@ -9,6 +9,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../env";
+import { parseCascadeAgentIds } from "./model-cascade";
 import { canonicalChatModelId, parseChatModelId } from "./model-id";
 import {
   builtInModelPrice,
@@ -65,6 +66,8 @@ export interface AiEnvInput {
   AI_EMBEDDING_MODEL?: string;
   AI_EMBEDDING_DIMENSIONS?: string | number;
   AI_MODEL_PRICES?: string;
+  AI_CASCADE_MODEL?: string;
+  AI_CASCADE_AGENT_IDS?: string;
   ANTHROPIC_API_KEY?: string;
   GOOGLE_GENERATIVE_AI_API_KEY?: string;
   AI_COMPAT_BASE_URL?: string;
@@ -96,6 +99,10 @@ export interface AiConfig {
   /** `compat:` chat models (vLLM with Jais or ALLaM); unset: not offered. */
   compatBaseURL: string | undefined;
   compatApiKey: string | undefined;
+  /** Model cascade (issue #610): the cheap model; unset: off. */
+  cascadeModel: string | undefined;
+  /** Agents the cascade runs for (AI_CASCADE_AGENT_IDS; `*`: all). */
+  cascadeAgentIds: ReadonlySet<string>;
 }
 
 const trimmed = (value: string | undefined) => {
@@ -152,6 +159,8 @@ export function resolveAiConfig(source: AiEnvInput): AiConfig {
     googleApiKey: trimmed(source.GOOGLE_GENERATIVE_AI_API_KEY),
     compatBaseURL: trimmed(source.AI_COMPAT_BASE_URL)?.replace(/\/+$/, ""),
     compatApiKey: trimmed(source.AI_COMPAT_API_KEY),
+    cascadeModel: trimmed(source.AI_CASCADE_MODEL),
+    cascadeAgentIds: parseCascadeAgentIds(source.AI_CASCADE_AGENT_IDS),
   };
 }
 
@@ -162,6 +171,21 @@ export function validateAiConfig(config: AiConfig): string[] {
     errors.push(
       "AI_MODEL_PRICES must be comma-separated model=input/output entries (USD per 1M tokens, at most 1000).",
     );
+  }
+  // A cheap model the deployment cannot call or price would fail turns or
+  // meter them at 0 (issue #610).
+  if (config.cascadeModel) {
+    const { provider } = parseChatModelId(config.cascadeModel);
+    if (!isModelProviderConfigured(provider, config)) {
+      errors.push(
+        `AI_CASCADE_MODEL=${config.cascadeModel}: its provider is not configured.`,
+      );
+    }
+    if (!modelPrice(config.cascadeModel, config)) {
+      errors.push(
+        `AI_CASCADE_MODEL=${config.cascadeModel} has no price: add it to AI_MODEL_PRICES.`,
+      );
+    }
   }
   if (config.chatProvider === "openai" && !config.apiKey) {
     errors.push(

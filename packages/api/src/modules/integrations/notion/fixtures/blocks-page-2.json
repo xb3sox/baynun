@@ -1,0 +1,17 @@
+{
+  "object": "list",
+  "results": [
+    {
+      "object": "block",
+      "id": "b0000000-0000-4000-8000-000000000005",
+      "type": "to_do",
+      "has_children": false,
+      "to_do": {
+        "rich_text": [{ "plain_text": "Keep the receipt" }],
+        "checked": true
+      }
+    }
+  ],
+  "next_cursor": null,
+  "has_more": false
+}

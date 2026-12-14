@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { api } from "~/lib/api/client";
+
 import { toApiError } from "../../lib/api-error";
 
 /**
@@ -42,6 +44,8 @@ export const scenarioSchema = z.object({
   expectedAnswer: z.string().nullable(),
   openingMessage: z.string().nullable(),
   maxTurns: z.number().int(),
+  /** Issue #611: a case saved from a rated conversation replays these. */
+  customerTurns: z.array(z.string()).nullish(),
 });
 export type EvalScenario = z.infer<typeof scenarioSchema>;
 
@@ -77,11 +81,27 @@ export const scenarioResultSchema = z.object({
   passed: z.boolean(),
   error: z.string().optional(),
   transcript: z.array(transcriptTurnSchema),
+  /** Feedback cases (issue #611): the same case on the live version. */
+  baseline: z.object({ passed: z.boolean() }).optional(),
 });
 export type EvalScenarioResult = z.infer<typeof scenarioResultSchema>;
 
+/** Issue #611: the draft scored against the live version on feedback cases. */
+export const feedbackComparisonSchema = z.object({
+  baselineVersionNumber: z.number().int(),
+  changedFields: z.array(z.string()),
+  cases: z.number().int(),
+  errored: z.number().int(),
+  candidatePassed: z.number().int(),
+  baselinePassed: z.number().int(),
+  regressions: z.array(z.string()),
+  fixes: z.array(z.string()),
+});
+export type FeedbackComparison = z.infer<typeof feedbackComparisonSchema>;
+
 export const runDetailSchema = runSummarySchema.extend({
   results: z.array(scenarioResultSchema),
+  feedbackComparison: feedbackComparisonSchema.nullish(),
 });
 export type EvalRunDetail = z.infer<typeof runDetailSchema>;
 
@@ -116,6 +136,11 @@ export interface ScenarioDraft {
   expectedAnswer: string;
   openingMessage: string;
   maxTurns: number;
+  /**
+   * Issue #611: a case saved from a conversation replays the customer's
+   * messages; its opening message and turns are fixed.
+   */
+  replayed?: boolean;
 }
 
 export type ScenarioDraftErrors = Partial<
@@ -145,6 +170,7 @@ export function draftFromScenario(scenario: EvalScenario): ScenarioDraft {
     expectedAnswer: scenario.expectedAnswer ?? "",
     openingMessage: scenario.openingMessage ?? "",
     maxTurns: scenario.maxTurns,
+    replayed: (scenario.customerTurns?.length ?? 0) > 0,
   };
 }
 
@@ -159,13 +185,18 @@ export function validateScenarioDraft(
 }
 
 export function scenarioPayload(draft: ScenarioDraft) {
-  return {
+  const fields = {
     name: draft.name.trim(),
     persona: draft.persona.trim(),
     dialect: draft.dialect,
     goal: draft.goal.trim(),
     expectedOutcome: draft.expectedOutcome,
     expectedAnswer: draft.expectedAnswer.trim() || null,
+  };
+  // A replayed case's opening message and turns follow the customer.
+  if (draft.replayed) return fields;
+  return {
+    ...fields,
     openingMessage: draft.openingMessage.trim() || null,
     maxTurns: draft.maxTurns,
   };
@@ -240,28 +271,20 @@ export function draftFromTemplate(
   };
 }
 
-const evalsBase = (orgId: string, agentId: string) =>
-  `/api/organizations/${orgId}/agents/${agentId}/evals`;
+/** The agent's evals API, through the typed client (#97). */
+const evals = () => api.organizations[":id"].agents[":agentId"].evals;
 
-const json = {
-  credentials: "include",
-  headers: { "content-type": "application/json" },
-} as const;
-
-async function send<T>(
-  url: string,
-  init: RequestInit,
+async function parse<T>(
+  res: { ok: boolean; status: number; json: () => Promise<unknown> },
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const res = await fetch(url, init);
   if (!res.ok) throw await toApiError(res);
   return schema.parse(await res.json());
 }
 
 export async function fetchScenarios(orgId: string, agentId: string) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/scenarios`,
-    { credentials: "include" },
+  const data = await parse(
+    await evals().scenarios.$get({ param: { id: orgId, agentId } }),
     z.object({ scenarios: z.array(scenarioSchema) }),
   );
   return data.scenarios;
@@ -273,15 +296,17 @@ export async function saveScenario(
   draft: ScenarioDraft,
   scenarioId?: string,
 ) {
-  const data = await send(
-    scenarioId
-      ? `${evalsBase(orgId, agentId)}/scenarios/${scenarioId}`
-      : `${evalsBase(orgId, agentId)}/scenarios`,
-    {
-      ...json,
-      method: scenarioId ? "PATCH" : "POST",
-      body: JSON.stringify(scenarioPayload(draft)),
-    },
+  const payload = scenarioPayload(draft);
+  const data = await parse(
+    await (scenarioId
+      ? evals().scenarios[":scenarioId"].$patch({
+          param: { id: orgId, agentId, scenarioId },
+          json: payload,
+        })
+      : evals().scenarios.$post({
+          param: { id: orgId, agentId },
+          json: payload,
+        })),
     z.object({ scenario: scenarioSchema }),
   );
   return data.scenario;
@@ -292,17 +317,17 @@ export async function deleteScenario(
   agentId: string,
   scenarioId: string,
 ) {
-  return send(
-    `${evalsBase(orgId, agentId)}/scenarios/${scenarioId}`,
-    { credentials: "include", method: "DELETE" },
+  return parse(
+    await evals().scenarios[":scenarioId"].$delete({
+      param: { id: orgId, agentId, scenarioId },
+    }),
     z.object({ deleted: z.boolean() }),
   );
 }
 
 export async function fetchEvalRuns(orgId: string, agentId: string) {
-  return send(
-    `${evalsBase(orgId, agentId)}/runs`,
-    { credentials: "include" },
+  return parse(
+    await evals().runs.$get({ param: { id: orgId, agentId } }),
     runsResponseSchema,
   );
 }
@@ -312,18 +337,50 @@ export async function fetchEvalRun(
   agentId: string,
   runId: string,
 ) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/runs/${runId}`,
-    { credentials: "include" },
-    z.object({ run: runDetailSchema }),
+  const data = await parse(
+    await evals().runs[":runId"].$get({
+      param: { id: orgId, agentId, runId },
+    }),
+    z.object({
+      run: runDetailSchema.omit({ feedbackComparison: true }),
+      feedbackComparison: feedbackComparisonSchema.nullish(),
+    }),
   );
-  return data.run;
+  return { ...data.run, feedbackComparison: data.feedbackComparison ?? null };
+}
+
+/**
+ * Issue #611: saves a rated conversation as a test case that replays the
+ * customer's messages (contact details removed by the API).
+ */
+export async function saveConversationAsCase(
+  orgId: string,
+  agentId: string,
+  input: {
+    conversationId: string;
+    expectedOutcome: EvalOutcome;
+    expectedAnswer: string;
+  },
+) {
+  return parse(
+    await evals().scenarios["from-conversation"].$post({
+      param: { id: orgId, agentId },
+      json: {
+        conversationId: input.conversationId,
+        expectedOutcome: input.expectedOutcome,
+        expectedAnswer: input.expectedAnswer.trim() || null,
+      },
+    }),
+    z.object({
+      scenario: scenarioSchema,
+      verdict: z.enum(["good", "bad"]),
+    }),
+  );
 }
 
 export async function startEvalRun(orgId: string, agentId: string) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/runs`,
-    { ...json, method: "POST", body: JSON.stringify({}) },
+  const data = await parse(
+    await evals().runs.$post({ param: { id: orgId, agentId } }),
     z.object({ run: runSummarySchema.omit({ versionNumber: true }) }),
   );
   return data.run;
@@ -335,13 +392,11 @@ export async function setPublishGate(
   agentId: string,
   blockPublishOnFailedEval: boolean,
 ) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/settings`,
-    {
-      ...json,
-      method: "PUT",
-      body: JSON.stringify({ blockPublishOnFailedEval }),
-    },
+  const data = await parse(
+    await evals().settings.$put({
+      param: { id: orgId, agentId },
+      json: { blockPublishOnFailedEval },
+    }),
     z.object({ blockPublishOnFailedEval: z.boolean() }),
   );
   return data.blockPublishOnFailedEval;

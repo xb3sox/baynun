@@ -35,6 +35,8 @@ import {
   redactChatwootBotToken,
 } from "./modules/escalation/chatwoot-bot/router";
 import { escalationRouter } from "./modules/escalation/webhook";
+import { googleDriveCallbackRouter } from "./modules/integrations/google-drive/router";
+import { notionCallbackRouter } from "./modules/integrations/notion/router";
 import { sallaPublicRouter } from "./modules/integrations/salla/router";
 import { shopifyCallbackRouter } from "./modules/integrations/shopify/router";
 import { shopifyWebhookRouter } from "./modules/integrations/shopify/webhooks";
@@ -80,6 +82,8 @@ const appRouter = new Hono()
         c.req.path.startsWith("/api/widget/") ||
         c.req.path.startsWith("/api/whatsapp/") ||
         c.req.path.startsWith("/api/channels/email/inbound/") ||
+        // Mailbox push (#523): signed by Google / carries Graph's clientState.
+        c.req.path.startsWith("/api/channels/email/mailbox/push/") ||
         c.req.path.startsWith("/api/channels/chatwoot/bot/") ||
         c.req.path.startsWith("/api/channels/telegram/webhook/") ||
         c.req.path === "/api/channels/meta/webhook" ||
@@ -160,6 +164,8 @@ const appRouter = new Hono()
   .route("/integrations/zid", zidPublicRouter)
   .route("/integrations/shopify/webhooks", shopifyWebhookRouter)
   .route("/integrations/shopify", shopifyCallbackRouter)
+  .route("/integrations/notion", notionCallbackRouter)
+  .route("/integrations/google-drive", googleDriveCallbackRouter)
   .route("/organizations", organizationRouter)
   .route("/user", userRouter)
   .route("/v1/mcp", mcpRouter)

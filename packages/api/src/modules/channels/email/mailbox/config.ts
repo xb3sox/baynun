@@ -39,16 +39,36 @@ export interface MailboxOAuthClient {
   tenant?: string;
 }
 
+export interface GmailPushConfig {
+  /** OIDC audience set on the Pub/Sub push subscription. */
+  audience: string;
+  /** Service account the push subscription authenticates as. */
+  serviceAccountEmail: string;
+  /** Topic `users.watch` publishes to: `projects/<p>/topics/<t>`. */
+  topic: string;
+}
+
+export interface MailboxPushConfig {
+  /** Null: Gmail push is not configured, every Gmail push is refused. */
+  gmail: GmailPushConfig | null;
+  outlookNotificationUrl: string;
+}
+
 export interface MailboxOAuthConfig {
   /** Public origin of this deployment, without a trailing slash. */
   baseUrl: string;
   /** Signs the sign-in state and derives its PKCE verifier. */
   stateSecret: string;
   clients: Partial<Record<MailboxProvider, MailboxOAuthClient>>;
+  /** Push targets; unset in tests that only connect. */
+  push?: MailboxPushConfig;
 }
 
 export const MAILBOX_OAUTH_COOKIE_PATH = "/api/channels/email/mailbox/oauth";
 export const MAILBOX_CALLBACK_PATH = `${MAILBOX_OAUTH_COOKIE_PATH}/callback`;
+export const MAILBOX_PUSH_GMAIL_PATH = "/api/channels/email/mailbox/push/gmail";
+export const MAILBOX_PUSH_OUTLOOK_PATH =
+  "/api/channels/email/mailbox/push/outlook";
 export const MAILBOX_OAUTH_NONCE_COOKIE = "mailbox_oauth_nonce";
 const STATE_TTL_MS = 10 * 60 * 1000;
 export const MAILBOX_OAUTH_STATE_TTL_SECONDS = STATE_TTL_MS / 1000;
@@ -109,6 +129,19 @@ export function getMailboxOAuthConfig(): MailboxOAuthConfig | null {
         env.OUTLOOK_OAUTH_CLIENT_SECRET,
         env.OUTLOOK_OAUTH_TENANT ?? "common",
       ),
+    },
+    push: {
+      gmail:
+        env.GMAIL_PUSH_AUDIENCE &&
+        env.GMAIL_PUSH_SERVICE_ACCOUNT &&
+        env.GMAIL_PUBSUB_TOPIC
+          ? {
+              audience: env.GMAIL_PUSH_AUDIENCE,
+              serviceAccountEmail: env.GMAIL_PUSH_SERVICE_ACCOUNT,
+              topic: env.GMAIL_PUBSUB_TOPIC,
+            }
+          : null,
+      outlookNotificationUrl: `${baseUrl}${MAILBOX_PUSH_OUTLOOK_PATH}`,
     },
   };
 }
