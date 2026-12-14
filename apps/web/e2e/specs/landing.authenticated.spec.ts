@@ -6,8 +6,8 @@ import { localized } from "../constants";
 import { watchPageHealth } from "../helpers/page-health";
 
 const cases = [
-  { locale: "ar", h1: "عملاؤك يسألون، وواصل يجيب بالعربية" },
-  { locale: "en", h1: "Customers ask. Wasil answers in Arabic." },
+  { locale: "ar", h1: "عملاؤك يسألون، وبَيْنُون يجيب بالعربية" },
+  { locale: "en", h1: "Customers ask. Baynun answers in Arabic." },
 ] as const;
 
 for (const { locale, h1 } of cases) {

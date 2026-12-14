@@ -399,7 +399,7 @@
     "hostedCountryBlocked": "Chat is not available in your region.",
     "talkToHuman": "Talk to a human",
     "escalating": "Connecting...",
-    "poweredByWasil": "Powered by Wasil",
+    "poweredByWasil": "Powered by Baynun",
     "escalatedBanner": "Connected to human support. Messages here go directly to our team.",
     "escalateError": "Unable to connect to support right now.",
     "hostedWaitingBanner": "We have asked a teammate to join. They will reply here soon.",
@@ -455,7 +455,7 @@
       "logoLabel": "Logo URL",
       "logoHint": "Optional. A square image link starting with https://, shown in the chat header. Leave empty for no logo.",
       "logoError": "Enter a link that starts with http:// or https://.",
-      "badgeLabel": "Show “Powered by Wasil”",
+      "badgeLabel": "Show “Powered by Baynun”",
       "badgeHint": "Shown at the bottom of the chat.",
       "badgeLocked": "Your plan always shows this badge. Upgrade to Growth to hide it.",
       "save": "Save appearance",
@@ -1459,7 +1459,11 @@
         "zidDisconnected": "Your Zid store is not connected. Connect it again in Settings, Integrations, then sync.",
         "zidForbidden": "Zid did not allow reading your products. Check the app's permissions in Zid, reconnect the store, then sync.",
         "zidUnreadable": "We couldn't read your Zid store. Try again in a few minutes.",
-        "generic": "Processing failed. Try again, or delete the source and add it again."
+        "generic": "Processing failed. Try again, or delete the source and add it again.",
+        "connectorDisconnected": "The connection to Notion or Google Drive has ended. Connect it again on this page, then retry.",
+        "connectorGone": "This page or file is no longer shared or no longer exists. Share it again, or delete this source.",
+        "connectorUnreadable": "We couldn't read this page or file. Try again in a few minutes.",
+        "connectorEmpty": "This page or file is now empty. Add text to it, or delete this source."
       },
       "health": {
         "title_one": "1 source may hurt your agent's answers",
@@ -1501,6 +1505,48 @@
         "view": "View page",
         "publishedToast": "Published to your help center",
         "unpublishedToast": "Removed from your help center"
+      },
+      "connectors": {
+        "connected": "Connected",
+        "loadError": "This connection could not be loaded.",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect {{name}}?",
+        "disconnectDescription": "Everything imported from it is removed from this workspace's knowledge, and your agents stop answering from it.",
+        "disconnected": "Disconnected. Its imported content was removed.",
+        "folder": "Folder",
+        "importFolder": "Import folder",
+        "import": "Import selected ({{count}})",
+        "importQueued": "Import started: {{count}} queued for reading",
+        "importPartial": "{{queued}} queued, {{failed}} could not be imported",
+        "notion": {
+          "title": "Notion",
+          "description": "Answer from Notion pages you share with Wasil. They stay in sync on the schedule you choose.",
+          "connect": "Connect Notion",
+          "connectedToast": "Notion connected",
+          "choose": "Choose pages",
+          "pickTitle": "Choose Notion pages",
+          "pickDescription": "Only pages you shared with Wasil in Notion are listed.",
+          "empty": "No pages are shared with Wasil yet. Share pages in Notion, then try again."
+        },
+        "googleDrive": {
+          "title": "Google Drive",
+          "description": "Answer from Google Docs and text files in your Drive. They stay in sync on the schedule you choose.",
+          "connect": "Connect Google Drive",
+          "connectedToast": "Google Drive connected",
+          "choose": "Choose files",
+          "pickTitle": "Choose Drive files",
+          "pickDescription": "Google Docs and text files you can open. Import a folder to add its files.",
+          "empty": "No Google Docs or text files were found."
+        },
+        "errors": {
+          "notYours": "Only the member who connected Google Drive can choose its files.",
+          "unconfigured": "This connection isn't set up for the workspace yet. Ask the owner.",
+          "reconnect": "The connection has expired. Disconnect, then connect again.",
+          "plan": "Your plan doesn't allow this. Try a manual refresh, or upgrade.",
+          "generic": "Something went wrong. Try again."
+        },
+        "limit": "You can import up to {{count}} at a time. Import these, then choose more.",
+        "importMore": "{{count}} more files in this folder. Import the folder again to add them."
       }
     },
     "actions": {
@@ -1826,6 +1872,26 @@
         "liveFailed": "Live: failed",
         "errored": "Not compared (couldn't be played): {{errored}}"
       }
+    },
+    "identity": {
+      "title": "Identity verification",
+      "description": "Let the agent know which logged-in user it is talking to. Your website signs the user's ID with this secret, and the widget sends both.",
+      "secretLabel": "Identity secret",
+      "reveal": "Show secret",
+      "hide": "Hide",
+      "copySecret": "Copy secret",
+      "loadError": "Couldn't load the secret.",
+      "rotate": "Rotate secret",
+      "rotateWarning": "Rotating replaces the secret right away. Signatures made with the old one stop working, so visitors chat anonymously until your server uses the new one.",
+      "rotateConfirm": "Rotate now",
+      "rotateCancel": "Cancel",
+      "rotated": "Secret rotated. Update it on your server.",
+      "rotateError": "Couldn't rotate the secret. Try again.",
+      "restricted": "Only workspace owners and admins can see or rotate the secret.",
+      "guideTitle": "Sign your logged-in users",
+      "guideBody": "Keep the secret on your server. Sign each user's ID there, then pass the ID and signature to the widget. A missing or wrong signature means the visitor chats anonymously. On login or logout, reload the page or call window.WasilWidget.reset().",
+      "guideLabel": "Signing example",
+      "copyGuide": "Copy signing example"
     }
   },
   "inbox": {
@@ -3126,7 +3192,7 @@
       "create": "Create inbox",
       "created": "Email inbox created",
       "doneTitle": "Connect this inbox to inbound email",
-      "doneBody": "Send this URL to the team that runs your Wasil service. They route email for your support address to it through Wasil's inbound email provider. Deliveries from anywhere else, including your own email provider account, are refused.",
+      "doneBody": "Send this URL to the team that runs your Baynun service. They route email for your support address to it through Baynun's inbound email provider. Deliveries from anywhere else, including your own email provider account, are refused.",
       "inboundUrl": "Inbound webhook URL",
       "copyInboundUrl": "Copy inbound webhook URL",
       "onceTitle": "Shown only once",
@@ -3135,8 +3201,8 @@
       "modeFor": "AI replies for {{address}}",
       "modeSaved": "Reply mode updated",
       "unconfiguredTitle": "Inbound email is not set up yet",
-      "unconfiguredBody": "This Wasil service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Wasil service to set up inbound email.",
-      "routingHint": "Email reaches these inboxes only when Wasil's inbound email provider routes it here. A webhook from your own email provider account is refused.",
+      "unconfiguredBody": "This Baynun service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Baynun service to set up inbound email.",
+      "routingHint": "Email reaches these inboxes only when Baynun's inbound email provider routes it here. A webhook from your own email provider account is refused.",
       "mailboxes": {
         "title": "Gmail and Outlook mailboxes",
         "description": "Sign in with Google or Microsoft instead of forwarding. New mail arrives right away, and replies go out from the mailbox itself, in the same thread.",
@@ -3152,15 +3218,15 @@
           "gmail": "Gmail",
           "outlook": "Outlook"
         },
-        "reconnect": "{{provider}} stopped Wasil's access. Connect the mailbox again.",
+        "reconnect": "{{provider}} stopped Baynun's access. Connect the mailbox again.",
         "disconnect": "Disconnect",
         "disconnectTitle": "Disconnect {{address}}?",
-        "disconnectBody": "Wasil stops reading and sending mail for this mailbox, removes its access and pauses the inbox, so its drafts can't go out from another address. The inbox and its conversations stay.",
+        "disconnectBody": "Baynun stops reading and sending mail for this mailbox, removes its access and pauses the inbox, so its drafts can't go out from another address. The inbox and its conversations stay.",
         "disconnected": "Mailbox disconnected.",
         "outcome": {
           "connected": "{{provider}} mailbox connected.",
           "denied": "{{provider}} sign-in was cancelled.",
-          "failed": "{{provider}} did not let Wasil connect the mailbox. Try again, and allow every permission asked for.",
+          "failed": "{{provider}} did not let Baynun connect the mailbox. Try again, and allow every permission asked for.",
           "taken": "This {{provider}} mailbox is already connected to another workspace.",
           "dismiss": "Dismiss"
         }
@@ -3274,11 +3340,11 @@
       "openBot": "Open {{name}} in Telegram",
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{name}}?",
-      "disconnectBody": "Telegram stops sending this bot's messages to Wasil and the saved token is deleted. Past conversations stay in the inbox.",
+      "disconnectBody": "Telegram stops sending this bot's messages to Baynun and the saved token is deleted. Past conversations stay in the inbox.",
       "disconnected": "Telegram bot disconnected",
       "webhookLeft": "Disconnected, but Telegram could not be told to stop sending. Revoke the token in BotFather to be sure.",
-      "unconfiguredTitle": "Telegram cannot reach this Wasil service yet",
-      "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Wasil service to set one up.",
+      "unconfiguredTitle": "Telegram cannot reach this Baynun service yet",
+      "unconfiguredBody": "Telegram only delivers messages to a public https address. Ask the team that runs your Baynun service to set one up.",
       "routingHint": "Each bot is answered by the agent you chose. A bot can be connected to one workspace only."
     },
     "voice": {
@@ -3292,7 +3358,7 @@
       "fields": {
         "phoneNumber": "Phone number"
       },
-      "phoneNumberHint": "The number customers dial, in international format, e.g. +966112345678. It must reach Wasil through your SIP trunk.",
+      "phoneNumberHint": "The number customers dial, in international format, e.g. +966112345678. It must reach Baynun through your SIP trunk.",
       "errors": {
         "agentId": {
           "required": "Choose the agent that answers."
@@ -3316,7 +3382,7 @@
       "noMinutesTitle": "No call minutes left",
       "noMinutesBody": "Calls are not answered until next month or until you upgrade your plan.",
       "unconfiguredTitle": "Calls are not answered yet",
-      "unconfiguredBody": "This Wasil service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is.",
+      "unconfiguredBody": "This Baynun service has no speech provider set up yet, so incoming calls are refused. Numbers you connect now start answering once it is.",
       "awaitingCode": "Waiting for code",
       "expired": "Code expired",
       "enterCode": "Enter code",
@@ -3344,13 +3410,13 @@
       "listLabel": "Facebook Pages",
       "empty": "No Facebook Page connected yet.",
       "formTitle": "Connect a Facebook Page",
-      "formHint": "Sign in with Facebook, then tick here the Pages to connect. Each Page connects with its Instagram account. Wasil keeps the Page access encrypted and never shows it.",
+      "formHint": "Sign in with Facebook, then tick here the Pages to connect. Each Page connects with its Instagram account. Baynun keeps the Page access encrypted and never shows it.",
       "agentRequired": "Choose the agent that answers.",
       "connect": "Continue with Facebook",
       "addTestPage": "Add a test Page",
       "testPageAdded": "Test Page added",
       "unconfiguredTitle": "Messenger and Instagram are not available yet",
-      "unconfiguredBody": "The team that runs your Wasil service has to set up the Meta app, and Meta has to approve it, before Pages can be connected.",
+      "unconfiguredBody": "The team that runs your Baynun service has to set up the Meta app, and Meta has to approve it, before Pages can be connected.",
       "unnamed": "Unnamed Page",
       "messenger": "Messenger",
       "instagram": "Instagram",
@@ -3360,14 +3426,14 @@
       "openInstagram": "Open @{{username}} on Instagram",
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{name}}?",
-      "disconnectBody": "Meta stops sending this Page's Messenger and Instagram messages to Wasil and the saved access is deleted. Past conversations stay in the inbox. Signing in with Facebook again does not reconnect it unless you tick it.",
+      "disconnectBody": "Meta stops sending this Page's Messenger and Instagram messages to Baynun and the saved access is deleted. Past conversations stay in the inbox. Signing in with Facebook again does not reconnect it unless you tick it.",
       "disconnected": "Page disconnected",
-      "unsubscribeLeft": "Disconnected, but Meta could not be told to stop sending. Remove Wasil from the Page's business integrations in Facebook to be sure.",
+      "unsubscribeLeft": "Disconnected, but Meta could not be told to stop sending. Remove Baynun from the Page's business integrations in Facebook to be sure.",
       "routingHint": "Each Page and its Instagram account are answered by the agent you chose. A Page can be connected to one workspace only. Meta only lets you reply within 24 hours of the customer's last message.",
       "outcome": {
         "connected": "Pages connected: {{count}}.",
         "none": "Facebook returned no Page. Choose at least one Page in the Facebook window.",
-        "failed": "Meta did not let Wasil connect the chosen Pages. Try again.",
+        "failed": "Meta did not let Baynun connect the chosen Pages. Try again.",
         "denied": "Facebook sign-in was cancelled.",
         "taken": "Already connected to another workspace: {{count}}.",
         "failedPages": "Could not be connected: {{count}}.",
@@ -3532,13 +3598,13 @@
       "disable": "Turn off",
       "enabledToast": "Handoffs go to the helpdesk again",
       "disabledToast": "Helpdesk handoff turned off",
-      "disabledBody": "Turned off: handoffs stay in the Wasil inbox, conversations still with the helpdesk went back to the AI and the helpdesk's webhooks are refused.",
+      "disabledBody": "Turned off: handoffs stay in the Baynun inbox, conversations still with the helpdesk went back to the AI and the helpdesk's webhooks are refused.",
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{provider}}?",
-      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and conversations still with the helpdesk go back to the AI. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Handoffs go to the Wasil inbox.",
+      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and conversations still with the helpdesk go back to the AI. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Handoffs go to the Baynun inbox.",
       "disconnectedToast": "Helpdesk disconnected",
       "unreadableTitle": "The saved credentials cannot be read",
-      "unreadableBody": "Handoffs go to the Wasil inbox until you update the credentials.",
+      "unreadableBody": "Handoffs go to the Baynun inbox until you update the credentials.",
       "syncTitle": "Sync replies back",
       "webhookUrl": "Webhook URL",
       "copyWebhookUrl": "Copy webhook URL",
@@ -3827,10 +3893,10 @@
       "invalidAddress": "Enter a valid support email address.",
       "telegramInvalidToken": "Telegram did not accept this token. Copy it again from BotFather.",
       "telegramBotTaken": "This Telegram bot is already connected.",
-      "telegramWebhookFailed": "Telegram refused the delivery address. Check that this Wasil service has a public https address.",
+      "telegramWebhookFailed": "Telegram refused the delivery address. Check that this Baynun service has a public https address.",
       "telegramUnreachable": "Could not reach Telegram. Try again in a minute.",
-      "telegramNotConfigured": "This Wasil service has no public address for Telegram yet.",
-      "metaNotConfigured": "Messenger and Instagram are not set up on this Wasil service yet.",
+      "telegramNotConfigured": "This Baynun service has no public address for Telegram yet.",
+      "metaNotConfigured": "Messenger and Instagram are not set up on this Baynun service yet.",
       "metaInvalidState": "The Facebook sign-in expired or was started by someone else. Start again.",
       "chatwootTaken": "A bot is already connected for this Chatwoot account.",
       "chatwootUrl": "Enter a public Chatwoot address that starts with https://.",
@@ -3918,7 +3984,7 @@
     },
     "salla": {
       "title": "Salla store",
-      "description": "Connect your Salla store so your agents know your products, and keep new orders and abandoned carts in Wasil.",
+      "description": "Connect your Salla store so your agents know your products, and keep new orders and abandoned carts in Baynun.",
       "unconfigured": "Salla is not available on this server yet.",
       "connect": "Connect Salla",
       "connected": "Connected",
@@ -4190,7 +4256,7 @@
     "exportHint": "Download all records as CSV (up to 5,000 rows)"
   },
   "onboarding": {
-    "title": "Get started with Wasil",
+    "title": "Get started with Baynun",
     "subtitle": "A few quick steps to launch your AI agent and connect it to your customers",
     "progressLabel": "{{done}} of {{total}} steps completed",
     "progressFraction": "{{done}}/{{total}}",

@@ -1,14 +1,14 @@
 import { cn } from "@workspace/ui";
 
 interface WordmarkProps {
-  /** `common:wordmark`: واصل on Arabic pages, Wasil on English ones. */
+  /** `common:wordmark`: بَيْنُون on Arabic pages, Baynun on English ones. */
   readonly name: string;
   readonly className?: string;
 }
 
 /**
  * The brand name set as text in the display face (BRAND §1, §6), so Arabic
- * pages show واصل rather than the Latin `LogoText` SVG.
+ * pages show بَيْنُون rather than the Latin `LogoText` SVG.
  */
 export const Wordmark = ({ name, className }: WordmarkProps) => (
   <span

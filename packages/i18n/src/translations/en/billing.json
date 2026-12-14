@@ -77,7 +77,7 @@
     "cancel": {
       "action": "Cancel subscription",
       "title": "Cancel your subscription",
-      "description": "Tell us the main reason you are leaving. It helps us improve Wasil.",
+      "description": "Tell us the main reason you are leaving. It helps us improve Baynun.",
       "reasonLabel": "Main reason",
       "reasons": {
         "price": "The price is too high",
@@ -124,7 +124,7 @@
   "plan": {
     "free": {
       "name": "Free",
-      "description": "Try Wasil on your website, no card needed"
+      "description": "Try Baynun on your website, no card needed"
     },
     "starter": {
       "name": "Starter",
@@ -144,7 +144,7 @@
     "orderLookup": "Salla order status",
     "analytics": "Conversation analytics",
     "appointments": "Appointment booking",
-    "noBranding": "No Wasil badge"
+    "noBranding": "No Baynun badge"
   },
   "error": {
     "checkout": "An error occurred while checking out.",
@@ -282,7 +282,7 @@
     "activate": "Activate",
     "confirmTitle": "Activate the {{name}} plan?",
     "confirmDesc": "Billing is a sandbox — nothing is charged now; change plans anytime.",
-    "confirmDescUnavailable": "Paid plan activation is disabled on this deployment — this plan activates free of charge, nothing is billed. For a paid subscription contact sales@wasil.ai.",
+    "confirmDescUnavailable": "Paid plan activation is disabled on this deployment — this plan activates free of charge, nothing is billed. For a paid subscription contact sales@baynun.com.",
     "subscribeToast": "The {{name}} plan is now active",
     "stripeSuccess": "Subscription activated",
     "stripeCancel": "Payment canceled",
@@ -295,7 +295,7 @@
     "sandboxDesc": "Nothing is charged — Mada and Apple Pay need a licensed Saudi provider (in setup).",
     "unavailableTitle": "Paid plan activation is not available yet",
     "unavailableDesc": "No payment provider is connected yet, so paid plans cannot be activated from this screen — to subscribe now, reach us at",
-    "unavailableTooltip": "Paid plan activation is not available yet — contact sales@wasil.ai",
+    "unavailableTooltip": "Paid plan activation is not available yet — contact sales@baynun.com",
     "ledger": "Usage ledger",
     "ledgerSub": "Last 50 model operations",
     "renewalDate": "Next renewal: {{date}}",

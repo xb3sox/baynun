@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { api } from "~/lib/api/client";
+
 import { toApiError } from "../../lib/api-error";
 
 /**
@@ -269,28 +271,20 @@ export function draftFromTemplate(
   };
 }
 
-const evalsBase = (orgId: string, agentId: string) =>
-  `/api/organizations/${orgId}/agents/${agentId}/evals`;
+/** The agent's evals API, through the typed client (#97). */
+const evals = () => api.organizations[":id"].agents[":agentId"].evals;
 
-const json = {
-  credentials: "include",
-  headers: { "content-type": "application/json" },
-} as const;
-
-async function send<T>(
-  url: string,
-  init: RequestInit,
+async function parse<T>(
+  res: { ok: boolean; status: number; json: () => Promise<unknown> },
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const res = await fetch(url, init);
   if (!res.ok) throw await toApiError(res);
   return schema.parse(await res.json());
 }
 
 export async function fetchScenarios(orgId: string, agentId: string) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/scenarios`,
-    { credentials: "include" },
+  const data = await parse(
+    await evals().scenarios.$get({ param: { id: orgId, agentId } }),
     z.object({ scenarios: z.array(scenarioSchema) }),
   );
   return data.scenarios;
@@ -302,15 +296,17 @@ export async function saveScenario(
   draft: ScenarioDraft,
   scenarioId?: string,
 ) {
-  const data = await send(
-    scenarioId
-      ? `${evalsBase(orgId, agentId)}/scenarios/${scenarioId}`
-      : `${evalsBase(orgId, agentId)}/scenarios`,
-    {
-      ...json,
-      method: scenarioId ? "PATCH" : "POST",
-      body: JSON.stringify(scenarioPayload(draft)),
-    },
+  const payload = scenarioPayload(draft);
+  const data = await parse(
+    await (scenarioId
+      ? evals().scenarios[":scenarioId"].$patch({
+          param: { id: orgId, agentId, scenarioId },
+          json: payload,
+        })
+      : evals().scenarios.$post({
+          param: { id: orgId, agentId },
+          json: payload,
+        })),
     z.object({ scenario: scenarioSchema }),
   );
   return data.scenario;
@@ -321,17 +317,17 @@ export async function deleteScenario(
   agentId: string,
   scenarioId: string,
 ) {
-  return send(
-    `${evalsBase(orgId, agentId)}/scenarios/${scenarioId}`,
-    { credentials: "include", method: "DELETE" },
+  return parse(
+    await evals().scenarios[":scenarioId"].$delete({
+      param: { id: orgId, agentId, scenarioId },
+    }),
     z.object({ deleted: z.boolean() }),
   );
 }
 
 export async function fetchEvalRuns(orgId: string, agentId: string) {
-  return send(
-    `${evalsBase(orgId, agentId)}/runs`,
-    { credentials: "include" },
+  return parse(
+    await evals().runs.$get({ param: { id: orgId, agentId } }),
     runsResponseSchema,
   );
 }
@@ -341,9 +337,10 @@ export async function fetchEvalRun(
   agentId: string,
   runId: string,
 ) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/runs/${runId}`,
-    { credentials: "include" },
+  const data = await parse(
+    await evals().runs[":runId"].$get({
+      param: { id: orgId, agentId, runId },
+    }),
     z.object({
       run: runDetailSchema.omit({ feedbackComparison: true }),
       feedbackComparison: feedbackComparisonSchema.nullish(),
@@ -365,17 +362,15 @@ export async function saveConversationAsCase(
     expectedAnswer: string;
   },
 ) {
-  return send(
-    `${evalsBase(orgId, agentId)}/scenarios/from-conversation`,
-    {
-      ...json,
-      method: "POST",
-      body: JSON.stringify({
+  return parse(
+    await evals().scenarios["from-conversation"].$post({
+      param: { id: orgId, agentId },
+      json: {
         conversationId: input.conversationId,
         expectedOutcome: input.expectedOutcome,
         expectedAnswer: input.expectedAnswer.trim() || null,
-      }),
-    },
+      },
+    }),
     z.object({
       scenario: scenarioSchema,
       verdict: z.enum(["good", "bad"]),
@@ -384,9 +379,8 @@ export async function saveConversationAsCase(
 }
 
 export async function startEvalRun(orgId: string, agentId: string) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/runs`,
-    { ...json, method: "POST", body: JSON.stringify({}) },
+  const data = await parse(
+    await evals().runs.$post({ param: { id: orgId, agentId } }),
     z.object({ run: runSummarySchema.omit({ versionNumber: true }) }),
   );
   return data.run;
@@ -398,13 +392,11 @@ export async function setPublishGate(
   agentId: string,
   blockPublishOnFailedEval: boolean,
 ) {
-  const data = await send(
-    `${evalsBase(orgId, agentId)}/settings`,
-    {
-      ...json,
-      method: "PUT",
-      body: JSON.stringify({ blockPublishOnFailedEval }),
-    },
+  const data = await parse(
+    await evals().settings.$put({
+      param: { id: orgId, agentId },
+      json: { blockPublishOnFailedEval },
+    }),
     z.object({ blockPublishOnFailedEval: z.boolean() }),
   );
   return data.blockPublishOnFailedEval;

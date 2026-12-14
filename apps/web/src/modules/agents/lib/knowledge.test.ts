@@ -418,6 +418,41 @@ describe("refresh schedule", () => {
     ).toBe(true);
   });
 
+  it("schedules pages and files imported from Notion or Google Drive (#513)", () => {
+    const page = {
+      type: "text",
+      metadata: { integration: "notion", externalId: "p1" },
+    };
+    expect(isSchedulableSource(page)).toBe(true);
+    expect(
+      isSchedulableSource({
+        type: "text",
+        metadata: { integration: "google_drive", externalId: "f1" },
+      }),
+    ).toBe(true);
+    expect(
+      isSchedulableSource({
+        type: "text",
+        metadata: { integration: "notion" },
+      }),
+    ).toBe(false);
+    expect(isSchedulableSource({ ...page, storagePath: "k/a.pdf" })).toBe(
+      false,
+    );
+  });
+
+  it("explains connector re-sync failures", () => {
+    expect(failureReasonKey("Knowledge connector is not connected")).toBe(
+      "connectorDisconnected",
+    );
+    expect(
+      failureReasonKey("The connected page or file is no longer shared"),
+    ).toBe("connectorGone");
+    expect(failureReasonKey("The connected page or file is empty")).toBe(
+      "connectorEmpty",
+    );
+  });
+
   it("never shows a past next refresh", () => {
     expect(nextRefresh(null, NOW)).toBeNull();
     expect(nextRefresh(new Date(NOW + 60_000).toISOString(), NOW)).toEqual({
