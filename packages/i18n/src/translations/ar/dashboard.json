@@ -1532,13 +1532,13 @@
         "importPartial": "أُضيف {{queued}} إلى القائمة، وتعذّر استيراد {{failed}}",
         "notion": {
           "title": "Notion",
-          "description": "أجب من صفحات Notion التي تشاركها مع واصل. تبقى محدَّثة حسب الجدول الذي تختاره.",
+          "description": "أجب من صفحات Notion التي تشاركها مع بَيْنُون. تبقى محدَّثة حسب الجدول الذي تختاره.",
           "connect": "ربط Notion",
           "connectedToast": "تم ربط Notion",
           "choose": "اختيار الصفحات",
           "pickTitle": "اختيار صفحات Notion",
-          "pickDescription": "تظهر هنا فقط الصفحات التي شاركتها مع واصل في Notion.",
-          "empty": "لم تُشارَك أي صفحات مع واصل بعد. شارك الصفحات في Notion ثم حاول مرة أخرى."
+          "pickDescription": "تظهر هنا فقط الصفحات التي شاركتها مع بَيْنُون في Notion.",
+          "empty": "لم تُشارَك أي صفحات مع بَيْنُون بعد. شارك الصفحات في Notion ثم حاول مرة أخرى."
         },
         "googleDrive": {
           "title": "Google Drive",
