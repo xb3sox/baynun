@@ -230,16 +230,28 @@ export const googleDriveCallbackRouter = new Hono().get(
   },
 );
 
+const canManageKnowledge = createMiddleware((c, next) =>
+  enforceOrganizationPermission({
+    organizationId: c.req.param("id"),
+    permissions: { knowledge: ["create"] },
+  })(c, next),
+);
+
 /** Workspace-scoped Drive endpoints: /organizations/:id/integrations/google-drive */
 export const googleDriveRouter = new Hono()
+  // Status first, before the flag check: while the flag is off it answers
+  // `available: false` (not 404), so the dashboard hides the card without a
+  // failed request. Every other route answers 404 while off.
+  .get("/", enforceAuth, canManageKnowledge, async (c) => {
+    const available = isGoogleDriveKnowledgeEnabled();
+    const { isConnected, needsReconnect } = available
+      ? await readGoogleDriveStatus(c.req.param("id") ?? "")
+      : { isConnected: false, needsReconnect: false };
+    return c.json({ available, isConnected, needsReconnect });
+  })
   .use(requireDriveEnabled)
   .use(enforceAuth, enforceVerifiedUserOnWrites)
-  .use((c, next) =>
-    enforceOrganizationPermission({
-      organizationId: c.req.param("id"),
-      permissions: { knowledge: ["create"] },
-    })(c, next),
-  )
+  .use(canManageKnowledge)
   .post("/authorize", validate("json", authorizeSchema), async (c) => {
     const config = getDriveConfig();
     const state = createConnectorState(
@@ -258,9 +270,6 @@ export const googleDriveRouter = new Hono()
       }),
     });
   })
-  .get("/", async (c) =>
-    c.json(await readGoogleDriveStatus(c.req.param("id") ?? "")),
-  )
   // Google Picker (issue #822); never cached.
   .post("/picker", async (c) => {
     const session = await googleDrivePickerSession(

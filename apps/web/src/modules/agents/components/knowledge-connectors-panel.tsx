@@ -73,7 +73,8 @@ const driveRoute = () => api.organizations[":id"].integrations["google-drive"];
 
 /**
  * Status, list, import and disconnect, per connector. A connector whose
- * flag is off answers 404 on every route: its card is not shown.
+ * flag is off reports `available: false` (its card is not shown) and
+ * answers 404 on every other route.
  */
 function connectorApi(connector: Connector, orgId: string) {
   const param = { id: orgId };
@@ -233,7 +234,10 @@ function ConnectorCard({
     onError: (error) => toast.add({ title: t(errorKey(error)), type: "error" }),
   });
 
-  if (isHiddenStatus(status.error)) return null;
+  // Off on this deployment (`available: false`), or not this member's (403).
+  if (status.data?.available === false || isHiddenStatus(status.error)) {
+    return null;
+  }
 
   return (
     <section

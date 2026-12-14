@@ -294,7 +294,7 @@ describe("Issue #513: Notion knowledge connector", () => {
     );
   });
 
-  it("answers 404 on every route while the flag is off", async () => {
+  it("answers 404 on every route but status while the flag is off", async () => {
     const app = new Hono<{ Variables: { locale: string } }>()
       .route("/organizations/:id/integrations/notion", notionRouter)
       .route("/integrations/notion", notionCallbackRouter)
@@ -308,6 +308,11 @@ describe("Issue #513: Notion knowledge connector", () => {
       const res = await app.request(`http://localhost:3000${path}`);
       expect(res.status).toBe(404);
     }
+    // Status answers `available: false` while off; it still needs a session.
+    const status = await app.request(
+      "http://localhost:3000/organizations/ws_1/integrations/notion",
+    );
+    expect(status.status).toBe(401);
     setNotionKnowledgeForTest({ enabled: true });
     for (const path of paths) {
       const res = await app.request(`http://localhost:3000${path}`);

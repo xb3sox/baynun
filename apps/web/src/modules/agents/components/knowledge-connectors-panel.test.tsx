@@ -160,6 +160,25 @@ describe("KnowledgeConnectorsPanel", () => {
     expect(host.textContent).not.toContain("googleDrive");
   });
 
+  it("shows nothing for a connector the deployment has off (available: false)", async () => {
+    await render({
+      [`GET ${NOTION}`]: () =>
+        Response.json({ available: true, isConnected: false }),
+      [`GET ${DRIVE}`]: () =>
+        Response.json({
+          available: false,
+          isConnected: false,
+          needsReconnect: false,
+        }),
+    });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(
+        "agents.sources.connectors.notion.connect",
+      ),
+    );
+    expect(host.textContent).not.toContain("googleDrive");
+  });
+
   it("connects: asks the API for the URL, back to this page", async () => {
     await render({
       [`GET ${NOTION}`]: () => Response.json({ isConnected: false }),
