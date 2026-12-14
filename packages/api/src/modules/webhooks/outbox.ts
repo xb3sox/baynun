@@ -386,7 +386,7 @@ async function attemptDelivery(
     const signature = signWebhookBody(
       decryptWebhookSecret(endpoint),
       row.body,
-      Math.floor(Date.now() / 1000),
+      Math.floor((deps.now?.() ?? new Date()).getTime() / 1000),
     );
     const response = await safeHttpRequest(
       {

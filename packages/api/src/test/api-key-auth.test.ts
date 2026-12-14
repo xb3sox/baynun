@@ -380,10 +380,15 @@ describe("API keys and public v1 messages (issue #75)", () => {
       const limited = await sendMessage(null, body, ip);
       expect(limited.status).toBe(429);
       expect(limited.headers.get("retry-after")).toBeTruthy();
-      // A valid key from that address is refused too: the limit is checked
-      // before the key, so guessing stops at the limit (and so do lookups).
+      // A valid key on that (shared) address is unaffected: someone else's
+      // bad key never throttles it.
       const { secret } = await createKey();
-      expect(await statusOf(sendMessage(secret, body, ip))).toBe(429);
+      expect(
+        await statusOf(
+          sendMessage(secret, { publicId: agentA, message: "hi", x: 1 }, ip),
+        ),
+      ).toBe(422);
+      expect(await statusOf(sendMessage("wasil_wrong", body, ip))).toBe(429);
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
     } finally {

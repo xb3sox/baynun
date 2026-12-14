@@ -17,7 +17,6 @@ import { localize, validate } from "../../middleware";
 import { onError } from "../../utils/on-error";
 import {
   checkAndConsumeRateLimits,
-  checkRateLimits,
   extractClientIpFromContext,
   rateLimitIpKey,
   throwRateLimitExceeded,
@@ -117,42 +116,33 @@ async function consumeOrThrow(buckets: RateLimitBucketSpec[]): Promise<void> {
 
 /**
  * Valid keys are limited per key only: Zapier and other integrations call
- * for every customer from a few shared addresses, so a per-IP budget would
- * let one customer's traffic throttle another's (issue #495). Failed
- * attempts are limited per IP: the bucket is checked before the key is
- * looked up (an address out of attempts gets 429 even with a valid key, and
- * costs no database lookup) and charged only when the key is rejected.
- * Shared by the v1 routes and the MCP server: one budget per key.
+ * for every customer from a few shared addresses, so neither a per-IP
+ * budget nor someone else's bad key on that address may throttle them
+ * (issue #495). Rejected keys are charged per IP and answer 429 once the
+ * address is out of attempts. Keys are 256 random bits looked up by hash,
+ * so this throttles noise rather than guessing; the global flood guard
+ * bounds lookups per address. Shared by the v1 routes and the MCP server.
  */
 export const enforceApiKey = createMiddleware<{
   Variables: { apiKey: AuthenticatedApiKey };
 }>(async (c, next) => {
-  const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
-  const failedAttempts: RateLimitBucketSpec[] = ipKey
-    ? [
+  let key: AuthenticatedApiKey;
+  try {
+    key = await authenticateApiKey(c.req.header("authorization"));
+  } catch (error) {
+    const ipKey = rateLimitIpKey(extractClientIpFromContext(c));
+    const rejected =
+      error instanceof HttpException &&
+      error.status === HttpStatusCode.UNAUTHORIZED;
+    if (rejected && ipKey) {
+      await consumeOrThrow([
         {
           scope: "ip",
           key: `public-v1:ip:${ipKey}`,
           limit: PUBLIC_V1_REQUESTS_PER_MINUTE,
           windowMs: WINDOW_MS,
         },
-      ]
-    : [];
-  if (failedAttempts.length > 0) {
-    const outcome = await checkRateLimits(failedAttempts);
-    if (!outcome.allowed && outcome.exceeded) {
-      throwRateLimitExceeded(outcome.exceeded);
-    }
-  }
-  let key: AuthenticatedApiKey;
-  try {
-    key = await authenticateApiKey(c.req.header("authorization"));
-  } catch (error) {
-    const rejected =
-      error instanceof HttpException &&
-      error.status === HttpStatusCode.UNAUTHORIZED;
-    if (rejected && failedAttempts.length > 0) {
-      await consumeOrThrow(failedAttempts);
+      ]);
     }
     throw error;
   }

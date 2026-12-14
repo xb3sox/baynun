@@ -3,7 +3,6 @@ import { isIP } from "node:net";
 
 import {
   consumeRateLimitBuckets,
-  peekRateLimitBuckets,
   rateLimitDb,
   withRateLimitTimeout,
 } from "@workspace/db/rate-limit";
@@ -55,11 +54,6 @@ export type RateLimitFailureMode = "closed" | "open";
 
 export interface RateLimitStore {
   consume: (
-    buckets: RateLimitBucketSpec[],
-    nowMs: number,
-  ) => Promise<RateLimitOutcome>;
-  /** Same answer as `consume`, without recording a hit. */
-  peek?: (
     buckets: RateLimitBucketSpec[],
     nowMs: number,
   ) => Promise<RateLimitOutcome>;
@@ -390,30 +384,7 @@ function consumeInMemory(
  */
 export const memoryRateLimitStore: RateLimitStore = {
   consume: (buckets, nowMs) => Promise.resolve(consumeInMemory(buckets, nowMs)),
-  peek: (buckets, nowMs) => Promise.resolve(peekInMemory(buckets, nowMs)),
 };
-
-function peekInMemory(
-  buckets: RateLimitBucketSpec[],
-  nowMs: number,
-): RateLimitOutcome {
-  return buildOutcome(
-    buckets,
-    buckets.map((spec) => {
-      const { store } = getStoreForScope(spec.scope);
-      const active = (store.get(spec.key)?.timestamps ?? []).filter(
-        (ts) => ts > nowMs - spec.windowMs,
-      );
-      return {
-        ...spec,
-        allowed: active.length < spec.limit,
-        count: active.length,
-        resetAtMs: (active[0] ?? nowMs) + spec.windowMs,
-      };
-    }),
-    nowMs,
-  );
-}
 
 /**
  * Shared Postgres fixed-window store (table `rate_limit_bucket`). Every app
@@ -425,10 +396,6 @@ export function createPostgresRateLimitStore(
   return {
     async consume(buckets, nowMs) {
       const states = await consumeRateLimitBuckets(database, buckets, nowMs);
-      return buildOutcome(buckets, states, nowMs);
-    },
-    async peek(buckets, nowMs) {
-      const states = await peekRateLimitBuckets(database, buckets, nowMs);
       return buildOutcome(buckets, states, nowMs);
     },
   };
@@ -517,32 +484,6 @@ export async function checkAndConsumeRateLimits(
       );
       return { allowed: true, headers: {} };
     }
-    logger.error("Rate-limit store unavailable; failing closed", error);
-    throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
-      code: "rate_limit.unavailable",
-      message:
-        "Rate limiting is temporarily unavailable. Please retry shortly.",
-      headers: {
-        "Retry-After": String(STORE_UNAVAILABLE_RETRY_AFTER_SECONDS),
-      },
-    });
-  }
-}
-
-/**
- * Whether one more hit would fit, without recording it. Fails closed like
- * `checkAndConsumeRateLimits`. A store without `peek` (test doubles only)
- * is treated as allowing it.
- */
-export async function checkRateLimits(
-  buckets: RateLimitBucketSpec[],
-  nowMs = Date.now(),
-): Promise<RateLimitOutcome> {
-  const store = rateLimitStoreTestOverride ?? postgresRateLimitStore;
-  if (!store.peek) return { allowed: true, headers: {} };
-  try {
-    return await withRateLimitTimeout(store.peek(buckets, nowMs));
-  } catch (error) {
     logger.error("Rate-limit store unavailable; failing closed", error);
     throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
       code: "rate_limit.unavailable",
