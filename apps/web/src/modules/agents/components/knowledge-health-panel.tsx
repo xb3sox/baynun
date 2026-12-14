@@ -1,12 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useId } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
+import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { pathsConfig } from "~/config/paths";
+import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+
+import { openInquiriesQuery } from "../lib/inquiries";
 import { knowledgeHealthQuery } from "../lib/knowledge-health";
 
 import type {
@@ -15,11 +21,21 @@ import type {
 } from "../lib/knowledge-health";
 
 /**
- * Sources that hurt the agent's answers (#623), each with a plain reason
- * and a fix. Shows nothing while loading, on error or when all is well:
- * the source list below works either way.
+ * Knowledge health (#623): the sources that hurt the agent's answers, and
+ * the knowledge missing behind its unanswered questions, each with a plain
+ * reason and a fix. Shows nothing while loading, on error or when all is
+ * well: the source list below works either way.
  */
-export function KnowledgeHealthPanel({
+export function KnowledgeHealthPanel(props: KnowledgeHealthPanelProps) {
+  return (
+    <>
+      <FlaggedSources {...props} />
+      <MissingKnowledge orgId={props.orgId} agentId={props.agentId} />
+    </>
+  );
+}
+
+function FlaggedSources({
   orgId,
   agentId,
   sources,
@@ -62,6 +78,65 @@ export function KnowledgeHealthPanel({
             </li>
           ))}
         </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** The inquiries API returns at most this many (agents/router.ts). */
+const INQUIRIES_LIMIT = 100;
+
+/** Unanswered questions point at knowledge to add (#90 holds the queue). */
+function MissingKnowledge({
+  orgId,
+  agentId,
+}: {
+  orgId: string;
+  agentId: string;
+}) {
+  const { t } = useTranslation("dashboard");
+  const titleId = useId();
+  const { activeOrganization } = useActiveOrganization();
+  const inquiries = useQuery(openInquiriesQuery(orgId, agentId)).data
+    ?.inquiries;
+  const top = inquiries?.[0];
+  if (!inquiries || !top) return null;
+
+  return (
+    <Alert role="region" aria-labelledby={titleId}>
+      <Icons.MessageCircleQuestion aria-hidden />
+      <AlertTitle id={titleId} className="line-clamp-none">
+        {inquiries.length >= INQUIRIES_LIMIT
+          ? t("agents.sources.health.missing.titleCapped", {
+              count: INQUIRIES_LIMIT,
+            })
+          : t("agents.sources.health.missing.title", {
+              count: inquiries.length,
+            })}
+      </AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-2">
+        <span>
+          {t("agents.sources.health.missing.reason", {
+            count: top.occurrenceCount,
+            // Isolated, so a question in the other script keeps its direction.
+            question: `\u2068${top.sampleQuestion}\u2069`,
+          })}{" "}
+          {t("agents.sources.health.missing.fix")}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          nativeButton={false}
+          render={
+            <Link
+              href={pathsConfig.dashboard
+                .organization(activeOrganization?.slug ?? "")
+                .agents.unanswered(agentId)}
+            />
+          }
+        >
+          {t("agents.sources.health.missing.action")}
+        </Button>
       </AlertDescription>
     </Alert>
   );
