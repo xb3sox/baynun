@@ -82,6 +82,8 @@ const callbackQuerySchema = z.object({
 
 const importSchema = z.object({
   agentId: z.string().trim().min(1).max(128),
+  /** Re-read on this schedule (hourly/daily/weekly: plans that allow it). */
+  syncSchedule: z.enum(["manual", "hourly", "daily", "weekly"]).optional(),
   pageIds: z.array(notionPageIdSchema).min(1).max(MAX_PAGES_PER_IMPORT),
 });
 
@@ -204,7 +206,7 @@ export const notionRouter = new Hono()
   })
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const { agentId, pageIds } = c.req.valid("json");
+    const { agentId, syncSchedule, pageIds } = c.req.valid("json");
     // One grant for the whole request; each source is added only while the
     // workspace still holds it.
     const grant = await readNotionGrant(workspaceId);
@@ -217,6 +219,7 @@ export const notionRouter = new Hono()
           await importPage({
             workspaceId,
             agentId,
+            syncSchedule,
             pageId,
             grant,
             userId: c.var.user.id,
@@ -281,6 +284,7 @@ type ImportResult =
 async function importPage(input: {
   workspaceId: string;
   agentId: string;
+  syncSchedule?: "manual" | "hourly" | "daily" | "weekly";
   pageId: string;
   grant: { token: string; revision: string };
   userId: string;
@@ -321,6 +325,7 @@ async function importPage(input: {
       contentType: "text/markdown",
       content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
+      syncSchedule: input.syncSchedule,
     },
     // Added only while the workspace still holds this grant.
     guard: connectorImportGuard(NOTION_CONNECTOR, input.workspaceId, {

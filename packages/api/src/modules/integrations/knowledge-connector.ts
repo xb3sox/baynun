@@ -54,6 +54,14 @@ export function knowledgeConnector(
 
 type Reader = Pick<typeof db, "select">;
 
+/**
+ * The connectors' advisory locks use the two-key form under this class:
+ * Postgres keeps two-key locks apart from the one-key locks the rest of the
+ * app takes (`hashtext(...)`), so a hash collision with those cannot make
+ * unrelated transactions wait on each other.
+ */
+const CONNECTOR_LOCK_CLASS = 513;
+
 /** The workspace's sources imported by the connector. */
 export const connectorSourceCondition = (
   connector: KnowledgeConnector,
@@ -74,8 +82,8 @@ export async function lockConnector(
   const key = `${connector.integration}-connection:${workspaceId}`;
   await tx.execute(
     mode === "exclusive"
-      ? sql`select pg_advisory_xact_lock(hashtext(${key}))`
-      : sql`select pg_advisory_xact_lock_shared(hashtext(${key}))`,
+      ? sql`select pg_advisory_xact_lock(${CONNECTOR_LOCK_CLASS}, hashtext(${key}))`
+      : sql`select pg_advisory_xact_lock_shared(${CONNECTOR_LOCK_CLASS}, hashtext(${key}))`,
   );
 }
 
@@ -174,7 +182,9 @@ export function connectorImportGuard(
     const { newItem } = options;
     if (!newItem) return;
     const key = `${connector.integration}-item:${newItem.agentId}:${newItem.externalId}`;
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(${CONNECTOR_LOCK_CLASS}, hashtext(${key}))`,
+    );
     const existing = await findConnectorSource(
       connector,
       { workspaceId, ...newItem },

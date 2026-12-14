@@ -44,6 +44,11 @@ import {
   isMeteredEmbedding,
 } from "../chat/model-gateway";
 import { assertWorkspaceId } from "../core/contracts";
+import {
+  CONNECTOR_SYNC_FAILURE,
+  isConnectorSource,
+  readConnectorSource,
+} from "../integrations/knowledge-sync";
 import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
 import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
 import {
@@ -203,8 +208,9 @@ export function isZidCatalogSource(source: {
 }
 
 /**
- * A source the worker reads again from the network (a website or a synced
- * store), so it can be re-synced by hand or on a schedule.
+ * A source the worker reads again from the network (a website, a synced
+ * store, or a page or file imported by a knowledge connector), so it can be
+ * re-synced by hand or on a schedule.
  */
 export function isRemoteSource(source: {
   type: string;
@@ -214,7 +220,8 @@ export function isRemoteSource(source: {
   return (
     isCrawlSource(source) ||
     isSallaCatalogSource(source) ||
-    isZidCatalogSource(source)
+    isZidCatalogSource(source) ||
+    isConnectorSource(source)
   );
 }
 
@@ -492,6 +499,51 @@ async function clearSallaResyncRequest(
         : undefined,
     ),
   );
+}
+
+/**
+ * A page or file imported by a knowledge connector (#513), read again with
+ * the workspace's stored grant. Disconnected, or no longer shared: final
+ * (reconnecting or re-importing is the fix); anything else is retried.
+ */
+async function connectorSourceContent(
+  source: {
+    workspaceId: string;
+    agentId: string;
+    name: string;
+    metadata: Record<string, unknown> | null;
+  },
+  signal: AbortSignal | undefined,
+): Promise<{ buffer: Buffer; name: string }> {
+  let read: Awaited<ReturnType<typeof readConnectorSource>>;
+  try {
+    read = await readConnectorSource(source);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (
+      error instanceof Error &&
+      (error.message === CONNECTOR_SYNC_FAILURE.disconnected ||
+        error.message === CONNECTOR_SYNC_FAILURE.gone)
+    ) {
+      throw new IngestionRefusedError(error.message, { cause: error });
+    }
+    throw error;
+  }
+  // Early check, before any embedding is paid for; the result transaction
+  // checks again under a lock (assertReadingFitsStorage).
+  await assertWorkspaceCanIngest({
+    workspaceId: source.workspaceId,
+    agentId: source.agentId,
+    storage: {
+      executor: db,
+      previousBytes: metaNumber(source.metadata, "sizeBytes") ?? 0,
+      newBytes: read.buffer.byteLength,
+    },
+  });
+  return {
+    buffer: read.buffer,
+    name: read.name.slice(0, 255) || source.name,
+  };
 }
 
 /**
@@ -830,6 +882,11 @@ export async function processSourceIngestion(
         name: synced.name ?? effectiveSource.name,
         metadata: { ...effectiveSource.metadata, ...synced.metadata },
       };
+    } else if (!fileBuffer && isConnectorSource(source)) {
+      const synced = await connectorSourceContent(source, input.signal);
+      fileBuffer = synced.buffer;
+      checkedBytes = synced.buffer.byteLength;
+      effectiveSource = { ...effectiveSource, name: synced.name };
     }
 
     let storageUrl: string | undefined;

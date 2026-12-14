@@ -87,6 +87,8 @@ const filesQuerySchema = z.object({ folderId: driveIdSchema.optional() });
 const importSchema = z
   .object({
     agentId: z.string().trim().min(1).max(128),
+    /** Re-read on this schedule (hourly/daily/weekly: plans that allow it). */
+    syncSchedule: z.enum(["manual", "hourly", "daily", "weekly"]).optional(),
     fileIds: z.array(driveIdSchema).max(MAX_FILES_PER_IMPORT).default([]),
     /** A folder: its Docs and text files (not subfolders) are imported. */
     folderId: driveIdSchema.optional(),
@@ -237,7 +239,7 @@ export const googleDriveRouter = new Hono()
   })
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const { agentId, fileIds, folderId } = c.req.valid("json");
+    const { agentId, syncSchedule, fileIds, folderId } = c.req.valid("json");
     // One grant for the whole request; each source is added only while the
     // workspace still holds it.
     const { accessToken, revision } = await requireGrant(
@@ -262,6 +264,7 @@ export const googleDriveRouter = new Hono()
           await importFile({
             workspaceId,
             agentId,
+            syncSchedule,
             fileId,
             accessToken,
             revision,
@@ -310,6 +313,7 @@ type ImportResult =
 async function importFile(input: {
   workspaceId: string;
   agentId: string;
+  syncSchedule?: "manual" | "hourly" | "daily" | "weekly";
   fileId: string;
   accessToken: string;
   revision: string;
@@ -352,6 +356,7 @@ async function importFile(input: {
         file.mimeType === "text/markdown" ? "text/markdown" : "text/plain",
       content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
+      syncSchedule: input.syncSchedule,
     },
     // Added only while the workspace still holds this grant.
     guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId, {
