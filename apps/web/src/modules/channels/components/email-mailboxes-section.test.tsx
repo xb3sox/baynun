@@ -71,11 +71,14 @@ describe("EmailMailboxesSection", () => {
     vi.unstubAllGlobals();
   });
 
+  let queryClient = new QueryClient();
+
   const render = async (response: Response) => {
     fetchMock.mockResolvedValue(response);
+    queryClient = new QueryClient();
     await act(async () =>
       root.render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={queryClient}>
           <EmailMailboxesSection
             organizationId="org-1"
             agents={[{ id: "agent-1", name: "Support" }]}
@@ -161,6 +164,44 @@ describe("EmailMailboxesSection", () => {
     expect(host.textContent).not.toContain(
       "channels.email.mailboxes.outcome.taken",
     );
+  });
+
+  it("refreshes the inbox list after a disconnect (the inbox is paused)", async () => {
+    await render(
+      Response.json({
+        mailboxes: [MAILBOX],
+        providers: { gmail: true, outlook: true },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("support@shop.example"),
+    );
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    const open = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("channels.email.mailboxes.disconnect"),
+    );
+    await act(async () => open?.click());
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll("button")].filter((b) =>
+          b.textContent?.includes("channels.email.mailboxes.disconnect"),
+        ).length,
+      ).toBeGreaterThan(1),
+    );
+    // The dialog's confirm button is the last one on the page.
+    const confirm = [...document.querySelectorAll("button")].findLast((b) =>
+      b.textContent?.includes("channels.email.mailboxes.disconnect"),
+    );
+    await act(async () => confirm?.click());
+    await vi.waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["channels", "org-1", "email-inboxes"],
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["channels", "org-1", "mailboxes"],
+    });
   });
 
   it("asks for a new sign-in when the provider revoked access", async () => {

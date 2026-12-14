@@ -297,9 +297,15 @@ function MailboxRow({
         title: t("channels.email.mailboxes.disconnected"),
         type: "success",
       });
-      await queryClient.invalidateQueries({
-        queryKey: channels.queries.mailboxes(organizationId).queryKey,
-      });
+      // The disconnect also paused the mailbox's inbox.
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: channels.queries.mailboxes(organizationId).queryKey,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: channels.queries.emailInboxes(organizationId).queryKey,
+        }),
+      ]);
     },
     onError: (error) => {
       toast.add({ title: errorText(error), type: "error" });
