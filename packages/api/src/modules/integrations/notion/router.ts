@@ -17,6 +17,7 @@ import { env } from "../../../env";
 import {
   enforceAuth,
   enforceOrganizationPermission,
+  enforceVerifiedUserOnWrites,
   validate,
 } from "../../../middleware";
 import { extractRequestAuditMeta } from "../../audit/service";
@@ -31,9 +32,11 @@ import {
   createNotionState,
   exchangeNotionCode,
   listNotionPages,
+  normalizeNotionPageId,
   NOTION_SOURCE_INTEGRATION,
   notionPageIdSchema,
   readNotionPage,
+  revokeNotionToken,
   verifyNotionState,
 } from "./service";
 
@@ -186,7 +189,7 @@ export const notionCallbackRouter = new Hono().get(
 /** Workspace-scoped Notion endpoints: /organizations/:id/integrations/notion */
 export const notionRouter = new Hono()
   .use(requireNotionEnabled)
-  .use(enforceAuth)
+  .use(enforceAuth, enforceVerifiedUserOnWrites)
   .use((c, next) =>
     enforceOrganizationPermission({
       organizationId: c.req.param("id"),
@@ -218,48 +221,38 @@ export const notionRouter = new Hono()
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     const { agentId, pageIds } = c.req.valid("json");
-    const accessToken = await requireAccessToken(workspaceId);
-    const results: Array<
-      | { pageId: string; status: "queued"; sourceId: string; jobId: string }
-      | { pageId: string; status: "empty" }
-    > = [];
-    for (const pageId of new Set(pageIds)) {
-      const page = await readNotionPage(
-        accessToken,
-        pageId,
-        notionHttpDepsForTest,
-      );
-      if (!page.content) {
-        results.push({ pageId: page.id, status: "empty" });
-        continue;
+    await requireAccessToken(workspaceId);
+    const results: ImportResult[] = [];
+    // Dashed and undashed forms of one id are one page.
+    for (const pageId of new Set(pageIds.map(normalizeNotionPageId))) {
+      try {
+        results.push(
+          await importPage({
+            workspaceId,
+            agentId,
+            pageId,
+            userId: c.var.user.id,
+            auditMeta: extractRequestAuditMeta(c),
+          }),
+        );
+      } catch (error) {
+        // One page failing (not shared, rate limited, still indexing, a
+        // plan limit) does not hide what the others did.
+        if (!(error instanceof HttpException)) throw error;
+        results.push({
+          pageId,
+          status: "failed",
+          code: error.code ?? "notion.import_failed",
+        });
       }
-      // Importing a page again replaces the text of its source.
-      const sourceId = await findImportedSource(workspaceId, agentId, page.id);
-      const queued = await enqueueInlineSource({
-        workspaceId,
-        agentId,
-        actor: { type: "user", id: c.var.user.id },
-        auditMeta: extractRequestAuditMeta(c),
-        body: {
-          name: page.title.slice(0, KNOWLEDGE_MAX_NAME_CHARS),
-          type: "text",
-          contentType: "text/markdown",
-          content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
-          sourceId,
-        },
-        extraMetadata: {
-          integration: NOTION_SOURCE_INTEGRATION,
-          externalId: page.id,
-          externalUrl: page.url,
-        },
-      });
-      results.push({ pageId: page.id, status: "queued", ...queued });
     }
     return c.json({ results }, 202);
   })
   .delete("/", async (c) => {
+    const workspaceId = c.req.param("id") ?? "";
+    const accessToken = await readNotionAccessToken(workspaceId);
     const removed = await disconnectNotion({
-      workspaceId: c.req.param("id") ?? "",
+      workspaceId,
       userId: c.var.user.id,
       requestMeta: extractRequestAuditMeta(c),
     });
@@ -269,5 +262,71 @@ export const notionRouter = new Hono()
         message: "Notion is not connected for this workspace",
       });
     }
-    return c.json({ disconnected: true, sources: removed.sources });
+    // After the commit, best effort: the token is gone here either way.
+    const isRevoked =
+      accessToken !== null &&
+      env.NOTION_CLIENT_ID !== undefined &&
+      env.NOTION_CLIENT_SECRET !== undefined &&
+      (await revokeNotionToken(
+        {
+          accessToken,
+          clientId: env.NOTION_CLIENT_ID,
+          clientSecret: env.NOTION_CLIENT_SECRET,
+        },
+        notionHttpDepsForTest,
+      ));
+    return c.json({ disconnected: true, sources: removed.sources, isRevoked });
   });
+
+type ImportResult =
+  | { pageId: string; status: "queued"; sourceId: string; jobId: string }
+  | { pageId: string; status: "empty" }
+  | { pageId: string; status: "failed"; code: string };
+
+/**
+ * Reads one page and queues it as a knowledge source. The token is read
+ * again for each page, so an import racing a disconnect stops at the next
+ * page instead of re-creating the sources the disconnect removed.
+ */
+async function importPage(input: {
+  workspaceId: string;
+  agentId: string;
+  pageId: string;
+  userId: string;
+  auditMeta: { ipAddress: string | null; userAgent: string | null };
+}): Promise<ImportResult> {
+  const accessToken = await requireAccessToken(input.workspaceId);
+  const page = await readNotionPage(
+    accessToken,
+    input.pageId,
+    notionHttpDepsForTest,
+  );
+  if (!page.content) return { pageId: page.id, status: "empty" };
+  // Reading the page can take a while: still connected?
+  await requireAccessToken(input.workspaceId);
+  // Importing a page again replaces the text of its source.
+  const sourceId = await findImportedSource(
+    input.workspaceId,
+    input.agentId,
+    page.id,
+  );
+  const queued = await enqueueInlineSource({
+    workspaceId: input.workspaceId,
+    agentId: input.agentId,
+    actor: { type: "user", id: input.userId },
+    auditMeta: input.auditMeta,
+    body: {
+      name: page.title.slice(0, KNOWLEDGE_MAX_NAME_CHARS),
+      type: "text",
+      contentType: "text/markdown",
+      content: page.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
+      sourceId,
+    },
+    extraMetadata: {
+      integration: NOTION_SOURCE_INTEGRATION,
+      externalId: page.id,
+      externalUrl: page.url,
+    },
+  });
+  return { pageId: page.id, status: "queued", ...queued };
+}

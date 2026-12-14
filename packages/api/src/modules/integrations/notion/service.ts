@@ -103,6 +103,18 @@ export const notionPageIdSchema = z
   .trim()
   .regex(/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i);
 
+/** A page id in Notion's canonical form: lowercase, dashed 8-4-4-4-12. */
+export function normalizeNotionPageId(pageId: string): string {
+  const hex = pageId.trim().replaceAll("-", "").toLowerCase();
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
 function sign(payload: string, secret: string): Buffer {
   return createHmac("sha256", secret).update(payload, "utf8").digest();
 }
@@ -204,6 +216,34 @@ export async function exchangeNotionCode(
     notionWorkspaceId: parsed.workspace_id ?? null,
     notionWorkspaceName: parsed.workspace_name ?? null,
   };
+}
+
+/**
+ * Revokes the token at Notion, best effort: false when Notion refuses or
+ * cannot be reached (the local copy is already gone).
+ */
+export async function revokeNotionToken(
+  input: { accessToken: string; clientId: string; clientSecret: string },
+  deps: NotionHttpDeps = {},
+): Promise<boolean> {
+  const basic = Buffer.from(
+    `${input.clientId}:${input.clientSecret}`,
+    "utf8",
+  ).toString("base64");
+  try {
+    const response = await notionRequest(
+      {
+        path: "/oauth/revoke",
+        method: "POST",
+        authorization: `Basic ${basic}`,
+        body: { token: input.accessToken },
+      },
+      deps,
+    );
+    return response.status === 200;
+  } catch {
+    return false;
+  }
 }
 
 /** The pages the owner shared with the integration, newest edits first. */

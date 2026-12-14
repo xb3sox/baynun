@@ -15,7 +15,9 @@ import {
   listNotionPages,
   NOTION_ACCESS_TOKEN_SECRET,
   NOTION_VERSION,
+  normalizeNotionPageId,
   readNotionPage,
+  revokeNotionToken,
   verifyNotionState,
 } from "./service";
 
@@ -249,5 +251,45 @@ describe("blockToText", () => {
 describe("Notion vault secret", () => {
   it("is an integration secret, hidden from the owner's secrets list", () => {
     expect(isIntegrationSecretName(NOTION_ACCESS_TOKEN_SECRET)).toBe(true);
+  });
+});
+
+describe("normalizeNotionPageId", () => {
+  it("gives dashed and undashed forms of one id the same value", () => {
+    expect(normalizeNotionPageId("1A2B3C4D000040008000000000000001")).toBe(
+      PAGE_ID,
+    );
+    expect(normalizeNotionPageId(PAGE_ID)).toBe(PAGE_ID);
+  });
+});
+
+describe("revokeNotionToken", () => {
+  const input = {
+    accessToken: "secret_fixture_token",
+    clientId: "client-id",
+    clientSecret: "client-secret",
+  };
+
+  it("revokes with Basic auth", async () => {
+    const { deps, calls } = fakeNotion(() => ({ status: 200, body: {} }));
+    await expect(revokeNotionToken(input, deps)).resolves.toBe(true);
+    expect(calls[0]?.url.pathname).toBe("/v1/oauth/revoke");
+    expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({
+      token: "secret_fixture_token",
+    });
+  });
+
+  it("reports false when Notion refuses or is unreachable", async () => {
+    const refused = fakeNotion(() => ({ status: 400, body: {} }));
+    await expect(revokeNotionToken(input, refused.deps)).resolves.toBe(false);
+    const down = {
+      safeHttpDeps: {
+        resolveDns: async () => [{ address: "208.103.161.1", family: 4 }],
+        requestImpl: async () => {
+          throw new Error("ECONNRESET");
+        },
+      },
+    };
+    await expect(revokeNotionToken(input, down)).resolves.toBe(false);
   });
 });
