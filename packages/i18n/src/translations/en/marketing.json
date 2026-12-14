@@ -162,7 +162,7 @@
       "members_other": "Up to {{formatted}} team members",
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
-      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly, with the plan's limits locked as they are today.",
+      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly.",
       "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
       "compare": {
         "title": "What each plan includes",
@@ -193,7 +193,7 @@
         },
         "tone": {
           "q": "Can I control how it talks to my customers?",
-          "a": "Yes. In the agent's settings you choose its language and write its instructions, such as tone, how formal to be and what to avoid. It still answers only from your sources, and you can preview it after every change."
+          "a": "Yes. In the agent's settings you choose its language and write its instructions, such as tone, how formal to be and what to avoid. It answers from your sources (and from the web or your connected tools only if you turn them on), and you can preview it after every change."
         },
         "unknown": {
           "q": "What if the agent doesn't know the answer?",
@@ -234,7 +234,7 @@
         },
         "export": {
           "q": "Am I locked in? Can I take my data with me?",
-          "a": "You can leave whenever you like. You can export conversations from the inbox one at a time as CSV or JSON, and your sources are your own pages and files. If you want your data deleted when you leave, <contact>contact us</contact>."
+          "a": "You can leave whenever you like. The workspace owner can download the workspace's data as one file, or export single conversations as CSV or JSON from the inbox, and your sources are your own pages and files. If you want your data deleted when you leave, <contact>contact us</contact>."
         }
       }
     },

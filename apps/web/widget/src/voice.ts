@@ -7,7 +7,13 @@
  */
 
 export type CallState = "starting" | "listening" | "thinking" | "speaking";
-export type CallError = "denied" | "unavailable" | "failed" | "idle" | "limit";
+export type CallError =
+  | "denied"
+  | "unavailable"
+  | "failed"
+  | "idle"
+  | "limit"
+  | "daily";
 
 /** Microphone failures, as the visitor can act on them. */
 export function micErrorOf(error: unknown): CallError {
@@ -36,21 +42,31 @@ export function newCallId(random: (bytes: Uint8Array) => Uint8Array): string {
 /** Name of the error a turn throws when the plan's call minutes ran out. */
 export const CALL_LIMIT = "CallLimit";
 
-/** A failed turn's error; minutes used up (#755) ends the call as "limit". */
+/** Name of the error a turn throws when the visitor used today's minutes. */
+export const CALL_DAILY_LIMIT = "CallDailyLimit";
+
+/**
+ * A failed turn's error; minutes used up (#755) ends the call as "limit",
+ * the visitor's daily cap (#762) as "daily".
+ */
 export async function turnFailure(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => null)) as {
     code?: unknown;
   } | null;
   const error = new Error(String(res.status));
   if (body?.code === "voice.minutes_exhausted") error.name = CALL_LIMIT;
+  if (body?.code === "voice.visitor_minutes_exhausted") {
+    error.name = CALL_DAILY_LIMIT;
+  }
   return error;
 }
 
 /** How a failed turn ends the call. */
 export function callErrorOf(error: unknown): CallError {
-  return (error as { name?: unknown } | null)?.name === CALL_LIMIT
-    ? "limit"
-    : "failed";
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === CALL_LIMIT) return "limit";
+  if (name === CALL_DAILY_LIMIT) return "daily";
+  return "failed";
 }
 
 /**
