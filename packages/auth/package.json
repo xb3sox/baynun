@@ -26,7 +26,6 @@
     "@workspace/email": "workspace:*",
     "@workspace/i18n": "workspace:*",
     "@workspace/shared": "workspace:*",
-    "@workspace/storage": "workspace:*",
     "better-auth": "1.7.10",
     "envin": "catalog:",
     "zod": "catalog:"

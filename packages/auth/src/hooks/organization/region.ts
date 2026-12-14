@@ -1,13 +1,19 @@
 import { APIError } from "better-auth/api";
 
-import { getDatabaseUrl } from "@workspace/db/region";
 import { regionSchema } from "@workspace/shared/schema";
-import { getStorageEndpoint } from "@workspace/storage/region";
+
+import type { Region } from "@workspace/shared/schema";
+
+/**
+ * Regions a new workspace may choose. Only `ksa` until tenant operations
+ * (queries, uploads, jobs) route by region; offering `eu` or `us` sooner
+ * would record a region while the data still lands in KSA (#659, #135).
+ */
+export const SIGNUP_REGIONS: readonly Region[] = ["ksa"];
 
 /**
  * Issue #659: a workspace's data region is chosen at signup (default `ksa`)
- * and fixed afterwards. Only regions with a configured database and storage
- * are offered.
+ * and fixed afterwards.
  */
 export const assertSignupRegion = (organization: Record<string, unknown>) => {
   if (!("region" in organization) || organization.region === undefined) {
@@ -20,10 +26,7 @@ export const assertSignupRegion = (organization: Record<string, unknown>) => {
       message: "Unknown data region.",
     });
   }
-  try {
-    getDatabaseUrl(parsed.data);
-    getStorageEndpoint(parsed.data);
-  } catch {
+  if (!SIGNUP_REGIONS.includes(parsed.data)) {
     throw new APIError("BAD_REQUEST", {
       code: "REGION_NOT_AVAILABLE",
       message: `The "${parsed.data}" data region is not available yet.`,

@@ -9,8 +9,7 @@
     "./schema": "./src/schema/index.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./pgvector": "./src/pgvector.ts",
-    "./env": "./src/env.ts",
-    "./region": "./src/region.ts"
+    "./env": "./src/env.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
