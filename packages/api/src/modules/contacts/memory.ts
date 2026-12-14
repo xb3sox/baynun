@@ -11,7 +11,7 @@
  * through tenant-qualified cascading FKs. Ships dark behind
  * CONTACT_MEMORY_ENABLED.
  */
-import { and, desc, eq, inArray, ne, sql } from "@workspace/db";
+import { and, asc, desc, eq, inArray, ne, sql } from "@workspace/db";
 import {
   contact,
   contactMemory,
@@ -237,19 +237,35 @@ export async function deleteContactMemory(
       )
       .limit(1);
     if (!row) throw notFound("Contact");
-    const deleted = await tx
-      .delete(contactMemory)
+    const target = and(
+      eq(contactMemory.workspaceId, actor.workspaceId),
+      eq(contactMemory.contactId, contactId),
+      memoryId ? eq(contactMemory.id, memoryId) : undefined,
+    );
+    // The worker's lock order (analysis row, then memory row): lock the
+    // analysis rows first, so a re-analysis storing the same conversation
+    // waits instead of deadlocking with this delete.
+    await tx
+      .select({ conversationId: conversationAnalysis.conversationId })
+      .from(conversationAnalysis)
       .where(
         and(
-          eq(contactMemory.workspaceId, actor.workspaceId),
-          eq(contactMemory.contactId, contactId),
-          memoryId ? eq(contactMemory.id, memoryId) : undefined,
+          eq(conversationAnalysis.workspaceId, actor.workspaceId),
+          inArray(
+            conversationAnalysis.conversationId,
+            tx
+              .select({ conversationId: contactMemory.conversationId })
+              .from(contactMemory)
+              .where(target),
+          ),
         ),
       )
-      .returning({
-        id: contactMemory.id,
-        conversationId: contactMemory.conversationId,
-      });
+      .orderBy(asc(conversationAnalysis.conversationId))
+      .for("update");
+    const deleted = await tx.delete(contactMemory).where(target).returning({
+      id: contactMemory.id,
+      conversationId: contactMemory.conversationId,
+    });
     if (memoryId && deleted.length === 0) throw notFound("Memory");
     // A later re-analysis of these conversations must not write it again.
     if (deleted.length > 0) {

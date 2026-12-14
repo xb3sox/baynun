@@ -14,6 +14,7 @@ import {
   contact,
   contactMemory,
   conversation,
+  conversationAnalysis,
   message,
   organization,
   user,
@@ -25,6 +26,7 @@ import { normalizeReflectionPart } from "../modules/analysis/extract";
 import { analyzeDueConversations } from "../modules/analysis/service";
 import { buildGroundedSystemPrompt } from "../modules/chat/prompt-builder";
 import {
+  deleteContactMemory,
   loadPromptMemory,
   setContactMemoryEnabledForTest,
   storeContactReflection,
@@ -458,6 +460,65 @@ describe("Issue #603: per-contact memory", () => {
       "DELETE",
     );
     expect(all.status).toBe(200);
+  });
+
+  it("deletes in the worker's lock order: a concurrent re-analysis waits, no deadlock", async () => {
+    const id = await newConversation({
+      workspaceId: orgA,
+      agentId: agentA,
+      contactId: knownContact,
+      text: "lock order",
+    });
+    await db
+      .insert(conversationAnalysis)
+      .values({ conversationId: id, workspaceId: orgA });
+    await db.transaction((tx) =>
+      storeContactReflection(tx, {
+        workspaceId: orgA,
+        contactId: knownContact,
+        conversationId: id,
+        model: "gpt-4o-mini",
+        ...REFLECTION,
+      }),
+    );
+    const [memory] = await memoryOf(id);
+
+    let releaseWorker!: () => void;
+    const workerHolds = new Promise<void>((resolve) => {
+      releaseWorker = resolve;
+    });
+    let analysisLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      analysisLocked = resolve;
+    });
+    // The worker: analysis row first, then (after the delete started) the
+    // memory row, as storeAnalysis does.
+    const worker = db.transaction(async (tx) => {
+      await tx
+        .update(conversationAnalysis)
+        .set({ attempts: 0 })
+        .where(eq(conversationAnalysis.conversationId, id));
+      analysisLocked();
+      await workerHolds;
+      await storeContactReflection(tx, {
+        workspaceId: orgA,
+        contactId: knownContact,
+        conversationId: id,
+        model: "gpt-4o-mini",
+        ...REFLECTION,
+      });
+    });
+    await locked;
+    const forget = deleteContactMemory(
+      { workspaceId: orgA, userId: owner.id },
+      knownContact,
+      memory!.id,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    releaseWorker();
+    await expect(worker).resolves.toBeUndefined();
+    await expect(forget).resolves.toEqual({ deleted: 1 });
+    expect(await memoryOf(id)).toEqual([]);
   });
 
   it("is removed by a retention sweep of its conversation", async () => {
