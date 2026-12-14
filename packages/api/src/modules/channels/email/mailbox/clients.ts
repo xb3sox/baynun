@@ -6,8 +6,10 @@
 import { eq, sql } from "@workspace/db";
 import { emailMailbox } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { NodeEnv } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 
+import { env } from "../../../../env";
 import { getMailboxOAuthConfig } from "./config";
 import { createMailboxMailClient } from "./mail-api";
 import { createMailboxAdapter, isMailboxProviderError } from "./providers";
@@ -70,9 +72,14 @@ export function clientsFor(
   const config = getMailboxOAuthConfig();
   const client = config?.clients[row.provider];
   if (!config || !client) return null;
-  const adapterFor = runtime.adapterFor ?? ((c) => createMailboxAdapter(c));
+  const adapterFor =
+    runtime.adapterFor ??
+    runtimeTestOverride?.adapterFor ??
+    ((c) => createMailboxAdapter(c));
   const mailClientFor =
-    runtime.mailClientFor ?? ((p, t) => createMailboxMailClient(p, t));
+    runtime.mailClientFor ??
+    runtimeTestOverride?.mailClientFor ??
+    ((p, t) => createMailboxMailClient(p, t));
   return {
     config,
     adapter: adapterFor(client),
@@ -201,4 +208,15 @@ export async function loadMailbox(
     .where(eq(emailMailbox.id, mailboxId))
     .limit(1);
   return row ?? null;
+}
+
+let runtimeTestOverride: MailboxRuntime | null = null;
+
+/**
+ * Test hook: provider clients used where no runtime is passed (replies the
+ * email service sends). Ignored in production.
+ */
+export function setMailboxRuntimeForTest(runtime: MailboxRuntime | null): void {
+  if (env.NODE_ENV === NodeEnv.PRODUCTION) return;
+  runtimeTestOverride = runtime;
 }

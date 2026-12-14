@@ -6,6 +6,14 @@ export default mergeConfig(
   baseConfig,
   defineConfig({
     test: {
+      // The billing tests simulate Moyasar's API; the local `.env` defaults to
+      // the in-app sandbox (`BILLING_PROVIDER="sandbox"`), so pin the provider
+      // with test-format, NON-SECRET keys (as CI sets) so it runs locally too.
+      env: {
+        BILLING_PROVIDER: "moyasar",
+        MOYASAR_SECRET_KEY: "sk_test_ci_not_a_real_key",
+        MOYASAR_WEBHOOK_SECRET: "ci_only_not_a_real_moyasar_webhook_secret",
+      },
       coverage: {
         // Vitest 4 only reports files a test loads; list every source file so
         // code no test imports still counts against the floor.

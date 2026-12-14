@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import {
   getBillingSummaryResponseSchema,
@@ -36,6 +37,7 @@ import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list
 import { TopUpPacks } from "~/modules/billing/settings/top-up-packs";
 import { UsageMeters } from "~/modules/billing/settings/usage-meters";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SegmentLoading } from "~/modules/common/states/segment-loading";
 
 export const generateMetadata = getMetadata({
   title: "organization:billing.title",
@@ -71,18 +73,54 @@ export default async function BillingPage({
     return redirect(pathsConfig.dashboard.organization(organization).index);
   }
 
+  // Tax invoices, renewal, top-ups and plans: owners and admins only
+  // (billing `create`); the API checks the same permission and the tenant.
+  const canManage = authClient.organization.checkRolePermission({
+    permissions: {
+      billing: ["create"],
+    },
+    role: toMemberRole(member?.role),
+  });
+
+  // The heading paints at once; the billing reads stream in below it (#97).
+  return (
+    <>
+      <SettingsHeading
+        title={t("billing.title")}
+        description={t("billing.description")}
+      />
+      <Suspense fallback={<SegmentLoading shape="settings" />}>
+        <BillingSections
+          organizationId={activeOrganization.id}
+          organizationSlug={organization}
+          canManage={canManage}
+        />
+      </Suspense>
+    </>
+  );
+}
+
+async function BillingSections({
+  organizationId,
+  organizationSlug,
+  canManage,
+}: {
+  organizationId: string;
+  organizationSlug: string;
+  canManage: boolean;
+}) {
   const [summary, entitlements] = await Promise.all([
     handle(api.billing.summary.$get, {
       schema: getBillingSummaryResponseSchema,
     })({
       query: {
-        referenceId: activeOrganization.id,
+        referenceId: organizationId,
       },
     }),
     // The meters are extra: if they fail, the rest of Billing still renders.
     handle(api.billing.entitlements.$get)({
       query: {
-        referenceId: activeOrganization.id,
+        referenceId: organizationId,
       },
     }).catch(() => null),
   ]);
@@ -90,20 +128,12 @@ export default async function BillingPage({
     <UsageMeters usage={entitlements.usage} limits={entitlements.limits} />
   ) : null;
 
-  // Tax invoices: owners and admins only (billing `create`); the API checks
-  // the same permission and the tenant.
-  const canManage = authClient.organization.checkRolePermission({
-    permissions: {
-      billing: ["create"],
-    },
-    role: toMemberRole(member?.role),
-  });
   const invoices = canManage
     ? await handle(api.billing.invoices.$get, {
         schema: getTaxInvoicesResponseSchema,
       })({
         query: {
-          referenceId: activeOrganization.id,
+          referenceId: organizationId,
         },
       })
     : null;
@@ -117,7 +147,7 @@ export default async function BillingPage({
     canManage && billingConfig.topUpPacks.length ? (
       <TopUpPacks
         packs={billingConfig.topUpPacks}
-        referenceId={activeOrganization.id}
+        referenceId={organizationId}
       />
     ) : null;
   // Plans with a monthly / yearly switch (#590): owners and admins choose
@@ -133,7 +163,7 @@ export default async function BillingPage({
     canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
         plans={plans}
-        referenceId={activeOrganization.id}
+        referenceId={organizationId}
         canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
         isFoundingOpen={isFoundingOfferOpen()}
         currentPlanId={
@@ -142,7 +172,7 @@ export default async function BillingPage({
       />
     ) : null;
   const invoicesList = invoices ? (
-    <InvoicesList invoices={invoices} organizationSlug={organization} />
+    <InvoicesList invoices={invoices} organizationSlug={organizationSlug} />
   ) : null;
 
   if (
@@ -152,10 +182,6 @@ export default async function BillingPage({
   ) {
     return (
       <>
-        <SettingsHeading
-          title={t("billing.title")}
-          description={t("billing.description")}
-        />
         <BillingEmpty />
         {planPicker}
         {usageMeters}
@@ -167,24 +193,20 @@ export default async function BillingPage({
 
   return (
     <>
-      <SettingsHeading
-        title={t("billing.title")}
-        description={t("billing.description")}
-      />
       {renewalNotice}
       <SubscriptionsList
-        referenceId={activeOrganization.id}
+        referenceId={organizationId}
         referenceType={BillingReference.ORGANIZATION}
       />
       {planPicker}
       {usageMeters}
       {topUpPacks}
       <OrdersList
-        referenceId={activeOrganization.id}
+        referenceId={organizationId}
         referenceType={BillingReference.ORGANIZATION}
       />
       <BillingInfo
-        referenceId={activeOrganization.id}
+        referenceId={organizationId}
         referenceType={BillingReference.ORGANIZATION}
       />
       {invoicesList}

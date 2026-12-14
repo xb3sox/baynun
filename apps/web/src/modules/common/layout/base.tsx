@@ -11,9 +11,13 @@ import { cn } from "@workspace/ui";
 import { appConfig } from "~/config/app";
 
 // The --font-sans stack in assets/styles/globals.css orders these per locale.
+// Body faces are `optional` like the display face below (#97): a late
+// `swap` re-wraps the Arabic hero copy on a throttled phone (CLS 0.24 on
+// /ar). Within the block period they draw as usual; on a slow first view the
+// page keeps the fallback for that view and has the face cached after.
 const arabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
-  display: "swap",
+  display: "optional",
   variable: "--font-arabic",
   weight: ["400", "500", "600", "700"],
   preload: false,
@@ -21,7 +25,7 @@ const arabic = IBM_Plex_Sans_Arabic({
 
 const inter = Inter({
   subsets: ["latin"],
-  display: "swap",
+  display: "optional",
   variable: "--font-inter",
   // Next still emits the "Inter Fallback" face (local Arial, which has Arabic
   // glyphs); globals.css names Plex ahead of it, so it cannot draw Arabic.

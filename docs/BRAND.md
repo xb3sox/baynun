@@ -1,15 +1,16 @@
-# Wasil — Brand guide
+# Baynun — Brand guide
 
 **Status:** v2 (replaces the provisional guide from the earlier working name)
 
-Wasil (واصل) builds AI agents that answer customers on a business's website
+Baynun (بَيْنُون) builds AI agents that answer customers on a business's website
 and WhatsApp, Arabic first. This guide covers identity, voice, the visual
 basics and social posts (§8). Exact tokens, contrast numbers and component
 rules live in [DESIGN.md](./DESIGN.md).
 
 ## 1. Identity
 
-- **Name:** Wasil. Arabic: واصل.
+- **Name:** Baynun. Arabic: بَيْنُون. Domain: baynun.com. In code, read
+  `BRAND` from `@workspace/shared/constants`.
 - **Mark:** `packages/ui/shared/src/assets/svg/logo.svg` and `logo-text.svg`.
   Do not alter, recolour or mirror the mark.
 - **Category:** customer AI agents for websites and WhatsApp.
@@ -96,7 +97,7 @@ audit finding MKT-09 (`docs/audit/05-copy-marketing.md` §3.4).
 
 | EN                          | AR (canonical)       | Rule                                                                    |
 | --------------------------- | -------------------- | ----------------------------------------------------------------------- |
-| Wasil                       | واصل                 | Brand name. Never write it another way.                                 |
+| Baynun                      | بَيْنُون             | Brand name. Never write it another way.                                 |
 | workspace                   | مساحة العمل          | The tenant (code: `organization`). Never منظمة or مؤسسة.                |
 | agent                       | وكيل                 | Never بوت in product. SEO pages may use بوت / شات بوت in titles and H2. |
 | AI employee (metaphor)      | موظف ذكي             | Marketing headline only, once. Every later noun is وكيل.                |
@@ -222,7 +223,7 @@ Never in product, marketing, help or email copy, in either language. The
 
 ## 8. Social
 
-Rules for every post, caption, video, story and public reply on Wasil's
+Rules for every post, caption, video, story and public reply on Baynun's
 social accounts, including drafts written by AI tools. Sections 1-7 still
 apply. AI tools draft; a person checks the draft against §8.8 and posts it.
 Nothing is posted automatically.
@@ -240,7 +241,7 @@ Nothing is posted automatically.
 - **One register per post.** Never mix dialect and MSA in one sentence.
   Dialect changes the verbs and the tone, not the product's names: the
   glossary terms (§6) stay the same, for example وكيل، محادثة، مصدر.
-- **Arabic posts are all Arabic.** Write names in Arabic (واصل، واتساب، سلة،
+- **Arabic posts are all Arabic.** Write names in Arabic (بَيْنُون، واتساب، سلة،
   زد) and use Latin digits (§7.2). بوت and شات بوت appear only as a hashtag
   or search keyword, as on SEO pages (§6).
 - **English** (LinkedIn and X only) is written fresh, not translated word by
@@ -263,22 +264,22 @@ shoppers, not store owners.
 | Snapchat  | Saudi followers, day to day                       | Saudi dialect, the most casual, still polite | Stories: behind the scenes, quick tests of the agent                |
 | LinkedIn  | Agencies, partners and business buyers            | MSA; plain English                           | Longer posts: what we built, why, and what we learned               |
 
-| Channel   | Say                                                                                                                                               | Do not say                                                         | Why                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| X         | الوكيل يرد على عملائك من صفحات متجرك ويبيّن المصدر. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما يخمّن، والعميل يقدر يطلب موظف.          | ذكاء اصطناعي سحري يرد على كل شي بدقة 100%                          | Banned words (§7.5); an absolute promise                      |
-| X         | وش أكثر سؤال يوصلك من عملائك بعد نص الليل؟                                                                                                        | أفضل بوت خدمة عملاء في السعودية                                    | A superlative we cannot prove; بوت for the product (§6)       |
-| Instagram | 3 أسئلة توصلك من عملائك كل يوم، وكيف يرد عليها الوكيل من صفحات متجرك                                                                              | يثق بنا أكثر من 500 متجر                                           | A usage number without proof (`hasCustomerProof`)             |
-| Instagram | جرّبناه على أسئلة الشحن والاسترجاع. هذي الردود مثل ما طلعت، ببيانات تجريبية.                                                                      | متوفر الحين على واتساب للأعمال                                     | Not live yet (`whatsappLive`)                                 |
-| TikTok    | الساعة 2 الفجر وعميلك يسأل عن الاسترجاع. خلني أوريك وش يرد الوكيل.                                                                                | يشتغل لحاله وما يحتاجك أبدًا                                       | "Full autonomy" (§7.5); the business stays in control (§2)    |
-| TikTok    | عندك سؤال يتكرر كل يوم؟ أضفه مع جوابه مرة وحدة، والوكيل يرد فيه على عملائك.                                                                       | عملاؤنا يقولون: مبيعاتي تضاعفت                                     | An invented testimonial and result (`hasCustomerProof`, §7.5) |
-| Snapchat  | اليوم نجرّب الوكيل على أسئلة متجر عطور. تابعونا.                                                                                                  | جديد: ادفع بمدى وأبل باي داخل واصل                                 | Not live yet (`paymentsLive`)                                 |
-| Snapchat  | سألناه سؤال ما له جواب في صفحات المتجر. شوفوا وش قال.                                                                                             | ما يغلط أبدًا                                                      | Banned words (§7.5)                                           |
-| LinkedIn  | لماذا يقول وكيل واصل «لم أجد هذا في المعلومات المتاحة»؟ لأن إجابة خاطئة واحدة قد تكلّف المتجر عميلًا.                                             | منصة متوافقة مع نظام حماية البيانات الشخصية                        | Compliance wording without a legal review (`pdplReviewed`)    |
-| LinkedIn  | We built Wasil for Saudi stores whose customers ask the same questions late at night. Here is what we learned testing it on shipping and returns. | Revolutionary native Arabic AI, trusted by hundreds of businesses. | Banned words (§7.5); customer proof (`hasCustomerProof`)      |
+| Channel   | Say                                                                                                                                                | Do not say                                                         | Why                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| X         | الوكيل يرد على عملائك من صفحات متجرك ويبيّن المصدر. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما يخمّن، والعميل يقدر يطلب موظف.           | ذكاء اصطناعي سحري يرد على كل شي بدقة 100%                          | Banned words (§7.5); an absolute promise                      |
+| X         | وش أكثر سؤال يوصلك من عملائك بعد نص الليل؟                                                                                                         | أفضل بوت خدمة عملاء في السعودية                                    | A superlative we cannot prove; بوت for the product (§6)       |
+| Instagram | 3 أسئلة توصلك من عملائك كل يوم، وكيف يرد عليها الوكيل من صفحات متجرك                                                                               | يثق بنا أكثر من 500 متجر                                           | A usage number without proof (`hasCustomerProof`)             |
+| Instagram | جرّبناه على أسئلة الشحن والاسترجاع. هذي الردود مثل ما طلعت، ببيانات تجريبية.                                                                       | متوفر الحين على واتساب للأعمال                                     | Not live yet (`whatsappLive`)                                 |
+| TikTok    | الساعة 2 الفجر وعميلك يسأل عن الاسترجاع. خلني أوريك وش يرد الوكيل.                                                                                 | يشتغل لحاله وما يحتاجك أبدًا                                       | "Full autonomy" (§7.5); the business stays in control (§2)    |
+| TikTok    | عندك سؤال يتكرر كل يوم؟ أضفه مع جوابه مرة وحدة، والوكيل يرد فيه على عملائك.                                                                        | عملاؤنا يقولون: مبيعاتي تضاعفت                                     | An invented testimonial and result (`hasCustomerProof`, §7.5) |
+| Snapchat  | اليوم نجرّب الوكيل على أسئلة متجر عطور. تابعونا.                                                                                                   | جديد: ادفع بمدى وأبل باي داخل بَيْنُون                             | Not live yet (`paymentsLive`)                                 |
+| Snapchat  | سألناه سؤال ما له جواب في صفحات المتجر. شوفوا وش قال.                                                                                              | ما يغلط أبدًا                                                      | Banned words (§7.5)                                           |
+| LinkedIn  | لماذا يقول وكيل بَيْنُون «لم أجد هذا في المعلومات المتاحة»؟ لأن إجابة خاطئة واحدة قد تكلّف المتجر عميلًا.                                          | منصة متوافقة مع نظام حماية البيانات الشخصية                        | Compliance wording without a legal review (`pdplReviewed`)    |
+| LinkedIn  | We built Baynun for Saudi stores whose customers ask the same questions late at night. Here is what we learned testing it on shipping and returns. | Revolutionary native Arabic AI, trusted by hundreds of businesses. | Banned words (§7.5); customer proof (`hasCustomerProof`)      |
 
 ### 8.3 Claims
 
-A post states only what Wasil does today. Claims that could be wrong live
+A post states only what Baynun does today. Claims that could be wrong live
 in the claims registry, `apps/web/src/config/claims.ts`, the source of
 truth; its evidence rules are in
 [MARKETING_HONESTY.md](./MARKETING_HONESTY.md), and the owner signs off each
@@ -339,13 +340,13 @@ approval covers that post only.
 
 | Item                  | Includes                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Claims                | Any claim in §8.3, and any statement about what Wasil does that the live site does not already make                            |
+| Claims                | Any claim in §8.3, and any statement about what Baynun does that the live site does not already make                           |
 | Numbers               | Any figure: customers, conversations, accuracy, speed, time or money saved                                                     |
 | Pricing               | Prices, plans, discounts and offers                                                                                            |
 | Partners              | Naming, tagging or showing a partner, agency or platform (Salla, Zid, Meta)                                                    |
 | Customer names        | Any store's or person's name, logo, handle, quote or conversation, with their written consent on file                          |
 | Replies to complaints | Any public reply to a complaint, bug report or criticism. Draft it: acknowledge, no blame, no promise, offer a private channel |
-| Competitors           | Naming or comparing Wasil with a competitor                                                                                    |
+| Competitors           | Naming or comparing Baynun with a competitor                                                                                   |
 
 ### 8.7 Arabic text in visuals
 
@@ -367,7 +368,7 @@ rewrite it or drop it.
    §8.2), glossary terms (§6), no banned words (§7.5), no exclamation marks
    (§7.1).
 3. **Useful to a store owner?** It helps a store owner learn, decide or do
-   something, not only hear about Wasil.
+   something, not only hear about Baynun.
 
 ### 8.9 Timing
 

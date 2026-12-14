@@ -204,12 +204,12 @@ describe("launch social calendar", () => {
   });
 
   it("keeps the name check passing once #369's name replaces {{BRAND}}", () => {
-    const decided = ["Wasil", "واصل"];
+    const decided = ["Baynun", "بَيْنُون"];
     expect(
-      nameIssues(calendar.replaceAll("{{BRAND}}", "واصل"), decided),
+      nameIssues(calendar.replaceAll("{{BRAND}}", "بَيْنُون"), decided),
     ).toEqual([]);
     expect(
-      nameIssues(calendar.replace("{{BRAND}}", "واصل"), decided),
+      nameIssues(calendar.replace("{{BRAND}}", "بَيْنُون"), decided),
     ).not.toEqual([]);
   });
 
