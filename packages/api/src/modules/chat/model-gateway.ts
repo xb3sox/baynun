@@ -741,6 +741,19 @@ function withCascadeInstruction(
   );
 }
 
+/** The prompt's text, for a usage estimate when none is reported. */
+function promptText(prompt: LanguageModelV4Prompt): string {
+  return prompt
+    .flatMap((message) =>
+      typeof message.content === "string"
+        ? [message.content]
+        : message.content.map((part) =>
+            part.type === "text" ? part.text : "",
+          ),
+    )
+    .join("\n");
+}
+
 /** A finished generation replayed as a stream (ai's simulateStreaming). */
 function generatedAsStream(
   result: LanguageModelV4GenerateResult,
@@ -825,6 +838,10 @@ export function withCascadeModel(
           return toStrong();
         }
         const timeout = AbortSignal.timeout(timeoutMs);
+        const prompt = withCascadeInstruction(params.prompt);
+        // A provider that times out (or reports no usage) has still read the
+        // prompt: it is metered at an estimate, never as free.
+        const estimatedPromptTokens = () => estimateTokens(promptText(prompt));
         // The cheap model is the one running: an abort meanwhile (settled
         // at once by streamText) is metered as it.
         onAnswer(true);
@@ -832,7 +849,7 @@ export function withCascadeModel(
         try {
           result = await model.doGenerate({
             ...params,
-            prompt: withCascadeInstruction(params.prompt),
+            prompt,
             abortSignal: params.abortSignal
               ? AbortSignal.any([params.abortSignal, timeout])
               : timeout,
@@ -846,7 +863,7 @@ export function withCascadeModel(
           );
           return escalate({
             reason: "error",
-            promptTokens: 0,
+            promptTokens: timeout.aborted ? estimatedPromptTokens() : 0,
             completionTokens: 0,
             durationMs: Date.now() - start,
           });
@@ -867,8 +884,15 @@ export function withCascadeModel(
         if (reason) {
           return escalate({
             reason,
-            promptTokens: result.usage.inputTokens.total ?? 0,
-            completionTokens: result.usage.outputTokens.total ?? 0,
+            promptTokens:
+              result.usage.inputTokens.total ?? estimatedPromptTokens(),
+            completionTokens:
+              result.usage.outputTokens.total ??
+              estimateTokens(
+                result.content
+                  .map((part) => (part.type === "text" ? part.text : ""))
+                  .join(""),
+              ),
             durationMs: Date.now() - start,
           });
         }

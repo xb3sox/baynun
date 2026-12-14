@@ -262,6 +262,7 @@ describe("model cascade in the gateway", () => {
   }, 15_000);
 
   it("escalates a cheap call that takes too long", async () => {
+    const onEscalate = vi.fn<(escalation: CascadeEscalation) => void>();
     const strong = streamingModel("Strong answer.");
     const cheap = new MockLanguageModelV4({
       doGenerate: ({ abortSignal }) =>
@@ -275,13 +276,16 @@ describe("model cascade in the gateway", () => {
       strong,
       () => cheap,
       {
-        onEscalate: vi.fn<(escalation: CascadeEscalation) => void>(),
+        onEscalate,
         onAnswer: vi.fn<(usedCheap: boolean) => void>(),
       },
       20,
     );
     const result = streamText({ model, prompt: "Hi" });
     expect(await result.text).toBe("Strong answer.");
+    // The provider read the prompt: estimated, never metered as free.
+    expect(onEscalate.mock.calls[0]?.[0]).toMatchObject({ reason: "error" });
+    expect(onEscalate.mock.calls[0]?.[0].promptTokens).toBeGreaterThan(0);
   });
 
   it("meters an abort during the cheap call as the cheap model", async () => {
