@@ -226,7 +226,7 @@ const graphNotificationSchema = z.object({
 /** Well-formed notifications of a Graph delivery; malformed ones dropped. */
 export function parseGraphNotifications(body: unknown): GraphNotification[] {
   const envelope = z
-    .object({ value: z.array(z.unknown()).max(1000) })
+    .object({ value: z.array(z.unknown()).max(100) })
     .safeParse(body);
   if (!envelope.success) return [];
   return envelope.data.value.flatMap((item) => {

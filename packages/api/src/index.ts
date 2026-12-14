@@ -80,6 +80,8 @@ const appRouter = new Hono()
         c.req.path.startsWith("/api/widget/") ||
         c.req.path.startsWith("/api/whatsapp/") ||
         c.req.path.startsWith("/api/channels/email/inbound/") ||
+        // Mailbox push (#523): signed by Google / carries Graph's clientState.
+        c.req.path.startsWith("/api/channels/email/mailbox/push/") ||
         c.req.path.startsWith("/api/channels/chatwoot/bot/") ||
         c.req.path.startsWith("/api/channels/telegram/webhook/") ||
         c.req.path === "/api/channels/meta/webhook" ||

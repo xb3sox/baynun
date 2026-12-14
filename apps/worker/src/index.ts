@@ -23,6 +23,10 @@ import {
   enqueueDueSourceResyncs,
   insertActiveSourceJob,
 } from "@workspace/api/knowledge-schedule";
+import {
+  isMailboxOAuthEnabled,
+  runMailboxMaintenance,
+} from "@workspace/api/mailbox-push";
 import { sweepMetaOutbox } from "@workspace/api/meta-outbox";
 import { isMissionsEnabled, runMissionPass } from "@workspace/api/missions";
 import {
@@ -105,6 +109,8 @@ const DEFAULT_MISSION_INTERVAL_MS = 15_000;
 const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
 /** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
 const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
+/** One Gmail watch / Graph subscription renewal pass this often (#523). */
+const DEFAULT_MAILBOX_PUSH_INTERVAL_MS = 15 * 60_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
 const DEFAULT_BILLING_RECONCILE_INTERVAL_MS = 5 * 60_000;
 /** Ceiling for the pass interval while Moyasar rate-limits or errors. */
@@ -438,6 +444,15 @@ export interface WorkerLoopOptions {
   metaOutboxIntervalMs?: number;
   /** One Messenger and Instagram outbox sweep; null turns it off. */
   metaOutbox?: (() => Promise<{ conversations: number }>) | null;
+  mailboxPushIntervalMs?: number;
+  /**
+   * One mailbox push renewal pass (#523); null turns it off. Default: runs
+   * while EMAIL_MAILBOX_OAUTH_ENABLED is on, except in a worker scoped to
+   * one workspace (the pass is platform-wide).
+   */
+  mailboxPush?:
+    | (() => Promise<{ renewed: number; failed: number; synced?: number }>)
+    | null;
   aiMarginAlertIntervalMs?: number;
   /**
    * One AI margin alert pass; null turns it off. Default: on, except in a
@@ -520,6 +535,7 @@ export async function startWorkerLoop(
         runVoiceCampaignLoop(loopOptions),
         runTelegramOutboxLoop(loopOptions),
         runMetaOutboxLoop(loopOptions),
+        runMailboxPushLoop(loopOptions),
         runAiMarginAlertLoop(loopOptions),
         runHealthDigestLoop(loopOptions),
         runWinBackLoop(loopOptions),
@@ -1361,6 +1377,53 @@ export async function runMetaOutboxLoop(
   }
 
   return swept;
+}
+
+/**
+ * Gmail and Outlook mailboxes (issue #523): a Gmail watch lasts 7 days and
+ * a Graph mail subscription at most 7, so each pass renews the ones ending
+ * within a day (and starts any that never started), then syncs a batch to
+ * catch up on pushes whose work failed after the ack. Idle while the feature
+ * flag is off. Renewing twice is harmless, so several workers may run it.
+ */
+export async function runMailboxPushLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.mailboxPush === null) return 0;
+  if (options.mailboxPush === undefined && options.workspaceId) return 0;
+  const pass =
+    options.mailboxPush ??
+    (async () =>
+      isMailboxOAuthEnabled()
+        ? runMailboxMaintenance()
+        : { renewed: 0, failed: 0, synced: 0 });
+  const intervalMs =
+    options.mailboxPushIntervalMs ?? DEFAULT_MAILBOX_PUSH_INTERVAL_MS;
+  let renewed = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await pass();
+      renewed += result.renewed;
+      if (result.renewed > 0 || result.failed > 0 || (result.synced ?? 0) > 0) {
+        // Counts only: no ids or addresses.
+        logger.info(result, "Mailbox maintenance pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Mailbox push renewal failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return renewed;
 }
 
 /**
