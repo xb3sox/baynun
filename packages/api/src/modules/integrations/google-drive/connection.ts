@@ -6,6 +6,8 @@
  * the token.
  */
 import { db } from "@workspace/db/server";
+import { HttpStatusCode } from "@workspace/shared/constants";
+import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../../audit/service";
 import {
@@ -15,6 +17,7 @@ import {
   upsertConnectorSecret,
 } from "../knowledge-connector";
 import {
+  GOOGLE_DRIVE_CONNECTED_BY_SECRET,
   GOOGLE_DRIVE_CONNECTOR,
   GOOGLE_DRIVE_REFRESH_TOKEN_SECRET,
 } from "./service";
@@ -44,6 +47,12 @@ export async function connectGoogleDrive(input: {
       value: input.refreshToken,
       userId: input.userId,
     });
+    await upsertConnectorSecret(tx, {
+      workspaceId: input.workspaceId,
+      name: GOOGLE_DRIVE_CONNECTED_BY_SECRET,
+      value: input.userId,
+      userId: input.userId,
+    });
     await recordAuditEvent(
       {
         workspaceId: input.workspaceId,
@@ -64,6 +73,31 @@ export async function readGoogleDriveRefreshToken(
   workspaceId: string,
 ): Promise<string | null> {
   return readConnectorSecret(workspaceId, GOOGLE_DRIVE_REFRESH_TOKEN_SECRET);
+}
+
+/**
+ * The stored refresh token, only for the user who connected: the grant
+ * reads their whole Drive, so other members cannot browse or import with it.
+ * Null when not connected; throws 403 for another user.
+ */
+export async function readOwnGoogleDriveRefreshToken(
+  workspaceId: string,
+  userId: string,
+): Promise<string | null> {
+  const refreshToken = await readGoogleDriveRefreshToken(workspaceId);
+  if (!refreshToken) return null;
+  const connectedBy = await readConnectorSecret(
+    workspaceId,
+    GOOGLE_DRIVE_CONNECTED_BY_SECRET,
+  );
+  if (connectedBy !== userId) {
+    throw new HttpException(HttpStatusCode.FORBIDDEN, {
+      code: "google_drive.not_connecting_user",
+      message:
+        "Only the member who connected Google Drive can browse or import its files",
+    });
+  }
+  return refreshToken;
 }
 
 /**

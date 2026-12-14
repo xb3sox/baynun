@@ -19,7 +19,6 @@ import {
   listGoogleDriveFiles,
   readGoogleDriveFile,
   refreshGoogleDriveAccessToken,
-  revokeGoogleDriveToken,
 } from "./service";
 
 import type {
@@ -142,16 +141,6 @@ describe("Google Drive OAuth", () => {
         revoked.deps,
       ),
     ).rejects.toThrow(/connect Google Drive again/);
-  });
-
-  it("revokes best effort", async () => {
-    const ok = fakeGoogle(() => ({ status: 200, body: {} }));
-    await expect(revokeGoogleDriveToken("1//t", ok.deps)).resolves.toBe(true);
-    expect(ok.calls[0]?.url.pathname).toBe("/revoke");
-    const refused = fakeGoogle(() => ({ status: 400, body: {} }));
-    await expect(revokeGoogleDriveToken("1//t", refused.deps)).resolves.toBe(
-      false,
-    );
   });
 });
 

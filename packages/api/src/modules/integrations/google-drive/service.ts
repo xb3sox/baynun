@@ -39,6 +39,8 @@ export const GOOGLE_DRIVE_CONNECTOR = knowledgeConnector(
 );
 export const GOOGLE_DRIVE_REFRESH_TOKEN_SECRET =
   GOOGLE_DRIVE_CONNECTOR.tokenSecret;
+/** Who connected: only they browse and import, it is their Drive. */
+export const GOOGLE_DRIVE_CONNECTED_BY_SECRET = `${GOOGLE_DRIVE_CONNECTOR.secretPrefix}connected_by`;
 
 export interface GoogleDriveHttpDeps {
   safeHttpDeps?: SafeHttpDeps;
@@ -146,19 +148,6 @@ export async function refreshGoogleDriveAccessToken(
   }
   if (response.status !== 200 || !parsed) throw driveFailed(response.status);
   return parsed.access_token;
-}
-
-/** Revokes the grant at Google, best effort. */
-export async function revokeGoogleDriveToken(
-  token: string,
-  deps: GoogleDriveHttpDeps = {},
-): Promise<boolean> {
-  try {
-    const response = await oauthRequest("/revoke", { token }, deps);
-    return response.status === 200;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -292,7 +281,7 @@ function driveFailed(status: number): HttpException {
 }
 
 async function oauthRequest(
-  path: "/token" | "/revoke",
+  path: "/token",
   form: Record<string, string>,
   deps: GoogleDriveHttpDeps,
 ) {

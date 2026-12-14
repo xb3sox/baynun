@@ -24,6 +24,7 @@ import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
+  readOwnGoogleDriveRefreshToken,
 } from "../modules/integrations/google-drive/connection";
 import {
   googleDriveCallbackRouter,
@@ -197,6 +198,51 @@ describe("Issue #513: Google Drive knowledge connector", () => {
         await guard(tx);
       }),
     ).rejects.toThrow(/not connected/);
+  });
+
+  it("only the member who connected can use the grant", async () => {
+    const ws = await workspace("owner-only");
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//mine",
+    });
+    await expect(
+      readOwnGoogleDriveRefreshToken(ws.id, ws.userId),
+    ).resolves.toBe("1//mine");
+    await expect(
+      readOwnGoogleDriveRefreshToken(ws.id, "another-member"),
+    ).rejects.toThrow(/Only the member who connected/);
+  });
+
+  it("two imports of one file at once add one source", async () => {
+    const ws = await workspace("dupe");
+    await connectGoogleDrive({
+      workspaceId: ws.id,
+      userId: ws.userId,
+      refreshToken: "1//dupe",
+    });
+    const item = { agentId: ws.agentId, externalId: "file-dupe" };
+    const guard = connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, ws.id, item);
+    const add = () =>
+      db.transaction(async (tx) => {
+        await guard(tx);
+        await tx.insert(dataSource).values(
+          sourceValues(ws, {
+            integration: "google_drive",
+            externalId: "file-dupe",
+          }),
+        );
+      });
+    const outcomes = await Promise.allSettled([add(), add()]);
+    expect(outcomes.map((o) => o.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    const rejected = outcomes.find((o) => o.status === "rejected");
+    expect(String((rejected as PromiseRejectedResult).reason)).toMatch(
+      /imported meanwhile/,
+    );
   });
 
   it("answers 404 on every route while the flag is off", async () => {

@@ -302,7 +302,11 @@ async function importPage(input: {
       sourceId,
     },
     // Added only while still connected, under the connection lock.
-    guard: connectorImportGuard(NOTION_CONNECTOR, input.workspaceId),
+    guard: connectorImportGuard(
+      NOTION_CONNECTOR,
+      input.workspaceId,
+      sourceId ? undefined : { agentId: input.agentId, externalId: page.id },
+    ),
     extraMetadata: {
       integration: NOTION_SOURCE_INTEGRATION,
       externalId: page.id,

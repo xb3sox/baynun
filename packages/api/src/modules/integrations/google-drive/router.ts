@@ -32,6 +32,7 @@ import {
   connectGoogleDrive,
   disconnectGoogleDrive,
   readGoogleDriveRefreshToken,
+  readOwnGoogleDriveRefreshToken,
 } from "./connection";
 import {
   buildGoogleDriveAuthorizeUrl,
@@ -41,7 +42,6 @@ import {
   listGoogleDriveFiles,
   readGoogleDriveFile,
   refreshGoogleDriveAccessToken,
-  revokeGoogleDriveToken,
 } from "./service";
 
 import type { GoogleDriveHttpDeps } from "./service";
@@ -138,9 +138,15 @@ function readCallback(query: Record<string, string>) {
   return { config, state, code: parsed.data.code };
 }
 
-/** A fresh access token for the workspace's stored grant. */
-async function requireAccessToken(workspaceId: string): Promise<string> {
-  const refreshToken = await readGoogleDriveRefreshToken(workspaceId);
+/** A fresh access token for the workspace's grant, for its connecting user. */
+async function requireAccessToken(
+  workspaceId: string,
+  userId: string,
+): Promise<string> {
+  const refreshToken = await readOwnGoogleDriveRefreshToken(
+    workspaceId,
+    userId,
+  );
   if (!refreshToken) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
   const config = getDriveConfig();
   return refreshGoogleDriveAccessToken(
@@ -216,7 +222,10 @@ export const googleDriveRouter = new Hono()
     return c.json({ isConnected: refreshToken !== null });
   })
   .get("/files", validate("query", filesQuerySchema), async (c) => {
-    const accessToken = await requireAccessToken(c.req.param("id") ?? "");
+    const accessToken = await requireAccessToken(
+      c.req.param("id") ?? "",
+      c.var.user.id,
+    );
     const files = await listGoogleDriveFiles(
       accessToken,
       c.req.valid("query"),
@@ -227,7 +236,7 @@ export const googleDriveRouter = new Hono()
   .post("/import", validate("json", importSchema), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     const { agentId, fileIds, folderId } = c.req.valid("json");
-    const accessToken = await requireAccessToken(workspaceId);
+    const accessToken = await requireAccessToken(workspaceId, c.var.user.id);
     const ids = new Set(fileIds);
     if (folderId) {
       const children = await listGoogleDriveFiles(
@@ -268,18 +277,15 @@ export const googleDriveRouter = new Hono()
   })
   .delete("/", async (c) => {
     const workspaceId = c.req.param("id") ?? "";
-    const refreshToken = await readGoogleDriveRefreshToken(workspaceId);
     const removed = await disconnectGoogleDrive({
       workspaceId,
       userId: c.var.user.id,
       requestMeta: extractRequestAuditMeta(c),
     });
     if (!removed) throw connectorNotConnected(GOOGLE_DRIVE_CONNECTOR);
-    // After the commit, best effort: the token is gone here either way.
-    const isRevoked =
-      refreshToken !== null &&
-      (await revokeGoogleDriveToken(refreshToken, driveHttpDepsForTest));
-    return c.json({ disconnected: true, sources: removed.sources, isRevoked });
+    // Not revoked at Google: a revoke ends the user's whole grant to this
+    // app, which would break the same account in their other workspaces.
+    return c.json({ disconnected: true, sources: removed.sources });
   });
 
 type ImportResult =
@@ -325,7 +331,11 @@ async function importFile(input: {
       content: file.content.slice(0, KNOWLEDGE_MAX_INLINE_CHARS),
       sourceId,
     },
-    guard: connectorImportGuard(GOOGLE_DRIVE_CONNECTOR, input.workspaceId),
+    guard: connectorImportGuard(
+      GOOGLE_DRIVE_CONNECTOR,
+      input.workspaceId,
+      sourceId ? undefined : { agentId: input.agentId, externalId: file.id },
+    ),
     extraMetadata: {
       integration: GOOGLE_DRIVE_CONNECTOR.integration,
       externalId: file.id,

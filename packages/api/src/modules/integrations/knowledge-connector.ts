@@ -89,11 +89,14 @@ export function connectorNotConnected(
 
 /**
  * For `enqueueInlineSource`'s guard: holds the connection lock (shared)
- * until the source is committed, and refuses when the token is gone.
+ * until the source is committed, and refuses when the token is gone. With
+ * `newItem`, also refuses (409) when another import of the same external
+ * item added its source meanwhile, so two imports at once add one source.
  */
 export function connectorImportGuard(
   connector: KnowledgeConnector,
   workspaceId: string,
+  newItem?: { agentId: string; externalId: string },
 ): (tx: AuditTx) => Promise<void> {
   return async (tx) => {
     await lockConnector(tx, connector, workspaceId, "shared");
@@ -107,6 +110,20 @@ export function connectorImportGuard(
         ),
       );
     if (!row) throw connectorNotConnected(connector);
+    if (!newItem) return;
+    const key = `${connector.integration}-item:${newItem.agentId}:${newItem.externalId}`;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    const existing = await findConnectorSource(
+      connector,
+      { workspaceId, ...newItem },
+      tx,
+    );
+    if (existing) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: `${connector.code}.already_imported`,
+        message: "This item was imported meanwhile; import it again to update",
+      });
+    }
   };
 }
 
@@ -211,8 +228,9 @@ export async function removeConnectorData(
 export async function findConnectorSource(
   connector: KnowledgeConnector,
   input: { workspaceId: string; agentId: string; externalId: string },
+  reader: Reader = db,
 ): Promise<string | undefined> {
-  const [row] = await db
+  const [row] = await reader
     .select({ id: dataSource.id })
     .from(dataSource)
     .where(
