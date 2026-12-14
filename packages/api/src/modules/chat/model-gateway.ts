@@ -9,6 +9,7 @@ import {
 
 import { logger } from "@workspace/shared/logger";
 
+import { CASCADE_INSTRUCTION, judgeCascadeAnswer } from "../ai/model-cascade";
 import {
   aiConfig,
   assertChatConfigured,
@@ -32,6 +33,7 @@ import {
 import { estimateChatPromptTokens } from "./prompt-budget";
 
 import type {
+  CascadeEscalationReason,
   GenerationMetrics,
   IModelGateway,
   StreamGenerationInput,
@@ -709,6 +711,151 @@ export function withFallbackModel(
   });
 }
 
+// Provider-level (v4) types, from `ai`'s own LanguageModel union.
+type LanguageModelV4 = Extract<LanguageModel, { specificationVersion: "v4" }>;
+type LanguageModelV4Prompt = Parameters<
+  LanguageModelV4["doGenerate"]
+>[0]["prompt"];
+type LanguageModelV4GenerateResult = Awaited<
+  ReturnType<LanguageModelV4["doGenerate"]>
+>;
+type LanguageModelV4StreamPart =
+  Awaited<
+    ReturnType<LanguageModelV4["doStream"]>
+  >["stream"] extends ReadableStream<infer Part>
+    ? Part
+    : never;
+
+/** Adds the cascade's confidence instruction to the system prompt. */
+function withCascadeInstruction(
+  prompt: LanguageModelV4Prompt,
+): LanguageModelV4Prompt {
+  const at = prompt.findIndex((message) => message.role === "system");
+  if (at === -1) {
+    return [{ role: "system", content: CASCADE_INSTRUCTION }, ...prompt];
+  }
+  return prompt.map((message, index) =>
+    index === at && message.role === "system"
+      ? { ...message, content: `${message.content}\n\n${CASCADE_INSTRUCTION}` }
+      : message,
+  );
+}
+
+/** A finished generation replayed as a stream (ai's simulateStreaming). */
+function generatedAsStream(
+  result: LanguageModelV4GenerateResult,
+): ReadableStream<LanguageModelV4StreamPart> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue({ type: "stream-start", warnings: result.warnings });
+      controller.enqueue({ type: "response-metadata", ...result.response });
+      result.content.forEach((part, id) => {
+        if (part.type !== "text" || part.text === "") return;
+        controller.enqueue({ type: "text-start", id: String(id) });
+        controller.enqueue({
+          type: "text-delta",
+          id: String(id),
+          delta: part.text,
+        });
+        controller.enqueue({ type: "text-end", id: String(id) });
+      });
+      controller.enqueue({
+        type: "finish",
+        finishReason: result.finishReason,
+        usage: result.usage,
+        providerMetadata: result.providerMetadata,
+      });
+      controller.close();
+    },
+  });
+}
+
+export interface CascadeEscalation {
+  reason: CascadeEscalationReason;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+}
+
+/**
+ * Model cascade (issue #610): `cheap` answers each attempt first, whole
+ * (not streamed), and its answer is replayed as the stream; when the judge
+ * finds it unsure (model-cascade.ts) or its call fails, `strong` streams
+ * instead and `onEscalate` reports the cheap call's usage. An aborted call
+ * never escalates. `onAnswer` reports which one answered each attempt.
+ */
+export function withCascadeModel(
+  strong: LanguageModel,
+  cheap: () => LanguageModel,
+  onEscalate: (escalation: CascadeEscalation) => void,
+  onAnswer: (usedCheap: boolean) => void,
+): LanguageModel {
+  if (typeof strong === "string") return strong;
+  return wrapLanguageModel({
+    model: strong,
+    middleware: {
+      wrapStream: async ({ doStream, params }) => {
+        const start = Date.now();
+        const escalate = (escalation: CascadeEscalation) => {
+          onEscalate(escalation);
+          onAnswer(false);
+          return doStream();
+        };
+        const model = cheap();
+        if (typeof model === "string" || model.specificationVersion !== "v4") {
+          onAnswer(false);
+          return doStream();
+        }
+        let result: LanguageModelV4GenerateResult;
+        try {
+          result = await model.doGenerate({
+            ...params,
+            prompt: withCascadeInstruction(params.prompt),
+          });
+        } catch (error) {
+          if (params.abortSignal?.aborted) throw error;
+          logger.warn(
+            { error },
+            "Cascade model failed: the agent's model answers",
+          );
+          return escalate({
+            reason: "error",
+            promptTokens: 0,
+            completionTokens: 0,
+            durationMs: Date.now() - start,
+          });
+        }
+        if (params.abortSignal?.aborted) {
+          throw params.abortSignal.reason ?? new Error("aborted");
+        }
+        const reason = judgeCascadeAnswer({
+          text: result.content
+            .map((part) => (part.type === "text" ? part.text : ""))
+            .join(""),
+          finishReason: result.finishReason.unified,
+          hasToolCalls: result.content.some(
+            (part) => part.type === "tool-call",
+          ),
+        });
+        if (reason) {
+          return escalate({
+            reason,
+            promptTokens: result.usage.inputTokens.total ?? 0,
+            completionTokens: result.usage.outputTokens.total ?? 0,
+            durationMs: Date.now() - start,
+          });
+        }
+        onAnswer(true);
+        return {
+          stream: generatedAsStream(result),
+          request: result.request,
+          response: { headers: result.response?.headers },
+        };
+      },
+    },
+  });
+}
+
 export function createVercelModelGateway(
   resolveModel: (modelName: string) => LanguageModel = (name) =>
     resolveLanguageModel(name),
@@ -749,7 +896,7 @@ export function createVercelModelGateway(
       let answeredModel = parsed.model;
       const fallbackModel = input.fallbackModel;
       const primaryModel = resolveModel(parsed.model);
-      const model =
+      const agentModel =
         fallbackModel && fallbackModel !== parsed.model
           ? withFallbackModel(
               primaryModel,
@@ -765,6 +912,42 @@ export function createVercelModelGateway(
               },
             )
           : primaryModel;
+      // Issue #610: never with tools (a multi-step turn is metered as one
+      // model, and actions are the agent's model's to decide).
+      const cascadeModel =
+        input.cascadeModel &&
+        input.cascadeModel !== parsed.model &&
+        !(input.tools && Object.keys(input.tools).length > 0)
+          ? input.cascadeModel
+          : undefined;
+      const model = cascadeModel
+        ? withCascadeModel(
+            agentModel,
+            () => resolveModel(cascadeModel),
+            (escalation) => {
+              logger.info(
+                { model: cascadeModel, reason: escalation.reason },
+                "Cascade model unsure: the agent's model answers",
+              );
+              const write = Promise.resolve()
+                .then(() =>
+                  input.onCascadeEscalation?.({
+                    model: cascadeModel,
+                    ...escalation,
+                  }),
+                )
+                .catch((error: unknown) => {
+                  logger.error({ error }, "Recording cascade usage failed");
+                });
+              keepAlive(input.waitUntil, write);
+            },
+            (usedCheap) => {
+              // The fallback's own report follows when the agent's model
+              // streams.
+              answeredModel = usedCheap ? cascadeModel : parsed.model;
+            },
+          )
+        : agentModel;
       let firstModelTextMs: number | undefined;
       let rawText = "";
       // Where the current step's text starts in `rawText`.

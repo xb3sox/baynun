@@ -11,6 +11,7 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { checkWorkspaceSpendCap } from "../abuse/service";
+import { cascadeModelFor } from "../ai/model-cascade";
 import { agentChatModel, fallbackChatModel } from "../ai/model-catalog";
 import { aiConfig } from "../ai/provider";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
@@ -227,6 +228,27 @@ export async function createAgentResponder(input: {
       agentId,
       model,
       fallbackModel: fallbackChatModel(model),
+      // Issue #610: the evals play the turn as production does, so they
+      // measure the cascade's quality and its cost.
+      cascadeModel: cascadeModelFor({
+        agentId,
+        model,
+        hasTools: false,
+        config: aiConfig,
+      }),
+      onCascadeEscalation: async (attempt) => {
+        await input.recordUsage({
+          model: attempt.model,
+          promptTokens: attempt.promptTokens,
+          completionTokens: attempt.completionTokens,
+          estimatedCostUsd: input.gateway.calculateCost(
+            attempt.model,
+            attempt.promptTokens,
+            attempt.completionTokens,
+          ),
+          status: "completed",
+        });
+      },
       onFinish: async (finish) => {
         rawText = finish.text;
         answeredModel = finish.model;

@@ -35,6 +35,7 @@ import { getSignedUrl } from "@workspace/storage/server";
 import { env } from "../../env";
 import { assertWorkspaceSpendCap } from "../abuse/service";
 import { legacyInquiryKey, normalizeInquiryQuestion } from "../agents/inquiry";
+import { cascadeModelFor } from "../ai/model-cascade";
 import {
   agentChatModel,
   creditMultiplier,
@@ -2518,6 +2519,31 @@ async function runGroundedChatTurn(
       agentId: input.foundAgent.id,
       model: modelName,
       fallbackModel: fallbackChatModel(modelName),
+      // Issue #610: off unless configured for this agent; never with tools.
+      cascadeModel: cascadeModelFor({
+        agentId: input.foundAgent.id,
+        model: modelName,
+        hasTools: Object.keys(tools).length > 0,
+        config: aiConfig,
+      }),
+      // The cheap answer was not used: its tokens are still the platform's
+      // cost (the turn's own event meters the model that answered).
+      onCascadeEscalation: async ({
+        model: cascadeModel,
+        promptTokens,
+        completionTokens,
+      }) => {
+        await db.insert(aiCostEvent).values({
+          workspaceId: input.workspaceId,
+          agentId: input.foundAgent.id,
+          model: cascadeModel,
+          promptTokens,
+          completionTokens,
+          estimatedCostUsd: gateway
+            .calculateCost(cascadeModel, promptTokens, completionTokens)
+            .toFixed(6),
+        });
+      },
       temperature: activeVersion?.temperature ?? 0.2,
       maxTokens: activeVersion?.maxTokens ?? 1000,
       systemInstructions: prompt.system,
