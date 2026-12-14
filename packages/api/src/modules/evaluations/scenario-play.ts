@@ -43,6 +43,11 @@ export type AgentResponder = (input: {
   /** The chat so far, without the new customer message. */
   history: EvalTranscriptTurn[];
   message: string;
+  /**
+   * Multi-session scenarios (issue #601): the same contact's earlier chats,
+   * oldest first. A responder with no contact memory ignores them.
+   */
+  priorSessions?: EvalTranscriptTurn[][];
 }) => Promise<AgentReply>;
 
 export interface CustomerSimulator {

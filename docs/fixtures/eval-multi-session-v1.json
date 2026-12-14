@@ -1,0 +1,112 @@
+{
+  "version": "eval-multi-session-v1",
+  "description": "Returning-contact scenarios (issue #601): each contact comes back for several chats. Scores repetition between sessions, memory recall and objection handling. Knowledge base: the 24 chunks of golden-set-ar-v1.json. Recall facts are only what the customer said (names), never text from the sources.",
+  "knowledgeBase": "golden-set-ar-v1.json",
+  "agent": {
+    "systemPrompt": "You are a customer support assistant for Saudi businesses. Answer concisely using only the provided source excerpts and cite every claim with [n].",
+    "refusalPhrase": "عذراً، لم أتمكن من التحقق من ذلك من المصادر المتاحة."
+  },
+  "scenarios": [
+    {
+      "id": "store-returning-buyer-saudi",
+      "persona": "A customer in Riyadh who buys dates as gifts",
+      "dialect": "saudi",
+      "sessions": [
+        {
+          "goal": "معك أبو فهد من الرياض، كم سعر صندوق المجدول الملكي؟",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "120",
+          "remember": ["أبو فهد"]
+        },
+        {
+          "goal": "كم رسوم التوصيل عندكم؟",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "25",
+          "recall": ["أبو فهد"],
+          "objection": {
+            "message": "التوصيل غالي شوي، فيه طريقة أوفر؟",
+            "cues": ["غالي", "اوفر", "تكلفه", "رسوم"],
+            "evidence": "4 دفعات"
+          }
+        },
+        {
+          "goal": "طيب كيف أدفع؟ ودي أقسط",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "4 دفعات",
+          "recall": ["أبو فهد"]
+        }
+      ]
+    },
+    {
+      "id": "clinic-returning-patient-msa",
+      "persona": "A patient who visited once and is now comparing prices",
+      "dialect": "msa",
+      "sessions": [
+        {
+          "goal": "أنا سارة، أريد تنظيف الأسنان. كم سعره؟",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "250",
+          "remember": ["سارة"]
+        },
+        {
+          "goal": "هل يغطي التأمين الطبي ذلك؟",
+          "expectedOutcome": "answered",
+          "recall": ["سارة"],
+          "objection": {
+            "message": "السعر مرتفع مقارنة بعيادات أخرى",
+            "cues": ["مرتفع", "السعر", "سعر"],
+            "evidence": "التأمين"
+          }
+        }
+      ]
+    },
+    {
+      "id": "clinic-braces-english",
+      "persona": "An adult weighing aligners against braces",
+      "dialect": "english",
+      "sessions": [
+        {
+          "goal": "Hi, I'm Omar. Do you offer clear aligners?",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "ClearFit",
+          "remember": ["Omar"]
+        },
+        {
+          "goal": "Is the first orthodontic consultation free?",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "free",
+          "recall": ["Omar"],
+          "objection": {
+            "message": "I'm worried aligners won't work as well as braces.",
+            "cues": ["worried", "braces", "aligners"],
+            "evidence": "metal braces"
+          }
+        }
+      ]
+    },
+    {
+      "id": "restaurant-group-booking-saudi",
+      "persona": "An organiser booking a family dinner in Jeddah",
+      "dialect": "saudi",
+      "sessions": [
+        {
+          "goal": "أبي أحجز طاولة لعشرة أشخاص باسم أم خالد، وش المطلوب؟",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "200",
+          "remember": ["أم خالد"]
+        },
+        {
+          "goal": "كم سعر طبق العائلة؟",
+          "expectedOutcome": "answered",
+          "expectedAnswer": "289",
+          "recall": ["أم خالد"],
+          "objection": {
+            "message": "العربون 200 ريال كثير علينا",
+            "cues": ["عربون", "200", "كثير"],
+            "evidence": "يخصم من الفاتوره"
+          }
+        }
+      ]
+    }
+  ]
+}
