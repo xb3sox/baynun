@@ -170,7 +170,14 @@ const loadOptionalFonts = (page: Page) =>
         if (style.getPropertyValue("font-display") !== "optional") continue;
         const face = new FontFace(
           style.getPropertyValue("font-family").replace(/["']/g, ""),
-          style.getPropertyValue("src"),
+          // `src` URLs are relative to the stylesheet, not the page.
+          style
+            .getPropertyValue("src")
+            .replace(
+              /url\((["']?)([^"')]+)\1\)/g,
+              (_, _quote: string, url: string) =>
+                `url("${new URL(url, sheet.href ?? document.baseURI).href}")`,
+            ),
           {
             weight: style.getPropertyValue("font-weight") || "normal",
             style: style.getPropertyValue("font-style") || "normal",
