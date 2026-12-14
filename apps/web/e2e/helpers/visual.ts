@@ -95,6 +95,11 @@ export const expectScreen = async (
  */
 const settle = async (page: Page) => {
   await page.evaluate(async () => {
+    // Lazy images below the fold can still be decoding at capture time.
+    for (const image of document.querySelectorAll<HTMLImageElement>(
+      'img[loading="lazy"]',
+    ))
+      image.loading = "eager";
     const step = window.innerHeight;
     for (let y = 0; y < document.body.scrollHeight; y += step) {
       window.scrollTo(0, y);
@@ -103,7 +108,20 @@ const settle = async (page: Page) => {
     window.scrollTo(0, 0);
   });
   await page.waitForLoadState("networkidle");
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    // Every image loaded and decoded, so none paints after the capture.
+    await Promise.all(
+      Array.from(document.images, (image) =>
+        image.complete
+          ? image.decode().catch(() => undefined)
+          : new Promise((resolve) => {
+              image.addEventListener("load", resolve, { once: true });
+              image.addEventListener("error", resolve, { once: true });
+            }),
+      ),
+    );
+  });
   // Data still loading (a production build gets here before the queries).
   await expect(page.locator(LOADING)).toHaveCount(0, { timeout: 15_000 });
   // Streamed sections (the footer status) can still grow the page.

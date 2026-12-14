@@ -88,6 +88,11 @@ jobs:
           e2e/specs/visual.spec.ts e2e/specs/visual.authenticated.spec.ts
           --project='chrome*' --update-snapshots=none --retries=0
 
+      - name: 🔎 Where the captures differ
+        if: failure()
+        working-directory: apps/web
+        run: node e2e/scripts/diff-boxes.mjs e2e/test-results | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: 📎 Upload baselines
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
