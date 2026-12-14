@@ -268,12 +268,19 @@ export async function verifyGraphNotifications(
  * sync left behind is fetched here even if no more mail arrives.
  */
 export async function runMailboxMaintenance(
-  options: { workspaceId?: string; now?: Date } = {},
+  options: { workspaceId?: string; now?: Date; batchSize?: number } = {},
   runtime: MailboxRuntime = {},
 ): Promise<{ renewed: number; failed: number; synced: number }> {
+  // Chosen before renewal touches its mailboxes: a mailbox whose renewal
+  // keeps failing (push broken) is the one that most needs this poll.
+  const catchUp = await dueMailboxes(
+    undefined,
+    options.workspaceId,
+    options.batchSize,
+  );
   const renewal = await renewMailboxPush(options, runtime);
   let synced = 0;
-  for (const { id } of await dueMailboxes(undefined, options.workspaceId)) {
+  for (const { id } of catchUp) {
     synced += await syncMailbox(id, runtime).catch((error: unknown) => {
       logFailure(error, "Mailbox catch-up sync failed", id);
       return 0;
