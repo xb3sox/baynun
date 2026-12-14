@@ -1475,6 +1475,15 @@
         "conflicting": {
           "reason": "Gives a different value than “{{name}}” for the same fact.",
           "fix": "Correct the outdated source so both agree, or delete it."
+        },
+        "missing": {
+          "title_one": "1 question your agent couldn't answer",
+          "title_other": "{{count}} questions your agent couldn't answer",
+          "titleCapped": "{{count}}+ questions your agent couldn't answer",
+          "reason_one": "Most asked: “{{question}}” (asked once).",
+          "reason_other": "Most asked: “{{question}}” (asked {{count}} times).",
+          "fix": "Answer them, or add a source that covers them.",
+          "action": "Add the missing knowledge"
         }
       },
       "filter": {
