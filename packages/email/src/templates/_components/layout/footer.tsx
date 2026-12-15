@@ -4,6 +4,9 @@ import { BRAND } from "@workspace/shared/constants";
 
 import { env } from "../../../env";
 
+/** Rendered width at 28 px tall; the PNGs are @2x. */
+const LOCKUP_WIDTH = { ar: 90, en: 111 } as const;
+
 interface FooterProps {
   readonly origin: string;
   readonly supportLabel: string;
@@ -18,14 +21,17 @@ export const Footer = ({
   locale,
 }: FooterProps) => {
   const support = env.CONTACT_EMAIL?.trim();
+  // The horizontal lockup in the email's language (docs/BRAND.md §1.1).
+  const lockup = locale === "en" ? "en" : "ar";
   const helpCentre = locale ? `${origin}/${locale}/docs` : `${origin}/docs`;
 
   return (
     <>
       <Img
-        src={`${origin}/images/logo.png`}
+        src={`${origin}/images/logo-${lockup}.png`}
         alt={BRAND.name}
-        height={45}
+        width={LOCKUP_WIDTH[lockup]}
+        height={28}
         className="mt-12"
       />
       {support && (

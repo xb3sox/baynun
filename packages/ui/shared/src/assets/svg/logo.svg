@@ -1,10 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Wasil AI brand mark: sparkle in a deep-indigo rounded square.
-     Mirrors the in-app brand chip (Sparkles on the primary token surface).
-     Color 395097 is the light-theme primary (oklch 0.45 0.12 268). -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30">
-  <rect x="0.5" y="0.5" width="29" height="29" rx="7.5" fill="#395097"/>
-  <rect x="0.5" y="0.5" width="29" height="29" rx="7.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.18"/>
-  <path fill="#FFFFFF" d="M14.2 6.5c.9 4.6 3.4 7.1 8 8-4.6.9-7.1 3.4-8 8-.9-4.6-3.4-7.1-8-8 4.6-.9 7.1-3.4 8-8Z"/>
-  <path fill="#FFFFFF" opacity="0.85" d="M23 3.6c.35 1.75 1.3 2.7 3.05 3.05-1.75.35-2.7 1.3-3.05 3.05-.35-1.75-1.3-2.7-3.05-3.05 1.75-.35 2.7-1.3 3.05-3.05Z"/>
+<!-- Baynun mark, direction A "Nun" (docs/BRAND.md): the bowl of ن with its dot. One colour; set it with text-primary. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48" fill="none">
+  <path d="M15 21V26A17 17 0 0 0 49 26V21" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="24" r="5.5" fill="currentColor"/>
 </svg>

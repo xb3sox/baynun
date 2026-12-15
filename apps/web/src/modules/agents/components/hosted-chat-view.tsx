@@ -1078,7 +1078,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         )}
 
         {agent.branding?.showPoweredBy !== false ? (
-          <p className="text-muted-foreground text-center text-xs">
+          <p className="text-muted-foreground flex items-center justify-center gap-1 text-xs">
+            <Icons.Logo aria-hidden className="size-3 shrink-0" />
             {t("agents.poweredByWasil")}
           </p>
         ) : null}
