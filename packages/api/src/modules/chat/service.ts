@@ -2960,7 +2960,12 @@ async function runGroundedChatTurn(
             completionTokens,
             costUsd: estimatedCostUsd,
           });
-          emitReplyBudget(generateStartedMs + ttftMs, answeredModel);
+          // A finished reply with no visible text never reached a first token.
+          const hasVisibleText = (streamedText ?? text).trim().length > 0;
+          emitReplyBudget(
+            hasVisibleText ? generateStartedMs + ttftMs : null,
+            answeredModel,
+          );
           dispatchSpanNonBlocking(traceProvider, {
             workspaceId: input.workspaceId,
             traceId,

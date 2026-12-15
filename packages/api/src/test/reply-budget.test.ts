@@ -24,7 +24,7 @@ const spans = vi.hoisted(() => [] as TraceSpanInput[]);
 /** Retrieval finds nothing: the turn is refused without a model call. */
 const retrieval = vi.hoisted(() => ({ isEmpty: false }));
 /** The reply stream breaks after its first delta (an incomplete turn). */
-const stream = vi.hoisted(() => ({ breaks: false }));
+const stream = vi.hoisted(() => ({ breaks: false, isSilent: false }));
 
 const USAGE = {
   inputTokens: {
@@ -56,7 +56,7 @@ function fakeModel() {
               controller.error(new Error("provider stream broke"));
               return;
             }
-            if (i < 6) {
+            if (i < 6 && !stream.isSilent) {
               controller.enqueue({
                 type: "text-delta",
                 id: "t",
@@ -244,6 +244,21 @@ describe("reply budget (fake providers, real Postgres)", () => {
     expect(reply!.steps.retrieve.promptTokens).toBe(8);
     expect(reply!.steps.generate.costUsd).toBe(0);
     expect(reply!.costUsd).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("a finished reply with no visible text has no time to first token", async () => {
+    const before = spans.filter((s) => s.spanName === "chat.budget").length;
+    stream.isSilent = true;
+    try {
+      await turn("When are you open?");
+    } finally {
+      stream.isSilent = false;
+    }
+    const [reply] = (await budgetSpans(before + 1)).slice(before);
+    expect(reply!.ttftMs).toBeNull();
+    expect(
+      checkReplyBudget([reply!], FAKE_PIPELINE_BUDGET).isWithinBudget,
+    ).toBe(false);
   }, 30_000);
 
   it("a reply cut short records its reply budget too", async () => {
