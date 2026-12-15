@@ -29,7 +29,7 @@ import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { channels } from "../lib/api";
-import { buildWebhookUrl, canManageChannels } from "../lib/state";
+import { buildWebhookUrl, canManageChannels, whatsappView } from "../lib/state";
 import { CampaignsCard } from "./campaigns-card";
 import { ChatwootBotsCard } from "./chatwoot-bots-card";
 import { ConnectSheet } from "./connect-sheet";
@@ -102,7 +102,9 @@ function Channels({
     ...channels.queries.connections(organizationId),
     enabled: canManage && isWhatsAppOn,
   });
-  const connections = query.data?.connections ?? [];
+  // Not query.data: other views cache this key without the flag.
+  const whatsapp = whatsappView(isWhatsAppOn, query.data);
+  const connections = whatsapp.connections;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
@@ -315,7 +317,7 @@ function Channels({
         />
       ) : null}
 
-      {canManage && query.data?.simulatorEnabled ? (
+      {canManage && whatsapp.simulatorEnabled ? (
         <SimulatorPanel
           organizationId={organizationId}
           organizationSlug={organizationSlug}
