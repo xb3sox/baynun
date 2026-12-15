@@ -293,8 +293,15 @@ type CardDateFormat = Pick<Intl.DateTimeFormat, "format">;
  */
 function cardDateFormat(locale: string): CardDateFormat {
   const options = { day: "numeric", month: "short", timeZone: "UTC" } as const;
-  const short = new Intl.DateTimeFormat(locale, options);
-  const long = new Intl.DateTimeFormat(locale, { ...options, year: "numeric" });
+  const short = new Intl.DateTimeFormat(locale, {
+    ...options,
+    numberingSystem: "latn",
+  });
+  const long = new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
+    ...options,
+    year: "numeric",
+  });
   const year = new Date().getUTCFullYear();
   return {
     format: (date) =>

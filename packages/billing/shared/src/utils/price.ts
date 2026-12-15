@@ -5,6 +5,7 @@ export const formatPrice = (
   lang?: string,
 ) => {
   return new Intl.NumberFormat(lang, {
+    numberingSystem: "latn",
     style: "currency",
     currency: price.currency,
     minimumFractionDigits: 0,

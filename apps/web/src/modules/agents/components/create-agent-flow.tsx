@@ -1038,7 +1038,9 @@ function KnowledgeSummaryStatus({
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const errorText = useApiErrorText();
-  const number = new Intl.NumberFormat(i18n.language);
+  const number = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
 
   if (sources.isPending) {
     return <Skeleton className="h-16 w-full" />;

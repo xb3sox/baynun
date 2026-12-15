@@ -41,6 +41,7 @@ export function computeDelta(
     kind: "change",
     direction: change > 0 ? "up" : "down",
     percent: new Intl.NumberFormat(locale, {
+      numberingSystem: "latn",
       style: "percent",
       maximumFractionDigits: 0,
       signDisplay: "exceptZero",
@@ -49,7 +50,9 @@ export function computeDelta(
 }
 
 export function formatCount(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale).format(value);
+  return new Intl.NumberFormat(locale, { numberingSystem: "latn" }).format(
+    value,
+  );
 }
 
 /**
@@ -63,6 +66,7 @@ export function formatCostPerReply(
 ): string | null {
   if (replies <= 0) return null;
   return new Intl.NumberFormat(locale, {
+    numberingSystem: "latn",
     style: "currency",
     currency: "USD",
     maximumSignificantDigits: 3,
@@ -77,6 +81,7 @@ export function formatShare(
 ): string | null {
   if (total <= 0) return null;
   return new Intl.NumberFormat(locale, {
+    numberingSystem: "latn",
     style: "percent",
     maximumFractionDigits: 0,
   }).format(part / total);
@@ -101,6 +106,7 @@ export function formatDuration(
   if (seconds === null) return null;
   const match = DURATION_UNITS.find((entry) => seconds >= entry.seconds);
   return new Intl.NumberFormat(locale, {
+    numberingSystem: "latn",
     style: "unit",
     unit: match?.unit ?? "second",
     unitDisplay: "short",
@@ -115,7 +121,11 @@ export function formatDuration(
 export function formatTimeZone(timeZone: string, locale: string): string {
   try {
     return (
-      new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "longGeneric" })
+      new Intl.DateTimeFormat(locale, {
+        numberingSystem: "latn",
+        timeZone,
+        timeZoneName: "longGeneric",
+      })
         .formatToParts(new Date())
         .find((part) => part.type === "timeZoneName")?.value ?? timeZone
     );
@@ -133,6 +143,7 @@ export function formatDay(
   style: "short" | "long" = "short",
 ): string {
   return new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     day: "numeric",
     month: "short",
     ...(style === "long" ? { year: "numeric" } : {}),

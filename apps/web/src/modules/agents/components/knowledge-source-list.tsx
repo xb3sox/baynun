@@ -551,6 +551,7 @@ export function DeleteSourceDialog({
 /** "1 Dec 2026, 12:16" with the month as a word in both locales (#271): Arabic `dateStyle: "medium"` is all digits. */
 const sourceTime = (locale: string) =>
   new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     day: "numeric",
     month: "short",
     year: "numeric",

@@ -153,7 +153,9 @@ function MissionRow({
   const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useMissionErrorText();
-  const count = new Intl.NumberFormat(i18n.language);
+  const count = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
   const cancel = useMutation({
     ...missions.mutations.cancel,
     onSettled: () => {

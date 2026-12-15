@@ -66,7 +66,9 @@ function Appointments({
   organizationSlug: string;
 }) {
   const { t, i18n } = useTranslation("dashboard");
-  const countFormat = new Intl.NumberFormat(i18n.language);
+  const countFormat = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
   const [status, setStatus] = useState<AppointmentStatus | undefined>();
   const [agentId, setAgentId] = useState<string | undefined>();
   const [range, setRange] = useState({ from: "", to: "" });

@@ -125,7 +125,9 @@ export default async function AdminPage() {
   })({ query: { days: String(FUNNEL_DAYS) } });
 
   const cards = ["users", "organizations", "customers"] as const;
-  const number = new Intl.NumberFormat(i18n.language);
+  const number = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
 
   const { invoicing } = data;
 
