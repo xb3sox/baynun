@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -30,5 +30,20 @@ describe("form control focus", () => {
     for (const token of SOLID_OUTLINE) expect(source).toContain(token);
     expect(source).not.toContain("focus-visible:ring-ring/50");
     expect(source).not.toMatch(/focus-visible:ring-(\d|\[)/);
+  });
+});
+
+/** Every component: focus states never use a translucent ring (#271 sweep). */
+const COMPONENTS = readdirSync(dir).filter(
+  (file) => file.endsWith(".tsx") && !file.includes(".test."),
+);
+
+describe("component focus", () => {
+  it.each(COMPONENTS)("%s has no translucent focus ring", (file) => {
+    const source = readFileSync(path.join(dir, file), "utf8");
+
+    expect(source).not.toMatch(
+      /(focus-visible|has-focus|focused=true\]\/day|active=true\]):ring-[a-z-]+\/\d+/,
+    );
   });
 });
