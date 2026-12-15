@@ -484,6 +484,13 @@ export function mergeRetrievals(
     chunks,
     retrievalMs: Math.max(0, ...outputs.map((o) => o.retrievalMs)),
     maxDenseScore: Math.max(0, ...outputs.map((o) => o.maxDenseScore)),
+    // Searches run in parallel: the slowest rerank, every embedding (#617).
+    rerankMs: Math.max(0, ...outputs.map((o) => o.rerankMs ?? 0)),
+    embeddingTokens: outputs.reduce((n, o) => n + (o.embeddingTokens ?? 0), 0),
+    embeddingCostUsd: outputs.reduce(
+      (n, o) => n + (o.embeddingCostUsd ?? 0),
+      0,
+    ),
   };
 }
 

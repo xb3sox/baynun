@@ -1105,6 +1105,7 @@ export function createVercelModelGateway(
             promptTokens,
             completionTokens,
             durationMs,
+            ...(firstChunkMs === undefined ? {} : { ttftMs: firstChunkMs }),
           });
         }
       };
