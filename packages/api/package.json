@@ -45,6 +45,7 @@
     "billing:backfill-store-identities": "tsx src/modules/billing/store-identity-backfill-cli.ts",
     "embeddings:dimension": "tsx src/modules/knowledge/dimension-migration-cli.ts",
     "eval:ar": "tsx src/modules/evaluations/run-arabic-eval-cli.ts",
+    "eval:cascade": "tsx src/modules/evaluations/run-cascade-eval-cli.ts",
     "eval:handoff": "tsx src/modules/evaluations/run-handoff-eval-cli.ts",
     "eval:outcome": "tsx src/modules/analysis/run-outcome-eval-cli.ts",
     "eval:ragas": "tsx src/modules/evaluations/run-benchmark-cli.ts",
