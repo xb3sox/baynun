@@ -4,6 +4,13 @@ import { useParams, useRouter } from "next/navigation";
 import { useId } from "react";
 
 import { localizeHref } from "@workspace/i18n";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
 
 export interface AgentFilterOption {
   readonly value: string;
@@ -13,9 +20,10 @@ export interface AgentFilterOption {
 }
 
 /**
- * Analytics agent filter (issue #105): a native select whose choice is a
- * URL, so the period and the agent stay in the address bar and the page is
- * rendered on the server. Also the resolution rate's channel filter (#607).
+ * Analytics agent filter (issue #105): the shared Select (#271, as on the
+ * leads list) whose choice is a URL, so the period and the agent stay in the
+ * address bar and the page is rendered on the server. Also the resolution
+ * rate's channel filter (#607).
  */
 export function AgentFilter({
   label,
@@ -36,21 +44,33 @@ export function AgentFilter({
       <label htmlFor={selectId} className="text-muted-foreground text-sm">
         {label}
       </label>
-      <select
-        id={selectId}
-        data-testid={testId}
-        value={options.find((option) => option.value === value)?.href ?? ""}
-        onChange={(event) =>
-          router.push(localizeHref(event.target.value, locale))
-        }
-        className="border-input bg-background h-9 max-w-48 rounded-md border px-2 text-sm"
+      <Select
+        items={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+        }))}
+        value={value}
+        onValueChange={(next) => {
+          const href = options.find((option) => option.value === next)?.href;
+          if (href) router.push(localizeHref(href, locale));
+        }}
       >
-        {options.map((option) => (
-          <option key={option.value} value={option.href}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          id={selectId}
+          size="sm"
+          data-testid={testId}
+          className="max-w-48 min-w-36"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
