@@ -25,7 +25,7 @@ pnpm dev
 
 Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@wasil.test`): `me+org-owner@wasil.test` owns a workspace, `me+user@wasil.test` has none.
 
-Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Wasil Demo Workspace", `/ar/dashboard/wasil-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/wasil-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
 
 Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the CMS content once first with `pnpm -F @workspace/cms build`, or pages fail with `Can't resolve '../../.content-collections/generated'`.
 

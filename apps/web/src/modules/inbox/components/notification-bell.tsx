@@ -100,7 +100,7 @@ export function NotificationBell({
           <span
             aria-hidden
             data-slot="notification-badge"
-            className="bg-primary text-primary-foreground absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-medium tabular-nums"
+            className="bg-primary text-primary-foreground text-3xs absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 leading-none font-medium tabular-nums"
           >
             {formatted}
           </span>

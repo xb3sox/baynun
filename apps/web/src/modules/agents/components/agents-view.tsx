@@ -54,8 +54,12 @@ export function AgentsView() {
   // One row for the whole list; each card still says its numbers are missing.
   const hasStatsError =
     agents.length > 0 && !agentsQuery.isError && statsQuery.isError;
+  // Month as a word in both locales ("15 ديسمبر 2026" / "Dec 15, 2026"), as
+  // on the leads list; Arabic `dateStyle: "medium"` is all digits.
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: "medium",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
     timeZone: "UTC",
   });
 

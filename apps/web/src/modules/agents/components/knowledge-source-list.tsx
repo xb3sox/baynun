@@ -234,12 +234,12 @@ function SourceRow({
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="min-w-0 truncate font-medium">
-            {isTechnical ? (
-              <bdi dir="ltr">{source.name}</bdi>
-            ) : (
-              <bdi dir="auto">{source.name}</bdi>
-            )}
+          {/* `dir` on the truncating box, so the ellipsis cuts the end of the name, not its start. */}
+          <p
+            dir={isTechnical ? "ltr" : "auto"}
+            className="min-w-0 truncate font-medium"
+          >
+            {source.name}
           </p>
           <StatusBadge status={status} />
         </div>
