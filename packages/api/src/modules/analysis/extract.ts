@@ -317,6 +317,8 @@ export async function extractConversationAnalysis(input: {
   transcript: TranscriptLine[];
   reflect?: boolean;
   timeoutMs?: number;
+  /** Output cap (live evals reserve it from their token budget). */
+  maxOutputTokens?: number;
 }): Promise<ExtractionResult> {
   const reflect = input.reflect === true;
   const { system, prompt } = buildAnalysisPrompt(input);
@@ -331,6 +333,7 @@ export async function extractConversationAnalysis(input: {
         name: "conversation_analysis",
       }),
       abortSignal: timeout,
+      maxOutputTokens: input.maxOutputTokens,
     });
     return {
       ok: true,

@@ -6,11 +6,15 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { createDefaultModelGateway } from "../modules/chat/model-gateway";
 import {
   formatMultiSessionTable,
   loadMultiSessionSuite,
   runMultiSessionSuite,
 } from "../modules/evaluations/scenario-sessions-suite";
+import { fakeAnalysisModel } from "./fake-analysis-model";
+
+import type { IModelGateway } from "../modules/core/contracts";
 
 // Tests never reach a paid provider: chat and embeddings run offline even
 // with OPENAI_API_KEY set (as in eval-gate.test.ts).
@@ -45,6 +49,7 @@ describe("multi-session eval (issue #601)", () => {
     process.stdout.write(formatMultiSessionTable(report));
 
     expect(report.generationMode).toBe("deterministic");
+    expect(report.memory).toBe(false);
     expect(report.scores.map((s) => s.id)).toEqual(
       suite.scenarios.map((s) => s.id),
     );
@@ -58,5 +63,47 @@ describe("multi-session eval (issue #601)", () => {
       objectionAnsweredRate: 0,
       objectionEvidencedRate: 0,
     });
+  }, 120_000);
+
+  it("with memory on, reflects after each session and reads it into the next prompt", async () => {
+    const base = createDefaultModelGateway();
+    const systems: string[] = [];
+    const gateway: IModelGateway = {
+      ...base,
+      streamText: (input) => {
+        systems.push(input.systemInstructions);
+        return base.streamText(input);
+      },
+    };
+    const prompts: string[] = [];
+    const report = await runMultiSessionSuite({
+      memory: true,
+      gateway,
+      reflectionModel: fakeAnalysisModel(
+        {
+          sentiment: "neutral",
+          intent: "price",
+          topic: "dates",
+          needsFollowUp: false,
+          outcome: "resolved",
+          reflection: {
+            happened: "Abu Fahd asked about prices",
+            why: "answered from the sources",
+            nextStep: "greet Abu Fahd by name",
+          },
+        },
+        prompts,
+      ),
+    });
+    process.stdout.write(formatMultiSessionTable(report));
+
+    expect(report.memory).toBe(true);
+    expect(prompts.length).toBeGreaterThan(0);
+    expect(prompts.every((p) => p.includes("reflection:"))).toBe(true);
+    const withMemory = systems.filter((s) => s.includes("<customer_memory>"));
+    expect(withMemory.length).toBeGreaterThan(0);
+    expect(withMemory[0]).toContain("greet Abu Fahd by name");
+    // Offline the deterministic gateway ignores the notes: a floor only.
+    expect(report.summary.recallRate).toBe(0);
   }, 120_000);
 });

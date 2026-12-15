@@ -49,6 +49,7 @@
     "eval:outcome": "tsx src/modules/analysis/run-outcome-eval-cli.ts",
     "eval:ragas": "tsx src/modules/evaluations/run-benchmark-cli.ts",
     "eval:scenarios": "tsx src/modules/evaluations/run-scenario-suite-cli.ts",
+    "eval:sessions": "tsx src/modules/evaluations/run-multi-session-cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

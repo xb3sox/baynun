@@ -88,6 +88,54 @@ describe("playMultiSessionScenario", () => {
       { history: 2, prior: 1 },
     ]);
   });
+  it("reflects after each session and reads the notes back, newest first", async () => {
+    const seen: string[][] = [];
+    const reflected: number[] = [];
+    const respond: AgentResponder = async ({ contactMemory }) => {
+      seen.push((contactMemory ?? []).map((m) => m.happened));
+      return cited("Based on the available sources: 120 SAR [1]");
+    };
+    await playMultiSessionScenario({
+      scenario: {
+        ...scenario,
+        sessions: [...scenario.sessions, scenario.sessions[1]!],
+      },
+      simulator: createScriptedCustomerSimulator(),
+      respond,
+      reflect: async (transcript) => {
+        reflected.push(transcript.length);
+        return {
+          happened: `session ${reflected.length}`,
+          why: "answered",
+          nextStep: "none",
+        };
+      },
+    });
+    // Session 1 has no notes; 2 has one; 3 has both (one per agent turn).
+    expect(seen).toEqual([
+      [],
+      ["session 1"],
+      ["session 1"],
+      ["session 2", "session 1"],
+      ["session 2", "session 1"],
+    ]);
+    // No reflection after the last session: nothing reads it.
+    expect(reflected).toEqual([2, 4]);
+  });
+
+  it("skips a session whose reflection is empty", async () => {
+    const memories: string[][] = [];
+    await playMultiSessionScenario({
+      scenario,
+      simulator: createScriptedCustomerSimulator(),
+      respond: async ({ contactMemory }) => {
+        memories.push((contactMemory ?? []).map((m) => m.happened));
+        return cited("Based on the available sources: 120 SAR [1]");
+      },
+      reflect: async () => null,
+    });
+    expect(memories).toEqual([[], [], []]);
+  });
 });
 
 describe("scoreMultiSession", () => {

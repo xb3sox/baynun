@@ -14,8 +14,15 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
+import { aiConfig, resolveLanguageModel } from "../ai/provider";
+import {
+  buildAnalysisPrompt,
+  extractConversationAnalysis,
+} from "../analysis/extract";
 import { createDefaultModelGateway } from "../chat/model-gateway";
+import { PROMPT_MEMORY_LIMIT } from "../contacts/memory";
 import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
+import { budgetStop, isEvalBudgetError, reserveEstimate } from "./eval-budget";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { createAgentResponder } from "./scenario-runner";
@@ -25,12 +32,16 @@ import {
   summarizeMultiSession,
 } from "./scenario-sessions";
 
+import type { ContactReflection, TranscriptLine } from "../analysis/extract";
 import type { IModelGateway } from "../core/contracts";
+import type { EvalBudget } from "./eval-budget";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
 import type {
   MultiSessionScore,
   MultiSessionSummary,
 } from "./scenario-sessions";
+import type { EvalTranscriptTurn } from "@workspace/db/schema";
+import type { LanguageModel } from "ai";
 
 /**
  * The multi-session suite (issue #601): returning contacts over the
@@ -84,6 +95,8 @@ export type MultiSessionSuite = z.infer<typeof multiSessionSuiteSchema>;
 export interface MultiSessionReport {
   suiteVersion: string;
   generationMode: ReturnType<typeof evalGenerationMode>;
+  /** Contact memory (issue #603) was on: reflected and read back. */
+  memory: boolean;
   scores: MultiSessionScore[];
   summary: MultiSessionSummary;
 }
@@ -116,11 +129,76 @@ export function loadMultiSessionSuite(suitePath: string = SUITE_PATH): {
   return { suite, chunks };
 }
 
-/** Plays every returning contact once and scores them. */
+/** Upper bound reserved for one reflection's output (no cap is set on it). */
+const REFLECTION_OUTPUT_TOKENS = 1024;
+
+/**
+ * Contact memory in the eval (issue #603): the worker's analysis call, with
+ * the reflection, on one played session. Charged to the live token cap.
+ */
+export function createEvalReflector(
+  model: LanguageModel,
+  budget?: EvalBudget,
+): (transcript: EvalTranscriptTurn[]) => Promise<ContactReflection | null> {
+  return async (transcript) => {
+    if (budget?.isExhausted()) throw budgetStop();
+    const lines: TranscriptLine[] = transcript.map((turn) => ({
+      role: turn.role === "customer" ? "visitor" : "agent",
+      content: turn.content,
+      refused: turn.refused,
+    }));
+    const request: Parameters<typeof buildAnalysisPrompt>[0] = {
+      language: "ar",
+      fields: [],
+      transcript: lines,
+      reflect: true,
+    };
+    const { system, prompt } = buildAnalysisPrompt(request);
+    const reserved =
+      reserveEstimate([system, prompt]) + REFLECTION_OUTPUT_TOKENS;
+    if (budget && !budget.tryReserve(reserved)) throw budgetStop();
+    const result = await extractConversationAnalysis({
+      model,
+      ...request,
+      maxOutputTokens: REFLECTION_OUTPUT_TOKENS,
+    });
+    const used = result.usage.promptTokens + result.usage.completionTokens;
+    if (budget && used > reserved) budget.charge(used - reserved);
+    // As the worker: a failed analysis stores no memory.
+    if (!result.ok) {
+      logger.warn({ status: result.status }, "Eval reflection failed");
+      return null;
+    }
+    return result.analysis.reflection ?? null;
+  };
+}
+
+/**
+ * Plays every returning contact once and scores them. `memory` turns
+ * contact memory on (default off, the #601 baseline); a live run reflects
+ * with the utility model unless `reflectionModel` is given. `maxCases` and
+ * `budget` are the live spend caps: a run stopped on the token cap scores
+ * the contacts it finished.
+ */
 export async function runMultiSessionSuite(
-  options: { suitePath?: string; gateway?: IModelGateway; now?: Date } = {},
+  options: {
+    suitePath?: string;
+    gateway?: IModelGateway;
+    now?: Date;
+    memory?: boolean;
+    reflectionModel?: LanguageModel;
+    maxCases?: number;
+    budget?: EvalBudget;
+  } = {},
 ): Promise<MultiSessionReport> {
   const { suite, chunks } = loadMultiSessionSuite(options.suitePath);
+  const memory = options.memory === true;
+  const reflect = memory
+    ? createEvalReflector(
+        options.reflectionModel ?? resolveLanguageModel(aiConfig.utilityModel),
+        options.budget,
+      )
+    : undefined;
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
   const agentId = `agt_eval_${runId}`;
@@ -159,21 +237,38 @@ export async function runMultiSessionSuite(
       version,
       gateway: options.gateway ?? createDefaultModelGateway(),
       recordUsage: async () => {},
+      budget: options.budget,
       now: options.now,
     });
     const simulator = createScriptedCustomerSimulator();
     const scores: MultiSessionScore[] = [];
-    for (const scenario of suite.scenarios) {
-      const played = await playMultiSessionScenario({
-        scenario,
-        simulator,
-        respond,
-      });
+    for (const scenario of suite.scenarios.slice(0, options.maxCases)) {
+      let played: EvalTranscriptTurn[][];
+      try {
+        played = await playMultiSessionScenario({
+          scenario,
+          simulator,
+          // As the chat: only the newest reflections reach the prompt.
+          respond: (turn) => {
+            // As the scenario runner: no paid rewrite once the cap is hit.
+            if (options.budget?.isExhausted()) throw budgetStop();
+            return respond({
+              ...turn,
+              contactMemory: turn.contactMemory?.slice(0, PROMPT_MEMORY_LIMIT),
+            });
+          },
+          reflect,
+        });
+      } catch (error) {
+        if (!isEvalBudgetError(error)) throw error;
+        break;
+      }
       scores.push(scoreMultiSession(scenario, played));
     }
     return {
       suiteVersion: suite.version,
       generationMode: evalGenerationMode(),
+      memory,
       scores,
       summary: summarizeMultiSession(scores),
     };
@@ -216,6 +311,7 @@ export function formatMultiSessionTable(report: MultiSessionReport): string {
     `# Multi-session suite: ${report.suiteVersion}`,
     "",
     `- **Generation mode:** \`${report.generationMode}\``,
+    `- **Contact memory:** ${report.memory ? "on" : "off"}`,
     `- **Repetition rate (lower is better):** ${summary.repetitionRate}`,
     `- **Memory recall:** ${summary.recallRate}`,
     `- **Objections (${summary.objectionsRaised} raised of ${summary.objections}):** recognised ${summary.objectionRecognisedRate}, answered ${summary.objectionAnsweredRate}, evidenced ${summary.objectionEvidencedRate}`,

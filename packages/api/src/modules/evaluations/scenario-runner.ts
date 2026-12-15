@@ -166,7 +166,7 @@ export async function createAgentResponder(input: {
   const model = agentChatModel(version.modelName, plan);
   const refusalGuard = createGroundingRefusalGuard();
 
-  return async ({ history, message }) => {
+  return async ({ history, message, contactMemory }) => {
     // As the chat (#606): earlier flagged turns and injected source lines are
     // withheld from the model.
     const priorHistory = screenVisitorHistory(
@@ -282,6 +282,7 @@ export async function createAgentResponder(input: {
         chunks: retrieval.chunks,
         directives: { timeZone, now: input.now ?? new Date() },
         replyStyle: version.replyStyle,
+        contactMemory,
       }),
       messages: [
         ...priorHistory.map((turn) =>

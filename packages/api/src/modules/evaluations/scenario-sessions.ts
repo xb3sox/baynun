@@ -1,6 +1,8 @@
 import { normalizeArabicText } from "./arabic-text";
 import { playScenario } from "./scenario-play";
 
+import type { ContactReflection } from "../analysis/extract";
+import type { PromptMemory } from "../contacts/memory";
 import type {
   AgentResponder,
   CustomerSimulator,
@@ -156,17 +158,29 @@ function withObjection(
 
 /**
  * Plays every session as a new chat, in order. Each agent turn also gets
- * the contact's earlier sessions (`priorSessions`), so a responder with
- * contact memory can use them. Throws when a session cannot be played.
+ * the contact's earlier sessions (`priorSessions`). With `reflect` (contact
+ * memory on, issue #603), each session but the last is reflected on, as the
+ * worker does after a conversation, and its reflections reach the next
+ * sessions' turns, newest first (`contactMemory`). Throws when a session cannot be
+ * played.
  */
 export async function playMultiSessionScenario(input: {
   scenario: MultiSessionScenario;
   simulator: CustomerSimulator;
   respond: AgentResponder;
+  reflect?: (
+    transcript: EvalTranscriptTurn[],
+  ) => Promise<ContactReflection | null>;
 }): Promise<EvalTranscriptTurn[][]> {
   const { scenario } = input;
   const played: EvalTranscriptTurn[][] = [];
+  const memory: PromptMemory[] = [];
   for (const [index, session] of scenario.sessions.entries()) {
+    const previous = played.at(-1);
+    if (input.reflect && previous) {
+      const reflection = await input.reflect(previous);
+      if (reflection) memory.unshift({ ...reflection, updatedAt: new Date() });
+    }
     const sessionInput: EvalScenarioInput = {
       id: `${scenario.id}#${index + 1}`,
       name: `${scenario.id} (session ${index + 1})`,
@@ -179,11 +193,13 @@ export async function playMultiSessionScenario(input: {
       maxTurns: session.maxTurns ?? DEFAULT_SESSION_TURNS,
     };
     const priorSessions = played.map((transcript) => [...transcript]);
+    const contactMemory = input.reflect ? [...memory] : undefined;
     played.push(
       await playScenario({
         scenario: sessionInput,
         simulator: withObjection(input.simulator, session.objection),
-        respond: (turn) => input.respond({ ...turn, priorSessions }),
+        respond: (turn) =>
+          input.respond({ ...turn, priorSessions, contactMemory }),
       }),
     );
   }

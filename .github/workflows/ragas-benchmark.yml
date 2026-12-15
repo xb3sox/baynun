@@ -5,10 +5,10 @@ name: CI / Ragas Benchmark
 # It never runs on ordinary pushes or pull requests. Remove the label once the run
 # is done; each later push to a labelled PR re-runs it and costs again.
 #
-# Live evals (#602, #604, #610): a manual run with `live_evals` on runs only the
+# Live evals (#602, #603, #604, #610): a manual run with `live_evals` on runs only the
 # capped live suites (repeat-run consistency and policy adherence, the claim
-# faithfulness judge on the RAGAS and Arabic sets, and the cascade threshold
-# sweep once `eval:cascade` exists). Every model call reserves its worst case
+# faithfulness judge on the RAGAS and Arabic sets, multi-session contact memory
+# on vs off, and the cascade threshold sweep once `eval:cascade` exists). Every model call reserves its worst case
 # from the `max_tokens` cap first, split evenly across the suites.
 on:
   schedule:
@@ -148,10 +148,10 @@ jobs:
           check max_cases "$MAX_CASES" 1 50
           check max_tokens "$MAX_TOKENS" 1000 5000000
           check repeat "$REPEAT" 1 10
-          suites=3
+          suites=4
           cascade=false
           if grep -q '"eval:cascade"' packages/api/package.json; then
-            suites=4; cascade=true
+            suites=5; cascade=true
           fi
           per_suite=$(( 10#$MAX_TOKENS / suites ))
           # The CLIs get these checked, normalised values, never the raw inputs.
@@ -217,6 +217,17 @@ jobs:
           pnpm with-env pnpm --filter @workspace/api eval:ar -- \
             --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/arabic-claims.md
+
+      - name: 🧠 Multi-session contact memory, on vs off (#603)
+        if: ${{ !cancelled() }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:sessions -- \
+            --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/multi-session.md
 
       # #610: runs once a cascade sweep CLI (PR #804 and its follow-up) adds
       # `eval:cascade`; it must accept the same --max-cases / --max-tokens caps.
