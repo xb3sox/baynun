@@ -115,7 +115,9 @@ ENV NODE_ENV=production
 # production-config.ts trip it, so image builds use their own test values).
 # A scan error fails too. The output never depends on secret values, so
 # BuildKit may reuse this layer when only a secret changed; the same guard
-# runs again when the containers start.
+# runs again when the containers start. Stripe is the selected billing
+# provider (#839), so its keys are required; the Moyasar keys are optional
+# until Moyasar is re-selected.
 RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true \
     --mount=type=secret,id=BETTER_AUTH_SECRET,env=BETTER_AUTH_SECRET,required=true \
     --mount=type=secret,id=SECRETS_ENCRYPTION_KEY,env=SECRETS_ENCRYPTION_KEY,required=true \
@@ -123,15 +125,18 @@ RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true \
     --mount=type=secret,id=S3_SECRET_ACCESS_KEY,env=S3_SECRET_ACCESS_KEY,required=true \
     --mount=type=secret,id=NODEMAILER_USER,env=NODEMAILER_USER,required=true \
     --mount=type=secret,id=NODEMAILER_PASSWORD,env=NODEMAILER_PASSWORD,required=true \
-    --mount=type=secret,id=MOYASAR_SECRET_KEY,env=MOYASAR_SECRET_KEY,required=true \
-    --mount=type=secret,id=MOYASAR_WEBHOOK_SECRET,env=MOYASAR_WEBHOOK_SECRET,required=true \
+    --mount=type=secret,id=STRIPE_SECRET_KEY,env=STRIPE_SECRET_KEY,required=true \
+    --mount=type=secret,id=STRIPE_WEBHOOK_SECRET,env=STRIPE_WEBHOOK_SECRET,required=true \
+    --mount=type=secret,id=MOYASAR_SECRET_KEY,env=MOYASAR_SECRET_KEY \
+    --mount=type=secret,id=MOYASAR_WEBHOOK_SECRET,env=MOYASAR_WEBHOOK_SECRET \
     --mount=type=secret,id=OPENAI_API_KEY,env=OPENAI_API_KEY \
     pnpm turbo build --filter=web --env-mode=loose \
  && DATABASE_PASSWORD="$(node -e 'try{process.stdout.write(decodeURIComponent(new URL(process.env.DATABASE_URL).password))}catch{}')" \
  && export DATABASE_PASSWORD \
  && for name in DATABASE_URL DATABASE_PASSWORD BETTER_AUTH_SECRET \
       SECRETS_ENCRYPTION_KEY S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY \
-      NODEMAILER_PASSWORD MOYASAR_SECRET_KEY MOYASAR_WEBHOOK_SECRET OPENAI_API_KEY; do \
+      NODEMAILER_PASSWORD STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET \
+      MOYASAR_SECRET_KEY MOYASAR_WEBHOOK_SECRET OPENAI_API_KEY; do \
       value="$(printenv "$name" || true)"; \
       [ "${#value}" -ge 16 ] || continue; \
       rc=0; \
