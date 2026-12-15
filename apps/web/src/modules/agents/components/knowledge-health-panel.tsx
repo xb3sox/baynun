@@ -66,8 +66,10 @@ function FlaggedSources({
         <ul className="flex flex-col gap-3">
           {flagged.map((source) => (
             <li key={source.id} className="flex flex-col gap-1">
-              <span dir="auto" className="text-foreground font-medium">
-                {source.name}
+              {/* Isolated, not `dir` on the line: a URL or an Arabic name
+                  keeps the page's alignment instead of jumping sides. */}
+              <span className="text-foreground font-medium">
+                <bdi>{source.name}</bdi>
               </span>
               {source.flags.map((flag) => (
                 <FlagText
