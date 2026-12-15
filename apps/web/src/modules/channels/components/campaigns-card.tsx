@@ -723,9 +723,9 @@ function CampaignRow({
                 {t(`channels.campaigns.stats.${stat}`)}
               </dt>
               <dd className="font-medium tabular-nums">
-                {new Intl.NumberFormat(i18n.language).format(
-                  campaign.stats[stat],
-                )}
+                {new Intl.NumberFormat(i18n.language, {
+                  numberingSystem: "latn",
+                }).format(campaign.stats[stat])}
               </dd>
             </div>
           ))}

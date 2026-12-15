@@ -44,8 +44,9 @@ export default async function ChallengeAdminPage(props: {
     schema: getChallengeRepliesResponseSchema,
   })({ query: isPublished ? { published: "true" } : {} });
   const locale = numberLocale(i18n.language);
-  const number = new Intl.NumberFormat(locale);
+  const number = new Intl.NumberFormat(locale, { numberingSystem: "latn" });
   const time = new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     dateStyle: "short",
     timeStyle: "short",
     timeZone: "Asia/Riyadh",

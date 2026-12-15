@@ -39,8 +39,11 @@ export default async function ChallengePage() {
     getTranslation({ ns: "marketing" }),
     getCachedChallengeScoreboard(),
   ]);
-  const number = new Intl.NumberFormat(numberLocale(i18n.language));
+  const number = new Intl.NumberFormat(numberLocale(i18n.language), {
+    numberingSystem: "latn",
+  });
   const time = new Intl.DateTimeFormat(numberLocale(i18n.language), {
+    numberingSystem: "latn",
     day: "numeric",
     month: "short",
     year: "numeric",

@@ -58,6 +58,7 @@ export function formatSlaDuration(ms: number, language: string): string {
     .filter(([value]) => value > 0)
     .map(([value, unit]) =>
       new Intl.NumberFormat(locale, {
+        numberingSystem: "latn",
         style: "unit",
         unit,
         unitDisplay: "short",

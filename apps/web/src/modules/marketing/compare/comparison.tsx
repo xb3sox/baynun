@@ -63,6 +63,7 @@ export const ComparisonPage = async ({
   const path = pathsConfig.marketing[kind](comparison.slug);
   const other: ComparisonKind = kind === "compare" ? "alternatives" : "compare";
   const formatDate = new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     dateStyle: "long",
     timeZone: "UTC",
   });

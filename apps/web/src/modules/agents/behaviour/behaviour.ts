@@ -179,6 +179,7 @@ export function buildBusinessHoursPatch(
 /** Localised week day name, from a fixed Sunday (2023-01-01). */
 export function weekdayName(dayOfWeek: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     weekday: "long",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(2023, 0, 1 + dayOfWeek)));
