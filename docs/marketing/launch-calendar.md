@@ -1,8 +1,10 @@
 # Launch social calendar: 2027-01-05 → 2027-02-04
 
+Purpose: the launch social posts, day by day. Last reviewed: 2026-12-15.
+
 **Status:** DRAFT. It turns the tactics in [GO_TO_MARKET.md](../GO_TO_MARKET.md) §4–5 into posts, following the social rules in [BRAND.md](../BRAND.md) §8. The owner approves the plan in #351 and each `yes` row on its draft (§8.6).
 **Name:** `{{BRAND}}` everywhere until the name is decided (#369). Replace it in one pass (the Arabic name in Arabic hooks, §8.1), list the decided names in `PRODUCT_NAMES` in `apps/web/src/config/launch-calendar.test.ts` in the same commit, then run that test.
-**Dates:** beta opens 2027-01-05 · launch (T-0) 2027-01-26 · launch week 2027-01-26 → 2027-02-01 · Ramadan starts ~2027-02-08.
+**Dates:** posts start 2027-01-05 · launch (T-0) 2027-01-26, the paid invite-only beta (#839) · launch week 2027-01-26 → 2027-02-01 · Ramadan starts ~2027-02-08.
 
 ## 1. Rules for every row
 

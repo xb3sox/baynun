@@ -3,6 +3,9 @@ import * as z from "zod";
 
 import { envConfig } from "@workspace/shared/constants";
 
+import { SELECTED_BILLING_PROVIDER } from "../selected";
+
+import type { SelectableBillingProvider } from "../selected";
 import type { Preset } from "envin/types";
 
 /**
@@ -16,6 +19,12 @@ import type { Preset } from "envin/types";
  * needed and no request leaves the app.
  */
 const isSandbox = process.env.BILLING_PROVIDER === "sandbox";
+// Moyasar modules still load while another provider is selected (#839: the
+// sandbox router, shared helpers), so the keys are required only when
+// Moyasar is the selected provider.
+const isSelected = (provider: SelectableBillingProvider) =>
+  provider === SELECTED_BILLING_PROVIDER;
+const isOptional = isSandbox || !isSelected("moyasar");
 const secretKey = z.string().regex(/^sk_(test|live)_\S+$/);
 const webhookSecret = z.string().min(16);
 
@@ -23,14 +32,14 @@ export const preset = {
   id: "moyasar",
   server: {
     BILLING_PROVIDER: z.enum(["moyasar", "sandbox"]).optional(),
-    MOYASAR_SECRET_KEY: isSandbox ? secretKey.optional() : secretKey,
+    MOYASAR_SECRET_KEY: isOptional ? secretKey.optional() : secretKey,
     // Not used by the hosted invoice flow; reserved for an embedded payment form.
     MOYASAR_PUBLISHABLE_KEY: z
       .string()
       .regex(/^pk_(test|live)_\S+$/)
       .optional(),
     // The `secret_token` set on the Moyasar dashboard webhook.
-    MOYASAR_WEBHOOK_SECRET: isSandbox
+    MOYASAR_WEBHOOK_SECRET: isOptional
       ? webhookSecret.optional()
       : webhookSecret,
     // Set to "true" only while verifying the dashboard webhook: the 6-digit

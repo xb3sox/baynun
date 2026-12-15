@@ -1,4 +1,6 @@
-# Wasil — Dependency, Technology & License Evaluation
+# Baynun — Dependency, Technology & License Evaluation
+
+Purpose: stack choices and license checks. Last reviewed: 2026-12-15.
 
 **Version:** 3.0.0-draft  
 **Date:** 2026-11-05  
@@ -17,7 +19,7 @@ The repository contains an authoritative `LICENSE.md` governing TurboStarter Cor
 
 ### Permitted Rights Under EULA (Section 2)
 
-1. **End Product Creation:** Licensee is authorized to install and use the Software to create unlimited End Products (commercial or free SaaS applications, such as Wasil).
+1. **End Product Creation:** Licensee is authorized to install and use the Software to create unlimited End Products (commercial or free SaaS applications, such as Baynun).
 2. **Distribution of End Products:** Licensee may sell, distribute, and operate End Products for end users.
 3. **Modification:** Code modification is permitted solely for the creation and operation of End Products.
 4. **Client Projects:** Permitted as part of a service, provided the raw template source is not distributed standalone.
@@ -31,7 +33,7 @@ The repository contains an authoritative `LICENSE.md` governing TurboStarter Cor
 
 ### Commercial Clearance Status
 
-- **Status:** `VERIFIED` for internal development and End Product SaaS operation (Wasil platform).
+- **Status:** `VERIFIED` for internal development and End Product SaaS operation (Baynun platform).
 - **Seat Compliance:** Human team leads must confirm that all participating developer and reviewer accounts hold valid individual seat licenses.
 - **Redistribution Rights:** `PROHIBITED` for starter kits; `AUTHORIZED` for SaaS End Products where customers access the hosted platform or embedded widget.
 

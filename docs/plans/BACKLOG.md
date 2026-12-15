@@ -1,6 +1,8 @@
-# Wasil — Phase 2–4 & Cross-Cutting Backlog
+# Baynun — Phase 2–4 & Cross-Cutting Backlog
 
-**Status:** PROPOSED (planning only). Phase 1 specs live in [PHASE_1_PLAN.md](PHASE_1_PLAN.md) (`P1-01`…`P1-13`).
+Purpose: proposed phase 2–4 backlog (the board is the live list). Last reviewed: 2026-12-15.
+
+**Status:** PROPOSED (planning only). Phase 1 specs live in [PHASE_1_PLAN.md](../archive/plans/PHASE_1_PLAN.md) (`P1-01`…`P1-13`).
 **Format per issue:** `ID | Title | Labels | Milestone | Depends | Scope | Acceptance (measurable) | Approval`.
 Every issue also inherits [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) and [QUALITY_GATES.md](../QUALITY_GATES.md). Unless stated: tenant-scoped, audit-logged for privileged ops, negative-authorization test required.
 

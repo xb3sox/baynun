@@ -1,4 +1,6 @@
-# Wasil — Verification & Evidence Protocol
+# Baynun — Verification & Evidence Protocol
+
+Purpose: evidence rules for claiming work is done. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -8,7 +10,7 @@
 
 ## 1. Evidence-Based Verification Standard
 
-In Wasil engineering, **assertions without fresh execution evidence are rejected**.
+In Baynun engineering, **assertions without fresh execution evidence are rejected**.
 
 ### Verification Rules
 

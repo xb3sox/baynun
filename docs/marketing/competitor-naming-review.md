@@ -1,5 +1,7 @@
 # Competitor naming review (#124)
 
+Purpose: rules for naming competitors in public copy. Last reviewed: 2026-12-15.
+
 **Status:** DRAFT for the owner and counsel. An agent made this first pass. It
 is not legal advice. Every "counsel to confirm" item needs a written answer on
 #124.
@@ -22,7 +24,7 @@ code that is never shown as marketing copy is out of scope.
   should return `notFound()` for both routes and keep them out of the sitemap
   until this review is signed.
 - 🚨 **Two readings of Chatbase's prices conflict:**
-  - `docs/audit/04-competitors.md:18` (read 2026-11-29): Hobby US$22, Basic
+  - `docs/archive/audit/04-competitors.md:18` (read 2026-11-29): Hobby US$22, Basic
     US$84, Business US$280 billed yearly.
   - The compare data (read 2026-12-05): US$40, US$150 and US$500 billed
     monthly.
@@ -110,7 +112,7 @@ Abbreviations:
 | S1  | MJ waitlist platform list                                                  | "Salla", "Zid"                                                                                | Platform names                       | KEEP                                        | Plain names. Don't add "official app" or "partner" until the Salla app is approved (#99)            |
 | O1  | `legal/content/privacy-policy/{en,ar}.mdx:54`, `sub-processors`            | "our AI provider (OpenAI). Under our agreement, this data is not used to train their models." | Processor name, contract claim       | KEEP the name; counsel to confirm the claim | The name is a required disclosure. The training claim needs the provider terms on file (#121, #136) |
 
-Out of scope, but worth checking: `docs/audit/04-competitors.md:78` lists a Salla
+Out of scope, but worth checking: `docs/archive/audit/04-competitors.md:78` lists a Salla
 app called "Wasl". That could clash with the Wasil name, so consider a trademark
 clearance search.
 
@@ -157,7 +159,7 @@ that test requires the titles to contain "Chatbase alternative" / «بديل Cha
   No figures from third-party guides.
 - Saying a competitor lacks something, beyond "we didn't find X on {page}".
 - Disparaging claims or claims nobody can test ("unreliable", "confusing
-  pricing", "hallucinates"). The audit wording in `docs/audit/04-competitors.md`
+  pricing", "hallucinates"). The audit wording in `docs/archive/audit/04-competitors.md`
   stays internal.
 - Competitor data older than the re-check window. Proposal: 30 days for prices,
   90 days for features.

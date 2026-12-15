@@ -10,6 +10,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
 import { toSubscriptionStatus } from "./mappers/to-billing-status";
+import { toVariantId } from "./price";
 import { stripe } from "./sdk";
 
 import type { Stripe } from "stripe";
@@ -76,7 +77,7 @@ export const subscriptionStatusChangeHandler = async ({
 
   const subscription = await getSubscription(id);
 
-  const variantId = subscription.items.data[0]?.price.id;
+  const variantId = toVariantId(subscription.items.data[0]?.price);
 
   if (!variantId) {
     throw new HttpException(HttpStatusCode.NOT_FOUND, {

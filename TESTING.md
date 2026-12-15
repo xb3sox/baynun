@@ -1,4 +1,6 @@
-# Wasil — Testing Strategy & Verification Framework
+# Baynun — Testing Strategy & Verification Framework
+
+Purpose: test layers and evaluation strategy. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -9,7 +11,7 @@
 
 ## 1. Testing Philosophy & Pyramid
 
-Wasil employs a risk-weighted testing strategy across four distinct layers:
+Baynun employs a risk-weighted testing strategy across four distinct layers:
 
 ```
            ▲
@@ -48,7 +50,7 @@ Wasil employs a risk-weighted testing strategy across four distinct layers:
 
 ### 2.3 RAG Evaluation Framework
 
-Generative AI features require quantitative evaluation beyond binary pass/fail assertions. Wasil implements the **RAG Triad** evaluation criteria:
+Generative AI features require quantitative evaluation beyond binary pass/fail assertions. Baynun implements the **RAG Triad** evaluation criteria:
 
 ```mermaid
 graph TD

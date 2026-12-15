@@ -1,5 +1,7 @@
 # Wasil production audit — 2026-11-29
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../DECISIONS.md).
+
 Scope: old wasil app (`main`) and the new base (this branch, from relluma on TurboStarter Core).
 Method: five read-only audits by separate agents, then an independent review by Codex.
 Nothing was run in a browser and no builds or tests were executed for this audit; findings come from reading code.
@@ -38,7 +40,7 @@ Also important (P1): anonymous sign-in always on server-side, no CSP or security
 4. [Competitors, parity, pricing](audit/04-competitors.md)
 5. [Copy, marketing, SEO, trust](audit/05-copy-marketing.md)
 6. [Codex review of this audit and the issue plan](audit/06-codex-review.md)
-7. [Security findings register, pre-staging (G12)](audit/07-security-register.md)
+7. [Security findings register, pre-staging (G12)](../audit/07-security-register.md)
 
 ## From findings to work
 

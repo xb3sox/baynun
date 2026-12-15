@@ -1,4 +1,6 @@
-# Wasil — UX/UI Specification & Screen Inventory
+# Baynun — UX/UI Specification & Screen Inventory
+
+Purpose: screen inventory and UX rules. Last reviewed: 2026-12-15.
 
 **Status:** Approved for Phase 1 (2026-11-17)  
 **Route Root:** `apps/web/src/app/[locale]/dashboard/[organization]/`

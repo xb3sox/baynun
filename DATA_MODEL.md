@@ -1,4 +1,6 @@
-# Wasil — Data Model & Schema Specification
+# Baynun — Data Model & Schema Specification
+
+Purpose: data model and schema conventions. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -10,7 +12,7 @@
 
 ## 1. Tenancy Model & Workspace Mapping
 
-Every tenant-owned entity in Wasil links directly to TurboStarter Core's `organization` table (`packages/db/src/schema/auth.ts`) via a foreign key `workspace_id`:
+Every tenant-owned entity in Baynun links directly to TurboStarter Core's `organization` table (`packages/db/src/schema/auth.ts`) via a foreign key `workspace_id`:
 
 ```
 organization (TurboStarter)

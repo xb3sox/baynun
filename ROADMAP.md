@@ -1,4 +1,6 @@
-# Wasil — Product & Engineering Roadmap
+# Baynun — Product & Engineering Roadmap
+
+Purpose: phases and milestones (live priority is the GitHub Project board). Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -11,7 +13,7 @@
 
 ```mermaid
 gantt
-    title Wasil Engineering Milestones
+    title Baynun Engineering Milestones
     dateFormat  YYYY-MM-DD
     section Discovery & Architecture
     Phase 0: Audit & Planning (Read-Only)          :done, 2026-11-01, 2026-11-05
@@ -31,12 +33,12 @@ gantt
 
 - **Status:** Complete (Awaiting Human Approval to proceed to Phase 1).
 - **Deliverables:**
-  - Complete repository, toolchain, and dependency assessment (`docs/reports/REPOSITORY_ASSESSMENT.md`).
+  - Complete repository, toolchain, and dependency assessment (`docs/archive/reports/REPOSITORY_ASSESSMENT.md`).
   - License audit and TurboStarter Core EULA review (`docs/DEPENDENCY_AND_LICENSE_REVIEW.md`).
   - Core architectural decisions (ADR-001 through ADR-007).
   - Product requirements, data model, security, threat model, testing strategy, and journey maps.
   - Definition of Done, Quality Gates, and GitHub Governance specifications.
-  - Phase 1 vertical slice implementation plan (`docs/plans/PHASE_1_PLAN.md`).
+  - Phase 1 vertical slice implementation plan (`docs/archive/plans/PHASE_1_PLAN.md`).
 
 ### Phase 1: Secure Grounded Vertical Slice
 

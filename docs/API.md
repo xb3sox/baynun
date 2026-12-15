@@ -1,4 +1,6 @@
-# Wasil — REST API & Streaming Specification
+# Baynun — REST API & Streaming Specification
+
+Purpose: REST and streaming API. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -9,7 +11,7 @@
 
 ## 1. Authentication & Tenant Resolution
 
-Wasil exposes two categories of endpoints:
+Baynun exposes two categories of endpoints:
 
 1. **Authenticated Management API (`/api/agents/*`, `/api/knowledge/*`, `/api/conversations/*`):**
    - Requires session cookie or `Authorization: Bearer <agent_api_key>`.

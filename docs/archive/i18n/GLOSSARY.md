@@ -1,4 +1,6 @@
-# Wasil UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
+# Baynun UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
+
+> **Archived 2026-12-15 (#843).** Older copy of the UI glossary. Replaced by [packages/i18n/GLOSSARY.md](../../../packages/i18n/GLOSSARY.md), which describes the current `pnpm i18n:check` guard.
 
 > Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them.
 

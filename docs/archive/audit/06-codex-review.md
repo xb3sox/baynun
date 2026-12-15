@@ -1,3 +1,5 @@
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 ## 1. VERDICT — approve-with-changes
 
 Use the audit as a backlog draft. Before importing the 114 issues, consolidate overlapping work, add the missing launch gates, and repair dependencies. The current plan can pass its P0 journey without proving live WhatsApp, paid checkout, invoice issuance, or appointment completion. This was a read-only source and issue review. Runtime behavior and provider accounts were unverified.

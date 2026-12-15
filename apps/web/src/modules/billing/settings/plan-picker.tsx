@@ -50,8 +50,8 @@ interface PlanPickerProps {
  * from the billing config: before VAT, with VAT, and the Founding-50 price
  * while the offer is open and sales starts plans (checkout does not apply
  * it, so it is never shown next to a checkout button). Choosing a plan opens
- * the hosted Moyasar invoice for that period; while paid checkout is off it
- * links to sales instead.
+ * the provider's hosted checkout (Stripe, #839); while paid checkout is off
+ * it links to sales instead.
  */
 export const PlanPicker = ({
   plans,
@@ -76,7 +76,13 @@ export const PlanPicker = ({
 
   const checkout = useMutation({
     ...billing.mutations.checkout.create,
-    onSuccess: ({ url }) => router.push(url),
+    onSuccess: ({ url }) => {
+      if (!url) {
+        toast.add({ title: t("error.checkout"), type: "error" });
+        return;
+      }
+      router.push(url);
+    },
     onError: () => toast.add({ title: t("error.checkout"), type: "error" }),
   });
 

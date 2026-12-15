@@ -4,6 +4,7 @@ import * as z from "zod";
 
 import { Permissions, User } from "@workspace/auth";
 import { PAID_CHECKOUT_ENABLED, findTopUpPackById } from "@workspace/billing";
+import { SELECTED_BILLING_CAPABILITIES } from "@workspace/billing-web/provider";
 import {
   cancelSubscriptionSchema,
   checkoutSchema,
@@ -152,7 +153,9 @@ export const billingRouter = new Hono()
     },
   )
   // Tax invoices: owner/admin only (billing `create`, which members lack),
-  // tenant from the query checked against membership; never cached.
+  // tenant from the query checked against membership; never cached. Off
+  // (an empty list, a 404 per invoice) while the provider sends its own
+  // invoices (Stripe, #839).
   .get(
     "/invoices",
     validate("query", getSummarySchema),
@@ -160,6 +163,7 @@ export const billingRouter = new Hono()
     enforceAccessToReference(["create"]),
     async (c) => {
       c.header("Cache-Control", "no-store");
+      if (!SELECTED_BILLING_CAPABILITIES.taxInvoices) return c.json([]);
       const referenceId = c.req.valid("query").referenceId ?? c.var.user.id;
       return c.json(await listTaxInvoices(referenceId));
     },
@@ -173,10 +177,9 @@ export const billingRouter = new Hono()
     async (c) => {
       c.header("Cache-Control", "no-store");
       const referenceId = c.req.valid("query").referenceId ?? c.var.user.id;
-      const detail = await getTaxInvoice(
-        referenceId,
-        c.req.valid("param").invoiceId,
-      );
+      const detail = SELECTED_BILLING_CAPABILITIES.taxInvoices
+        ? await getTaxInvoice(referenceId, c.req.valid("param").invoiceId)
+        : null;
       if (!detail) {
         throw new HttpException(HttpStatusCode.NOT_FOUND, {
           code: "error.not_found",
@@ -223,8 +226,11 @@ export const billingRouter = new Hono()
     async (c) => {
       const input = c.req.valid("json");
       // Plan checkout stays shut until the owner opens payments; top-up packs
-      // (#412) are sold already and stay open.
-      if (!PAID_CHECKOUT_ENABLED && !findTopUpPackById(input.variant.id)) {
+      // (#412) stay open, but only where a payment grants their credits.
+      const isTopUp = findTopUpPackById(input.variant.id) !== undefined;
+      if (
+        isTopUp ? !SELECTED_BILLING_CAPABILITIES.topUps : !PAID_CHECKOUT_ENABLED
+      ) {
         throw new HttpException(HttpStatusCode.FORBIDDEN, {
           code: "billing:error.checkoutDisabled",
         });

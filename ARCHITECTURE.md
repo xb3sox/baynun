@@ -1,4 +1,6 @@
-# Wasil — Target Architecture & System Design
+# Baynun — Target Architecture & System Design
+
+Purpose: target architecture and system design. Last reviewed: 2026-12-15.
 
 **Version:** 2.0.0-draft  
 **Date:** 2026-11-05  
@@ -38,7 +40,7 @@
 ```mermaid
 flowchart TB
     subgraph ClientLayer ["Client Layer"]
-        HostWeb["Customer Website (Host)"] -- loads script --> Widget["Wasil Widget (Shadow DOM / iframe)"]
+        HostWeb["Customer Website (Host)"] -- loads script --> Widget["Baynun Widget (Shadow DOM / iframe)"]
         Browser["Admin / Operator Browser"] --> WebApp["Next.js 16 App Router (apps/web)"]
     end
 
@@ -157,7 +159,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Customer as Website Visitor
-    participant Widget as Wasil Widget
+    participant Widget as Baynun Widget
     participant API as Hono Public Chat API
     participant Vec as IVectorStore (pgvector)
     participant Gateway as IModelGateway
@@ -186,7 +188,7 @@ sequenceDiagram
 
 ## 6. OpenTelemetry Tracing & Observability Architecture
 
-Wasil implements standard OpenTelemetry (OTEL) instrumentation across all inference, retrieval, and ingestion paths:
+Baynun implements standard OpenTelemetry (OTEL) instrumentation across all inference, retrieval, and ingestion paths:
 
 ```mermaid
 flowchart LR
@@ -229,7 +231,7 @@ Model Context Protocol (MCP) tool integrations are strictly bounded and permissi
 
 ## 8. Context-Aware Retrieval Benchmarking Framework
 
-To maximize answer faithfulness while controlling latency and cost, Wasil establishes an automated benchmarking framework comparing **Context-Aware Chunking** against the **Baseline Chunking**:
+To maximize answer faithfulness while controlling latency and cost, Baynun establishes an automated benchmarking framework comparing **Context-Aware Chunking** against the **Baseline Chunking**:
 
 - **Baseline Chunking:** Sliding window chunking (512 tokens with 64-token overlap). Fast, low ingestion cost, but loses document-level context and section hierarchy.
 - **Context-Aware Chunking:** Prepends chunk with parent document summary, section path (`breadcrumb`), and table headers prior to vectorization and BM25 tokenization.

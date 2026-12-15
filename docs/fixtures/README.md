@@ -1,5 +1,7 @@
 # Retrieval evaluation fixtures
 
+Purpose: evaluation fixtures and how to run them. Last reviewed: 2026-12-15.
+
 | File                                 | What it is                                                                                          |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `golden-set-v0.json`                 | 50 English questions (35 answerable, 15 out of domain) over `evaluations/golden-handbook.ts`.       |
@@ -39,7 +41,7 @@ Scorers live in `packages/api/src/modules/evaluations/golden-arabic.ts`:
 | Refusal        | all cases        | Answerable: not refused. Unanswerable: refused.                                                                                                                                        |
 | Language match | all cases        | Reply is Arabic script; for Arabizi questions Arabic script or Arabizi. An English reply never matches.                                                                                |
 
-Run it against Wasil (needs Postgres with pgvector 0.8+, i.e. `pnpm services:start`
+Run it against Baynun (needs Postgres with pgvector 0.8+, i.e. `pnpm services:start`
 and migrations; without `OPENAI_API_KEY` it uses the deterministic offline
 model, so the scores only smoke-test the pipeline):
 
@@ -190,7 +192,7 @@ Chatbase is not called from code or CI; a person collects its answers.
    right but paraphrased (or wrong but shares words with the chunk).
 5. Score it: `pnpm --filter @workspace/api eval:ar -- --answers reports/chatbase-answers.json --report-out reports/chatbase-dialect-report.md`
    (no database needed). Every case needs an answer; the CLI lists missing ids.
-6. Compare with the Wasil table from the same day. Record the date, Chatbase
+6. Compare with the Baynun table from the same day. Record the date, Chatbase
    model and any overrides next to published numbers.
 
 ### Gate for new chat models (#534)

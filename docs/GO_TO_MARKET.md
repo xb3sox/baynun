@@ -1,7 +1,9 @@
-# Wasil — Go-to-Market Playbook
+# Baynun — Go-to-Market Playbook
+
+Purpose: ICP, pricing, launch dates and launch plan (the one place for these facts). Last reviewed: 2026-12-15.
 
 **Status:** DRAFT. The owner approves it in #351. Prices are pending #350, and every public claim is pending #121.
-**Dates:** beta 2027-01-05 · public launch 2027-01-26 · Ramadan starts ~2027-02-08.
+**Dates:** launch 2027-01-26 as a paid, invite-only beta (the only beta) sold by Brngt LLC on Stripe (#839) · Ramadan starts ~2027-02-08.
 
 ## 1. ICP and positioning
 
@@ -24,9 +26,9 @@
 | "Price"                         | Free plan; SAR pricing; no Meta markup; quota with a soft cap.                                 |
 | "Where is my data?"             | Only the claims approved in #121.                                                              |
 
-## 2. Pricing (pending #350)
+## 2. Pricing
 
-- Free / Starter SAR 149 / Growth SAR 449. The plan is a conversation quota with a soft cap (#106).
+- Free / Starter SAR 149 / Growth SAR 449 (decided in #350, 2026-12-06). At launch each plan also has a USD price for visitors outside Saudi Arabia (#839, 2026-12-15). The plan is a conversation quota with a soft cap (#106).
 - **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
 - Show the VAT treatment clearly on the pricing page (#115).
 
@@ -40,7 +42,7 @@
 
 **Rules:** only contact business accounts the store has made public. Contact each store at most twice. Honour opt-outs at once. Store no personal data beyond business contact details (PDPL).
 **Design partners:** messages, offer, onboarding call and check-in in [sales/design-partner-kit.md](./sales/design-partner-kit.md) (#840).
-**Funnel targets:** 200 contacted → 60 try the demo → 20 calls → 10 design partners (#131) by Jan 5.
+**Funnel targets:** 200 contacted → 60 try the demo → 20 calls → 3–5 design partners (#131) by launch (Jan 26).
 
 ## 4. Marketing ($0 budget)
 
@@ -50,7 +52,7 @@
 | **"Ramadan-ready in 48h"** | Concierge setup plus a ready template pack: Eid shipping cutoffs, Ramadan hours, returns, gift wrapping.                       | Jan 5 → Feb 1    |
 | **Night-shift pitch**      | "Answers your customers from 10pm to 3am, after taraweeh."                                                                     | All channels     |
 | **Salla App Store**        | Listing (#99), plus reviews from design partners.                                                                              | Submit by Dec 31 |
-| **Agency resellers**       | Salla designers and agencies get a 20% recurring revenue share and a co-branded demo.                                          | From beta        |
+| **Agency resellers**       | Salla designers and agencies get a 20% recurring revenue share and a co-branded demo.                                          | From launch      |
 | **Proof content**          | 2 posts (AR/EN): "the store support we automated" and "why our bot says I don't know".                                         | Launch week      |
 
 Post by post, 2027-01-05 → 2027-02-04: [marketing/launch-calendar.md](./marketing/launch-calendar.md) (#507).
@@ -62,27 +64,27 @@ Post by post, 2027-01-05 → 2027-02-04: [marketing/launch-calendar.md](./market
 - **T-0 morning (KSA):**
   - Announce on X and LinkedIn in Arabic.
   - Partners and agencies repost.
-  - Email the waitlist and beta users.
+  - Email the waitlist the beta invites.
   - Start the dialect challenge.
 - **T-0 → T+7:** same-day fixes. Support replies within 4h. Daily KPI check.
 - **Product Hunt:** optional, any later Tuesday. The audience is not the ICP.
 
 ## 6. Operations
 
-| Area             | Setup                                           | Issue      |
-| ---------------- | ----------------------------------------------- | ---------- |
-| Payments         | Moyasar, SAR, invoices; ZATCA scope decided     | #144       |
-| Support          | Help center + Wasil-run inbox, first reply < 4h | #353       |
-| Onboarding       | Lifecycle emails                                | #127       |
-| Analytics        | Activation funnel + KPIs                        | #352       |
-| Infra/monitoring | Backups, alerts, load test, status page         | #142       |
-| Legal            | Privacy, ToS, refund, DPA                       | #118, #121 |
+| Area             | Setup                                                                   | Issue          |
+| ---------------- | ----------------------------------------------------------------------- | -------------- |
+| Payments         | Stripe via Brngt LLC, SAR and USD; Moyasar, mada and ZATCA after launch | #839, #72, #73 |
+| Support          | Help center + Baynun-run inbox, first reply < 4h                        | #353           |
+| Onboarding       | Lifecycle emails                                                        | #127           |
+| Analytics        | Activation funnel + KPIs                                                | #352           |
+| Infra/monitoring | Backups, alerts, load test, status page                                 | #142           |
+| Legal            | Privacy, ToS, refund, DPA                                               | #118, #121     |
 
 ## 7. KPIs
 
-| KPI                                        | Jan 25 (beta) | Mar 31 |
+| KPI                                        | Jan 26 (beta) | Mar 31 |
 | ------------------------------------------ | ------------- | ------ |
-| Design partners live                       | 10            | —      |
+| Design partners live                       | 3–5           | —      |
 | Stores connected                           | 15            | 60     |
 | Activation (first cited answer within 24h) | 40%           | 50%    |
 | Paying stores                              | 5             | 30     |

@@ -1,4 +1,6 @@
-# Wasil — Definition of Done (DoD)
+# Baynun — Definition of Done (DoD)
+
+Purpose: what "done" means for an issue. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  

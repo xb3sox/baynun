@@ -1,8 +1,8 @@
-import { strategy } from "./moyasar";
+import { strategy } from "./stripe";
 
 import type { SELECTED_BILLING_PROVIDER } from "./selected";
 
-export * from "./moyasar";
+export * from "./stripe";
 
 // Fails to compile when the re-exported strategy is not the selected provider.
 strategy.provider satisfies typeof SELECTED_BILLING_PROVIDER;

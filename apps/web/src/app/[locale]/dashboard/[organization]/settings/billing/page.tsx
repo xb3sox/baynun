@@ -13,6 +13,7 @@ import {
   config as billingConfig,
   isFoundingOfferOpen,
 } from "@workspace/billing";
+import { SELECTED_BILLING_CAPABILITIES } from "@workspace/billing-web/provider";
 
 import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
@@ -128,23 +129,29 @@ async function BillingSections({
     <UsageMeters usage={entitlements.usage} limits={entitlements.limits} />
   ) : null;
 
-  const invoices = canManage
-    ? await handle(api.billing.invoices.$get, {
-        schema: getTaxInvoicesResponseSchema,
-      })({
-        query: {
-          referenceId: organizationId,
-        },
-      })
-    : null;
+  // ZATCA tax invoices only where the provider issues none itself (Stripe
+  // sends its own, #839).
+  const invoices =
+    canManage && SELECTED_BILLING_CAPABILITIES.taxInvoices
+      ? await handle(api.billing.invoices.$get, {
+          schema: getTaxInvoicesResponseSchema,
+        })({
+          query: {
+            referenceId: organizationId,
+          },
+        })
+      : null;
   // Owners and admins pay the renewal invoice; members only read billing.
   const renewalNotice =
     canManage && entitlements?.renewal ? (
       <RenewalNotice renewal={entitlements.renewal} />
     ) : null;
-  // Top-up packs (#412): owners and admins buy them (checkout needs `create`).
+  // Top-up packs (#412): owners and admins buy them (checkout needs `create`),
+  // where the provider's payments grant the credits.
   const topUpPacks =
-    canManage && billingConfig.topUpPacks.length ? (
+    canManage &&
+    SELECTED_BILLING_CAPABILITIES.topUps &&
+    billingConfig.topUpPacks.length ? (
       <TopUpPacks
         packs={billingConfig.topUpPacks}
         referenceId={organizationId}

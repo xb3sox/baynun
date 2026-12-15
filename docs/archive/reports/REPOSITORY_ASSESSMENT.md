@@ -1,5 +1,7 @@
 # TurboStarter Core Repository Audit & Assessment
 
+> **Archived 2026-12-15 (#843).** Point-in-time report from the project start. Replaced by GitHub issues and the board for gaps, and the [docs index](../../README.md) for current docs.
+
 **Date:** 2026-11-05  
 **Assessment Phase:** Phase 0 Extension (Discovery, Technology Evaluation & Planning)  
 **Assessor:** Wasil Engineering  
@@ -65,24 +67,24 @@ This assessment audits the existing repository state, architectural capabilities
 
 ### Applications (`apps/`)
 
-- [apps/web](../../apps/web): Next.js 16.4.1 App Router application (`src/app/[locale]/{(marketing),admin,auth,dashboard,waitlist}`). Includes React 19, `@tanstack/react-query`, `nuqs`, `@ai-sdk/react`, and Streamdown.
-- [apps/mobile](../../apps/mobile): Expo Router mobile application (`0.88.0`).
+- [apps/web](../../../apps/web): Next.js 16.4.1 App Router application (`src/app/[locale]/{(marketing),admin,auth,dashboard,waitlist}`). Includes React 19, `@tanstack/react-query`, `nuqs`, `@ai-sdk/react`, and Streamdown.
+- `apps/mobile` (removed): Expo Router mobile application (`0.88.0`).
 - _Note on Extension:_ `apps/extension` and extension packages have been deleted in working copy unstaged changes. Out of scope for Wasil MVP.
 
 ### Packages (`packages/`)
 
-- [packages/api](../../packages/api): Hono 4.13.7 RPC/REST API mounted at `/api`. Features modular router architecture (`admin`, `ai`, `auth`, `billing`, `organization`, `user`), Zod validation middleware, rate limit/latency handlers, and `@ai-sdk/openai` integration.
-- [packages/auth](../../packages/auth): Better Auth 1.7.10 implementation with Drizzle adapter. Features passkeys, 2FA, anonymous users, magic link, email OTP, organization management with invitations, and fine-grained RBAC.
-- [packages/db](../../packages/db): Drizzle ORM 0.45.2 on PostgreSQL 18. Schema covers `auth.ts` (users, sessions, accounts, verifications, passkeys, 2FA, organizations, members, invitations) and `billing.ts` (customers, subscriptions, orders).
-- [packages/billing](../../packages/billing): Comprehensive multi-provider billing engine with providers for Stripe, Polar, Lemon Squeezy, and Dodo Payments. Handles checkout sessions, customer portal, seat synchronization, usage reporting, and verified webhooks.
-- [packages/storage](../../packages/storage): Unified S3 storage abstraction supporting AWS S3, Cloudflare R2, MinIO, or Supabase Storage with presigned upload, signed read, and delete operations.
-- [packages/email](../../packages/email): React Email templates with pluggable providers (Nodemailer for Mailpit, Resend, Postmark, SendGrid, Mailgun, Plunk).
-- [packages/i18n](../../packages/i18n): i18next type-safe localization abstraction supporting English (`en`) and Spanish (`es`) out of the box, with RTL readiness.
-- [packages/flags](../../packages/flags): OpenFeature feature flagging with GrowthBook, PostHog, and In-Memory providers.
-- [packages/analytics](../../packages/analytics): Unified analytics reporting (PostHog, Google Analytics).
-- [packages/monitoring](../../packages/monitoring): Sentry and PostHog error and performance tracking.
-- [packages/shared](../../packages/shared): Cross-package constants, schemas, Pino logger, error handling classes (`HttpException`), and utilities.
-- [packages/ui](../../packages/ui): `@workspace/ui-web` Tailwind CSS v4 design system with 45+ accessible primitives, data-table, and chat components (`bubble`, `message`, `message-scroller`).
+- [packages/api](../../../packages/api): Hono 4.13.7 RPC/REST API mounted at `/api`. Features modular router architecture (`admin`, `ai`, `auth`, `billing`, `organization`, `user`), Zod validation middleware, rate limit/latency handlers, and `@ai-sdk/openai` integration.
+- [packages/auth](../../../packages/auth): Better Auth 1.7.10 implementation with Drizzle adapter. Features passkeys, 2FA, anonymous users, magic link, email OTP, organization management with invitations, and fine-grained RBAC.
+- [packages/db](../../../packages/db): Drizzle ORM 0.45.2 on PostgreSQL 18. Schema covers `auth.ts` (users, sessions, accounts, verifications, passkeys, 2FA, organizations, members, invitations) and `billing.ts` (customers, subscriptions, orders).
+- [packages/billing](../../../packages/billing): Comprehensive multi-provider billing engine with providers for Stripe, Polar, Lemon Squeezy, and Dodo Payments. Handles checkout sessions, customer portal, seat synchronization, usage reporting, and verified webhooks.
+- [packages/storage](../../../packages/storage): Unified S3 storage abstraction supporting AWS S3, Cloudflare R2, MinIO, or Supabase Storage with presigned upload, signed read, and delete operations.
+- [packages/email](../../../packages/email): React Email templates with pluggable providers (Nodemailer for Mailpit, Resend, Postmark, SendGrid, Mailgun, Plunk).
+- [packages/i18n](../../../packages/i18n): i18next type-safe localization abstraction supporting English (`en`) and Spanish (`es`) out of the box, with RTL readiness.
+- [packages/flags](../../../packages/flags): OpenFeature feature flagging with GrowthBook, PostHog, and In-Memory providers.
+- [packages/analytics](../../../packages/analytics): Unified analytics reporting (PostHog, Google Analytics).
+- [packages/monitoring](../../../packages/monitoring): Sentry and PostHog error and performance tracking.
+- [packages/shared](../../../packages/shared): Cross-package constants, schemas, Pino logger, error handling classes (`HttpException`), and utilities.
+- [packages/ui](../../../packages/ui): `@workspace/ui-web` Tailwind CSS v4 design system with 45+ accessible primitives, data-table, and chat components (`bubble`, `message`, `message-scroller`).
 
 ---
 

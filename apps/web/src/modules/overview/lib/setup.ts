@@ -2,7 +2,7 @@
  * The "get your agent live" checklist, derived from the overview's real setup
  * data (no stored progress). Pure, so the step rules are unit-tested.
  *
- * Five steps (docs/audit/05-copy-marketing.md 3.3 and issue #77): create,
+ * Five steps (docs/archive/audit/05-copy-marketing.md 3.3 and issue #77): create,
  * add a source, test, publish on the website, the first real conversation;
  * then WhatsApp as an optional extra.
  */

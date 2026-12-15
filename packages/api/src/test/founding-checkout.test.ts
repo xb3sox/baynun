@@ -39,6 +39,14 @@ vi.mock("@workspace/billing", async (importOriginal) => ({
   PAID_CHECKOUT_ENABLED: true,
 }));
 
+// Moyasar stays re-selectable after the Saudi CR (#839): pin it here.
+vi.mock("@workspace/billing-web/server", () =>
+  import("./pin-moyasar").then((m) => m.moyasarServer()),
+);
+vi.mock("@workspace/billing-web/provider", () =>
+  import("./pin-moyasar").then((m) => m.moyasarProvider()),
+);
+
 const { appRouter } = await import("../index");
 const { renewMoyasarSubscriptions, strategy: moyasar } =
   await import("@workspace/billing-web/moyasar");

@@ -1,5 +1,7 @@
 # Wasil — Phase 1 Detailed Implementation Plan & Issue Sequence
 
+> **Archived 2026-12-15 (#843).** Phase 1 is built. Replaced by the GitHub Project board (priority and status) and [ROADMAP.md](../../../ROADMAP.md).
+
 **Version:** 2.0.0-draft  
 **Date:** 2026-11-05  
 **Milestone:** Phase 1 (Secure Grounded Vertical Slice)  
@@ -321,7 +323,7 @@ flowchart TD
 
 ## 4. Phase 1 Measurable Acceptance Gates
 
-Before declaring Phase 1 complete and initiating staging deployment, the implementation must pass all 5 measurable quality gates defined in [`docs/QUALITY_GATES.md`](../../docs/QUALITY_GATES.md):
+Before declaring Phase 1 complete and initiating staging deployment, the implementation must pass all 5 measurable quality gates defined in [`docs/QUALITY_GATES.md`](../../QUALITY_GATES.md):
 
 | Category        | Metric / Gate              | Required Threshold                  | Verification Method                             |
 | :-------------- | :------------------------- | :---------------------------------- | :---------------------------------------------- |

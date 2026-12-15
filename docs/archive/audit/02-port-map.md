@@ -1,5 +1,7 @@
 # Port map: wasil (old) -> relluma (new base)
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 Read-only audit. Paths: `W:` = `C:\Users\basem\Desktop\Dev\wasil`, `R:` = `...\relluma`. Anything not opened is marked "unverified".
 
 ## Summary

@@ -50,6 +50,10 @@ const serverEnv = {
   BILLING_PROVIDER: "sandbox",
   MOYASAR_SECRET_KEY: "sk_test_ci_not_a_real_key",
   MOYASAR_WEBHOOK_SECRET: "ci_only_not_a_real_moyasar_webhook_secret",
+  // Stripe is the selected provider (#839): public CI fixtures, accepted only
+  // for a local run. Paid checkout is off, so no Stripe call is made.
+  STRIPE_SECRET_KEY: "sk_test_ci_not_a_real_key",
+  STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
   // Inbound email deliveries must be signed (issue #459); the suite signs
   // them with this test-only key.
   EMAIL_INBOUND_SIGNING_SECRET: E2E_EMAIL_INBOUND_SIGNING_SECRET,

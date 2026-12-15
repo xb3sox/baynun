@@ -1,4 +1,6 @@
-# Wasil UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
+# Baynun UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
+
+Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-15.
 
 > Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them. Here the dicts are the JSON namespaces in `src/translations/{ar,en}/` (migrated by `scripts/migrate-wasil-dicts.ts`, issue #52) and the drift guard is `pnpm i18n:check`.
 
