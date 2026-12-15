@@ -11,12 +11,14 @@ import EdgeStroke from "./svg/brand/stroke/edge.svg";
 import FirefoxStroke from "./svg/brand/stroke/firefox.svg";
 import Twitter from "./svg/brand/twitter.svg";
 import UnitedKingdom from "./svg/flag/united-kingdom.svg";
-import LogoText from "./svg/logo-text.svg";
 import Logo from "./svg/logo.svg";
+import WordmarkAr from "./svg/wordmark-ar.svg";
+import WordmarkEn from "./svg/wordmark-en.svg";
 
 export const Icons = {
   Logo,
-  LogoText,
+  WordmarkAr,
+  WordmarkEn,
   Google,
   Github,
   Twitter,

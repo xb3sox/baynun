@@ -6,7 +6,7 @@ import { buttonVariants } from "@workspace/ui-web/button";
 import { pathsConfig } from "~/config/paths";
 import { ThemeControls } from "~/modules/common/theme";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { Wordmark } from "~/modules/common/wordmark";
+import { Logo } from "~/modules/common/wordmark";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 
 import { MobileNavigation } from "./navigation/mobile-navigation";
@@ -33,7 +33,7 @@ export const Header = ({
           href={pathsConfig.index}
           className="flex min-h-10 shrink-0 items-center"
         >
-          <Wordmark name={t("common:wordmark")} />
+          <Logo name={t("common:wordmark")} />
         </TurboLink>
 
         <Navigation links={links} />

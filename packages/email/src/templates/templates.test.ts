@@ -88,7 +88,9 @@ describe("lifecycle email templates", () => {
     it.each(LIFECYCLE)("%s shows logo and support address", async (id) => {
       const { html } = await render(id, locale);
 
-      expect(html).toContain("https://app.wasil.example/images/logo.png");
+      expect(html).toContain(
+        `https://app.wasil.example/images/logo-${locale}.png`,
+      );
       expect(html).toMatch(
         /<a[^>]*dir="ltr"[^>]*href="mailto:support@wasil\.example"|<a[^>]*href="mailto:support@wasil\.example"[^>]*dir="ltr"/,
       );

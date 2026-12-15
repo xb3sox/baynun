@@ -225,8 +225,8 @@ Six sections, in this order (#94, #281); nav and footer are not counted:
 6. **Final CTA** on the indigo stage.
 
 The waitlist form (#582) sits above the FAQ while signups are gated; it is a
-form, not a story section. Header and footer show the بَيْنُون / Baynun wordmark
-as text, with no icon mark; every nav and footer target is at least 24 px.
+form, not a story section. Header and footer show the horizontal lockup
+(mark + outlined wordmark, BRAND §1.1); every nav and footer target is at least 24 px.
 
 **Banned on the landing:** fake logos, quotes or numbers (until
 `hasCustomerProof`); compliance badges or "compliant" wording; SAR prices;

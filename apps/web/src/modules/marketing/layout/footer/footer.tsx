@@ -3,7 +3,7 @@ import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { I18nControls } from "~/modules/common/i18n/controls";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { Wordmark } from "~/modules/common/wordmark";
+import { Logo } from "~/modules/common/wordmark";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import { FooterNavigation } from "~/modules/marketing/layout/footer/navigation";
 import { StatusIndicator } from "~/modules/marketing/layout/status-indicator";
@@ -30,7 +30,7 @@ export const Footer = async () => {
               href={pathsConfig.index}
               className="flex min-h-10 shrink-0 items-center"
             >
-              <Wordmark name={t("common:wordmark")} />
+              <Logo name={t("common:wordmark")} />
             </TurboLink>
 
             <p className="text-muted-foreground text-sm text-pretty">

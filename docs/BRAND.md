@@ -11,11 +11,61 @@ rules live in [DESIGN.md](./DESIGN.md).
 
 - **Name:** Baynun. Arabic: بَيْنُون. Domain: baynun.com. In code, read
   `BRAND` from `@workspace/shared/constants`.
-- **Mark:** `packages/ui/shared/src/assets/svg/logo.svg` and `logo-text.svg`.
-  Do not alter, recolour or mirror the mark.
+- **Mark:** "Nun" (owner decision 2026-12-15, #271): the bowl of the letter
+  ن with its dot resting inside. The name ends in ن, so the mark is the last
+  letter of the wordmark. Do not alter, recolour or mirror it. Rules in §1.1.
 - **Category:** customer AI agents for websites and WhatsApp.
 - **Audience:** businesses in Arabic-speaking markets, with English as the
   second language.
+
+### 1.1 Logo system
+
+**Files.** Outlined art only; never set the logo as live text.
+
+| Asset                   | File                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| Mark (one colour)       | `packages/ui/shared/src/assets/svg/logo.svg` (`Icons.Logo`)                          |
+| Wordmark, AR / EN       | `wordmark-ar.svg` / `wordmark-en.svg` (`Icons.WordmarkAr` / `En`)                    |
+| Lockup (web)            | `Logo` and `Wordmark` in `apps/web/src/modules/common/wordmark.tsx`                  |
+| Favicon, app icons      | `apps/web/src/app/{icon.svg,favicon.ico,apple-icon.png}`, `public/images/icon-*.png` |
+| Email lockups (PNG @2x) | `apps/web/public/images/logo-{ar,en}.png`                                            |
+| Share-card lockups      | `apps/web/src/assets/og/lockup-{ar,en}.svg`                                          |
+
+**Parts.** The wordmarks are Alexandria Bold outlines: بينون and lowercase
+baynun. The logo drops the harakat; running copy keeps بَيْنُون. In the
+Arabic wordmark the dot of the final ن takes the mark colour. Lockups set
+the wordmark at the mark's height with a gap of about 0.28 of that height.
+
+**Which lockup where.** One horizontal lockup (mark + wordmark) wherever
+someone meets the brand; the mark alone only where the brand is already
+established.
+
+| Surface                                    | Use                                                 | Size                                              |
+| ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------- |
+| Landing header and footer                  | Horizontal lockup in the page's language            | Mark 28 px                                        |
+| Auth pages                                 | Horizontal lockup                                   | Mark 32 px                                        |
+| Dashboard sidebar, expanded                | Horizontal lockup                                   | Mark 28 px                                        |
+| Sidebar collapsed, phone top bar           | Mark only                                           | 24 to 32 px                                       |
+| Favicon                                    | Indigo tile, 16 px cut (heavier stroke, bigger dot) | SVG + 16, 32, 48 px ICO                           |
+| App icon, PWA, apple-touch                 | Indigo tile; full-bleed square where the OS masks   | 180, 192, 512 px; maskable art in the centre 80 % |
+| Emails                                     | Lockup PNG in the email's language                  | 28 px tall                                        |
+| Hosted chat and widget "powered by"        | One-colour mark beside the text                     | 12 px                                             |
+| Store listing, slides, print, social cover | Stacked bilingual lockup (mark, بينون, baynun)      | Mark 64 px or larger                              |
+
+**Direction.** The lockup follows the reading direction: the mark leads on
+the right in Arabic and on the left in English. The mark itself never mirrors.
+
+**Clear space and minimum size.** Keep a quarter of the mark's height clear
+on every side. Minimum: mark 16 px (use the favicon cut below 24 px),
+wordmark 12 px cap height.
+
+**Colour.** Mark: `primary` on paper (#395097, 7.25:1), dark `primary` on dark
+(#8DA8F1, 8.00:1), glow on the night band (#7F8CFF, 6.55:1). Wordmark: ink, or
+paper on dark. One-colour versions are all ink or all paper. Tiles: indigo
+with a paper glyph, or glow with a night glyph.
+
+**Don't:** add gradients, outlines, shadows or sparkles; stretch, rotate or
+recolour outside these tokens; letter-space the Arabic; mirror the mark.
 
 ## 2. Principles
 
@@ -80,7 +130,7 @@ in light and 8.07:1 in dark. DESIGN.md has the full table.
   glyphs in ink for empty states.
 - **Icons:** lucide, 1.5 px stroke, 16 or 20 px. Directional icons mirror in
   RTL.
-- **Mark:** the logo and app icons use the brand B indigo palette.
+- **Mark:** the logo and app icons use the brand B indigo palette (§1.1).
 
 ## 5. States
 
