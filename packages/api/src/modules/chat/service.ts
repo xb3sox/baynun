@@ -2171,7 +2171,9 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
         query,
         scoreThreshold: calibratedThreshold,
-        // Every embedding counts, a dropped part's too (#617).
+        // Every embedding counts, a dropped part's too (#617). One that
+        // settles after the reply is emitted is billed in ai_cost_event but
+        // absent from chat.budget, by design (owner decision on #852).
         onEmbeddingUsage: ({ tokens, costUsd }) =>
           meter.add("retrieve", { promptTokens: tokens, costUsd }),
       }),
