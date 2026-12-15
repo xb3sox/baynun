@@ -30,7 +30,13 @@ const CAPTURE_STYLE = `
   }
 `;
 
-/** Values that change per run or per day (dates), masked in the capture. */
+/**
+ * Values that change per run or per day (dates), masked in the capture.
+ * `fixVolatileText` swaps their text after it painted, so a mask the size of
+ * the new text can leave the old text's ink (Arabic glyph tails) outside it.
+ * Put `data-volatile` on a fixed-size box around the value (a table or grid
+ * cell), not on a shrink-to-fit inline element.
+ */
 const VOLATILE =
   "time, [data-volatile], .recharts-xAxis .recharts-cartesian-axis-ticks";
 
