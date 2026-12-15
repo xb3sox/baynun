@@ -59,6 +59,18 @@ const createCheckoutSession = async (
   }
 };
 
+const expireOpenSubscriptionCheckouts = async (customerId: string) => {
+  for await (const session of stripe().checkout.sessions.list({
+    customer: customerId,
+    status: "open",
+    limit: 100,
+  })) {
+    if (session.mode === "subscription") {
+      await stripe().checkout.sessions.expire(session.id);
+    }
+  }
+};
+
 const getCheckoutSession = async (sessionId: string) => {
   try {
     return await stripe().checkout.sessions.retrieve(sessionId, {
@@ -153,6 +165,12 @@ export const checkout = async ({
           code: "billing:error.subscriptionAlreadyActive",
         });
       }
+    }
+
+    // Each open checkout stays payable, so two tabs could start two renewing
+    // subscriptions: expire the unpaid ones before opening a new one (#846).
+    if (variant.model === BillingModel.RECURRING) {
+      await expireOpenSubscriptionCheckouts(stripeCustomer.id);
     }
 
     const price = await getPriceIdByVariantId(variant.id);

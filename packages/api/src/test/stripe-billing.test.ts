@@ -58,11 +58,26 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
     checkout: {
       sessions: {
         create: (params: Record<string, unknown>) => {
-          stripeStub.sessions.push(params);
+          const id = `cs_test_${++n}`;
+          stripeStub.sessions.push({ ...params, id, status: "open" });
           return Promise.resolve({
-            id: `cs_test_${++n}`,
-            url: `https://checkout.stripe.com/c/pay/cs_test_${n}`,
+            id,
+            url: `https://checkout.stripe.com/c/pay/${id}`,
           });
+        },
+        // Like the SDK's list: awaitable and auto-paginating.
+        list: ({ customer, status }: { customer: string; status: string }) => {
+          const data = stripeStub.sessions.filter(
+            (s) => s.customer === customer && s.status === status,
+          );
+          return Object.assign(Promise.resolve({ data, has_more: false }), {
+            [Symbol.asyncIterator]: () => data.values(),
+          });
+        },
+        expire: (id: string) => {
+          const session = stripeStub.sessions.find((s) => s.id === id);
+          if (session) session.status = "expired";
+          return Promise.resolve(session);
         },
       },
     },
@@ -268,6 +283,20 @@ describe("Stripe launch billing (#839)", () => {
     const res = await checkout(owner, "topup-1000");
     expect(res.status).toBe(403);
     expect(stripeStub.sessions.length).toBe(before);
+  });
+
+  it("expires the unpaid checkout when another opens (no two payable subscriptions)", async () => {
+    const first = await checkout(owner, "starter-month-sar");
+    const second = await checkout(owner, "growth-month-sar");
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const open = stripeStub.sessions.filter(
+      (s) => s.customer === customerId && s.status === "open",
+    );
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      line_items: [{ price: "price_test_growth_month", quantity: 1 }],
+    });
   });
 
   it("activates the subscription when the signed checkout completes", async () => {
