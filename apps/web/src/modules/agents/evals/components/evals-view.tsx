@@ -187,7 +187,11 @@ export function EvalsView({ agentId }: { agentId: string }) {
             disabled={isRunning || scenarios.length === 0}
             onClick={() => start.mutate()}
           >
-            {isRunning ? <Spinner aria-hidden /> : <Icons.SendHorizontal />}
+            {isRunning ? (
+              <Spinner aria-hidden />
+            ) : (
+              <Icons.SendHorizontal aria-hidden className="rtl:-scale-x-100" />
+            )}
             {isRunning
               ? t("agents.evals.run.running")
               : t("agents.evals.run.start")}
@@ -479,8 +483,11 @@ export function EvalsView({ agentId }: { agentId: string }) {
 function RunSummaryRow({ run }: { run: EvalRunSummary }) {
   const { t, i18n } = useTranslation("dashboard");
   const when = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   }).format(new Date(run.createdAt));
 
   return (

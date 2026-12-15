@@ -59,9 +59,11 @@ export function dateTileParts(
 
 /** "3 Dec 2026" in the UI language. */
 export function formatDate(value: string | Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }
 
 /** IANA zone ids this browser knows, always including the current one. */
