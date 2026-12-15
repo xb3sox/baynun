@@ -23,6 +23,8 @@ import type { TraceSpanInput } from "../modules/core/contracts";
 const spans = vi.hoisted(() => [] as TraceSpanInput[]);
 /** Retrieval finds nothing: the turn is refused without a model call. */
 const retrieval = vi.hoisted(() => ({ isEmpty: false }));
+/** The reply stream breaks after its first delta (an incomplete turn). */
+const stream = vi.hoisted(() => ({ breaks: false }));
 
 const USAGE = {
   inputTokens: {
@@ -50,6 +52,10 @@ function fakeModel() {
           async pull(controller) {
             await new Promise((r) => setTimeout(r, 20));
             if (i === 0) controller.enqueue({ type: "text-start", id: "t" });
+            if (stream.breaks && i === 1) {
+              controller.error(new Error("provider stream broke"));
+              return;
+            }
             if (i < 6) {
               controller.enqueue({
                 type: "text-delta",
@@ -89,24 +95,29 @@ vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
     >();
   return {
     ...actual,
-    retrieveWorkspaceChunks: async () => ({
-      chunks: retrieval.isEmpty
-        ? []
-        : [
-            {
-              chunkId: "chunk-budget",
-              score: 0.99,
-              denseScore: 0.99,
-              content: "We are open from 9am to 5pm, Sunday to Thursday.",
-              sourceId: "src-budget",
-            },
-          ],
-      maxDenseScore: retrieval.isEmpty ? 0 : 0.99,
-      retrievalMs: 3,
-      rerankMs: 1,
-      embeddingTokens: 8,
-      embeddingCostUsd: 0.000001,
-    }),
+    retrieveWorkspaceChunks: async (
+      input: Parameters<typeof actual.retrieveWorkspaceChunks>[0],
+    ) => {
+      input.onEmbeddingUsage?.({ tokens: 8, costUsd: 0.000001 });
+      return {
+        chunks: retrieval.isEmpty
+          ? []
+          : [
+              {
+                chunkId: "chunk-budget",
+                score: 0.99,
+                denseScore: 0.99,
+                content: "We are open from 9am to 5pm, Sunday to Thursday.",
+                sourceId: "src-budget",
+              },
+            ],
+        maxDenseScore: retrieval.isEmpty ? 0 : 0.99,
+        retrievalMs: 3,
+        rerankMs: 1,
+        embeddingTokens: 8,
+        embeddingCostUsd: 0.000001,
+      };
+    },
   };
 });
 
@@ -172,7 +183,7 @@ describe("reply budget (fake providers, real Postgres)", () => {
       channel: "playground",
       messages: [...history, { role: "user", content }],
     });
-    await res.text();
+    await res.text().catch(() => undefined);
   }
 
   /** The chat.budget span of each finished reply (written after the stream). */
@@ -233,5 +244,20 @@ describe("reply budget (fake providers, real Postgres)", () => {
     expect(reply!.steps.retrieve.promptTokens).toBe(8);
     expect(reply!.steps.generate.costUsd).toBe(0);
     expect(reply!.costUsd).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("a reply cut short records its reply budget too", async () => {
+    const before = spans.filter((s) => s.spanName === "chat.budget").length;
+    stream.breaks = true;
+    try {
+      await turn("When are you open?");
+    } finally {
+      stream.breaks = false;
+    }
+    const [reply] = (await budgetSpans(before + 1)).slice(before);
+    // The partial sentence was held back: the visitor saw no text.
+    expect(reply!.ttftMs).toBeNull();
+    expect(reply!.steps.generate.costUsd).toBeGreaterThan(0);
+    expect(reply!.steps.retrieve.promptTokens).toBe(8);
   }, 30_000);
 });

@@ -2171,6 +2171,9 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
         query,
         scoreThreshold: calibratedThreshold,
+        // Every embedding counts, a dropped part's too (#617).
+        onEmbeddingUsage: ({ tokens, costUsd }) =>
+          meter.add("retrieve", { promptTokens: tokens, costUsd }),
       }),
     DEFAULT_RETRIEVAL_LIMIT,
   );
@@ -2258,12 +2261,10 @@ async function runGroundedChatTurn(
   });
   meter.add("retrieve", {
     durationMs: retrieval.retrievalMs - (retrieval.rerankMs ?? 0),
-    promptTokens: retrieval.embeddingTokens ?? 0,
-    costUsd: retrieval.embeddingCostUsd ?? 0,
   });
   meter.add("rerank", { durationMs: retrieval.rerankMs ?? 0 });
   /** Emits this reply's per-step usage (#617) once it is answered. */
-  const emitReplyBudget = (ttftMs: number, model?: string) => {
+  const emitReplyBudget = (ttftMs: number | null, model?: string) => {
     const replyUsage = meter.finish({ ttftMs, totalMs: Date.now() - start });
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
@@ -2678,12 +2679,24 @@ async function runGroundedChatTurn(
           promptTokens,
           completionTokens,
           durationMs,
+          ttftMs,
         }) => {
           stopWatching();
           const estimatedCostUsd = gateway.calculateCost(
             answeredModel,
             promptTokens,
             completionTokens,
+          );
+          // Cut-short turns count too: null when the visitor saw no text.
+          meter.add("generate", {
+            durationMs,
+            promptTokens,
+            completionTokens,
+            costUsd: estimatedCostUsd,
+          });
+          emitReplyBudget(
+            ttftMs === undefined ? null : generateStartedMs + ttftMs,
+            answeredModel,
           );
           await db.insert(aiCostEvent).values({
             workspaceId: input.workspaceId,

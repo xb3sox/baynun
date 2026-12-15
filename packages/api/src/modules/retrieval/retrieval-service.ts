@@ -138,6 +138,11 @@ export async function retrieveWorkspaceChunks(
     dimensions?: number;
     limit?: number;
     scoreThreshold?: number;
+    /**
+     * The query embedding's usage, reported as soon as it is paid for: a
+     * search that fails or is dropped later still cost it (#617).
+     */
+    onEmbeddingUsage?: (usage: { tokens: number; costUsd: number }) => void;
   },
   deps: {
     embedder?: IEmbeddingProvider;
@@ -223,6 +228,10 @@ export async function retrieveWorkspaceChunks(
     embedOutput.model,
     embedOutput.totalTokens,
   );
+  input.onEmbeddingUsage?.({
+    tokens: embedOutput.totalTokens,
+    costUsd: embeddingCostUsd,
+  });
   if (isMeteredEmbedding(embedOutput.model, embedOutput.totalTokens)) {
     try {
       await db.insert(aiCostEvent).values({
