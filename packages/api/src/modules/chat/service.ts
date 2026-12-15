@@ -2372,8 +2372,9 @@ async function runGroundedChatTurn(
       output: { refused: true },
       durationMs: totalDurationMs,
     });
-    // The refusal is the whole reply: its first text is its last.
-    emitReplyBudget(totalDurationMs);
+    // The refusal is the whole reply, sent once it is stored: its first
+    // text is its last.
+    emitReplyBudget(Date.now() - start);
     const res = createStaticStreamResponse(refusal.refusalText);
     res.headers.set("X-Conversation-Id", convId);
     res.headers.set("X-Visitor-Token", visitorToken);
