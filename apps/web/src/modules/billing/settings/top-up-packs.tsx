@@ -40,7 +40,13 @@ export const TopUpPacks = ({
 
   const checkout = useMutation({
     ...billing.mutations.checkout.create,
-    onSuccess: ({ url }) => router.push(url),
+    onSuccess: ({ url }) => {
+      if (!url) {
+        toast.add({ title: t("error.checkout"), type: "error" });
+        return;
+      }
+      router.push(url);
+    },
     onError: () => toast.add({ title: t("error.checkout"), type: "error" }),
   });
 

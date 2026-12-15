@@ -47,7 +47,9 @@ const GOOD: Record<string, string> = {
   AI_EMBEDDING_PROVIDER: "openai",
   MOYASAR_SECRET_KEY: "sk_live_fake",
   MOYASAR_WEBHOOK_SECRET: "a-fake-webhook-secret-of-16+",
-  // A live key needs a complete ZATCA seller profile (#144).
+  STRIPE_SECRET_KEY: "sk_live_stripe_fake",
+  STRIPE_WEBHOOK_SECRET: "whsec_fake",
+  // A live Moyasar key needs a complete ZATCA seller profile (#144).
   ZATCA_SELLER_NAME_AR: "شركة واصل للتقنية",
   ZATCA_SELLER_VAT_NUMBER: "310123456700003",
   ZATCA_SELLER_ADDRESS_LINE_1: "8228 طريق الملك فهد، حي العليا",
@@ -107,8 +109,8 @@ describe("validateProductionConfig", () => {
       "NODEMAILER_PORT",
       "NODEMAILER_USER",
       "NODEMAILER_PASSWORD",
-      "MOYASAR_SECRET_KEY",
-      "MOYASAR_WEBHOOK_SECRET",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
     ];
     for (const name of required) {
       expect(names(without(name))).toEqual([name]);
@@ -165,7 +167,13 @@ describe("validateProductionConfig", () => {
 
     it("rejects an unfilled template placeholder", () => {
       expect(
-        names(withValue({ MOYASAR_SECRET_KEY: "<your-moyasar-secret-key>" })),
+        names(withValue({ STRIPE_SECRET_KEY: "<your-stripe-secret-key>" })),
+      ).toEqual(["STRIPE_SECRET_KEY"]);
+      expect(
+        namesFor(
+          withValue({ MOYASAR_SECRET_KEY: "<your-moyasar-secret-key>" }),
+          "moyasar",
+        ),
       ).toEqual(["MOYASAR_SECRET_KEY"]);
     });
   });
@@ -421,30 +429,50 @@ describe("validateProductionConfig", () => {
   });
 
   describe("billing provider groups", () => {
-    const stripe = {
-      STRIPE_SECRET_KEY: "sk_live_stripe_fake",
-      STRIPE_WEBHOOK_SECRET: "whsec_fake",
-    };
     const moyasarKeys = ["MOYASAR_SECRET_KEY", "MOYASAR_WEBHOOK_SECRET"];
     const stripeKeys = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
 
-    it("checks the provider this build selects by default", () => {
-      expect(SELECTED_BILLING_PROVIDER).toBe("moyasar");
-      expect(names(without(...moyasarKeys))).toEqual(moyasarKeys);
+    it("checks the provider this build selects by default (Stripe, #839)", () => {
+      expect(SELECTED_BILLING_PROVIDER).toBe("stripe");
+      expect(names(without(...stripeKeys))).toEqual(stripeKeys);
+      expect(names(without(...moyasarKeys))).toEqual([]);
     });
 
     it("requires the Moyasar keys when Moyasar is selected, even with Stripe keys set", () => {
       expect(namesFor(GOOD, "moyasar")).toEqual([]);
-      expect(
-        namesFor({ ...without(...moyasarKeys), ...stripe }, "moyasar"),
-      ).toEqual(moyasarKeys);
+      expect(namesFor(without(...moyasarKeys), "moyasar")).toEqual(moyasarKeys);
     });
 
     it("requires the Stripe keys when Stripe is selected, even with Moyasar keys set", () => {
+      expect(namesFor(without(...moyasarKeys), "stripe")).toEqual([]);
+      expect(namesFor(without(...stripeKeys), "stripe")).toEqual(stripeKeys);
+    });
+
+    it("validates the Stripe key formats", () => {
       expect(
-        namesFor({ ...without(...moyasarKeys), ...stripe }, "stripe"),
-      ).toEqual([]);
-      expect(namesFor(GOOD, "stripe")).toEqual(stripeKeys);
+        namesFor(
+          withValue({
+            STRIPE_SECRET_KEY: "pk_live_x",
+            STRIPE_WEBHOOK_SECRET: "x",
+          }),
+          "stripe",
+        ),
+      ).toEqual(stripeKeys);
+      for (const key of ["sk_test_x", "sk_live_x", "rk_live_x"]) {
+        expect(
+          namesFor(withValue({ STRIPE_SECRET_KEY: key }), "stripe"),
+        ).toEqual([]);
+      }
+      // Template and CI samples never pass outside a local run.
+      expect(
+        namesFor(
+          withValue({
+            STRIPE_SECRET_KEY: "sk_test_placeholder",
+            STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
+          }),
+          "stripe",
+        ),
+      ).toEqual(stripeKeys);
     });
 
     it("ignores a stray Moyasar group when Stripe is selected", () => {
@@ -452,7 +480,6 @@ describe("validateProductionConfig", () => {
         namesFor(
           {
             ...without(...moyasarKeys),
-            ...stripe,
             MOYASAR_SECRET_KEY: "abc",
             MOYASAR_WEBHOOK_SECRET: "short",
           },
@@ -463,17 +490,23 @@ describe("validateProductionConfig", () => {
 
     it("validates the Moyasar group", () => {
       expect(
-        names({
-          ...GOOD,
-          MOYASAR_WEBHOOK_SECRET: "short",
-          MOYASAR_PUBLISHABLE_KEY: "nope",
-        }),
+        namesFor(
+          {
+            ...GOOD,
+            MOYASAR_WEBHOOK_SECRET: "short",
+            MOYASAR_PUBLISHABLE_KEY: "nope",
+          },
+          "moyasar",
+        ),
       ).toEqual(["MOYASAR_PUBLISHABLE_KEY", "MOYASAR_WEBHOOK_SECRET"]);
-      expect(names({ ...GOOD, MOYASAR_SECRET_KEY: "abc" })).toEqual([
-        "MOYASAR_SECRET_KEY",
-      ]);
       expect(
-        names({ ...GOOD, MOYASAR_PUBLISHABLE_KEY: "pk_test_abc" }),
+        namesFor({ ...GOOD, MOYASAR_SECRET_KEY: "abc" }, "moyasar"),
+      ).toEqual(["MOYASAR_SECRET_KEY"]);
+      expect(
+        namesFor(
+          { ...GOOD, MOYASAR_PUBLISHABLE_KEY: "pk_test_abc" },
+          "moyasar",
+        ),
       ).toEqual([]);
     });
 
@@ -481,11 +514,19 @@ describe("validateProductionConfig", () => {
       const ci = {
         MOYASAR_SECRET_KEY: "sk_test_ci_not_a_real_key",
         MOYASAR_WEBHOOK_SECRET: "ci_only_not_a_real_moyasar_webhook_secret",
+        STRIPE_SECRET_KEY: "sk_test_ci_not_a_real_key",
+        STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
       };
-      expect(names({ ...GOOD, ...ci })).toEqual(moyasarKeys);
-      expect(
-        names({ ...GOOD, ...ci, ...LOCAL, ALLOW_LOCAL_PRODUCTION: "true" }),
-      ).toEqual([]);
+      expect(namesFor({ ...GOOD, ...ci }, "moyasar")).toEqual(moyasarKeys);
+      expect(namesFor({ ...GOOD, ...ci }, "stripe")).toEqual(stripeKeys);
+      for (const provider of ["moyasar", "stripe"] as const) {
+        expect(
+          namesFor(
+            { ...GOOD, ...ci, ...LOCAL, ALLOW_LOCAL_PRODUCTION: "true" },
+            provider,
+          ),
+        ).toEqual([]);
+      }
     });
   });
 
@@ -505,6 +546,8 @@ describe("validateProductionConfig", () => {
           },
         ],
       );
+      // Stripe (#839): Stripe invoices and receipts, ZATCA off, so a live
+      // key is not gated on ZATCA flows.
       for (const key of ["sk_live_stripe_fake", "rk_live_stripe_fake"]) {
         expect(
           validateProductionConfig(
@@ -512,8 +555,8 @@ describe("validateProductionConfig", () => {
             "server",
             "stripe",
             stubbed,
-          ).map((i) => i.name),
-        ).toEqual(["STRIPE_SECRET_KEY"]);
+          ),
+        ).toEqual([]);
       }
     });
 
@@ -566,13 +609,11 @@ describe("validateProductionConfig", () => {
             "server",
             "stripe",
             [],
-          )
-            .map((i) => i.name)
-            .sort(),
-        ).toEqual(sellerRequired);
+          ),
+        ).toEqual([]);
       }
       // One missing or invalid detail is enough, and is named.
-      expect(names(without("ZATCA_SELLER_CITY"))).toEqual([
+      expect(namesFor(without("ZATCA_SELLER_CITY"), "moyasar")).toEqual([
         "ZATCA_SELLER_CITY",
       ]);
       const invalid = validateProductionConfig(
@@ -582,6 +623,7 @@ describe("validateProductionConfig", () => {
           ZATCA_INVOICE_PREFIX: "bad prefix!",
         }),
         "web",
+        "moyasar",
       );
       expect(invalid.map((i) => i.name).sort()).toEqual([
         "ZATCA_INVOICE_PREFIX",
@@ -662,15 +704,16 @@ describe("validateProductionConfig", () => {
     });
 
     it("allows the billing sandbox only for a local run", () => {
-      expect(names(withValue({ BILLING_PROVIDER: "sandbox" }))).toEqual([
+      const moyasar = (source: EnvSource) => namesFor(source, "moyasar");
+      expect(moyasar(withValue({ BILLING_PROVIDER: "sandbox" }))).toEqual([
         "BILLING_PROVIDER",
       ]);
-      expect(names(withValue({ BILLING_PROVIDER: "stripe" }))).toEqual([
+      expect(moyasar(withValue({ BILLING_PROVIDER: "stripe" }))).toEqual([
         "BILLING_PROVIDER",
       ]);
       // A public URL is never a local run, even with the flag.
       expect(
-        names(
+        moyasar(
           withValue({
             ALLOW_LOCAL_PRODUCTION: "true",
             BILLING_PROVIDER: "sandbox",
@@ -679,7 +722,7 @@ describe("validateProductionConfig", () => {
       ).toEqual(["BILLING_PROVIDER"]);
       // The E2E suite: a production build on localhost.
       expect(
-        names({
+        moyasar({
           ...GOOD,
           ...LOCAL,
           ALLOW_LOCAL_PRODUCTION: "true",
@@ -687,11 +730,9 @@ describe("validateProductionConfig", () => {
         }),
       ).toEqual([]);
       expect(
-        names({ ...GOOD, ...LOCAL, BILLING_PROVIDER: "sandbox" }),
+        moyasar({ ...GOOD, ...LOCAL, BILLING_PROVIDER: "sandbox" }),
       ).toContain("BILLING_PROVIDER");
-      expect(
-        validateProductionConfig(withValue({ BILLING_PROVIDER: "moyasar" })),
-      ).toEqual([]);
+      expect(moyasar(withValue({ BILLING_PROVIDER: "moyasar" }))).toEqual([]);
     });
 
     it("rejects rate-limit multipliers above 1", () => {

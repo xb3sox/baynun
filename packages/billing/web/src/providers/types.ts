@@ -95,14 +95,15 @@ export interface RetentionOffers {
  * Providers whose cancel and plan changes live in their hosted portal: the
  * cancel flow records the survey, then sends the payer there to finish.
  */
-export const PORTAL_RETENTION = {
-  retention: { pause: false, downgrade: false },
-  canChangeRenewal: () => Promise.resolve(false),
-  checkCancelable: () => Promise.resolve(),
-} as const satisfies Pick<
+export const PORTAL_RETENTION: Pick<
   BillingProviderStrategy,
   "retention" | "canChangeRenewal" | "checkCancelable"
->;
+> = {
+  retention: { pause: false, downgrade: false },
+  // Typed by the contract so callers passing ids still type-check.
+  canChangeRenewal: () => Promise.resolve(false),
+  checkCancelable: () => Promise.resolve(),
+};
 
 export interface BillingProviderStrategy {
   provider: BillingProvider;

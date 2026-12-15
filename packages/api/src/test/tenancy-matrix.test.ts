@@ -98,6 +98,11 @@ vi.mock("@workspace/billing-web/server", async (importOriginal) => ({
   getBillingPortal: async () => ({ url: "https://portal.invalid/" }),
   getUsage: async () => ({ usage: 0, start: new Date(), end: new Date() }),
 }));
+// The checkout probe buys a top-up pack, sold only where Moyasar is
+// selected (#839): pin Moyasar's capabilities so the route is reached.
+vi.mock("@workspace/billing-web/provider", () =>
+  import("./pin-moyasar").then((m) => m.moyasarProvider()),
+);
 
 const ORIGIN = "http://localhost:3000";
 const FOREIGN_VOICE_CODE = "246810";

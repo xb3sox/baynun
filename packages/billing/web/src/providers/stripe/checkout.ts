@@ -1,11 +1,14 @@
 import {
   BillingConfigVariant,
+  BillingModel,
   BillingType,
   findVariantById,
+  isSubscriptionActive,
 } from "@workspace/billing";
 import {
   getCustomerByExternalId,
   getOrganizationBillableSeatsCount,
+  getSubscriptionsByCustomerId,
   upsertOrder,
 } from "@workspace/billing/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -16,6 +19,7 @@ import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
 import { toPaymentStatus } from "./mappers/to-billing-status";
 import { toCheckoutMode } from "./mappers/to-checkout-mode";
+import { getPriceIdByVariantId, toVariantId } from "./price";
 import { stripe } from "./sdk";
 import {
   getPromotionCode,
@@ -96,7 +100,7 @@ export const checkoutStatusChangeHandler = async (
   }
 
   const checkoutSession = await getCheckoutSession(session.id);
-  const variantId = checkoutSession.line_items?.data[0]?.price?.id;
+  const variantId = toVariantId(checkoutSession.line_items?.data[0]?.price);
 
   if (!variantId) {
     throw new HttpException(HttpStatusCode.NOT_FOUND, {
@@ -135,11 +139,23 @@ export const checkout = async ({
       });
     }
 
-    const { stripeCustomer } = await createOrRetrieveCustomer({
+    const { customer, stripeCustomer } = await createOrRetrieveCustomer({
       referenceId,
       email: user.email,
     });
 
+    // A Stripe subscription renews by itself: a second one beside a live
+    // period would bill twice (#839). Plan changes go through the portal.
+    if (variant.model === BillingModel.RECURRING && customer) {
+      const subscriptions = await getSubscriptionsByCustomerId(customer.id);
+      if (subscriptions.some((s) => isSubscriptionActive(s))) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "billing:error.subscriptionAlreadyActive",
+        });
+      }
+    }
+
+    const price = await getPriceIdByVariantId(variant.id);
     const code = discount?.code ? await getPromotionCode(discount.code) : null;
     const quantity = await getCheckoutQuantity({ variant, referenceId });
 
@@ -152,7 +168,7 @@ export const checkout = async ({
       },
       line_items: [
         {
-          price: variant.id,
+          price,
           ...(quantity ? { quantity } : {}),
         },
       ],
@@ -177,6 +193,8 @@ export const checkout = async ({
     return { url: session.url };
   } catch (e) {
     logger.error(e);
+    // Our own refusals (unknown variant, live subscription) keep their status.
+    if (e instanceof HttpException) throw e;
     throw new HttpException(HttpStatusCode.INTERNAL_SERVER_ERROR);
   }
 };

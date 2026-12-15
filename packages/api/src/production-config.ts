@@ -325,17 +325,27 @@ export function validateProductionConfig(
       );
     }
   } else {
-    need("STRIPE_SECRET_KEY");
-    need("STRIPE_WEBHOOK_SECRET");
+    need("STRIPE_SECRET_KEY", {
+      schema: z.string().regex(/^(sk|rk)_(test|live)_\S+$/),
+      hint: "must look like sk_test_..., sk_live_... or rk_live_...",
+    });
+    need("STRIPE_WEBHOOK_SECRET", {
+      schema: z.string().regex(/^whsec_\S+$/),
+      hint: "must look like whsec_...",
+    });
   }
-  // Live billing (#144): a live key takes real money, and every payment,
-  // refund and void then needs its tax document. Refused while a ZATCA flow
-  // required for launch is still a stub (`zatca/readiness.ts`), or while
-  // invoicing is off because the seller profile is incomplete
+  // Live billing (#144): a live Moyasar key takes real money, and every
+  // payment, refund and void then needs its ZATCA tax document. Refused while
+  // a ZATCA flow required for launch is still a stub (`zatca/readiness.ts`),
+  // or while invoicing is off because the seller profile is incomplete
   // (`zatca/seller.ts`): then no invoice or credit note is ever issued.
-  const secretKey =
-    billingProvider === "moyasar" ? "MOYASAR_SECRET_KEY" : "STRIPE_SECRET_KEY";
-  if (/^(sk|rk)_live_/.test(value(source, secretKey) ?? "")) {
+  // Stripe (#839) sells as Brngt LLC with Stripe's own invoices and
+  // receipts; ZATCA is off there, so it gates nothing.
+  const secretKey = "MOYASAR_SECRET_KEY";
+  if (
+    billingProvider === "moyasar" &&
+    /^(sk|rk)_live_/.test(value(source, secretKey) ?? "")
+  ) {
     if (zatcaStubs.length > 0) {
       add(
         secretKey,

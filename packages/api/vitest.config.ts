@@ -13,6 +13,9 @@ export default mergeConfig(
         BILLING_PROVIDER: "moyasar",
         MOYASAR_SECRET_KEY: "sk_test_ci_not_a_real_key",
         MOYASAR_WEBHOOK_SECRET: "ci_only_not_a_real_moyasar_webhook_secret",
+        // Stripe is the selected provider (#839); its tests stub the SDK.
+        STRIPE_SECRET_KEY: "sk_test_ci_not_a_real_key",
+        STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
       },
       coverage: {
         // Vitest 4 only reports files a test loads; list every source file so
