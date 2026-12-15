@@ -1,4 +1,6 @@
-# Wasil — Operational Runbooks & Observability Guide
+# Baynun — Operational Runbooks & Observability Guide
+
+Purpose: telemetry, settings, invoices, cost and margin alerts. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -8,7 +10,7 @@
 
 ## 1. Observability Stack & Telemetry
 
-Wasil integrates telemetry into the `@workspace/monitoring` and `@workspace/shared/logger` pipelines:
+Baynun integrates telemetry into the `@workspace/monitoring` and `@workspace/shared/logger` pipelines:
 
 ```
 [Application Events] ──► Pino Structured JSON Logs ──► stdout / CloudWatch / Datadog
@@ -68,6 +70,8 @@ All AI interactions and vector retrieval operations emit OpenTelemetry (OTEL) st
   3. Operator can temporarily pause the affected agent from the Agent Studio dashboard (`status = 'paused'`).
 
 ## 3. Tax invoices (ZATCA phase 1 format)
+
+> **After launch (#73, #839).** Launch billing is Stripe via Brngt LLC, which issues Stripe invoices and receipts; this section applies once Moyasar and ZATCA return.
 
 > **Review required before real use.** This code generates invoices in the
 > ZATCA phase 1 (generation) format. It is not a compliance certification. An
@@ -172,11 +176,11 @@ The two templates (`.env.example`, `apps/web/.env.example`) document every varia
 
 Optional integrations (Chatwoot, OpenTelemetry, Sentry, analytics, OAuth providers) are validated by their own presets only when set.
 
-**Billing provider (Moyasar)**: the billing webhook is served at `/api/billing/webhook/<provider>`, so with Moyasar selected it is `<URL>/api/billing/webhook/moyasar` (there is no Stripe webhook route). Register it on the Moyasar dashboard with the `MOYASAR_WEBHOOK_SECRET` value as the secret token and the `payment_paid`, `payment_failed`, `payment_refunded` and `payment_voided` events. Set the Moyasar keys on the web app **and** the worker: the worker runs payment reconciliation only while Moyasar is selected and `MOYASAR_SECRET_KEY` is set. Test keys (`sk_test_`) run the same code against Moyasar's test environment. A live secret key (`sk_live_`) is refused while a ZATCA flow required for launch is still a stub or the ZATCA seller profile is incomplete (section 3); the web build checks this too, so pass the `ZATCA_SELLER_*` build args (`docs/runbooks/deploy.md`). Seat sync and usage metering are no-ops with Moyasar (flat plans only).
+**Billing provider (Moyasar)** (until #846 merges; launch billing is Stripe via Brngt LLC, #839): the billing webhook is served at `/api/billing/webhook/<provider>`, so with Moyasar selected it is `<URL>/api/billing/webhook/moyasar` (there is no Stripe webhook route). Register it on the Moyasar dashboard with the `MOYASAR_WEBHOOK_SECRET` value as the secret token and the `payment_paid`, `payment_failed`, `payment_refunded` and `payment_voided` events. Set the Moyasar keys on the web app **and** the worker: the worker runs payment reconciliation only while Moyasar is selected and `MOYASAR_SECRET_KEY` is set. Test keys (`sk_test_`) run the same code against Moyasar's test environment. A live secret key (`sk_live_`) is refused while a ZATCA flow required for launch is still a stub or the ZATCA seller profile is incomplete (section 3); the web build checks this too, so pass the `ZATCA_SELLER_*` build args (`docs/runbooks/deploy.md`). Seat sync and usage metering are no-ops with Moyasar (flat plans only).
 
 **Running a production build on a developer machine or in CI** (the E2E job does this against `http://localhost:3000`): set `ALLOW_LOCAL_PRODUCTION=true`. It relaxes only the https/non-localhost URL rule and the rate-limit-multiplier rule, and only while `URL` itself is a localhost URL, so it has no effect on a public deployment. CI and the E2E harness (`apps/web/playwright.config.ts`, `.github/workflows/tests.yml`) supply explicit, public, non-secret test values for the secrets the templates intentionally do not ship; those values are accepted only for such a local run.
 
-**Deployment checklist**: set every setting above in the host's environment (Vercel project env for the web app, the container env for the worker) for the Production environment, including at build time, since `next build` runs the same check; the check runs again at every start, which is the guarantee (a cached build does not re-run it). The worker runs the same check without the web-only settings. Do not pass secrets to an image build as `ARG`/`ENV` (they end up in image metadata): use BuildKit secret mounts, or build on the host that holds them. The images are built from the committed `apps/web/Dockerfile` and `apps/worker/Dockerfile` (secrets as BuildKit `--secret` mounts, non-secret settings as build args; see `docs/runbooks/deploy.md`), which CI builds and smoke-tests in `.github/workflows/docker-images.yml`. The former `turbo gen docker` template was removed (#218): it built with `SKIP_ENV_VALIDATION=1` and no values, so its image failed the production check at `next build`, and running it would have overwritten the committed `apps/web/Dockerfile` and `.dockerignore`.
+**Deployment checklist**: set every setting above in the host's environment (Secret Manager for the Cloud Run web service and worker pool, see `infra/gcp/README.md`) for the Production environment, including at build time, since `next build` runs the same check; the check runs again at every start, which is the guarantee (a cached build does not re-run it). The worker runs the same check without the web-only settings. Do not pass secrets to an image build as `ARG`/`ENV` (they end up in image metadata): use BuildKit secret mounts, or build on the host that holds them. The images are built from the committed `apps/web/Dockerfile` and `apps/worker/Dockerfile` (secrets as BuildKit `--secret` mounts, non-secret settings as build args; see `docs/runbooks/deploy.md`), which CI builds and smoke-tests in `.github/workflows/docker-images.yml`. The former `turbo gen docker` template was removed (#218): it built with `SKIP_ENV_VALIDATION=1` and no values, so its image failed the production check at `next build`, and running it would have overwritten the committed `apps/web/Dockerfile` and `.dockerignore`.
 
 ## 5. Database lock and idle-transaction timeouts
 

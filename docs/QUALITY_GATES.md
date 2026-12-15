@@ -1,4 +1,6 @@
-# Wasil — Quality Gates & Verification Standards
+# Baynun — Quality Gates & Verification Standards
+
+Purpose: CI gates and measured baselines. Last reviewed: 2026-12-15.
 
 **Version:** 1.1.0  
 **Date:** 2026-12-05  

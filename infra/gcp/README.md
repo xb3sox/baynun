@@ -1,6 +1,8 @@
-# Wasil on Google Cloud (me-central2)
+# Baynun on Google Cloud (me-central2)
 
-Terraform for one Wasil environment (`staging` by default, or `production`) in **me-central2 (Dammam)**, so customer data stays in Saudi Arabia (PDPL, issue #135). The deploy workflows are [`.github/workflows/deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) (every push to `main`) and [`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml) (manual, owner approval, see [Production](#production)); the release steps and rollback are in [`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md#google-cloud-staging-me-central2).
+Purpose: Terraform for Google Cloud me-central2. Last reviewed: 2026-12-15.
+
+Terraform for one Baynun environment (`staging` by default, or `production`) in **me-central2 (Dammam)**, so customer data stays in Saudi Arabia (PDPL, issue #135). The deploy workflows are [`.github/workflows/deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) (every push to `main`) and [`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml) (manual, owner approval, see [Production](#production)); the release steps and rollback are in [`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md#google-cloud-staging-me-central2).
 
 **Status:** `terraform fmt` and `terraform validate` pass. It has **not been applied** to a real project yet: the first apply is the real test.
 

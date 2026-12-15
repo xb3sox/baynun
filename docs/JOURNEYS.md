@@ -1,4 +1,6 @@
-# Wasil — Essential User Journeys & Interaction Specifications
+# Baynun — Essential User Journeys & Interaction Specifications
+
+Purpose: core user journeys as sequence diagrams. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -25,7 +27,7 @@ sequenceDiagram
     autonumber
     actor Elena as Agent Builder
     actor Marcus as Knowledge Manager
-    participant App as Wasil Dashboard
+    participant App as Baynun Dashboard
     participant Backend as Ingestion Engine
 
     Elena->>App: Creates new Agent ("Support Guide")
@@ -49,8 +51,8 @@ sequenceDiagram
     autonumber
     actor Alex as Website Visitor
     participant Host as Customer Website
-    participant Widget as Wasil Widget
-    participant API as Wasil Public Chat API
+    participant Widget as Baynun Widget
+    participant API as Baynun Public Chat API
 
     Alex->>Host: Browses website
     Host->>Widget: Loads widget.js asynchronously
@@ -70,8 +72,8 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Alex as Website Visitor
-    participant Widget as Wasil Widget
-    participant API as Wasil API
+    participant Widget as Baynun Widget
+    participant API as Baynun API
     participant Chatwoot as Chatwoot Helpdesk
     actor Tariq as Human Support Agent
 
@@ -93,7 +95,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Elena as Operator
-    participant App as Wasil Dashboard
+    participant App as Baynun Dashboard
 
     Elena->>App: Opens "Improve -> Unresolved Inquiries"
     App-->>Elena: Surfaces 14 customer queries where agent answered with refusal

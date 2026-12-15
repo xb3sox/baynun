@@ -1,4 +1,6 @@
-# Wasil — Product-Owned Adapter Contracts & Interfaces
+# Baynun — Product-Owned Adapter Contracts & Interfaces
+
+Purpose: adapter interfaces the product owns. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -16,7 +18,7 @@ To prevent vendor lock-in, maintain strict tenant isolation, and ensure high tes
 1. **Workspace Context:** Every method call must receive a verified `workspaceId` as an explicit parameter or within its execution context.
 2. **Runtime Validation:** All inputs and outputs across adapter boundaries must be validated with Zod schemas.
 3. **No Tenancy Authority Leakage:** External services never dictate user identity, membership, workspace boundary, or authorization.
-4. **Resilience:** Adapters must enforce bounded timeouts, maximum retries with exponential backoff, and normalize external errors into Wasil's standard `DomainException` taxonomy.
+4. **Resilience:** Adapters must enforce bounded timeouts, maximum retries with exponential backoff, and normalize external errors into Baynun's standard `DomainException` taxonomy.
 
 ---
 

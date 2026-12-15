@@ -1,4 +1,6 @@
-# Wasil — GitHub Governance & CI/CD Security
+# Baynun — GitHub Governance & CI/CD Security
+
+Purpose: branch protection, CI/CD and supply-chain security. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  

@@ -1,5 +1,7 @@
 # Base code, architecture & security — relluma (new wasil base)
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 **Summary**
 
 - Tenant isolation is the strongest part. Every org-scoped route sits under `/api/organizations/:id/...` and is guarded by `enforceMembership` or `enforceOrganizationPermission(id)`. Handlers re-check `agentId` against `workspaceId`, and every SQL statement I read filters by `workspace_id` (plus `agent_id` where it applies). **No cross-tenant IDOR found.** SSRF guard, secrets vault, job claiming and webhook dedup are also solid.

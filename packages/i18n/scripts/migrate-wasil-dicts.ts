@@ -6,7 +6,7 @@
  * tag `archive/legacy-v1`), read with `git show` so the repo keeps no copy of
  * the old app. Fetch the tag first if your clone lacks it.
  *
- * Steps (docs/audit/02-port-map.md section F):
+ * Steps (docs/archive/audit/02-port-map.md section F):
  * 1. Deep-merge the dicts in the legacy load order, so the `*fix` overlays win
  *    exactly as they did at runtime. `mission` is dropped, and so are
  *    `SUPERSEDED_SECTIONS` (already ported by hand).

@@ -1,11 +1,13 @@
-# Wasil one-pager
+# Baynun one-pager
+
+Purpose: AR/EN one-pager for prospects. Last reviewed: 2026-12-15.
 
 Copy the section in the prospect's language. ⏳ lines wait on owner decisions
 in #121, so leave them out until those are made.
 
 ## العربية
 
-**واصل: مساعد خدمة العملاء العربي لمتجرك**
+**بَيْنُون: مساعد خدمة العملاء العربي لمتجرك**
 
 **المشكلة:** الأسئلة نفسها تتكرر طوال الليل: «وين طلبي؟»، الاسترجاع،
 المقاسات، الشحن. الرسائل التي لا يُرد عليها تعني مبيعات ضائعة، والبوتات العامة
@@ -35,7 +37,7 @@ in #121, so leave them out until those are made.
 
 ## English
 
-**Wasil: your store's Arabic customer-support agent**
+**Baynun: your store's Arabic customer-support agent**
 
 **Problem:** the same questions come in all night: "where is my order?",
 returns, sizes, shipping. Missed messages mean lost sales, and generic bots

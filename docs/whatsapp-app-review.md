@@ -1,5 +1,7 @@
 # WhatsApp Business — Meta app-review submission package (ISSUE-030)
 
+Purpose: Meta app-review package for WhatsApp. Last reviewed: 2026-12-15.
+
 > Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them.
 
 **Status: READY TO FILE, NOT SUBMITTED** — filing requires Meta Business
@@ -23,12 +25,12 @@ is the single source the operator follows when the credentials arrive.
 
 ## 2. Webhook configuration (what Meta's dashboard asks for)
 
-| Field          | Value                                                       | Notes                                                                                                                                                                                               |
-| -------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Callback URL   | `https://<production-domain>/api/webhooks/whatsapp`         | Route is live since ISSUE-012: HMAC `x-hub-signature-256` over raw bytes, `timingSafeEqual`, fail-closed 503 when `WHATSAPP_APP_SECRET` unset, 401 on tampered/missing signature, 1MB payload guard |
-| Verify token   | generated at wiring time; stored as `WHATSAPP_VERIFY_TOKEN` | GET verification handshake (hub.challenge echo) — same route                                                                                                                                        |
-| App secret     | `WHATSAPP_APP_SECRET` env (config.ts, F-21 — never in code) | Signs `x-hub-signature-256`                                                                                                                                                                         |
-| Webhook fields | `messages`                                                  | Inbound message + status events; tenant routing via the promoted `phoneNumberId` column                                                                                                             |
+| Field          | Value                                              | Notes                                                                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Callback URL   | `https://<production-domain>/api/whatsapp/webhook` | One route for every workspace (`packages/api/src/modules/whatsapp/webhook.ts`): HMAC `x-hub-signature-256` over the raw bytes, 401 on a missing or wrong signature, 1 MB payload limit. Tenant routing by the payload's `phone_number_id`. |
+| Verify token   | shown once in **Channels → WhatsApp → Connect**    | Generated per connection; only its SHA-256 is stored (`channel_connection.verify_token_hash`). Answers the GET handshake (`hub.challenge` echo) on the same route.                                                                         |
+| App secret     | entered in the same Connect form                   | Stored per connection, encrypted (`channel_connection.app_secret_encrypted`, like the access token) with `SECRETS_ENCRYPTION_KEY`. Signs `x-hub-signature-256`. There are no `WHATSAPP_*` env variables.                                   |
+| Webhook fields | `messages`                                         | Inbound message + status events; tenant routing via the promoted `phoneNumberId` column                                                                                                                                                    |
 
 ## 3. Permissions list + justifications (as entered in the review form)
 
@@ -44,10 +46,10 @@ templates beyond that window are §5 of `whatsapp-templates.md`.
 
 ## 4. Demo-video script (screen recording, 2–3 min, English or Arabic)
 
-1. **(0:00–0:20) Problem** — "Wasil AI gives Saudi businesses an AI customer
+1. **(0:00–0:20) Problem** — "Baynun AI gives Saudi businesses an AI customer
    service agent. This demo shows the WhatsApp channel: a real customer
    message flowing into the business inbox and the agent's reply."
-2. **(0:20–0:50) Connect** — In the Wasil dashboard, open **Channels →
+2. **(0:20–0:50) Connect** — In the Baynun dashboard, open **Channels →
    WhatsApp**, enter the business phone number, connect. Show the
    _pending approval_ state (honest status — the number awaits Meta's
    quality check).

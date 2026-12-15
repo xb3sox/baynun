@@ -1,4 +1,6 @@
-# Wasil — Threat Model
+# Baynun — Threat Model
+
+Purpose: attack surfaces and the controls in code. Last reviewed: 2026-12-15.
 
 **Version:** 1.1.0  
 **Date:** 2026-12-05  
@@ -9,7 +11,7 @@
 
 ## 1. System threat landscape
 
-Wasil answers public visitors from a business's own documents. The main attack surfaces are: the public chat (widget, hosted chat, WhatsApp), uploaded or crawled knowledge, outbound HTTP (crawler, tools, MCP), and the authenticated dashboard.
+Baynun answers public visitors from a business's own documents. The main attack surfaces are: the public chat (widget, hosted chat, WhatsApp), uploaded or crawled knowledge, outbound HTTP (crawler, tools, MCP), and the authenticated dashboard.
 
 ```
    Visitor chat  ─┐                    ┌─ Uploaded files / crawled pages
@@ -86,7 +88,7 @@ Tests: `packages/api/src/test/security-isolation.test.ts` ("blocks SSRF private/
 
 ### 3.5 MCP and tools
 
-MCP servers are **remote HTTP endpoints** the owner configures; Wasil calls them with JSON-RPC `tools/call` through safe-http (`tools/executor.ts`). Wasil does not run MCP servers, so there is no container sandbox. Controls in code: owner-only management (`agent:tools`), Zod argument validation, approval gate for mutation tools, secret redaction, SSRF guard. Chat-driven tool calls and a spec-compliant MCP client: #45.
+MCP servers are **remote HTTP endpoints** the owner configures; Baynun calls them with JSON-RPC `tools/call` through safe-http (`tools/executor.ts`). Baynun does not run MCP servers, so there is no container sandbox. Controls in code: owner-only management (`agent:tools`), Zod argument validation, approval gate for mutation tools, secret redaction, SSRF guard. Chat-driven tool calls and a spec-compliant MCP client: #45.
 
 ### 3.6 Webhooks
 

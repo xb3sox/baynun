@@ -1,4 +1,6 @@
-# Wasil — Backup, Recovery & Disaster Restoration Guide
+# Baynun — Backup, Recovery & Disaster Restoration Guide
+
+Purpose: backups and restore drills. Last reviewed: 2026-12-15.
 
 **Version:** 1.2.0  
 **Date:** 2026-12-12  

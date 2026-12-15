@@ -1,4 +1,6 @@
-# Wasil — Engineering & Contribution Guide
+# Baynun — Engineering & Contribution Guide
+
+Purpose: engineering and contribution guide. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  

@@ -1,5 +1,7 @@
 # 15-minute demo call
 
+Purpose: 15-minute demo call script. Last reviewed: 2026-12-15.
+
 This extends `docs/GO_TO_MARKET.md` §1 and §3. Before the call, open the
 store's demo agent and three of its real questions (shipping, returns, an
 order question).
@@ -17,17 +19,17 @@ order question).
 
 ## Objection answers
 
-| Objection                            | Answer                                                                                                                                                           | Source                 |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| "AI makes things up."                | It answers from your content and can show the source. When your sources don't cover a question, it's set up to decline and offer your team. Let's try one now.   | C1, C4                 |
-| "My customers write in dialect."     | Our Arabic test set asks the same question in MSA and in Saudi dialect, and both reach the same passage. Ask the demo yourself, in your customers' words.        | C6, C7                 |
-| "Setup is hard."                     | Your demo agent is already built from your public pages. Going live means adding your site as a source and pasting the widget.                                   | C39                    |
-| "It's expensive."                    | Start on the free plan, no card. Your first workspace gets Growth free for 14 days. ⏳ Paid prices once approved.                                                | C9, C10                |
-| "I need WhatsApp."                   | WhatsApp hasn't launched yet. Today the agent runs on your website. I won't promise a date.                                                                      | C17                    |
-| "Where is my data hosted?"           | We haven't published where customer data is hosted yet. If that's a requirement for you, I'll put you in touch with the owner before you rely on it.             | C19                    |
-| "Is it PDPL compliant?"              | Our PDPL review isn't finished, so we don't claim compliance. Our privacy policy explains how we handle data today.                                              | C21                    |
-| "How is it different from Chatbase?" | Use only the allowed phrases in the #124 review: Wasil is built Arabic-first; compare the sourced facts on our comparison page. Never say "better" or "cheaper". | #124                   |
-| "Who else uses it?"                  | We're onboarding our first stores now, so we have no customer names to share yet.                                                                                | `hasCustomerProof` off |
+| Objection                            | Answer                                                                                                                                                            | Source                 |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| "AI makes things up."                | It answers from your content and can show the source. When your sources don't cover a question, it's set up to decline and offer your team. Let's try one now.    | C1, C4                 |
+| "My customers write in dialect."     | Our Arabic test set asks the same question in MSA and in Saudi dialect, and both reach the same passage. Ask the demo yourself, in your customers' words.         | C6, C7                 |
+| "Setup is hard."                     | Your demo agent is already built from your public pages. Going live means adding your site as a source and pasting the widget.                                    | C39                    |
+| "It's expensive."                    | Start on the free plan, no card. Your first workspace gets Growth free for 14 days. ⏳ Paid prices once approved.                                                 | C9, C10                |
+| "I need WhatsApp."                   | WhatsApp hasn't launched yet. Today the agent runs on your website. I won't promise a date.                                                                       | C17                    |
+| "Where is my data hosted?"           | We haven't published where customer data is hosted yet. If that's a requirement for you, I'll put you in touch with the owner before you rely on it.              | C19                    |
+| "Is it PDPL compliant?"              | Our PDPL review isn't finished, so we don't claim compliance. Our privacy policy explains how we handle data today.                                               | C21                    |
+| "How is it different from Chatbase?" | Use only the allowed phrases in the #124 review: Baynun is built Arabic-first; compare the sourced facts on our comparison page. Never say "better" or "cheaper". | #124                   |
+| "Who else uses it?"                  | We're onboarding our first stores now, so we have no customer names to share yet.                                                                                 | `hasCustomerProof` off |
 
 ## Don't say
 

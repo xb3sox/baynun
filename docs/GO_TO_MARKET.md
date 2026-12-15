@@ -1,7 +1,9 @@
-# Wasil — Go-to-Market Playbook
+# Baynun — Go-to-Market Playbook
+
+Purpose: ICP, pricing, launch dates and launch plan (the one place for these facts). Last reviewed: 2026-12-15.
 
 **Status:** DRAFT. The owner approves it in #351. Prices are pending #350, and every public claim is pending #121.
-**Dates:** beta 2027-01-05 · public launch 2027-01-26 · Ramadan starts ~2027-02-08.
+**Dates:** beta 2027-01-05 · launch 2027-01-26 as a paid, invite-only beta sold by Brngt LLC on Stripe (#839) · Ramadan starts ~2027-02-08.
 
 ## 1. ICP and positioning
 
@@ -24,9 +26,9 @@
 | "Price"                         | Free plan; SAR pricing; no Meta markup; quota with a soft cap.                                 |
 | "Where is my data?"             | Only the claims approved in #121.                                                              |
 
-## 2. Pricing (pending #350)
+## 2. Pricing
 
-- Free / Starter SAR 149 / Growth SAR 449. The plan is a conversation quota with a soft cap (#106).
+- Free / Starter SAR 149 / Growth SAR 449 (decided in #350, 2026-12-06). At launch each plan also has a USD price for visitors outside Saudi Arabia (#839, 2026-12-15). The plan is a conversation quota with a soft cap (#106).
 - **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
 - Show the VAT treatment clearly on the pricing page (#115).
 
@@ -68,14 +70,14 @@ Post by post, 2027-01-05 → 2027-02-04: [marketing/launch-calendar.md](./market
 
 ## 6. Operations
 
-| Area             | Setup                                           | Issue      |
-| ---------------- | ----------------------------------------------- | ---------- |
-| Payments         | Moyasar, SAR, invoices; ZATCA scope decided     | #144       |
-| Support          | Help center + Wasil-run inbox, first reply < 4h | #353       |
-| Onboarding       | Lifecycle emails                                | #127       |
-| Analytics        | Activation funnel + KPIs                        | #352       |
-| Infra/monitoring | Backups, alerts, load test, status page         | #142       |
-| Legal            | Privacy, ToS, refund, DPA                       | #118, #121 |
+| Area             | Setup                                                                   | Issue          |
+| ---------------- | ----------------------------------------------------------------------- | -------------- |
+| Payments         | Stripe via Brngt LLC, SAR and USD; Moyasar, mada and ZATCA after launch | #839, #72, #73 |
+| Support          | Help center + Baynun-run inbox, first reply < 4h                        | #353           |
+| Onboarding       | Lifecycle emails                                                        | #127           |
+| Analytics        | Activation funnel + KPIs                                                | #352           |
+| Infra/monitoring | Backups, alerts, load test, status page                                 | #142           |
+| Legal            | Privacy, ToS, refund, DPA                                               | #118, #121     |
 
 ## 7. KPIs
 

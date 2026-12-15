@@ -1,5 +1,7 @@
 # Incident response runbook
 
+Purpose: severity levels, triage and customer messages. Last reviewed: 2026-12-15.
+
 **Issue:** #705 · **Go-live gate:** G26 ([go-live](go-live.md)) · **Last reviewed:** 2026-12-12
 
 What the on-call person does in the first hour of an incident: how bad it is,
@@ -20,11 +22,11 @@ one workspace. Support tickets use S1 to S4 ([support
 playbook](support-playbook.md#4-escalation-by-severity)): S1 opens a SEV1 or
 SEV2 incident, an S2 affecting many workspaces opens a SEV2 or SEV3.
 
-| Level    | Meaning                                                                      | Examples from Wasil                                                                                                                                                                                                         | First response                                                     | Status page and customer updates                                                            |
-| -------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| **SEV1** | Wasil is down or unsafe for many workspaces, or personal data may be exposed | Web app or `/api/ready` down; widget chat down on all sites; one workspace sees another's data; a leaked secret (`SECRETS_ENCRYPTION_KEY`, database password, Moyasar or Meta key); wrong charges to many owners; data lost | On-call acknowledges within **15 min**, any hour; backup at 15 min | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
-| **SEV2** | A core flow is broken for many workspaces, with no workaround                | WhatsApp sends stuck in the outbox; payments not settling (webhook or reconciliation failing); knowledge files not indexing; sign-in failing; AI replies failing for all agents                                             | On-call acknowledges within **15 min**, any hour                   | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
-| **SEV3** | Degraded or limited: one workspace, one channel, or a workaround exists      | Widget slow but answering; one workspace's WhatsApp number disconnected; Salla sync failing; invoices delayed; a worker job retrying but completing                                                                         | Same business day (KSA)                                            | Status page only if customers notice; reply to affected owners via support                  |
+| Level    | Meaning                                                                       | Examples from Baynun                                                                                                                                                                                                        | First response                                                     | Status page and customer updates                                                            |
+| -------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| **SEV1** | Baynun is down or unsafe for many workspaces, or personal data may be exposed | Web app or `/api/ready` down; widget chat down on all sites; one workspace sees another's data; a leaked secret (`SECRETS_ENCRYPTION_KEY`, database password, Moyasar or Meta key); wrong charges to many owners; data lost | On-call acknowledges within **15 min**, any hour; backup at 15 min | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
+| **SEV2** | A core flow is broken for many workspaces, with no workaround                 | WhatsApp sends stuck in the outbox; payments not settling (webhook or reconciliation failing); knowledge files not indexing; sign-in failing; AI replies failing for all agents                                             | On-call acknowledges within **15 min**, any hour                   | First update within **15 min** of confirming, then **every 30 min** until resolved, AR + EN |
+| **SEV3** | Degraded or limited: one workspace, one channel, or a workaround exists       | Widget slow but answering; one workspace's WhatsApp number disconnected; Salla sync failing; invoices delayed; a worker job retrying but completing                                                                         | Same business day (KSA)                                            | Status page only if customers notice; reply to affected owners via support                  |
 
 Targets match go-live **G23** (status page: first update within 15 min, then
 every 30 min, in Arabic and English) and **G24** (named on-call and backup,
@@ -48,13 +50,13 @@ the incident channel at the start.
 Escalation path (names are kept by the owner in the private on-call document
 from G24, not in this repo):
 
-| Step | Who                               | When                                                                                      |
-| ---- | --------------------------------- | ----------------------------------------------------------------------------------------- |
-| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                          |
-| 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                         |
-| 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund             |
-| 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible             |
-| 5    | Vendors                           | Google Cloud support, Moyasar, Meta (WhatsApp), the AI provider: when the fault is theirs |
+| Step | Who                               | When                                                                                                            |
+| ---- | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                                                |
+| 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                                               |
+| 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund                                   |
+| 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible                                   |
+| 5    | Vendors                           | Google Cloud support, Stripe (Moyasar after launch), Meta (WhatsApp), the AI provider: when the fault is theirs |
 
 ## 3. First-hour checklist
 
@@ -132,7 +134,7 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    clone, see [`deploy.md`](deploy.md#rollback-on-gcp)), and is a
    SEV1 decided by the incident lead and the owner.
 
-7. **Vendor checks** when the fault looks outside Wasil: Moyasar dashboard
+7. **Vendor checks** when the fault looks outside Baynun: Stripe dashboard (Moyasar after launch)
    (webhook deliveries), Meta WhatsApp Manager (number quality, template
    status), the AI provider's status page.
 8. **Post the first status update** (section 5) within 15 min of confirming a
@@ -201,7 +203,7 @@ backup. Always SEV1.
   roll back. Do not delete logs or data to "clean up".
 - **Evidence to keep** (stored in the me-central2 project, access limited to
   the incident team):
-  - the timeline with UTC times, including **when Wasil became aware**;
+  - the timeline with UTC times, including **when Baynun became aware**;
   - Cloud Logging entries for the affected routes and time window (export to
     a locked bucket in me-central2 before retention removes them);
   - audit log rows for the affected workspaces (their keyed hashes need
@@ -217,8 +219,8 @@ backup. Always SEV1.
   consequences, what was done and the contact person. If not everything is
   known by then, notify with what is known and follow up.
 - **Notify affected people** without undue delay when the breach may harm
-  them, in Arabic and English, saying what happened, what data, what Wasil
-  did and what they can do. Where Wasil processes data for a workspace
+  them, in Arabic and English, saying what happened, what data, what Baynun
+  did and what they can do. Where Baynun processes data for a workspace
   owner (the owner's customers' conversations), tell the **affected
   workspace owners** first so they can meet their own duties, as the DPA
   says (#118).

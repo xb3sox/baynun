@@ -1,5 +1,7 @@
 # Pre-staging security findings register
 
+Purpose: security findings register for go-live gate G12. Last reviewed: 2026-12-15.
+
 **Issue:** #142 (go-live gate G12) · **Epic:** #23 · **As of:** 2026-12-08, `main` at `db4004b`
 
 This is the register that step 2 of the [security findings process](../runbooks/go-live.md#security-findings-process) asks for, before staging exists. It lists every security finding from the sources below once, with its severity, issue and status on `main`. G12 passes only when this register shows **0 open P0/P1**, the staging scan has been added, and `pnpm audit:deps` is green on the release commit.
@@ -18,7 +20,7 @@ This is the register that step 2 of the [security findings process](../runbooks/
 
 ## Sources and method
 
-1. **Pre-launch audit:** [`docs/AUDIT.md`](../AUDIT.md), the base code audit [`01-base-code.md`](01-base-code.md) and its Codex fact-check [`06-codex-review.md`](06-codex-review.md) (which confirmed BASE-01 to BASE-03). Every security-relevant `BASE-*` finding is listed with the issue that fixed it, and the fix was checked in the current code.
+1. **Pre-launch audit:** [`docs/archive/AUDIT.md`](../archive/AUDIT.md), the base code audit [`01-base-code.md`](../archive/audit/01-base-code.md) and its Codex fact-check [`06-codex-review.md`](../archive/audit/06-codex-review.md) (which confirmed BASE-01 to BASE-03). Every security-relevant `BASE-*` finding is listed with the issue that fixed it, and the fix was checked in the current code.
 2. **Codex security reviews:** the automatic review on each PR (PRs #321 to #457). Of 114 PRs with a Codex summary, the security review completed on 99 with a finding on one (#386). It failed on #422 (one e2e spec file, no app code) and was still running on #457 (open, tests only).
 3. **Codex code-review findings with security impact:** the 84 inline Codex comments on PRs #308 to #456. 16 carry a P1 badge. Six of them affect security (access control, data isolation, resource exhaustion, spend metering) and are listed below. The other ten are correctness or product issues (VAT, migrations, outbox, visual baselines, CI cost, renewals) and are not security findings.
 4. **Review verdicts on PRs:** the final Codex verdicts and owner-proxy reviews posted on PRs #146 to #447. Every item they left open with a security, privacy or abuse angle is listed below.
