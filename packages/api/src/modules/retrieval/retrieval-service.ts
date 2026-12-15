@@ -16,17 +16,16 @@ import {
   calculateEmbeddingCostUsd,
   isMeteredEmbedding,
 } from "../chat/model-gateway";
-import { assertWorkspaceId, rerankInputSchema } from "../core/contracts";
+import { assertWorkspaceId } from "../core/contracts";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import { createPgVectorStore } from "../knowledge/vector-store";
+import { createPassThroughReranker, rerankWithFallback } from "./rerank";
 
 import type { AiConfig, EmbeddingOrigin } from "../ai/provider";
 import type {
   IEmbeddingProvider,
   IReranker,
   IVectorStore,
-  RerankedResult,
-  RerankInput,
   VectorSearchResult,
 } from "../core/contracts";
 
@@ -116,29 +115,18 @@ export function assertSourcesQueryable(
   });
 }
 
-export function createPassThroughReranker(): IReranker {
-  return {
-    async rerank(input: RerankInput): Promise<RerankedResult[]> {
-      const parsed = rerankInputSchema.parse(input);
-      assertWorkspaceId(parsed.workspaceId);
-
-      return parsed.candidates
-        .filter((c) => c.initialScore >= 0)
-        .sort((a, b) => b.initialScore - a.initialScore)
-        .slice(0, parsed.topN)
-        .map((c) => ({
-          chunkId: c.chunkId,
-          relevanceScore: c.initialScore,
-          content: c.content,
-        }));
-    },
-  };
-}
+export { createPassThroughReranker } from "./rerank";
 
 export interface RetrievalOutput {
   chunks: VectorSearchResult[];
+  /** The whole search: embedding, vector search and rerank. */
   retrievalMs: number;
   maxDenseScore: number;
+  /** Of `retrievalMs`, the rerank's share (#617). */
+  rerankMs?: number;
+  /** The query embedding's tokens and cost (#617). */
+  embeddingTokens?: number;
+  embeddingCostUsd?: number;
 }
 
 export async function retrieveWorkspaceChunks(
@@ -150,6 +138,11 @@ export async function retrieveWorkspaceChunks(
     dimensions?: number;
     limit?: number;
     scoreThreshold?: number;
+    /**
+     * The query embedding's usage, reported as soon as it is paid for: a
+     * search that fails or is dropped later still cost it (#617).
+     */
+    onEmbeddingUsage?: (usage: { tokens: number; costUsd: number }) => void;
   },
   deps: {
     embedder?: IEmbeddingProvider;
@@ -235,6 +228,10 @@ export async function retrieveWorkspaceChunks(
     embedOutput.model,
     embedOutput.totalTokens,
   );
+  input.onEmbeddingUsage?.({
+    tokens: embedOutput.totalTokens,
+    costUsd: embeddingCostUsd,
+  });
   if (isMeteredEmbedding(embedOutput.model, embedOutput.totalTokens)) {
     try {
       await db.insert(aiCostEvent).values({
@@ -271,25 +268,43 @@ export async function retrieveWorkspaceChunks(
     scoreThreshold,
   });
 
+  const embeddingUsage = {
+    embeddingTokens: embedOutput.totalTokens,
+    embeddingCostUsd,
+  };
   if (rawResults.length === 0) {
     return {
       chunks: [],
       retrievalMs: Date.now() - start,
       maxDenseScore: 0,
+      rerankMs: 0,
+      ...embeddingUsage,
     };
   }
 
-  const reranked = await reranker.rerank({
-    workspaceId,
-    query: input.query,
-    candidates: rawResults.map((r) => ({
-      chunkId: r.chunkId,
-      content: r.content,
-      initialScore: r.score,
-    })),
-    topN: limit,
-    minScoreThreshold: 0,
-  });
+  // An optional step (#617): a slow or failing reranker keeps vector order.
+  const rerankStarted = Date.now();
+  const { results: reranked, status: rerankStatus } = await rerankWithFallback(
+    reranker,
+    {
+      workspaceId,
+      query: input.query,
+      candidates: rawResults.map((r) => ({
+        chunkId: r.chunkId,
+        content: r.content,
+        initialScore: r.score,
+      })),
+      topN: limit,
+      minScoreThreshold: 0,
+    },
+  );
+  const rerankMs = Date.now() - rerankStarted;
+  if (rerankStatus !== "reranked") {
+    logger.warn(
+      { workspaceId, agentId: input.agentId, rerankStatus, rerankMs },
+      "Rerank fell back to vector order",
+    );
+  }
 
   const byId = new Map(rawResults.map((r) => [r.chunkId, r]));
   const ordered = reranked
@@ -305,5 +320,7 @@ export async function retrieveWorkspaceChunks(
     chunks: ordered,
     retrievalMs: Date.now() - start,
     maxDenseScore,
+    rerankMs,
+    ...embeddingUsage,
   };
 }

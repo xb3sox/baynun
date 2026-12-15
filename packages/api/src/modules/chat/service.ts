@@ -167,6 +167,7 @@ import {
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
 } from "./refusal-guard";
+import { createReplyMeter } from "./reply-budget";
 import {
   createReplyContactAllowlist,
   createReplyScreen,
@@ -2078,7 +2079,14 @@ async function runGroundedChatTurn(
   const rewriteBudget = isPublicSurface
     ? PUBLIC_PROMPT_TOKEN_BUDGET
     : undefined;
+  // Per-step timing and cost of this reply (#617).
+  const meter = createReplyMeter();
   const recordRewriteUsage = async (usage: RewriteUsage) => {
+    meter.add("rewrite", {
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      costUsd: usage.estimatedCostUsd,
+    });
     await db.insert(aiCostEvent).values({
       workspaceId: input.workspaceId,
       agentId: input.foundAgent.id,
@@ -2102,6 +2110,7 @@ async function runGroundedChatTurn(
           onUsage: recordRewriteUsage,
         })
       : null;
+  meter.add("rewrite", { durationMs: firstTurnRewrite?.latencyMs ?? 0 });
   if (firstTurnRewrite && firstTurnRewrite.status !== "skipped") {
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
@@ -2137,6 +2146,7 @@ async function runGroundedChatTurn(
         ];
   // Per-step timing (#617): the follow-up rewrite gets its own span too.
   if (!firstTurnRewrite && modelHistory.length > 0 && !isFlaggedQuery) {
+    meter.add("rewrite", { durationMs: Date.now() - multiTurnRewriteStarted });
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
       traceId,
@@ -2161,6 +2171,11 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
         query,
         scoreThreshold: calibratedThreshold,
+        // Every embedding counts, a dropped part's too (#617). One that
+        // settles after the reply is emitted is billed in ai_cost_event but
+        // absent from chat.budget, by design (owner decision on #852).
+        onEmbeddingUsage: ({ tokens, costUsd }) =>
+          meter.add("retrieve", { promptTokens: tokens, costUsd }),
       }),
     DEFAULT_RETRIEVAL_LIMIT,
   );
@@ -2240,9 +2255,30 @@ async function runGroundedChatTurn(
     output: {
       matchesCount: retrieval.chunks.length,
       maxDenseScore: retrieval.maxDenseScore,
+      rerankMs: retrieval.rerankMs ?? 0,
+      embeddingCostUsd: retrieval.embeddingCostUsd ?? 0,
     },
     durationMs: retrieval.retrievalMs,
+    tokenCount: { prompt: retrieval.embeddingTokens ?? 0, completion: 0 },
   });
+  meter.add("retrieve", {
+    durationMs: retrieval.retrievalMs - (retrieval.rerankMs ?? 0),
+  });
+  meter.add("rerank", { durationMs: retrieval.rerankMs ?? 0 });
+  /** Emits this reply's per-step usage (#617) once it is answered. */
+  const emitReplyBudget = (ttftMs: number | null, model?: string) => {
+    const replyUsage = meter.finish({ ttftMs, totalMs: Date.now() - start });
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "chat.budget",
+      agentId: input.foundAgent.id,
+      model,
+      input: { conversationId: convId },
+      output: { ...replyUsage },
+      durationMs: replyUsage.totalMs,
+    });
+  };
 
   const refusalGuard = createGroundingRefusalGuard();
   // Grounding is judged on the sources the model will see; the injection
@@ -2338,6 +2374,9 @@ async function runGroundedChatTurn(
       output: { refused: true },
       durationMs: totalDurationMs,
     });
+    // The refusal is the whole reply, sent once it is stored: its first
+    // text is its last.
+    emitReplyBudget(Date.now() - start);
     const res = createStaticStreamResponse(refusal.refusalText);
     res.headers.set("X-Conversation-Id", convId);
     res.headers.set("X-Visitor-Token", visitorToken);
@@ -2527,7 +2566,9 @@ async function runGroundedChatTurn(
     replacement: refusalPhrase,
   });
   const screenAndLog: typeof screenReply = (sentence, sentBefore) => {
+    const screenStarted = performance.now();
     const result = screenReply(sentence, sentBefore);
+    meter.add("checks", { durationMs: performance.now() - screenStarted });
     if (result.replacement !== undefined || result.removed.length > 0) {
       logger.warn(
         {
@@ -2556,6 +2597,9 @@ async function runGroundedChatTurn(
   const stopWatching = watchAiTurn(aiTurn, () => turnAbort.abort());
   generationSignal.addEventListener("abort", stopWatching, { once: true });
 
+  // The gateway times first text from its own start; the visitor waited
+  // since the turn began (#617).
+  const generateStartedMs = Date.now() - start;
   const streamOutput = await gateway
     .streamText({
       workspaceId: input.workspaceId,
@@ -2580,15 +2624,24 @@ async function runGroundedChatTurn(
         promptTokens,
         completionTokens,
       }) => {
+        const cascadeCostUsd = gateway.calculateCost(
+          cascadeModel,
+          promptTokens,
+          completionTokens,
+        );
+        // The discarded cheap answer was paid for too (#617).
+        meter.add("generate", {
+          promptTokens,
+          completionTokens,
+          costUsd: cascadeCostUsd,
+        });
         await db.insert(aiCostEvent).values({
           workspaceId: input.workspaceId,
           agentId: input.foundAgent.id,
           model: cascadeModel,
           promptTokens,
           completionTokens,
-          estimatedCostUsd: gateway
-            .calculateCost(cascadeModel, promptTokens, completionTokens)
-            .toFixed(6),
+          estimatedCostUsd: cascadeCostUsd.toFixed(6),
         });
       },
       temperature: activeVersion?.temperature ?? 0.2,
@@ -2629,12 +2682,24 @@ async function runGroundedChatTurn(
           promptTokens,
           completionTokens,
           durationMs,
+          ttftMs,
         }) => {
           stopWatching();
           const estimatedCostUsd = gateway.calculateCost(
             answeredModel,
             promptTokens,
             completionTokens,
+          );
+          // Cut-short turns count too: null when the visitor saw no text.
+          meter.add("generate", {
+            durationMs,
+            promptTokens,
+            completionTokens,
+            costUsd: estimatedCostUsd,
+          });
+          emitReplyBudget(
+            ttftMs === undefined ? null : generateStartedMs + ttftMs,
+            answeredModel,
           );
           await db.insert(aiCostEvent).values({
             workspaceId: input.workspaceId,
@@ -2702,6 +2767,19 @@ async function runGroundedChatTurn(
             answeredModel,
             promptTokens,
             completionTokens,
+          );
+          meter.add("generate", {
+            durationMs,
+            promptTokens,
+            completionTokens,
+            costUsd: estimatedCostUsd,
+          });
+          // Before any storing that can fail: a paid reply always counts.
+          // A finished reply with no visible text never reached a first token.
+          const hasVisibleText = (streamedText ?? text).trim().length > 0;
+          emitReplyBudget(
+            hasVisibleText ? generateStartedMs + ttftMs : null,
+            answeredModel,
           );
           const spendWrite = db
             .insert(aiCostEvent)
