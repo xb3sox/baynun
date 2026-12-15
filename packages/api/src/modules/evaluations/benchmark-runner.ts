@@ -45,6 +45,7 @@ import {
 } from "../retrieval/retrieval-service";
 import { isRefusalText } from "./arabic-text";
 import { loadClarifySet, scoreClarifyRun } from "./clarify-eval";
+import { budgetStop, capCases, isEvalBudgetError } from "./eval-budget";
 import { DEFAULT_GATE_TOLERANCE } from "./eval-gate";
 import {
   ARABIC_EVAL_REFUSAL_PHRASE,
@@ -61,11 +62,14 @@ import {
 import type {
   EvaluationFixture,
   EvaluationScoreResult,
+  IModelGateway,
 } from "../core/contracts";
 import type {
   ClarifyBenchmarkReport,
   ClarifyCaseResponse,
 } from "./clarify-eval";
+import type { EvalBudget } from "./eval-budget";
+import type { FaithfulnessInput } from "./faithfulness-judge";
 import type {
   ArabicBenchmarkReport,
   ArabicCaseResponse,
@@ -217,6 +221,12 @@ export async function runGoldenSetBenchmark(
     datasetPath?: string;
     scoreThreshold?: number;
     commitSha?: string;
+    /** Live spend cap (#602/#604): the first n questions only. */
+    maxCases?: number;
+    /** Answers instead of the default gateway (a token-budgeted one in live runs). */
+    gateway?: IModelGateway;
+    /** Every generated answer with its retrieved sources (the claim judge, #604). */
+    onAnswer?: (answer: FaithfulnessInput) => void;
   } = {},
 ): Promise<RagasBenchmarkReport> {
   const datasetRaw = readFileSync(
@@ -224,6 +234,7 @@ export async function runGoldenSetBenchmark(
     "utf8",
   );
   const golden = goldenSetSchema.parse(JSON.parse(datasetRaw));
+  const questions = capCases(golden.questions, options.maxCases);
   const scoreThreshold = options.scoreThreshold ?? 0.4;
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
@@ -231,7 +242,7 @@ export async function runGoldenSetBenchmark(
   const sourceId = `src_eval_${runId}`;
 
   const embedder = createDefaultEmbeddingProvider();
-  const gateway = createDefaultModelGateway();
+  const gateway = options.gateway ?? createDefaultModelGateway();
   const refusalGuard = createGroundingRefusalGuard();
   const evaluator = createRagasEvaluationProvider();
 
@@ -305,7 +316,7 @@ export async function runGoldenSetBenchmark(
       generatedAnswer: string;
     }> = [];
 
-    for (const item of golden.questions) {
+    for (const item of questions) {
       const retrieval = await retrieveWorkspaceChunks({
         workspaceId: orgId,
         agentId,
@@ -331,21 +342,33 @@ export async function runGoldenSetBenchmark(
           chunks: retrieval.chunks,
         });
 
-        const stream = await gateway.streamText({
-          workspaceId: orgId,
-          agentId,
-          model: aiConfig.chatModel,
-          temperature: 0.2,
-          maxTokens: 300,
-          systemInstructions: prompt,
-          messages: [{ role: "user", content: item.question }],
-        });
+        let stream: Awaited<ReturnType<IModelGateway["streamText"]>>;
+        try {
+          stream = await gateway.streamText({
+            workspaceId: orgId,
+            agentId,
+            model: aiConfig.chatModel,
+            temperature: 0.2,
+            maxTokens: 300,
+            systemInstructions: prompt,
+            messages: [{ role: "user", content: item.question }],
+          });
+        } catch (error) {
+          // Token cap reached: score the questions answered so far.
+          if (isEvalBudgetError(error)) break;
+          throw error;
+        }
 
         let text = "";
         for await (const delta of stream.textStream) {
           text += delta;
         }
         generatedAnswer = text.trim() || DEFAULT_REFUSAL_PHRASE;
+        options.onAnswer?.({
+          answer: generatedAnswer,
+          contexts: rawContextStrings,
+          refusalPhrase: DEFAULT_REFUSAL_PHRASE,
+        });
       }
 
       const actuallyRefused =
@@ -941,6 +964,16 @@ export async function seedEvalWorkspace(input: {
   );
 }
 
+/** The run's result, or null once the eval token cap stopped it. */
+async function untilBudget<T>(run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isEvalBudgetError(error)) return null;
+    throw error;
+  }
+}
+
 /**
  * `deterministic` only when chat and embeddings both run on the fake
  * provider: live embeddings change retrieval, so a run with either live is
@@ -967,11 +1000,27 @@ export async function runArabicDialectBenchmark(
     model?: string;
     /** First-turn query rewrite as in the chat (issue #616); default on. */
     queryRewrite?: boolean;
+    /** Live spend cap (#602/#604): the first n dialect and n clarify cases. */
+    maxCases?: number;
+    /** Token cap: the gateway must be wrapped with it; rewrites are charged here. */
+    budget?: EvalBudget;
+    gateway?: IModelGateway;
+    /** Every generated dialect answer with its retrieved sources (#604). */
+    onAnswer?: (answer: FaithfulnessInput) => void;
   } = {},
 ): Promise<ArabicBenchmarkReport & { clarify: ClarifyBenchmarkReport }> {
   const queryRewrite = options.queryRewrite ?? true;
-  const { dataset, chunks } = loadArabicDialectSet(options.datasetPath);
-  const { dataset: clarifySet } = loadClarifySet(options.clarifyDatasetPath);
+  const loaded = loadArabicDialectSet(options.datasetPath);
+  const { chunks } = loaded;
+  const dataset = {
+    ...loaded.dataset,
+    cases: capCases(loaded.dataset.cases, options.maxCases),
+  };
+  const loadedClarify = loadClarifySet(options.clarifyDatasetPath);
+  const clarifySet = {
+    ...loadedClarify.dataset,
+    cases: capCases(loadedClarify.dataset.cases, options.maxCases),
+  };
   const model = options.model ?? aiConfig.chatModel;
   const scoreThreshold = options.scoreThreshold ?? DEFAULT_CALIBRATED_THRESHOLD;
   const runId = generateId();
@@ -980,7 +1029,7 @@ export async function runArabicDialectBenchmark(
   const sourceId = `src_eval_${runId}`;
   const chunkIdByContent = new Map(chunks.map((c) => [c.content, c.id]));
 
-  const gateway = createDefaultModelGateway();
+  const gateway = options.gateway ?? createDefaultModelGateway();
   const refusalGuard = createGroundingRefusalGuard();
 
   try {
@@ -998,9 +1047,19 @@ export async function runArabicDialectBenchmark(
     // One customer message, as a first turn on an agent with clarifying
     // questions on: grounded or loosely related sources reach the model.
     const answerQuestion = async (question: string) => {
+      if (options.budget?.isExhausted()) throw budgetStop();
       // Each case is a first turn: rewritten before retrieval, as in chat.
       const rewrite = queryRewrite
-        ? await rewriteFirstTurnQuery({ query: question })
+        ? await rewriteFirstTurnQuery({
+            query: question,
+            // Charged after it runs: a rewrite is small, so the cap can be
+            // passed by at most one rewrite.
+            onUsage: async (usage) => {
+              options.budget?.charge(
+                usage.promptTokens + usage.completionTokens,
+              );
+            },
+          })
         : null;
       if (rewrite) rewrites.push(rewrite);
       const retrieval = await retrieveForQueries(
@@ -1031,6 +1090,7 @@ export async function runArabicDialectBenchmark(
       });
       if (refusal.shouldRefuse && !weakTurn) {
         return {
+          contexts: [],
           response: {
             answer: ARABIC_EVAL_REFUSAL_PHRASE,
             refused: true,
@@ -1078,6 +1138,7 @@ export async function runArabicDialectBenchmark(
         answer === DEFAULT_REFUSAL_PHRASE;
       const citations = analyzeCitations(answer, retrieval.chunks.length);
       return {
+        contexts: retrieval.chunks.map((c) => c.content),
         response: {
           answer,
           refused,
@@ -1099,22 +1160,35 @@ export async function runArabicDialectBenchmark(
       };
     };
 
+    // Stops at the token cap; only the cases answered are scored.
     const responses: ArabicCaseResponse[] = [];
     for (const item of dataset.cases) {
-      const { response } = await answerQuestion(item.question);
+      const answered = await untilBudget(() => answerQuestion(item.question));
+      if (!answered) break;
+      const { response, contexts } = answered;
       responses.push({ caseId: item.id, ...response });
+      if (!response.refused) {
+        options.onAnswer?.({
+          answer: response.answer,
+          contexts,
+          refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
+        });
+      }
     }
+    dataset.cases = dataset.cases.slice(0, responses.length);
     // The dialect report's rewrite summary covers the dialect cases only.
     const dialectRewrites = [...rewrites];
     const clarifyResponses: ClarifyCaseResponse[] = [];
     for (const item of clarifySet.cases) {
-      const { response, clarified } = await answerQuestion(item.question);
+      const answered = await untilBudget(() => answerQuestion(item.question));
+      if (!answered) break;
       clarifyResponses.push({
         caseId: item.id,
-        answer: response.answer,
-        clarified,
+        answer: answered.response.answer,
+        clarified: answered.clarified,
       });
     }
+    clarifySet.cases = clarifySet.cases.slice(0, clarifyResponses.length);
 
     const system = options.model ? `wasil (${options.model})` : "wasil";
     // A catalog model's run is marked with its provider (issue #534).

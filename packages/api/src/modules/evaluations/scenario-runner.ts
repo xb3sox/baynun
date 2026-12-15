@@ -43,6 +43,7 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   retrieveWorkspaceChunks,
 } from "../retrieval/retrieval-service";
+import { budgetStop } from "./eval-budget";
 import {
   createReplaySimulator,
   isFeedbackCase,
@@ -57,6 +58,7 @@ import {
 } from "./scenario-play";
 
 import type { IModelGateway } from "../core/contracts";
+import type { EvalBudget } from "./eval-budget";
 import type { AgentResponder, CustomerSimulator } from "./scenario-play";
 import type {
   EvalRunStatus,
@@ -128,8 +130,17 @@ export async function createAgentResponder(input: {
   version: VersionRow;
   gateway: IModelGateway;
   recordUsage: UsageRecorder;
+  /**
+   * Live eval token cap: query rewrites run outside the gateway, so their
+   * usage is charged here (generations are reserved by the gateway).
+   */
+  budget?: EvalBudget;
   now?: Date;
 }): Promise<AgentResponder> {
+  const recordRewriteUsage: UsageRecorder = async (usage) => {
+    input.budget?.charge(usage.promptTokens + usage.completionTokens);
+    await input.recordUsage(usage);
+  };
   const { workspaceId, version } = input;
   const agentId = input.agent.id;
   const [orgRow] = await db
@@ -171,14 +182,14 @@ export async function createAgentResponder(input: {
         ? (
             await rewriteFirstTurnQuery({
               query: message,
-              onUsage: input.recordUsage,
+              onUsage: recordRewriteUsage,
             })
           ).queries
         : [
             await rewriteMultiTurnQuery({
               history: priorHistory,
               latestQuery: message,
-              onUsage: input.recordUsage,
+              onUsage: recordRewriteUsage,
             }),
           ];
     const retrieved = await retrieveForQueries(
@@ -312,6 +323,11 @@ export async function executeEvalRun(input: {
   gateway?: IModelGateway;
   simulator?: CustomerSimulator;
   now?: Date;
+  /**
+   * Live eval token cap (#602): query rewrites (outside the gateway) are
+   * charged to it, and no turn starts once it is reached.
+   */
+  budget?: EvalBudget;
 }): Promise<void> {
   const [run] = await db
     .select()
@@ -358,6 +374,7 @@ export async function executeEvalRun(input: {
       run.agentId,
       isLive,
     );
+    const { budget } = input;
     const gateway = input.gateway ?? createDefaultModelGateway();
     const simulator = createReplaySimulator(
       input.simulator ??
@@ -377,11 +394,13 @@ export async function executeEvalRun(input: {
       version,
       gateway,
       recordUsage,
+      budget,
       now: input.now,
     });
 
     // Keeps the run fresh while a long chat plays (see EVAL_RUN_STALE_MS).
     const respondAndBeat: AgentResponder = async (turn) => {
+      if (budget?.isExhausted()) throw budgetStop();
       const reply = await respond(turn);
       await touchRun(run.id);
       return reply;

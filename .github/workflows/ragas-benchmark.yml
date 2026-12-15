@@ -4,17 +4,44 @@ name: CI / Ragas Benchmark
 # only nightly, by hand, or on a pull request the owner labels `ragas` (issue #32).
 # It never runs on ordinary pushes or pull requests. Remove the label once the run
 # is done; each later push to a labelled PR re-runs it and costs again.
+#
+# Live evals (#602, #604, #610): a manual run with `live_evals` on runs only the
+# capped live suites (repeat-run consistency and policy adherence, the claim
+# faithfulness judge on the RAGAS and Arabic sets, and the cascade threshold
+# sweep once `eval:cascade` exists). Every model call reserves its worst case
+# from the `max_tokens` cap first, split evenly across the suites.
 on:
   schedule:
     - cron: "0 3 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      live_evals:
+        description: "Run the capped live eval suites (#602/#604/#610) instead of the benchmark"
+        type: boolean
+        default: false
+      max_cases:
+        description: "Max cases per suite (1-50)"
+        type: number
+        default: 5
+      max_tokens:
+        description: "Total token cap across all suites; reserved as an upper bound, actual use is lower (1000-5000000)"
+        type: number
+        default: 1500000
+      repeat:
+        description: "Scenario suite repeat count k for pass-all-k (1-10)"
+        type: number
+        default: 5
   pull_request:
     types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
 
 concurrency:
   # Adding some other label starts a skipped run; keep it out of the real run's group
   # so it cannot cancel a benchmark in progress.
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || 'run' }}
+  # A live-evals run has its own group so the nightly never cancels it (or it the nightly).
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || (inputs.live_evals && 'live' || 'run') }}
   cancel-in-progress: true
 
 env:
@@ -31,14 +58,19 @@ jobs:
     name: 📊 Ragas Benchmark
     runs-on: ubuntu-latest
     # Pull requests run only with the `ragas` label; a labeled event counts only for that label.
+    # A manual live-evals run skips the full benchmark (the live-evals job runs).
     if: >-
-      github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'ragas') &&
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.live_evals) ||
+      (github.event_name == 'pull_request' &&
+        contains(github.event.pull_request.labels.*.name, 'ragas') &&
         (github.event.action != 'labeled' || github.event.label.name == 'ragas'))
 
     steps:
       - name: ✅ Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 🔨 Setup
         uses: ./tooling/github/setup
@@ -78,11 +110,138 @@ jobs:
 
       - name: 📦 Upload benchmark report artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ragas-benchmark-report
           path: |
             reports/ragas-benchmark-report.md
             reports/arabic-dialect-report.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  live-evals:
+    name: 🧪 Live Evals (capped)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.live_evals
+    timeout-minutes: 90
+    env:
+      # Inputs reach the scripts as env vars only, never spliced into shell.
+      MAX_CASES: ${{ inputs.max_cases }}
+      MAX_TOKENS: ${{ inputs.max_tokens }}
+      REPEAT: ${{ inputs.repeat }}
+
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🧮 Check spend caps
+        id: caps
+        run: |
+          # Digits only, at most 7 (no 64-bit wrap), then the range.
+          check() { # name value min max
+            if ! [[ "$2" =~ ^[0-9]{1,7}$ ]] || (( 10#$2 < $3 || 10#$2 > $4 )); then
+              echo "::error::$1 must be an integer from $3 to $4 (got '$2')"; exit 1
+            fi
+          }
+          check max_cases "$MAX_CASES" 1 50
+          check max_tokens "$MAX_TOKENS" 1000 5000000
+          check repeat "$REPEAT" 1 10
+          suites=3
+          cascade=false
+          if grep -q '"eval:cascade"' packages/api/package.json; then
+            suites=4; cascade=true
+          fi
+          per_suite=$(( 10#$MAX_TOKENS / suites ))
+          # The CLIs get these checked, normalised values, never the raw inputs.
+          echo "max_cases=$(( 10#$MAX_CASES ))" >> "$GITHUB_OUTPUT"
+          echo "repeat=$(( 10#$REPEAT ))" >> "$GITHUB_OUTPUT"
+          echo "cascade=$cascade" >> "$GITHUB_OUTPUT"
+          echo "per_suite_tokens=$per_suite" >> "$GITHUB_OUTPUT"
+          {
+            echo "## 🧪 Live evals"
+            echo ""
+            echo "- Max cases per suite: $MAX_CASES"
+            echo "- Token cap: $MAX_TOKENS total, $per_suite per suite ($suites suites)"
+            echo "- Scenario repeat k: $REPEAT"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 🔨 Setup
+        uses: ./tooling/github/setup
+
+      - name: 📋 Setup environment
+        run: cp .env.example .env
+
+      - name: 🐘 Start services
+        uses: ./tooling/github/docker
+
+      - name: 🗄️ Migrate DB
+        run: |
+          pnpm with-env pnpm --filter @workspace/db db:migrate
+
+      # Each CLI appends its markdown report to the job summary itself.
+      - name: 🔁 Scenario consistency and policy adherence (#602)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:scenarios -- \
+            --repeat "$SUITE_REPEAT" --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/scenarios.md
+
+      - name: 🔎 Claim faithfulness, RAGAS set (#604)
+        if: ${{ !cancelled() }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:ragas -- \
+            --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/ragas-claims.md \
+            --trend-file reports/live-evals/ragas-trend.json
+
+      - name: 🔎 Claim faithfulness, Arabic set (#604)
+        if: ${{ !cancelled() }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:ar -- \
+            --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/arabic-claims.md
+
+      # #610: runs once a cascade sweep CLI (PR #804 and its follow-up) adds
+      # `eval:cascade`; it must accept the same --max-cases / --max-tokens caps.
+      - name: 🪜 Cascade escalation-threshold sweep (#610)
+        if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+          SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:cascade -- \
+            --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/cascade.md
+
+      - name: ⏭️ Note skipped cascade sweep
+        if: ${{ !cancelled() && steps.caps.outputs.cascade != 'true' }}
+        run: |
+          echo '_Cascade threshold sweep (#610) skipped: `eval:cascade` is not on this branch yet (PR #804)._' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📦 Upload live eval reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: live-eval-reports
+          path: reports/live-evals/
           if-no-files-found: warn
           retention-days: 30

@@ -16,12 +16,14 @@ import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
 import { evalGenerationMode, seedEvalWorkspace } from "./benchmark-runner";
+import { budgetStop, capCases, isEvalBudgetError } from "./eval-budget";
 import { arabicKnowledgeBaseSchema } from "./golden-arabic";
 import { createScriptedCustomerSimulator } from "./scenario-play";
 import { executeEvalRun } from "./scenario-runner";
 import { scoreConsistency, scorePolicyAdherence } from "./scenario-scoring";
 
 import type { IModelGateway } from "../core/contracts";
+import type { EvalBudget } from "./eval-budget";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
 import type { ConsistencySummary } from "./scenario-scoring";
@@ -88,9 +90,21 @@ export function loadScenarioSuite(suitePath: string = SUITE_PATH): {
 
 /** Plays the suite once and returns each scenario's score. */
 export async function runScenarioSuite(
-  options: { suitePath?: string; gateway?: IModelGateway } = {},
+  options: {
+    suitePath?: string;
+    gateway?: IModelGateway;
+    /** Live spend cap (#602): the first n scenarios only. */
+    maxCases?: number;
+    /** Token cap; a run it cut short throws (never scored as failures). */
+    budget?: EvalBudget;
+  } = {},
 ): Promise<ScenarioSuiteReport> {
-  const { suite, chunks } = loadScenarioSuite(options.suitePath);
+  const loaded = loadScenarioSuite(options.suitePath);
+  const { chunks } = loaded;
+  const suite = {
+    ...loaded.suite,
+    scenarios: capCases(loaded.suite.scenarios, options.maxCases),
+  };
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
   const agentId = `agt_eval_${runId}`;
@@ -144,7 +158,10 @@ export async function runScenarioSuite(
       runId: run.id,
       gateway: options.gateway,
       simulator: createScriptedCustomerSimulator(),
+      budget: options.budget,
     });
+    // Scenarios the cap stopped read as failed: the run is not a result.
+    if (options.budget?.isExhausted()) throw budgetStop();
 
     const [finished] = await db
       .select({ status: agentEvalRun.status, results: agentEvalRun.results })
@@ -239,6 +256,9 @@ export async function runScenarioSuiteRepeated(
       reports.push(report);
       runs.push(report.results);
     } catch (error) {
+      // A run cut off by the token cap is not a failing run: stop repeating
+      // (k shrinks to the runs that finished).
+      if (isEvalBudgetError(error)) break;
       logger.warn(
         {
           run: i + 1,

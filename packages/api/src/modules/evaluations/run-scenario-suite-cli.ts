@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { aiConfig } from "../ai/provider";
+import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   checkScenarioGate,
   DEFAULT_GATE_TOLERANCE,
@@ -10,8 +12,17 @@ import {
   writeEvalBaseline,
 } from "./eval-gate";
 import {
+  createEvalBudget,
+  formatBudgetLine,
+  isCappedRun,
+  isEvalBudgetError,
+  parseEvalCaps,
+  withTokenBudget,
+} from "./live-eval-budget";
+import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
+  loadScenarioSuite,
   runScenarioSuiteRepeated,
 } from "./scenario-suite";
 
@@ -21,6 +32,9 @@ import {
  *   eval:scenarios                         play the suite, gate it (exit 1 on a drop)
  *   eval:scenarios -- --record-baseline    store this run as its mode's baseline
  *   eval:scenarios -- --repeat 5           play it 5 times, report pass-all-5 (#602)
+ *   eval:scenarios -- --max-cases 3 --max-tokens 50000
+ *                                          live spend cap: first 3 scenarios, token
+ *                                          cap; a capped run is report only (no gate)
  *
  * Options: --report-out <file> (default reports/scenario-suite-report.md),
  * --baseline <file> (default docs/fixtures/eval-baseline.json), --repeat <k> (default 1;
@@ -67,17 +81,49 @@ async function main(): Promise<number> {
     ? resolve(repoRoot, options.baselinePath)
     : undefined;
   const baseline = loadEvalBaseline(baselinePath);
-  const { reports, consistency } = await runScenarioSuiteRepeated(
-    options.repeat,
-  );
+  const caps = parseEvalCaps(process.argv.slice(2));
+  const budget = createEvalBudget(caps.maxTokens);
+  const total = loadScenarioSuite().suite.scenarios.length;
+  const target = resolve(repoRoot, options.reportOut);
+  let suiteRun: Awaited<ReturnType<typeof runScenarioSuiteRepeated>>;
+  try {
+    suiteRun = await runScenarioSuiteRepeated(options.repeat, {
+      maxCases: caps.maxCases,
+      budget,
+      gateway: withTokenBudget(
+        createDefaultModelGateway(),
+        budget,
+        aiConfig.cascadeModel ? 2 : 1,
+      ),
+    });
+  } catch (error) {
+    if (!isEvalBudgetError(error)) throw error;
+    writeReport(
+      target,
+      `## Scenario suite\n\nThe token cap was reached before one full run finished: raise max_tokens or lower max_cases.\n${formatBudgetLine(budget, { run: 0, total })}`,
+    );
+    return 1;
+  }
+  const { reports, consistency } = suiteRun;
   const [report] = reports;
   if (!report) throw new Error("The scenario suite produced no run");
   const mode = report.generationMode;
+  // A capped run is report only: never gated or recorded as a baseline.
+  const isCapped = isCappedRun(caps, budget) || report.results.length < total;
 
   let markdown = formatScenarioSuiteTable(report);
   if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
+  markdown += formatBudgetLine(budget, {
+    run: report.results.length,
+    total,
+  });
+  if (reports.length < options.repeat) {
+    markdown += `\n_Repeats stopped on the token cap: ${reports.length} of ${options.repeat} runs._\n`;
+  }
   let exitCode = 0;
-  if (options.recordBaseline) {
+  if (isCapped) {
+    markdown += `\nCapped run (${report.results.length} of ${total} scenarios): report only, no gate or baseline.\n`;
+  } else if (options.recordBaseline) {
     baseline.scenarios[mode] = scenarioBaselineFromReport(report, {
       tolerance: DEFAULT_GATE_TOLERANCE[mode],
       recordedAt: new Date().toISOString(),
@@ -90,13 +136,16 @@ async function main(): Promise<number> {
     if (gate.status === "failed") exitCode = 1;
   }
 
-  const target = resolve(repoRoot, options.reportOut);
+  writeReport(target, markdown);
+  return exitCode;
+}
+
+function writeReport(target: string, markdown: string): void {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, markdown, "utf8");
   const stepSummaryPath = process.env.GITHUB_STEP_SUMMARY?.trim();
   if (stepSummaryPath) appendFileSync(stepSummaryPath, `${markdown}\n`, "utf8");
   process.stdout.write(markdown);
-  return exitCode;
 }
 
 main()

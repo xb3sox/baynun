@@ -25,8 +25,18 @@ import {
   responsesFromExternalAnswers,
   scoreArabicDialectRun,
 } from "./golden-arabic";
+import {
+  createEvalBudget,
+  formatBudgetLine,
+  formatClaimJudgeReport,
+  isCappedRun,
+  parseEvalCaps,
+  runClaimJudge,
+  withTokenBudget,
+} from "./live-eval-budget";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
+import type { FaithfulnessInput } from "./faithfulness-judge";
 import type { ArabicBenchmarkReport } from "./golden-arabic";
 
 /**
@@ -37,6 +47,10 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
  *   eval:ar -- --answers <file>               score answers from another product
  *   eval:ar -- --model <id>                   pipeline with that catalog model
  *                                             (issue #534: the golden-set gate)
+ *
+ * Live spend cap (#602/#604), pipeline runs only: --max-cases <n> (first n
+ * dialect and clarify cases), --max-tokens <n> (token cap), --claim-judge
+ * (claim-level faithfulness of the answers, #604). A capped run is report only.
  *
  * Options: --dataset <file>, --report-out <file> (default
  * reports/arabic-dialect-report.md), --baseline <file> (default
@@ -111,6 +125,10 @@ async function main(): Promise<number> {
   }
 
   let report: ArabicBenchmarkReport;
+  const caps = parseEvalCaps(process.argv.slice(2));
+  // Fewer cases than the baseline's: report only, never gated or recorded.
+  let isCapped = false;
+  let extra = "";
   // Clarifying questions (issue #622): pipeline runs only.
   let clarify: ClarifyBenchmarkReport | null = null;
   if (options.answersPath) {
@@ -135,21 +153,49 @@ async function main(): Promise<number> {
     const { runArabicDialectBenchmark } = await import("./benchmark-runner");
     // --no-query-rewrite: the pipeline without the first-turn rewrite
     // (issue #616), to compare a run with and without it.
+    const { aiConfig } = await import("../ai/provider");
+    const { createDefaultModelGateway } = await import("../chat/model-gateway");
+    const budget = createEvalBudget(caps.maxTokens);
+    const gateway = withTokenBudget(
+      createDefaultModelGateway(),
+      budget,
+      aiConfig.cascadeModel ? 2 : 1,
+    );
+    const answers: FaithfulnessInput[] = [];
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
       queryRewrite: !process.argv.includes("--no-query-rewrite"),
+      maxCases: caps.maxCases,
+      budget,
+      gateway,
+      onAnswer: (answer) => answers.push(answer),
     });
     report = run;
     clarify = run.clarify;
+    const total = loadArabicDialectSet(datasetPath).dataset.cases.length;
+    isCapped = isCappedRun(caps, budget) || run.cases.length < total;
+    if (caps.claimJudge) {
+      const judged = await runClaimJudge({
+        answers,
+        gateway,
+        model: aiConfig.utilityModel,
+        budget,
+      });
+      extra += `\n${formatClaimJudgeReport("Claim faithfulness — Arabic set (#604)", judged)}`;
+    }
+    extra += formatBudgetLine(budget, { run: run.cases.length, total });
   }
 
   let markdown = [
     formatArabicScoreTable(report),
     ...(clarify ? [formatClarifyScoreTable(clarify)] : []),
   ].join("\n");
+  markdown += extra;
   let exitCode = 0;
-  if (options.model && !options.answersPath) {
+  if (isCapped) {
+    markdown += `\nCapped run (${report.cases.length} cases): report only, no gate or baseline.\n`;
+  } else if (options.model && !options.answersPath) {
     // Issue #534: a catalog model is judged by the golden-set gate, not
     // against the platform model's baseline.
     markdown += goldenGateVerdict(options.model, report);
