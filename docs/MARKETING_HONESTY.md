@@ -56,8 +56,9 @@ What each flag gates while off:
   WhatsApp connect step on an agent's deploy page. The API rejects every
   WhatsApp write under `/api/organizations/:id/whatsapp` with 404
   (`packages/api/src/modules/whatsapp/beta-gate.ts`); reads stay open.
-- `COMPETITOR_PAGES`: `/compare/*` and `/alternatives/*` (no static params,
-  404 for page and metadata, so no JSON-LD) and the blog posts listed under
+- `COMPETITOR_PAGES`: `/compare/*` and `/alternatives/*` (the proxy answers
+  them with the locale's 404, `apps/web/src/lib/gated-paths.ts`; the pages
+  also 404 with no static params, so no JSON-LD) and the blog posts listed under
   `CollectionType.BLOG` in `apps/web/src/lib/flagged-content.ts` (no page, list
   entry, hreflang or sitemap URL).
 

@@ -29,10 +29,9 @@ test.describe("competitor pages flag off (default)", () => {
       });
     }
 
-    for (const path of [
-      ...competitorPages,
-      pathsConfig.marketing.blog.post("chatbase-vs-wasil"),
-    ]) {
+    // The competitor blog post is a draft (no page in any build); its gate
+    // is unit-tested in `config/comparisons.test.ts`.
+    for (const path of competitorPages) {
       test(`/${locale}${path} is a 404`, async ({ page }) => {
         const response = await page.goto(localized(path, locale));
         expect(response?.status()).toBe(404);

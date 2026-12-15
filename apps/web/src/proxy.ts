@@ -1,11 +1,12 @@
 import { i18nRouter } from "next-i18n-router";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { getHostedChatFrame } from "@workspace/api/lib/hosted-chat-frame";
 import { config as i18nConfig, resolveLocale } from "@workspace/i18n";
 
 import { appConfig } from "~/config/app";
 import { rememberFirstTouch } from "~/lib/attribution";
+import { gatedRewritePath, isGatedPath } from "~/lib/gated-paths";
 import {
   buildCsp,
   createNonce,
@@ -67,6 +68,17 @@ export const proxy = async (request: NextRequest) => {
     headers.set(HOSTED_CHAT_AGENT_HEADER, frame.agentId);
   }
   headers.set(CSP_HEADER, csp);
+
+  // Beta-gated pages (#849) answer with the locale's 404.
+  if (isGatedPath(pathname, i18nConfig.locales)) {
+    const gated = NextResponse.rewrite(
+      new URL(gatedRewritePath(pathname), request.url),
+      { request: { headers } },
+    );
+    gated.headers.set(CSP_HEADER, csp);
+    gated.headers.set("X-Frame-Options", "DENY");
+    return gated;
+  }
 
   // i18nRouter forwards the headers of the request it is given. Only the
   // headers matter here; the original body still reaches the route.
