@@ -41,6 +41,7 @@ Purpose: ICP, pricing, launch dates and launch plan (the one place for these fac
 5. **Convert:** 15-minute call, then Founding-50 offer, then live on WhatsApp or the widget the same day.
 
 **Rules:** only contact business accounts the store has made public. Contact each store at most twice. Honour opt-outs at once. Store no personal data beyond business contact details (PDPL).
+**Design partners:** messages, offer, onboarding call and check-in in [sales/design-partner-kit.md](./sales/design-partner-kit.md) (#840).
 **Funnel targets:** 200 contacted → 60 try the demo → 20 calls → 10 design partners (#131) by launch (Jan 26).
 
 ## 4. Marketing ($0 budget)

@@ -1,2 +1,2 @@
-store_name,platform,store_url,public_contact,contact_source_url,touch_1_date,touch_2_date,demo_link,status,opted_out,opt_out_date,owner,notes
-Example Store,salla,https://example-store.sa,info@example-store.sa,https://example-store.sa/contact,2027-01-05,2027-01-08,https://wasil.example/demo/abc123,follow_up_sent,no,,agency-a,Asked about returns policy
+store_name,platform,store_url,public_contact,channel,contact_source_url,touch_1_date,touch_2_date,demo_link,status,opted_out,opt_out_date,owner,next_step,notes
+Example Store,salla,https://store.example,info@store.example,email,https://store.example/contact,2027-01-05,2027-01-08,https://baynun.example/demo/abc123,follow_up_sent,no,,agency-a,Wait for reply,Asked about returns policy

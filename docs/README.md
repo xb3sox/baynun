@@ -79,6 +79,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [sales/README.md](./sales/README.md)                                             | Sales kit: how to sell and track outreach               | Owner | current   |
 | [sales/one-pager.md](./sales/one-pager.md)                                       | AR/EN one-pager for prospects                           | Owner | current   |
 | [sales/demo-call.md](./sales/demo-call.md)                                       | 15-minute demo call script                              | Owner | current   |
+| [sales/design-partner-kit.md](./sales/design-partner-kit.md)                     | Design-partner messages, offer and onboarding (#840)    | Owner | current   |
 
 ## Legal & privacy
 
