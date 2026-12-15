@@ -26,6 +26,7 @@ import {
   formatCascadeReport,
   withCascadeArm,
 } from "./cascade-eval";
+import { loadClarifySet } from "./clarify-eval";
 import { loadArabicDialectSet } from "./golden-arabic";
 import {
   capCases,
@@ -150,12 +151,15 @@ async function main(): Promise<number> {
       gateway,
       budget: budgets[arm],
     });
+    // The clarify cases run through the same gateway: counted with the set,
+    // so arms cut short there are flagged as unequal.
     arabic[arm] = {
-      cases: dialect.cases.length,
+      cases: dialect.cases.length + dialect.clarify.cases.length,
       metrics: {
         grounding: dialect.overall.grounding,
         refusal: dialect.overall.refusal,
         languageMatch: dialect.overall.languageMatch,
+        clarifyDecision: dialect.clarify.decision,
       },
     };
   }
@@ -164,7 +168,7 @@ async function main(): Promise<number> {
   if (!strong || !cascade) throw new Error("Both arms must run");
   const results: CascadeSetResult[] = [
     { set: "RAGAS set", data: ragas },
-    { set: "Arabic set", data: arabic },
+    { set: "Arabic set (dialect + clarify)", data: arabic },
   ].map(({ set, data }) => {
     if (!data.strong || !data.cascade)
       throw new Error(`${set}: an arm is missing`);
@@ -187,7 +191,8 @@ async function main(): Promise<number> {
       ).questions,
       caps.maxCases,
     ).length +
-    capCases(loadArabicDialectSet().dataset.cases, caps.maxCases).length;
+    capCases(loadArabicDialectSet().dataset.cases, caps.maxCases).length +
+    capCases(loadClarifySet().dataset.cases, caps.maxCases).length;
   markdown += formatBudgetLine(budgets.strong, {
     run: (ragas.strong?.cases ?? 0) + (arabic.strong?.cases ?? 0),
     total,
