@@ -62,6 +62,8 @@ GitHub is the source of truth: issues hold the goal, **Done when** (measurable) 
 
 No paid-API fallback; tests and CI never call real paid providers.
 
+Exception (owner-approved): `ragas-benchmark.yml` nightly/manual runs, its owner-applied `ragas` PR label, and its spend-capped `live_evals` workflow_dispatch may call the configured paid provider; never on push or unlabelled pull requests.
+
 ## Where to look first
 
 | Task              | Start here                                                                            |
