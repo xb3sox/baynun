@@ -3,6 +3,7 @@ import { isRefusalText } from "./arabic-text";
 import { analyzeCitations } from "./ragas-evaluator";
 import { scoreScenario } from "./scenario-scoring";
 
+import type { PromptMemory } from "../contacts/memory";
 import type { IModelGateway } from "../core/contracts";
 import type {
   EvalDialect,
@@ -49,6 +50,11 @@ export type AgentResponder = (input: {
    * oldest first. A responder with no contact memory ignores them.
    */
   priorSessions?: EvalTranscriptTurn[][];
+  /**
+   * Issue #603: the contact's memory (reflections on earlier sessions),
+   * newest first, for the prompt. Absent when memory is off.
+   */
+  contactMemory?: PromptMemory[];
 }) => Promise<AgentReply>;
 
 export interface CustomerSimulator {
