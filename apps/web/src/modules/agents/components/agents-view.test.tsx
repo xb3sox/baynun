@@ -9,6 +9,7 @@ import type { Root } from "react-dom/client";
 
 const state = vi.hoisted(() => ({
   statsError: null as Error | null,
+  statsRows: [] as StatsRow[],
   statsRefetch: vi.fn<() => void>(),
 }));
 
@@ -95,12 +96,20 @@ vi.mock("@tanstack/react-query", () => ({
         : {
             isPending: false,
             isError: false,
-            data: { days: 30, agents: [] },
+            data: { days: 30, agents: state.statsRows },
           };
     }
     return { isPending: false, isError: false, data: undefined };
   },
 }));
+
+interface StatsRow {
+  agentId: string;
+  conversations: number;
+  aiReplies: number;
+  unanswered: number;
+  lastConversationAt: string | null;
+}
 
 describe("AgentsView activity (#128)", () => {
   let host: HTMLDivElement;
@@ -109,6 +118,7 @@ describe("AgentsView activity (#128)", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     state.statsError = null;
+    state.statsRows = [];
     state.statsRefetch.mockReset();
     host = document.createElement("div");
     document.body.append(host);
@@ -139,5 +149,24 @@ describe("AgentsView activity (#128)", () => {
     act(() => root.render(<AgentsView />));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain("agents.stats.period");
+  });
+
+  // Visual captures swap the date for a fixed text after it painted: the
+  // mask must cover the whole cell, or the old date's ink can show.
+  it("marks the whole last-activity cell volatile, not just the date", () => {
+    state.statsRows = [
+      {
+        agentId: "agent_1",
+        conversations: 1,
+        aiReplies: 0,
+        unanswered: 0,
+        lastConversationAt: "2026-12-15T10:00:00.000Z",
+      },
+    ];
+    act(() => root.render(<AgentsView />));
+    const volatile = host.querySelectorAll("[data-volatile]");
+    expect(volatile).toHaveLength(1);
+    expect(volatile[0]?.tagName).toBe("DD");
+    expect(volatile[0]?.querySelector("time")).not.toBeNull();
   });
 });

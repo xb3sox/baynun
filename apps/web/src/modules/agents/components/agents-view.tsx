@@ -237,25 +237,27 @@ function AgentStats({
       key: "conversations",
       label: t("agents.stats.conversations"),
       value: stats ? count.format(stats.conversations) : noData,
+      isVolatile: false,
     },
     {
       key: "answerRate",
       label: t("agents.stats.answerRate"),
       value: answerRate,
+      isVolatile: false,
     },
     {
       key: "lastActivity",
       label: t("agents.stats.lastActivity"),
       value: last ? (
-        // A wider box at the same text position: Arabic glyph tails
-        // ("ديسمبر") overhang the text box, and the box is what visual
-        // captures mask as a per-run date.
-        <time dateTime={last} className="-mx-1 inline-block px-1">
-          {dateFormat.format(new Date(last))}
-        </time>
+        <time dateTime={last}>{dateFormat.format(new Date(last))}</time>
       ) : (
         noData
       ),
+      // Visual captures mask the whole cell, not the <time> box: they swap
+      // the date for a fixed text after it painted, and the narrower box
+      // left the date's first ink (the "ر" tail of "ديسمبر") unmasked, a
+      // pixel that some runs keep and others repaint.
+      isVolatile: !!last,
     },
   ];
 
@@ -270,7 +272,10 @@ function AgentStats({
             <dt className="text-muted-foreground truncate text-xs">
               {item.label}
             </dt>
-            <dd className="mt-1 text-base font-semibold tabular-nums">
+            <dd
+              className="mt-1 text-base font-semibold tabular-nums"
+              data-volatile={item.isVolatile || undefined}
+            >
               {isLoading ? (
                 <Skeleton aria-busy="true" className="h-5 w-12" />
               ) : (
