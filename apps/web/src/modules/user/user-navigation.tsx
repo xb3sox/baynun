@@ -330,7 +330,7 @@ export const UserNavigation = memo<UserNavigationProps>(
             className="flex min-h-11 w-full cursor-pointer items-center gap-1.5 md:min-h-8"
             onClick={() => signOut.mutate(undefined)}
           >
-            <Icons.LogOut className="size-4" />
+            <Icons.LogOut aria-hidden className="size-4 rtl:-scale-x-100" />
             {t("logout.cta")}
           </DropdownMenuItem>
         </DropdownMenuContent>

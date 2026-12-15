@@ -21,8 +21,9 @@ export const Footer = async () => {
   ] as const;
 
   return (
-    <footer className="mt-auto w-full border-t px-4 pt-12 pb-8 sm:px-6 md:pt-16 lg:px-8">
-      <div className="mx-auto w-full max-w-6xl">
+    <footer className="mt-auto w-full border-t pt-12 pb-8 md:pt-16">
+      {/* Padding inside the max width, as in the header, so both share one gutter. */}
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="flex w-full flex-col items-start justify-between gap-10 md:gap-16 lg:flex-row lg:gap-24 xl:gap-32">
           <div className="flex max-w-xs flex-col items-start gap-4">
             <TurboLink
@@ -66,7 +67,7 @@ export const Footer = async () => {
                 {identifiers.map(
                   ({ key, value }) =>
                     value && (
-                      <div key={key} className="flex gap-1">
+                      <div key={key} className="flex items-center gap-1">
                         <dt>{t(`landing.footer.company.${key}`)}</dt>
                         <dd>
                           <bdi dir="ltr" className="tabular-nums">
@@ -77,7 +78,7 @@ export const Footer = async () => {
                     ),
                 )}
                 {company.address && (
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-1">
                     <dt>{t("landing.footer.company.address")}</dt>
                     <dd>
                       <bdi>{company.address}</bdi>
@@ -85,7 +86,7 @@ export const Footer = async () => {
                   </div>
                 )}
                 {company.supportEmail && (
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-1">
                     <dt>{t("landing.footer.company.support")}</dt>
                     <dd>
                       <a

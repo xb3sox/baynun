@@ -41,8 +41,11 @@ export default async function ChallengePage() {
   ]);
   const number = new Intl.NumberFormat(numberLocale(i18n.language));
   const time = new Intl.DateTimeFormat(numberLocale(i18n.language), {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     timeZone: "Asia/Riyadh",
   });
 

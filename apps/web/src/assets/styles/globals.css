@@ -279,17 +279,18 @@ html:root[data-theme] {
   }
 }
 
-/* Give first-visit consent its own row above the dashboard and the hosted
-   chat on phones, so it never covers the chat composer. */
+/* On phones, pin first-visit consent to the top of the dashboard and the
+   hosted chat, so it never covers the chat composer. An overlay, not a row
+   in the flow: the banner mounts after hydration, and a row pushed the whole
+   chat down (CLS 0.35 on the hosted chat, #97). */
 @media (width < 40rem) {
   html:has(
       [data-consent-placement="dashboard"],
       [data-consent-placement="chat"]
     )
     [data-testid="consent-banner-root"][data-variant="floating"] {
-    position: static;
-    order: -1;
-    flex-shrink: 0;
-    z-index: auto;
+    position: fixed;
+    inset-block: 0 auto;
+    inset-inline: 0;
   }
 }

@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui";
 import type { VariantProps } from "class-variance-authority";
 
 const badgeVariants = cva(
-  "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-xl border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all transition-colors focus-visible:ring-[3px] has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "focus-visible:border-ring focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-xl border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       // Tinted variants mix into an opaque card colour, not a translucent
@@ -18,9 +18,9 @@ const badgeVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80 border-transparent",
         destructive:
-          "focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-destructive border-transparent bg-[color-mix(in_oklab,var(--destructive)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--destructive)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))]",
+          "text-destructive border-transparent bg-[color-mix(in_oklab,var(--destructive)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--destructive)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))]",
         success:
-          "focus-visible:ring-success/20 dark:focus-visible:ring-success/40 text-success border-transparent bg-[color-mix(in_oklab,var(--success)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--success)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--success)_10%,var(--card))]",
+          "text-success border-transparent bg-[color-mix(in_oklab,var(--success)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--success)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--success)_10%,var(--card))]",
         outline:
           "border-border text-foreground [a]:hover:bg-accent [a]:hover:text-accent-foreground",
         ghost:
