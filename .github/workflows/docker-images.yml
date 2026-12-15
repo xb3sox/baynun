@@ -49,6 +49,8 @@ env:
   S3_SECRET_ACCESS_KEY: ci_docker_marker_s3_secret
   NODEMAILER_USER: ci_docker_marker_mail_user
   NODEMAILER_PASSWORD: ci_docker_marker_mail_password
+  STRIPE_SECRET_KEY: sk_test_ci_docker_marker_stripe_key
+  STRIPE_WEBHOOK_SECRET: whsec_ci_docker_marker_stripe_webhook
   MOYASAR_SECRET_KEY: sk_test_ci_docker_marker_key
   MOYASAR_WEBHOOK_SECRET: ci_docker_marker_moyasar_webhook
   # Unused while both AI providers are offline; mounted to cover the optional secret.
@@ -100,6 +102,8 @@ jobs:
             S3_SECRET_ACCESS_KEY=${{ env.S3_SECRET_ACCESS_KEY }}
             NODEMAILER_USER=${{ env.NODEMAILER_USER }}
             NODEMAILER_PASSWORD=${{ env.NODEMAILER_PASSWORD }}
+            STRIPE_SECRET_KEY=${{ env.STRIPE_SECRET_KEY }}
+            STRIPE_WEBHOOK_SECRET=${{ env.STRIPE_WEBHOOK_SECRET }}
             MOYASAR_SECRET_KEY=${{ env.MOYASAR_SECRET_KEY }}
             MOYASAR_WEBHOOK_SECRET=${{ env.MOYASAR_WEBHOOK_SECRET }}
             OPENAI_API_KEY=${{ env.OPENAI_API_KEY }}
@@ -115,7 +119,7 @@ jobs:
           for f in layers/blobs/sha256/*; do tar -xOf "$f" 2>/dev/null || tar -xzOf "$f" 2>/dev/null || cat "$f"; done > image-content.bin
           # Positive control: the inlined public URL must be found, or the scan read nothing.
           grep -aqF -- "$NEXT_PUBLIC_URL" image-content.bin || { echo "::error::The layer scan found no content"; exit 1; }
-          for name in DATABASE_URL BETTER_AUTH_SECRET SECRETS_ENCRYPTION_KEY S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY NODEMAILER_USER NODEMAILER_PASSWORD MOYASAR_SECRET_KEY MOYASAR_WEBHOOK_SECRET OPENAI_API_KEY DB_PASSWORD; do
+          for name in DATABASE_URL BETTER_AUTH_SECRET SECRETS_ENCRYPTION_KEY S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY NODEMAILER_USER NODEMAILER_PASSWORD STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET MOYASAR_SECRET_KEY MOYASAR_WEBHOOK_SECRET OPENAI_API_KEY DB_PASSWORD; do
             value="${!name}"
             if grep -qF -- "$value" history.txt || grep -aqF -- "$value" image-content.bin; then
               echo "::error::The value of $name is in the web image"
@@ -133,7 +137,7 @@ jobs:
             -e NODEMAILER_HOST -e NODEMAILER_PORT -e AI_CHAT_PROVIDER -e AI_EMBEDDING_PROVIDER \
             -e DATABASE_URL -e BETTER_AUTH_SECRET -e SECRETS_ENCRYPTION_KEY \
             -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e NODEMAILER_USER -e NODEMAILER_PASSWORD \
-            -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
+            -e STRIPE_SECRET_KEY -e STRIPE_WEBHOOK_SECRET -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
             wasil-web:ci
           for i in $(seq 1 30); do
             [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)" = 200 ] && break
@@ -225,7 +229,7 @@ jobs:
             -e NODEMAILER_HOST -e NODEMAILER_PORT -e AI_CHAT_PROVIDER -e AI_EMBEDDING_PROVIDER \
             -e DATABASE_URL -e BETTER_AUTH_SECRET -e SECRETS_ENCRYPTION_KEY \
             -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e NODEMAILER_USER -e NODEMAILER_PASSWORD \
-            -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
+            -e STRIPE_SECRET_KEY -e STRIPE_WEBHOOK_SECRET -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
             wasil-worker:ci
           for i in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' worker)
