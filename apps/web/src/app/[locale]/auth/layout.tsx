@@ -1,12 +1,10 @@
-import { Icons } from "@workspace/ui-web/icons";
-
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { AppSegmentProviders } from "~/lib/providers/app-segment";
 import { AuthChatVignette } from "~/modules/auth/layout/chat-vignette";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { Wordmark } from "~/modules/common/wordmark";
+import { Logo } from "~/modules/common/wordmark";
 
 /** Private area: never indexed (also disallowed in robots.txt). */
 export const metadata = noindexMetadata;
@@ -28,10 +26,9 @@ export default async function AuthLayout({
           <header className="flex w-full max-w-md">
             <TurboLink
               href={pathsConfig.index}
-              className="flex min-h-10 shrink-0 items-center gap-3"
+              className="flex min-h-10 shrink-0 items-center"
             >
-              <Icons.Logo aria-hidden className="text-primary h-8" />
-              <Wordmark name={t("wordmark")} />
+              <Logo name={t("wordmark")} className="h-8" />
             </TurboLink>
           </header>
           <div className="my-auto flex w-full max-w-md flex-col gap-6 py-10 sm:py-14">

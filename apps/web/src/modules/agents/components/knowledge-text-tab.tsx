@@ -47,7 +47,9 @@ export function KnowledgeTextTab({
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState<{ name?: string; content?: string }>({});
   const counter = charCounter(content);
-  const number = new Intl.NumberFormat(i18n.language);
+  const number = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
 
   const add = useMutation({
     mutationKey: addTextSourceKey(orgId, agentId),

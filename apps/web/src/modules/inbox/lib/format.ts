@@ -1,3 +1,11 @@
+/**
+ * Latin digits in both languages (BRAND §7.2), pinned rather than left to the
+ * engine: WebKit's ICU gives a bare "ar" Arabic-Indic digits while Node gives
+ * Latin ones, and that mismatch broke hydration of server-rendered counts and
+ * times in Safari (#853).
+ */
+const LATN = { numberingSystem: "latn" } as const;
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -11,13 +19,14 @@ export function formatRelativeTime(
   const date = new Date(value);
   const seconds = Math.round((date.getTime() - now) / 1000);
   const abs = Math.abs(seconds);
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(locale, { ...LATN, numeric: "auto" });
 
   if (abs < MINUTE) return rtf.format(0, "second");
   if (abs < HOUR) return rtf.format(Math.round(seconds / MINUTE), "minute");
   if (abs < DAY) return rtf.format(Math.round(seconds / HOUR), "hour");
   if (abs < 7 * DAY) return rtf.format(Math.round(seconds / DAY), "day");
   return new Intl.DateTimeFormat(locale, {
+    ...LATN,
     day: "numeric",
     month: "short",
   }).format(date);
@@ -25,6 +34,7 @@ export function formatRelativeTime(
 
 export function formatClock(value: string | Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
+    ...LATN,
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(value));
@@ -33,8 +43,12 @@ export function formatClock(value: string | Date, locale: string): string {
 /** "Nov 30, 2026, 2:05 PM" in the UI language. */
 export function formatDateTime(value: string | Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    ...LATN,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   }).format(new Date(value));
 }
 
@@ -56,12 +70,17 @@ export function formatDayLabel(
       (DAY * 1000),
   );
   if (days === 0 || days === -1) {
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-      days,
-      "day",
-    );
+    return new Intl.RelativeTimeFormat(locale, {
+      ...LATN,
+      numeric: "auto",
+    }).format(days, "day");
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
+  return new Intl.DateTimeFormat(locale, {
+    ...LATN,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }
 
 function startOfDay(ts: number): Date {
@@ -71,6 +90,6 @@ function startOfDay(ts: number): Date {
 
 /** Nav badge count in the UI language's digits, capped at "99+". */
 export function formatBadgeCount(count: number, locale: string): string {
-  const number = new Intl.NumberFormat(locale);
+  const number = new Intl.NumberFormat(locale, LATN);
   return count > 99 ? `${number.format(99)}+` : number.format(count);
 }

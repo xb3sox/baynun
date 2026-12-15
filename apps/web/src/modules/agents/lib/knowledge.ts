@@ -349,6 +349,7 @@ export function formatBytes(bytes: number, locale: string): string {
     bytes >= 1024 * 1024 ? "megabyte" : bytes >= 1024 ? "kilobyte" : "byte";
   const divisor = { megabyte: 1024 * 1024, kilobyte: 1024, byte: 1 }[unit];
   return new Intl.NumberFormat(locale, {
+    numberingSystem: "latn",
     style: "unit",
     unit,
     maximumFractionDigits: unit === "megabyte" ? 1 : 0,

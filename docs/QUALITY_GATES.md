@@ -71,6 +71,25 @@ These are **targets**, not measured gates. They need a staging host and a load t
 | PDF ingestion error rate                       | < 1.0%     |
 | Average cost per turn                          | < $0.015   |
 
+### 3.3.1 Reply budget per step (#617)
+
+Every reply emits a `chat.budget` trace span: time to first token (from turn start), total time, and per-step `durationMs`, tokens and `costUsd` for `rewrite`, `retrieve` (embedding), `rerank`, `generate` and `checks` (`packages/api/src/modules/chat/reply-budget.ts`).
+
+| Optional step                | Timeout   | Fallback                       |
+| :--------------------------- | :-------- | :----------------------------- |
+| Query rewrite (first/next)   | 2,000 ms  | The visitor's own message      |
+| Retrieval of a reworded part | 1,500 ms  | That part is dropped           |
+| Rerank                       | 1,500 ms  | Vector-score order             |
+| Cascade (cheap model)        | 15,000 ms | The strong model answers       |
+| Reply checks                 | none      | Deterministic, no network call |
+
+| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                       |
+| :------------------------------- | :----------------------------- | :--------------------------------------------------- |
+| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | Proposed < 800 ms, pending a capped `live_evals` run |
+| Cost per reply                   | $0.00002 (measured $0.000011)  | Proposed < $0.015, pending a capped `live_evals` run |
+
+`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. Real-provider numbers are agreed by the owner after a measured run, then recorded here.
+
 ### 3.4 Limits enforced in code
 
 | Limit                | Value                                                    | Evidence                                         |
@@ -120,35 +139,30 @@ Visual baselines live in `apps/web/e2e/__screenshots__/` and come from CI (Chrom
 **Client JS** (`pnpm --filter web build && pnpm --filter web perf:budget`, gzip,
 after the build in `tests.yml`): limits in `apps/web/perf-budgets.json`.
 
-| Budget                        | Limit  | Measured 2026-12-12 | Note                                 |
-| :---------------------------- | :----- | :------------------ | :----------------------------------- |
-| Shared root JS                | 190 KB | 173.9 KB            | Target                               |
-| Root `[locale]` layout JS     | 182 KB | 177.7 KB            | Ratchet                              |
-| Marketing home, route JS      | 120 KB | 100.3 KB            | Per-route increment                  |
-| Marketing home, first load    | 458 KB | 451.9 KB            | Ratchet; target 120 KB not met (#97) |
-| Marketing pricing, route JS   | 120 KB | 98.7 KB             | Per-route increment                  |
-| Marketing pricing, first load | 455 KB | 450.3 KB            | Ratchet; target 120 KB not met (#97) |
-| Widget (`public/widget.js`)   | 20 KB  | 14.8 KB             | Target                               |
+| Budget                        | Limit  | Measured 2026-12-14 | Note            |
+| :---------------------------- | :----- | :------------------ | :-------------- |
+| Shared root JS                | 190 KB | 173.9 KB            | Target          |
+| Root `[locale]` layout JS     | 182 KB | 166.0 KB            | Ratchet         |
+| Marketing home, route JS      | 120 KB | 105.7 KB            | Target (#97)    |
+| Marketing home, first load    | 450 KB | 445.7 KB            | Cap (#97, #818) |
+| Marketing pricing, route JS   | 120 KB | 99.1 KB             | Target (#97)    |
+| Marketing pricing, first load | 444 KB | 439.1 KB            | Cap (#97, #818) |
+| Widget (`public/widget.js`)   | 20 KB  | 17.6 KB             | Target          |
+
+The marketing target is route JS ≤ 120 KB (owner decision, #97). A first load
+can't go below the shared root runtime (React + Next.js, 173.9 KB), so the
+first load is capped instead of held to 120 KB.
 
 A ratchet is the measured value plus about 1 %: it stops growth, and is
 lowered as the bundle is trimmed. Raise it only with a reason in the PR.
 
 **Lighthouse** (`.github/workflows/lighthouse.yml`, `apps/web/lighthouserc.json`):
 default mobile emulation (simulated Slow 4G, 4× CPU), 3 runs per page, median.
-LCP above 2.5 s fails the job on every page; CLS above 0.1 fails it on
-`/pricing`. Where a page is not at target yet, the target only warns and a
-ratchet fails the job:
-
-| Page        | Fails above                 | Warns above (target) |
-| :---------- | :-------------------------- | :------------------- |
-| `/`, `/ar`  | CLS 0.25, TBT 2,000 ms      | CLS 0.1, TBT 200 ms  |
-| `/pricing`  | CLS 0.1, TBT 2,000 ms       | TBT 200 ms           |
-| Hosted chat | TBT 2,000 ms (CLS: no gate) | CLS 0.1, TBT 200 ms  |
-
-TBT is the lab stand-in for INP. On CI it moves up to 2× between runs, so its
-ratchet only catches large regressions; the client JS budgets above are the
-fine-grained guard. The hosted chat CLS is 0 in some runs and 0.33 to 0.56 in
-others, so it warns until the shift is fixed.
+On every page, LCP above 2.5 s or CLS above 0.1 fails the job. TBT above
+200 ms only warns (owner decision, #97). TBT is the lab stand-in for INP; on CI
+it moves up to 4× between runs, and most of it is the shared React/Next
+runtime. Real-user data (INP) judges it after launch, and the client JS
+budgets above are the fine-grained guard.
 
 Baselines (median of 3 runs) from two CI runs on `ubuntu-latest` (PR #472) and
 6 runs on a local production build. CLS depends on the fallback fonts and TBT
@@ -161,9 +175,10 @@ on the CPU, so the ratchets follow CI:
 | `/pricing` (→ `/en/pricing`)                   | 958, 1,301 ms   | 0.005    | 270, 507 ms | 1,268 ms / 0 / 531 ms     |
 | Hosted chat (`/chat/wasil-demo/support-guide`) | 1,255, 1,409 ms | 0, 0.556 | 613, 833 ms | 1,324 ms / 0.328 / 797 ms |
 
-Known gaps: on `/` and `/ar` the largest shift is the hero figure when the web
-fonts load (CI; locally the hero headline on `/ar`). On the hosted chat,
-`<main>` is pushed down after first paint in some runs. The job summary lists
+Fixed since: the `/` and `/ar` shift was the body-font swap (#820, fonts now
+`optional`), and the hosted chat shift was the phone consent banner pushing the
+chat when it mounted (#838, now an overlay). CI after both (median of 3): CLS 0
+on all four pages, LCP 1,099–1,889 ms, TBT 145–906 ms. The job summary lists
 the largest shift per page.
 
 ---

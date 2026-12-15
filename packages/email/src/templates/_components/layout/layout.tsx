@@ -33,7 +33,7 @@ export const Layout = async ({
   origin,
   locale,
 }: PropsWithChildren<{ origin?: string | null; locale?: string }>) => {
-  const { t } = await getTranslation({ locale, ns: "common" });
+  const { t, i18n } = await getTranslation({ locale, ns: "common" });
 
   return (
     <Html lang={locale} dir={getLanguageDirection(locale)}>
@@ -67,7 +67,9 @@ export const Layout = async ({
                 origin={origin}
                 supportLabel={t("lifecycleEmail.footer.support")}
                 helpLabel={t("lifecycleEmail.footer.help")}
-                locale={locale}
+                // The resolved language, so the lockup and help link follow
+                // the same fallback as the translated content.
+                locale={i18n.language}
               />
             )}
           </Container>

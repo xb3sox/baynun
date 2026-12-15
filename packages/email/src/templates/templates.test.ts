@@ -88,7 +88,9 @@ describe("lifecycle email templates", () => {
     it.each(LIFECYCLE)("%s shows logo and support address", async (id) => {
       const { html } = await render(id, locale);
 
-      expect(html).toContain("https://app.wasil.example/images/logo.png");
+      expect(html).toContain(
+        `https://app.wasil.example/images/logo-${locale}.png`,
+      );
       expect(html).toMatch(
         /<a[^>]*dir="ltr"[^>]*href="mailto:support@wasil\.example"|<a[^>]*href="mailto:support@wasil\.example"[^>]*dir="ltr"/,
       );
@@ -178,6 +180,19 @@ describe("renewal dunning (issue #670)", () => {
 });
 
 describe("existing templates", () => {
+  it("without a locale, the footer follows the translation fallback", async () => {
+    // Auth emails may pass no locale; the logo and help link must match the
+    // language the content falls back to (#851 review).
+    const { html, subject } = await getTemplate({
+      id: EmailTemplate.MAGIC_LINK,
+      variables: { url: "https://app.wasil.example/api/auth/magic-link" },
+    });
+    const fallback = /\p{Script=Arabic}/u.test(subject) ? "ar" : "en";
+
+    expect(html).toContain(`/images/logo-${fallback}.png`);
+    expect(html).toContain(`href="https://app.wasil.example/${fallback}/docs"`);
+  });
+
   it.each(LOCALES)("set dir for $locale", async ({ locale, dir }) => {
     const { html } = await getTemplate({
       id: EmailTemplate.CONFIRM_EMAIL,

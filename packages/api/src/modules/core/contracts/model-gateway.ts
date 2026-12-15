@@ -153,6 +153,8 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
     promptTokens: number;
     completionTokens: number;
     durationMs: number;
+    /** First text the visitor received; absent when none was (#617). */
+    ttftMs?: number;
   }) => Promise<void>;
 }
 

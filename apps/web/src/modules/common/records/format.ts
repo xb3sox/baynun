@@ -20,6 +20,7 @@ export function formatDateTime(
   timeZone?: string,
 ): string {
   return new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -48,7 +49,11 @@ export function dateTileParts(
   const date = new Date(value);
   const zone = timeZone && isValidTimeZone(timeZone) ? { timeZone } : {};
   const part = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale, { ...options, ...zone }).format(date);
+    new Intl.DateTimeFormat(locale, {
+      numberingSystem: "latn",
+      ...options,
+      ...zone,
+    }).format(date);
   return {
     day: part({ day: "numeric" }),
     month: part({ month: "short" }),
@@ -59,9 +64,12 @@ export function dateTileParts(
 
 /** "3 Dec 2026" in the UI language. */
 export function formatDate(value: string | Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }
 
 /** IANA zone ids this browser knows, always including the current one. */
@@ -147,6 +155,7 @@ export function timeZoneLabel(
 ): string {
   if (!isValidTimeZone(timeZone)) return timeZone;
   const name = new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     timeZone,
     timeZoneName: "long",
   })

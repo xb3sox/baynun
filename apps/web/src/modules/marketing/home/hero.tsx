@@ -10,8 +10,8 @@ import { Container, TwoTone } from "./primitives";
 
 /**
  * Hero (#278, owner pick "no art, neutral"): the real product on the page's
- * own neutral background, in both themes. A heavy, centred display headline
- * (one saffron accent) whose words rise on load (CSS only, the text is
+ * own neutral background, in both themes. A heavy, centred two-tone display
+ * headline (ink, then the brand highlight; owner decision #271) whose words rise on load (CSS only, the text is
  * painted on the first frame), one short lede, the CTAs, and below them the
  * product scene at real size: knowledge sources, the team inbox and the chat.
  */
@@ -38,7 +38,7 @@ export const Hero = async () => {
           id="hero-title"
           className="font-heading max-w-[14ch] text-[2.75rem] leading-[1.04] font-extrabold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl xl:text-[5.25rem] rtl:max-w-[16ch] rtl:text-[2.5rem] rtl:leading-[1.22] rtl:sm:text-[3.5rem] rtl:lg:text-[4.25rem] rtl:xl:text-[4.75rem]"
         >
-          <TwoTone text={t("landing.hero.title")} animate accent="saffron" />
+          <TwoTone text={t("landing.hero.title")} animate />
         </h1>
         <p className="text-muted-foreground max-w-2xl text-lg text-pretty sm:text-xl">
           {t("landing.hero.lede")}

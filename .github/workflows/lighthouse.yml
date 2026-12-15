@@ -60,7 +60,7 @@ jobs:
         uses: ./tooling/github/docker
 
       # The hosted chat page needs the seeded workspace and agent
-      # (wasil-demo / support-guide, packages/db/src/scripts/seed.ts).
+      # (baynun-demo / support-guide, packages/db/src/scripts/seed.ts).
       - name: 🗄️ Migrate and seed DB
         run: |
           pnpm with-env pnpm --filter @workspace/db db:migrate

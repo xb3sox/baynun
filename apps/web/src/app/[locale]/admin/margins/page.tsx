@@ -57,16 +57,18 @@ export default async function MarginsPage(props: {
 
   const locale = numberLocale(i18n.language);
   const money = new Intl.NumberFormat(locale, {
+    numberingSystem: "latn",
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const number = new Intl.NumberFormat(locale);
+  const number = new Intl.NumberFormat(locale, { numberingSystem: "latn" });
   const percent = (value: number | null) =>
     value === null
       ? t("margins.noRevenue")
       : new Intl.NumberFormat(locale, {
+          numberingSystem: "latn",
           style: "percent",
           maximumFractionDigits: 1,
         }).format(value / 100);

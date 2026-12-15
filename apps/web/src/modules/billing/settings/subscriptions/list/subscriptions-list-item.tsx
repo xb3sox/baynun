@@ -48,6 +48,7 @@ const Usage = ({
   const total = usage.data?.usage ?? 0;
 
   const value = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
     style: "decimal",
     maximumFractionDigits: 0,
   }).format(total);

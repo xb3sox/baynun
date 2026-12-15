@@ -13,6 +13,25 @@ vi.mock("next/navigation", () => ({
 vi.mock("@workspace/i18n", () => ({
   localizeHref: (href: string) => href,
 }));
+// The filter's options live in a Select popup that static markup does not
+// render, so list them as plain options to check what the section offers.
+vi.mock("./agent-filter", () => ({
+  AgentFilter: ({
+    testId,
+    options,
+  }: {
+    testId: string;
+    options: readonly { value: string; label: string; href: string }[];
+  }) => (
+    <select data-testid={testId}>
+      {options.map((option) => (
+        <option key={option.value} value={option.href}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
 
 /** Keys and values, so the markup shows what was asked for. */
 const t = ((key: string, values?: Record<string, unknown>) =>

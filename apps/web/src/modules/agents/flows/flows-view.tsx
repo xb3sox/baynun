@@ -414,8 +414,11 @@ export function AgentFlowsView({ agentId }: { agentId: string }) {
                       {new Date(version.createdAt).toLocaleString(
                         i18n.language,
                         {
-                          dateStyle: "medium",
-                          timeStyle: "short",
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
                           numberingSystem: "latn",
                         },
                       )}

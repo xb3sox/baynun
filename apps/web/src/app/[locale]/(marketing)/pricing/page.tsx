@@ -195,6 +195,7 @@ const PricingPage = async () => {
                 percent: FOUNDING_OFFER.percentOff.toLocaleString(locale),
                 months: FOUNDING_OFFER.months.toLocaleString(locale),
                 date: new Intl.DateTimeFormat(locale, {
+                  numberingSystem: "latn",
                   dateStyle: "long",
                   timeZone: "Asia/Riyadh",
                 }).format(FOUNDING_OFFER.signBefore),

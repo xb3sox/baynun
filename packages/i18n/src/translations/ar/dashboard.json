@@ -1711,7 +1711,7 @@
       "period": "آخر 30 يومًا",
       "conversations": "المحادثات",
       "answerRate": "نسبة الإجابة",
-      "lastActivity": "آخر محادثة"
+      "lastActivity": "آخر نشاط"
     },
     "unanswered": {
       "title": "أسئلة بلا إجابة",
@@ -1917,7 +1917,7 @@
     "description": "رد على العملاء، وتولَّ المحادثة من الوكيل، وأغلق المحادثات المنتهية.",
     "searchLabel": "البحث في المحادثات",
     "settingsMenu": "إعدادات صندوق الوارد",
-    "searchPlaceholder": "ابحث بالاسم أو الجوال أو الرسالة",
+    "searchPlaceholder": "ابحث في المحادثات",
     "viewsLabel": "عروض المحادثات",
     "views": {
       "open": "كل المفتوحة",

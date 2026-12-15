@@ -808,6 +808,7 @@ function NeedsYouSection({
 /** A time of day in the given IANA zone. */
 function formatTime(value: string, locale: string, timeZone: string) {
   return new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
     hour: "numeric",
     minute: "2-digit",
     timeZone,
