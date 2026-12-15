@@ -11,17 +11,17 @@ import {
 import { db } from "../server";
 
 async function main() {
-  const seedUserId = "seed_user_wasil";
-  const seedOrgId = "seed_org_wasil";
-  const seedAgentId = "seed_agent_support_wasil";
-  const seedVersionId = "seed_agent_version_1_wasil";
-  const seedReleaseId = "seed_agent_release_1_wasil";
+  const seedUserId = "seed_user_baynun";
+  const seedOrgId = "seed_org_baynun";
+  const seedAgentId = "seed_agent_support_baynun";
+  const seedVersionId = "seed_agent_version_1_baynun";
+  const seedReleaseId = "seed_agent_release_1_baynun";
 
   await db
     .insert(user)
     .values({
       id: seedUserId,
-      name: "Wasil Seed Owner",
+      name: "Baynun Seed Owner",
       email: "owner@wasil.test",
       emailVerified: true,
     })
@@ -31,8 +31,8 @@ async function main() {
     .insert(organization)
     .values({
       id: seedOrgId,
-      name: "Wasil Demo Workspace",
-      slug: "wasil-demo",
+      name: "Baynun Demo Workspace",
+      slug: "baynun-demo",
       createdAt: new Date(),
     })
     .onConflictDoNothing();
@@ -40,7 +40,7 @@ async function main() {
   await db
     .insert(member)
     .values({
-      id: "seed_member_wasil",
+      id: "seed_member_baynun",
       organizationId: seedOrgId,
       userId: seedUserId,
       role: "owner",

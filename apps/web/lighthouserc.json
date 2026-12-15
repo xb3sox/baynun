@@ -5,7 +5,7 @@
         "http://localhost:3000/",
         "http://localhost:3000/ar",
         "http://localhost:3000/pricing",
-        "http://localhost:3000/chat/wasil-demo/support-guide"
+        "http://localhost:3000/chat/baynun-demo/support-guide"
       ],
       "numberOfRuns": 3,
       "settings": {
