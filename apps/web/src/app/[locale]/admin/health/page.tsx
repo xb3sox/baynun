@@ -65,7 +65,9 @@ export default async function HealthPage(props: {
     schema: getHealthResponseSchema,
   })({ query: selected ? { level: selected } : {} });
 
-  const number = new Intl.NumberFormat(numberLocale(i18n.language));
+  const number = new Intl.NumberFormat(numberLocale(i18n.language), {
+    numberingSystem: "latn",
+  });
   const reason = (entry: Contribution) =>
     t(`common:healthReasons.${entry.signal}.${entry.reason}`, {
       ...entry.values,

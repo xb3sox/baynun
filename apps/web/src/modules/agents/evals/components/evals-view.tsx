@@ -483,6 +483,7 @@ export function EvalsView({ agentId }: { agentId: string }) {
 function RunSummaryRow({ run }: { run: EvalRunSummary }) {
   const { t, i18n } = useTranslation("dashboard");
   const when = new Intl.DateTimeFormat(i18n.language, {
+    numberingSystem: "latn",
     day: "numeric",
     month: "short",
     year: "numeric",

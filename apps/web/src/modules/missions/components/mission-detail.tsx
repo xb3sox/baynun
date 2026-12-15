@@ -289,7 +289,9 @@ function ContactsTable({
   const { t, i18n } = useTranslation("dashboard");
   const query = useQuery(missions.queries.contacts(organizationId, missionId));
   const rows = query.data ?? [];
-  const count = new Intl.NumberFormat(i18n.language);
+  const count = new Intl.NumberFormat(i18n.language, {
+    numberingSystem: "latn",
+  });
   const paths = pathsConfig.dashboard.organization(organizationSlug);
 
   return (

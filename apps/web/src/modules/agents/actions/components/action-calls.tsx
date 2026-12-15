@@ -73,6 +73,7 @@ export function ActionCalls({
 
   const names = new Map(actions.map((action) => [action.id, action]));
   const time = new Intl.DateTimeFormat(i18n.language, {
+    numberingSystem: "latn",
     day: "numeric",
     month: "short",
     year: "numeric",
