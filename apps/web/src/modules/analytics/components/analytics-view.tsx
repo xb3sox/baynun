@@ -319,7 +319,7 @@ function Metrics({
       <h2 id="analytics-metrics" className="sr-only">
         {t("analytics.metrics.title")}
       </h2>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5 max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
         <Metric
           label={t("home.metrics.conversations")}
           value={formatCount(totals.conversations, locale)}

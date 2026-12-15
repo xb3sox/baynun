@@ -209,7 +209,10 @@ export function ActionsView({ agentId }: { agentId: string }) {
                     disabled={!action.enabled}
                     onClick={() => setTesting(action)}
                   >
-                    <Icons.SendHorizontal />
+                    <Icons.SendHorizontal
+                      aria-hidden
+                      className="rtl:-scale-x-100"
+                    />
                     {t("agents.actions.test.open")}
                   </Button>
                   <Button
