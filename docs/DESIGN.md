@@ -1,6 +1,6 @@
-# Wasil — Design system (v2)
+# Baynun — Design system (v2)
 
-The design tokens and component defaults every Wasil screen builds on.
+The design tokens and component defaults every Baynun screen builds on.
 Direction: calm, precise, warm. Warm paper and charcoal-navy ink with one indigo
 ink accent (brand B, owner decision 2026-12-01, #60), designed Arabic-first and right-to-left first. Brand voice and
 naming live in [BRAND.md](./BRAND.md). The reasoning behind the direction is in
@@ -225,7 +225,7 @@ Six sections, in this order (#94, #281); nav and footer are not counted:
 6. **Final CTA** on the indigo stage.
 
 The waitlist form (#582) sits above the FAQ while signups are gated; it is a
-form, not a story section. Header and footer show the واصل / Wasil wordmark
+form, not a story section. Header and footer show the بَيْنُون / Baynun wordmark
 as text, with no icon mark; every nav and footer target is at least 24 px.
 
 **Banned on the landing:** fake logos, quotes or numbers (until

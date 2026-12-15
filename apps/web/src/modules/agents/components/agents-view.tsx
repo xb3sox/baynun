@@ -54,10 +54,7 @@ export function AgentsView() {
   // One row for the whole list; each card still says its numbers are missing.
   const hasStatsError =
     agents.length > 0 && !agentsQuery.isError && statsQuery.isError;
-  const dateFormat = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  });
+  const dateFormat = cardDateFormat(i18n.language);
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -210,7 +207,7 @@ interface AgentStatsProps {
   readonly stats: AgentStatsRow | undefined;
   readonly isLoading: boolean;
   readonly isError: boolean;
-  readonly dateFormat: Intl.DateTimeFormat;
+  readonly dateFormat: CardDateFormat;
 }
 
 /** Last-30-day numbers for one agent card (#287). */
@@ -250,7 +247,12 @@ function AgentStats({
       key: "lastActivity",
       label: t("agents.stats.lastActivity"),
       value: last ? (
-        <time dateTime={last}>{dateFormat.format(new Date(last))}</time>
+        // A wider box at the same text position: Arabic glyph tails
+        // ("ديسمبر") overhang the text box, and the box is what visual
+        // captures mask as a per-run date.
+        <time dateTime={last} className="-mx-1 inline-block px-1">
+          {dateFormat.format(new Date(last))}
+        </time>
       ) : (
         noData
       ),
@@ -280,4 +282,25 @@ function AgentStats({
       </dl>
     </div>
   );
+}
+
+type CardDateFormat = Pick<Intl.DateTimeFormat, "format">;
+
+/**
+ * Month as a word in both locales, as on the leads list ("15 ديسمبر" /
+ * "Dec 15"; Arabic `dateStyle: "medium"` is all digits). The year shows only
+ * when it is not the current one, so the date fits a 390 px card column.
+ */
+function cardDateFormat(locale: string): CardDateFormat {
+  const options = { day: "numeric", month: "short", timeZone: "UTC" } as const;
+  const short = new Intl.DateTimeFormat(locale, options);
+  const long = new Intl.DateTimeFormat(locale, { ...options, year: "numeric" });
+  const year = new Date().getUTCFullYear();
+  return {
+    format: (date) =>
+      (new Date(date ?? Date.now()).getUTCFullYear() === year
+        ? short
+        : long
+      ).format(date),
+  };
 }

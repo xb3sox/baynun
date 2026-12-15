@@ -33,8 +33,11 @@ export function formatClock(value: string | Date, locale: string): string {
 /** "Nov 30, 2026, 2:05 PM" in the UI language. */
 export function formatDateTime(value: string | Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   }).format(new Date(value));
 }
 
@@ -61,7 +64,11 @@ export function formatDayLabel(
       "day",
     );
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }
 
 function startOfDay(ts: number): Date {

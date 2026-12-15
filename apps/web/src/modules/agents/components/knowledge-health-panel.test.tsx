@@ -147,12 +147,14 @@ describe("knowledge health panel (#623)", () => {
       host.querySelector('[role="region"]')?.getAttribute("aria-labelledby"),
     ).toBeTruthy();
     expect(text).toContain("agents.sources.health.conflicting.fix");
-    // A name in the other script keeps its own direction.
-    expect(
-      [...host.querySelectorAll("li > span:first-child")].map((el) =>
-        el.getAttribute("dir"),
-      ),
-    ).toEqual(["auto", "auto"]);
+    // A name in the other script keeps its own direction (isolated in a
+    // bdi) while its line keeps the page's alignment (no `dir` on the line).
+    const names = [...host.querySelectorAll("li > span:first-child")];
+    expect(names.map((el) => el.getAttribute("dir"))).toEqual([null, null]);
+    expect(names.map((el) => el.firstElementChild?.tagName)).toEqual([
+      "BDI",
+      "BDI",
+    ]);
     expect(text).not.toContain("Returns");
   });
 

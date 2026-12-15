@@ -73,8 +73,11 @@ export function ActionCalls({
 
   const names = new Map(actions.map((action) => [action.id, action]));
   const time = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
   const routes = pathsConfig.dashboard.organization(orgSlug).inbox;
   // The API returns HTTP action calls only; deleting an action deletes its calls.

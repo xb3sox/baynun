@@ -21,7 +21,7 @@ async function main() {
     .insert(user)
     .values({
       id: seedUserId,
-      name: "Wasil Seed Owner",
+      name: "Baynun Seed Owner",
       email: "owner@wasil.test",
       emailVerified: true,
     })
@@ -31,7 +31,7 @@ async function main() {
     .insert(organization)
     .values({
       id: seedOrgId,
-      name: "Wasil Demo Workspace",
+      name: "Baynun Demo Workspace",
       slug: "wasil-demo",
       createdAt: new Date(),
     })
