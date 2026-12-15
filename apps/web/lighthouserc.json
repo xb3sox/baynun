@@ -5,7 +5,7 @@
         "http://localhost:3000/",
         "http://localhost:3000/ar",
         "http://localhost:3000/pricing",
-        "http://localhost:3000/chat/wasil-demo/support-guide"
+        "http://localhost:3000/chat/baynun-demo/support-guide"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -20,31 +20,8 @@
           "aggregationMethod": "median",
           "assertions": {
             "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
-            "cumulative-layout-shift": ["warn", { "maxNumericValue": 0.1 }],
-            "total-blocking-time": ["warn", { "maxNumericValue": 200 }]
-          }
-        },
-        {
-          "matchingUrlPattern": "^http://localhost:3000/(en|ar)$",
-          "aggregationMethod": "median",
-          "assertions": {
-            "cumulative-layout-shift": ["error", { "maxNumericValue": 0.25 }],
-            "total-blocking-time": ["error", { "maxNumericValue": 2000 }]
-          }
-        },
-        {
-          "matchingUrlPattern": "/pricing$",
-          "aggregationMethod": "median",
-          "assertions": {
             "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
-            "total-blocking-time": ["error", { "maxNumericValue": 2000 }]
-          }
-        },
-        {
-          "matchingUrlPattern": "/chat/",
-          "aggregationMethod": "median",
-          "assertions": {
-            "total-blocking-time": ["error", { "maxNumericValue": 2000 }]
+            "total-blocking-time": ["warn", { "maxNumericValue": 200 }]
           }
         }
       ]

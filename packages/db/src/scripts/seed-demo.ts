@@ -59,14 +59,14 @@ interface ConvSpec {
   turns: Turn[];
 }
 
-const ORG = "seed_org_wasil";
-const SEED_USER = "seed_user_wasil";
+const ORG = "seed_org_baynun";
+const SEED_USER = "seed_user_baynun";
 /** The org owner `pnpm -F @workspace/auth db:seed` creates (same SEED_EMAIL rule). */
 const ownerEmail = (seedEmail = process.env.SEED_EMAIL || "me@wasil.test") => {
   const [name, domain] = seedEmail.split("@");
   return `${name}+org-owner@${domain}`;
 };
-const ABEER = "seed_agent_support_wasil";
+const ABEER = "seed_agent_support_baynun";
 const CLINIC = "demo_agent_clinic";
 const agentIds = { abeer: ABEER, clinic: CLINIC } as const;
 
