@@ -70,6 +70,7 @@
     "@workspace/billing-web": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/email": "workspace:*",
+    "@workspace/flags": "workspace:*",
     "@workspace/i18n": "workspace:*",
     "@workspace/monitoring-web": "workspace:*",
     "@workspace/shared": "workspace:*",

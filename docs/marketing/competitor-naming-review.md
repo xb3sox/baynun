@@ -39,6 +39,27 @@ code that is never shown as marketing copy is out of scope.
 - ⚠️ **The Arabic blog title transliterates the mark.** «شات بيس بالعربي» can
   read as an Arabic edition of Chatbase. See B2.
 
+## Names checked (#849)
+
+The beta-gating tests read this list. With `NEXT_PUBLIC_FLAG_COMPETITOR_PAGES`
+off (the default), no name below may appear on a rendered AR or EN marketing
+page, and every blog post that names one must be gated. Add a name here when a
+new competitor is considered. One name per line.
+
+<!-- competitor-names:start -->
+
+- Chatbase
+- شات بيس
+- Tidio
+- Intercom
+- respond.io
+- ManyChat
+- WATI
+- Freshchat
+- Zoho
+
+<!-- competitor-names:end -->
+
 ## Mentions
 
 Recommendations: **KEEP** as is · **SOFTEN** (replacement wording given) ·

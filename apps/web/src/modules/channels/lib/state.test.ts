@@ -13,6 +13,7 @@ import {
   EMPTY_DRAFT,
   hasErrors,
   isPublicHttpsUrl,
+  whatsappView,
   isValidSimulatorPhone,
   latestReply,
   modeKey,
@@ -298,5 +299,24 @@ describe("stuck sends", () => {
     expect(stuckStateKey("awaiting_confirmation")).toBe("awaitingConfirmation");
     expect(stuckStateKey("unconfirmed")).toBe("unconfirmed");
     expect(stuckStateKey("???")).toBe("failed");
+  });
+});
+
+describe("whatsappView (#849)", () => {
+  const cached = { connections: [{ id: "c1" }], simulatorEnabled: true };
+
+  it("shows nothing while the flag is off, even with cached connections", () => {
+    expect(whatsappView(false, cached)).toEqual({
+      connections: [],
+      simulatorEnabled: false,
+    });
+  });
+
+  it("shows the connections and simulator once the flag is on", () => {
+    expect(whatsappView(true, cached)).toEqual(cached);
+    expect(whatsappView(true, undefined)).toEqual({
+      connections: [],
+      simulatorEnabled: false,
+    });
   });
 });

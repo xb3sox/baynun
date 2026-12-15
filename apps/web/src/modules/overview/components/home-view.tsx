@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 
+import { Flag, isFlagEnabled } from "@workspace/flags";
 import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
@@ -85,7 +86,11 @@ export async function HomeView({
     );
   }
 
-  const steps = setupSteps(overview.setup);
+  // Beta (#849): no WhatsApp step until the connect flow is on.
+  const isWhatsAppOn = isFlagEnabled(Flag.WHATSAPP_CONNECT);
+  const steps = setupSteps(overview.setup).filter(
+    (step) => isWhatsAppOn || step.id !== "whatsapp",
+  );
   const progress = setupProgress(steps);
   const isSetupDone = setupComplete(steps);
   const hasAgent = overview.setup.agentCount > 0;

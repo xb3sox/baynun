@@ -16,6 +16,8 @@ export default mergeConfig(
         // Stripe is the selected provider (#839); its tests stub the SDK.
         STRIPE_SECRET_KEY: "sk_test_ci_not_a_real_key",
         STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
+        // WhatsApp connect is a beta flag (#849); the suites test it on.
+        NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT: "true",
       },
       coverage: {
         // Vitest 4 only reports files a test loads; list every source file so

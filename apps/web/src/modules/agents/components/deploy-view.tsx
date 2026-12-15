@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import * as z from "zod";
 
+import { Flag, isFlagEnabled } from "@workspace/flags";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
@@ -771,12 +772,21 @@ function DeployStepper({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {!claims.whatsappLive && (
+            {/* Beta (#849): no WhatsApp connect until its flag is on. */}
+            {isFlagEnabled(Flag.WHATSAPP_CONNECT) ? (
+              <>
+                {!claims.whatsappLive && (
+                  <p className="text-muted-foreground text-sm">
+                    {t("agents.deploy.stepper.whatsappSoon")}
+                  </p>
+                )}
+                <DeployChannelsCard agentId={agentId} />
+              </>
+            ) : (
               <p className="text-muted-foreground text-sm">
-                {t("agents.deploy.stepper.whatsappSoon")}
+                {t("channels.whatsapp.soonBody")}
               </p>
             )}
-            <DeployChannelsCard agentId={agentId} />
           </div>
         )}
       </DeployStep>
@@ -787,7 +797,9 @@ function DeployStepper({
           <p className="text-muted-foreground text-sm">
             {channel === "link"
               ? t("agents.deploy.stepper.linkVerify")
-              : t("agents.deploy.stepper.whatsappVerify")}
+              : isFlagEnabled(Flag.WHATSAPP_CONNECT)
+                ? t("agents.deploy.stepper.whatsappVerify")
+                : t("channels.whatsapp.soonBody")}
           </p>
         )}
       </DeployStep>

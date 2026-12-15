@@ -6,7 +6,7 @@ import {
 } from "@workspace/cms";
 import { config } from "@workspace/i18n";
 
-import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
+import { isComparisonsPublished } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
 import { isContentHidden } from "~/lib/flagged-content";
@@ -94,7 +94,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       : []),
     ...getContentRoutes(CollectionType.LEGAL, pathsConfig.marketing.legal),
     // Competitor pages stay out until #124 approves naming competitors.
-    ...(IS_COMPARISONS_PUBLISHED ? comparisons : []).flatMap(({ slug }) => [
+    ...(isComparisonsPublished() ? comparisons : []).flatMap(({ slug }) => [
       { path: pathsConfig.marketing.compare(slug), locales: config.locales },
       {
         path: pathsConfig.marketing.alternatives(slug),

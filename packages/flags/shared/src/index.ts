@@ -1,4 +1,5 @@
 export { Flag } from "./keys";
+export { isFlagEnabled, type EnvFlag } from "./env";
 export { inMemoryConfig } from "./in-memory";
 export {
   createFlagsReact,

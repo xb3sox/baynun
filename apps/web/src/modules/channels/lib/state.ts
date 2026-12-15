@@ -408,3 +408,19 @@ export function stuckSendAction(send: {
     { windowOpen: send.windowOpen, optedOut: send.optedOut },
   );
 }
+
+/**
+ * What the Channels page may show of WhatsApp (#849). With the beta flag off
+ * nothing shows, even when other views (agents, missions) left connections
+ * in the query cache.
+ */
+export function whatsappView<T>(
+  isOn: boolean,
+  data: { connections: T[]; simulatorEnabled: boolean } | undefined,
+): { connections: T[]; simulatorEnabled: boolean } {
+  if (!isOn || !data) return { connections: [], simulatorEnabled: false };
+  return {
+    connections: data.connections,
+    simulatorEnabled: data.simulatorEnabled,
+  };
+}

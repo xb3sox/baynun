@@ -15,6 +15,7 @@ import {
 
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isContentHidden } from "~/lib/flagged-content";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -37,11 +38,11 @@ export const generateMetadata = async ({
   params: Promise<{ locale: string }>;
 }) => {
   const { locale } = await params;
-  const { items } = getContentItems({
+  const items = getContentItems({
     collection: CollectionType.BLOG,
     status: ContentStatus.PUBLISHED,
     locale,
-  });
+  }).items.filter((item) => !isContentHidden(CollectionType.BLOG, item.slug));
 
   return getMetadata({
     title: "marketing:blog.label",
@@ -63,14 +64,14 @@ export default async function BlogPage({
   const locale = (await params).locale;
 
   const { t } = await getTranslation({ ns: "marketing", locale });
-  const { items } = getContentItems({
+  const items = getContentItems({
     collection: CollectionType.BLOG,
     tags: tag ? [tag] : [],
     sortBy: "publishedAt",
     sortOrder: SortOrder.DESCENDING,
     status: ContentStatus.PUBLISHED,
     locale,
-  });
+  }).items.filter((item) => !isContentHidden(CollectionType.BLOG, item.slug));
 
   return (
     <Section>

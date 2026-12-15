@@ -3152,6 +3152,8 @@
     },
     "whatsapp": {
       "title": "WhatsApp",
+      "soon": "Coming soon",
+      "soonBody": "WhatsApp is coming soon. Until then, your agent answers on your website and your other channels.",
       "description": "Connect a WhatsApp Business phone number so your agent can answer customers there.",
       "connect": "Connect WhatsApp",
       "listLabel": "WhatsApp connections",

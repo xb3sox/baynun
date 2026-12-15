@@ -14,6 +14,7 @@ import { badgeVariants } from "@workspace/ui-web/badge";
 import { appConfig } from "~/config/app";
 import { BLOG_PREFIX, pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
+import { isContentHidden } from "~/lib/flagged-content";
 import { getTranslation } from "~/lib/i18n";
 import {
   buildArticleJsonLd,
@@ -45,7 +46,7 @@ export default async function Page({
     locale,
   });
 
-  if (!item) {
+  if (!item || isContentHidden(CollectionType.BLOG, item.slug)) {
     return notFound();
   }
 
@@ -128,11 +129,11 @@ export default async function Page({
 }
 
 export function generateStaticParams() {
-  return getContentItems({ collection: CollectionType.BLOG }).items.map(
-    (post) => ({
+  return getContentItems({ collection: CollectionType.BLOG })
+    .items.filter((post) => !isContentHidden(CollectionType.BLOG, post.slug))
+    .map((post) => ({
       slug: post.slug,
-    }),
-  );
+    }));
 }
 
 export async function generateMetadata({
@@ -147,7 +148,7 @@ export async function generateMetadata({
     locale,
   });
 
-  if (!item) {
+  if (!item || isContentHidden(CollectionType.BLOG, item.slug)) {
     return notFound();
   }
 

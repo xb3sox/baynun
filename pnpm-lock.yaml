@@ -707,6 +707,9 @@ importers:
       '@workspace/email':
         specifier: workspace:*
         version: link:../email
+      '@workspace/flags':
+        specifier: workspace:*
+        version: link:../flags/shared
       '@workspace/i18n':
         specifier: workspace:*
         version: link:../i18n

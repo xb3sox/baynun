@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { IS_COMPARISONS_PUBLISHED } from "./comparisons";
+import { CollectionType, getContentItems } from "@workspace/cms";
+
+import {
+  COMPETITOR_NAMES,
+  findCompetitorName,
+} from "../../e2e/helpers/competitor-names";
+import { isContentHidden } from "../lib/flagged-content";
+import { isComparisonsPublished } from "./comparisons";
 
 // The pages import the app env; this test needs routes, not real config.
 vi.hoisted(() => {
@@ -25,19 +32,29 @@ const comparePage =
 const alternativesPage =
   await import("~/app/[locale]/(marketing)/alternatives/[slug]/page");
 
+const FLAG = "NEXT_PUBLIC_FLAG_COMPETITOR_PAGES";
+const pages = [
+  ["compare", comparePage],
+  ["alternatives", alternativesPage],
+] as const;
+const sitemapPaths = () => sitemap().map(({ url }) => new URL(url).pathname);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 /**
  * Competitor pages stay hidden until competitor naming is approved (#124):
  * no static params, a 404 for page and metadata, and no sitemap entry.
+ * The `competitor-pages` flag (#849) turns them on.
  */
-describe("comparison pages while unpublished", () => {
-  it("are unpublished until #124 is approved", () => {
-    expect(IS_COMPARISONS_PUBLISHED).toBe(false);
+describe("comparison pages with the flag off (default)", () => {
+  it("are unpublished by default", () => {
+    vi.stubEnv(FLAG, undefined);
+    expect(isComparisonsPublished()).toBe(false);
   });
 
-  for (const [name, page] of [
-    ["compare", comparePage],
-    ["alternatives", alternativesPage],
-  ] as const) {
+  for (const [name, page] of pages) {
     describe(`/${name}/[slug]`, () => {
       const params = Promise.resolve({ slug: "chatbase", locale: "en" });
 
@@ -57,10 +74,59 @@ describe("comparison pages while unpublished", () => {
     });
   }
 
-  it("leaves them out of the sitemap", () => {
-    const paths = sitemap().map(({ url }) => new URL(url).pathname);
-    for (const path of paths) {
+  it("leaves them and competitor posts out of the sitemap", () => {
+    for (const path of sitemapPaths()) {
       expect(path).not.toMatch(/\/(compare|alternatives)\//);
+      expect(path).not.toMatch(/chatbase/);
+    }
+  });
+
+  it("hides the competitor blog post", () => {
+    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-wasil")).toBe(
+      true,
+    );
+  });
+});
+
+describe("comparison pages with the flag on", () => {
+  it("publishes pages, static params and sitemap entries", async () => {
+    vi.stubEnv(FLAG, "true");
+    expect(isComparisonsPublished()).toBe(true);
+    for (const [name, page] of pages) {
+      expect(page.generateStaticParams()).toContainEqual({ slug: "chatbase" });
+      const params = Promise.resolve({ slug: "chatbase", locale: "en" });
+      await expect(page.generateMetadata({ params })).resolves.toBeTruthy();
+      expect(sitemapPaths()).toContain(`/en/${name}/chatbase`);
+    }
+    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-wasil")).toBe(
+      false,
+    );
+  });
+});
+
+/** A post that names a competitor must follow the flag, draft or not. */
+describe("blog posts that name a competitor", () => {
+  it("reads the names from the naming review", () => {
+    expect(COMPETITOR_NAMES).toContain("Chatbase");
+  });
+
+  it("are all gated by the flag", () => {
+    vi.stubEnv(FLAG, undefined);
+    const posts = ["published", "draft"].flatMap(
+      (status) =>
+        getContentItems({
+          collection: CollectionType.BLOG,
+          status: status as "published",
+        }).items,
+    );
+    for (const post of posts) {
+      const text = [post.title, post.description, post.content].join("\n");
+      if (!findCompetitorName(text)) continue;
+      // A post naming a competitor must be gated.
+      expect({
+        slug: post.slug,
+        hidden: isContentHidden(CollectionType.BLOG, post.slug),
+      }).toEqual({ slug: post.slug, hidden: true });
     }
   });
 });
