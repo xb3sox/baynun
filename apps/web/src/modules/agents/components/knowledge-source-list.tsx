@@ -198,29 +198,20 @@ function SourceRow({
       ? t("agents.sources.list.chunks", { count: source.totalChunks })
       : null,
     t("agents.sources.list.added", {
-      time: new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(source.createdAt)),
+      time: sourceTime(i18n.language).format(new Date(source.createdAt)),
     }),
     // A website is read again on its schedule; its last reading is what the
     // agent answers from. updatedAt moves on any edit, so it is not used.
     kind === "url" && status === "ready" && source.lastSyncedAt
       ? t("agents.sources.list.lastSync", {
-          time: new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(new Date(source.lastSyncedAt)),
+          time: sourceTime(i18n.language).format(new Date(source.lastSyncedAt)),
         })
       : null,
     // A due or overdue run (e.g. skipped for the spend cap) is never shown
     // with a time in the past.
     refresh?.kind === "at"
       ? t("agents.sources.list.nextSync", {
-          time: new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(refresh.time),
+          time: sourceTime(i18n.language).format(refresh.time),
         })
       : refresh?.kind === "pending"
         ? t("agents.sources.list.nextSyncPending")
@@ -234,12 +225,12 @@ function SourceRow({
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="min-w-0 truncate font-medium">
-            {isTechnical ? (
-              <bdi dir="ltr">{source.name}</bdi>
-            ) : (
-              <bdi dir="auto">{source.name}</bdi>
-            )}
+          {/* `dir` on the truncating box, so the ellipsis cuts the end of the name, not its start. */}
+          <p
+            dir={isTechnical ? "ltr" : "auto"}
+            className="min-w-0 truncate font-medium"
+          >
+            {source.name}
           </p>
           <StatusBadge status={status} />
         </div>
@@ -556,3 +547,13 @@ export function DeleteSourceDialog({
     </Dialog>
   );
 }
+
+/** "1 Dec 2026, 12:16" with the month as a word in both locales (#271): Arabic `dateStyle: "medium"` is all digits. */
+const sourceTime = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
