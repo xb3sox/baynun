@@ -14,6 +14,7 @@ made.
 | Demo call script      | [demo-call.md](./demo-call.md)                               | The 15-minute call and its objection answers      |
 | Battlecard (Chatbase) | `docs/marketing/competitor-naming-review.md` (#124, PR #719) | What you may and may not say about competitors    |
 | Outreach tracker      | [outreach-tracker.csv](./outreach-tracker.csv)               | One row per store; the rules are below            |
+| Design-partner kit    | [design-partner-kit.md](./design-partner-kit.md) (#840)      | Recruiting 3-5 design partners for the beta       |
 
 ## Rules for everyone who sells
 
@@ -53,10 +54,12 @@ made.
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `store_name`, `platform`, `store_url` | The store, `salla` or `zid`, and its public URL                                                        |
 | `public_contact`                      | A business email or number the store published. Never a person's private contact                       |
+| `channel`                             | Where you message the store: `whatsapp`, `email`, `instagram`, `x` or `other`                          |
 | `contact_source_url`                  | The public page where you found it                                                                     |
 | `touch_1_date`, `touch_2_date`        | The first message, and the one follow-up 3 days later. No third touch                                  |
 | `demo_link`                           | The store's demo agent link (lasts 14 days)                                                            |
 | `status`                              | `to_contact`, `contacted`, `follow_up_sent`, `call_booked`, `signed_up`, `not_interested`, `opted_out` |
 | `opted_out`, `opt_out_date`           | `yes` stops all contact at once                                                                        |
 | `owner`                               | Who sells to this store (owner or agency name)                                                         |
+| `next_step`                           | The one next action and its date, such as "Onboarding call 2027-01-20"                                 |
 | `notes`                               | Business facts only, such as the questions asked. Nothing about an individual                          |
