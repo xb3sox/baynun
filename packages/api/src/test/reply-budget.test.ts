@@ -1,0 +1,218 @@
+/**
+ * Issue #617: every reply records per-step timing and token cost, and the
+ * default pipeline stays within its budget. Fake providers only: a mock
+ * model streams, the rewrite answers at once and retrieval is fixed.
+ */
+import { MockLanguageModelV4 } from "ai/test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { eq } from "@workspace/db";
+import { agent, organization } from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+
+import {
+  checkReplyBudget,
+  FAKE_PIPELINE_BUDGET,
+  REPLY_STEPS,
+} from "../modules/chat/reply-budget";
+import { executeGroundedChatTurn } from "../modules/chat/service";
+
+import type { ReplyUsage } from "../modules/chat/reply-budget";
+import type { TraceSpanInput } from "../modules/core/contracts";
+
+const spans = vi.hoisted(() => [] as TraceSpanInput[]);
+
+const USAGE = {
+  inputTokens: {
+    total: 10,
+    noCache: 10,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: 5, text: 5, reasoning: undefined },
+};
+
+/** Rewrites answer at once; replies stream six deltas, 20ms apart. */
+function fakeModel() {
+  return new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: "standalone query" }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage: USAGE,
+      warnings: [],
+    }),
+    doStream: async () => {
+      let i = 0;
+      return {
+        stream: new ReadableStream({
+          async pull(controller) {
+            await new Promise((r) => setTimeout(r, 20));
+            if (i === 0) controller.enqueue({ type: "text-start", id: "t" });
+            if (i < 6) {
+              controller.enqueue({
+                type: "text-delta",
+                id: "t",
+                delta: `w${i++} `,
+              });
+              return;
+            }
+            controller.enqueue({ type: "text-end", id: "t" });
+            controller.enqueue({
+              type: "finish",
+              finishReason: { unified: "stop", raw: undefined },
+              usage: USAGE,
+            });
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+}
+
+vi.mock("../modules/ai/provider", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../modules/ai/provider")>();
+  return {
+    ...actual,
+    isChatLive: () => true,
+    resolveLanguageModel: () => fakeModel(),
+  };
+});
+
+vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../modules/retrieval/retrieval-service")
+    >();
+  return {
+    ...actual,
+    retrieveWorkspaceChunks: async () => ({
+      chunks: [
+        {
+          chunkId: "chunk-budget",
+          score: 0.99,
+          denseScore: 0.99,
+          content: "We are open from 9am to 5pm, Sunday to Thursday.",
+          sourceId: "src-budget",
+        },
+      ],
+      maxDenseScore: 0.99,
+      retrievalMs: 3,
+      rerankMs: 1,
+      embeddingTokens: 8,
+      embeddingCostUsd: 0.000001,
+    }),
+  };
+});
+
+vi.mock("../modules/core/adapters/trace-adapter", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../modules/core/adapters/trace-adapter")
+    >();
+  return {
+    ...actual,
+    createTraceProvider: () => ({
+      recordSpan: async (span: TraceSpanInput) => {
+        spans.push(span);
+      },
+      recordFeedback: async () => undefined,
+    }),
+  };
+});
+
+const TURNS = 10;
+
+describe("reply budget (fake providers, real Postgres)", () => {
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const orgId = `org_budget_${run}`;
+  const agentId = `agt_budget_${run}`;
+  let foundAgent: typeof agent.$inferSelect;
+
+  beforeAll(async () => {
+    await db.insert(organization).values({
+      id: orgId,
+      name: `Budget ${run}`,
+      slug: `budget-${run}`,
+      createdAt: new Date(),
+    });
+    await db.insert(agent).values({
+      id: agentId,
+      workspaceId: orgId,
+      name: "Budget",
+      slug: `budget-${run}`,
+      status: "active",
+    });
+    const [row] = await db.select().from(agent).where(eq(agent.id, agentId));
+    if (!row) throw new Error("agent not seeded");
+    foundAgent = row;
+  });
+
+  afterAll(async () => {
+    await db.delete(organization).where(eq(organization.id, orgId));
+  });
+
+  /** Runs one turn to the end of its stream; a follow-up carries history. */
+  async function turn(content: string, isFollowUp = false) {
+    const history = isFollowUp
+      ? [
+          { role: "user" as const, content: "When are you open?" },
+          { role: "assistant" as const, content: "From 9am to 5pm." },
+        ]
+      : [];
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: orgId,
+      visitorId: "vis_budget",
+      channel: "playground",
+      messages: [...history, { role: "user", content }],
+    });
+    await res.text();
+  }
+
+  /** The chat.budget span of each finished reply (written after the stream). */
+  async function budgetSpans(count: number): Promise<ReplyUsage[]> {
+    for (let i = 0; i < 100; i++) {
+      const found = spans.filter((s) => s.spanName === "chat.budget");
+      if (found.length >= count) {
+        return found.map((s) => s.output as unknown as ReplyUsage);
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error("chat.budget spans not recorded");
+  }
+
+  it("records every step of every reply and stays within budget", async () => {
+    // A first turn, then follow-ups (each pays for a query rewrite).
+    await turn("When are you open?");
+    for (let i = 1; i < TURNS; i++) {
+      await turn(`And on day ${i}?`, true);
+    }
+    const replies = await budgetSpans(TURNS);
+
+    for (const reply of replies) {
+      expect(Object.keys(reply.steps).sort()).toEqual([...REPLY_STEPS].sort());
+      expect(reply.ttftMs).toBeGreaterThan(0);
+      expect(reply.steps.generate).toMatchObject({
+        promptTokens: expect.any(Number),
+        completionTokens: 5,
+      });
+      expect(reply.steps.generate.costUsd).toBeGreaterThan(0);
+      expect(reply.steps.retrieve.promptTokens).toBe(8);
+      expect(reply.steps.rerank.durationMs).toBe(1);
+      expect(reply.steps.checks.durationMs).toBeGreaterThanOrEqual(0);
+      expect(reply.costUsd).toBeCloseTo(
+        REPLY_STEPS.reduce((sum, step) => sum + reply.steps[step].costUsd, 0),
+      );
+    }
+    // Follow-ups rewrite the query: its tokens and cost count.
+    for (const reply of replies.slice(1)) {
+      expect(reply.steps.rewrite.completionTokens).toBe(5);
+      expect(reply.steps.rewrite.costUsd).toBeGreaterThan(0);
+    }
+
+    const result = checkReplyBudget(replies, FAKE_PIPELINE_BUDGET);
+    expect(result.breaches).toEqual([]);
+  }, 60_000);
+});

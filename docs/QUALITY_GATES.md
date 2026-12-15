@@ -71,6 +71,25 @@ These are **targets**, not measured gates. They need a staging host and a load t
 | PDF ingestion error rate                       | < 1.0%     |
 | Average cost per turn                          | < $0.015   |
 
+### 3.3.1 Reply budget per step (#617)
+
+Every reply emits a `chat.budget` trace span: time to first token (from turn start), total time, and per-step `durationMs`, tokens and `costUsd` for `rewrite`, `retrieve` (embedding), `rerank`, `generate` and `checks` (`packages/api/src/modules/chat/reply-budget.ts`).
+
+| Optional step                | Timeout   | Fallback                       |
+| :--------------------------- | :-------- | :----------------------------- |
+| Query rewrite (first/next)   | 2,000 ms  | The visitor's own message      |
+| Retrieval of a reworded part | 1,500 ms  | That part is dropped           |
+| Rerank                       | 1,500 ms  | Vector-score order             |
+| Cascade (cheap model)        | 15,000 ms | The strong model answers       |
+| Reply checks                 | none      | Deterministic, no network call |
+
+| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                       |
+| :------------------------------- | :----------------------------- | :--------------------------------------------------- |
+| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | Proposed < 800 ms, pending a capped `live_evals` run |
+| Cost per reply                   | $0.00002 (measured $0.000011)  | Proposed < $0.015, pending a capped `live_evals` run |
+
+`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. Real-provider numbers are agreed by the owner after a measured run, then recorded here.
+
 ### 3.4 Limits enforced in code
 
 | Limit                | Value                                                    | Evidence                                         |

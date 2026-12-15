@@ -167,6 +167,7 @@ import {
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
 } from "./refusal-guard";
+import { createReplyMeter } from "./reply-budget";
 import {
   createReplyContactAllowlist,
   createReplyScreen,
@@ -2078,7 +2079,14 @@ async function runGroundedChatTurn(
   const rewriteBudget = isPublicSurface
     ? PUBLIC_PROMPT_TOKEN_BUDGET
     : undefined;
+  // Per-step timing and cost of this reply (#617).
+  const meter = createReplyMeter();
   const recordRewriteUsage = async (usage: RewriteUsage) => {
+    meter.add("rewrite", {
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      costUsd: usage.estimatedCostUsd,
+    });
     await db.insert(aiCostEvent).values({
       workspaceId: input.workspaceId,
       agentId: input.foundAgent.id,
@@ -2102,6 +2110,7 @@ async function runGroundedChatTurn(
           onUsage: recordRewriteUsage,
         })
       : null;
+  meter.add("rewrite", { durationMs: firstTurnRewrite?.latencyMs ?? 0 });
   if (firstTurnRewrite && firstTurnRewrite.status !== "skipped") {
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
@@ -2137,6 +2146,7 @@ async function runGroundedChatTurn(
         ];
   // Per-step timing (#617): the follow-up rewrite gets its own span too.
   if (!firstTurnRewrite && modelHistory.length > 0 && !isFlaggedQuery) {
+    meter.add("rewrite", { durationMs: Date.now() - multiTurnRewriteStarted });
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
       traceId,
@@ -2240,9 +2250,18 @@ async function runGroundedChatTurn(
     output: {
       matchesCount: retrieval.chunks.length,
       maxDenseScore: retrieval.maxDenseScore,
+      rerankMs: retrieval.rerankMs ?? 0,
+      embeddingCostUsd: retrieval.embeddingCostUsd ?? 0,
     },
     durationMs: retrieval.retrievalMs,
+    tokenCount: { prompt: retrieval.embeddingTokens ?? 0, completion: 0 },
   });
+  meter.add("retrieve", {
+    durationMs: retrieval.retrievalMs - (retrieval.rerankMs ?? 0),
+    promptTokens: retrieval.embeddingTokens ?? 0,
+    costUsd: retrieval.embeddingCostUsd ?? 0,
+  });
+  meter.add("rerank", { durationMs: retrieval.rerankMs ?? 0 });
 
   const refusalGuard = createGroundingRefusalGuard();
   // Grounding is judged on the sources the model will see; the injection
@@ -2527,7 +2546,9 @@ async function runGroundedChatTurn(
     replacement: refusalPhrase,
   });
   const screenAndLog: typeof screenReply = (sentence, sentBefore) => {
+    const screenStarted = performance.now();
     const result = screenReply(sentence, sentBefore);
+    meter.add("checks", { durationMs: performance.now() - screenStarted });
     if (result.replacement !== undefined || result.removed.length > 0) {
       logger.warn(
         {
@@ -2556,6 +2577,9 @@ async function runGroundedChatTurn(
   const stopWatching = watchAiTurn(aiTurn, () => turnAbort.abort());
   generationSignal.addEventListener("abort", stopWatching, { once: true });
 
+  // The gateway times first text from its own start; the visitor waited
+  // since the turn began (#617).
+  const generateStartedMs = Date.now() - start;
   const streamOutput = await gateway
     .streamText({
       workspaceId: input.workspaceId,
@@ -2891,6 +2915,26 @@ async function runGroundedChatTurn(
               modelTtftMs,
             },
             durationMs,
+          });
+          meter.add("generate", {
+            durationMs,
+            promptTokens,
+            completionTokens,
+            costUsd: estimatedCostUsd,
+          });
+          const replyUsage = meter.finish({
+            ttftMs: generateStartedMs + ttftMs,
+            totalMs: Date.now() - start,
+          });
+          dispatchSpanNonBlocking(traceProvider, {
+            workspaceId: input.workspaceId,
+            traceId,
+            spanName: "chat.budget",
+            agentId: input.foundAgent.id,
+            model: answeredModel,
+            input: { conversationId: convId },
+            output: { ...replyUsage },
+            durationMs: replyUsage.totalMs,
           });
           dispatchSpanNonBlocking(traceProvider, {
             workspaceId: input.workspaceId,
