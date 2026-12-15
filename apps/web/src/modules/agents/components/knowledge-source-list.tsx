@@ -198,29 +198,20 @@ function SourceRow({
       ? t("agents.sources.list.chunks", { count: source.totalChunks })
       : null,
     t("agents.sources.list.added", {
-      time: new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(source.createdAt)),
+      time: sourceTime(i18n.language).format(new Date(source.createdAt)),
     }),
     // A website is read again on its schedule; its last reading is what the
     // agent answers from. updatedAt moves on any edit, so it is not used.
     kind === "url" && status === "ready" && source.lastSyncedAt
       ? t("agents.sources.list.lastSync", {
-          time: new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(new Date(source.lastSyncedAt)),
+          time: sourceTime(i18n.language).format(new Date(source.lastSyncedAt)),
         })
       : null,
     // A due or overdue run (e.g. skipped for the spend cap) is never shown
     // with a time in the past.
     refresh?.kind === "at"
       ? t("agents.sources.list.nextSync", {
-          time: new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(refresh.time),
+          time: sourceTime(i18n.language).format(refresh.time),
         })
       : refresh?.kind === "pending"
         ? t("agents.sources.list.nextSyncPending")
@@ -556,3 +547,13 @@ export function DeleteSourceDialog({
     </Dialog>
   );
 }
+
+/** "1 Dec 2026, 12:16" with the month as a word in both locales (#271): Arabic `dateStyle: "medium"` is all digits. */
+const sourceTime = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
