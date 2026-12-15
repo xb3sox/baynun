@@ -1,5 +1,7 @@
 # UX, UI, visual design, accessibility and front-end speed (prefix UX)
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 **Summary**
 
 1. The relluma base is still the TurboStarter demo on every customer surface: "$1M startup" hero, a "buy TurboStarter" pop-up that opens on its own, seven demo charts as the org Home, orange default theme, Geist font. It has no RTL, no Arabic font and no `dir`. It cannot be shown to a customer as it is (UX-01..03).

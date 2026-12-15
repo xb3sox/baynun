@@ -1,4 +1,6 @@
-# Wasil — Security Policy & Controls
+# Baynun — Security Policy & Controls
+
+Purpose: security policy, reporting and controls. Last reviewed: 2026-12-15.
 
 **Version:** 1.1.0  
 **Date:** 2026-12-05  
@@ -68,7 +70,7 @@ Module paths are under `packages/api/src/modules/`.
 
 ## 4. Tools and MCP
 
-MCP servers are remote HTTP endpoints configured by an owner; Wasil calls them over JSON-RPC and does not host them (no container sandbox).
+MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them over JSON-RPC and does not host them (no container sandbox).
 
 | Control                                 | Status  | Evidence                                                                                           |
 | :-------------------------------------- | :------ | :------------------------------------------------------------------------------------------------- |

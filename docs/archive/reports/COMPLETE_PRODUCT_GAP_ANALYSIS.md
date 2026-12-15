@@ -1,5 +1,7 @@
 # Wasil — Comprehensive Product & Engineering Gap Analysis
 
+> **Archived 2026-12-15 (#843).** Point-in-time report from the project start. Replaced by GitHub issues and the board for gaps, and the [docs index](../../README.md) for current docs.
+
 **Version:** 1.0.0  
 **Date:** 2026-11-05  
 **Scope:** Full-Product Completeness Audit (SaaS, RAG, Channels, Escalation, Security, Evals, Ops)  

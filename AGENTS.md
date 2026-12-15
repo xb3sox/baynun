@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Purpose: rules and workflow for AI agents in this repo. Last reviewed: 2026-12-15.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
@@ -10,7 +12,7 @@ This block is written for Next.js 16.4. Verify patterns against bundled docs whe
 
 <!-- END:nextjs-agent-rules -->
 
-Guide for AI agents working on the Wasil monorepo.
+Guide for AI agents working on the Baynun monorepo.
 
 ## Communication style
 
@@ -66,19 +68,19 @@ Exception (owner-approved): `ragas-benchmark.yml` nightly/manual runs, its owner
 
 ## Where to look first
 
-| Task              | Start here                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| Auth logic        | `packages/auth/` → then app-specific usage                                            |
-| API endpoints     | `packages/api/src/modules/`                                                           |
-| Database schema   | `packages/db/src/schema/`                                                             |
-| UI components     | `packages/ui/web/`                                                                    |
-| Billing           | `packages/billing/{shared,web}/`                                                      |
-| Feature flags     | `packages/flags/{shared,web}`                                                         |
-| Translations      | `packages/i18n/src/translations/`                                                     |
-| Email templates   | `packages/email/src/templates/`                                                       |
-| Web pages         | `apps/web/src/app/[locale]/`                                                          |
-| Background jobs   | `apps/worker/`                                                                        |
-| Product / quality | `PRD.md`, `ARCHITECTURE.md`, `TESTING.md`, `docs/QUALITY_GATES.md`, `docs/decisions/` |
+| Task              | Start here                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth logic        | `packages/auth/` → then app-specific usage                                                                                           |
+| API endpoints     | `packages/api/src/modules/`                                                                                                          |
+| Database schema   | `packages/db/src/schema/`                                                                                                            |
+| UI components     | `packages/ui/web/`                                                                                                                   |
+| Billing           | `packages/billing/{shared,web}/`                                                                                                     |
+| Feature flags     | `packages/flags/{shared,web}`                                                                                                        |
+| Translations      | `packages/i18n/src/translations/`                                                                                                    |
+| Email templates   | `packages/email/src/templates/`                                                                                                      |
+| Web pages         | `apps/web/src/app/[locale]/`                                                                                                         |
+| Background jobs   | `apps/worker/`                                                                                                                       |
+| Product / quality | `docs/README.md` (index), `docs/DECISIONS.md`, `PRD.md`, `ARCHITECTURE.md`, `TESTING.md`, `docs/QUALITY_GATES.md`, `docs/decisions/` |
 
 ## Project structure
 

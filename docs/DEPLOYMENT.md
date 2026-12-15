@@ -1,4 +1,6 @@
-# Wasil — Deployment & Environment Specification
+# Baynun — Deployment & Environment Specification
+
+Purpose: pointer to the deploy runbook. Last reviewed: 2026-12-15.
 
 **Version:** 2.0.0  
 **Date:** 2026-12-12  

@@ -1,6 +1,8 @@
 # Support playbook
 
-How the Wasil team answers workspace owners (#353): the reply target, the 20
+Purpose: support replies, refunds and escalation. Last reviewed: 2026-12-15.
+
+How the Baynun team answers workspace owners (#353): the reply target, the 20
 questions owners ask most with ready Arabic and English replies (macros),
 the refund rules (#141) and when to escalate to engineering.
 
@@ -11,7 +13,7 @@ the macro and the matching help article in the same PR
 ## 1. Basics
 
 - **Where questions arrive:** the contact page (`/contact`) and the support
-  address in `CONTACT_EMAIL` (shown in every email footer). The Wasil-run
+  address in `CONTACT_EMAIL` (shown in every email footer). The Baynun-run
   support inbox and its owner handoff are owner work (#353).
 - **Reply target:** first reply within **4 hours** in KSA business hours, as
   published in the help center (`get-support`).
@@ -246,10 +248,10 @@ Follow section 3 before replying.
 
 - **EN:** Thanks. For your safety, please do not send passwords, tokens or
   app secrets by email. Please create a new one now (for WhatsApp, in your
-  Meta app), update it in Wasil, and delete the old one.
+  Meta app), update it in Baynun, and delete the old one.
 - **AR:** شكرًا لك. حفاظًا على أمانك، لا ترسل كلمات المرور أو الرموز أو أسرار
   التطبيقات بالبريد. فضلًا أنشئ رمزًا جديدًا الآن (لواتساب من تطبيقك في
-  ميتا)، وحدّثه في واصل، واحذف القديم.
+  ميتا)، وحدّثه في بَيْنُون، واحذف القديم.
 
 ## 3. Refund rules (#141)
 
@@ -258,7 +260,7 @@ The public refund policy
 for legal review** (`status: draft`). Until it is published, the owner approves every
 refund; the draft rules below are the default the owner applies.
 
-**Who refunds:** the owner, in the Moyasar dashboard. Wasil has no refund
+**Who refunds:** the owner, in the Stripe dashboard (launch billing, #839; Moyasar after launch). Baynun has no refund
 button. Ask for the invoice number, from the account owner's email.
 
 **Draft policy (default):**
@@ -268,13 +270,13 @@ button. Ask for the invoice number, from the account owner's email.
 | First paid payment, asked within 7 days, under 20% of the plan's conversation quota used | Full refund                                |
 | Charged twice, or the wrong amount                                                       | Refund the extra charge                    |
 | Charged after the owner stopped the plan                                                 | Full refund of that charge                 |
-| Wasil down more than 24 hours in a row through our fault                                 | Pro-rated refund or credit (owner decides) |
+| Baynun down more than 24 hours in a row through our fault                                | Pro-rated refund or credit (owner decides) |
 | Renewal, partly used period, or downgrade difference                                     | No refund, unless the law requires it      |
 | Repeated subscribe-and-refund, or a terms violation                                      | May refuse, unless the law requires it     |
 
 Reply within 5 business days. The bank can take up to 14 days to show it.
 
-**What Wasil does after a refund** (from the `payment_refunded` and
+**What Baynun does after a refund** (from the `payment_refunded` and
 `payment_voided` webhooks, or the reconciliation job if a webhook is missed;
 `packages/billing/web/src/providers/moyasar/lifecycle.ts`):
 
@@ -300,7 +302,7 @@ saw. Link it in the ticket. Security problems also get the `security` label
 
 | Severity | Examples                                                                                                                                                             | Who and how fast                                                                                                                                      |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **S1**   | Wasil down for many workspaces; one workspace sees another's data; a suspected breach or leaked secret; wrong charges to many owners; data lost                      | Call on-call now ([go-live](go-live.md#status-page-and-on-call)), backup after 15 min. Status page update within 15 min, then every 30 min, AR and EN |
+| **S1**   | Baynun down for many workspaces; one workspace sees another's data; a suspected breach or leaked secret; wrong charges to many owners; data lost                     | Call on-call now ([go-live](go-live.md#status-page-and-on-call)), backup after 15 min. Status page update within 15 min, then every 30 min, AR and EN |
 | **S2**   | A core flow broken for a workspace with no workaround: no replies on a channel, widget not loading, sign-in failing, a payment not settling, export or erase failing | Engineering the same business day; issue labelled `type:bug`                                                                                          |
 | **S3**   | Broken with a workaround, wrong agent answers with the right sources, Salla or knowledge sync failing, UI or copy bugs                                               | Issue within 1 business day; planned on the board                                                                                                     |
 | **S4**   | How-to questions, feature requests, feedback                                                                                                                         | Answer with a macro; feature requests become issues if new                                                                                            |

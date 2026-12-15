@@ -1,4 +1,6 @@
-# Wasil — Privacy, Data Classification & Retention Policy
+# Baynun — Privacy, Data Classification & Retention Policy
+
+Purpose: data classes, retention and deletion policy. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  

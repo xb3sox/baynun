@@ -54,7 +54,7 @@
 
 /*
  * The night band: a constant ink-navy surface in both themes (owner decision,
- * #271; Mirsal values, docs/design/audit-2026-12.md). It follows the dark
+ * #271; Mirsal values, docs/archive/design/audit-2026-12.md). It follows the dark
  * token roles so every component inside renders as it does in dark mode,
  * with the glow as primary; add the `dark` class next to `night` so `dark:`
  * utilities apply too.

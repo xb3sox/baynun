@@ -1,5 +1,7 @@
 # Baynun — Brand guide
 
+Purpose: name, voice, terms and copy rules. Last reviewed: 2026-12-15.
+
 **Status:** v2 (replaces the provisional guide from the earlier working name)
 
 Baynun (بَيْنُون) builds AI agents that answer customers on a business's website
@@ -143,7 +145,7 @@ denied, session expired, offline, retry, partial failure.
 
 One canonical term per concept, in product, help, emails and marketing.
 Merged from the old wasil `GLOSSARY.md` and the PRD terms (PRD §3). Source:
-audit finding MKT-09 (`docs/audit/05-copy-marketing.md` §3.4).
+audit finding MKT-09 (`docs/archive/audit/05-copy-marketing.md` §3.4).
 
 | EN                          | AR (canonical)       | Rule                                                                    |
 | --------------------------- | -------------------- | ----------------------------------------------------------------------- |

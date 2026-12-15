@@ -1,10 +1,12 @@
 # Baynun — Design system (v2)
 
+Purpose: design system: tokens, type, motion, components. Last reviewed: 2026-12-15.
+
 The design tokens and component defaults every Baynun screen builds on.
 Direction: calm, precise, warm. Warm paper and charcoal-navy ink with one indigo
 ink accent (brand B, owner decision 2026-12-01, #60), designed Arabic-first and right-to-left first. Brand voice and
 naming live in [BRAND.md](./BRAND.md). The reasoning behind the direction is in
-[audit/03-ux-design.md](./audit/03-ux-design.md) section 4.
+[archive/audit/03-ux-design.md](./archive/audit/03-ux-design.md) section 4.
 
 ## Where the tokens live
 

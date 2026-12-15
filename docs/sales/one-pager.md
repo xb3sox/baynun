@@ -1,5 +1,7 @@
 # Baynun one-pager
 
+Purpose: AR/EN one-pager for prospects. Last reviewed: 2026-12-15.
+
 Copy the section in the prospect's language. ⏳ lines wait on owner decisions
 in #121, so leave them out until those are made.
 

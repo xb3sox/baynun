@@ -1,5 +1,7 @@
 # Competitor benchmark and feature parity (COMP)
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 Research date: 2026-11-29. Public pages only (WebFetch/WebSearch). Prices are as shown on the page that day; "$" pages that did not name a currency are marked "$ (currency not stated, presumed USD)". Anything not on a fetched page is "unverified".
 
 **Summary**

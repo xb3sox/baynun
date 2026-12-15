@@ -1,8 +1,10 @@
 # Baynun
 
+Purpose: getting started: install, local services, seed logins. Last reviewed: 2026-12-15.
+
 Arabic-first customer AI operations platform (monorepo: Next.js web app, API, DB, worker).
 
-Product and architecture docs: [PRD.md](./PRD.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTRIBUTING.md](./CONTRIBUTING.md), [TESTING.md](./TESTING.md). Agent guide: [AGENTS.md](./AGENTS.md).
+All docs, with purpose, owner and status: [docs/README.md](./docs/README.md). Product and architecture docs: [PRD.md](./PRD.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTRIBUTING.md](./CONTRIBUTING.md), [TESTING.md](./TESTING.md). Agent guide: [AGENTS.md](./AGENTS.md).
 
 ## Getting started
 
@@ -33,7 +35,7 @@ Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the C
 
 The commands are identical in Git Bash, PowerShell, macOS and Linux. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
 
-Billing uses Moyasar. The `.env.example` default `BILLING_PROVIDER="sandbox"` runs the in-app billing sandbox instead, so local dev needs no Moyasar keys. To test against Moyasar, remove that line and fill `MOYASAR_SECRET_KEY` (the `sk_test_...` key of a Moyasar test account) and `MOYASAR_WEBHOOK_SECRET` (any value of 16+ characters) in the root `.env`. Never put live keys in a local file. Deployments refuse the sandbox.
+Launch billing is **Stripe**, sold by **Brngt LLC** (US) (#839; the code switch is #846, not merged yet). Moyasar, mada and ZATCA move to after launch (#72, #73). Until #846 merges the build selects Moyasar. The `.env.example` default `BILLING_PROVIDER="sandbox"` runs the in-app billing sandbox instead, so local dev needs no Moyasar keys. To test against Moyasar, remove that line and fill `MOYASAR_SECRET_KEY` (the `sk_test_...` key of a Moyasar test account) and `MOYASAR_WEBHOOK_SECRET` (any value of 16+ characters) in the root `.env`. Never put live keys in a local file. Deployments refuse the sandbox.
 
 ### What `pnpm services:*` does
 

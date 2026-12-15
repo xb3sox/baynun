@@ -1,5 +1,7 @@
 # Copy, marketing site, SEO and trust audit (prefix MKT)
 
+> **Archived 2026-12-15 (#843).** Historical record of the 2026-11-29 pre-launch audit. Replaced by: open findings as GitHub issues, the security register [docs/audit/07-security-register.md](../../audit/07-security-register.md) and the decisions log [docs/DECISIONS.md](../../DECISIONS.md).
+
 **Summary**
 
 1. Old wasil's landing copy is honest and well-governed (docs/archive/MARKETING_HONESTY.md, GLOSSARY.md, 1,920-key parity). It is the best asset to port. Relluma's marketing site is still the TurboStarter template (EN/ES only, "$1M startup" hero, sample blog posts, placeholder legal text).

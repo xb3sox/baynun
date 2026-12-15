@@ -1,5 +1,7 @@
 # 15-minute demo call
 
+Purpose: 15-minute demo call script. Last reviewed: 2026-12-15.
+
 This extends `docs/GO_TO_MARKET.md` §1 and §3. Before the call, open the
 store's demo agent and three of its real questions (shipping, returns, an
 order question).

@@ -1,8 +1,10 @@
-# Wasil for Zapier
+# Baynun for Zapier
+
+Purpose: the Zapier integration: triggers, actions, publishing. Last reviewed: 2026-12-15.
 
 Zapier app on the public API v1 (issue #495). No custom code for customers.
 
-| Kind    | Key                       | Wasil API                                       |
+| Kind    | Key                       | Baynun API                                      |
 | ------- | ------------------------- | ----------------------------------------------- |
 | Auth    | API key (`wasil_…`)       | `GET /api/v1/me` (connection label = workspace) |
 | Trigger | `new_conversation`        | REST hook on `conversation.created`             |
