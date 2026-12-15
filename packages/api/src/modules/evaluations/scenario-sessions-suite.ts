@@ -14,7 +14,7 @@ import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
-import { aiConfig, resolveLanguageModel } from "../ai/provider";
+import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import {
   buildAnalysisPrompt,
   extractConversationAnalysis,
@@ -97,6 +97,11 @@ export interface MultiSessionReport {
   generationMode: ReturnType<typeof evalGenerationMode>;
   /** Contact memory (issue #603) was on: reflected and read back. */
   memory: boolean;
+  /**
+   * Reflections tried and stored (memory on). A failed or empty one stores
+   * nothing, so few stored means "on" measured little more than "off".
+   */
+  reflections: { attempted: number; stored: number };
   scores: MultiSessionScore[];
   summary: MultiSessionSummary;
 }
@@ -193,11 +198,27 @@ export async function runMultiSessionSuite(
 ): Promise<MultiSessionReport> {
   const { suite, chunks } = loadMultiSessionSuite(options.suitePath);
   const memory = options.memory === true;
-  const reflect = memory
+  // Offline (tests, CI) a reflection model must be given: the default is a
+  // real provider, so it is used only when chat is live.
+  if (memory && !options.reflectionModel && !isChatLive()) {
+    throw new Error(
+      "Contact memory offline needs a reflectionModel (no live provider)",
+    );
+  }
+  const reflections = { attempted: 0, stored: 0 };
+  const reflector = memory
     ? createEvalReflector(
         options.reflectionModel ?? resolveLanguageModel(aiConfig.utilityModel),
         options.budget,
       )
+    : undefined;
+  const reflect = reflector
+    ? async (transcript: EvalTranscriptTurn[]) => {
+        reflections.attempted += 1;
+        const reflection = await reflector(transcript);
+        if (reflection) reflections.stored += 1;
+        return reflection;
+      }
     : undefined;
   const runId = generateId();
   const orgId = `org_eval_${runId}`;
@@ -269,6 +290,7 @@ export async function runMultiSessionSuite(
       suiteVersion: suite.version,
       generationMode: evalGenerationMode(),
       memory,
+      reflections,
       scores,
       summary: summarizeMultiSession(scores),
     };
@@ -311,7 +333,11 @@ export function formatMultiSessionTable(report: MultiSessionReport): string {
     `# Multi-session suite: ${report.suiteVersion}`,
     "",
     `- **Generation mode:** \`${report.generationMode}\``,
-    `- **Contact memory:** ${report.memory ? "on" : "off"}`,
+    `- **Contact memory:** ${
+      report.memory
+        ? `on (reflections stored: ${report.reflections.stored} of ${report.reflections.attempted})`
+        : "off"
+    }`,
     `- **Repetition rate (lower is better):** ${summary.repetitionRate}`,
     `- **Memory recall:** ${summary.recallRate}`,
     `- **Objections (${summary.objectionsRaised} raised of ${summary.objections}):** recognised ${summary.objectionRecognisedRate}, answered ${summary.objectionAnsweredRate}, evidenced ${summary.objectionEvidencedRate}`,

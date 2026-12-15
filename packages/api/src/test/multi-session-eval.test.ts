@@ -50,6 +50,7 @@ describe("multi-session eval (issue #601)", () => {
 
     expect(report.generationMode).toBe("deterministic");
     expect(report.memory).toBe(false);
+    expect(report.reflections).toEqual({ attempted: 0, stored: 0 });
     expect(report.scores.map((s) => s.id)).toEqual(
       suite.scenarios.map((s) => s.id),
     );
@@ -99,11 +100,31 @@ describe("multi-session eval (issue #601)", () => {
 
     expect(report.memory).toBe(true);
     expect(prompts.length).toBeGreaterThan(0);
+    expect(report.reflections.attempted).toBe(prompts.length);
+    expect(report.reflections.stored).toBe(prompts.length);
     expect(prompts.every((p) => p.includes("reflection:"))).toBe(true);
     const withMemory = systems.filter((s) => s.includes("<customer_memory>"));
     expect(withMemory.length).toBeGreaterThan(0);
     expect(withMemory[0]).toContain("greet Abu Fahd by name");
     // Offline the deterministic gateway ignores the notes: a floor only.
     expect(report.summary.recallRate).toBe(0);
+  }, 120_000);
+
+  it("refuses memory offline without a reflection model (never a real provider)", async () => {
+    await expect(runMultiSessionSuite({ memory: true })).rejects.toThrow(
+      /needs a reflectionModel/,
+    );
+  });
+
+  it("counts a failed reflection as attempted, not stored", async () => {
+    const report = await runMultiSessionSuite({
+      memory: true,
+      maxCases: 1,
+      reflectionModel: fakeAnalysisModel(() => {
+        throw new Error("provider down");
+      }),
+    });
+    expect(report.reflections.attempted).toBeGreaterThan(0);
+    expect(report.reflections.stored).toBe(0);
   }, 120_000);
 });

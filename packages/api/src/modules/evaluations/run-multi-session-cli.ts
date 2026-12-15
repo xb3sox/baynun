@@ -89,6 +89,7 @@ async function main(): Promise<void> {
       "| :--- | :---: | :---: |",
       `| Repetition rate (lower is better) | ${offSummary.repetitionRate} | ${onSummary.repetitionRate} |`,
       `| Memory recall | ${offSummary.recallRate} | ${onSummary.recallRate} |`,
+      `| Reflections stored (whole run) | - | ${on.reflections.stored} of ${on.reflections.attempted} |`,
       "",
     ].join("\n"),
   );
