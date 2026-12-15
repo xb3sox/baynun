@@ -42,7 +42,7 @@ Purpose: ICP, pricing, launch dates and launch plan (the one place for these fac
 
 **Rules:** only contact business accounts the store has made public. Contact each store at most twice. Honour opt-outs at once. Store no personal data beyond business contact details (PDPL).
 **Design partners:** messages, offer, onboarding call and check-in in [sales/design-partner-kit.md](./sales/design-partner-kit.md) (#840).
-**Funnel targets:** 200 contacted → 60 try the demo → 20 calls → 10 design partners (#131) by launch (Jan 26).
+**Funnel targets:** 200 contacted → 60 try the demo → 20 calls → 3–5 design partners (#131) by launch (Jan 26).
 
 ## 4. Marketing ($0 budget)
 
@@ -84,7 +84,7 @@ Post by post, 2027-01-05 → 2027-02-04: [marketing/launch-calendar.md](./market
 
 | KPI                                        | Jan 26 (beta) | Mar 31 |
 | ------------------------------------------ | ------------- | ------ |
-| Design partners live                       | 10            | —      |
+| Design partners live                       | 3–5           | —      |
 | Stores connected                           | 15            | 60     |
 | Activation (first cited answer within 24h) | 40%           | 50%    |
 | Paying stores                              | 5             | 30     |
