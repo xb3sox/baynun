@@ -7,8 +7,8 @@ name: CI / Ragas Benchmark
 #
 # Live evals (#602, #604, #610): a manual run with `live_evals` on runs only the
 # capped live suites (repeat-run consistency and policy adherence, the claim
-# faithfulness judge on the RAGAS and Arabic sets, and the cascade threshold
-# sweep once `eval:cascade` exists). Every model call reserves its worst case
+# faithfulness judge on the RAGAS and Arabic sets, and the cascade vs
+# always-strong comparison, `eval:cascade`). Every model call reserves its worst case
 # from the `max_tokens` cap first, split evenly across the suites.
 on:
   schedule:
@@ -31,6 +31,10 @@ on:
         description: "Scenario suite repeat count k for pass-all-k (1-10)"
         type: number
         default: 5
+      cascade_model:
+        description: "Cheap model for the cascade comparison (#610)"
+        type: string
+        default: "gpt-4.1-nano"
   pull_request:
     types: [labeled, synchronize, reopened]
 
@@ -129,6 +133,7 @@ jobs:
       MAX_CASES: ${{ inputs.max_cases }}
       MAX_TOKENS: ${{ inputs.max_tokens }}
       REPEAT: ${{ inputs.repeat }}
+      CASCADE_MODEL: ${{ inputs.cascade_model }}
 
     steps:
       - name: ✅ Checkout code
@@ -148,6 +153,9 @@ jobs:
           check max_cases "$MAX_CASES" 1 50
           check max_tokens "$MAX_TOKENS" 1000 5000000
           check repeat "$REPEAT" 1 10
+          if ! [[ "$CASCADE_MODEL" =~ ^[A-Za-z0-9._:/-]{1,64}$ ]]; then
+            echo "::error::cascade_model must be a model id (letters, digits, . _ : / -)"; exit 1
+          fi
           suites=3
           cascade=false
           if grep -q '"eval:cascade"' packages/api/package.json; then
@@ -218,9 +226,9 @@ jobs:
             --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/arabic-claims.md
 
-      # #610: runs once a cascade sweep CLI (PR #804 and its follow-up) adds
-      # `eval:cascade`; it must accept the same --max-cases / --max-tokens caps.
-      - name: 🪜 Cascade escalation-threshold sweep (#610)
+      # #610: the cascade's signal is the cheap model's own [[ESCALATE]] marker
+      # (no numeric threshold), so this compares cascade vs always-strong.
+      - name: 🪜 Cascade vs always-strong (#610)
         if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -230,6 +238,7 @@ jobs:
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:cascade -- \
             --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --cascade-model "$CASCADE_MODEL" \
             --report-out reports/live-evals/cascade.md
 
       - name: ⏭️ Note skipped cascade sweep
