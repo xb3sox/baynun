@@ -8,7 +8,7 @@ import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
 import { DashboardPage } from "../pages/dashboard.page";
 
-test("workspace billing settings show the plan picker and top-up packs, no template plans", async ({
+test("workspace billing settings show the plan picker, no template plans", async ({
   page,
 }) => {
   const dashboard = new DashboardPage(page);
@@ -35,25 +35,11 @@ test("workspace billing settings show the plan picker and top-up packs, no templ
       await expect(page.getByText(limit)).toBeVisible();
     }
 
-    // The owner sees the (empty) tax invoices list; no payments exist here.
-    const invoices = page.getByTestId("billing-invoices");
-    await expect(invoices.getByText("Invoices", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("billing-invoices-empty")).toHaveText(
-      "No invoices yet. An invoice appears here after each confirmed payment.",
-    );
-
-    // The owner sees the configured top-up packs (#425), each with a Buy
-    // button (not clicked: it opens the paid provider's hosted invoice).
-    const topUps = page.getByTestId("billing-topups");
-    await expect(
-      topUps.getByText("Buy more AI credits", { exact: true }),
-    ).toBeVisible();
-    await expect(topUps.getByTestId("billing-topup-pack")).toHaveCount(2);
-    await expect(topUps.getByText("1,000 AI credits")).toBeVisible();
-    await expect(topUps.getByText("49.00 SAR, incl. VAT")).toBeVisible();
-    await expect(
-      topUps.getByRole("button", { name: "Buy 5,000 AI credits" }),
-    ).toBeEnabled();
+    // Stripe is the selected provider (#839): Stripe sends the invoices and
+    // receipts, so no ZATCA tax invoice list; top-up packs need Moyasar's
+    // payment events to grant credits, so none are sold.
+    await expect(page.getByTestId("billing-invoices")).toHaveCount(0);
+    await expect(page.getByTestId("billing-topups")).toHaveCount(0);
 
     // The owner sees the plan picker (#590). Paid checkout is off, so each
     // plan offers "Talk to us" instead of a checkout button.
@@ -62,9 +48,8 @@ test("workspace billing settings show the plan picker and top-up packs, no templ
     await expect(plans.getByTestId("billing-plan")).toHaveCount(2);
     await expect(plans.getByText("Talk to us").first()).toBeVisible();
 
-    // Whole page but the top-up packs and plan picker, sidebar included: no
-    // template catalog copy anywhere.
-    await topUps.evaluate((card) => card.remove());
+    // Whole page but the plan picker, sidebar included: no template catalog
+    // copy anywhere.
     await plans.evaluate((card) => card.remove());
     const text = await page.locator("body").innerText();
     expect(text).not.toMatch(CURRENCY_AMOUNT);
@@ -85,8 +70,9 @@ test("workspace billing settings show the plan picker and top-up packs, no templ
 
 // The suite runs with BILLING_PROVIDER=sandbox (playwright.config.ts): Buy
 // opens the in-app sandbox invoice instead of Moyasar, against the same
-// production build.
-test("a top-up checkout runs end to end through the billing sandbox", async ({
+// production build. The sandbox fakes Moyasar only, so this runs again once
+// Moyasar is re-selected after the Saudi CR (#839).
+test.skip("a top-up checkout runs end to end through the billing sandbox", async ({
   page,
 }) => {
   const dashboard = new DashboardPage(page);

@@ -50,7 +50,7 @@
     "plans": {
       "title": "Plans",
       "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
-      "descriptionLive": "Pay monthly or yearly. Prices are in SAR; VAT is added at checkout.",
+      "descriptionLive": "Pay monthly or yearly by card through Stripe. Sold by Brngt LLC; Stripe emails your invoice and receipt.",
       "upgradeTitle": "Upgrade your plan",
       "upgradeDescription": "You are on {{plan}}. To move to a bigger plan, talk to us and we will change it for you.",
       "periodLabel": "Billing period",
@@ -177,6 +177,7 @@
     "renewalInProgress": "Your renewal invoice is being issued right now. Try again in a minute.",
     "subscriptionNotActive": "This subscription is no longer active.",
     "alreadyCanceled": "This subscription is already canceled.",
+    "subscriptionAlreadyActive": "This workspace already has an active subscription. Change your plan from the billing portal.",
     "downgradeNeedsPriceReason": "The cheaper plan is offered when price is the reason.",
     "downgradeUnavailable": "A cheaper plan is no longer available for this subscription."
   },
@@ -292,7 +293,7 @@
     "enterpriseDesc": "Custom limits, SLA, and bespoke integrations",
     "contactUs": "Contact us",
     "sandboxTitle": "Billing sandbox",
-    "sandboxDesc": "Nothing is charged — Mada and Apple Pay need a licensed Saudi provider (in setup).",
+    "sandboxDesc": "Nothing is charged — card payment through Stripe is in setup.",
     "unavailableTitle": "Paid plan activation is not available yet",
     "unavailableDesc": "No payment provider is connected yet, so paid plans cannot be activated from this screen — to subscribe now, reach us at",
     "unavailableTooltip": "Paid plan activation is not available yet — contact sales@baynun.com",
