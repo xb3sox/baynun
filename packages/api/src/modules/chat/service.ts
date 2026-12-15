@@ -2262,6 +2262,20 @@ async function runGroundedChatTurn(
     costUsd: retrieval.embeddingCostUsd ?? 0,
   });
   meter.add("rerank", { durationMs: retrieval.rerankMs ?? 0 });
+  /** Emits this reply's per-step usage (#617) once it is answered. */
+  const emitReplyBudget = (ttftMs: number, model?: string) => {
+    const replyUsage = meter.finish({ ttftMs, totalMs: Date.now() - start });
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "chat.budget",
+      agentId: input.foundAgent.id,
+      model,
+      input: { conversationId: convId },
+      output: { ...replyUsage },
+      durationMs: replyUsage.totalMs,
+    });
+  };
 
   const refusalGuard = createGroundingRefusalGuard();
   // Grounding is judged on the sources the model will see; the injection
@@ -2357,6 +2371,8 @@ async function runGroundedChatTurn(
       output: { refused: true },
       durationMs: totalDurationMs,
     });
+    // The refusal is the whole reply: its first text is its last.
+    emitReplyBudget(totalDurationMs);
     const res = createStaticStreamResponse(refusal.refusalText);
     res.headers.set("X-Conversation-Id", convId);
     res.headers.set("X-Visitor-Token", visitorToken);
@@ -2604,15 +2620,24 @@ async function runGroundedChatTurn(
         promptTokens,
         completionTokens,
       }) => {
+        const cascadeCostUsd = gateway.calculateCost(
+          cascadeModel,
+          promptTokens,
+          completionTokens,
+        );
+        // The discarded cheap answer was paid for too (#617).
+        meter.add("generate", {
+          promptTokens,
+          completionTokens,
+          costUsd: cascadeCostUsd,
+        });
         await db.insert(aiCostEvent).values({
           workspaceId: input.workspaceId,
           agentId: input.foundAgent.id,
           model: cascadeModel,
           promptTokens,
           completionTokens,
-          estimatedCostUsd: gateway
-            .calculateCost(cascadeModel, promptTokens, completionTokens)
-            .toFixed(6),
+          estimatedCostUsd: cascadeCostUsd.toFixed(6),
         });
       },
       temperature: activeVersion?.temperature ?? 0.2,
@@ -2922,20 +2947,7 @@ async function runGroundedChatTurn(
             completionTokens,
             costUsd: estimatedCostUsd,
           });
-          const replyUsage = meter.finish({
-            ttftMs: generateStartedMs + ttftMs,
-            totalMs: Date.now() - start,
-          });
-          dispatchSpanNonBlocking(traceProvider, {
-            workspaceId: input.workspaceId,
-            traceId,
-            spanName: "chat.budget",
-            agentId: input.foundAgent.id,
-            model: answeredModel,
-            input: { conversationId: convId },
-            output: { ...replyUsage },
-            durationMs: replyUsage.totalMs,
-          });
+          emitReplyBudget(generateStartedMs + ttftMs, answeredModel);
           dispatchSpanNonBlocking(traceProvider, {
             workspaceId: input.workspaceId,
             traceId,

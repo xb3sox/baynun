@@ -21,6 +21,8 @@ import type { ReplyUsage } from "../modules/chat/reply-budget";
 import type { TraceSpanInput } from "../modules/core/contracts";
 
 const spans = vi.hoisted(() => [] as TraceSpanInput[]);
+/** Retrieval finds nothing: the turn is refused without a model call. */
+const retrieval = vi.hoisted(() => ({ isEmpty: false }));
 
 const USAGE = {
   inputTokens: {
@@ -88,16 +90,18 @@ vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
   return {
     ...actual,
     retrieveWorkspaceChunks: async () => ({
-      chunks: [
-        {
-          chunkId: "chunk-budget",
-          score: 0.99,
-          denseScore: 0.99,
-          content: "We are open from 9am to 5pm, Sunday to Thursday.",
-          sourceId: "src-budget",
-        },
-      ],
-      maxDenseScore: 0.99,
+      chunks: retrieval.isEmpty
+        ? []
+        : [
+            {
+              chunkId: "chunk-budget",
+              score: 0.99,
+              denseScore: 0.99,
+              content: "We are open from 9am to 5pm, Sunday to Thursday.",
+              sourceId: "src-budget",
+            },
+          ],
+      maxDenseScore: retrieval.isEmpty ? 0 : 0.99,
       retrievalMs: 3,
       rerankMs: 1,
       embeddingTokens: 8,
@@ -215,4 +219,19 @@ describe("reply budget (fake providers, real Postgres)", () => {
     const result = checkReplyBudget(replies, FAKE_PIPELINE_BUDGET);
     expect(result.breaches).toEqual([]);
   }, 60_000);
+
+  it("a grounding refusal records its reply budget too", async () => {
+    const before = spans.filter((s) => s.spanName === "chat.budget").length;
+    retrieval.isEmpty = true;
+    try {
+      await turn("Do you sell spaceships?");
+    } finally {
+      retrieval.isEmpty = false;
+    }
+    const [reply] = (await budgetSpans(before + 1)).slice(before);
+    expect(reply!.ttftMs).toBeGreaterThan(0);
+    expect(reply!.steps.retrieve.promptTokens).toBe(8);
+    expect(reply!.steps.generate.costUsd).toBe(0);
+    expect(reply!.costUsd).toBeGreaterThan(0);
+  }, 30_000);
 });
