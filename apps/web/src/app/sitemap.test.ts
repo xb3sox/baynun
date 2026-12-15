@@ -54,7 +54,7 @@ describe("sitemap", () => {
   });
 
   it("leaves the competitor pages out until #124 approves them", () => {
-    // IS_COMPARISONS_PUBLISHED is off until competitor naming is approved.
+    // The competitor-pages flag (#849) is off until competitor naming is approved.
     expect(urls.some((url) => /\/(compare|alternatives)\//.test(url))).toBe(
       false,
     );

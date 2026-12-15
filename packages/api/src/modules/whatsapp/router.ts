@@ -33,6 +33,7 @@ import {
   getAbandonedCartSettings,
   saveAbandonedCartSettings,
 } from "./abandoned-carts";
+import { whatsappBetaGate } from "./beta-gate";
 import {
   cancelCampaign,
   createCampaign,
@@ -284,7 +285,7 @@ async function findConnection(workspaceId: string, connectionId: string) {
 // ---------------------------------------------------------------------------
 
 export const whatsappRouter = new Hono<{ Variables: { user: User } }>()
-  .use(enforceAuth, enforceVerifiedUserOnWrites)
+  .use(enforceAuth, enforceVerifiedUserOnWrites, whatsappBetaGate)
   .get("/connections", adminOnly, async (c) => {
     const rows = await db
       .select()

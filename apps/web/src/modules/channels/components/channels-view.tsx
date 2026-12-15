@@ -2,8 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { Flag, isFlagEnabled } from "@workspace/flags";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
+import { Badge } from "@workspace/ui-web/badge";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Skeleton } from "@workspace/ui-web/skeleton";
@@ -93,10 +95,12 @@ function Channels({
     isPending: agentsPending,
   } = useAgents(organizationId);
   const routes = pathsConfig.dashboard.organization(organizationSlug);
+  // Beta (#849): WhatsApp shows as "coming soon" until its flag is on.
+  const isWhatsAppOn = isFlagEnabled(Flag.WHATSAPP_CONNECT);
 
   const query = useQuery({
     ...channels.queries.connections(organizationId),
-    enabled: canManage,
+    enabled: canManage && isWhatsAppOn,
   });
   const connections = query.data?.connections ?? [];
 
@@ -162,66 +166,75 @@ function Channels({
 
       <SettingsCard>
         <SettingsCardHeader>
-          <SettingsCardTitle>{t("channels.whatsapp.title")}</SettingsCardTitle>
+          <SettingsCardTitle className="flex flex-wrap items-center gap-2">
+            {t("channels.whatsapp.title")}
+            {isWhatsAppOn ? null : (
+              <Badge variant="secondary">{t("channels.whatsapp.soon")}</Badge>
+            )}
+          </SettingsCardTitle>
           <SettingsCardDescription>
-            {t("channels.whatsapp.description")}
+            {isWhatsAppOn
+              ? t("channels.whatsapp.description")
+              : t("channels.whatsapp.soonBody")}
           </SettingsCardDescription>
         </SettingsCardHeader>
-        <SettingsCardContent className="flex flex-col gap-4">
-          {canManage ? (
-            <div>
-              <Link
-                href={connect.hrefFor("1")}
-                scroll={false}
-                className={buttonVariants({ size: "sm" })}
-              >
-                <Icons.Plus aria-hidden="true" />
-                {t("channels.whatsapp.connect")}
-              </Link>
-            </div>
-          ) : null}
-          <Alert variant="primary">
-            <Icons.Info aria-hidden="true" />
-            <AlertTitle>{t("channels.honesty.title")}</AlertTitle>
-            <AlertDescription>{t("channels.honesty.body")}</AlertDescription>
-          </Alert>
+        {isWhatsAppOn ? (
+          <SettingsCardContent className="flex flex-col gap-4">
+            {canManage ? (
+              <div>
+                <Link
+                  href={connect.hrefFor("1")}
+                  scroll={false}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  <Icons.Plus aria-hidden="true" />
+                  {t("channels.whatsapp.connect")}
+                </Link>
+              </div>
+            ) : null}
+            <Alert variant="primary">
+              <Icons.Info aria-hidden="true" />
+              <AlertTitle>{t("channels.honesty.title")}</AlertTitle>
+              <AlertDescription>{t("channels.honesty.body")}</AlertDescription>
+            </Alert>
 
-          {!roleKnown ? (
-            <Skeleton className="h-20 w-full" />
-          ) : !canManage ? (
-            <p className="text-muted-foreground text-sm">
-              {t("channels.whatsapp.restrictedBody")}
-            </p>
-          ) : query.isPending ? (
-            <div className="flex flex-col gap-2" aria-hidden="true">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : query.isError ? (
-            <LoadErrorRow
-              title={t("channels.whatsapp.loadError")}
-              retryLabel={t("channels.retry")}
-              onRetry={() => void query.refetch()}
-            />
-          ) : connections.length === 0 ? (
-            <EmptyWhatsApp connectHref={connect.hrefFor("1")} />
-          ) : (
-            <ul
-              aria-label={t("channels.whatsapp.listLabel")}
-              className="flex flex-col gap-2"
-            >
-              {connections.map((connection) => (
-                <ConnectionRow
-                  key={connection.id}
-                  connection={connection}
-                  agentName={nameOf(connection.agentId)}
-                  agentHref={routes.agents.detail(connection.agentId)}
-                  manageHref={manage.hrefFor(connection.id)}
-                />
-              ))}
-            </ul>
-          )}
-        </SettingsCardContent>
+            {!roleKnown ? (
+              <Skeleton className="h-20 w-full" />
+            ) : !canManage ? (
+              <p className="text-muted-foreground text-sm">
+                {t("channels.whatsapp.restrictedBody")}
+              </p>
+            ) : query.isPending ? (
+              <div className="flex flex-col gap-2" aria-hidden="true">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : query.isError ? (
+              <LoadErrorRow
+                title={t("channels.whatsapp.loadError")}
+                retryLabel={t("channels.retry")}
+                onRetry={() => void query.refetch()}
+              />
+            ) : connections.length === 0 ? (
+              <EmptyWhatsApp connectHref={connect.hrefFor("1")} />
+            ) : (
+              <ul
+                aria-label={t("channels.whatsapp.listLabel")}
+                className="flex flex-col gap-2"
+              >
+                {connections.map((connection) => (
+                  <ConnectionRow
+                    key={connection.id}
+                    connection={connection}
+                    agentName={nameOf(connection.agentId)}
+                    agentHref={routes.agents.detail(connection.agentId)}
+                    manageHref={manage.hrefFor(connection.id)}
+                  />
+                ))}
+              </ul>
+            )}
+          </SettingsCardContent>
+        ) : null}
       </SettingsCard>
 
       {canManage && connections.length > 0 ? (
@@ -310,7 +323,7 @@ function Channels({
         />
       ) : null}
 
-      {canManage ? (
+      {canManage && isWhatsAppOn ? (
         <>
           <ConnectSheet
             organizationId={organizationId}

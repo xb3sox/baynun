@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
+import { isWhatsAppConnectOn } from "../helpers/beta-flags";
 import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
 import { translator } from "../helpers/translations";
@@ -111,14 +112,26 @@ test("the wizard skips knowledge, resumes after a reload, and Home tracks it", a
             "preview",
             "live",
             "conversation",
-            "whatsapp",
+            // No WhatsApp step while its beta flag is off (#849).
+            ...(isWhatsAppConnectOn ? ["whatsapp"] : []),
           ].map(state),
         ),
       )
-      .toEqual(["done", "needs-knowledge", "todo", "todo", "todo", "todo"]);
-    await expect(setup.locator('[data-step="whatsapp"]')).toContainText(
-      t("home.setup.optional"),
-    );
+      .toEqual([
+        "done",
+        "needs-knowledge",
+        "todo",
+        "todo",
+        "todo",
+        ...(isWhatsAppConnectOn ? ["todo"] : []),
+      ]);
+    if (isWhatsAppConnectOn) {
+      await expect(setup.locator('[data-step="whatsapp"]')).toContainText(
+        t("home.setup.optional"),
+      );
+    } else {
+      await expect(setup.locator('[data-step="whatsapp"]')).toHaveCount(0);
+    }
     await expect(setup.locator('[data-step="conversation"]')).toContainText(
       t("home.setup.conversation.title"),
     );

@@ -1,6 +1,7 @@
 import { CollectionType } from "@workspace/cms";
 
 import env from "../../env.config";
+import { isComparisonsPublished } from "../config/comparisons";
 
 type Collection = (typeof CollectionType)[keyof typeof CollectionType];
 
@@ -14,6 +15,10 @@ const FLAGGED_CONTENT: Partial<
 > = {
   [CollectionType.DOCS]: {
     "connect-zapier": () => env.ZAPIER_ENABLED === true,
+  },
+  // Posts that name a competitor follow the competitor-pages flag (#849).
+  [CollectionType.BLOG]: {
+    "chatbase-vs-wasil": isComparisonsPublished,
   },
 };
 

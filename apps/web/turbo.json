@@ -7,6 +7,8 @@
       "outputs": [".next/**", "!.next/cache/**", "next-env.d.ts"],
       "env": [
         "CONTACT_EMAIL",
+        "NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT",
+        "NEXT_PUBLIC_FLAG_COMPETITOR_PAGES",
         "CSP_REPORT_ONLY",
         "SUPPORT_WIDGET_AGENT_ID",
 

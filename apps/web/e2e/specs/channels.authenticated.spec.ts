@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
+import { isWhatsAppConnectOn } from "../helpers/beta-flags";
 import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
 import { DashboardPage } from "../pages/dashboard.page";
@@ -20,6 +21,7 @@ const organizationId = async (page: Page, slug: string) => {
 test("owner connects a sandbox WhatsApp number, sees the one-time token, and disables it", async ({
   page,
 }) => {
+  test.skip(!isWhatsAppConnectOn, "WhatsApp connect is off (#849)");
   test.setTimeout(120_000);
   const health = watchPageHealth(page);
   const runId = Date.now().toString(36);
@@ -182,6 +184,7 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
 test("simulator sends a fake inbound message when the API reports it available", async ({
   page,
 }) => {
+  test.skip(!isWhatsAppConnectOn, "WhatsApp connect is off (#849)");
   test.setTimeout(120_000);
   const runId = Date.now().toString(36);
   const dashboard = new DashboardPage(page);
@@ -239,4 +242,52 @@ test("simulator sends a fake inbound message when the API reports it available",
   } finally {
     await deleteOrganization(page, slug);
   }
+});
+
+test("WhatsApp shows as coming soon and cannot be connected while its flag is off", async ({
+  page,
+}) => {
+  test.skip(isWhatsAppConnectOn, "WhatsApp connect is on (#849)");
+  test.setTimeout(120_000);
+  const health = watchPageHealth(page);
+  const runId = Date.now().toString(36);
+  const dashboard = new DashboardPage(page);
+
+  await dashboard.goto();
+  await dashboard.waitForReady();
+  const slug = await dashboard.createOrganization(`E2E Beta ${runId}`);
+  const origin = new URL(page.url()).origin;
+  const orgId = await organizationId(page, slug);
+  const routes = pathsConfig.dashboard.organization(slug);
+
+  try {
+    for (const { locale, soon, body } of [
+      {
+        locale: "en",
+        soon: "Coming soon",
+        body: "WhatsApp is coming soon.",
+      },
+      { locale: "ar", soon: "قريبًا", body: "واتساب قريبًا." },
+    ]) {
+      await page.goto(localized(routes.channels, locale));
+      await expect(page.getByText(soon, { exact: true })).toBeVisible();
+      await expect(page.getByText(body, { exact: false })).toBeVisible();
+    }
+    await expect(
+      page.getByRole("link", { name: /Connect WhatsApp|اربط واتساب/ }),
+    ).toHaveCount(0);
+
+    // The API refuses to connect a number.
+    const connection = await page.request.post(
+      `/api/organizations/${orgId}/whatsapp/connections`,
+      {
+        data: { agentId: "agent", phoneNumberId: "1", sandbox: true },
+        headers: { origin },
+      },
+    );
+    expect(connection.status()).toBe(404);
+  } finally {
+    await deleteOrganization(page, slug);
+  }
+  expect(health.errors).toEqual([]);
 });

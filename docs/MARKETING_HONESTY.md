@@ -36,6 +36,44 @@ flag, so flipping it changes all three together.
 3. Render with `t(claimKey("<key>", claims.<flag>))`.
 4. Add a row to the table above.
 
+## Beta gating flags (#849)
+
+Owner decisions (2026-12-15) for the invite-only beta: the product and the
+site say the same thing. Two feature flags in `@workspace/flags`
+(`packages/flags/shared/src/env.ts`) gate what the beta must not show. Both are
+**off** by default. Nothing is deleted; turning a flag on brings it back.
+
+| Rule                                                                                                                                                                    | Flag (`Flag.*`)                         | Turn on with                               | Turn on only when                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| **WhatsApp:** the dashboard shows WhatsApp as "Coming soon" (AR «قريبًا»), as the landing does. No connect flow.                                                        | `WHATSAPP_CONNECT` (`whatsapp-connect`) | `NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT="true"` | Meta has verified Brngt LLC (#68) and the real-number test passed (#140) |
+| **Competitors:** no competitor is named. Compare and alternatives pages and posts that name a competitor return 404 and stay out of the sitemap, nav, footer and links. | `COMPETITOR_PAGES` (`competitor-pages`) | `NEXT_PUBLIC_FLAG_COMPETITOR_PAGES="true"` | Counsel has approved the comparative wording (#124)                      |
+
+What each flag gates while off:
+
+- `WHATSAPP_CONNECT`: the WhatsApp card's connect button, connection list,
+  campaigns, stuck and event sends, the simulator and both sheets
+  (`settings/channels`); the WhatsApp setup step on the home page; the
+  WhatsApp connect step on an agent's deploy page. The API rejects every
+  WhatsApp write under `/api/organizations/:id/whatsapp` with 404
+  (`packages/api/src/modules/whatsapp/beta-gate.ts`); reads stay open.
+- `COMPETITOR_PAGES`: `/compare/*` and `/alternatives/*` (no static params,
+  404 for page and metadata, so no JSON-LD) and the blog posts listed under
+  `CollectionType.BLOG` in `apps/web/src/lib/flagged-content.ts` (no page, list
+  entry, hreflang or sitemap URL).
+
+How to turn a flag on:
+
+1. Link the evidence above in the PR (owner decision).
+2. Set the variable to `"true"` in the deploy environment. It is read at
+   **build time** (Next.js inlines `NEXT_PUBLIC_*`), so redeploy with a fresh
+   build. Any other value, or no value, is off.
+
+Tests: `apps/web/src/config/comparisons.test.ts` (both states, and every blog
+post that names a competitor is gated), `packages/api/src/modules/whatsapp/beta-gate.test.ts`,
+and the e2e `apps/web/e2e/specs/beta-gating.spec.ts`, which scans the AR and EN
+marketing routes of the build for the names listed in
+`docs/marketing/competitor-naming-review.md` ("Names checked").
+
 ## Security page (`/security`, #120)
 
 Source of truth: `apps/web/src/modules/marketing/security/controls.ts`. The

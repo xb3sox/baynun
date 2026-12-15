@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { comparisons, getComparison, localize } from "@workspace/cms";
 
-import { IS_COMPARISONS_PUBLISHED } from "~/config/comparisons";
+import { isComparisonsPublished } from "~/config/comparisons";
 import { pathsConfig } from "~/config/paths";
 import { getMetadata } from "~/lib/metadata";
 import { ComparisonPage } from "~/modules/marketing/compare/comparison";
@@ -18,7 +18,7 @@ interface PageParams {
 export default async function Page({ params }: PageParams) {
   const { slug, locale } = await params;
   // Hidden until competitor naming is approved (#124).
-  const comparison = IS_COMPARISONS_PUBLISHED ? getComparison(slug) : null;
+  const comparison = isComparisonsPublished() ? getComparison(slug) : null;
 
   if (!comparison) {
     return notFound();
@@ -30,7 +30,7 @@ export default async function Page({ params }: PageParams) {
 }
 
 export function generateStaticParams() {
-  return IS_COMPARISONS_PUBLISHED
+  return isComparisonsPublished()
     ? comparisons.map(({ slug }) => ({ slug }))
     : [];
 }
@@ -38,7 +38,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageParams) {
   const { slug, locale } = await params;
   // Hidden until competitor naming is approved (#124).
-  const comparison = IS_COMPARISONS_PUBLISHED ? getComparison(slug) : null;
+  const comparison = isComparisonsPublished() ? getComparison(slug) : null;
 
   if (!comparison) {
     return notFound();
