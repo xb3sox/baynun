@@ -247,7 +247,12 @@ function AgentStats({
       key: "lastActivity",
       label: t("agents.stats.lastActivity"),
       value: last ? (
-        <time dateTime={last}>{dateFormat.format(new Date(last))}</time>
+        // A wider box at the same text position: Arabic glyph tails
+        // ("ديسمبر") overhang the text box, and the box is what visual
+        // captures mask as a per-run date.
+        <time dateTime={last} className="-mx-1 inline-block px-1">
+          {dateFormat.format(new Date(last))}
+        </time>
       ) : (
         noData
       ),
