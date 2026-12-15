@@ -2765,6 +2765,19 @@ async function runGroundedChatTurn(
             promptTokens,
             completionTokens,
           );
+          meter.add("generate", {
+            durationMs,
+            promptTokens,
+            completionTokens,
+            costUsd: estimatedCostUsd,
+          });
+          // Before any storing that can fail: a paid reply always counts.
+          // A finished reply with no visible text never reached a first token.
+          const hasVisibleText = (streamedText ?? text).trim().length > 0;
+          emitReplyBudget(
+            hasVisibleText ? generateStartedMs + ttftMs : null,
+            answeredModel,
+          );
           const spendWrite = db
             .insert(aiCostEvent)
             .values({
@@ -2954,18 +2967,6 @@ async function runGroundedChatTurn(
             },
             durationMs,
           });
-          meter.add("generate", {
-            durationMs,
-            promptTokens,
-            completionTokens,
-            costUsd: estimatedCostUsd,
-          });
-          // A finished reply with no visible text never reached a first token.
-          const hasVisibleText = (streamedText ?? text).trim().length > 0;
-          emitReplyBudget(
-            hasVisibleText ? generateStartedMs + ttftMs : null,
-            answeredModel,
-          );
           dispatchSpanNonBlocking(traceProvider, {
             workspaceId: input.workspaceId,
             traceId,
