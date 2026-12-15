@@ -25,7 +25,9 @@ pnpm dev
 
 Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@wasil.test`): `me+org-owner@wasil.test` owns a workspace, `me+user@wasil.test` has none.
 
-Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/wasil-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+
+The seeded workspace was renamed from `wasil-demo` (IDs `seed_*_wasil`) to `baynun-demo` (`seed_*_baynun`). A database seeded before the rename must be reset (the seed stops with a message saying so): `docker compose down -v` (deletes the local data volumes; not while others share the DB container), then `pnpm services:setup` and the demo seed above.
 
 Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the CMS content once first with `pnpm -F @workspace/cms build`, or pages fail with `Can't resolve '../../.content-collections/generated'`.
 
