@@ -1699,7 +1699,7 @@
       "period": "Last 30 days",
       "conversations": "Conversations",
       "answerRate": "Answered",
-      "lastActivity": "Last conversation"
+      "lastActivity": "Last active"
     },
     "unanswered": {
       "title": "Unanswered questions",
@@ -1901,7 +1901,7 @@
     "description": "Reply to customers, take over from the agent and resolve conversations.",
     "searchLabel": "Search conversations",
     "settingsMenu": "Inbox settings",
-    "searchPlaceholder": "Search name, phone, message",
+    "searchPlaceholder": "Search inbox",
     "viewsLabel": "Conversation views",
     "views": {
       "open": "All open",
