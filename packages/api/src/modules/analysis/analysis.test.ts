@@ -218,6 +218,19 @@ describe("analysis extraction (issue #477)", () => {
     expect(en.prompt).toContain("assistant: Yes, delivery");
   });
 
+  it("asks the reflection to keep the name the customer gave (#603 recall)", () => {
+    const { system } = buildAnalysisPrompt({
+      language: "ar",
+      fields: [],
+      transcript: ARABIC_TRANSCRIPT,
+      reflect: true,
+    });
+    // Without it the note says "the customer" and a returning contact's name
+    // is lost: the live #603 eval recalled 0 with 5 of 5 notes stored.
+    expect(system).toMatch(/name the customer gave/i);
+    expect(system).toMatch(/exactly as the customer wrote it/i);
+  });
+
   it("extracts an Arabic conversation with custom fields (fake provider)", async () => {
     const prompts: string[] = [];
     const result = await extractConversationAnalysis({

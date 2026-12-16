@@ -177,7 +177,7 @@ export function buildAnalysisPrompt(input: {
       : []),
     ...(input.reflect
       ? [
-          "- reflection: a short note the assistant reads the next time this customer returns, one sentence each: happened (what the customer asked and what was done), why (why it ended that way), nextStep (what to do or check next time). Never include passwords, codes, card or payment details, ID numbers, phone numbers or email addresses. null when nothing worth remembering happened.",
+          "- reflection: a short note the assistant reads the next time this customer returns, one sentence each: happened (who the customer is, with the name the customer gave written exactly as the customer wrote it, what they asked and what was done), why (why it ended that way), nextStep (what to do or check next time). Never include passwords, codes, card or payment details, ID numbers, phone numbers or email addresses. null when nothing worth remembering happened.",
         ]
       : []),
     `Write intent and topic in ${language}, whatever language the customer used, with the same wording for the same subject. Use lowercase for English labels.`,
