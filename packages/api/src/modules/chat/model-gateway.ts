@@ -836,8 +836,13 @@ export function withCascadeModel(
         };
         const model = cheap();
         if (typeof model === "string" || model.specificationVersion !== "v4") {
-          escalated = true;
-          return toStrong();
+          return escalate({
+            reason: "error",
+            promptTokens: 0,
+            completionTokens: 0,
+            durationMs: 0,
+            errorMessage: "the cascade model is not a callable v4 model",
+          });
         }
         const timeout = AbortSignal.timeout(timeoutMs);
         const prompt = withCascadeInstruction(params.prompt);

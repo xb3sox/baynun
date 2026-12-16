@@ -10,6 +10,7 @@ import { dirname, resolve } from "node:path";
 import {
   formatReplyMetricsReport,
   parseReplyMetrics,
+  resolveReplyMetricsPath,
   summarizeReplies,
 } from "./reply-metrics";
 
@@ -37,7 +38,7 @@ function main(): number {
     repoRoot,
     arg("--report-out") ?? "reports/reply-metrics-report.md",
   );
-  const path = input ? resolve(repoRoot, input) : undefined;
+  const path = input ? resolveReplyMetricsPath(input) : undefined;
   const metrics =
     path && existsSync(path)
       ? parseReplyMetrics(readFileSync(path, "utf8"))

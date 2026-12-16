@@ -182,8 +182,10 @@ async function main(): Promise<number> {
     try {
       await playArm(arm, gateway);
     } catch (error) {
+      // Another error after a cascade-model failure: report the cause first.
+      if (stats.modelErrors.length > 0) failed(stats.modelErrors);
       if (!isCascadeModelError(error)) throw error;
-      return failed(stats.modelErrors);
+      return 1;
     }
     if (stats.modelErrors.length > 0) return failed(stats.modelErrors);
   }
@@ -205,6 +207,13 @@ async function main(): Promise<number> {
   });
 
   let markdown = formatCascadeReport(results, cascadeModel, strongModel);
+  if (cascade.stats.generations > 0 && cascade.stats.cheapAnswered === 0) {
+    process.stderr.write(
+      `::warning::Cascade model ${cascadeModel} answered no reply: the cascade arm measured only the fallback.\n`,
+    );
+    markdown +=
+      "\n⚠️ The cascade model answered no reply: the cascade arm measured only the agent's-model fallback.\n";
+  }
   markdown +=
     "\n_Generations, cost, latency and escalations are totals over both sets per arm._\n";
   // Requested cases: each set's first --max-cases.

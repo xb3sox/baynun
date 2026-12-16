@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import * as z from "zod";
 
 import type { IModelGateway } from "../core/contracts";
@@ -84,10 +84,16 @@ export function replyMetricsSink(
   path: string | undefined = process.env.EVAL_REPLY_METRICS_OUT?.trim(),
 ): (metric: Omit<ReplyMetric, "suite">) => void {
   if (!path) return () => undefined;
-  mkdirSync(dirname(path), { recursive: true });
+  const target = resolveReplyMetricsPath(path);
+  mkdirSync(dirname(target), { recursive: true });
   return (metric) => {
-    appendFileSync(path, `${JSON.stringify({ suite, ...metric })}\n`, "utf8");
+    appendFileSync(target, `${JSON.stringify({ suite, ...metric })}\n`, "utf8");
   };
+}
+
+/** A relative path is from the repo root, whatever the CLI's cwd. */
+export function resolveReplyMetricsPath(path: string): string {
+  return resolve(import.meta.dirname, "../../../../..", path);
 }
 
 /** Parses the JSON lines file; malformed lines throw. */
@@ -168,6 +174,8 @@ export function formatReplyMetricsReport(
       ([name, s]) =>
         `| ${name} | ${s.replies} | ${Math.round(s.ttftP50Ms)} | ${Math.round(s.ttftP95Ms)} | ${Math.round(s.latencyP95Ms)} | ${usd(s.costMeanUsd)} | ${usd(s.costP95Usd)} | ${verdict(s.ttftPass)} | ${verdict(s.costPass)} |`,
     ),
+    "",
+    "_All replies pools every suite, both cascade arms included: read each suite's row for its own configuration._",
     "",
   );
   return lines.join("\n");
