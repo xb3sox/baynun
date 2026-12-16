@@ -19,6 +19,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
 import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
@@ -91,7 +92,10 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       budget,
       gateway: withTokenBudget(
-        createDefaultModelGateway(),
+        withReplyMetrics(
+          createDefaultModelGateway(),
+          replyMetricsSink("scenarios"),
+        ),
         budget,
         aiConfig.cascadeModel ? 2 : 1,
       ),

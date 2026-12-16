@@ -23,7 +23,9 @@ import {
 import {
   checkCascadeRun,
   createCascadeArmStats,
+  formatCascadeModelFailure,
   formatCascadeReport,
+  isCascadeModelError,
   withCascadeArm,
 } from "./cascade-eval";
 import { loadClarifySet } from "./clarify-eval";
@@ -35,6 +37,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
 
 import type { IModelGateway } from "../core/contracts";
 import type {
@@ -50,11 +53,12 @@ import type { EvalBudget } from "./live-eval-budget";
  * reports the quality delta, escalation rate, cost and latency. Report only:
  * never gated.
  *
- *   eval:cascade -- --cascade-model gpt-4.1-nano --max-cases 5 --max-tokens 400000
+ *   eval:cascade -- --cascade-model gpt-5.6-luna --max-cases 5 --max-tokens 400000
  *
  * --cascade-model defaults to AI_CASCADE_MODEL. Skipped (exit 0) with no
  * cascade model, the chat model itself, or an offline chat; not run (exit 1)
- * when the cascade model's provider is not configured or it has no price. --max-tokens is split: a third for the strong arm, the
+ * when the cascade model's provider is not configured, it has no price, or
+ * any of its calls fails (API error, timeout: the run stops at once). --max-tokens is split: a third for the strong arm, the
  * rest for the cascade arm (which can call two models a turn).
  * --report-out <file> defaults to reports/cascade-eval-report.md.
  */
@@ -121,17 +125,19 @@ async function main(): Promise<number> {
   const base = createDefaultModelGateway();
   const arms = (["strong", "cascade"] as const).map((arm) => {
     const stats = createCascadeArmStats(arm);
-    const gateway: IModelGateway = withCascadeArm(
-      withTokenBudget(base, budgets[arm], arm === "cascade" ? 2 : 1),
-      { cascadeModel: arm === "cascade" ? cascadeModel : undefined, stats },
+    const gateway: IModelGateway = withReplyMetrics(
+      withCascadeArm(
+        withTokenBudget(base, budgets[arm], arm === "cascade" ? 2 : 1),
+        { cascadeModel: arm === "cascade" ? cascadeModel : undefined, stats },
+      ),
+      replyMetricsSink(`cascade (${arm} arm)`),
     );
     return { arm, stats, gateway };
   });
 
   const ragas: Partial<Record<CascadeArm, CascadeQuality>> = {};
   const arabic: Partial<Record<CascadeArm, CascadeQuality>> = {};
-  // Arms run one after the other: each set's two arms see the same cases.
-  for (const { arm, gateway } of arms) {
+  async function playArm(arm: CascadeArm, gateway: IModelGateway) {
     const golden = await runGoldenSetBenchmark({
       maxCases: caps.maxCases,
       gateway,
@@ -162,6 +168,24 @@ async function main(): Promise<number> {
         clarifyDecision: dialect.clarify.decision,
       },
     };
+  }
+
+  const failed = (errors: readonly string[]) => {
+    process.stderr.write(
+      `::error::Cascade model ${cascadeModel} failed: ${errors[0]}\n`,
+    );
+    writeReport(target, formatCascadeModelFailure(cascadeModel, errors));
+    return 1;
+  };
+  // Arms run one after the other: each set's two arms see the same cases.
+  for (const { arm, gateway, stats } of arms) {
+    try {
+      await playArm(arm, gateway);
+    } catch (error) {
+      if (!isCascadeModelError(error)) throw error;
+      return failed(stats.modelErrors);
+    }
+    if (stats.modelErrors.length > 0) return failed(stats.modelErrors);
   }
 
   const [strong, cascade] = arms;

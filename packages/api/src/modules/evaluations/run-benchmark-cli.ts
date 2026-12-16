@@ -30,6 +30,7 @@ import {
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
   const caps = parseEvalCaps(process.argv.slice(2));
   const budget = createEvalBudget(caps.maxTokens);
   const gateway = withTokenBudget(
-    createDefaultModelGateway(),
+    withReplyMetrics(createDefaultModelGateway(), replyMetricsSink("ragas")),
     budget,
     aiConfig.cascadeModel ? 2 : 1,
   );

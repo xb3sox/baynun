@@ -35,7 +35,7 @@ on:
       cascade_model:
         description: "Cheap model for the cascade comparison (#610)"
         type: string
-        default: "gpt-4.1-nano"
+        default: "gpt-5.6-luna"
   pull_request:
     types: [labeled, synchronize, reopened]
 
@@ -135,6 +135,8 @@ jobs:
       MAX_TOKENS: ${{ inputs.max_tokens }}
       REPEAT: ${{ inputs.repeat }}
       CASCADE_MODEL: ${{ inputs.cascade_model }}
+      # #617: each suite appends its replies' TTFT, latency and cost here.
+      EVAL_REPLY_METRICS_OUT: ${{ github.workspace }}/reports/live-evals/replies.jsonl
 
     steps:
       - name: ✅ Checkout code
@@ -257,6 +259,12 @@ jobs:
         if: ${{ !cancelled() && steps.caps.outputs.cascade != 'true' }}
         run: |
           echo '_Cascade threshold sweep (#610) skipped: `eval:cascade` is not on this branch yet (PR #804)._' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ⏱️ Per-reply latency and cost vs budget (#617)
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm --filter @workspace/api eval:replies -- \
+            --report-out reports/live-evals/reply-metrics.md
 
       - name: 📦 Upload live eval reports
         if: always()

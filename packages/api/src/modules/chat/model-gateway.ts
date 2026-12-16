@@ -788,6 +788,8 @@ export interface CascadeEscalation {
   promptTokens: number;
   completionTokens: number;
   durationMs: number;
+  /** reason "error": what failed (provider message, or the timeout). */
+  errorMessage?: string;
 }
 
 /** The cheap call's own bound: past it, the agent's model answers. */
@@ -866,6 +868,11 @@ export function withCascadeModel(
             promptTokens: timeout.aborted ? estimatedPromptTokens() : 0,
             completionTokens: 0,
             durationMs: Date.now() - start,
+            errorMessage: timeout.aborted
+              ? `timed out after ${timeoutMs} ms`
+              : error instanceof Error
+                ? error.message
+                : String(error),
           });
         }
         onCheapSettled?.();
