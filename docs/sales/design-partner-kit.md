@@ -13,7 +13,7 @@ business contacts only, at most 2 touches, stop at once on an opt-out.
 
 | Placeholder          | What it is                                                  | Decided in |
 | -------------------- | ----------------------------------------------------------- | ---------- |
-| `{{founding_price}}` | Founding price, with its currency and how long it holds     | #839       |
+| `{{founding_price}}` | Founding price: the Founding 50 line in the one-pager       | #121       |
 | `{{owner_name}}`     | The name the owner signs with                               | Owner      |
 | `{{call_link}}`      | The owner's booking link or two time slots, for the 20 min  | Owner      |
 | `{{store_name}}`     | The prospect's store name, from the tracker. Never a person | Tracker    |
