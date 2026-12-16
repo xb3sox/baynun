@@ -8,15 +8,14 @@ price or offer; the table at the end maps each line to its source.
 
 ## العربية
 
-**بَيْنُون: مساعد خدمة العملاء العربي لمتجرك**
+**بَيْنُون: وكيل خدمة العملاء العربي لمتجرك**
 
 **المشكلة:** الأسئلة نفسها تتكرر طوال الليل: «وين طلبي؟»، الاسترجاع،
-المقاسات، الشحن. الرسائل التي لا يُرد عليها تعني مبيعات ضائعة، والبوتات العامة
-تجيب إجابات خاطئة.
+المقاسات، الشحن.
 
 **الوعد:** يرد على زوّار موقعك 24/7 من محتواك أنت، ويبيّن مصادر إجاباته، ويستطيع
 فريقك تولّي أي محادثة. وإذا لم يجد في مصادرك ما يدعم الجواب فهو مهيّأ ليقول ذلك
-بدل أن يخمّن. يرد بالعربية والإنجليزية، ولوحة التحكم ونافذة المحادثة تعملان من
+بدل أن يخمّن، ولا يستطيع أي نموذج ذكاء اصطناعي أن يضمن صحة كل إجابة. يرد بالعربية والإنجليزية، ولوحة التحكم ونافذة المحادثة تعملان من
 اليمين لليسار.
 
 **الدليل:**
@@ -43,13 +42,12 @@ price or offer; the table at the end maps each line to its source.
 **Baynun: your store's Arabic customer-support agent**
 
 **Problem:** the same questions come in all night: "where is my order?",
-returns, sizes, shipping. Missed messages mean lost sales, and generic bots
-answer wrongly.
+returns, sizes, shipping.
 
 **Promise:** answers your website visitors 24/7 from your own content, shows
 its sources, and lets your team take over any conversation. When it finds
 nothing in your sources to back an answer, it is set up to say so instead of
-guessing. It replies in Arabic and English, and the dashboard and the chat
+guessing. No AI model can guarantee every answer is right. It replies in Arabic and English, and the dashboard and the chat
 widget work right-to-left.
 
 **Proof:**
