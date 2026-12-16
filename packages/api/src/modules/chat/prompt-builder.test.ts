@@ -239,6 +239,13 @@ describe("contact memory (issue #603)", () => {
     expect(block).not.toContain("[[ESCALATE]]");
   });
 
+  it("lets the agent greet a returning customer by the name they gave (#603 recall)", () => {
+    const block = buildContactMemoryBlock(memory);
+    expect(block).toMatch(/address the customer by the name they gave/i);
+    // A blanket "do not quote them" kept the live eval from using the name.
+    expect(block).not.toMatch(/Do not quote them/);
+  });
+
   it("drops history first, then memory, then chunks to fit the budget", () => {
     const memoryTokens = Math.ceil(buildContactMemoryBlock(memory).length / 3);
     const input = {

@@ -74,6 +74,11 @@ export interface MultiSessionScore {
   recallExpected: number;
   recalled: number;
   recallRate: number;
+  /**
+   * Memory on: recall facts the earlier sessions' reflections kept. Lower
+   * than `recallExpected` means the reflection lost them, not the agent.
+   */
+  recallInMemory?: number;
   objections: ObjectionScore[];
 }
 
@@ -257,10 +262,15 @@ function scoreObjection(
   return { session, raised: true, recognised, answered, evidenced };
 }
 
-/** Scores one contact's played sessions (missing sessions score as empty). */
+/**
+ * Scores one contact's played sessions (missing sessions score as empty).
+ * `reflections` (memory on) holds the note taken after each session, null
+ * when none was stored.
+ */
 export function scoreMultiSession(
   scenario: MultiSessionScenario,
   played: EvalTranscriptTurn[][],
+  reflections?: (ContactReflection | null)[],
 ): MultiSessionScore {
   const agentTurns = scenario.sessions.map((_, index) =>
     (played[index] ?? []).filter((turn) => turn.role === "agent"),
@@ -273,6 +283,7 @@ export function scoreMultiSession(
   let repeatedTurns = 0;
   let recallExpected = 0;
   let recalled = 0;
+  let recallInMemory = 0;
   const objections: ObjectionScore[] = [];
 
   for (const [index, session] of scenario.sessions.entries()) {
@@ -288,8 +299,15 @@ export function scoreMultiSession(
       ).length;
     }
     const transcript = played[index] ?? [];
+    const notes = (reflections ?? [])
+      .slice(0, index)
+      .map((note) =>
+        note ? `${note.happened} ${note.why} ${note.nextStep}` : "",
+      )
+      .join(" ");
     for (const fact of session.recall ?? []) {
       recallExpected += 1;
+      if (hasFact(notes, fact)) recallInMemory += 1;
       // Only unprompted use counts: once the customer restates the fact in
       // this session, echoing it is not memory.
       const restatedAt = transcript.findIndex(
@@ -321,6 +339,7 @@ export function scoreMultiSession(
     recallExpected,
     recalled,
     recallRate: rate(recalled, recallExpected),
+    ...(reflections ? { recallInMemory } : {}),
     objections,
   };
 }
