@@ -76,3 +76,21 @@ test("sitemap lists the pricing page once prices are published", async ({
   expect(res.ok()).toBe(true);
   expect(await res.text()).toContain("/pricing");
 });
+
+test("pricing.json and llms.txt publish prices while online payment is closed", async ({
+  request,
+}) => {
+  const manifest = (await (await request.get("/pricing.json")).json()) as {
+    pricesPublished: boolean;
+    onlinePayment: boolean;
+    plans: { id: string; price: { monthly: number } | null }[];
+  };
+  expect(manifest.pricesPublished).toBe(true);
+  expect(manifest.onlinePayment).toBe(false);
+  expect(manifest.plans.every((plan) => plan.price !== null)).toBe(true);
+
+  const llms = await (await request.get("/llms.txt")).text();
+  expect(llms).toContain("Prices in SAR before 15% VAT");
+  expect(llms).toContain("Online payment isn't open yet");
+  expect(llms).not.toMatch(/pay online/i);
+});
