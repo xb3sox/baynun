@@ -243,6 +243,7 @@ jobs:
           pnpm with-env pnpm --filter @workspace/db db:migrate
 
       - name: 🤖 Agent
+        id: agent
         timeout-minutes: 120
         uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1
         with:
@@ -313,6 +314,28 @@ jobs:
 
             Reply in 3 to 5 bullets: issue, PR link, gates with evidence, CI result, what
             waits on the owner. Never claim done without evidence.
+
+      # One line per run in the job summary: what was worked on, how it ended,
+      # turns, minutes and cost. Read by eye for now; a budget cap follows once
+      # a few weeks of numbers exist.
+      - name: 📊 Run summary
+        if: ${{ !cancelled() }}
+        env:
+          EXECUTION_FILE: ${{ steps.agent.outputs.execution_file }}
+          TARGET: ${{ needs.pick.outputs.pr != '' && format('PR {0}', needs.pick.outputs.pr) || format('issue {0}', needs.pick.outputs.issue) }}
+          OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          stats="n/a | n/a | n/a"
+          if [ -s "${EXECUTION_FILE:-}" ]; then
+            stats=$(jq -r '[.[] | select(.type == "result")] | last
+              | "\(.num_turns // "n/a") | \(((.duration_ms // 0) / 60000) | floor) | \(.total_cost_usd // "n/a")"' \
+              "$EXECUTION_FILE" 2>/dev/null) || stats="n/a | n/a | n/a"
+          fi
+          {
+            echo "| Target | Outcome | Turns | Minutes | Cost (USD) |"
+            echo "| --- | --- | --- | --- | --- |"
+            echo "| $TARGET | $OUTCOME | $stats |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 📎 Upload agent artifacts
         if: ${{ !cancelled() }}
