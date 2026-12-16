@@ -53,7 +53,7 @@ const getContentRoutes = (
 
 /**
  * Every indexable public URL in each language. Noindex pages (pricing until
- * published, auth, dashboard, hosted chat, invoices) are left out on purpose.
+ * prices are published, auth, dashboard, hosted chat, invoices) are left out on purpose.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const blogPosts = getContentRoutes(

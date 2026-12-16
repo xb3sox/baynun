@@ -8,6 +8,7 @@ const input = {
   baseUrl: "https://wasil.example/",
   appName: "Wasil",
   pricesPublished: false,
+  paymentsLive: false,
   apiRequestsPerMinute: 30,
 };
 
@@ -35,9 +36,11 @@ describe("pricing.json (#591)", () => {
     for (const plan of manifest.plans) expect(plan.price).toBeNull();
   });
 
-  it("lists the catalog's SAR monthly and annual prices once live", () => {
+  it("lists the catalog's SAR monthly and annual prices once published", () => {
     const live = buildPricingManifest({ ...input, pricesPublished: true });
     expect(live.vatRatePercent).toBe(15);
+    // Prices are published before online payment opens (#121).
+    expect(live.onlinePayment).toBe(false);
     for (const plan of live.plans) {
       const variants = config.plans.find((p) => p.id === plan.id)?.variants;
       const cost = (interval: string) => {
@@ -86,12 +89,25 @@ describe("llms.txt (#591)", () => {
     expect(text).not.toContain("SAR 149");
   });
 
-  it("lists SAR prices once live", () => {
+  it("lists SAR prices once published, and says online payment isn't open", () => {
     const live = buildLlmsTxt({ ...input, pricesPublished: true });
     expect(live).toContain("Prices in SAR before 15% VAT");
+    expect(live).toContain(
+      "Online payment isn't open yet: start free, or contact us to start a paid plan: https://wasil.example/en/contact",
+    );
+    expect(live).not.toMatch(/pay online/i);
     expect(live).toContain("- Free: free; 50 conversations a month");
     expect(live).toContain(
       "- Starter: SAR 149 a month or SAR 1,490 a year + VAT; 500 conversations",
     );
+  });
+
+  it("drops the payment note once payments are live", () => {
+    const live = buildLlmsTxt({
+      ...input,
+      pricesPublished: true,
+      paymentsLive: true,
+    });
+    expect(live).not.toContain("Online payment isn't open yet");
   });
 });

@@ -8,6 +8,12 @@
 export interface Claims {
   /** WhatsApp channel is live for customers. */
   readonly whatsappLive: boolean;
+  /**
+   * Plan prices (SAR, before VAT) are published on the pricing page,
+   * `/pricing.json` and `/llms.txt`. Separate from `paymentsLive`: prices
+   * can be public while paid plans still start through sales (#121).
+   */
+  readonly pricesPublished: boolean;
   /** Customers can pay for a plan online. */
   readonly paymentsLive: boolean;
   /** ZATCA e-invoicing (Fatoora) integration is live. */
@@ -20,9 +26,13 @@ export interface Claims {
 
 export type ClaimFlag = keyof Claims;
 
-/** Defaults: off until verified. No claim has evidence yet. */
+/**
+ * Off until verified. `pricesPublished`: owner approved SAR 149 / 449 on
+ * 2026-12-16 (#121); online payment stays closed.
+ */
 export const claims: Claims = {
   whatsappLive: false,
+  pricesPublished: true,
   paymentsLive: false,
   zatcaLive: false,
   pdplReviewed: false,
@@ -47,6 +57,7 @@ export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
     "landing.faq.items.whatsapp.a",
     "landing.security.items.whatsapp.body",
   ],
+  pricesPublished: [],
   paymentsLive: [
     "landing.pricing.title",
     "landing.pricing.body",
@@ -71,6 +82,8 @@ export const CLAIM_FEATURES: Readonly<Record<string, ClaimFlag>> = {
  */
 export const CLAIM_PATTERNS: Record<ClaimFlag, RegExp> = {
   whatsappLive: /WhatsApp Business|واتساب للأعمال|available on WhatsApp/i,
+  pricesPublished:
+    /\bSAR\s?\d[\d,]*(?: a| per)? (?:month|year)|\d[\d,]*\s?(?:ر\.س|ريال) (?:شهريًا|سنويًا|في الشهر)/i,
   paymentsLive:
     /pay online|pay by card|Apple Pay|\bmada\b|ادفع إلكترونيًا|الدفع الإلكتروني/i,
   zatcaLive: /ZATCA|Fatoora|e-invoic|زاتكا|فاتورة|الفوترة الإلكترونية/i,

@@ -13,7 +13,8 @@ export function GET(): Response {
     buildPricingManifest({
       baseUrl: appConfig.url,
       appName: appConfig.name,
-      pricesPublished: claims.paymentsLive,
+      pricesPublished: claims.pricesPublished,
+      paymentsLive: claims.paymentsLive,
       apiRequestsPerMinute: API_REQUESTS_PER_MINUTE,
     }),
     { headers: { "Access-Control-Allow-Origin": "*" } },

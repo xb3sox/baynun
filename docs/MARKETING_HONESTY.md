@@ -20,13 +20,26 @@ flag, so flipping it changes all three together.
 
 ## Claims and evidence
 
-| Claim (flag)       | Default | What it unlocks                                                                       | Evidence required to turn it on                                                                                 | Evidence today                                                                                       |
-| ------------------ | ------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `whatsappLive`     | `false` | WhatsApp tile badge "Available now" and copy; WhatsApp FAQ answer (page and JSON-LD)  | WhatsApp Business channel enabled in production for customers, end to end (connect, receive, reply) verified    | None: the landing says WhatsApp hasn't launched                                                      |
-| `paymentsLive`     | `false` | Pricing copy that says customers pay online (landing pricing row, pricing page, meta) | Published plans and prices (owner decision, #70) and a live payment provider taking real payments in production | None: plans and prices are an open owner decision                                                    |
-| `zatcaLive`        | `false` | Any ZATCA / e-invoicing wording (no copy uses it yet)                                 | ZATCA e-invoicing (Fatoora) integration live and onboarded for production                                       | None: only a phase 1 format tax invoice exists in the dashboard; no marketing claim is made about it |
-| `pdplReviewed`     | `false` | Security note saying a legal review checked personal-data handling against the PDPL   | A written legal review of personal-data handling against the Saudi PDPL, filed under `docs/`                    | None                                                                                                 |
-| `hasCustomerProof` | `false` | Any customer logos, quotes, ratings or usage numbers (none exist yet)                 | Real customers' written consent to be named, and the quote, logo or number on file                              | None: the landing shows no customers and labels its demo as sample data                              |
+| Claim (flag)       | Default | What it unlocks                                                                                                                                     | Evidence required to turn it on                                                                              | Evidence today                                                                                                      |
+| ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `whatsappLive`     | `false` | WhatsApp tile badge "Available now" and copy; WhatsApp FAQ answer (page and JSON-LD)                                                                | WhatsApp Business channel enabled in production for customers, end to end (connect, receive, reply) verified | None: the landing says WhatsApp hasn't launched                                                                     |
+| `pricesPublished`  | `true`  | Plan prices (SAR, before VAT, with VAT shown) and the Founding-50 line on `/pricing`; prices in `/pricing.json` and `/llms.txt`; `/pricing` indexed | Owner approval of the prices (#121) and the margin check (#350)                                              | Owner approved SAR 149 / 449 a month on 2026-12-16 (#121); catalog in `packages/billing/shared/src/config/index.ts` |
+| `paymentsLive`     | `false` | Pricing copy that says customers pay online (landing pricing row, pricing page, meta)                                                               | Published prices (`pricesPublished`) and a live payment provider taking real payments in production          | None: `PAID_CHECKOUT_ENABLED = false`; paid plans start through sales ("Talk to us")                                |
+| `zatcaLive`        | `false` | Any ZATCA / e-invoicing wording (no copy uses it yet)                                                                                               | ZATCA e-invoicing (Fatoora) integration live and onboarded for production                                    | None: only a phase 1 format tax invoice exists in the dashboard; no marketing claim is made about it                |
+| `pdplReviewed`     | `false` | Security note saying a legal review checked personal-data handling against the PDPL                                                                 | A written legal review of personal-data handling against the Saudi PDPL, filed under `docs/`                 | None                                                                                                                |
+| `hasCustomerProof` | `false` | Any customer logos, quotes, ratings or usage numbers (none exist yet)                                                                               | Real customers' written consent to be named, and the quote, logo or number on file                           | None: the landing shows no customers and labels its demo as sample data                                             |
+
+## Prices without online payment (#121)
+
+- Prices may be public while `paymentsLive` is `false`. Paid-plan CTAs then
+  say "Talk to us" / «تواصل معنا», never "pay online"; the free plan's CTA
+  is "start free". `/llms.txt` says online payment isn't open yet, and
+  `/pricing.json` sets `onlinePayment: false`.
+- Every price is shown before VAT, with the VAT-inclusive amount and the
+  VAT note beside it.
+- Founding 50 wording matches `FOUNDING_OFFER`: 50% off for the first 50
+  stores that start a paid plan before 2027-02-01, price locked for 24
+  months, plan limits not locked. `claims.test.ts` checks both languages.
 
 ## Adding a claim
 
