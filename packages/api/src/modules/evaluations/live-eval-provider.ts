@@ -7,6 +7,7 @@
  */
 
 import { parseChatModelId } from "../ai/model-id";
+import { builtInModelPrice } from "../ai/pricing";
 
 export const LIVE_EVAL_PROVIDERS = ["openai", "google", "anthropic"] as const;
 
@@ -91,10 +92,16 @@ function qualifyModel(
       error: `${field} ${raw} is a ${parsed.provider} model, not ${provider}`,
     };
   }
-  return {
-    ok: true,
-    id: provider === "openai" ? parsed.name : `${provider}:${parsed.name}`,
-  };
+  const id = provider === "openai" ? parsed.name : `${provider}:${parsed.name}`;
+  // The workflow sets no AI_MODEL_PRICES: an unpriced model would be metered
+  // at $0 and corrupt the cost comparison.
+  if (!builtInModelPrice(id)) {
+    return {
+      ok: false,
+      error: `${field} ${id} has no built-in price (pricing.ts): add one before comparing it`,
+    };
+  }
+  return { ok: true, id };
 }
 
 /** Validates the workflow inputs and applies each provider's defaults. */

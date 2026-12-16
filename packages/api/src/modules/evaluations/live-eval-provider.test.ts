@@ -52,6 +52,23 @@ describe("resolveLiveEvalModels", () => {
     expect(result.ok && result.models.cascadeModel).toBe("");
   });
 
+  it("refuses a model without a built-in price (it would cost $0)", () => {
+    expect(
+      resolveLiveEvalModels({
+        provider: "openai",
+        chatModel: "gpt-9-unlisted",
+      }),
+    ).toEqual({
+      ok: false,
+      error:
+        "chat_model gpt-9-unlisted has no built-in price (pricing.ts): add one before comparing it",
+    });
+    expect(
+      resolveLiveEvalModels({ provider: "google", cascadeModel: "gemini-x" })
+        .ok,
+    ).toBe(false);
+  });
+
   it("refuses an unknown provider, another provider's model and bad ids", () => {
     expect(resolveLiveEvalModels({ provider: "mistral" }).ok).toBe(false);
     expect(
