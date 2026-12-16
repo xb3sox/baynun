@@ -339,13 +339,14 @@ claim in #121. While a flag is `false`, no post, caption, voice-over,
 on-image text, hashtag or reply states it, in either language. Check the
 flag in `claims.ts` before posting; it wins over this table.
 
-| Flag               | Not while the flag is off                        | AR example                            | EN example                     |
-| ------------------ | ------------------------------------------------ | ------------------------------------- | ------------------------------ |
-| `whatsappLive`     | WhatsApp is live or available                    | متوفر على واتساب للأعمال              | Now on WhatsApp                |
-| `paymentsLive`     | Customers can pay online; payment methods        | ادفع إلكترونيًا                       | Pay by card, Apple Pay or mada |
-| `zatcaLive`        | ZATCA or e-invoicing                             | الفوترة الإلكترونية                   | ZATCA-ready                    |
-| `pdplReviewed`     | Compliance, certification or a legal review      | متوافق مع نظام حماية البيانات الشخصية | PDPL compliant, certified      |
-| `hasCustomerProof` | Customer logos, quotes, ratings or usage numbers | يثق بنا أكثر من 100 متجر              | Trusted by 100+ stores         |
+| Flag               | Not while the flag is off                          | AR example                            | EN example                     |
+| ------------------ | -------------------------------------------------- | ------------------------------------- | ------------------------------ |
+| `whatsappLive`     | WhatsApp is live or available                      | متوفر على واتساب للأعمال              | Now on WhatsApp                |
+| `pricesPublished`  | (on) Prices before VAT; never without the VAT note | 149 ر.س شهريًا قبل الضريبة            | SAR 149 a month + VAT          |
+| `paymentsLive`     | Customers can pay online; payment methods          | ادفع إلكترونيًا                       | Pay by card, Apple Pay or mada |
+| `zatcaLive`        | ZATCA or e-invoicing                               | الفوترة الإلكترونية                   | ZATCA-ready                    |
+| `pdplReviewed`     | Compliance, certification or a legal review        | متوافق مع نظام حماية البيانات الشخصية | PDPL compliant, certified      |
+| `hasCustomerProof` | Customer logos, quotes, ratings or usage numbers   | يثق بنا أكثر من 100 متجر              | Trusted by 100+ stores         |
 
 Not in the registry, and not stated until #121 approves them: where data is
 stored, how model providers use data, Saudi-dialect support, uptime or

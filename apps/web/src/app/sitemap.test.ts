@@ -60,8 +60,8 @@ describe("sitemap", () => {
     );
   });
 
-  it("leaves the pricing page out until it is published", () => {
-    // IS_PRICING_PUBLISHED is off until the margin check (#350).
-    expect(urls.some((url) => url.endsWith("/pricing"))).toBe(false);
+  it("lists the pricing page once prices are published (#121)", () => {
+    expect(urls.some((url) => url.endsWith("/ar/pricing"))).toBe(true);
+    expect(urls.some((url) => url.endsWith("/en/pricing"))).toBe(true);
   });
 });

@@ -24,18 +24,15 @@ const cases = [
 ] as const;
 
 for (const { locale, h1, plans, cta, yearly } of cases) {
-  test(`/${locale}/pricing shows the SAR plans, noindex, with JSON-LD`, async ({
+  test(`/${locale}/pricing shows the SAR plans, indexable, with JSON-LD`, async ({
     page,
   }) => {
     const health = watchPageHealth(page);
     await page.goto(localized(pathsConfig.marketing.pricing, locale));
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(h1);
-    // Unpublished until the margin check (IS_PRICING_PUBLISHED).
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-      "content",
-      /noindex/,
-    );
+    // Prices are published (`claims.pricesPublished`, #121).
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
 
     const main = page.getByRole("main");
     for (const name of plans) {
@@ -72,10 +69,10 @@ for (const { locale, h1, plans, cta, yearly } of cases) {
   });
 }
 
-test("sitemap leaves the pricing page out until published", async ({
+test("sitemap lists the pricing page once prices are published", async ({
   request,
 }) => {
   const res = await request.get("/sitemap.xml");
   expect(res.ok()).toBe(true);
-  expect(await res.text()).not.toContain("/pricing");
+  expect(await res.text()).toContain("/pricing");
 });

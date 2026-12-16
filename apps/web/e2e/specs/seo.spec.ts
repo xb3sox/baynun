@@ -120,15 +120,17 @@ for (const {
     expect(health.errors).toEqual([]);
   });
 
-  test(`/${locale}/pricing is noindex and carries no canonical`, async ({
+  test(`/${locale}/pricing is indexable with its own canonical`, async ({
     page,
   }) => {
+    // Prices are published (`claims.pricesPublished`, #121).
     await page.goto(localized(pathsConfig.marketing.pricing, locale));
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-      "content",
-      /noindex/,
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    expectOn(
+      publicOrigin(page.url()),
+      await page.locator('link[rel="canonical"]').getAttribute("href"),
+      `/${locale}/pricing`,
     );
-    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
   });
 
   test(`/${locale}/auth/login is noindex`, async ({ page }) => {
@@ -155,7 +157,7 @@ for (const {
   });
 }
 
-test("sitemap.xml lists both landing URLs with alternates and no pricing page", async ({
+test("sitemap.xml lists both landing URLs and the pricing page with alternates", async ({
   request,
 }) => {
   const response = await request.get("/sitemap.xml");
@@ -167,7 +169,7 @@ test("sitemap.xml lists both landing URLs with alternates and no pricing page", 
   );
   expect(locs).toEqual(expect.arrayContaining(["/ar", "/en"]));
   expect(locs).toEqual(expect.arrayContaining(["/ar/contact", "/en/contact"]));
-  expect(locs.some((path) => path.includes("/pricing"))).toBe(false);
+  expect(locs).toEqual(expect.arrayContaining(["/ar/pricing", "/en/pricing"]));
   expect(
     locs.some((path) => /\/(auth|dashboard|admin|chat)\b/.test(path)),
   ).toBe(false);

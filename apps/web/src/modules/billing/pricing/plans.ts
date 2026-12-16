@@ -14,11 +14,10 @@ import type { BillingConfig, BillingPlan } from "@workspace/billing";
 import type { Claims } from "~/config/claims";
 
 /**
- * Whether /pricing is published (indexed and in the sitemap). Off until the
- * owner's margin check on the #136 models is done (#350); the page still
- * renders for direct links, with `noindex`.
+ * Whether /pricing is published (indexed, in the sitemap, with prices).
+ * Follows `claims.pricesPublished` (margin check #350, owner approval #121).
  */
-export const IS_PRICING_PUBLISHED: boolean = false;
+export const IS_PRICING_PUBLISHED: boolean = claims.pricesPublished;
 
 /** One plan as the pricing page shows it; every number comes from config. */
 export interface PricingPlan {
