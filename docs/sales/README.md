@@ -3,18 +3,18 @@
 **Status:** DRAFT for the owner. Everyone who sells uses this kit: the owner,
 and Salla/Zid agencies once they sign up as resellers.
 
-The kit uses only claims marked **PASS** in the #121 claims verification draft
-(`docs/marketing/claims-verification.md`, PR #722). Lines that depend on an
-open owner decision are marked ⏳ and stay out of conversations until it is
-made.
+The kit uses only rows 1–10 of the owner-approved claims list on #121
+(approved 2026-12-16), plus the prices (SAR 149 / 449) and the Founding 50
+offer as built, which the owner approved the same day. Anything else stays out
+of conversations.
 
-| Piece                 | File                                                         | Use it for                                        |
-| --------------------- | ------------------------------------------------------------ | ------------------------------------------------- |
-| One-pager (AR/EN)     | [one-pager.md](./one-pager.md)                               | First message attachment, the follow-up, agencies |
-| Demo call script      | [demo-call.md](./demo-call.md)                               | The 15-minute call and its objection answers      |
-| Battlecard (Chatbase) | `docs/marketing/competitor-naming-review.md` (#124, PR #719) | What you may and may not say about competitors    |
-| Outreach tracker      | [outreach-tracker.csv](./outreach-tracker.csv)               | One row per store; the rules are below            |
-| Design-partner kit    | [design-partner-kit.md](./design-partner-kit.md) (#840)      | Recruiting 3-5 design partners for the beta       |
+| Piece              | File                                                    | Use it for                                        |
+| ------------------ | ------------------------------------------------------- | ------------------------------------------------- |
+| One-pager (AR/EN)  | [one-pager.md](./one-pager.md)                          | First message attachment, the follow-up, agencies |
+| Demo call script   | [demo-call.md](./demo-call.md)                          | The 15-minute call and its objection answers      |
+| Battlecard         | Parked (#124): no competitor names or comparisons       | Until #124 is resumed, see rule 3                 |
+| Outreach tracker   | [outreach-tracker.csv](./outreach-tracker.csv)          | One row per store; the rules are below            |
+| Design-partner kit | [design-partner-kit.md](./design-partner-kit.md) (#840) | Recruiting 3-5 design partners for the beta       |
 
 ## Rules for everyone who sells
 
@@ -24,8 +24,8 @@ made.
    say "I'll check and come back to you" and ask the owner.
 2. **WhatsApp isn't live yet.** Say "today the agent runs on your website", and
    don't promise a WhatsApp date.
-3. **Competitors:** use only the allowed phrases in the #124 review. Never say
-   a competitor is worse, and never show their logo.
+3. **Competitors:** don't name or compare competitors while the battlecard
+   (#124) is parked. Talk only about what Baynun does.
 4. **Outreach rules:**
    - Contact only business contact details the store itself has published.
    - Touch each store at most **2 times**: the first message, and one
@@ -39,14 +39,14 @@ made.
 
 ## Done when (#581)
 
-- [x] One-pager AR/EN: problem, promise, proof, price, Founding-50 (price and
-      Founding-50 lines are ⏳ until #121 C12/C13 are decided)
+- [x] One-pager AR/EN: problem, promise, proof, price, Founding-50
 - [x] 15-minute demo call script and objection answers (extends GTM §1)
-- [x] Battlecard from #124 linked (draft, PR #719)
+- [x] Battlecard from #124 linked: #124 is parked by the owner, so the kit
+      names no competitors
 - [x] Outreach tracker template: store, public contact, touches (max 2), demo
       link, status, opt-out; business contacts only
-- [ ] Every claim is on the approved list (#121): every claim used is PASS in
-      the draft; this needs the owner's sign-off on #121
+- [x] Every claim is on the approved list (#121, rows 1–10, approved
+      2026-12-16); prices and Founding 50 are owner decisions on #121
 
 ## Tracker columns
 

@@ -13,17 +13,16 @@ business contacts only, at most 2 touches, stop at once on an opt-out.
 
 | Placeholder          | What it is                                                  | Decided in |
 | -------------------- | ----------------------------------------------------------- | ---------- |
-| `{{founding_price}}` | Founding price, with its currency and how long it holds     | #839       |
+| `{{founding_price}}` | Founding price: the Founding 50 line in the one-pager       | #121       |
 | `{{owner_name}}`     | The name the owner signs with                               | Owner      |
 | `{{call_link}}`      | The owner's booking link or two time slots, for the 20 min  | Owner      |
 | `{{store_name}}`     | The prospect's store name, from the tracker. Never a person | Tracker    |
 
-**What the kit may say:** only what the live landing already says (answers
-from the store's own content, can show its sources, set up to say so instead
-of guessing, the team can take over, preview before publishing, export and
-leave any time). No numbers, no customer names, no dialect or accuracy
-claims, no competitor names, no hosting or compliance wording. WhatsApp is
-"coming after the beta starts", never available. Rules:
+**What the kit may say:** only the owner-approved claims (#121 rows 1-10),
+the prices and Founding 50, as listed in the [README](./README.md). The beta
+dates and partner terms below are the owner's #840 offer. No customer names,
+no dialect or accuracy claims, no competitor names, no hosting or compliance
+wording. WhatsApp: "not yet", never a date. Rules:
 [MARKETING_HONESTY.md](../MARKETING_HONESTY.md), [BRAND.md](../BRAND.md) §3,
 §7.5 and §8.3.
 
@@ -41,7 +40,7 @@ there was no reply. Then stop and log it in the
 >
 > نبني وكيلًا ذكيًا يرد على عملاء {{store_name}} في موقعك من صفحات متجرك،
 > ويقدر يبيّن المصدر. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما
-> يخمّن، والعميل يقدر يطلب أحد من فريقك.
+> يخمّن، وفريقك يقدر يتولى أي محادثة.
 >
 > ندوّر على 3-5 متاجر شركاء تصميم لنسختنا التجريبية الخاصة من 26 يناير: وصول مبكر، وسعر المؤسسين، وجلسة إعداد معك.
 >
@@ -67,7 +66,8 @@ there was no reply. Then stop and log it in the
 >
 > We're building an AI agent that answers {{store_name}}'s website visitors
 > from your own pages and can show its source. When your pages don't cover a
-> question, it says so instead of guessing.
+> question, it says so instead of guessing, and your team can take over any
+> conversation.
 >
 > We're looking for 3-5 design-partner stores for our invite-only beta from
 > 26 January: early access, a founding price and a setup call with me.
@@ -79,7 +79,7 @@ there was no reply. Then stop and log it in the
 
 > Hi, {{owner_name}} from Baynun again.
 >
-> A few days ago I wrote about a design-partner place in our invite-only beta.
+> 3 days ago I wrote about a design-partner place in our invite-only beta.
 > We pick each partner ourselves and set the agent up with you on one call.
 >
 > If you're interested, pick a time that suits you: {{call_link}}
@@ -112,11 +112,10 @@ Send this after the store says yes, in the store's language.
 **المدة:** 8 أسابيع، من 26 يناير إلى 23 مارس 2027.
 
 **الانسحاب:** أرسل لنا رسالة واحدة متى شئت، بلا فترة إشعار، ولا نحاسبك على
-الفترة التالية. يستطيع مالك مساحة العمل تنزيل بياناتها في ملف واحد، أو تصدير
+الفترة التالية. يستطيع مالك مساحة العمل تصدير
 المحادثات بصيغة CSV أو JSON، وإن أردت حذف بياناتك فأخبرنا.
 
-**واتساب:** يأتي بعد بدء النسخة التجريبية. خلال النسخة التجريبية يعمل الوكيل
-على موقعك.
+**واتساب:** ليس بعد. لم نطلق واتساب، والوكيل يعمل اليوم على موقعك.
 
 **البائع:** Brngt LLC.
 
@@ -143,12 +142,12 @@ Send this after the store says yes, in the store's language.
 **Length:** 8 weeks, 26 January to 23 March 2027.
 
 **How to leave:** send us one message at any time. There's no notice period
-and we don't charge you for the next period. The workspace owner can download
-the workspace's data as one file or export conversations as CSV or JSON. If
+and we don't charge you for the next period. The workspace owner can export
+conversations as CSV or JSON. If
 you want your data deleted, tell us.
 
-**WhatsApp:** coming after the beta starts. During the beta the agent runs on
-your website.
+**WhatsApp:** not yet. WhatsApp hasn't launched; today the agent runs on your
+website.
 
 **Seller:** Brngt LLC.
 
