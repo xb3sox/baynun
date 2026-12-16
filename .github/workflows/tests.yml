@@ -76,6 +76,9 @@ jobs:
       # package's own tsconfig). Turbo caches per package within the job and across
       # runs via the .turbo cache in the setup action. SKIP_ENV_VALIDATION is only for
       # `next typegen`, which loads next.config.ts; tsc itself reads no env.
+      - name: 🧭 AGENTS.md names only paths that exist
+        run: node tooling/scripts/src/agents-md.mjs
+
       - name: 🧬 Typecheck
         run: pnpm typecheck
         env:
