@@ -18,7 +18,8 @@ import type { PricingPlan } from "~/modules/billing/pricing/plans";
  * Issue #591: plans, prices and limits for AI assistants (`/pricing.json`,
  * `/llms.txt`), read from the billing catalog the pricing page and checkout
  * use (#368, #688) and the entitlements the API enforces. Prices are listed
- * only once payments are live.
+ * once published (`pricesPublished`, #121), even while online payment is
+ * still closed (`paymentsLive`).
  */
 export interface PricingManifestPrice {
   /** SAR, before VAT. */
@@ -60,6 +61,8 @@ export interface PricingManifest {
   pricingPage: string;
   currency: "SAR";
   pricesPublished: boolean;
+  /** Whether paid plans can be bought online; else they start via sales. */
+  onlinePayment: boolean;
   vatRatePercent: number;
   limitsReset: string;
   plans: PricingManifestPlan[];
@@ -75,6 +78,8 @@ export interface MachineReadableInput {
   baseUrl: string;
   appName: string;
   pricesPublished: boolean;
+  /** Paid plans can be bought online (`claims.paymentsLive`). */
+  paymentsLive: boolean;
   /** Public API and MCP: requests a minute per key (and per client IP). */
   apiRequestsPerMinute: number;
   /** The billing catalog; defaults to the one checkout sells. */
@@ -141,6 +146,7 @@ export function buildPricingManifest(
     pricingPage: `${base}/en/pricing`,
     currency: "SAR",
     pricesPublished: input.pricesPublished,
+    onlinePayment: input.paymentsLive,
     vatRatePercent: VAT_RATE_BASIS_POINTS / 100,
     limitsReset:
       "Monthly limits reset at the start of each calendar month (UTC).",
@@ -177,6 +183,12 @@ export function buildLlmsTxt(input: MachineReadableInput): string {
   const prices = manifest.pricesPublished
     ? `Prices in SAR before ${manifest.vatRatePercent}% VAT: ${manifest.pricingPage}`
     : "Prices are not published yet; plans and limits below are current.";
+  const payment = manifest.onlinePayment
+    ? []
+    : [
+        `Online payment isn't open yet: start free, or contact us to start a paid plan: ${base}/en/contact`,
+        "",
+      ];
 
   return [
     `# ${manifest.name}`,
@@ -187,6 +199,7 @@ export function buildLlmsTxt(input: MachineReadableInput): string {
     "",
     prices,
     "",
+    ...payment,
     ...plans,
     "",
     manifest.limitsReset,

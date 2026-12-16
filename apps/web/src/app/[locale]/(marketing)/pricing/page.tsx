@@ -47,7 +47,7 @@ export const generateMetadata = getMetadata({
   title: `marketing:${claimKey("landing.pricing.title", claims.paymentsLive)}`,
   description: `marketing:${claimKey("landing.pricing.body", claims.paymentsLive)}`,
   canonical: pathsConfig.marketing.pricing,
-  // Unpublished until the margin check is done (`IS_PRICING_PUBLISHED`).
+  // Indexed once prices are published (`claims.pricesPublished`, #121).
   ...(IS_PRICING_PUBLISHED ? {} : { robots: "noindex-follow" as const }),
 });
 
@@ -67,7 +67,8 @@ const PricingPage = async () => {
     url: toAbsoluteUrl(seoOptions, locale, pathsConfig.marketing.pricing),
     name: t("product.title"),
     description: t(claimKey("landing.pricing.body", claims.paymentsLive)),
-    offers: plans.flatMap((plan) => [
+    // No offers (prices) until they are published.
+    offers: (IS_PRICING_PUBLISHED ? plans : []).flatMap((plan) => [
       {
         name: tb(plan.name),
         price: plan.monthly / 100,
@@ -134,7 +135,9 @@ const PricingPage = async () => {
                 <p className="text-muted-foreground text-sm">
                   {tb(plan.description)}
                 </p>
-                <PlanPrice plan={plan} locale={locale} t={t} />
+                {IS_PRICING_PUBLISHED && (
+                  <PlanPrice plan={plan} locale={locale} t={t} />
+                )}
                 <ul className="flex flex-col gap-2 text-sm">
                   <li className="flex items-center gap-2 font-medium">
                     <Icons.Check className="size-4 shrink-0" />
@@ -188,7 +191,7 @@ const PricingPage = async () => {
               plan: tb(`plan.${TRIAL_PLAN}.name`),
             })}
           </p>
-          {isFoundingOfferOpen() && (
+          {IS_PRICING_PUBLISHED && isFoundingOfferOpen() && (
             <p className="text-foreground font-medium">
               {t("landing.pricing.founding", {
                 stores: FOUNDING_OFFER.stores.toLocaleString(locale),
@@ -202,11 +205,13 @@ const PricingPage = async () => {
               })}
             </p>
           )}
-          <p>
-            {t("landing.pricing.vatNote", {
-              rate: VAT_RATE_BASIS_POINTS / 100,
-            })}
-          </p>
+          {IS_PRICING_PUBLISHED && (
+            <p>
+              {t("landing.pricing.vatNote", {
+                rate: VAT_RATE_BASIS_POINTS / 100,
+              })}
+            </p>
+          )}
           {claims.whatsappLive && <p>{t("landing.pricing.metaFees")}</p>}
         </div>
 
