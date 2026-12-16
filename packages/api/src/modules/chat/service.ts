@@ -1573,6 +1573,9 @@ async function runGroundedChatTurn(
                 !hasGroundedChunks(chunks, calibratedThreshold),
               underspecified:
                 clarifyMode === "allowed" &&
+                // A follow-up ("how much is it?") refers to earlier turns.
+                normalizedHistory.filter((m) => m.role === "user").length ===
+                  1 &&
                 isUnderspecifiedMessage(latestUserMessage.content),
             },
     });

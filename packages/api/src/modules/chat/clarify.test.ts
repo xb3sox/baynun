@@ -321,12 +321,28 @@ describe("isUnderspecifiedMessage (live evals: cl-msa-01..04 answered or refused
     expect(isUnderspecifiedMessage(question)).toBe(false);
   });
 
+  it("needs a topic: greetings, fillers and follow-ups are not flagged", () => {
+    for (const text of [
+      "مرحبا",
+      "السلام",
+      "طيب",
+      "ممكن",
+      "please",
+      "هل",
+      "when",
+      "how much is it?",
+    ]) {
+      expect(isUnderspecifiedMessage(text)).toBe(false);
+    }
+  });
+
   it("leaves long, empty and specific English messages alone", () => {
     expect(isUnderspecifiedMessage("")).toBe(false);
     expect(
       isUnderspecifiedMessage("Do you offer clear aligners for orthodontics?"),
     ).toBe(false);
-    expect(isUnderspecifiedMessage("how much?")).toBe(true);
+    expect(isUnderspecifiedMessage("how much?")).toBe(false);
+    expect(isUnderspecifiedMessage("what are your opening hours?")).toBe(true);
     expect(
       isUnderspecifiedMessage(
         "what are the opening hours of the clinic please",

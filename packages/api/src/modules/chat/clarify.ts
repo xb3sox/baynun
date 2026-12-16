@@ -136,34 +136,41 @@ export function spentTurnOverride(input: {
 const MAX_UNDERSPECIFIED_WORDS = 6;
 
 /**
- * Question words, fillers and generic topics (price, hours, booking,
- * delivery, location, parking) in MSA, Saudi dialect, Arabizi and English,
- * after `normalizeForClarify`. None names what the customer means.
+ * Question words and fillers (MSA, Saudi dialect, Arabizi, English, after
+ * `normalizeForClarify`): allowed, but never enough on their own.
  */
-const GENERIC_WORDS = new Set(
+const FILLER_WORDS = new Set(
   [
-    // Question words and fillers.
-    "كم بكم شكثر كثر ما ماذا هي هو هل وش ايش شو متي اين وين فين كيف شلون في",
-    "فيه يوجد عندكم لديكم لكم عندك ممكن اريد ابغي ابي ان لو سمحت من فضلك",
-    "طيب يا اخوي مرحبا السلام",
-    // Generic topics.
-    "سعر السعر الاسعار اسعار تكلفه التكلفه رسوم الرسوم اوقات وقت العمل",
-    "الدوام دوام تفتحون تسكرون مواعيد المواعيد احجز حجز الحجز موعد التوصيل",
-    "توصيل توصلون الشحن شحن موقعكم مكانكم الموقع العنوان عنوانكم موقف مواقف",
-    "سيارات للسيارات",
-    // Arabizi.
-    "kam bkam el al wsh wesh esh fi fih abi abgha si3r s3r as3ar dawam",
-    "el-dawam a7jz ahjz 7jz maw3d tawseel tawsil shahn mawgif mawqif",
-    "sayarat wain wen feen makan makankom mta meta",
-    // English.
-    "how much what is are the your you do have price prices cost fee fees",
-    "hours opening open when where i want to book booking a an appointment",
-    "reservation delivery shipping location address parking there any",
-    "please can it of",
+    "كم بكم شكثر كثر ما ماذا هي وش ايش شو متي اين وين فين كيف شلون هل في فيه",
+    "يوجد عندكم لديكم لكم عندك ممكن اريد ابغي ابي ان لو سمحت من فضلك",
+    "kam bkam el al wsh wesh esh fi fih abi abgha wain wen feen mta meta",
+    "how much what is are the your you do have when where i want to a an",
+    "there any please can of",
   ]
     .join(" ")
     .split(" "),
 );
+
+/** Generic topics (price, hours, booking, delivery, location, parking). */
+const TOPIC_WORDS = new Set(
+  [
+    "سعر السعر الاسعار اسعار تكلفه التكلفه رسوم الرسوم اوقات وقت العمل",
+    "الدوام دوام تفتحون تسكرون مواعيد المواعيد احجز حجز الحجز موعد التوصيل",
+    "توصيل توصلون الشحن شحن موقعكم مكانكم الموقع العنوان عنوانكم موقف مواقف",
+    "سيارات للسيارات",
+    "si3r s3r as3ar dawam el-dawam a7jz ahjz 7jz maw3d tawseel tawsil shahn",
+    "mawgif mawqif sayarat makan makankom",
+    "price prices cost fee fees hours opening open book booking appointment",
+    "reservation delivery shipping location address parking",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+/** The word, or it without a leading "و" (and) or the article. */
+function variantsOf(word: string): string[] {
+  return [word, word.replace(/^و/, ""), word.replace(/^(?:و?ال|لل|بال)/, "")];
+}
 
 /** Spelling variants folded, so dialect and MSA spellings match. */
 function normalizeForClarify(text: string): string {
@@ -190,12 +197,15 @@ export function isUnderspecifiedMessage(text: string): boolean {
   if (words.length === 0 || words.length > MAX_UNDERSPECIFIED_WORDS) {
     return false;
   }
-  return words.every(
-    (word) =>
-      GENERIC_WORDS.has(word) ||
-      // Leading "و" (and) or the article on an otherwise generic word.
-      GENERIC_WORDS.has(word.replace(/^و/, "")) ||
-      GENERIC_WORDS.has(word.replace(/^(?:و?ال|لل|بال)/, "")),
+  const isTopic = (word: string) =>
+    variantsOf(word).some((v) => TOPIC_WORDS.has(v));
+  const isFiller = (word: string) =>
+    variantsOf(word).some((v) => FILLER_WORDS.has(v));
+  // "بكم؟" alone is a price question with no object.
+  if (words.length === 1 && words[0] === "بكم") return true;
+  return (
+    words.some(isTopic) &&
+    words.every((word) => isTopic(word) || isFiller(word))
   );
 }
 
