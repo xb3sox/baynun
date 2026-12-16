@@ -132,6 +132,73 @@ export function spentTurnOverride(input: {
     : null;
 }
 
+/** Longest message (in words) that can be underspecified. */
+const MAX_UNDERSPECIFIED_WORDS = 6;
+
+/**
+ * Question words, fillers and generic topics (price, hours, booking,
+ * delivery, location, parking) in MSA, Saudi dialect, Arabizi and English,
+ * after `normalizeForClarify`. None names what the customer means.
+ */
+const GENERIC_WORDS = new Set(
+  [
+    // Question words and fillers.
+    "كم بكم شكثر كثر ما ماذا هي هو هل وش ايش شو متي اين وين فين كيف شلون في",
+    "فيه يوجد عندكم لديكم لكم عندك ممكن اريد ابغي ابي ان لو سمحت من فضلك",
+    "طيب يا اخوي مرحبا السلام",
+    // Generic topics.
+    "سعر السعر الاسعار اسعار تكلفه التكلفه رسوم الرسوم اوقات وقت العمل",
+    "الدوام دوام تفتحون تسكرون مواعيد المواعيد احجز حجز الحجز موعد التوصيل",
+    "توصيل توصلون الشحن شحن موقعكم مكانكم الموقع العنوان عنوانكم موقف مواقف",
+    "سيارات للسيارات",
+    // Arabizi.
+    "kam bkam el al wsh wesh esh fi fih abi abgha si3r s3r as3ar dawam",
+    "el-dawam a7jz ahjz 7jz maw3d tawseel tawsil shahn mawgif mawqif",
+    "sayarat wain wen feen makan makankom mta meta",
+    // English.
+    "how much what is are the your you do have price prices cost fee fees",
+    "hours opening open when where i want to book booking a an appointment",
+    "reservation delivery shipping location address parking there any",
+    "please can it of",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+/** Spelling variants folded, so dialect and MSA spellings match. */
+function normalizeForClarify(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .toLowerCase();
+}
+
+/**
+ * A short message made only of question words and a generic topic, naming
+ * no business, branch, service or product ("كم السعر؟", "wsh el dawam?",
+ * "I want to book"): if <context> has different answers for several, the
+ * model must ask which one is meant instead of guessing or listing all.
+ */
+export function isUnderspecifiedMessage(text: string): boolean {
+  const words = normalizeForClarify(text)
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 0);
+  if (words.length === 0 || words.length > MAX_UNDERSPECIFIED_WORDS) {
+    return false;
+  }
+  return words.every(
+    (word) =>
+      GENERIC_WORDS.has(word) ||
+      // Leading "و" (and) or the article on an otherwise generic word.
+      GENERIC_WORDS.has(word.replace(/^و/, "")) ||
+      GENERIC_WORDS.has(word.replace(/^(?:و?ال|لل|بال)/, "")),
+  );
+}
+
 /** A stored agent reply's metadata marks a clarifying question. */
 export function wasClarifyReply(
   metadata: Record<string, unknown> | null | undefined,

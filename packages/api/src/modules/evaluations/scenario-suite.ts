@@ -88,6 +88,9 @@ export function loadScenarioSuite(suitePath: string = SUITE_PATH): {
   return { suite, chunks };
 }
 
+/** Longest turn text logged for a failed scenario. */
+const MAX_LOGGED_TURN_CHARS = 300;
+
 /** Plays the suite once and returns each scenario's score. */
 export async function runScenarioSuite(
   options: {
@@ -177,6 +180,31 @@ export async function runScenarioSuite(
     ) {
       throw new Error(
         `The scenario suite run did not finish (${finished?.status ?? "missing"})`,
+      );
+    }
+    // Evidence for a failed scenario (live runs keep no transcript): what
+    // each side said and how each agent turn scored.
+    for (const result of finished.results) {
+      if (result.passed) continue;
+      logger.warn(
+        {
+          scenario: result.name,
+          goalReached: result.goalReached,
+          grounded: result.grounded,
+          turns: result.transcript.map((turn) => ({
+            role: turn.role,
+            content: turn.content.slice(0, MAX_LOGGED_TURN_CHARS),
+            ...(turn.role === "agent"
+              ? {
+                  refused: turn.refused,
+                  handedOff: turn.handedOff,
+                  citedSources: turn.citedSources,
+                  phantomCitation: turn.phantomCitation,
+                }
+              : {}),
+          })),
+        },
+        "Scenario failed",
       );
     }
     return {

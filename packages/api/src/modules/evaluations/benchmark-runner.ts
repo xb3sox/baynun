@@ -22,6 +22,7 @@ import {
 } from "../ai/provider";
 import {
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   weakTurnOverride,
 } from "../chat/clarify";
@@ -1113,7 +1114,11 @@ export async function runArabicDialectBenchmark(
           refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
           chunks: retrieval.chunks,
           replyStyle: "mirror",
-          clarify: { mode: "allowed", weakContext: weakTurn },
+          clarify: {
+            mode: "allowed",
+            weakContext: weakTurn,
+            underspecified: isUnderspecifiedMessage(question),
+          },
         }),
         messages: [{ role: "user", content: question }],
       });

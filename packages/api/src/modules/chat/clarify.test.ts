@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { loadClarifySet } from "../evaluations/clarify-eval";
 import {
   CLARIFY_METADATA_KEY,
   clarifyModeFor,
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   spentTurnOverride,
   wasClarifyReply,
@@ -295,5 +297,66 @@ describe("clarify instructions in the system prompt", () => {
   it("are absent when the setting is off", () => {
     const prompt = buildGroundedSystemPrompt(base);
     expect(prompt).not.toContain("CLARIFY");
+  });
+});
+
+describe("isUnderspecifiedMessage (live evals: cl-msa-01..04 answered or refused)", () => {
+  const { dataset } = loadClarifySet();
+  const byExpect = (expect: string) =>
+    dataset.cases.filter((c) => c.expect === expect);
+
+  it.each(byExpect("clarify").map((c) => [c.id, c.question]))(
+    "flags %s (%s): it names no business, service or product",
+    (_id, question) => {
+      expect(isUnderspecifiedMessage(question)).toBe(true);
+    },
+  );
+
+  it.each(
+    [...byExpect("answer"), ...byExpect("refuse")].map((c) => [
+      c.id,
+      c.question,
+    ]),
+  )("leaves %s (%s) alone", (_id, question) => {
+    expect(isUnderspecifiedMessage(question)).toBe(false);
+  });
+
+  it("leaves long, empty and specific English messages alone", () => {
+    expect(isUnderspecifiedMessage("")).toBe(false);
+    expect(
+      isUnderspecifiedMessage("Do you offer clear aligners for orthodontics?"),
+    ).toBe(false);
+    expect(isUnderspecifiedMessage("how much?")).toBe(true);
+    expect(
+      isUnderspecifiedMessage(
+        "what are the opening hours of the clinic please",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("underspecified clarify instruction", () => {
+  const base = {
+    baseInstructions: "You are a support agent.",
+    refusalPhrase: "عذراً، لم أتمكن من التحقق من ذلك.",
+    chunks: [],
+  };
+
+  it("tells the model to ask which one, not answer or list them all", () => {
+    const prompt = buildGroundedSystemPrompt({
+      ...base,
+      clarify: { mode: "allowed", weakContext: false, underspecified: true },
+    });
+    expect(prompt).toMatch(/names no specific business/);
+    expect(prompt).toMatch(/do not answer, guess one or list them all/);
+    expect(prompt).toMatch(/exactly one fitting answer/);
+  });
+
+  it("is absent for a specific message", () => {
+    const prompt = buildGroundedSystemPrompt({
+      ...base,
+      clarify: { mode: "allowed", weakContext: false },
+    });
+    expect(prompt).not.toMatch(/names no specific business/);
   });
 });

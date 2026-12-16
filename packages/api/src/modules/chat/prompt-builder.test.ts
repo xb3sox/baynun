@@ -263,3 +263,41 @@ describe("contact memory (issue #603)", () => {
     });
   });
 });
+
+describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-saudi)", () => {
+  const refusalPhrase = "عذراً، لم أتمكن من التحقق من ذلك من المصادر المتاحة.";
+  const prompt = buildGroundedSystemPrompt({
+    baseInstructions: "You are a support agent.",
+    refusalPhrase,
+    chunks: [],
+    directives: { timeZone: "Asia/Riyadh", now: new Date("2026-12-16") },
+  });
+
+  it("keeps the refusal phrase verbatim for an English customer", () => {
+    expect(prompt).toContain(
+      `respond ONLY with: "${refusalPhrase}" (copied exactly, word for word, whatever language the customer writes in`,
+    );
+    expect(prompt).toMatch(/only the refusal phrase is always copied exactly/);
+    expect(prompt).toMatch(
+      /friendly sentence[^\n]*except a refusal: that is the refusal phrase alone/,
+    );
+  });
+
+  it("asks for a citation on every fact, in every language", () => {
+    expect(prompt).toMatch(
+      /in every language: every sentence that states a fact/,
+    );
+  });
+
+  it("answers the asked question first, even on a wrong premise", () => {
+    expect(prompt).toMatch(
+      /Answer the exact question the customer asked first/,
+    );
+  });
+
+  it("never hands off a question <context> answers, urgent ones included", () => {
+    expect(prompt).toMatch(
+      /HANDOFF:[^\n]*never hand off a question <context> answers, urgent ones included/,
+    );
+  });
+});
