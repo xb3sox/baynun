@@ -299,6 +299,9 @@ jobs:
               stop the server. Save screenshots and reports in `agent-artifacts/`
               (gitignored; uploaded as the run artifact; link the run in the PR:
               ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+              Then run the `design-reviewer` subagent on those screenshots (it has no
+              browser here; give it the file paths). Fix what it fails, re-shoot, at
+              most 3 rounds. Put its final score table in the PR.
             - Review: `codex` is not installed here. Run the `code-reviewer` subagent on the
               diff (real bugs only) and fix confirmed findings. The Codex GitHub app reviews
               the PR after it opens.
