@@ -11,6 +11,12 @@ name: CI / Ragas Benchmark
 # on vs off, and the cascade vs always-strong comparison, `eval:cascade`).
 # Every model call reserves its worst case
 # from the `max_tokens` cap first, split evenly across the suites.
+#
+# Provider bake-off (#136): `provider` picks the chat provider (openai, google,
+# anthropic) and `chat_model` its model; chat, utility, judge and cascade calls all
+# use it. Embeddings stay OpenAI `text-embedding-3-small` in every run, so
+# OPENAI_API_KEY is passed for embeddings and only the chosen provider's chat key
+# besides it. Runbook: docs/runbooks/live-evals-bake-off.md.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -32,10 +38,19 @@ on:
         description: "Scenario suite repeat count k for pass-all-k (1-10)"
         type: number
         default: 5
-      cascade_model:
-        description: "Cheap model for the cascade comparison (#610)"
+      provider:
+        description: "Chat provider for live evals (#136); embeddings stay OpenAI"
+        type: choice
+        options: [openai, google, anthropic]
+        default: openai
+      chat_model:
+        description: "Chat model id of that provider (empty: its cheapest built-in model)"
         type: string
-        default: "gpt-4.1-nano"
+        default: ""
+      cascade_model:
+        description: "Cheap model of that provider for the cascade comparison (#610); empty: gpt-4.1-nano for openai, skipped otherwise"
+        type: string
+        default: ""
   pull_request:
     types: [labeled, synchronize, reopened]
 
@@ -135,6 +150,8 @@ jobs:
       MAX_TOKENS: ${{ inputs.max_tokens }}
       REPEAT: ${{ inputs.repeat }}
       CASCADE_MODEL: ${{ inputs.cascade_model }}
+      PROVIDER: ${{ inputs.provider }}
+      CHAT_MODEL: ${{ inputs.chat_model }}
 
     steps:
       - name: ✅ Checkout code
@@ -154,7 +171,14 @@ jobs:
           check max_cases "$MAX_CASES" 1 50
           check max_tokens "$MAX_TOKENS" 1000 5000000
           check repeat "$REPEAT" 1 10
-          if ! [[ "$CASCADE_MODEL" =~ ^[A-Za-z0-9._:/-]{1,64}$ ]]; then
+          if ! [[ "$PROVIDER" =~ ^(openai|google|anthropic)$ ]]; then
+            echo "::error::provider must be openai, google or anthropic (got '$PROVIDER')"; exit 1
+          fi
+          # Empty: the provider's default (resolved after setup).
+          if ! [[ "$CHAT_MODEL" =~ ^[A-Za-z0-9._:/-]{0,64}$ ]]; then
+            echo "::error::chat_model must be a model id (letters, digits, . _ : / -)"; exit 1
+          fi
+          if ! [[ "$CASCADE_MODEL" =~ ^[A-Za-z0-9._:/-]{0,64}$ ]]; then
             echo "::error::cascade_model must be a model id (letters, digits, . _ : / -)"; exit 1
           fi
           suites=4
@@ -180,6 +204,16 @@ jobs:
       - name: 🔨 Setup
         uses: ./tooling/github/setup
 
+      # No key here: checks the model belongs to the provider, applies the
+      # provider's defaults and writes the models to the job summary.
+      - name: 🧭 Resolve chat provider (#136)
+        id: models
+        env:
+          LIVE_EVAL_PROVIDER: ${{ inputs.provider }}
+          LIVE_EVAL_CHAT_MODEL: ${{ inputs.chat_model }}
+          LIVE_EVAL_CASCADE_MODEL: ${{ inputs.cascade_model }}
+        run: pnpm --filter @workspace/api eval:provider
+
       - name: 📋 Setup environment
         run: cp .env.example .env
 
@@ -190,10 +224,17 @@ jobs:
         run: |
           pnpm with-env pnpm --filter @workspace/db db:migrate
 
+      # Each suite step gets OPENAI_API_KEY (embeddings) and only the chosen
+      # provider's chat key; the other chat key is empty.
       # Each CLI appends its markdown report to the job summary itself.
       - name: 🔁 Scenario consistency and policy adherence (#602)
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
           SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
           SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
@@ -206,6 +247,11 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
           SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
           SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
@@ -219,6 +265,11 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
           SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
           SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
@@ -231,6 +282,11 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
           SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
         run: |
@@ -241,22 +297,33 @@ jobs:
       # #610: the cascade's signal is the cheap model's own [[ESCALATE]] marker
       # (no numeric threshold), so this compares cascade vs always-strong.
       - name: 🪜 Cascade vs always-strong (#610)
-        if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' }}
+        if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' && steps.models.outputs.cascade_model != '' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
           SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
           SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
           SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
+          SUITE_CASCADE_MODEL: ${{ steps.models.outputs.cascade_model }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:cascade -- \
             --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
-            --cascade-model "$CASCADE_MODEL" \
+            --cascade-model "$SUITE_CASCADE_MODEL" \
             --report-out reports/live-evals/cascade.md
 
       - name: ⏭️ Note skipped cascade sweep
         if: ${{ !cancelled() && steps.caps.outputs.cascade != 'true' }}
         run: |
           echo '_Cascade threshold sweep (#610) skipped: `eval:cascade` is not on this branch yet (PR #804)._' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ⏭️ Note skipped cascade comparison
+        if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' && steps.models.outputs.cascade_model == '' }}
+        run: |
+          echo '_Cascade comparison (#610) skipped: no cheap `cascade_model` for this provider._' >> "$GITHUB_STEP_SUMMARY"
 
       - name: 📦 Upload live eval reports
         if: always()

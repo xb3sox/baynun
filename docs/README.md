@@ -60,6 +60,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [runbooks/incident-response.md](./runbooks/incident-response.md)                         | Severity levels, triage, customer messages            | Owner | current |
 | [runbooks/support-playbook.md](./runbooks/support-playbook.md)                           | Support replies, refunds and escalation               | Owner | current |
 | [runbooks/email-dns.md](./runbooks/email-dns.md)                                         | SPF, DKIM and DMARC setup                             | Eng   | current |
+| [runbooks/live-evals-bake-off.md](./runbooks/live-evals-bake-off.md)                     | Run the capped live evals per chat provider (#136)    | Owner | current |
 | [runbooks/embedding-dimension-migration.md](./runbooks/embedding-dimension-migration.md) | Changing the embedding model or dimension             | Eng   | current |
 | [audit/07-security-register.md](./audit/07-security-register.md)                         | Security findings register (go-live G12)              | Eng   | current |
 | [whatsapp-app-review.md](./whatsapp-app-review.md)                                       | Meta app-review package for WhatsApp                  | Owner | current |
