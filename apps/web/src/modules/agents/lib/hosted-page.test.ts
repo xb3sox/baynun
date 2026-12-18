@@ -64,7 +64,7 @@ describe("brand theme", () => {
   it("uses the widget's primary colour with a readable foreground", () => {
     expect(readBrandTheme("#ffffff")).toEqual({
       "--primary": "#ffffff",
-      "--primary-foreground": "#171f28",
+      "--primary-foreground": "#141416",
       "--ring": "#ffffff",
     });
     expect(readBrandTheme("#000000")?.["--primary-foreground"]).toBe("#ffffff");

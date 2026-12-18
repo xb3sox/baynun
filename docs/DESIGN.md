@@ -251,17 +251,20 @@ Defined in `packages/ui/shared/src/styles/themes/brand.css`.
   grain, all CSS gradients, faded towards the centre with a mask; hidden in
   forced-colours mode. Product cards on a stage keep `bg-card`.
 
-| Stage           | Light        | Dark         | Caption ink on stage      |
-| --------------- | ------------ | ------------ | ------------------------- |
-| `stage-indigo`  | #2B2788      | #1F1D5C      | paper, 11.02 / 13.88:1    |
-| `stage-saffron` | 0.84 0.13 80 | 0.74 0.12 78 | brown ink, 10.09 / 7.80:1 |
+| Stage           | Light   | Dark    | Caption ink on stage       |
+| --------------- | ------- | ------- | -------------------------- |
+| `stage-indigo`  | #2B2788 | #1F1D5C | paper, 11.02 / 13.88:1     |
+| `stage-saffron` | #F5EDE0 | #33270F | warning ink, 5.08 / 7.70:1 |
 
-The saffron stage is unchanged from brand B (tracked in #875).
+`stage-saffron` is the warning-tint family (surface `#F5EDE0` / `#33270F`, ink
+`#8A5A19` / `#E2B56E`); the approved system has no saffron hue, and the token
+name stays so components keep working.
 
 axe reports text over the lattice as "incomplete", not as a pass, so these
 pairs are computed by hand. Worst case, with text directly on a lattice line
-(13 % white on indigo, 12 % ink on saffron), light / dark: indigo 7.66 /
-9.47:1 (sRGB mix), saffron 7.90 / 6.13:1.
+(13 % white on indigo, 12 % ink on the warning tint), light / dark: indigo 7.66 /
+9.47:1 (sRGB mix), warning tint 4.33 / 5.96:1 (light is below AA on a lattice
+line, so keep only large or bold text on `stage-saffron`).
 
 ## Focus
 

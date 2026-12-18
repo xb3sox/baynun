@@ -64,8 +64,8 @@ the right in Arabic and on the left in English. The mark itself never mirrors.
 on every side. Minimum: mark 16 px (use the favicon cut below 24 px),
 wordmark 12 px cap height.
 
-**Colour.** Mark: `primary` on paper (#395097, 7.25:1), dark `primary` on dark
-(#8DA8F1, 8.00:1), glow on the night band (#7F8CFF, 6.55:1). Wordmark: ink, or
+**Colour.** Mark: `primary` on paper (#2B2788, 11.02:1), dark `primary` on dark
+(#A3A2FF, 7.42:1), glow on the night band (#7F8CFF, 6.55:1). Wordmark: ink, or
 paper on dark. One-colour versions are all ink or all paper. Tiles: indigo
 with a paper glyph, or glow with a night glyph.
 
@@ -123,7 +123,7 @@ in light and 7.48:1 in dark. DESIGN.md has the full table.
 - **Shape:** 6 px base radius. Pills only for chips and badges.
 - **Elevation:** flat and border-led: a hairline under cards, a hairline ring
   (no drop) for popovers and the widget.
-- **Colour stages (marketing):** saturated indigo or saffron panels with a
+- **Colour stages (marketing):** saturated indigo or warning-tint panels with a
   fine eight-point lattice and grain, only behind product scenes. Page
   chrome stays neutral; the accent never leaks into body text.
 - **Motion:** short (120 / 200 / 280 ms), one ease-out curve, one rise

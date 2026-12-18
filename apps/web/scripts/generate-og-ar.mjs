@@ -31,19 +31,21 @@ const lockup = (
 const title = marketing.landing.hero.title;
 const eyebrow = marketing.landing.hero.eyebrow;
 
-// Same tokens as src/lib/og-image.tsx (docs/BRAND.md, light theme, sRGB).
+// Same tokens as src/lib/og-image.tsx (docs/BRAND.md, light theme, sRGB):
+// literals here because plain node cannot import the TS constants. Keep in
+// sync with BRAND_COLORS (packages/shared/src/constants/brand.ts).
 const html = `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
 @font-face { font-family: Plex; font-weight: 700; src: url("data:font/ttf;base64,${font}"); }
 * { margin: 0; box-sizing: border-box; }
-body { width: 1200px; height: 630px; background: #fafaf7; color: #171f28;
-  font-family: Plex; font-weight: 700; border-block-start: 14px solid #395097;
+body { width: 1200px; height: 630px; background: #F7F5F0; color: #141416;
+  font-family: Plex; font-weight: 700; border-block-start: 14px solid #2B2788;
   padding: 64px 80px; display: flex; flex-direction: column;
   justify-content: space-between; }
 .brand { display: flex; } .brand svg { height: 72px; width: auto; }
 h1 { font-size: 76px; line-height: 1.25; max-width: 1000px; font-weight: 700; }
-.pill { align-self: flex-start; font-size: 30px; color: #395097; background: #e9eefc;
-  border: 2px solid #dfded8; border-radius: 999px; padding: 10px 28px; }
+.pill { align-self: flex-start; font-size: 30px; color: #2B2788; background: #ECEBF6;
+  border: 2px solid #E2DDD4; border-radius: 999px; padding: 10px 28px; }
 </style></head><body>
 <div class="brand">${lockup}</div>
 <h1>${title}</h1>

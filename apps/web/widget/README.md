@@ -82,13 +82,13 @@ differs from the source, so always commit both.
 
 | Pair                               | Light | Dark  |
 | ---------------------------------- | ----- | ----- |
-| Text on page background            | 15.90 | 15.65 |
-| Text on assistant bubble           | 14.80 | 13.07 |
-| Text on staff bubble               | 14.33 | 11.45 |
-| Button text on indigo (user, send) | 7.26  | 8.07  |
-| Muted text on card (footer)        | 5.75  | 5.96  |
-| Muted text on assistant bubble     | 5.12  | 5.41  |
-| Warning banner text on card        | 5.66  | 7.59  |
-| Error text on card                 | 5.32  | 5.51  |
-| Focus ring (indigo) on card        | 7.59  | 7.36  |
-| Selected rating (accent fill)      | 9.57  | 9.48  |
+| Text on page background            | 16.89 | 16.89 |
+| Text on assistant bubble           | 15.58 | 12.90 |
+| Text on staff bubble               | 15.58 | 12.90 |
+| Button text on indigo (user, send) | 11.02 | 7.48  |
+| Muted text on card (footer)        | 6.39  | 7.26  |
+| Muted text on assistant bubble     | 5.90  | 6.00  |
+| Warning banner text on card        | 5.42  | 8.95  |
+| Error text on card                 | 5.93  | 10.00 |
+| Focus ring (indigo) on card        | 11.02 | 7.42  |
+| Selected rating (accent fill)      | 10.17 | 9.32  |
