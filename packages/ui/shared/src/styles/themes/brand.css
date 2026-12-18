@@ -39,6 +39,8 @@
   /* One motion vocabulary (landing): the curve is --ease-wasil. */
   --rise: 0.75rem;
   --dir: 1;
+  /* Modal scrim: one value, readable on both themes (#875). */
+  --scrim: oklch(0 0 0 / 0.4);
 }
 
 :root:dir(rtl),

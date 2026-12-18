@@ -186,6 +186,8 @@ Rules:
   under raised cards; `shadow-lg` is a hairline ring only (no drop) for
   popovers, the widget and stage cards. Never coloured glows. Tokens:
   `--elevation-sm`, `--elevation-lg` in `themes/brand.css`.
+- **Scrim:** modal overlays (dialog, sheet, drawer) use `bg-(--scrim)`, one
+  40% black value for both themes, defined in `themes/brand.css`.
 - **Motion:** `--duration-micro` 120 ms (hover, press), `--duration-enter`
   200 ms (popover, dialog), `--duration-sheet` 280 ms (sheets, drawers). One
   easing, `ease-wasil` = `cubic-bezier(0.2, 0.8, 0.2, 1)`. Use them as
