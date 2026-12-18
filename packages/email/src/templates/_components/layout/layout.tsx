@@ -39,14 +39,10 @@ export const Layout = async ({
     <Html lang={locale} dir={getLanguageDirection(locale)}>
       <Head>
         <Font
-          fontFamily="Geist"
-          fallbackFontFamily="Arial"
+          fontFamily="Segoe UI"
+          fallbackFontFamily={["Arial", "sans-serif"]}
           fontWeight={400}
           fontStyle="normal"
-          webFont={{
-            url: "https://fonts.gstatic.com/s/geist/v3/gyByhwUxId8gMEwYGFWNOITddY4.woff2",
-            format: "woff2",
-          }}
         />
       </Head>
       <Tailwind

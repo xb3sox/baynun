@@ -35,9 +35,9 @@ export const AuthChatVignette = async () => {
       <p className="font-heading mb-5 text-center text-3xl leading-[1.15] font-extrabold tracking-[-0.03em] text-balance xl:text-4xl rtl:leading-[1.3]">
         <TwoTone text={t("landing.hero.title")} />
       </p>
-      {/* On paper, as on a store's site, like the landing hero (#271). */}
-      <MockFrame label={t("landing.demo.label")} className="paper">
-        <div className="bg-foreground text-background flex items-center gap-3 px-4 py-3">
+      {/* Follows the theme tokens; the night panel makes them dark (#875). */}
+      <MockFrame label={t("landing.demo.label")}>
+        <div className="bg-secondary text-secondary-foreground flex items-center gap-3 border-b px-4 py-3">
           <span
             aria-hidden
             className="bg-glow text-glow-foreground flex size-9 shrink-0 items-center justify-center rounded-lg"
@@ -52,7 +52,7 @@ export const AuthChatVignette = async () => {
               {t("landing.demo.online")}
             </p>
           </div>
-          <span className="bg-background/15 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+          <span className="bg-foreground/10 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
             {t("landing.demo.aiChip")}
           </span>
         </div>
