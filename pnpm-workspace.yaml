@@ -79,6 +79,8 @@ overrides:
   # css-select 5). No patched 6.x/7.x; svgo 4.1 still wants ^7. v8 is ESM-only and
   # keeps parse/stringify and the selector types; Node >=20.19 require()s it.
   "css-what@>=6 <8.1.0": 8.1.0
+  # Issue #876: GHSA-p4f5-76q4-ffq7 (dev server), bounded to the 8.2 line.
+  "vite@>=8.2.0 <8.2.6": 8.2.6
 
 allowBuilds:
   "@sentry/cli": true
