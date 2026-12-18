@@ -22,6 +22,9 @@ rules live in [DESIGN.md](./DESIGN.md).
 
 ### 1.1 Logo system
 
+> The mark is being replaced in #874. Colours and files below describe the
+> current logo.
+
 **Files.** Outlined art only; never set the logo as live text.
 
 | Asset                   | File                                                                                 |
@@ -94,33 +97,32 @@ recolour outside these tokens; letter-space the Arabic; mirror the mark.
 
 ## 4. Look and feel
 
-Calm, precise, warm, and sure of itself. Warm paper and charcoal-navy ink
-with one indigo-ink accent; on the night band it brightens to the glow
-(Mirsal, #271). Product evidence over decoration. (Brand B, owner decision
-2026-12-01, #60.)
+Calm, precise, warm, and sure of itself. Ink, one indigo and an off-white
+paper; on the night band the indigo brightens to the glow. Product evidence
+over decoration. (Design system approved 2026-12-18, #271/#873; it replaced
+brand B of 2026-12-01.)
 
-| Role                            | Light                                                 | Dark                     |
-| ------------------------------- | ----------------------------------------------------- | ------------------------ |
-| Paper (background)              | `oklch(0.984 0.004 95)`                               | `oklch(0.185 0.016 250)` |
-| Ink (foreground)                | `oklch(0.235 0.022 252)`                              | `oklch(0.94 0.006 100)`  |
-| Indigo ink (primary)            | `oklch(0.45 0.12 268)`                                | `oklch(0.74 0.11 268)`   |
-| Glow (night accent)             | `oklch(0.68 0.17 276)` on the night band, both themes |                          |
-| Success / warning / destructive | green / amber / red at AA                             | lifted for dark          |
-| Info (citations)                | sky `oklch(0.52 0.12 240)`                            | `oklch(0.74 0.11 235)`   |
-| AI surface                      | indigo tint `oklch(0.96 0.018 268)`                   | `oklch(0.26 0.04 268)`   |
+| Role                            | Light                                    | Dark                                |
+| ------------------------------- | ---------------------------------------- | ----------------------------------- |
+| Paper (background)              | `#F7F5F0` `oklch(0.97 0.007 88.6)`       | `#141416` `oklch(0.192 0.004 286)`  |
+| Ink (foreground)                | `#141416` `oklch(0.192 0.004 286)`       | `#F7F5F0` `oklch(0.97 0.007 88.6)`  |
+| Indigo (primary)                | `#2B2788` `oklch(0.349 0.155 276.5)`     | `#A3A2FF` `oklch(0.75 0.133 283.2)` |
+| Glow (night accent)             | `#A3A2FF` on the night band, both themes |                                     |
+| Success / warning / destructive | `#2E6049` / `#8A5A19` / `#BA1A1A`        | `#86C9A8` / `#E2B56E` / `#FFB4AB`   |
+| AI surface                      | `#ECEBF6` with indigo text               | `#222150` with `#CFCEFF` text       |
 
-Every listed text pair meets WCAG AA (4.5:1). The indigo button is 7.26:1
-in light and 8.07:1 in dark. DESIGN.md has the full table.
+Every listed text pair meets WCAG AA (4.5:1). The indigo button is 11.02:1
+in light and 7.48:1 in dark. DESIGN.md has the full table.
 
-- **Type:** Alexandria for display headings (Arabic and Latin), IBM Plex
-  Sans Arabic (Arabic and UI), Inter (Latin), IBM Plex Mono (IDs, code).
-  Arabic line-height 1.75 for text, 1.3 for display. Never letter-space
-  Arabic.
+- **Type:** Albert Sans for display headings (Latin, weight 600), Commissioner
+  (Latin text), IBM Plex Sans Arabic (Arabic text, and Arabic headings), Source
+  Code Pro (IDs, code). Arabic line-height 1.75 for text, 1.3 for display.
+  Never letter-space Arabic.
 - **Headlines:** two-tone. The lead clause in ink, the continuation in the
   highlight colour. No eyebrow labels above headings.
-- **Shape:** 8 px base radius. Pills only for chips and badges.
-- **Elevation:** flat and border-led: a hairline under cards, one soft drop
-  for popovers and the widget.
+- **Shape:** 6 px base radius. Pills only for chips and badges.
+- **Elevation:** flat and border-led: a hairline under cards, a hairline ring
+  (no drop) for popovers and the widget.
 - **Colour stages (marketing):** saturated indigo or saffron panels with a
   fine eight-point lattice and grain, only behind product scenes. Page
   chrome stays neutral; the accent never leaks into body text.
@@ -132,7 +134,8 @@ in light and 8.07:1 in dark. DESIGN.md has the full table.
   glyphs in ink for empty states.
 - **Icons:** lucide, 1.5 px stroke, 16 or 20 px. Directional icons mirror in
   RTL.
-- **Mark:** the logo and app icons use the brand B indigo palette (§1.1).
+- **Mark:** the logo and app icons still use the brand B indigo until #874
+  replaces the mark (§1.1).
 
 ## 5. States
 
@@ -405,8 +408,8 @@ approval covers that post only.
 
 Set Arabic text in Canva, never inside an image or video model: models break
 letter joins, dots and right-to-left order. Generate the image without
-text, then add the words in Canva with the brand fonts (§4: Alexandria for
-headlines, IBM Plex Sans Arabic for body text). Add them to the Canva brand
+text, then add the words in Canva with the brand fonts (§4: Albert Sans for Latin
+headlines, IBM Plex Sans Arabic for all Arabic text). Add them to the Canva brand
 kit if they are missing.
 
 ### 8.8 Quality check

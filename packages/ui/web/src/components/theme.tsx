@@ -107,7 +107,7 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
                   style={{
                     fontFamily:
                       font === ThemeFont.SANS
-                        ? "var(--font-arabic), var(--font-inter), sans-serif"
+                        ? "var(--font-arabic), var(--font-latin), sans-serif"
                         : `var(--font-${font})`,
                   }}
                 >

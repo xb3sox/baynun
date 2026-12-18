@@ -86,8 +86,8 @@ Instead of a static mockup image, the hero embeds a functional, client-side demo
 
 Extends `@workspace/ui-web`. Tokens, faces and surfaces are defined only in [`DESIGN.md`](./DESIGN.md)
 and [`BRAND.md`](./BRAND.md): paper and ink, the indigo-ink accent, the glow
-inside the night band, Alexandria display headings over Plex Sans Arabic and
-Inter, and the indigo and saffron colour stages behind product scenes. This
+inside the night band, Albert Sans display headings over Plex Sans Arabic and
+Commissioner, and the indigo and saffron colour stages behind product scenes. This
 document does not restate them, so the two cannot drift apart.
 
 ---
