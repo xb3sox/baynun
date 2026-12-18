@@ -744,7 +744,8 @@
 .foot svg {
   width: 12px;
   height: 12px;
-  stroke-width: 4.5;
+  fill: currentColor;
+  stroke: none;
   vertical-align: -1px;
   margin-inline-end: 4px;
 }
