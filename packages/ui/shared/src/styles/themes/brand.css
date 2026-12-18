@@ -31,11 +31,12 @@
   /* Landing stages: saturated panels behind product scenes only; the page
      chrome stays neutral. Text never sits on a stage except the stage
      caption tokens below (each pair is AA, see DESIGN.md). */
-  /* The saffron stage is unchanged from brand B (tracked in #875). */
+  /* The `saffron` stage is the warning-tint family (ADR-022): no saffron hue
+     remains; the token names stay so components keep working. */
   --stage-indigo: oklch(0.349 0.155 276.5);
   --stage-indigo-ink: oklch(0.97 0.007 88.6);
-  --stage-saffron: oklch(0.84 0.13 80);
-  --stage-saffron-ink: oklch(0.24 0.04 60);
+  --stage-saffron: #f5ede0;
+  --stage-saffron-ink: #8a5a19;
   /* One motion vocabulary (landing): the curve is --ease-wasil. */
   --rise: 0.75rem;
   --dir: 1;
@@ -51,8 +52,8 @@
 :root.dark {
   --brand-highlight: oklch(0.75 0.133 283.2);
   --stage-indigo: oklch(0.278 0.109 278);
-  --stage-saffron: oklch(0.74 0.12 78);
-  --stage-saffron-ink: oklch(0.2 0.04 60);
+  --stage-saffron: #33270f;
+  --stage-saffron-ink: #e2b56e;
 }
 
 /*

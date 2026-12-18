@@ -67,26 +67,24 @@ describe("theme and contrast", () => {
   it("meets AA for every default text pair in both themes", () => {
     const pairs = {
       light: [
-        ["#171f28", "#fafaf7"],
-        ["#171f28", "#ecf2fe"],
-        ["#171f28", "#e9eefc"],
-        ["#fbfaf6", "#395097"],
-        ["#5e6771", "#ffffff"],
-        ["#5e6771", "#ecf2fe"],
-        ["#273871", "#e9eefc"],
-        ["#975800", "#ffffff"],
-        ["#c9302d", "#ffffff"],
+        ["#141416", "#f7f5f0"],
+        ["#141416", "#ecebf6"],
+        ["#f7f5f0", "#2b2788"],
+        ["#5d5952", "#f7f5f0"],
+        ["#5d5952", "#ecebf6"],
+        ["#2b2788", "#ecebf6"],
+        ["#8a5a19", "#f7f5f0"],
+        ["#ba1a1a", "#f7f5f0"],
       ],
       dark: [
-        ["#ecebe7", "#0d131a"],
-        ["#ecebe7", "#1c2338"],
-        ["#ecebe7", "#232d47"],
-        ["#0c111f", "#8da8f1"],
-        ["#9299a1", "#151c24"],
-        ["#9299a1", "#1c2338"],
-        ["#c9d7fa", "#232d47"],
-        ["#dea143", "#151c24"],
-        ["#ea6a64", "#151c24"],
+        ["#f7f5f0", "#141416"],
+        ["#f7f5f0", "#26255a"],
+        ["#0d006a", "#a3a2ff"],
+        ["#ada9a2", "#1c1c20"],
+        ["#ada9a2", "#26255a"],
+        ["#cfceff", "#26255a"],
+        ["#e2b56e", "#1c1c20"],
+        ["#ffb4ab", "#1c1c20"],
       ],
     };
     for (const list of Object.values(pairs)) {
@@ -98,7 +96,7 @@ describe("theme and contrast", () => {
 
   it("keeps the CSS tokens in sync with the tested values", () => {
     const css = readFileSync(new URL("styles.css", import.meta.url), "utf8");
-    for (const hex of ["#395097", "#fbfaf6", "#8da8f1", "#0c111f", "#ecf2fe"]) {
+    for (const hex of ["#2b2788", "#f7f5f0", "#a3a2ff", "#0d006a", "#ecebf6"]) {
       expect(css).toContain(hex);
     }
   });

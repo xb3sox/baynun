@@ -445,7 +445,7 @@
       "loadError": "Unable to load the widget appearance.",
       "colorLabel": "Brand color",
       "colorPicker": "Pick a brand color",
-      "colorError": "Enter a color as # and six hex digits, for example #395097.",
+      "colorError": "Enter a color as # and six hex digits, for example #2B2788.",
       "positionLabel": "Corner",
       "positions": {
         "bottom-right": "Bottom right",

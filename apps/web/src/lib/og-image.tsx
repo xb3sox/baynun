@@ -2,6 +2,8 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { BRAND_COLORS } from "@workspace/shared/constants";
+
 import { getTranslation } from "~/lib/i18n";
 import { OG_IMAGE_SIZE } from "~/lib/seo";
 import { ogNameLayout } from "~/modules/agents/lib/hosted-page";
@@ -17,11 +19,11 @@ import { ogNameLayout } from "~/modules/agents/lib/hosted-page";
  * Arabic card is worse than a static one.
  */
 
-const PAPER = "#fafaf7";
-const INK = "#171f28";
-const INDIGO = "#395097";
-const BORDER = "#dfded8";
-const ACCENT = "#e9eefc";
+const PAPER = BRAND_COLORS.paper;
+const INK = BRAND_COLORS.ink;
+const INDIGO = BRAND_COLORS.indigo;
+const BORDER = "#E2DDD4";
+const ACCENT = "#ECEBF6";
 
 /**
  * IBM Plex Sans Arabic Bold (SIL OFL 1.1, see IBMPlexSansArabic-OFL.txt):
