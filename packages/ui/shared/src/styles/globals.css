@@ -6,8 +6,8 @@
 @custom-variant dark (&:is(.dark, .dark *));
 
 :root {
-  /* Radius base 8 px: sm 4 / md 6 / lg 8 / xl 12 / 2xl 16 px. */
-  --radius: 0.5rem;
+  /* Radius base 6 px: sm 2 / md 4 / lg 6 / xl 10 / 2xl 14 px. */
+  --radius: 0.375rem;
 
   /* Motion: micro (hover, press), enter (popover, dialog), sheet (drawers).
      One easing; animate opacity and transform only. */
@@ -75,7 +75,7 @@
 
   --ease-wasil: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Display face for headings (Alexandria; see themes/brand.css). */
+  /* Display face for headings (Albert Sans; see themes/brand.css). */
   --font-heading: var(--heading-face);
 
   /* Micro type for metadata and eyebrows; never text-[10px]/[11px]. */

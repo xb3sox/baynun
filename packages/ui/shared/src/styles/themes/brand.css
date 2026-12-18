@@ -1,38 +1,39 @@
 /*
- * Wasil brand tokens that are not generated colours (#60, owner decision
- * 2026-12-01: brand B). Colour tokens come from colors/wasil.ts via
+ * Wasil brand tokens that are not generated colours (#60; design system
+ * approved 2026-12-18, #271/#873). Colour tokens come from colors/wasil.ts via
  * variables.css; this file adds the display face, the highlight, elevation,
  * the night band and the landing stages. Unlayered on purpose, so it wins
  * over the generated `@layer theme` values. See docs/DESIGN.md.
  */
 
 :root {
-  /* Display face for h1/h2 and landing headlines; falls back to the UI stack.
-     Named directly, not var(--font-display): that variable carries an Arial
-     fallback face that would draw the heading while the face loads. */
-  --heading-face: "Alexandria", var(--font-sans);
+  /* Display face for h1/h2 and landing headlines: Albert Sans (Latin only),
+     then Plex for Arabic, then the UI stack. Named directly, not
+     var(--font-display): that variable carries an Arial fallback face that
+     would draw the heading while the face loads. */
+  --heading-face: "Albert Sans", "IBM Plex Sans Arabic", var(--font-sans);
   /* Two-tone headline continuation (ink lead, highlight continuation). */
-  --brand-highlight: oklch(0.45 0.12 268);
+  --brand-highlight: oklch(0.349 0.155 276.5);
   /* Glow (Mirsal, #271): the brighter indigo for dark surfaces only (the
      night stage and band). Same in both themes, because the night is.
-     Glow on night 6.48:1, glow-foreground on glow 6.48:1. */
-  --glow: oklch(0.68 0.17 276);
-  --glow-foreground: oklch(0.16 0.024 272);
+     Glow on night 8.03:1, glow-foreground on glow 7.48:1. */
+  --glow: oklch(0.75 0.133 283.2);
+  --glow-foreground: oklch(0.243 0.16 269.7);
   /* The highlight inside the night band: the glow (one accent, #271). */
   --brand-highlight-night: var(--glow);
-  /* Flat, border-led elevation: a hairline for raised cards, one soft drop
-     plus a hairline ring for popovers, the widget and stage cards. */
+  /* Flat, border-led elevation: a hairline for raised cards, a hairline ring
+     only (no drop) for popovers, the widget and stage cards. */
   --elevation-sm: 0 1px 0 0
     color-mix(in oklab, var(--foreground) 6%, transparent);
-  --elevation-lg:
-    0 8px 24px -10px color-mix(in oklab, var(--foreground) 22%, transparent),
-    0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent);
+  --elevation-lg: 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 8%, transparent);
 
   /* Landing stages: saturated panels behind product scenes only; the page
      chrome stays neutral. Text never sits on a stage except the stage
      caption tokens below (each pair is AA, see DESIGN.md). */
-  --stage-indigo: oklch(0.42 0.14 268);
-  --stage-indigo-ink: oklch(0.985 0.005 95);
+  /* The saffron stage is unchanged from brand B (tracked in #875). */
+  --stage-indigo: oklch(0.349 0.155 276.5);
+  --stage-indigo-ink: oklch(0.97 0.007 88.6);
   --stage-saffron: oklch(0.84 0.13 80);
   --stage-saffron-ink: oklch(0.24 0.04 60);
   /* One motion vocabulary (landing): the curve is --ease-wasil. */
@@ -46,8 +47,8 @@
 }
 
 :root.dark {
-  --brand-highlight: oklch(0.8 0.1 268);
-  --stage-indigo: oklch(0.36 0.12 268);
+  --brand-highlight: oklch(0.75 0.133 283.2);
+  --stage-indigo: oklch(0.278 0.109 278);
   --stage-saffron: oklch(0.74 0.12 78);
   --stage-saffron-ink: oklch(0.2 0.04 60);
 }
@@ -61,29 +62,30 @@
  */
 .night {
   color-scheme: dark;
-  --background: oklch(0.16 0.024 272);
-  --foreground: oklch(0.965 0.01 273);
-  --card: oklch(0.21 0.037 271);
-  --card-foreground: oklch(0.965 0.01 273);
-  --popover: oklch(0.21 0.037 271);
-  --popover-foreground: oklch(0.965 0.01 273);
+  --background: oklch(0.192 0.004 286);
+  --foreground: oklch(0.97 0.007 88.6);
+  --card: oklch(0.228 0.008 285.8);
+  --card-foreground: oklch(0.97 0.007 88.6);
+  --popover: oklch(0.262 0.009 285.7);
+  --popover-foreground: oklch(0.97 0.007 88.6);
   --primary: var(--glow);
   --primary-foreground: var(--glow-foreground);
-  --secondary: oklch(0.25 0.043 271);
-  --secondary-foreground: oklch(0.965 0.01 273);
-  --muted: oklch(0.25 0.043 271);
-  --muted-foreground: oklch(0.76 0.034 272);
-  --accent: oklch(0.29 0.06 272);
-  --accent-foreground: oklch(0.88 0.06 274);
-  --warning: oklch(0.8 0.13 75);
-  --warning-foreground: oklch(0.2 0.04 70);
-  --success: oklch(0.78 0.13 162);
-  --success-foreground: oklch(0.18 0.03 220);
-  --info: oklch(0.74 0.11 235);
-  --ai: oklch(0.29 0.06 272);
-  --ai-foreground: oklch(0.88 0.06 274);
-  --border: oklch(0.325 0.055 272);
-  --input: oklch(0.325 0.055 272);
+  --secondary: oklch(0.304 0.011 285.7);
+  --secondary-foreground: oklch(0.97 0.007 88.6);
+  --muted: oklch(0.228 0.008 285.8);
+  --muted-foreground: oklch(0.736 0.011 81.8);
+  --accent: oklch(0.298 0.093 280);
+  --accent-foreground: oklch(0.868 0.068 285.8);
+  --warning: oklch(0.798 0.103 77.8);
+  --warning-foreground: oklch(0.248 0.041 81.3);
+  --success: oklch(0.782 0.083 162.3);
+  --success-foreground: oklch(0.232 0.031 162.2);
+  --info: oklch(0.75 0.133 283.2);
+  --info-foreground: oklch(0.243 0.16 269.7);
+  --ai: oklch(0.278 0.084 280.4);
+  --ai-foreground: oklch(0.868 0.068 285.8);
+  --border: oklch(0.287 0.011 285.7);
+  --input: oklch(0.367 0.014 285.7);
   --ring: var(--glow);
   --brand-highlight: var(--brand-highlight-night);
   background-color: var(--background);
@@ -98,34 +100,34 @@
  */
 .paper {
   color-scheme: light;
-  --background: oklch(0.984 0.004 95);
-  --foreground: oklch(0.235 0.022 252);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.235 0.022 252);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.235 0.022 252);
-  --primary: oklch(0.45 0.12 268);
-  --primary-foreground: oklch(0.985 0.005 95);
-  --secondary: oklch(0.955 0.008 100);
-  --secondary-foreground: oklch(0.3 0.02 252);
-  --muted: oklch(0.962 0.006 100);
-  --muted-foreground: oklch(0.51 0.02 250);
-  --accent: oklch(0.95 0.02 268);
-  --accent-foreground: oklch(0.38 0.1 268);
-  --success: oklch(0.52 0.12 155);
-  --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.52 0.12 65);
-  --warning-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.5 0.19 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --info: oklch(0.52 0.12 240);
-  --info-foreground: oklch(0.99 0 0);
-  --ai: oklch(0.96 0.018 268);
-  --ai-foreground: oklch(0.36 0.1 268);
-  --border: oklch(0.9 0.008 100);
-  --input: oklch(0.9 0.008 100);
-  --ring: oklch(0.45 0.12 268);
-  --brand-highlight: oklch(0.45 0.12 268);
+  --background: oklch(0.97 0.007 88.6);
+  --foreground: oklch(0.192 0.004 286);
+  --card: oklch(0.97 0.007 88.6);
+  --card-foreground: oklch(0.192 0.004 286);
+  --popover: oklch(0.97 0.007 88.6);
+  --popover-foreground: oklch(0.192 0.004 286);
+  --primary: oklch(0.349 0.155 276.5);
+  --primary-foreground: oklch(0.97 0.007 88.6);
+  --secondary: oklch(0.926 0.013 86.8);
+  --secondary-foreground: oklch(0.192 0.004 286);
+  --muted: oklch(0.95 0.01 87.5);
+  --muted-foreground: oklch(0.466 0.012 81.8);
+  --accent: oklch(0.944 0.015 290.3);
+  --accent-foreground: oklch(0.349 0.155 276.5);
+  --success: oklch(0.447 0.067 162);
+  --success-foreground: oklch(0.97 0.007 88.6);
+  --warning: oklch(0.509 0.099 69.3);
+  --warning-foreground: oklch(0.97 0.007 88.6);
+  --destructive: oklch(0.506 0.193 27.7);
+  --destructive-foreground: oklch(0.97 0.007 88.6);
+  --info: oklch(0.349 0.155 276.5);
+  --info-foreground: oklch(0.97 0.007 88.6);
+  --ai: oklch(0.944 0.015 290.3);
+  --ai-foreground: oklch(0.349 0.155 276.5);
+  --border: oklch(0.899 0.013 82.4);
+  --input: oklch(0.838 0.016 82.8);
+  --ring: oklch(0.349 0.155 276.5);
+  --brand-highlight: oklch(0.349 0.155 276.5);
   background-color: var(--card);
   color: var(--card-foreground);
 }
@@ -201,4 +203,11 @@
   .stage::before {
     display: none;
   }
+}
+
+/* Headings sit at 600 in both scripts (ADR-022). The heavier weights in
+   component classes were tuned for the previous display face; unlayered, so
+   this wins over them until those classes are cleaned up (#875). */
+:is(h1, h2, h3) {
+  font-weight: 600;
 }

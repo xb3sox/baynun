@@ -25,26 +25,27 @@ Newest first. A later line overrides an earlier one on the same topic; the earli
 
 ## Architecture decisions (ADRs)
 
-| Date       | Decision                                                              | Status   | Record                                                                         |
-| ---------- | --------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
-| 2026-12-11 | Durable workflow engine (DBOS) deferred; keep the SKIP LOCKED workers | Deferred | [ADR-021](./decisions/ADR-021-durable-workflow-engine.md)                      |
-| 2026-12-10 | Arabic handoff and refusal calibration                                | Proposed | [ADR-018](./decisions/ADR-018-arabic-handoff-and-refusal-calibration.md)       |
-| 2026-12-10 | Demo bots live in one shared demo workspace                           | Proposed | [ADR-017](./decisions/ADR-017-demo-bots-shared-workspace.md)                   |
-| 2026-12-09 | Conversation outcome and the strict AI resolution rate                | Proposed | [ADR-016](./decisions/ADR-016-strict-ai-resolution-rate.md)                    |
-| 2026-12-09 | Inbox automation event capture and loop guard                         | Proposed | [ADR-015](./decisions/ADR-015-inbox-automation-event-capture.md)               |
-| 2026-12-08 | Durable workflows for follow-ups and campaigns                        | Proposed | [ADR-020](./decisions/ADR-020-durable-workflows-for-follow-ups.md)             |
-| 2026-12-08 | Self-hostable embeddings and reranker                                 | Proposed | [ADR-014](./decisions/ADR-014-self-hostable-embeddings-and-reranker.md)        |
-| 2026-12-08 | Inbound email authentication and auto-reply egress caps               | Proposed | [ADR-013](./decisions/ADR-013-inbound-email-authentication.md)                 |
-| 2026-12-05 | Embedding provenance and stored-dimension migration                   | Proposed | [ADR-012](./decisions/ADR-012-embedding-provenance-and-dimension-migration.md) |
-| 2026-12-05 | Frozen crypto and protocol ids                                        | Accepted | [ADR-019](./decisions/ADR-019-frozen-derivation-ids.md)                        |
-| 2026-11-17 | Hosting target and background worker runtime                          | Accepted | [ADR-011](./decisions/ADR-011-hosting-and-worker-runtime.md)                   |
-| 2026-11-17 | Background ingestion and job queue                                    | Accepted | [ADR-008](./decisions/ADR-008-background-job-orchestration.md)                 |
-| 2026-11-17 | Vector storage and hybrid retrieval (pgvector)                        | Accepted | [ADR-004](./decisions/ADR-004-vector-retrieval-hybrid-search.md)               |
-| —          | AI observability, tracing and prompt management                       | Proposed | [ADR-009](./decisions/ADR-009-langfuse-ai-observability.md)                    |
-| —          | Technology stack selection and framework resolutions                  | Accepted | [ADR-010](./decisions/ADR-010-stack-selection-and-framework-resolutions.md)    |
-| —          | Embeddable website widget                                             | Accepted | [ADR-007](./decisions/ADR-007-embeddable-widget-architecture.md)               |
-| —          | Human escalation via Chatwoot                                         | Accepted | [ADR-006](./decisions/ADR-006-human-escalation-chatwoot.md)                    |
-| —          | Model gateway and provider routing (AI SDK)                           | Accepted | [ADR-005](./decisions/ADR-005-model-gateway-ai-sdk.md)                         |
-| —          | Document ingestion and parsing boundary                               | Accepted | [ADR-003](./decisions/ADR-003-document-ingestion-parsing-boundary.md)          |
-| —          | Tenant isolation and workspace mapping                                | Accepted | [ADR-002](./decisions/ADR-002-tenant-isolation-workspace-mapping.md)           |
-| —          | TurboStarter Core reuse                                               | Accepted | [ADR-001](./decisions/ADR-001-turbostarter-core-reuse.md)                      |
+| Date       | Decision                                                                              | Status   | Record                                                                         |
+| ---------- | ------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| 2026-12-18 | Adopt the 2026-12-18 design system (supersedes brand B colour and type of 2026-12-01) | Accepted | [ADR-022](./decisions/ADR-022-design-system-2026-12-18.md)                     |
+| 2026-12-11 | Durable workflow engine (DBOS) deferred; keep the SKIP LOCKED workers                 | Deferred | [ADR-021](./decisions/ADR-021-durable-workflow-engine.md)                      |
+| 2026-12-10 | Arabic handoff and refusal calibration                                                | Proposed | [ADR-018](./decisions/ADR-018-arabic-handoff-and-refusal-calibration.md)       |
+| 2026-12-10 | Demo bots live in one shared demo workspace                                           | Proposed | [ADR-017](./decisions/ADR-017-demo-bots-shared-workspace.md)                   |
+| 2026-12-09 | Conversation outcome and the strict AI resolution rate                                | Proposed | [ADR-016](./decisions/ADR-016-strict-ai-resolution-rate.md)                    |
+| 2026-12-09 | Inbox automation event capture and loop guard                                         | Proposed | [ADR-015](./decisions/ADR-015-inbox-automation-event-capture.md)               |
+| 2026-12-08 | Durable workflows for follow-ups and campaigns                                        | Proposed | [ADR-020](./decisions/ADR-020-durable-workflows-for-follow-ups.md)             |
+| 2026-12-08 | Self-hostable embeddings and reranker                                                 | Proposed | [ADR-014](./decisions/ADR-014-self-hostable-embeddings-and-reranker.md)        |
+| 2026-12-08 | Inbound email authentication and auto-reply egress caps                               | Proposed | [ADR-013](./decisions/ADR-013-inbound-email-authentication.md)                 |
+| 2026-12-05 | Embedding provenance and stored-dimension migration                                   | Proposed | [ADR-012](./decisions/ADR-012-embedding-provenance-and-dimension-migration.md) |
+| 2026-12-05 | Frozen crypto and protocol ids                                                        | Accepted | [ADR-019](./decisions/ADR-019-frozen-derivation-ids.md)                        |
+| 2026-11-17 | Hosting target and background worker runtime                                          | Accepted | [ADR-011](./decisions/ADR-011-hosting-and-worker-runtime.md)                   |
+| 2026-11-17 | Background ingestion and job queue                                                    | Accepted | [ADR-008](./decisions/ADR-008-background-job-orchestration.md)                 |
+| 2026-11-17 | Vector storage and hybrid retrieval (pgvector)                                        | Accepted | [ADR-004](./decisions/ADR-004-vector-retrieval-hybrid-search.md)               |
+| —          | AI observability, tracing and prompt management                                       | Proposed | [ADR-009](./decisions/ADR-009-langfuse-ai-observability.md)                    |
+| —          | Technology stack selection and framework resolutions                                  | Accepted | [ADR-010](./decisions/ADR-010-stack-selection-and-framework-resolutions.md)    |
+| —          | Embeddable website widget                                                             | Accepted | [ADR-007](./decisions/ADR-007-embeddable-widget-architecture.md)               |
+| —          | Human escalation via Chatwoot                                                         | Accepted | [ADR-006](./decisions/ADR-006-human-escalation-chatwoot.md)                    |
+| —          | Model gateway and provider routing (AI SDK)                                           | Accepted | [ADR-005](./decisions/ADR-005-model-gateway-ai-sdk.md)                         |
+| —          | Document ingestion and parsing boundary                                               | Accepted | [ADR-003](./decisions/ADR-003-document-ingestion-parsing-boundary.md)          |
+| —          | Tenant isolation and workspace mapping                                                | Accepted | [ADR-002](./decisions/ADR-002-tenant-isolation-workspace-mapping.md)           |
+| —          | TurboStarter Core reuse                                                               | Accepted | [ADR-001](./decisions/ADR-001-turbostarter-core-reuse.md)                      |
