@@ -30,7 +30,7 @@ const PRESETS = [
 /**
  * The hero's product scene (#271, Mirsal): one real-size composite on the
  * night stage. The knowledge sources and the team inbox sit at the inline
- * start; the website chat (on paper, as on a customer's site) answers with
+ * start; the website chat (following the theme) answers with
  * its source, says when it cannot verify, and hands over, and the inbox row
  * turns to waiting. Server-rendered in its final state (the poster); after
  * load the CSS timeline loops (question → source → answer → handoff), with a
@@ -157,13 +157,13 @@ export const HeroScene = async () => {
             </div>
           </div>
 
-          {/* 3. The chat on the store's website, on paper in both themes. */}
+          {/* 3. The chat on the store's website, following the theme (#885). */}
           <div
             role="group"
             aria-label={t("landing.demo.label")}
-            className="paper flex min-w-0 flex-col overflow-hidden rounded-t-xl"
+            className="bg-card text-card-foreground flex min-w-0 flex-col overflow-hidden rounded-t-xl border border-b-0"
           >
-            <div className="bg-foreground text-background flex items-center gap-3 px-4 py-3">
+            <div className="bg-secondary text-secondary-foreground flex items-center gap-3 border-b px-4 py-3">
               <span
                 aria-hidden
                 className="bg-glow text-glow-foreground flex size-9 shrink-0 items-center justify-center rounded-lg"
@@ -178,7 +178,7 @@ export const HeroScene = async () => {
                   {t("landing.demo.online")}
                 </p>
               </div>
-              <span className="bg-background/15 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+              <span className="bg-foreground/10 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
                 {agent}
               </span>
             </div>

@@ -459,10 +459,10 @@ const LeadsWindow = ({ t }: { t: Translate }) => (
   </>
 );
 
-/** The website chat, on paper in both themes, as in the hero. */
+/** The website chat, following the theme (#885), as in the hero. */
 const ChatPane = ({ t, children }: { t: Translate; children: ReactNode }) => (
-  <div className="paper flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl">
-    <div className="bg-foreground text-background flex items-center gap-3 px-4 py-3">
+  <div className="bg-card text-card-foreground flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl border">
+    <div className="bg-secondary text-secondary-foreground flex items-center gap-3 border-b px-4 py-3">
       <span
         aria-hidden
         className="bg-glow text-glow-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"
@@ -472,7 +472,7 @@ const ChatPane = ({ t, children }: { t: Translate; children: ReactNode }) => (
       <p className="min-w-0 flex-1 truncate font-semibold">
         {t("landing.demo.agentName")}
       </p>
-      <span className="bg-background/15 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+      <span className="bg-foreground/10 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
         {t("landing.demo.aiChip")}
       </span>
     </div>
