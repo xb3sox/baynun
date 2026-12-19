@@ -16,10 +16,10 @@
    variables stay after the names as the metric-adjusted fallbacks. */
 html {
   --font-sans:
-    "IBM Plex Sans Arabic", "Commissioner", var(--font-arabic),
+    "IBM Plex Sans Arabic", "Commissioner", "System Arabic", var(--font-arabic),
     var(--font-latin), ui-sans-serif, system-ui, sans-serif;
 }
-/* Arabic text inside a non-Arabic page (customer names, questions). Plex loads
+/* Arabic text on any page, first visit included. Plex loads
    with `optional`, so a first visit keeps the fallback, and the generated
    Arial fallbacks draw Arabic as a serif naskh. This face covers only the
    Arabic blocks, from the system's sans Arabic, and sits ahead of them; Latin
