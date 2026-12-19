@@ -13,33 +13,61 @@ rules live in [DESIGN.md](./DESIGN.md).
 
 - **Name:** Baynun. Arabic: بَيْنُون. Domain: baynun.com. In code, read
   `BRAND` from `@workspace/shared/constants`.
-- **Mark:** "Nun" (owner decision 2026-12-15, #271): the bowl of the letter
-  ن with its dot resting inside. The name ends in ن, so the mark is the last
-  letter of the wordmark. Do not alter, recolour or mirror it. Rules in §1.1.
+- **Mark:** "Rotational Relay" (owner-approved 2026-12-18, #874): two
+  half-turn arms handing over to each other. Do not alter, recolour or
+  mirror it. Rules in §1.1.
 - **Category:** customer AI agents for websites and WhatsApp.
 - **Audience:** businesses in Arabic-speaking markets, with English as the
   second language.
 
 ### 1.1 Logo system
 
-> The mark is being replaced in #874. Colours and files below describe the
-> current logo.
+**Originality.** Generated in Google Stitch and labelled there as inspired by an existing mark; no trademark search has been done. Owner must clear it before public launch.
 
-**Files.** Outlined art only; never set the logo as live text.
+**Construction.** One 100 x 100 grid, two arms, each a half-turn ring (radius 36) that ends in a square block, the second arm the first turned 180° about the centre. Arm 1 is the ink arm, arm 2 the primary arm.
 
-| Asset                   | File                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| Mark (one colour)       | `packages/ui/shared/src/assets/svg/logo.svg` (`Icons.Logo`)                          |
-| Wordmark, AR / EN       | `wordmark-ar.svg` / `wordmark-en.svg` (`Icons.WordmarkAr` / `En`)                    |
-| Lockup (web)            | `Logo` and `Wordmark` in `apps/web/src/modules/common/wordmark.tsx`                  |
-| Favicon, app icons      | `apps/web/src/app/{icon.svg,favicon.ico,apple-icon.png}`, `public/images/icon-*.png` |
-| Email lockups (PNG @2x) | `apps/web/public/images/logo-{ar,en}.png`                                            |
-| Share-card lockups      | `apps/web/src/assets/og/lockup-{ar,en}.svg`                                          |
+- Arm 1: `M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z`
+- Arm 2: `M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z`
 
-**Parts.** The wordmarks are Alexandria Bold outlines: بينون and lowercase
-baynun. The logo drops the harakat; running copy keeps بَيْنُون. In the
-Arabic wordmark the dot of the final ن takes the mark colour. Lockups set
-the wordmark at the mark's height with a gap of about 0.28 of that height.
+**Files.**
+
+| Asset                  | File                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| Mark (theme-aware)     | `packages/ui/shared/src/assets/svg/logo.svg` (`Icons.Logo`)                     |
+| Wordmark and lockup    | `Wordmark` and `Logo` in `apps/web/src/modules/common/wordmark.tsx` (live text) |
+| Favicon                | `apps/web/src/app/icon.svg` (paper tile)                                        |
+| App icons, apple-touch | `apps/web/src/app/{favicon.ico,apple-icon.png}`, `public/images/icon-*.png`     |
+| Email logos (PNG)      | `apps/web/public/images/logo{,-ar,-en}.png`                                     |
+| Share card             | `src/lib/og-image.tsx` (English), `src/assets/og/og-ar.png` (Arabic)            |
+| Widget "powered by"    | `MARK_PATHS` in `apps/web/widget/src/index.ts`                                  |
+
+The app icons, apple-touch icon, favicon.ico and the email PNGs are rasters
+that still show the old "Nun" mark until they are exported again from the SVG.
+
+**Colour.** In the app the mark is theme-aware: arm 1 is `currentColor` (set
+`text-foreground`), arm 2 is `var(--primary)`.
+
+| Theme | Arm 1 (ink)     | Arm 2 (primary)  | Ground          |
+| ----- | --------------- | ---------------- | --------------- |
+| Light | `#141416`       | indigo `#2B2788` | paper `#F7F5F0` |
+| Dark  | paper `#F7F5F0` | `#A3A2FF`        | page `#141416`  |
+
+One-colour use (widget footer, print): both arms in the surrounding text colour.
+
+**Wordmark.** The name is live text, never outlines, in the display face at
+weight 600: Albert Sans, lowercase "baynun", for Latin; IBM Plex Sans Arabic,
+"بينون" without harakat, for Arabic. Running copy keeps بَيْنُون. The mark
+comes first, then the name (`translate="no"`). Static files (share cards,
+email, favicon) use the mark alone, or the name set by that surface's own font
+pipeline; a file never carries text in a font it cannot load.
+
+**Clear space and minimum size.** Keep one arm width (about 14 % of the mark's
+width) clear on every side. Minimum mark size 16 px. App and favicon tiles keep
+a 12 % safe area; maskable icons 20 %.
+
+**Don't:** recolour outside the table above; add gradients, outlines, shadows
+or sparkles; stretch, rotate, mirror or split the arms; letter-space the
+Arabic; set the name in another face; outline the name into paths.
 
 **Which lockup where.** One horizontal lockup (mark + wordmark) wherever
 someone meets the brand; the mark alone only where the brand is already
@@ -51,9 +79,9 @@ established.
 | Auth pages                                 | Horizontal lockup                                   | Mark 32 px                                        |
 | Dashboard sidebar, expanded                | Horizontal lockup                                   | Mark 28 px                                        |
 | Sidebar collapsed, phone top bar           | Mark only                                           | 24 to 32 px                                       |
-| Favicon                                    | Indigo tile, 16 px cut (heavier stroke, bigger dot) | SVG + 16, 32, 48 px ICO                           |
-| App icon, PWA, apple-touch                 | Indigo tile; full-bleed square where the OS masks   | 180, 192, 512 px; maskable art in the centre 80 % |
-| Emails                                     | Lockup PNG in the email's language                  | 28 px tall                                        |
+| Favicon                                    | Mark on a paper tile                                | SVG + 16, 32, 48 px ICO                           |
+| App icon, PWA, apple-touch                 | Mark on a paper tile; full-bleed where the OS masks | 180, 192, 512 px; maskable art in the centre 60 % |
+| Emails                                     | Logo PNG in the email's language                    | 28 px tall                                        |
 | Hosted chat and widget "powered by"        | One-colour mark beside the text                     | 12 px                                             |
 | Store listing, slides, print, social cover | Stacked bilingual lockup (mark, بينون, baynun)      | Mark 64 px or larger                              |
 
@@ -134,8 +162,8 @@ in light and 7.48:1 in dark. DESIGN.md has the full table.
   glyphs in ink for empty states.
 - **Icons:** lucide, 1.5 px stroke, 16 or 20 px. Directional icons mirror in
   RTL.
-- **Mark:** the logo and app icons still use the brand B indigo until #874
-  replaces the mark (§1.1).
+- **Mark:** "Rotational Relay" (#874, §1.1). Raster icons and email PNGs
+  still show the old mark until re-exported.
 
 ## 5. States
 

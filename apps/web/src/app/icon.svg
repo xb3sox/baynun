@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Baynun mark "Nun" on the indigo tile (docs/BRAND.md). -->
-  <rect width="64" height="64" rx="15" fill="#395097"/>
-  <path d="M15 21V26A17 17 0 0 0 49 26V21" fill="none" stroke="#FAFAF7" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="24" r="5.5" fill="#FAFAF7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64">
+  <!-- Baynun mark "Rotational Relay" on a paper tile (docs/BRAND.md). -->
+  <rect width="100" height="100" rx="22" fill="#F7F5F0"/>
+  <path d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z" fill="#141416"/>
+  <path d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z" fill="#2B2788"/>
 </svg>

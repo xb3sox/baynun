@@ -33,26 +33,19 @@ const font = readFile(
   join(process.cwd(), "src/assets/fonts/IBMPlexSansArabic-Bold.ttf"),
 );
 
-/** The brand mark (icon.svg, "Nun") as an inline element. */
+/** The brand mark, "Rotational Relay" (BRAND §1.1), light theme: ink arm and indigo arm. */
 const Mark = ({ size }: { size: number }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64">
-    <rect width="64" height="64" rx="15" fill={INDIGO} />
+  <svg width={size} height={size} viewBox="10 10 80 80">
     <path
-      d="M15 21V26A17 17 0 0 0 49 26V21"
-      fill="none"
-      stroke={PAPER}
-      strokeWidth="9"
-      strokeLinecap="round"
+      d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+      fill="#141416"
     />
-    <circle cx="32" cy="24" r="5.5" fill={PAPER} />
+    <path
+      d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+      fill="#2B2788"
+    />
   </svg>
 );
-
-/**
- * The English horizontal lockup (mark + outlined wordmark), 56 px tall at
- * 1x. Generated with the brand assets; see docs/BRAND.md §1.
- */
-const lockup = readFile(join(process.cwd(), "src/assets/og/lockup-en.svg"));
 
 const staticArabic = readFile(join(process.cwd(), "src/assets/og/og-ar.png"));
 
@@ -91,14 +84,10 @@ export const renderOgImage = async (locale: string) => {
           gap: 20,
         }}
       >
-        {/* Satori draws a plain <img>; next/image does not exist here. */}
-        {/* oxlint-disable-next-line nextjs/no-img-element */}
-        <img
-          alt={t("product.title")}
-          src={`data:image/svg+xml;base64,${(await lockup).toString("base64")}`}
-          width={286}
-          height={72}
-        />
+        <Mark size={72} />
+        <div style={{ display: "flex", fontSize: 56, fontWeight: 700 }}>
+          {t("product.title").toLowerCase()}
+        </div>
       </div>
 
       <div

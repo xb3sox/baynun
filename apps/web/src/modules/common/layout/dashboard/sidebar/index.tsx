@@ -188,7 +188,7 @@ export const SidebarLogo = () => {
     >
       {/* The name comes from text, not aria-label (label-in-name). */}
       <span className="sr-only">{t("wordmark")}</span>
-      <Icons.Logo aria-hidden className="text-primary size-7 shrink-0" />
+      <Icons.Logo aria-hidden className="text-foreground size-7 shrink-0" />
       <span aria-hidden className="group-data-[collapsible=icon]:hidden">
         <Wordmark name={t("wordmark")} />
       </span>
