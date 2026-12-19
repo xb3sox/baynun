@@ -3035,7 +3035,8 @@
     "start": "Start mission",
     "started": "Mission started. The first messages go out over the next minutes.",
     "loadError": "Missions could not be loaded.",
-    "empty": "No missions yet. Start one to follow up with a segment of contacts.",
+    "empty": "Start one to follow up with a segment of contacts.",
+    "emptyTitle": "No missions yet",
     "listLabel": "Missions",
     "status": {
       "running": "Running",

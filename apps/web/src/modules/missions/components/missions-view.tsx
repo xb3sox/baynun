@@ -7,6 +7,7 @@ import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Card } from "@workspace/ui-web/card";
+import { EmptyState } from "@workspace/ui-web/empty-state";
 import { Icons } from "@workspace/ui-web/icons";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
@@ -109,9 +110,11 @@ export function Missions({
           onRetry={() => void query.refetch()}
         />
       ) : list.length === 0 ? (
-        <Card className="text-muted-foreground p-6 text-sm">
-          {t("missions.empty")}
-        </Card>
+        <EmptyState
+          icon={<Icons.Send />}
+          title={t("missions.emptyTitle")}
+          description={t("missions.empty")}
+        />
       ) : (
         <ul
           aria-label={t("missions.listLabel")}

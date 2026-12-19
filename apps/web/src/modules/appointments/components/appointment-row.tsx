@@ -180,7 +180,7 @@ export function AppointmentRow({
               {time ? (
                 <span
                   title={timeKind}
-                  className="min-w-0 truncate max-sm:hidden sm:w-full"
+                  className="line-clamp-2 min-w-0 max-sm:hidden sm:w-full"
                 >
                   {timeKind} · <bdi dir="ltr">{appointment.timezone}</bdi>
                 </span>
