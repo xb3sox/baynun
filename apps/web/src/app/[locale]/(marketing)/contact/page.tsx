@@ -28,7 +28,7 @@ export default async function ContactPage() {
 
   return (
     <Section className="items-stretch">
-      <div className="grid w-full gap-10 lg:grid-cols-2 lg:gap-16">
+      <div className="mx-auto grid w-full max-w-5xl gap-10 lg:grid-cols-2 lg:gap-16">
         <SectionHeader className="mx-0 items-start text-start">
           <SectionTitle as="h1" className="mt-0">
             {t("contact.title")}

@@ -8,12 +8,12 @@
   },
   "contact": {
     "label": "Contact",
-    "title": "Get in touch with us today for support",
+    "title": "Talk to us",
     "cta": "Talk to sales",
     "description": "Reach us for assistance or feedback. We aim to reply within 4 hours during Saudi business hours.",
     "form": {
       "name": {
-        "placeholder": "John Doe"
+        "placeholder": "Your name"
       },
       "email": {
         "placeholder": "your@email.com"
