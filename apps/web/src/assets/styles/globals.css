@@ -19,9 +19,22 @@ html {
     "IBM Plex Sans Arabic", "Commissioner", var(--font-arabic),
     var(--font-latin), ui-sans-serif, system-ui, sans-serif;
 }
+/* Arabic text inside a non-Arabic page (customer names, questions). Plex loads
+   with `optional`, so a first visit keeps the fallback, and the generated
+   Arial fallbacks draw Arabic as a serif naskh. This face covers only the
+   Arabic blocks, from the system's sans Arabic, and sits ahead of them; Latin
+   fallback metrics are untouched (#885). */
+@font-face {
+  font-family: "System Arabic";
+  src:
+    local("Segoe UI"), local("SF Arabic"), local("Geeza Pro"),
+    local("Noto Sans Arabic"), local("Tahoma");
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
 html:not(:lang(ar)) {
   --font-sans:
-    "Commissioner", "IBM Plex Sans Arabic", var(--font-latin),
+    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
     var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
