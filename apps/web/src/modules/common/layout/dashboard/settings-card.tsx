@@ -91,7 +91,7 @@ export function SettingsCardFooter({
     <div
       data-slot="settings-save-bar"
       className={cn(
-        "text-muted-foreground flex w-full max-w-xl min-w-0 flex-wrap items-center justify-between gap-3 text-sm lg:col-start-2",
+        "text-muted-foreground flex w-full max-w-xl min-w-0 flex-col items-start gap-3 text-sm lg:col-start-2",
         className,
       )}
       {...props}

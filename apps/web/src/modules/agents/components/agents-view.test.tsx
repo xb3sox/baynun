@@ -145,6 +145,14 @@ describe("AgentsView activity (#128)", () => {
     expect(host.textContent).toContain("agents.activityUnavailable");
   });
 
+  it("lets the agent name follow the text, not the UI direction", () => {
+    act(() => root.render(<AgentsView />));
+    const name = [...host.querySelectorAll("bdi")].find(
+      (el) => el.textContent === "Support",
+    );
+    expect(name?.getAttribute("dir")).toBe("auto");
+  });
+
   it("shows no load error when the activity loads", () => {
     act(() => root.render(<AgentsView />));
     expect(host.querySelector('[role="alert"]')).toBeNull();
