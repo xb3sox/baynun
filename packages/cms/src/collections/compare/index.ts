@@ -67,12 +67,12 @@ const chatbase: Comparison = {
   competitor: { name: "Chatbase", url: "https://www.chatbase.co" },
   compare: {
     title: {
-      ar: "واصل مقابل Chatbase: بديل Chatbase عربي من الأساس",
-      en: "Wasil vs Chatbase: an Arabic-first Chatbase alternative",
+      ar: "بَيْنُون مقابل Chatbase: بديل Chatbase عربي من الأساس",
+      en: "Baynun vs Chatbase: an Arabic-first Chatbase alternative",
     },
     description: {
-      ar: "مقارنة بالمصادر بين واصل وChatbase في الأسعار واللغات وواتساب وصندوق الوارد ومكان البيانات، مع رابط وتاريخ لكل معلومة.",
-      en: "A sourced comparison of Wasil and Chatbase on pricing, languages, WhatsApp, team inbox and data location, with a link and date for every fact.",
+      ar: "مقارنة بالمصادر بين بَيْنُون وChatbase في الأسعار واللغات وواتساب وصندوق الوارد ومكان البيانات، مع رابط وتاريخ لكل معلومة.",
+      en: "A sourced comparison of Baynun and Chatbase on pricing, languages, WhatsApp, team inbox and data location, with a link and date for every fact.",
     },
   },
   alternatives: {
@@ -81,8 +81,8 @@ const chatbase: Comparison = {
       en: "Chatbase alternative for Arabic customer service",
     },
     description: {
-      ar: "تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في واصل.",
-      en: "Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Wasil.",
+      ar: "تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في بَيْنُون.",
+      en: "Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Baynun.",
     },
   },
   rows: [
@@ -168,8 +168,8 @@ const chatbase: Comparison = {
       en: "List the website pages and files your Chatbase agent was trained on.",
     },
     {
-      ar: "أنشئ وكيلًا في واصل من رابط موقعك، وأضف ملفات PDF.",
-      en: "Create a Wasil agent from your website link and add your PDF files.",
+      ar: "أنشئ وكيلًا في بَيْنُون من رابط موقعك، وأضف ملفات PDF.",
+      en: "Create a Baynun agent from your website link and add your PDF files.",
     },
     {
       ar: "جرّبه بأسئلة عملائك الحقيقية وبلهجاتهم، وراجع المصادر خلف إجاباته قبل النشر.",
@@ -180,20 +180,20 @@ const chatbase: Comparison = {
       en: "Publish the agent, add your site's domain to its allowed list, then put its script tag where the Chatbase widget was.",
     },
     {
-      ar: "إن كنت تستخدم واتساب، أبقِه على أداتك الحالية حتى نطلقه في واصل.",
-      en: "If you use WhatsApp, keep it on your current tool until Wasil launches it.",
+      ar: "إن كنت تستخدم واتساب، أبقِه على أداتك الحالية حتى نطلقه في بَيْنُون.",
+      en: "If you use WhatsApp, keep it on your current tool until Baynun launches it.",
     },
   ],
   faq: [
     {
       id: "alternative",
       question: {
-        ar: "هل واصل بديل Chatbase؟",
-        en: "Is Wasil a Chatbase alternative?",
+        ar: "هل بَيْنُون بديل Chatbase؟",
+        en: "Is Baynun a Chatbase alternative?",
       },
       answer: {
-        ar: "واصل وكيل ذكي لخدمة العملاء على موقعك، عربي من الأساس، يرد من محتواك ويستطيع فريقك تولّي المحادثة. إن كنت تحتاج واتساب اليوم، فواصل لا يدعمه بعد.",
-        en: "Wasil is an Arabic-first AI customer service agent for your website. It answers from your content, and your team can take over a conversation. If you need WhatsApp today, Wasil doesn't support it yet.",
+        ar: "بَيْنُون وكيل ذكي لخدمة العملاء على موقعك، عربي من الأساس، يرد من محتواك ويستطيع فريقك تولّي المحادثة. إن كنت تحتاج واتساب اليوم، فبَيْنُون لا يدعمه بعد.",
+        en: "Baynun is an Arabic-first AI customer service agent for your website. It answers from your content, and your team can take over a conversation. If you need WhatsApp today, Baynun doesn't support it yet.",
       },
     },
     {
@@ -214,13 +214,13 @@ const chatbase: Comparison = {
         en: "Do I need to export anything from Chatbase?",
       },
       answer: {
-        ar: "لا يلزم تصدير شيء للبدء. يتعلّم واصل من رابط موقعك وملفات PDF، فتبدأ من المصادر نفسها التي درّبت عليها وكيلك. ولا تنتقل سجلات المحادثات والإعدادات من Chatbase.",
-        en: "No export is needed to start. Wasil learns from your website link and PDF files, so you start from the same sources you trained your agent on. Your Chatbase conversation history and settings don't move over.",
+        ar: "لا يلزم تصدير شيء للبدء. يتعلّم بَيْنُون من رابط موقعك وملفات PDF، فتبدأ من المصادر نفسها التي درّبت عليها وكيلك. ولا تنتقل سجلات المحادثات والإعدادات من Chatbase.",
+        en: "No export is needed to start. Baynun learns from your website link and PDF files, so you start from the same sources you trained your agent on. Your Chatbase conversation history and settings don't move over.",
       },
     },
     {
       id: "price",
-      question: { ar: "كم سعر واصل؟", en: "How much does Wasil cost?" },
+      question: { ar: "كم سعر بَيْنُون؟", en: "How much does Baynun cost?" },
       answer: {
         ar: "الأسعار لم تُعتمد بعد. التسجيل مجاني ولا يحتاج بطاقة، وتبدأ ضمن حدود الخطة المجانية.",
         en: "Prices aren't final yet. Signing up is free and needs no card, and you start within the free plan's limits.",
