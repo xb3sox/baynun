@@ -385,7 +385,7 @@ function AppointmentDetails({
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t("appointments.contact")}</dt>
           <dd className="min-w-0">
-            {contact?.name ? <bdi>{contact.name}</bdi> : null}
+            {contact?.name ? <bdi dir="auto">{contact.name}</bdi> : null}
             {!contact?.name && !contact?.phone && !contact?.email ? (
               <span className="text-muted-foreground">
                 {t("records.notProvided")}

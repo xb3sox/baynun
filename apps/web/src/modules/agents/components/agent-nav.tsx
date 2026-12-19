@@ -108,7 +108,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
       }
       title={selected?.label}
       description={
-        <bdi className="break-all">
+        <bdi dir="auto" className="break-all">
           {agent?.name ?? t("agents.defaultName")}
         </bdi>
       }

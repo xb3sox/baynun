@@ -133,11 +133,11 @@ export function AgentsView() {
                         href={routes.detail(item.id)}
                         className="hover:text-primary inline-flex min-h-6 min-w-6 items-center break-all hover:underline"
                       >
-                        <bdi>{item.name}</bdi>
+                        <bdi dir="auto">{item.name}</bdi>
                       </TurboLink>
                     </h2>
                     <CardDescription className="break-words">
-                      <bdi>{item.description || item.slug}</bdi>
+                      <bdi dir="auto">{item.description || item.slug}</bdi>
                     </CardDescription>
                   </div>
                   <AgentStatus status={item.status} />
