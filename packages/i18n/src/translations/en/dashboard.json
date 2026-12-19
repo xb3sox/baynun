@@ -351,15 +351,15 @@
     "defaultName": "Agent",
     "knowledgeLoadError": "Failed to load knowledge sources",
     "knowledgeEmptyTitle": "No knowledge sources yet",
-    "strictToggle": "Strict Grounding Threshold (0.75)",
-    "strictHint": "Toggle on to verify refusal behavior on weak matches.",
-    "playgroundEmpty": "Ask a question to test grounded citations or out-of-domain refusal.",
+    "strictToggle": "Strict mode",
+    "strictHint": "The agent declines unless a source matches the question closely (0.75 or more).",
+    "playgroundEmpty": "Ask a question to see how your agent answers, with its sources, or declines.",
     "releasePublished": "Release published",
     "navLabel": "Agent sections",
     "messageLabel": "Playground message",
     "messagePlaceholder": "Ask your agent a question...",
     "sendMessage": "Send message",
-    "citationsHeading": "Verified Citations",
+    "citationsHeading": "Sources",
     "newConversation": "New conversation",
     "tabs": {
       "test": "Test",
@@ -370,7 +370,7 @@
       "evals": "Simulations"
     },
     "playgroundPanel": "Sources and settings",
-    "playgroundSourcesEmpty": "Select a citation on an answer to read the source passage.",
+    "playgroundSourcesEmpty": "Select a source on an answer to read the passage it came from.",
     "playgroundLanguage": {
       "label": "Visitor language",
       "hint": "Test as a visitor who reads this language: system notices follow it."
