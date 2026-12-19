@@ -61,40 +61,43 @@ export default async function Page({ params }: PageParams) {
 
   return (
     <Section className="items-stretch">
-      <SectionHeader className="mx-0 max-w-3xl items-start text-start">
-        <SectionTitle as="h1" className="mt-0">
-          {item.title}
-        </SectionTitle>
-        <SectionDescription className="text-pretty">
-          {item.description}
-        </SectionDescription>
-        <p className="text-muted-foreground text-sm">
-          {t("legal.updated")}{" "}
-          <time dateTime={updatedAt.toISOString()}>
-            {formatDate(updatedAt, locale)}
-          </time>
-        </p>
-      </SectionHeader>
-      <div
-        className={cn(
-          "grid w-full gap-8",
-          item.headings.length > 0 &&
-            "lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-16",
-        )}
-      >
-        {item.headings.length > 0 && (
-          <TableOfContents title={t("legal.toc")} headings={item.headings} />
-        )}
-        <div className="flex min-w-0 flex-col gap-8">
-          {item.status === ContentStatus.DRAFT && (
-            <Alert role="note" variant="primary" className="max-w-[65ch]">
-              <AlertTitle>{t("legal.draft.title")}</AlertTitle>
-              <AlertDescription>
-                {t("legal.draft.description")}
-              </AlertDescription>
-            </Alert>
+      {/* Same width as the site header, not the full container. */}
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-12 md:gap-16 lg:gap-20">
+        <SectionHeader className="mx-0 max-w-3xl items-start text-start">
+          <SectionTitle as="h1" className="mt-0">
+            {item.title}
+          </SectionTitle>
+          <SectionDescription className="text-pretty">
+            {item.description}
+          </SectionDescription>
+          <p className="text-muted-foreground text-sm">
+            {t("legal.updated")}{" "}
+            <time dateTime={updatedAt.toISOString()}>
+              {formatDate(updatedAt, locale)}
+            </time>
+          </p>
+        </SectionHeader>
+        <div
+          className={cn(
+            "grid w-full gap-8",
+            item.headings.length > 0 &&
+              "lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-16",
           )}
-          <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
+        >
+          {item.headings.length > 0 && (
+            <TableOfContents title={t("legal.toc")} headings={item.headings} />
+          )}
+          <div className="flex min-w-0 flex-col gap-8">
+            {item.status === ContentStatus.DRAFT && (
+              <Alert role="note" variant="primary" className="max-w-[65ch]">
+                <AlertTitle>{t("legal.draft.title")}</AlertTitle>
+                <AlertDescription>
+                  {t("legal.draft.description")}
+                </AlertDescription>
+              </Alert>
+            )}
+            <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
+          </div>
         </div>
       </div>
     </Section>

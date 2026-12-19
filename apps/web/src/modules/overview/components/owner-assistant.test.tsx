@@ -179,6 +179,9 @@ describe("OwnerAssistant (issue #512)", () => {
       ["/dashboard/acme/inbox/c-1", "Late order"],
       ["/dashboard/acme/inbox/c-1", "Sara"],
     ]);
+    expect(
+      [...host.querySelectorAll("a bdi")].map((el) => el.getAttribute("dir")),
+    ).toEqual(["auto", "auto"]);
   });
 
   it("changes nothing until a suggestion is applied, then uses the inbox API", async () => {

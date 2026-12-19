@@ -68,10 +68,14 @@ export function ConversationRow({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {/* Line 1: name and time. */}
           <div className="flex items-baseline gap-2">
+            {/* The text takes its own direction, so it truncates at its own
+                end, but the box is only as wide as the text and sits at the
+                row's start: a short Arabic name stays beside the avatar in
+                the English inbox (#889). */}
             <span
               dir="auto"
               className={cn(
-                "min-w-0 flex-1 truncate text-sm",
+                "min-w-0 truncate text-sm",
                 unread > 0 ? "font-semibold" : "font-medium",
               )}
             >
@@ -79,7 +83,7 @@ export function ConversationRow({
             </span>
             <time
               dateTime={conversation.lastMessageAt}
-              className="text-muted-foreground text-2xs shrink-0"
+              className="text-muted-foreground text-2xs ms-auto shrink-0"
             >
               {formatRelativeTime(conversation.lastMessageAt, i18n.language)}
             </time>
@@ -88,7 +92,7 @@ export function ConversationRow({
           <p
             dir="auto"
             className={cn(
-              "truncate text-sm",
+              "max-w-full self-start truncate text-sm",
               unread > 0 ? "text-foreground" : "text-muted-foreground",
             )}
           >

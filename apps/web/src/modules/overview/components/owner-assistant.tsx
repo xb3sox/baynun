@@ -156,7 +156,7 @@ export function OwnerAssistant({
                 </span>
                 {turn.role === "user" ? (
                   <p className="text-sm whitespace-pre-wrap">
-                    <bdi>{turn.content}</bdi>
+                    <bdi dir="auto">{turn.content}</bdi>
                   </p>
                 ) : (
                   <AssistantReply
@@ -257,7 +257,7 @@ function AssistantReply({
               href={paths.inbox.conversation(part.conversationId)}
               className="text-primary font-medium underline-offset-4 hover:underline"
             >
-              <bdi>{part.title ?? untitled}</bdi>
+              <bdi dir="auto">{part.title ?? untitled}</bdi>
             </TurboLink>
           ),
         )}
@@ -275,7 +275,7 @@ function AssistantReply({
                   href={paths.inbox.conversation(conversation.id)}
                   className="hover:bg-accent inline-flex max-w-64 items-center rounded-md border px-2 py-1 text-xs"
                 >
-                  <bdi className="truncate">
+                  <bdi dir="auto" className="truncate">
                     {conversation.contactName ?? conversation.title ?? untitled}
                   </bdi>
                 </TurboLink>
@@ -350,7 +350,7 @@ function ProposalItem({
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-sm font-medium">{label}</p>
         <p className="text-muted-foreground text-xs">
-          <bdi>{proposal.reason}</bdi>
+          <bdi dir="auto">{proposal.reason}</bdi>
         </p>
       </div>
       <Button

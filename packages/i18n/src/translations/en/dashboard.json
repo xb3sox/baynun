@@ -351,15 +351,15 @@
     "defaultName": "Agent",
     "knowledgeLoadError": "Failed to load knowledge sources",
     "knowledgeEmptyTitle": "No knowledge sources yet",
-    "strictToggle": "Strict Grounding Threshold (0.75)",
-    "strictHint": "Toggle on to verify refusal behavior on weak matches.",
-    "playgroundEmpty": "Ask a question to test grounded citations or out-of-domain refusal.",
+    "strictToggle": "Strict mode",
+    "strictHint": "The agent declines unless a source matches the question closely (0.75 or more).",
+    "playgroundEmpty": "Ask a question to see how your agent answers, with its sources, or declines.",
     "releasePublished": "Release published",
     "navLabel": "Agent sections",
     "messageLabel": "Playground message",
     "messagePlaceholder": "Ask your agent a question...",
     "sendMessage": "Send message",
-    "citationsHeading": "Verified Citations",
+    "citationsHeading": "Sources",
     "newConversation": "New conversation",
     "tabs": {
       "test": "Test",
@@ -370,7 +370,7 @@
       "evals": "Simulations"
     },
     "playgroundPanel": "Sources and settings",
-    "playgroundSourcesEmpty": "Select a citation on an answer to read the source passage.",
+    "playgroundSourcesEmpty": "Select a source on an answer to read the passage it came from.",
     "playgroundLanguage": {
       "label": "Visitor language",
       "hint": "Test as a visitor who reads this language: system notices follow it."
@@ -2963,7 +2963,7 @@
   },
   "missions": {
     "title": "Missions",
-    "description": "Give the AI a goal and a list of contacts; it follows up on WhatsApp, Telegram, Messenger or Instagram until each one reaches the goal, declines or opts out.",
+    "description": "Give the AI a goal and a list of contacts; it follows up on the messaging channels you have connected until each one reaches the goal, declines or opts out.",
     "new": "New mission",
     "formTitle": "New mission",
     "rules": "Each contact gets the approved template (your first message on Telegram, Messenger and Instagram) first, then AI follow-ups after a quiet thread. Contacts who opted out are skipped, nothing is sent in quiet hours, and follow-ups stop when the contact replies with a yes or a no.",
@@ -3035,7 +3035,8 @@
     "start": "Start mission",
     "started": "Mission started. The first messages go out over the next minutes.",
     "loadError": "Missions could not be loaded.",
-    "empty": "No missions yet. Start one to follow up with a segment of contacts.",
+    "empty": "Start one to follow up with a segment of contacts.",
+    "emptyTitle": "No missions yet",
     "listLabel": "Missions",
     "status": {
       "running": "Running",
