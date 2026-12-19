@@ -351,15 +351,15 @@
     "defaultName": "وكيل",
     "knowledgeLoadError": "تعذّر تحميل مصادر المعرفة",
     "knowledgeEmptyTitle": "لا توجد مصادر معرفة بعد",
-    "strictToggle": "حد الاستناد الصارم (0.75)",
-    "strictHint": "فعّله للتحقق من سلوك الاعتذار عند ضعف تطابق المصادر.",
-    "playgroundEmpty": "اطرح سؤالًا لاختبار الاستشهادات الموثّقة أو الاعتذار عن الأسئلة خارج النطاق.",
+    "strictToggle": "الوضع الصارم",
+    "strictHint": "يعتذر الوكيل ما لم يطابق أحد المصادر السؤال بدرجة عالية (0.75 أو أكثر).",
+    "playgroundEmpty": "اطرح سؤالًا لترى كيف يجيب وكيلك مع مصادره، أو متى يعتذر.",
     "releasePublished": "تم نشر الإصدار",
     "navLabel": "أقسام الوكيل",
     "messageLabel": "رسالة بيئة التجربة",
     "messagePlaceholder": "اطرح سؤالًا على وكيلك...",
     "sendMessage": "إرسال الرسالة",
-    "citationsHeading": "الاستشهادات الموثّقة",
+    "citationsHeading": "المصادر",
     "newConversation": "محادثة جديدة",
     "tabs": {
       "test": "اختبار",
@@ -370,7 +370,7 @@
       "evals": "المحاكاة"
     },
     "playgroundPanel": "المصادر والإعدادات",
-    "playgroundSourcesEmpty": "اختر استشهادًا في إحدى الإجابات لقراءة المقطع المصدر.",
+    "playgroundSourcesEmpty": "اختر مصدرًا في إحدى الإجابات لقراءة المقطع الذي أُخذ منه.",
     "playgroundLanguage": {
       "label": "لغة الزائر",
       "hint": "اختبر كزائر يقرأ هذه اللغة: تتبعها تنبيهات النظام."
