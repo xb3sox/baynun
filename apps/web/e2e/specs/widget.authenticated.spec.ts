@@ -79,7 +79,7 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
     };
     expect(embed?.origin).toBe(hostOrigin);
     // No custom brand colour: the Wasil indigo token, not a server default.
-    await expect(launcher).toHaveCSS("background-color", "rgb(57, 80, 151)");
+    await expect(launcher).toHaveCSS("background-color", "rgb(43, 39, 136)");
     await launcher.click();
 
     const dialog = page.getByRole("dialog", { name: "مساعد واصل" });
