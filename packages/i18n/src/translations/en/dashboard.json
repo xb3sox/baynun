@@ -2963,7 +2963,7 @@
   },
   "missions": {
     "title": "Missions",
-    "description": "Give the AI a goal and a list of contacts; it follows up on WhatsApp, Telegram, Messenger or Instagram until each one reaches the goal, declines or opts out.",
+    "description": "Give the AI a goal and a list of contacts; it follows up on the messaging channels you have connected until each one reaches the goal, declines or opts out.",
     "new": "New mission",
     "formTitle": "New mission",
     "rules": "Each contact gets the approved template (your first message on Telegram, Messenger and Instagram) first, then AI follow-ups after a quiet thread. Contacts who opted out are skipped, nothing is sent in quiet hours, and follow-ups stop when the contact replies with a yes or a no.",
