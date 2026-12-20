@@ -1,0 +1,262 @@
+/**
+ * Issue #942: Stripe checkout applies the Founding-50 offer like Moyasar
+ * (#689): the same seat reservation decides eligibility, and an eligible
+ * checkout carries the 50%-off, 24-month coupon. The Stripe SDK, the
+ * database and the seat module are stubbed (no network, no paid API).
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { sessions, reserve, seatUpdates } = vi.hoisted(() => ({
+  sessions: [] as Record<string, unknown>[],
+  reserve: vi.fn<
+    (...args: unknown[]) => Promise<{
+      isFounding: boolean;
+      payableUntil: Date | null;
+    }>
+  >(),
+  seatUpdates: [] as Record<string, unknown>[],
+}));
+
+vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
+  const fake = {
+    prices: {
+      list: ({ lookup_keys }: { lookup_keys: string[] }) =>
+        Promise.resolve({ data: [{ id: `price_${lookup_keys[0]}` }] }),
+    },
+    customers: {
+      create: () => Promise.resolve({ id: "cus_test_1" }),
+      retrieve: () => Promise.resolve({ id: "cus_test_1" }),
+    },
+    checkout: {
+      sessions: {
+        create: (params: Record<string, unknown>) => {
+          sessions.push(params);
+          return Promise.resolve({ id: "cs_test_1", url: "https://x.test" });
+        },
+        list: () =>
+          Object.assign(Promise.resolve({ data: [] }), {
+            [Symbol.asyncIterator]: () => [].values(),
+          }),
+        expire: () => Promise.resolve(null),
+      },
+    },
+    subscriptions: {
+      retrieve: (id: string) =>
+        Promise.resolve({
+          id,
+          status: "active",
+          items: {
+            data: [
+              {
+                price: { metadata: { variant_id: "starter-month-usd" } },
+                current_period_start: 1_800_000_000,
+                current_period_end: 1_802_592_000,
+              },
+            ],
+          },
+        }),
+    },
+    promotionCodes: {
+      list: () => Promise.resolve({ data: [{ id: "promo_test_1" }] }),
+    },
+  };
+  return { stripe: () => fake };
+});
+
+vi.mock("@workspace/billing/server", () => ({
+  getCustomersByReferenceId: () => Promise.resolve([]),
+  upsertCustomer: () =>
+    Promise.resolve([{ id: "c1", referenceId: "org_1", externalId: "cus" }]),
+  updateCustomer: () => Promise.resolve(),
+  getCustomerByExternalId: () =>
+    Promise.resolve({ id: "c1", referenceId: "org_1", externalId: "cus" }),
+  getSubscriptionsByCustomerId: () => Promise.resolve([]),
+  getOrganizationBillableSeatsCount: () => Promise.resolve(1),
+  upsertOrder: () => Promise.resolve(),
+  upsertSubscription: () => Promise.resolve(),
+}));
+
+vi.mock("@workspace/db/server", () => {
+  const tx = {
+    update: () => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => ({
+          returning: () => {
+            seatUpdates.push(values);
+            return Promise.resolve([{ seat: 1 }]);
+          },
+        }),
+      }),
+    }),
+  };
+  return {
+    db: {
+      ...tx,
+      transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+    },
+  };
+});
+
+vi.mock(
+  "../../../billing/web/src/providers/moyasar/founding",
+  async (orig) => ({
+    ...(await orig<object>()),
+    reserveFoundingCheckout: reserve,
+  }),
+);
+
+// Typed locally: a type import would pull billing-web's sources into this
+// package's program (as in stripe-billing.test.ts).
+interface StripeCheckout {
+  checkout: (payload: {
+    user: { id: string; email: string };
+    referenceId: string;
+    variant: { id: string };
+    discount?: { code: string };
+    redirect: { success: string; cancel: string };
+  }) => Promise<{ url: string | null }>;
+  checkoutStatusChangeHandler: (session: object) => Promise<void>;
+}
+const { checkout, checkoutStatusChangeHandler } =
+  await vi.importActual<StripeCheckout>(
+    "../../../billing/web/src/providers/stripe/checkout",
+  );
+const { FOUNDING_COUPON_ID } = await vi.importActual<{
+  FOUNDING_COUPON_ID: string;
+}>("../../../billing/web/src/providers/stripe/founding");
+
+const NOW = new Date("2026-12-20T12:00:00Z");
+const HOUR = 60 * 60 * 1000;
+
+const buy = (variant: string, code?: string) =>
+  checkout({
+    user: { id: "u1", email: "owner@example.com" },
+    referenceId: "org_1",
+    variant: { id: variant },
+    ...(code ? { discount: { code } } : {}),
+    redirect: { success: "https://s.test", cancel: "https://c.test" },
+  });
+
+const lastSession = () => sessions.at(-1)!;
+
+describe("Founding-50 at Stripe checkout (#942)", () => {
+  beforeEach(() => {
+    sessions.length = 0;
+    seatUpdates.length = 0;
+    reserve.mockReset();
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  });
+
+  it("eligible: reserves a seat and applies the 50% / 24-month coupon", async () => {
+    reserve.mockResolvedValue({
+      isFounding: true,
+      payableUntil: new Date(NOW.getTime() + 20 * HOUR),
+    });
+
+    await buy("starter-month-usd", "SOMECODE");
+
+    expect(reserve).toHaveBeenCalledWith(
+      expect.anything(),
+      "org_1",
+      "starter-month-usd",
+      expect.objectContaining({
+        now: NOW,
+        periodEndsAt: new Date("2027-01-20T12:00:00Z"),
+        invoiceTtlMs: 24 * HOUR,
+      }),
+    );
+    const session = lastSession();
+    // The founding coupon replaces any typed code: one discount, as on SAR.
+    expect(session.discounts).toEqual([{ coupon: FOUNDING_COUPON_ID }]);
+    // The checkout is payable only while its reservation holds the seat.
+    expect(session.expires_at).toBe((NOW.getTime() + 20 * HOUR) / 1000);
+    expect(session.metadata).toEqual({ founding: "starter-month-usd" });
+  });
+
+  it("prices a yearly checkout's period as a year", async () => {
+    reserve.mockResolvedValue({ isFounding: false, payableUntil: null });
+    await buy("starter-year-usd");
+    expect(reserve).toHaveBeenCalledWith(
+      expect.anything(),
+      "org_1",
+      "starter-year-usd",
+      expect.objectContaining({
+        periodEndsAt: new Date("2027-12-20T12:00:00Z"),
+      }),
+    );
+  });
+
+  it("not eligible (no proven store): list price, typed code kept", async () => {
+    reserve.mockResolvedValue({ isFounding: false, payableUntil: null });
+    await buy("starter-month-usd", "SOMECODE");
+    const session = lastSession();
+    expect(session.discounts).toEqual([{ promotion_code: "promo_test_1" }]);
+    expect(session.expires_at).toBeUndefined();
+    expect(session.metadata).toBeUndefined();
+  });
+
+  it("offer full (every seat taken): list price, no coupon", async () => {
+    reserve.mockResolvedValue({ isFounding: false, payableUntil: null });
+    await buy("starter-month-usd");
+    expect(lastSession().discounts).toBeUndefined();
+  });
+
+  it("a seat already started elsewhere gets no fresh 24-month coupon", async () => {
+    // Its window started earlier; a new 24-month coupon would outlast it.
+    reserve.mockResolvedValue({ isFounding: true, payableUntil: null });
+    await buy("starter-month-usd");
+    expect(lastSession().discounts).toBeUndefined();
+  });
+
+  it("keeps a short reservation payable for Stripe's 30-minute minimum", async () => {
+    reserve.mockResolvedValue({
+      isFounding: true,
+      payableUntil: new Date(NOW.getTime() + 16 * 60 * 1000),
+    });
+    await buy("starter-month-usd");
+    expect(lastSession().expires_at).toBe(
+      Math.ceil((NOW.getTime() + 31 * 60 * 1000) / 1000),
+    );
+  });
+
+  it("starts the reserved seat when the founding checkout is paid", async () => {
+    await checkoutStatusChangeHandler({
+      id: "cs_test_1",
+      mode: "subscription",
+      customer: "cus",
+      subscription: "sub_test_1",
+      payment_status: "paid",
+      created: NOW.getTime() / 1000,
+      metadata: { founding: "starter-month-usd" },
+    });
+
+    expect(seatUpdates).toEqual([
+      {
+        planId: "starter",
+        attemptId: "cs_test_1",
+        startsAt: NOW,
+        endsAt: new Date("2028-12-20T12:00:00Z"),
+      },
+    ]);
+  });
+
+  it("starts no seat for a list-price or unpaid checkout", async () => {
+    const base = {
+      id: "cs_test_2",
+      mode: "subscription",
+      customer: "cus",
+      subscription: "sub_test_2",
+    };
+    for (const session of [
+      { ...base, payment_status: "paid", metadata: {} },
+      {
+        ...base,
+        payment_status: "unpaid",
+        metadata: { founding: "starter-month-usd" },
+      },
+    ]) {
+      await checkoutStatusChangeHandler(session);
+    }
+    expect(seatUpdates).toEqual([]);
+  });
+});
