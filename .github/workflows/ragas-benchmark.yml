@@ -5,7 +5,8 @@ name: CI / Ragas Benchmark
 # It never runs on ordinary pushes or pull requests. Remove the label once the run
 # is done; each later push to a labelled PR re-runs it and costs again.
 #
-# Live evals (#602, #603, #604, #610): a manual run with `live_evals` on runs only the
+# Live evals (#602, #603, #604, #610): a manual run with `live_evals` on (or the
+# weekly Sunday 03:17 UTC schedule, OpenAI, default caps) runs only the
 # capped live suites (repeat-run consistency and policy adherence, the claim
 # faithfulness judge on the RAGAS and Arabic sets, multi-session contact memory
 # on vs off, and the cascade vs always-strong comparison, `eval:cascade`).
@@ -20,6 +21,9 @@ name: CI / Ragas Benchmark
 on:
   schedule:
     - cron: "0 3 * * *"
+    # #602 (owner decision 2026-12-20): one capped OpenAI live-evals run a
+    # week, Sundays 03:17 UTC, with the manual-dispatch default caps.
+    - cron: "17 3 * * 0"
   workflow_dispatch:
     inputs:
       live_evals:
@@ -61,7 +65,7 @@ concurrency:
   # Adding some other label starts a skipped run; keep it out of the real run's group
   # so it cannot cancel a benchmark in progress.
   # A live-evals run has its own group so the nightly never cancels it (or it the nightly).
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || (inputs.live_evals && 'live' || 'run') }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'ragas') && 'skip' || ((inputs.live_evals || github.event.schedule == '17 3 * * 0') && 'live' || 'run') }}
   cancel-in-progress: true
 
 env:
@@ -80,7 +84,7 @@ jobs:
     # Pull requests run only with the `ragas` label; a labeled event counts only for that label.
     # A manual live-evals run skips the full benchmark (the live-evals job runs).
     if: >-
-      github.event_name == 'schedule' ||
+      github.event.schedule == '0 3 * * *' ||
       (github.event_name == 'workflow_dispatch' && !inputs.live_evals) ||
       (github.event_name == 'pull_request' &&
         contains(github.event.pull_request.labels.*.name, 'ragas') &&
@@ -142,15 +146,16 @@ jobs:
   live-evals:
     name: 🧪 Live Evals (capped)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && inputs.live_evals
+    if: (github.event_name == 'workflow_dispatch' && inputs.live_evals) || github.event.schedule == '17 3 * * 0'
     timeout-minutes: 90
     env:
       # Inputs reach the scripts as env vars only, never spliced into shell.
-      MAX_CASES: ${{ inputs.max_cases }}
-      MAX_TOKENS: ${{ inputs.max_tokens }}
-      REPEAT: ${{ inputs.repeat }}
+      # The weekly schedule has no inputs: the dispatch defaults apply.
+      MAX_CASES: ${{ inputs.max_cases || 5 }}
+      MAX_TOKENS: ${{ inputs.max_tokens || 1500000 }}
+      REPEAT: ${{ inputs.repeat || 5 }}
       CASCADE_MODEL: ${{ inputs.cascade_model }}
-      PROVIDER: ${{ inputs.provider }}
+      PROVIDER: ${{ inputs.provider || 'openai' }}
       CHAT_MODEL: ${{ inputs.chat_model }}
       # #617: each suite appends its replies' TTFT, latency and cost here.
       EVAL_REPLY_METRICS_OUT: ${{ github.workspace }}/reports/live-evals/replies.jsonl
@@ -211,7 +216,7 @@ jobs:
       - name: 🧭 Resolve chat provider (#136)
         id: models
         env:
-          LIVE_EVAL_PROVIDER: ${{ inputs.provider }}
+          LIVE_EVAL_PROVIDER: ${{ inputs.provider || 'openai' }}
           LIVE_EVAL_CHAT_MODEL: ${{ inputs.chat_model }}
           LIVE_EVAL_CASCADE_MODEL: ${{ inputs.cascade_model }}
         run: pnpm --filter @workspace/api eval:provider
