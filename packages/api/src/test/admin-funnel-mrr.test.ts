@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { monthlyRevenue, pricedVariant } from "../modules/admin/funnel/mrr";
+import {
+  monthlyRevenue,
+  monthlyRevenueSar,
+  pricedVariant,
+} from "../modules/admin/funnel/mrr";
 
 describe("monthlyRevenue", () => {
   it("normalises recurring variants to a month", () => {
@@ -29,5 +33,26 @@ describe("pricedVariant (#902)", () => {
       currency: "sar",
     });
     expect(pricedVariant("nope")).toBeUndefined();
+  });
+});
+
+describe("monthlyRevenueSar (#902)", () => {
+  it("converts USD cents to SAR halalas at the configured rate", () => {
+    expect(monthlyRevenueSar(pricedVariant("starter-month-usd"), 3.75)).toBe(
+      14_625,
+    );
+    expect(monthlyRevenueSar(pricedVariant("starter-month-sar"), 3.75)).toBe(
+      14_900,
+    );
+    expect(monthlyRevenueSar(pricedVariant("growth-year-usd"), 3.75)).toBe(
+      Math.round(Math.round(119_000 / 12) * 3.75),
+    );
+  });
+
+  it("counts an unknown currency or variant as zero, never as SAR", () => {
+    expect(
+      monthlyRevenueSar({ cost: 100, interval: "month", currency: "eur" }, 4),
+    ).toBe(0);
+    expect(monthlyRevenueSar(undefined, 3.75)).toBe(0);
   });
 });

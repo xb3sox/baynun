@@ -1,4 +1,3 @@
-import { findVariantById } from "@workspace/billing";
 import { and, eq, gt, sql } from "@workspace/db";
 import { customer, subscription } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -6,7 +5,8 @@ import { db } from "@workspace/db/server";
 import { DEMO_WORKSPACE_ID } from "../../demo/config";
 import { countDemoFunnel } from "../../demo/service";
 import { countCancellations } from "../cancellations/queries";
-import { monthlyRevenue } from "./mrr";
+import { marginConfigFromEnv } from "../margins/calc";
+import { monthlyRevenueSar, pricedVariant } from "./mrr";
 
 import type { GetFunnelInput } from "../../../schema";
 
@@ -172,7 +172,7 @@ const getSplit = async (
   }));
 };
 
-/** Paying workspaces and MRR (halalas) across all workspaces, not the cohort. */
+/** Paying workspaces and MRR (SAR halalas) across all workspaces, not the cohort. */
 const getRevenue = async () => {
   const paid = await db
     .selectDistinctOn([customer.referenceId], {
@@ -188,22 +188,14 @@ const getRevenue = async () => {
       ),
     );
 
+  // USD plans (#902) count at the margin report's SAR rate.
+  const { sarPerUsd } = marginConfigFromEnv();
   return {
     payingWorkspaces: paid.length,
     mrr: paid.reduce(
-      (sum, row) => sum + monthlyRevenue(toPricedVariant(row.variantId)),
+      (sum, row) =>
+        sum + monthlyRevenueSar(pricedVariant(row.variantId), sarPerUsd),
       0,
     ),
-  };
-};
-
-const toPricedVariant = (variantId: string) => {
-  const variant = findVariantById(variantId);
-  if (!variant || !("cost" in variant) || typeof variant.cost !== "number") {
-    return undefined;
-  }
-  return {
-    cost: variant.cost,
-    interval: "interval" in variant ? variant.interval : undefined,
   };
 };

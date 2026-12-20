@@ -39,3 +39,18 @@ export const pricedVariant = (variantId: string) => {
     currency: variant.currency.toLowerCase(),
   };
 };
+
+/**
+ * Monthly revenue of one variant in SAR halalas (#902): SAR as is, USD
+ * cents at `sarPerUsd` (`BILLING_SAR_PER_USD`); any other currency adds
+ * nothing rather than being read as SAR.
+ */
+export const monthlyRevenueSar = (
+  variant: ReturnType<typeof pricedVariant>,
+  sarPerUsd: number,
+) => {
+  const minor = monthlyRevenue(variant);
+  if (variant?.currency === "sar") return minor;
+  if (variant?.currency === "usd") return Math.round(minor * sarPerUsd);
+  return 0;
+};
