@@ -40,6 +40,12 @@ import {
   withEvalModels,
 } from "./live-eval-budget";
 import { formatReplyLine, recordReplies } from "./reply-metrics";
+import {
+  createRerankStats,
+  formatRerankerComparison,
+  summarizeRerankerRun,
+  withRerankStats,
+} from "./reranker-eval";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
 import type { EvalModels } from "./eval-budget";
@@ -61,6 +67,9 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
  * --chunk-context-compare (#623): runs the dialect set again with chunks
  * embedded with their title + heading and reports grounding off vs on
  * against the keep target; the main report stays the run without it.
+ * --reranker-compare (#605): runs the dialect set again with each live
+ * reranker (`llm`, `embedding`) and reports grounding, Arabic → English
+ * grounding, p95 rerank latency and cost vs off; same token cap.
  *
  * Options: --dataset <file>, --report-out <file> (default
  * reports/arabic-dialect-report.md), --baseline <file> (default
@@ -182,11 +191,18 @@ async function main(): Promise<number> {
     const answers: FaithfulnessInput[] = [];
     const replies = recordReplies("arabic");
     const compareChunks = process.argv.includes("--chunk-context-compare");
+    const compareRerankers = process.argv.includes("--reranker-compare");
+    // #605: the off baseline is the main run, timed through the pass-through.
+    const offStats = createRerankStats();
+    const { createPassThroughReranker } = await import("../retrieval/rerank");
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
       queryRewrite: !process.argv.includes("--no-query-rewrite"),
       ...(compareChunks ? { chunkContext: false } : {}),
+      ...(compareRerankers
+        ? { reranker: withRerankStats(createPassThroughReranker(), offStats) }
+        : {}),
       maxCases: caps.maxCases,
       budget,
       gateway,
@@ -223,6 +239,17 @@ async function main(): Promise<number> {
         run.cases.length > 0 && withContext.cases.length === run.cases.length
           ? formatChunkContextComparison(compareChunkContext(run, withContext))
           : `\n_Chunk-context experiment (#623): stopped by the token cap after ${withContext.cases.length} of ${run.cases.length} cases; no verdict._\n`;
+    }
+    if (compareRerankers) {
+      extra += await runRerankerComparison({
+        datasetPath,
+        model: options.model,
+        maxCases: caps.maxCases,
+        budget,
+        gateway,
+        baseline: run,
+        offStats,
+      });
     }
     extra += formatBudgetLine(budget, { run: run.cases.length, total });
   }
@@ -266,6 +293,81 @@ async function main(): Promise<number> {
   if (stepSummaryPath) appendFileSync(stepSummaryPath, `${markdown}\n`, "utf8");
   process.stdout.write(markdown);
   return exitCode;
+}
+
+/**
+ * #605: the dialect set with each live reranker, same cases and token cap
+ * as the off baseline. LLM rerank tokens are charged to the cap.
+ */
+async function runRerankerComparison(input: {
+  datasetPath?: string;
+  model?: string;
+  maxCases?: number;
+  budget: ReturnType<typeof createEvalBudget>;
+  gateway: Parameters<typeof withTokenBudget>[0];
+  baseline: ArabicBenchmarkReport;
+  offStats: ReturnType<typeof createRerankStats>;
+}): Promise<string> {
+  const { runArabicDialectBenchmark } = await import("./benchmark-runner");
+  const { createRerankerForMode, liveRerankerMode } =
+    await import("../retrieval/default-reranker");
+  const { rerankCandidateCount } = await import("../retrieval/rerankers");
+  const { DEFAULT_RETRIEVAL_LIMIT } =
+    await import("../retrieval/retrieval-service");
+  const { chunks, dataset } = loadArabicDialectSet(input.datasetPath);
+  // Arabic question → English source: an expected chunk has no Arabic script.
+  const englishChunks = new Set(
+    chunks.filter((c) => !/[\u0600-\u06FF]/.test(c.content)).map((c) => c.id),
+  );
+  const arEnCaseIds = new Set(
+    dataset.cases
+      .filter((c) => c.expected.some((id) => englishChunks.has(id)))
+      .map((c) => c.id),
+  );
+  const off = summarizeRerankerRun({
+    mode: "off",
+    report: input.baseline,
+    stats: input.offStats,
+    arEnCaseIds,
+  });
+  const candidates = [];
+  const notes: string[] = [];
+  for (const mode of ["llm", "embedding"] as const) {
+    if (liveRerankerMode(mode) === "off") {
+      notes.push(`_Reranker \`${mode}\`: provider not live, skipped._`);
+      continue;
+    }
+    const stats = createRerankStats();
+    const reranker = createRerankerForMode(mode, {
+      onCost: (cost) => {
+        stats.costUsd += cost.costUsd;
+        input.budget.charge(cost.promptTokens + cost.completionTokens);
+      },
+    });
+    const run = await runArabicDialectBenchmark({
+      datasetPath: input.datasetPath,
+      model: input.model,
+      maxCases: input.maxCases,
+      budget: input.budget,
+      gateway: input.gateway,
+      reranker: withRerankStats(reranker, stats),
+      rerankCandidates: rerankCandidateCount(mode, DEFAULT_RETRIEVAL_LIMIT),
+    });
+    // A token cap hit mid-run leaves fewer cases: not a fair comparison.
+    if (run.cases.length !== input.baseline.cases.length) {
+      notes.push(
+        `_Reranker \`${mode}\`: stopped by the token cap after ${run.cases.length} of ${input.baseline.cases.length} cases; no verdict._`,
+      );
+      continue;
+    }
+    candidates.push(
+      summarizeRerankerRun({ mode, report: run, stats, arEnCaseIds }),
+    );
+  }
+  return (
+    formatRerankerComparison(off, candidates) +
+    (notes.length > 0 ? `\n${notes.join("\n")}\n` : "")
+  );
 }
 
 /**

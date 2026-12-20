@@ -19,7 +19,9 @@ import {
 import { assertWorkspaceId } from "../core/contracts";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import { createPgVectorStore } from "../knowledge/vector-store";
-import { createPassThroughReranker, rerankWithFallback } from "./rerank";
+import { createDefaultReranker, liveRerankerMode } from "./default-reranker";
+import { rerankWithFallback } from "./rerank";
+import { rerankCandidateCount, resolveRerankerMode } from "./rerankers";
 
 import type { AiConfig, EmbeddingOrigin } from "../ai/provider";
 import type {
@@ -148,15 +150,47 @@ export async function retrieveWorkspaceChunks(
     embedder?: IEmbeddingProvider;
     vectorStore?: IVectorStore;
     reranker?: IReranker;
+    /** Vector candidates for the reranker (#605); default: the flag's pool. */
+    rerankCandidates?: number;
   } = {},
 ): Promise<RetrievalOutput> {
   const start = Date.now();
   const workspaceId = assertWorkspaceId(input.workspaceId);
   const embedder = deps.embedder ?? createDefaultEmbeddingProvider();
   const vectorStore = deps.vectorStore ?? createPgVectorStore();
-  const reranker = deps.reranker ?? createPassThroughReranker();
+  const reranker =
+    deps.reranker ??
+    createDefaultReranker((cost) => {
+      // Metered like the query embedding; a failed write never fails a search.
+      void db
+        .insert(aiCostEvent)
+        .values({
+          workspaceId,
+          agentId: input.agentId,
+          model: cost.model,
+          promptTokens: cost.promptTokens,
+          completionTokens: cost.completionTokens,
+          estimatedCostUsd: cost.costUsd.toFixed(6),
+        })
+        .catch((error: unknown) => {
+          logger.warn(
+            {
+              workspaceId,
+              agentId: input.agentId,
+              model: cost.model,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            "Failed to record rerank cost event",
+          );
+        });
+    });
 
   const limit = input.limit ?? DEFAULT_RETRIEVAL_LIMIT;
+  const candidateCount =
+    deps.rerankCandidates ??
+    (deps.reranker
+      ? limit
+      : rerankCandidateCount(liveRerankerMode(resolveRerankerMode()), limit));
   const scoreThreshold = input.scoreThreshold ?? DEFAULT_CALIBRATED_THRESHOLD;
 
   let resolvedModel = input.model;
@@ -264,7 +298,7 @@ export async function retrieveWorkspaceChunks(
     // Defence in depth after the provenance check: the SQL only compares
     // chunks whose source was embedded with the query's model.
     embeddingModel: embedOutput.model,
-    limit,
+    limit: candidateCount,
     scoreThreshold,
   });
 

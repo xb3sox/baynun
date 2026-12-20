@@ -74,6 +74,7 @@ import type {
   EvaluationFixture,
   EvaluationScoreResult,
   IModelGateway,
+  IReranker,
 } from "../core/contracts";
 import type {
   ClarifyBenchmarkReport,
@@ -1064,6 +1065,10 @@ export async function runArabicDialectBenchmark(
     onAnswer?: (answer: FaithfulnessInput) => void;
     /** Each reply's TTFT, latency and cost from the turn's start (#617). */
     onReply?: ReplyRecorder;
+    /** #605: this reranker on every search instead of the flag's. */
+    reranker?: IReranker;
+    /** #605: vector candidates handed to `reranker`. */
+    rerankCandidates?: number;
   } = {},
 ): Promise<ArabicBenchmarkReport & { clarify: ClarifyBenchmarkReport }> {
   const queryRewrite = options.queryRewrite ?? true;
@@ -1093,6 +1098,12 @@ export async function runArabicDialectBenchmark(
 
   const gateway = options.gateway ?? createDefaultModelGateway();
   const refusalGuard = createGroundingRefusalGuard();
+  const retrievalDeps = options.reranker
+    ? {
+        reranker: options.reranker,
+        rerankCandidates: options.rerankCandidates,
+      }
+    : {};
 
   try {
     await seedEvalWorkspace({
@@ -1145,12 +1156,15 @@ export async function runArabicDialectBenchmark(
           return rewrite.queries;
         },
         retrieve: (query) =>
-          retrieveWorkspaceChunks({
-            workspaceId: orgId,
-            agentId,
-            query,
-            scoreThreshold,
-          }),
+          retrieveWorkspaceChunks(
+            {
+              workspaceId: orgId,
+              agentId,
+              query,
+              scoreThreshold,
+            },
+            retrievalDeps,
+          ),
         limit: DEFAULT_RETRIEVAL_LIMIT,
         isGrounded: groundedFirstTurnCheck(question, scoreThreshold),
       });
@@ -1177,12 +1191,15 @@ export async function runArabicDialectBenchmark(
               searchTopic: async (query) =>
                 screenRetrievedChunks(
                   (
-                    await retrieveWorkspaceChunks({
-                      workspaceId: orgId,
-                      agentId,
-                      query,
-                      scoreThreshold,
-                    })
+                    await retrieveWorkspaceChunks(
+                      {
+                        workspaceId: orgId,
+                        agentId,
+                        query,
+                        scoreThreshold,
+                      },
+                      retrievalDeps,
+                    )
                   ).chunks,
                 ),
             })
