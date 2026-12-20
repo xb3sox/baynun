@@ -30,6 +30,7 @@ import {
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink } from "./reply-metrics";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -119,6 +120,7 @@ async function main(): Promise<void> {
     commitSha: resolveCommitSha(),
     maxCases: caps.maxCases,
     gateway,
+    onReply: replyMetricsSink("ragas"),
     onAnswer: (answer) => answers.push(answer),
   });
   const total = goldenSetSchema.parse(

@@ -9,6 +9,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink } from "./reply-metrics";
 import { summarizeMultiSession } from "./scenario-sessions";
 import {
   formatMultiSessionTable,
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
       memory,
       maxCases: caps.maxCases,
       budget,
+      onReply: replyMetricsSink(`sessions (memory ${memory ? "on" : "off"})`),
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,

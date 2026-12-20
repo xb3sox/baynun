@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   checkCascadeRun,
   createCascadeArmStats,
+  formatCascadeModelFailure,
   formatCascadeReport,
+  isCascadeModelError,
   qualityDelta,
   withCascadeArm,
 } from "./cascade-eval";
@@ -27,15 +29,18 @@ function fakeGateway(seen: StreamGenerationInput[] = []): IModelGateway {
     async streamText(input): Promise<StreamGenerationOutput> {
       seen.push(input);
       const question = input.messages.at(-1)?.content ?? "";
+      const broken = question.includes("broken");
       const escalated =
-        input.cascadeModel !== undefined && question.includes("hard");
+        input.cascadeModel !== undefined &&
+        (question.includes("hard") || broken);
       if (escalated) {
         await input.onCascadeEscalation?.({
           model: input.cascadeModel ?? "",
-          reason: "unsure",
+          reason: broken ? "error" : "unsure",
           promptTokens: 10,
           completionTokens: 2,
           durationMs: 40,
+          ...(broken && { errorMessage: "model deprecated" }),
         });
       }
       const model =
@@ -117,6 +122,32 @@ describe("cascade arm", () => {
     });
     // Three answering calls plus one escalated cheap attempt.
     expect(stats.costUsd).toBeCloseTo(0.031);
+  });
+
+  it("stops the run once the cascade model errors", async () => {
+    const stats = createCascadeArmStats("cascade");
+    const gateway = withCascadeArm(fakeGateway(), {
+      cascadeModel: "cheap",
+      stats,
+    });
+    await play(gateway, ["easy", "broken"]);
+    expect(stats.modelErrors).toEqual(["model deprecated"]);
+    const next = play(gateway, ["easy"]);
+    await expect(next).rejects.toThrow("model deprecated");
+    await next.catch((error: unknown) => {
+      expect(isCascadeModelError(error)).toBe(true);
+    });
+    expect(stats.generations).toBe(2);
+  });
+
+  it("reports a cascade model failure loudly", () => {
+    const report = formatCascadeModelFailure("cheap", [
+      "deprecated",
+      "deprecated",
+    ]);
+    expect(report).toContain("❌ **Failed:**");
+    expect(report).toContain("errored on 2 call(s)");
+    expect(report.match(/- deprecated/g)).toHaveLength(1);
   });
 
   it("still calls the caller's own callbacks", async () => {

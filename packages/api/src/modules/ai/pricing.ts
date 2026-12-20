@@ -20,7 +20,10 @@ export const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
  */
 const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
   "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
+  // Retired by OpenAI; kept so stored usage stays priced.
   "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
+  // Issue #610: OpenAI's smallest GA chat model, the default cascade model.
+  "gpt-5.6-luna": { inputUsd: 0.2, outputUsd: 1.2 },
   "gpt-4o": { inputUsd: 2.5, outputUsd: 10.0 },
   // Issue #534: list prices of the other providers' catalog models.
   // Claude Haiku 5.5: prompts over 100K tokens cost $0.50 / $2.50.

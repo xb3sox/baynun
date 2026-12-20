@@ -35,7 +35,7 @@ export const LIVE_EVAL_DEFAULT_CHAT_MODEL: Readonly<
 export const LIVE_EVAL_DEFAULT_CASCADE_MODEL: Readonly<
   Record<LiveEvalProvider, string | undefined>
 > = {
-  openai: "gpt-4.1-nano",
+  openai: "gpt-5.6-luna",
   google: undefined,
   anthropic: undefined,
 };

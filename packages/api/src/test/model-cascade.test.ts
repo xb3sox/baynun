@@ -180,6 +180,7 @@ describe("model cascade in the gateway", () => {
     expect(onCascadeEscalation.mock.calls[0]?.[0]).toMatchObject({
       reason: "error",
       promptTokens: 0,
+      errorMessage: "provider unavailable",
     });
   });
 

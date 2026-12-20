@@ -58,6 +58,7 @@ import {
   analyzeCitations,
   createRagasEvaluationProvider,
 } from "./ragas-evaluator";
+import { startReplyTurn } from "./reply-turn";
 
 import type {
   EvaluationFixture,
@@ -75,6 +76,7 @@ import type {
   ArabicCaseResponse,
   ArabicKnowledgeChunk,
 } from "./golden-arabic";
+import type { ReplyRecorder } from "./reply-turn";
 
 export const goldenSetSchema = z.object({
   version: z.string().min(1),
@@ -227,6 +229,8 @@ export async function runGoldenSetBenchmark(
     gateway?: IModelGateway;
     /** Every generated answer with its retrieved sources (the claim judge, #604). */
     onAnswer?: (answer: FaithfulnessInput) => void;
+    /** Each reply's TTFT, latency and cost from the turn's start (#617). */
+    onReply?: ReplyRecorder;
   } = {},
 ): Promise<RagasBenchmarkReport> {
   const datasetRaw = readFileSync(
@@ -317,6 +321,12 @@ export async function runGoldenSetBenchmark(
     }> = [];
 
     for (const item of questions) {
+      const turn = startReplyTurn({
+        record: options.onReply,
+        model: aiConfig.chatModel,
+        calculateCost: (model, prompt, completion) =>
+          gateway.calculateCost(model, prompt, completion),
+      });
       const retrieval = await retrieveWorkspaceChunks({
         workspaceId: orgId,
         agentId,
@@ -344,25 +354,24 @@ export async function runGoldenSetBenchmark(
 
         let stream: Awaited<ReturnType<IModelGateway["streamText"]>>;
         try {
-          stream = await gateway.streamText({
-            workspaceId: orgId,
-            agentId,
-            model: aiConfig.chatModel,
-            temperature: 0.2,
-            maxTokens: 300,
-            systemInstructions: prompt,
-            messages: [{ role: "user", content: item.question }],
-          });
+          stream = await gateway.streamText(
+            turn.instrument({
+              workspaceId: orgId,
+              agentId,
+              model: aiConfig.chatModel,
+              temperature: 0.2,
+              maxTokens: 300,
+              systemInstructions: prompt,
+              messages: [{ role: "user", content: item.question }],
+            }),
+          );
         } catch (error) {
           // Token cap reached: score the questions answered so far.
           if (isEvalBudgetError(error)) break;
           throw error;
         }
 
-        let text = "";
-        for await (const delta of stream.textStream) {
-          text += delta;
-        }
+        const text = await turn.readText(stream);
         generatedAnswer = text.trim() || DEFAULT_REFUSAL_PHRASE;
         options.onAnswer?.({
           answer: generatedAnswer,
@@ -370,6 +379,7 @@ export async function runGoldenSetBenchmark(
           refusalPhrase: DEFAULT_REFUSAL_PHRASE,
         });
       }
+      turn.finish();
 
       const actuallyRefused =
         refusal.shouldRefuse ||
@@ -1007,6 +1017,8 @@ export async function runArabicDialectBenchmark(
     gateway?: IModelGateway;
     /** Every generated dialect answer with its retrieved sources (#604). */
     onAnswer?: (answer: FaithfulnessInput) => void;
+    /** Each reply's TTFT, latency and cost from the turn's start (#617). */
+    onReply?: ReplyRecorder;
   } = {},
 ): Promise<ArabicBenchmarkReport & { clarify: ClarifyBenchmarkReport }> {
   const queryRewrite = options.queryRewrite ?? true;
@@ -1048,6 +1060,12 @@ export async function runArabicDialectBenchmark(
     // questions on: grounded or loosely related sources reach the model.
     const answerQuestion = async (question: string) => {
       if (options.budget?.isExhausted()) throw budgetStop();
+      const turn = startReplyTurn({
+        record: options.onReply,
+        model,
+        calculateCost: (name, prompt, completion) =>
+          gateway.calculateCost(name, prompt, completion),
+      });
       // Each case is a first turn: rewritten before retrieval, as in chat.
       const rewrite = queryRewrite
         ? await rewriteFirstTurnQuery({
@@ -1058,6 +1076,7 @@ export async function runArabicDialectBenchmark(
               options.budget?.charge(
                 usage.promptTokens + usage.completionTokens,
               );
+              turn.addCost(usage.estimatedCostUsd);
             },
           })
         : null;
@@ -1089,6 +1108,7 @@ export async function runArabicDialectBenchmark(
         chunkCount: retrieval.chunks.length,
       });
       if (refusal.shouldRefuse && !weakTurn) {
+        turn.finish();
         return {
           contexts: [],
           response: {
@@ -1101,26 +1121,26 @@ export async function runArabicDialectBenchmark(
         };
       }
 
-      const stream = await gateway.streamText({
-        workspaceId: orgId,
-        agentId,
-        model,
-        temperature: 0.2,
-        maxTokens: 300,
-        systemInstructions: buildGroundedSystemPrompt({
-          baseInstructions:
-            "You are a customer support assistant for Saudi businesses. Answer concisely using only the provided source excerpts and cite every claim with [n].",
-          refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
-          chunks: retrieval.chunks,
-          replyStyle: "mirror",
-          clarify: { mode: "allowed", weakContext: weakTurn },
+      const stream = await gateway.streamText(
+        turn.instrument({
+          workspaceId: orgId,
+          agentId,
+          model,
+          temperature: 0.2,
+          maxTokens: 300,
+          systemInstructions: buildGroundedSystemPrompt({
+            baseInstructions:
+              "You are a customer support assistant for Saudi businesses. Answer concisely using only the provided source excerpts and cite every claim with [n].",
+            refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
+            chunks: retrieval.chunks,
+            replyStyle: "mirror",
+            clarify: { mode: "allowed", weakContext: weakTurn },
+          }),
+          messages: [{ role: "user", content: question }],
         }),
-        messages: [{ role: "user", content: question }],
-      });
-      let text = "";
-      for await (const delta of stream.textStream) {
-        text += delta;
-      }
+      );
+      const text = await turn.readText(stream);
+      turn.finish();
       // As in chat: a weak turn may only ask or refuse.
       const override = refusal.shouldRefuse
         ? weakTurnOverride({
