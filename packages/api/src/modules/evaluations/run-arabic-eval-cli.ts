@@ -44,7 +44,7 @@ import { formatReplyLine, recordReplies } from "./reply-metrics";
 import {
   createRerankStats,
   formatRerankerComparison,
-  snapshotRerankStats,
+  createSuiteReranker,
   summarizeRerankerRun,
   withRerankStats,
 } from "./reranker-eval";
@@ -195,10 +195,13 @@ async function main(): Promise<number> {
     const compareChunks = process.argv.includes("--chunk-context-compare");
     const compareRerankers = process.argv.includes("--reranker-compare");
     // #605: the off baseline is the main run, timed through the pass-through.
-    const offStats = createRerankStats();
-    let offDialectStats = offStats;
     const { createPassThroughReranker, RERANK_TIMEOUT_MS } =
       await import("../retrieval/rerank");
+    const offSuite = createSuiteReranker((stats) =>
+      withRerankStats(createPassThroughReranker(), stats, {
+        timeoutMs: RERANK_TIMEOUT_MS,
+      }),
+    );
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
@@ -206,12 +209,8 @@ async function main(): Promise<number> {
       ...(compareChunks ? { chunkContext: false } : {}),
       ...(compareRerankers
         ? {
-            reranker: withRerankStats(createPassThroughReranker(), offStats, {
-              timeoutMs: RERANK_TIMEOUT_MS,
-            }),
-            onDialectCasesDone: () => {
-              offDialectStats = snapshotRerankStats(offStats);
-            },
+            reranker: offSuite.reranker,
+            onDialectCasesDone: offSuite.endDialect,
           }
         : {}),
       maxCases: caps.maxCases,
@@ -260,7 +259,7 @@ async function main(): Promise<number> {
         budget,
         gateway,
         baseline: run,
-        offDialectStats: () => offDialectStats,
+        offStats: offSuite.dialect,
       });
     }
     extra += formatBudgetLine(budget, { run: run.cases.length, total });
@@ -320,7 +319,7 @@ async function runRerankerComparison(input: {
   gateway: Parameters<typeof withTokenBudget>[0];
   baseline: ArabicBenchmarkReport;
   /** The off baseline's stats over its dialect cases only. */
-  offDialectStats: () => ReturnType<typeof createRerankStats>;
+  offStats: ReturnType<typeof createRerankStats>;
 }): Promise<string> {
   const { runArabicDialectBenchmark } = await import("./benchmark-runner");
   const { createRerankerForMode, liveRerankerMode } =
@@ -346,7 +345,7 @@ async function runRerankerComparison(input: {
   const off = summarizeRerankerRun({
     mode: "off",
     report: input.baseline,
-    stats: input.offDialectStats(),
+    stats: input.offStats,
     arEnCaseIds,
   });
   const candidates = [];
@@ -356,14 +355,6 @@ async function runRerankerComparison(input: {
       notes.push(`_Reranker \`${mode}\`: provider not live, skipped._`);
       continue;
     }
-    const stats = createRerankStats();
-    // Reserved before each call (an upper bound: every candidate in full
-    // plus the output cap), so the token cap holds; never charged after.
-    const reranker = createRerankerForMode(mode, {
-      onCost: (cost) => {
-        stats.costUsd += cost.costUsd;
-      },
-    });
     // Reserved before each call: the full prompt (every candidate untrimmed,
     // passage labels) by the gateway's conservative estimator plus the output
     // cap, so the token cap holds; never charged after.
@@ -381,8 +372,18 @@ async function runRerankerComparison(input: {
           ].join("\n"),
         ]) + LLM_RERANK_MAX_OUTPUT_TOKENS,
       );
-    // Dialect cases only: the clarify set after them uses the same reranker.
-    let dialectStats = stats;
+    // Dialect and clarify calls keep separate stats (and costs).
+    const suite = createSuiteReranker((stats) =>
+      withRerankStats(
+        createRerankerForMode(mode, {
+          onCost: (cost) => {
+            stats.costUsd += cost.costUsd;
+          },
+        }),
+        stats,
+        { timeoutMs: RERANK_TIMEOUT_MS, reserve },
+      ),
+    );
     const run = await runArabicDialectBenchmark({
       datasetPath: input.datasetPath,
       model: input.model,
@@ -390,14 +391,9 @@ async function runRerankerComparison(input: {
       budget: input.budget,
       gateway: input.gateway,
       queryRewrite: input.queryRewrite,
-      reranker: withRerankStats(reranker, stats, {
-        timeoutMs: RERANK_TIMEOUT_MS,
-        reserve,
-      }),
+      reranker: suite.reranker,
       rerankCandidates: rerankCandidateCount(mode, DEFAULT_RETRIEVAL_LIMIT),
-      onDialectCasesDone: () => {
-        dialectStats = snapshotRerankStats(stats);
-      },
+      onDialectCasesDone: suite.endDialect,
     });
     // A token cap hit mid-run leaves fewer cases: not a fair comparison.
     if (run.cases.length !== input.baseline.cases.length) {
@@ -410,7 +406,7 @@ async function runRerankerComparison(input: {
       summarizeRerankerRun({
         mode,
         report: run,
-        stats: dialectStats,
+        stats: suite.dialect,
         arEnCaseIds,
       }),
     );

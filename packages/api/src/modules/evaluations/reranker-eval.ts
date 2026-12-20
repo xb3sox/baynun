@@ -82,9 +82,25 @@ export function withRerankStats(
   };
 }
 
-/** A copy of the stats so far; later calls don't change it. */
-export function snapshotRerankStats(stats: RerankStats): RerankStats {
-  return { ...stats, latenciesMs: [...stats.latenciesMs] };
+/**
+ * A reranker whose calls land in the dialect stats until `endDialect`, then
+ * in separate clarify stats. Each call keeps the stats (and cost callback)
+ * of the suite that started it, so a late dialect call still counts there.
+ */
+export function createSuiteReranker(make: (stats: RerankStats) => IReranker): {
+  reranker: IReranker;
+  dialect: RerankStats;
+  endDialect: () => void;
+} {
+  const dialect = createRerankStats();
+  let active = make(dialect);
+  return {
+    reranker: { rerank: (input) => active.rerank(input) },
+    dialect,
+    endDialect: () => {
+      active = make(createRerankStats());
+    },
+  };
 }
 
 /** Nearest-rank 95th percentile; 0 for no samples. */

@@ -4,9 +4,9 @@ import {
   RERANKER_MAX_ADDED_P95_MS,
   RERANKER_MIN_GAIN,
   createRerankStats,
+  createSuiteReranker,
   formatRerankerComparison,
   p95,
-  snapshotRerankStats,
   summarizeRerankerRun,
   withRerankStats,
 } from "./reranker-eval";
@@ -63,15 +63,24 @@ const input = {
   minScoreThreshold: 0,
 };
 
-describe("snapshotRerankStats", () => {
-  it("is not changed by later calls", () => {
-    const stats = createRerankStats();
-    stats.latenciesMs.push(5);
-    const snap = snapshotRerankStats(stats);
-    stats.latenciesMs.push(900);
-    stats.costUsd = 1;
-    expect(snap.latenciesMs).toEqual([5]);
-    expect(snap.costUsd).toBe(0);
+describe("createSuiteReranker", () => {
+  it("keeps a late dialect call's cost in the dialect stats", async () => {
+    const pending: Array<() => void> = [];
+    const suite = createSuiteReranker((stats) => ({
+      rerank: () =>
+        new Promise((resolve) =>
+          pending.push(() => {
+            stats.costUsd += 0.01;
+            resolve([]);
+          }),
+        ),
+    }));
+    const dialectCall = suite.reranker.rerank(input);
+    suite.endDialect();
+    const clarifyCall = suite.reranker.rerank(input);
+    for (const settle of pending) settle();
+    await Promise.all([dialectCall, clarifyCall]);
+    expect(suite.dialect.costUsd).toBeCloseTo(0.01);
   });
 });
 
