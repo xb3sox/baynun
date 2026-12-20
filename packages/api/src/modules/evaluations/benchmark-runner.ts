@@ -1118,10 +1118,12 @@ export async function runArabicDialectBenchmark(
               turn.addCost(usage.estimatedCostUsd);
             },
           });
-          // Dropped for a grounded original search (#617): it added no
-          // latency to the turn, so it is not a fallback either.
+          // Dropped for a grounded original search (#617): billed, but not
+          // on the reply's path and not a fallback.
           rewrites.push(
-            dropped.aborted ? { status: "skipped", latencyMs: 0 } : rewrite,
+            dropped.aborted
+              ? { status: "dropped", latencyMs: rewrite.latencyMs }
+              : rewrite,
           );
           return rewrite.queries;
         },

@@ -2147,7 +2147,12 @@ async function runGroundedChatTurn(
         : dropped,
       onUsage: recordRewriteUsage,
     });
-    meter.add("rewrite", { durationMs: firstTurnRewrite.latencyMs });
+    // Dropped for a grounded search (#617): its time was not on the reply's
+    // path, and it is no fallback.
+    const wasDropped = dropped.aborted;
+    if (!wasDropped) {
+      meter.add("rewrite", { durationMs: firstTurnRewrite.latencyMs });
+    }
     if (firstTurnRewrite.status !== "skipped") {
       dispatchSpanNonBlocking(traceProvider, {
         workspaceId: input.workspaceId,
@@ -2157,7 +2162,7 @@ async function runGroundedChatTurn(
         model: firstTurnRewrite.model,
         input: { reasons: firstTurnRewrite.reasons },
         output: {
-          status: firstTurnRewrite.status,
+          status: wasDropped ? "dropped" : firstTurnRewrite.status,
           queryCount: firstTurnRewrite.queries.length,
         },
         durationMs: firstTurnRewrite.latencyMs,
