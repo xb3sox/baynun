@@ -1,7 +1,8 @@
 /**
  * Issue #617: every reply records per-step timing and token cost, and the
  * default pipeline stays within its budget. Fake providers only: a mock
- * model streams, the rewrite answers at once and retrieval is fixed.
+ * model streams, the rewrite answers at once and retrieval is fixed; the
+ * last test adds simulated provider delays.
  */
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,13 @@ const spans = vi.hoisted(() => [] as TraceSpanInput[]);
 const retrieval = vi.hoisted(() => ({ isEmpty: false }));
 /** The reply stream breaks after its first delta (an incomplete turn). */
 const stream = vi.hoisted(() => ({ breaks: false, isSilent: false }));
+/** Simulated provider delays (ms) and the rewrite's answer; null: fixed. */
+const fake = vi.hoisted(() => ({
+  rewriteMs: 0,
+  retrieveMs: 0,
+  rewriteText: null as string | null,
+  retrieveCalls: 0,
+}));
 
 const USAGE = {
   inputTokens: {
@@ -39,12 +47,17 @@ const USAGE = {
 /** Rewrites answer at once; replies stream six deltas, 20ms apart. */
 function fakeModel() {
   return new MockLanguageModelV4({
-    doGenerate: async () => ({
-      content: [{ type: "text", text: "standalone query" }],
-      finishReason: { unified: "stop", raw: undefined },
-      usage: USAGE,
-      warnings: [],
-    }),
+    doGenerate: async () => {
+      await new Promise((r) => setTimeout(r, fake.rewriteMs));
+      return {
+        content: [
+          { type: "text", text: fake.rewriteText ?? "standalone query" },
+        ],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: USAGE,
+        warnings: [],
+      };
+    },
     doStream: async () => {
       let i = 0;
       return {
@@ -98,6 +111,8 @@ vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
     retrieveWorkspaceChunks: async (
       input: Parameters<typeof actual.retrieveWorkspaceChunks>[0],
     ) => {
+      fake.retrieveCalls += 1;
+      await new Promise((r) => setTimeout(r, fake.retrieveMs));
       input.onEmbeddingUsage?.({ tokens: 8, costUsd: 0.000001 });
       return {
         chunks: retrieval.isEmpty
@@ -214,15 +229,18 @@ describe("reply budget (fake providers, real Postgres)", () => {
         completionTokens: 5,
       });
       expect(reply.steps.generate.costUsd).toBeGreaterThan(0);
-      expect(reply.steps.retrieve.promptTokens).toBe(8);
       expect(reply.steps.rerank.durationMs).toBe(1);
       expect(reply.steps.checks.durationMs).toBeGreaterThanOrEqual(0);
       expect(reply.costUsd).toBeCloseTo(
         REPLY_STEPS.reduce((sum, step) => sum + reply.steps[step].costUsd, 0),
       );
     }
-    // Follow-ups rewrite the query: its tokens and cost count.
+    // The first turn searches once.
+    expect(replies[0]!.steps.retrieve.promptTokens).toBe(8);
+    // Follow-ups rewrite the query: its tokens and cost count, and the
+    // visitor's own words were searched meanwhile, so both searches count.
     for (const reply of replies.slice(1)) {
+      expect(reply.steps.retrieve.promptTokens).toBe(16);
       expect(reply.steps.rewrite.completionTokens).toBe(5);
       expect(reply.steps.rewrite.costUsd).toBeGreaterThan(0);
     }
@@ -275,4 +293,48 @@ describe("reply budget (fake providers, real Postgres)", () => {
     expect(reply!.steps.generate.costUsd).toBeGreaterThan(0);
     expect(reply!.steps.retrieve.promptTokens).toBe(8);
   }, 30_000);
+  it("overlaps the rewrite with retrieval and skips it when not needed (simulated delays)", async () => {
+    // Real providers take hundreds of ms per call (live evals, #617): the
+    // rewrite and the search are as slow as each other here.
+    const DELAY_MS = 600;
+    fake.rewriteMs = DELAY_MS;
+    fake.retrieveMs = DELAY_MS;
+    const timed = async (content: string, isFollowUp: boolean) => {
+      const before = spans.filter((s) => s.spanName === "chat.budget").length;
+      const calls = fake.retrieveCalls;
+      await turn(content, isFollowUp);
+      const [reply] = (await budgetSpans(before + 1)).slice(before);
+      return { reply: reply!, searches: fake.retrieveCalls - calls };
+    };
+    try {
+      // A clean first turn: one search, no rewrite.
+      const baseline = await timed("When are you open?", false);
+      expect(baseline.searches).toBe(1);
+
+      // A self-contained follow-up is searched as typed: no rewrite call.
+      const standalone = await timed(
+        "How much does a dental cleaning cost",
+        true,
+      );
+      expect(standalone.searches).toBe(1);
+      expect(standalone.reply.steps.rewrite.costUsd).toBe(0);
+      expect(standalone.reply.ttftMs!).toBeLessThan(
+        baseline.reply.ttftMs! + DELAY_MS / 2,
+      );
+
+      // A follow-up rewritten to the same words reuses the search that
+      // ran during the rewrite: serial would add a whole search.
+      fake.rewriteText = "And on Friday?";
+      const unchanged = await timed("And on Friday?", true);
+      expect(unchanged.searches).toBe(1);
+      expect(unchanged.reply.steps.rewrite.costUsd).toBeGreaterThan(0);
+      expect(unchanged.reply.ttftMs!).toBeLessThan(
+        baseline.reply.ttftMs! + DELAY_MS / 2,
+      );
+    } finally {
+      fake.rewriteMs = 0;
+      fake.retrieveMs = 0;
+      fake.rewriteText = null;
+    }
+  }, 60_000);
 });
