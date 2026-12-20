@@ -45,6 +45,10 @@ import {
   createFakeTextToSpeech,
 } from "../modules/voice/fake";
 import {
+  hasLiveVoiceReservation,
+  WEB_CALL_PROVIDER,
+} from "../modules/voice/metering";
+import {
   setVoiceNumberVerifier,
   setVoiceProviders,
 } from "../modules/voice/providers";
@@ -504,6 +508,56 @@ describe("outbound AI call campaigns (issue #530)", () => {
 
       // The live call ends: its minutes return and later passes dial.
       await db.delete(voiceCall).where(eq(voiceCall.id, live!.id));
+    });
+
+    it("counts only reservations that can still come back as live (#903)", async () => {
+      const now = new Date();
+      const since = new Date(now.getTime() - 35 * MINUTE);
+      const base = {
+        workspaceId: orgA,
+        fromNumber: numberA.phoneNumber,
+        toNumber: people.booker!.phone,
+        allowedMinutes: 30,
+      };
+      const rows = await db
+        .insert(voiceCall)
+        .values([
+          // Abandoned widget call: the meter bills only what it used.
+          {
+            ...base,
+            provider: WEB_CALL_PROVIDER,
+            providerCallId: `stale-web-${RUN_ID}`,
+            status: "in_progress",
+            startedAt: new Date(now.getTime() - 20 * MINUTE),
+            updatedAt: new Date(now.getTime() - 10 * MINUTE),
+          },
+          // Older than a lost call: never ends on its own.
+          {
+            ...base,
+            provider: "sip",
+            providerCallId: `lost-${RUN_ID}`,
+            status: "ringing",
+            startedAt: new Date(now.getTime() - 40 * MINUTE),
+          },
+        ])
+        .returning({ id: voiceCall.id });
+      expect(await hasLiveVoiceReservation(orgA, since, now)).toBe(false);
+
+      const [fresh] = await db
+        .insert(voiceCall)
+        .values({
+          ...base,
+          provider: "sip",
+          providerCallId: `fresh-${RUN_ID}`,
+          status: "ringing",
+          startedAt: now,
+        })
+        .returning({ id: voiceCall.id });
+      expect(await hasLiveVoiceReservation(orgA, since, now)).toBe(true);
+
+      await db
+        .delete(voiceCall)
+        .where(inArray(voiceCall.id, [...rows.map((r) => r.id), fresh!.id]));
     });
 
     it("calls each queued contact once from the campaign's number", async () => {

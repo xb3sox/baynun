@@ -33,7 +33,7 @@ import {
   recordVoiceOptOut,
 } from "./consent";
 import { getVoiceDialer } from "./dialer";
-import { getVoiceMinuteQuota } from "./metering";
+import { getVoiceMinuteQuota, hasLiveVoiceReservation } from "./metering";
 import { getVoiceProviders } from "./providers";
 
 import type { TranscriptLine } from "../analysis/extract";
@@ -508,17 +508,14 @@ async function processContact(
     const allowedMinutes = Math.min(quota.remaining, MAX_CALL_MINUTES);
     if (allowedMinutes <= 0) {
       // Live calls may still return reserved minutes: wait, do not fail.
-      const [live] = await tx
-        .select({ id: voiceCall.id })
-        .from(voiceCall)
-        .where(
-          and(
-            eq(voiceCall.workspaceId, row.workspaceId),
-            inArray(voiceCall.status, ["ringing", "in_progress"]),
-          ),
-        )
-        .limit(1);
-      return live ? ("quota_busy" as const) : ("no_minutes" as const);
+      // A call older than a lost one cannot, so this never waits forever.
+      const isBusy = await hasLiveVoiceReservation(
+        row.workspaceId,
+        new Date(now.getTime() - LOST_CALL_MS),
+        now,
+        tx,
+      );
+      return isBusy ? ("quota_busy" as const) : ("no_minutes" as const);
     }
     const [claimedRow] = await tx
       .update(voiceCampaignContact)
