@@ -111,3 +111,14 @@ describe("llms.txt (#591)", () => {
     expect(live).not.toContain("Online payment isn't open yet");
   });
 });
+
+describe("appointment wording (#909)", () => {
+  it("never says the agent books appointments", () => {
+    const published = { ...input, pricesPublished: true };
+    const booking = /\bbook(?:s|ed|ing|ings)?\b/i;
+    expect(JSON.stringify(buildPricingManifest(published))).not.toMatch(
+      booking,
+    );
+    expect(buildLlmsTxt(published)).not.toMatch(booking);
+  });
+});

@@ -68,3 +68,21 @@ describe("Arabic no-code wording", () => {
     },
   );
 });
+
+/**
+ * #909 (owner decision in #121): the agent records an appointment request that
+ * the team confirms. Marketing and billing copy never says it books.
+ */
+const BOOKING = {
+  ar: /حجز|حجوزات|يحجز|نحجز/,
+  en: /\bbook(?:s|ed|ing|ings)?\b/i,
+} as const;
+
+describe.each(LOCALES)("no booking claim (%s)", (locale) => {
+  it.each(["marketing", "billing"])("%s never says the agent books", (ns) => {
+    const offenders = collect(read(locale, ns))
+      .filter(({ value }) => BOOKING[locale].test(value))
+      .map(({ key, value }) => `${key} = "${value}"`);
+    expect(offenders).toEqual([]);
+  });
+});
