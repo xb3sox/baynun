@@ -28,6 +28,7 @@ flag, so flipping it changes all three together.
 | `zatcaLive`        | `false` | Any ZATCA / e-invoicing wording (no copy uses it yet)                                                                                               | ZATCA e-invoicing (Fatoora) integration live and onboarded for production                                    | None: only a phase 1 format tax invoice exists in the dashboard; no marketing claim is made about it                |
 | `pdplReviewed`     | `false` | Security note saying a legal review checked personal-data handling against the PDPL                                                                 | A written legal review of personal-data handling against the Saudi PDPL, filed under `docs/`                 | None                                                                                                                |
 | `hasCustomerProof` | `false` | Any customer logos, quotes, ratings or usage numbers (none exist yet)                                                                               | Real customers' written consent to be named, and the quote, logo or number on file                           | None: the landing shows no customers and labels its demo as sample data                                             |
+| `dataResidency`    | `false` | Any hosting country or region in marketing, help or legal copy                                                                                      | Production and backups confirmed in the named location (#121)                                                | None: FAQ `residency`, help `privacy-and-data` and the legal drafts say the location isn't published yet            |
 
 ## Prices without online payment (#121)
 
@@ -107,6 +108,12 @@ uses compliance wording.
 
 Not claimed (no evidence yet): encryption of all data at rest, data residency,
 penetration tests, uptime SLAs, any certification.
+
+Data residency: owner decision 2026-12-19 (#121, #911). Marketing, help and
+legal copy names no hosting country or region until production and backups
+are confirmed; it says the location isn't published yet and to contact us.
+`apps/web/src/config/claims.test.ts` fails on a hosting-location claim while
+`dataResidency` is off.
 
 ## Sub-processors
 

@@ -22,6 +22,11 @@ export interface Claims {
   readonly pdplReviewed: boolean;
   /** Real, consented customer proof (logos, quotes, numbers) exists. */
   readonly hasCustomerProof: boolean;
+  /**
+   * Where customer data is hosted is published (country or region). Off
+   * until production and backups are confirmed (#121, #911).
+   */
+  readonly dataResidency: boolean;
 }
 
 export type ClaimFlag = keyof Claims;
@@ -37,6 +42,7 @@ export const claims: Claims = {
   zatcaLive: false,
   pdplReviewed: false,
   hasCustomerProof: false,
+  dataResidency: false,
 };
 
 /**
@@ -66,6 +72,7 @@ export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
   zatcaLive: [],
   pdplReviewed: ["landing.security.note"],
   hasCustomerProof: [],
+  dataResidency: [],
 };
 
 /**
@@ -91,4 +98,6 @@ export const CLAIM_PATTERNS: Record<ClaimFlag, RegExp> = {
     /\bcompliant\b|\bcertified\b|legal review|متوافق|معتمد|جهة قانونية|مراجعة قانونية/i,
   hasCustomerProof:
     /trusted by|testimonial|customers say|\d[\d,]*\+? (?:businesses|companies|customers)|يثق ب|عملاؤنا يقولون|شهادات العملاء/i,
+  dataResidency:
+    /\b(?:is|are) hosted (?:in|inside|within)\b|\bhosted in (?:Saudi Arabia|the Kingdom|KSA)\b|\bDammam\b|تُستضاف[^.؟\n]*(?:داخل|في) (?:المملكة|السعودية)|مستضافة (?:داخل|في) (?:المملكة|السعودية)|الدمام|\|\s*(?:Saudi Arabia|KSA|السعودية)[^|\n]*\|\s*$/im,
 };
