@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Purpose: rules and workflow for AI agents in this repo. Last reviewed: 2026-12-15.
+Purpose: rules and workflow for AI agents in this repo. Last reviewed: 2026-12-21.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -65,6 +65,18 @@ GitHub is the source of truth: issues hold the goal, **Done when** (measurable) 
 No paid-API fallback; tests and CI never call real paid providers.
 
 Exception (owner-approved): `ragas-benchmark.yml` nightly/manual runs, its owner-applied `ragas` PR label, and its spend-capped `live_evals` workflow_dispatch may call the configured paid provider (`live_evals` may pick OpenAI, Google or Anthropic for chat via its `provider` input; embeddings stay OpenAI); never on push or unlabelled pull requests.
+
+## Issues and board
+
+Keep the tracker small and scannable. Templates: `.github/ISSUE_TEMPLATE/` (Task, Bug), `.github/pull_request_template.md`.
+
+- **One issue = one outcome = one PR.** Title `type(scope): verb + outcome`, ≤ 70 chars. Body: `### Goal` (1–3 lines), `### Done when` (testable checkboxes), `### Context` (files, links, out of scope). No repeated workflow rules, model names or bot footers.
+- **Labels:** one type (`type:feature|bug|chore|docs|decision`, or `epic`) plus `human` when only the owner can do it. Workflow labels: `agent` (owner only, starts the runner), `blocked`, `codex-fixed`. Optional `area:*`. `legacy:*` labels are history only; never apply them.
+- **Board** (Project "Baynun"): Status (Todo → In Progress → In Review → Done; Blocked), Priority (P0 → P3), Epic, Size. Every open task is a sub-issue of one epic.
+- **Milestone = scope:** M2 Parity (beta) → M3 Public launch → Later (post-launch). Every open task has one.
+- **Dependencies:** native "Blocked by" links, not text.
+- **Duplicates / obsolete:** close with a comment linking the surviving issue or the PR that made it moot (close as duplicate / not planned). Never delete issues.
+- **Splits:** new work found while building gets its own issue linked from the PR; don't grow the open one.
 
 ## Where to look first
 
