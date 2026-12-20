@@ -51,7 +51,7 @@ import {
 } from "../integrations/knowledge-sync";
 import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
 import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
-import { chunkEmbeddingText } from "./chunker";
+import { chunkEmbeddingText, isChunkContextEnabled } from "./chunker";
 import {
   crawlWebsite,
   isStorePolicyUrl,
@@ -939,13 +939,16 @@ export async function processSourceIngestion(
       ? expectedSourceEmbeddingModel(source.embeddingModel)
       : source.embeddingModel;
     const origin = configuredEmbeddingOrigin();
+    // #623: vectors embedded with title + heading are only reused in that mode.
+    const chunkContext = isChunkContextEnabled();
 
     if (
       wasAlreadyReady &&
       parsed.contentHash === previousHash &&
       source.embeddingModel === expectedModel &&
       source.embeddingDimensions === expectedDims &&
-      (!!deps.embedder || isConfiguredEmbeddingOrigin(source))
+      (!!deps.embedder || isConfiguredEmbeddingOrigin(source)) &&
+      hasChunkContextMark(source.metadata) === chunkContext
     ) {
       await leasedTransaction(input, async (tx) => {
         await tx
@@ -954,7 +957,7 @@ export async function processSourceIngestion(
           // website's skipped pages or title).
           .set({
             status: "ready",
-            metadata: effectiveSource.metadata,
+            metadata: markChunkContext(effectiveSource.metadata, chunkContext),
             lastSyncedAt: new Date(),
           })
           .where(eq(dataSource.id, source.id));
@@ -1005,7 +1008,13 @@ export async function processSourceIngestion(
       )
       .limit(1);
 
-    if (duplicate) {
+    // With chunk context on, vectors carry their own source's title, so
+    // another source's are never cloned; with it off, only bare vectors are.
+    if (
+      duplicate &&
+      !chunkContext &&
+      !hasChunkContextMark(duplicate.metadata)
+    ) {
       const clonedCount = await leasedTransaction(input, async (tx) => {
         if (checkedBytes !== undefined) {
           await assertReadingFitsStorage(tx, source, checkedBytes);
@@ -1060,7 +1069,7 @@ export async function processSourceIngestion(
             status: "ready",
             name: effectiveSource.name,
             type: effectiveSource.type,
-            metadata: effectiveSource.metadata,
+            metadata: markChunkContext(effectiveSource.metadata, false),
             contentHash: parsed.contentHash,
             embeddingModel: duplicate.embeddingModel,
             embeddingDimensions: duplicate.embeddingDimensions,
@@ -1239,7 +1248,7 @@ export async function processSourceIngestion(
           status: "ready",
           name: effectiveSource.name,
           type: effectiveSource.type,
-          metadata: effectiveSource.metadata,
+          metadata: markChunkContext(effectiveSource.metadata, chunkContext),
           contentHash: parsed.contentHash,
           embeddingModel: embeddingModelName,
           embeddingDimensions: expectedDims,
@@ -1946,4 +1955,22 @@ export async function ingestInlineKnowledgeSource(input: {
     statusCode,
     outcome,
   };
+}
+
+/** Whether a source's vectors were embedded with chunk context (#623). */
+function hasChunkContextMark(
+  metadata: Record<string, unknown> | null | undefined,
+): boolean {
+  return metadata?.chunkContext === true;
+}
+
+/** The metadata with the chunk-context mark set, or removed when off. */
+function markChunkContext<T extends Record<string, unknown> | null | undefined>(
+  metadata: T,
+  on: boolean,
+): T | Record<string, unknown> {
+  if (on) return { ...metadata, chunkContext: true };
+  if (!metadata || !("chunkContext" in metadata)) return metadata;
+  const { chunkContext: _dropped, ...rest } = metadata;
+  return rest;
 }

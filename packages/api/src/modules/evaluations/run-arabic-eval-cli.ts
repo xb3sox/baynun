@@ -220,7 +220,7 @@ async function main(): Promise<number> {
       });
       // A token cap hit mid-run leaves fewer cases: not a fair comparison.
       extra +=
-        withContext.cases.length === run.cases.length
+        run.cases.length > 0 && withContext.cases.length === run.cases.length
           ? formatChunkContextComparison(compareChunkContext(run, withContext))
           : `\n_Chunk-context experiment (#623): stopped by the token cap after ${withContext.cases.length} of ${run.cases.length} cases; no verdict._\n`;
     }

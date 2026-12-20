@@ -38,7 +38,10 @@ const CHUNKS = [
   { content: "تنظيف الأسنان 200 ريال", heading: "الأسعار" },
 ];
 
-function fakeDeps(embedded: string[]): IndexerDependencies {
+function fakeDeps(
+  embedded: string[],
+  contentHash = `chunkctx_${generateId()}`,
+): IndexerDependencies {
   return {
     parser: {
       supportsContentType: () => true,
@@ -52,7 +55,7 @@ function fakeDeps(embedded: string[]): IndexerDependencies {
           })),
           totalPages: CHUNKS.length,
           extractedTablesCount: 0,
-          contentHash: `chunkctx_${generateId()}`,
+          contentHash,
           executionDurationMs: 1,
         }),
     },
@@ -73,7 +76,7 @@ function fakeDeps(embedded: string[]): IndexerDependencies {
   };
 }
 
-async function indexOne(embedded: string[]) {
+async function indexOne(embedded: string[], contentHash?: string) {
   const sourceId = generateId();
   await db.insert(dataSource).values({
     id: sourceId,
@@ -89,7 +92,7 @@ async function indexOne(embedded: string[]) {
   await db
     .insert(ingestionJob)
     .values({ workspaceId: orgId, sourceId, idempotencyKey: sourceId });
-  const result = await claimAndProcessNextJob(fakeDeps(embedded), {
+  const result = await claimAndProcessNextJob(fakeDeps(embedded, contentHash), {
     workspaceId: orgId,
   });
   expect(result?.status).toBe("ready");
@@ -140,5 +143,24 @@ describe("chunk-context experiment in the indexer (#623)", () => {
       CHUNKS.map((c) => `clinic-faq\n${c.heading}\n\n${c.content}`),
     );
     expect(stored).toEqual(CHUNKS);
+  });
+
+  it("never reuses vectors embedded in the other mode", async () => {
+    const hash = `chunkctx_same_${generateId()}`;
+    vi.stubEnv("KNOWLEDGE_CHUNK_CONTEXT", "");
+    await indexOne([], hash);
+    // Same text, flag now on: embedded again with context, not cloned.
+    vi.stubEnv("KNOWLEDGE_CHUNK_CONTEXT", "true");
+    const withContext: string[] = [];
+    await indexOne(withContext, hash);
+    expect(withContext).toHaveLength(CHUNKS.length);
+    expect(withContext[0]).toContain("clinic-faq\n");
+    const [marked] = await db
+      .select({ metadata: dataSource.metadata })
+      .from(dataSource)
+      .where(eq(dataSource.contentHash, hash))
+      .orderBy(asc(dataSource.createdAt))
+      .offset(1);
+    expect(marked?.metadata).toMatchObject({ chunkContext: true });
   });
 });
