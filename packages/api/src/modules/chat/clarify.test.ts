@@ -378,6 +378,22 @@ describe("underspecified clarify instruction", () => {
 });
 
 describe("weakTurnOverride keeps a translated refusal (issue #916)", () => {
+  it("replaces a refusal that goes on to answer from weak sources", () => {
+    const refusalPhrase = "عذراً، لم أتمكن من التحقق من ذلك.";
+    for (const rawModelText of [
+      "I could not verify that, but the clinic is open every day.",
+      "لم أتمكن من التحقق من ذلك، لكن العيادة مفتوحة يومياً.",
+    ]) {
+      expect(
+        weakTurnOverride({
+          rawModelText,
+          refusalPhrase,
+          handoffReply: "A teammate will take over.",
+        }),
+      ).toBe(refusalPhrase);
+    }
+  });
+
   it("keeps the model's refusal in the customer's language", () => {
     expect(
       weakTurnOverride({

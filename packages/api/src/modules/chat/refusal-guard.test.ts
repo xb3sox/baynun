@@ -193,6 +193,12 @@ describe("isRefusalReply (issue #916: the chat's refusal check)", () => {
     "لم أتمكن من التحقق من موعدك، لكن العيادة تفتح الساعة 9 صباحاً [1].",
     "Unfortunately we cannot verify insurance cards online. Please bring your card to the clinic, where the front desk checks it before your visit and explains what your policy covers for cleaning, fillings and orthodontics, so there are no surprises later.",
     "",
+    // Codex review: a refusal with an unsupported answer is an answer.
+    "I could not verify that, but the clinic is open every day.",
+    "I couldn't verify that. The clinic is open every day.",
+    "Sorry, I don't have that information; we deliver everywhere in Riyadh.",
+    "لم أتمكن من التحقق من ذلك، لكن العيادة مفتوحة يومياً.",
+    "ما قدرت أتأكد بس العيادة تفتح كل يوم.",
   ])("leaves an answer that only reads alike: %s", (reply) => {
     expect(isRefusalReply(reply, phrase)).toBe(false);
   });
