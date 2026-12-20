@@ -36,7 +36,7 @@ import type { ContactReflection, TranscriptLine } from "../analysis/extract";
 import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
-import type { ReplyRecorder } from "./reply-metrics";
+import type { ReplyRecorder } from "./reply-turn";
 import type {
   MultiSessionScore,
   MultiSessionSummary,

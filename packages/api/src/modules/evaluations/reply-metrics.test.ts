@@ -7,9 +7,9 @@ import {
   formatReplyMetricsReport,
   parseReplyMetrics,
   replyMetricsSink,
-  startReplyTurn,
   summarizeReplies,
 } from "./reply-metrics";
+import { startReplyTurn } from "./reply-turn";
 
 import type { IModelGateway, StreamGenerationInput } from "../core/contracts";
 import type { ReplyMetric } from "./reply-metrics";

@@ -49,7 +49,7 @@ import {
   isFeedbackCase,
   toStoredFeedbackResult,
 } from "./feedback-cases";
-import { startReplyTurn } from "./reply-metrics";
+import { startReplyTurn } from "./reply-turn";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -60,7 +60,7 @@ import {
 
 import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
-import type { ReplyRecorder } from "./reply-metrics";
+import type { ReplyRecorder } from "./reply-turn";
 import type { AgentResponder, CustomerSimulator } from "./scenario-play";
 import type {
   EvalRunStatus,

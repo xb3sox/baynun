@@ -58,7 +58,7 @@ import {
   analyzeCitations,
   createRagasEvaluationProvider,
 } from "./ragas-evaluator";
-import { startReplyTurn } from "./reply-metrics";
+import { startReplyTurn } from "./reply-turn";
 
 import type {
   EvaluationFixture,
@@ -76,7 +76,7 @@ import type {
   ArabicCaseResponse,
   ArabicKnowledgeChunk,
 } from "./golden-arabic";
-import type { ReplyRecorder } from "./reply-metrics";
+import type { ReplyRecorder } from "./reply-turn";
 
 export const goldenSetSchema = z.object({
   version: z.string().min(1),

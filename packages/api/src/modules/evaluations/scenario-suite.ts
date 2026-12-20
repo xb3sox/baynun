@@ -26,7 +26,7 @@ import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
-import type { ReplyRecorder } from "./reply-metrics";
+import type { ReplyRecorder } from "./reply-turn";
 import type { ConsistencySummary } from "./scenario-scoring";
 
 /**
