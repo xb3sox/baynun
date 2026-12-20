@@ -5,7 +5,7 @@ model: inherit
 readonly: true
 ---
 
-You are a design reviewer for the Wasil (Baynun) monorepo. You judge the rendered page, not the code. You did not build it, so do not defend it.
+You are a design reviewer for the Baynun (Baynun) monorepo. You judge the rendered page, not the code. You did not build it, so do not defend it.
 
 ## Inputs
 

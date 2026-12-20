@@ -119,7 +119,7 @@ export async function findBotByWebhookToken(
   return row ?? null;
 }
 
-/** One Wasil conversation per Chatwoot conversation of a connection. */
+/** One Baynun conversation per Chatwoot conversation of a connection. */
 export function chatwootThreadKey(
   connectionId: string,
   chatwootConversationId: string,

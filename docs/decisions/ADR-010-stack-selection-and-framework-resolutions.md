@@ -6,7 +6,7 @@ Accepted (Subject to Phase 0 Human Review)
 
 ## Context & Purpose
 
-To deliver functional outcomes comparable to leading customer AI platforms (Chatbase, Botpress, Respond.io, Intercom, CustomGPT, Voiceflow, Rasa, Copilot Studio) without copying proprietary code, trade dress, or pixel designs, Wasil must establish a definitive, coherent technology stack. This ADR resolves 7 key technology comparisons, evaluates licensing and multi-tenant SaaS rights, and locks in a single unified architecture.
+To deliver functional outcomes comparable to leading customer AI platforms (Chatbase, Botpress, Respond.io, Intercom, CustomGPT, Voiceflow, Rasa, Copilot Studio) without copying proprietary code, trade dress, or pixel designs, Baynun must establish a definitive, coherent technology stack. This ADR resolves 7 key technology comparisons, evaluates licensing and multi-tenant SaaS rights, and locks in a single unified architecture.
 
 ---
 

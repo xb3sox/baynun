@@ -114,7 +114,7 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
           cookie: ownerCookie,
         },
         body: JSON.stringify({
-          name: "Wasil Support Bot",
+          name: "Baynun Support Bot",
           slug: agentSlug,
           systemPrompt:
             "Answer customer billing and SLA questions using verified sources only.",

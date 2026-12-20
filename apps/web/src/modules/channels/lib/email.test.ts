@@ -9,8 +9,8 @@ import { channelsErrorKey } from "./state";
 
 describe("email channel helpers", () => {
   it("builds the inbound parse URL from the public URL and the token", () => {
-    expect(buildEmailInboundUrl("https://app.wasil.test/", "tok_123")).toBe(
-      "https://app.wasil.test/api/channels/email/inbound/tok_123",
+    expect(buildEmailInboundUrl("https://app.baynun.test/", "tok_123")).toBe(
+      "https://app.baynun.test/api/channels/email/inbound/tok_123",
     );
     expect(buildEmailInboundUrl(" http://localhost:3000 ", "abc")).toBe(
       "http://localhost:3000/api/channels/email/inbound/abc",

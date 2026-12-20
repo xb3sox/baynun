@@ -18,7 +18,7 @@ import type { ZatcaQrFields } from "../tlv";
 // assertions for the encoder/decoder and validation.
 
 const VALID: ZatcaQrFields = {
-  sellerName: "Wasil AI Trading Co.",
+  sellerName: "Baynun AI Trading Co.",
   vatNumber: "310123456700003",
   timestamp: "2026-11-28T20:00:00.000Z",
   totalWithVat: 115.0,

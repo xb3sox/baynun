@@ -4,10 +4,10 @@ import { buildRssFeed } from "./rss";
 
 const feed = (items: Parameters<typeof buildRssFeed>[0]["items"] = []) =>
   buildRssFeed({
-    title: "Wasil changelog",
+    title: "Baynun changelog",
     description: "What's new",
-    link: "https://wasil.example/en/changelog",
-    feedUrl: "https://wasil.example/en/changelog/rss.xml",
+    link: "https://baynun.example/en/changelog",
+    feedUrl: "https://baynun.example/en/changelog/rss.xml",
     language: "en",
     items,
   });
@@ -17,11 +17,11 @@ describe("buildRssFeed", () => {
     const xml = feed();
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain('<rss version="2.0"');
-    expect(xml).toContain("<title>Wasil changelog</title>");
-    expect(xml).toContain("<link>https://wasil.example/en/changelog</link>");
+    expect(xml).toContain("<title>Baynun changelog</title>");
+    expect(xml).toContain("<link>https://baynun.example/en/changelog</link>");
     expect(xml).toContain("<language>en</language>");
     expect(xml).toContain(
-      '<atom:link href="https://wasil.example/en/changelog/rss.xml" rel="self" type="application/rss+xml"/>',
+      '<atom:link href="https://baynun.example/en/changelog/rss.xml" rel="self" type="application/rss+xml"/>',
     );
     expect(xml).not.toContain("<item>");
   });
@@ -31,14 +31,14 @@ describe("buildRssFeed", () => {
       {
         title: "Telegram",
         description: "Connect a bot",
-        link: "https://wasil.example/en/changelog#telegram",
+        link: "https://baynun.example/en/changelog#telegram",
         publishedAt: new Date("2026-12-09T00:00:00Z"),
       },
     ]);
     expect(xml).toContain("<item>");
     expect(xml).toContain("<title>Telegram</title>");
     expect(xml).toContain(
-      '<guid isPermaLink="true">https://wasil.example/en/changelog#telegram</guid>',
+      '<guid isPermaLink="true">https://baynun.example/en/changelog#telegram</guid>',
     );
     expect(xml).toContain("<pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>");
   });
@@ -48,7 +48,7 @@ describe("buildRssFeed", () => {
       {
         title: `Rules & "macros" <beta>`,
         description: "it's",
-        link: "https://wasil.example/en/changelog?a=1&b=2",
+        link: "https://baynun.example/en/changelog?a=1&b=2",
         publishedAt: new Date("2026-12-09T00:00:00Z"),
       },
     ]);

@@ -7,7 +7,7 @@ import { isRefusalText, normalizeArabicText } from "./arabic-text";
 /**
  * Saudi dialect benchmark (issue #42): the golden set, its knowledge base and
  * the scorers for grounding, refusal and language match. Pure: no database or
- * model calls, so it scores both the Wasil pipeline (benchmark-runner.ts) and
+ * model calls, so it scores both the Baynun pipeline (benchmark-runner.ts) and
  * answers collected by hand from another product (for example Chatbase).
  */
 

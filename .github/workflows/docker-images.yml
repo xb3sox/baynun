@@ -30,19 +30,19 @@ env:
   URL: http://localhost:3000
   BETTER_AUTH_URL: http://localhost:3000
   NEXT_PUBLIC_URL: http://localhost:3000
-  NEXT_PUBLIC_PRODUCT_NAME: Wasil
+  NEXT_PUBLIC_PRODUCT_NAME: Baynun
   ALLOW_LOCAL_PRODUCTION: "true"
   TRUSTED_PROXY_PROVIDER: none
   CONTACT_EMAIL: ops@example.com
   EMAIL_FROM: noreply@example.com
-  S3_BUCKET: wasil-ci
+  S3_BUCKET: baynun-ci
   S3_ENDPOINT: http://localhost:9
   S3_REGION: us-east-1
   NODEMAILER_HOST: localhost
   NODEMAILER_PORT: "1025"
   AI_CHAT_PROVIDER: offline
   AI_EMBEDDING_PROVIDER: offline
-  DATABASE_URL: postgresql://postgres:ci_docker_marker_db_password@localhost:5432/wasil_ci
+  DATABASE_URL: postgresql://postgres:ci_docker_marker_db_password@localhost:5432/baynun_ci
   BETTER_AUTH_SECRET: ci-docker-marker-auth-secret-0123456789abcdef
   SECRETS_ENCRYPTION_KEY: ci-docker-marker-vault-key-0123456789abcdef
   S3_ACCESS_KEY_ID: ci_docker_marker_s3_key_id
@@ -77,7 +77,7 @@ jobs:
           file: apps/web/Dockerfile
           push: false
           load: true
-          tags: wasil-web:ci
+          tags: baynun-web:ci
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
           build-args: |
@@ -112,9 +112,9 @@ jobs:
         run: |
           # The worker build takes no secrets, so only the web image is checked.
           export DB_PASSWORD=ci_docker_marker_db_password
-          docker history --no-trunc wasil-web:ci > history.txt
-          docker image inspect wasil-web:ci >> history.txt
-          docker save wasil-web:ci -o web.tar
+          docker history --no-trunc baynun-web:ci > history.txt
+          docker image inspect baynun-web:ci >> history.txt
+          docker save baynun-web:ci -o web.tar
           mkdir layers && tar -xf web.tar -C layers
           for f in layers/blobs/sha256/*; do tar -xOf "$f" 2>/dev/null || tar -xzOf "$f" 2>/dev/null || cat "$f"; done > image-content.bin
           # Positive control: the inlined public URL must be found, or the scan read nothing.
@@ -138,7 +138,7 @@ jobs:
             -e DATABASE_URL -e BETTER_AUTH_SECRET -e SECRETS_ENCRYPTION_KEY \
             -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e NODEMAILER_USER -e NODEMAILER_PASSWORD \
             -e STRIPE_SECRET_KEY -e STRIPE_WEBHOOK_SECRET -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
-            wasil-web:ci
+            baynun-web:ci
           for i in $(seq 1 30); do
             [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)" = 200 ] && break
             sleep 2
@@ -150,7 +150,7 @@ jobs:
             [ "$code" = 200 ] || { echo "::error::$path answered $code"; exit 1; }
           done
           docker inspect --format '{{.Config.User}}' web | grep -qx node
-          docker image ls wasil-web:ci --format 'Image size: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          docker image ls baynun-web:ci --format 'Image size: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: 📜 Container logs
         if: always()
@@ -166,7 +166,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci_docker_marker_db_password
-          POSTGRES_DB: wasil_ci
+          POSTGRES_DB: baynun_ci
         ports:
           - 5432:5432
         options: >-
@@ -189,7 +189,7 @@ jobs:
           file: apps/worker/Dockerfile
           push: false
           load: true
-          tags: wasil-worker:ci
+          tags: baynun-worker:ci
           cache-from: type=gha,scope=worker
           cache-to: type=gha,scope=worker,mode=max
 
@@ -202,16 +202,16 @@ jobs:
           target: migrate
           push: false
           load: true
-          tags: wasil-worker-migrate:ci
+          tags: baynun-worker-migrate:ci
           cache-from: type=gha,scope=worker
 
       # The deploy runbook's migration step, run from the migrate image.
       - name: 🗄️ Migrate with the image
         run: |
           docker run --rm --network host -e DATABASE_URL \
-            wasil-worker-migrate:ci node /app/node_modules/drizzle-kit/bin.cjs migrate
+            baynun-worker-migrate:ci node /app/node_modules/drizzle-kit/bin.cjs migrate
           docker run --rm --network host -e DATABASE_URL \
-            wasil-worker-migrate:ci node --import tsx src/scripts/status.ts | tee status.txt
+            baynun-worker-migrate:ci node --import tsx src/scripts/status.ts | tee status.txt
           grep -A1 "Pending migrations:" status.txt | grep -q "(none)"
 
       # The go-live restore check (#703) runs from the same image.
@@ -219,7 +219,7 @@ jobs:
         run: |
           docker run --rm --network host -e DATABASE_URL \
             -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
-            wasil-worker-migrate:ci node --import tsx src/scripts/restore-check.ts
+            baynun-worker-migrate:ci node --import tsx src/scripts/restore-check.ts
 
       - name: 🩺 Start and wait for healthy
         run: |
@@ -230,7 +230,7 @@ jobs:
             -e DATABASE_URL -e BETTER_AUTH_SECRET -e SECRETS_ENCRYPTION_KEY \
             -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e NODEMAILER_USER -e NODEMAILER_PASSWORD \
             -e STRIPE_SECRET_KEY -e STRIPE_WEBHOOK_SECRET -e MOYASAR_SECRET_KEY -e MOYASAR_WEBHOOK_SECRET \
-            wasil-worker:ci
+            baynun-worker:ci
           for i in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' worker)
             echo "health: $status"
@@ -243,7 +243,7 @@ jobs:
           # Runs the bundled JS, not tsx.
           docker inspect --format '{{json .Config.Cmd}}' worker | grep -q 'dist/cli.js'
           docker inspect --format '{{json .Config.Cmd}}' worker | grep -vq tsx
-          docker image ls wasil-worker:ci --format 'Image size: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          docker image ls baynun-worker:ci --format 'Image size: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: 📜 Container logs
         if: always()

@@ -5,8 +5,8 @@ import { PLAN_ENTITLEMENTS, addVat, config } from "@workspace/billing";
 import { buildLlmsTxt, buildPricingManifest } from "./machine-readable";
 
 const input = {
-  baseUrl: "https://wasil.example/",
-  appName: "Wasil",
+  baseUrl: "https://baynun.example/",
+  appName: "Baynun",
   pricesPublished: false,
   paymentsLive: false,
   apiRequestsPerMinute: 30,
@@ -63,9 +63,9 @@ describe("pricing.json (#591)", () => {
 
   it("points at the API, the MCP server and its docs", () => {
     expect(manifest.developer).toEqual({
-      openapi: "https://wasil.example/api/v1/openapi.json",
-      mcp: "https://wasil.example/api/v1/mcp",
-      docs: "https://wasil.example/en/docs/mcp-server",
+      openapi: "https://baynun.example/api/v1/openapi.json",
+      mcp: "https://baynun.example/api/v1/mcp",
+      docs: "https://baynun.example/en/docs/mcp-server",
       requestsPerMinutePerKey: 30,
     });
   });
@@ -75,10 +75,10 @@ describe("llms.txt (#591)", () => {
   const text = buildLlmsTxt(input);
 
   it("is an llms.txt: title, summary, then link sections", () => {
-    expect(text.startsWith("# Wasil\n\n> ")).toBe(true);
+    expect(text.startsWith("# Baynun\n\n> ")).toBe(true);
     expect(text).toContain("## Plans and limits");
-    expect(text).toContain("(https://wasil.example/pricing.json)");
-    expect(text).toContain("https://wasil.example/api/v1/mcp");
+    expect(text).toContain("(https://baynun.example/pricing.json)");
+    expect(text).toContain("https://baynun.example/api/v1/mcp");
   });
 
   it("lists each plan's limits", () => {
@@ -93,7 +93,7 @@ describe("llms.txt (#591)", () => {
     const live = buildLlmsTxt({ ...input, pricesPublished: true });
     expect(live).toContain("Prices in SAR before 15% VAT");
     expect(live).toContain(
-      "Online payment isn't open yet: start free, or contact us to start a paid plan: https://wasil.example/en/contact",
+      "Online payment isn't open yet: start free, or contact us to start a paid plan: https://baynun.example/en/contact",
     );
     expect(live).not.toMatch(/pay online/i);
     expect(live).toContain("- Free: free; 50 conversations a month");

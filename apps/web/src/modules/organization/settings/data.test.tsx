@@ -184,7 +184,7 @@ describe("DataPrivacySettings", () => {
           headers: {
             "content-type": "application/json",
             "content-disposition":
-              'attachment; filename="wasil-export-org-1-2026-12-09.json"',
+              'attachment; filename="baynun-export-org-1-2026-12-09.json"',
           },
         }),
     });
@@ -194,7 +194,7 @@ describe("DataPrivacySettings", () => {
     await vi.waitFor(() => expect(state.saveBlob).toHaveBeenCalledTimes(1));
     expect(calls("POST", `${PRIVACY}/export`)).toHaveLength(1);
     expect(state.saveBlob.mock.calls[0]?.[1]).toBe(
-      "wasil-export-org-1-2026-12-09.json",
+      "baynun-export-org-1-2026-12-09.json",
     );
     expect(host.querySelector("[role='alert']")).toBeNull();
   });

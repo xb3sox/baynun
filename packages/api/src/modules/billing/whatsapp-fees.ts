@@ -26,7 +26,7 @@ export interface WorkspaceWhatsAppFees {
 /**
  * Whether WhatsApp template fees are passed through to workspaces: an owner
  * decision (`WHATSAPP_FEES_PASS_THROUGH=true`). Off by default, so the usage
- * page never shows Wasil's own cost estimate as a charge.
+ * page never shows Baynun's own cost estimate as a charge.
  */
 export const isWhatsAppFeePassThrough = (source: MarginEnv = process.env) =>
   source.WHATSAPP_FEES_PASS_THROUGH?.trim().toLowerCase() === "true";

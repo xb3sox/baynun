@@ -10,9 +10,9 @@ Public launch happens only when every row in the gate table is **pass** with an 
 
 **Where things stand (2026-12-12):**
 
-- Staging on Google Cloud **me-central2 (Dammam)** exists **as code**: Terraform in [`infra/gcp/`](../../infra/gcp/README.md) and the `CD / Deploy staging` workflow ([`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)), merged in #667 and #668. It has **not been applied** to a real project: the latest workflow run ([49007512246](https://github.com/xb3sox/wasil/actions/runs/49007512246), 2026-12-12) passed its `Staging configured?` check and **skipped** the deploy, which it does while the repository variables from `terraform output github_variables` are missing.
+- Staging on Google Cloud **me-central2 (Dammam)** exists **as code**: Terraform in [`infra/gcp/`](../../infra/gcp/README.md) and the `CD / Deploy staging` workflow ([`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)), merged in #667 and #668. It has **not been applied** to a real project: the latest workflow run ([49007512246](https://github.com/xb3sox/baynun/actions/runs/49007512246), 2026-12-12) passed its `Staging configured?` check and **skipped** the deploy, which it does while the repository variables from `terraform output github_variables` are missing.
 - The owner chose a Saudi-region cloud for staging and production (#134, 2026-12-11). #135 (2026-12-10): a data region per merchant, KSA first; staging on me-central2; domain baynun.com. The production host is still open.
-- Every **Agent** code gap this runbook found is merged (2026-12-14): restore checks [#718](https://github.com/xb3sox/wasil/pull/718), alerts as code [#713](https://github.com/xb3sox/wasil/pull/713), worker JSON logs and heartbeat [#715](https://github.com/xb3sox/wasil/pull/715), worker error tracking [#766](https://github.com/xb3sox/wasil/pull/766), incident runbook [#711](https://github.com/xb3sox/wasil/pull/711), staging ZAP scan [#737](https://github.com/xb3sox/wasil/pull/737), multi-runner load test [#740](https://github.com/xb3sox/wasil/pull/740), production deploy [#744](https://github.com/xb3sox/wasil/pull/744); `severity:P0` / `severity:P1` labels created. What is left needs a running staging or the owner.
+- Every **Agent** code gap this runbook found is merged (2026-12-14): restore checks [#718](https://github.com/xb3sox/baynun/pull/718), alerts as code [#713](https://github.com/xb3sox/baynun/pull/713), worker JSON logs and heartbeat [#715](https://github.com/xb3sox/baynun/pull/715), worker error tracking [#766](https://github.com/xb3sox/baynun/pull/766), incident runbook [#711](https://github.com/xb3sox/baynun/pull/711), staging ZAP scan [#737](https://github.com/xb3sox/baynun/pull/737), multi-runner load test [#740](https://github.com/xb3sox/baynun/pull/740), production deploy [#744](https://github.com/xb3sox/baynun/pull/744); `severity:P0` / `severity:P1` labels created. What is left needs a running staging or the owner.
 - No drill in this runbook has been executed yet. Every gate that needs a running host is **blocked-on-owner** until the owner steps in [`infra/gcp/README.md`](../../infra/gcp/README.md) (first-time apply, steps 1 to 8) are done.
 
 Vectors live in Postgres with pgvector, so backing up Postgres backs up the vectors; there is no separate vector database. Chatwoot remains an optional integration.
@@ -33,39 +33,39 @@ Vectors live in Postgres with pgvector, so backing up Postgres backs up the vect
 
 ## Gate table
 
-| #   | Item                                  | Who           | Pass criterion                                                                                                                                                                                                                                                         | Status             | Evidence                                         |
-| --- | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------ |
-| G1  | Hosting, region, domain chosen        | Owner         | #135 closed: host + region recorded, DNS access, secrets in the host's secret manager; its Postgres offers **pgvector 0.8.0 or later** (#463)                                                                                                                          | blocked-on-owner   |                                                  |
-| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied for staging and production (README) and a `CD / Deploy staging` run plus an owner-approved `CD / Deploy production` run that **deployed** (not skipped) and passed the smoke test                                                                  | blocked-on-owner   |                                                  |
-| G3  | Production-config guard passes        | Owner → Agent | Web build, web start and worker start succeed with `NODE_ENV=production` and the real secrets (guard: `packages/api/src/production-config.ts`); no `Invalid production configuration` line; the worker start's **pgvector 0.8.0** minimum check passes (#463)          | blocked-on-staging |                                                  |
-| G4  | Migrations applied                    | Owner → Agent | The migrate job's log shows `(none)` under `Pending migrations:` and `pgvector: <version> (minimum 0.8.0)` ([recipe](#migrations))                                                                                                                                     | blocked-on-staging |                                                  |
-| G5  | Postgres backup + timed restore drill | Owner → Agent | Backups and PITR are on (RPO < 1 h); a timed restore to a recent point finishes inside the RTO (30 min) and the [restore checks](#postgres-backup-and-restore-drill) pass                                                                                              | blocked-on-staging |                                                  |
-| G6  | Bucket backup + restore drill         | Owner → Agent | Bucket versioning is on; one deleted test object is restored byte-identical and its knowledge source opens again ([recipe](#s3-bucket-backup-and-restore))                                                                                                             | blocked-on-staging |                                                  |
-| G7  | `SECRETS_ENCRYPTION_KEY` escrowed     | Owner         | The key is stored outside the host (second secret store or offline) and its SHA-256 matches the one in Secret Manager. Without it, restored WhatsApp tokens and tool secrets cannot be decrypted and the audit chain's keyed hashes cannot be verified                 | blocked-on-owner   |                                                  |
-| G8  | Error tracking on (PostHog)           | Owner → Agent | `NEXT_PUBLIC_POSTHOG_KEY` set at build and runtime; a browser, a server-side and a worker test error from staging all show up in PostHog error tracking; an alert rule routes to a human ([recipe](#error-tracking))                                                   | blocked-on-owner   |                                                  |
-| G9  | Uptime alerts on health and ready     | Owner         | External monitor polls `GET /api/health` and `GET /api/ready` every 1 min, alerts a human after 2 failures; a test alert was received for each ([recipe](#uptime-alerts))                                                                                              | blocked-on-staging |                                                  |
-| G10 | Worker running and alerting           | Owner → Agent | Worker pool running one instance; seeded work completes (a knowledge file indexes, a staged WhatsApp send leaves the outbox, with Moyasar a pending payment is reconciled); a forced worker error and a stopped worker each raise an alert ([recipe](#worker))         | blocked-on-staging |                                                  |
-| G11 | Load test at target                   | Agent         | Proposed target met as **successful** (2xx) RPS per route: 50 RPS mixed for 10 min, 429 < 1 %, 5xx < 0.1 %, non-chat p95 < 500 ms; on the real model, chat first streamed text p95 < 800 ms and complete turn p95 < 3.5 s ([recipe](#load-test))                       | blocked-on-staging |                                                  |
-| G12 | Security pass                         | Agent         | [Findings register](../audit/07-security-register.md) shows 0 open P0/P1 ([process](#security-findings-process)), including a staging scan; `pnpm audit:deps` green on the release commit                                                                              | blocked-on-staging |                                                  |
-| G13 | Accessibility pass                    | Agent + Owner | The manual checklist in [Accessibility pass](#accessibility-pass) done in ar and en; no open `accessibility` issue titled `[P0]` or `[P1]`                                                                                                                             | ready              |                                                  |
-| G14 | Stripe live keys and pricing          | Owner         | Stripe live keys and webhook secret of Brngt LLC stored as deployment secrets; SAR and USD prices approved (#839, #350); Stripe selected in code (#846)                                                                                                                | blocked-on-owner   |                                                  |
-| G15 | Stripe test-mode run                  | Owner → Agent | On staging with Stripe test keys: webhook verified, one test payment activates the plan, one refund reflected in billing status (#839)                                                                                                                                 | blocked-on-staging |                                                  |
-| G22 | Stripe production webhook verified    | Owner         | With live keys: webhook URL registered in Stripe; one real low-value card payment on production, then refunded (#839)                                                                                                                                                  | blocked-on-owner   |                                                  |
-| G23 | Public status page                    | Owner         | A status page on its own domain (e.g. `status.<domain>`) shows the G9 monitors; linked from the footer and help center (#353); one test incident posted and resolved ([recipe](#status-page-and-on-call))                                                              | blocked-on-owner   |                                                  |
-| G24 | On-call and support contact           | Owner         | Named on-call person and backup for launch week (2027-01-26 → 2027-02-08) receive G8/G9/G10 alerts on phone; support inbox answers within 4 h in KSA business hours ([recipe](#status-page-and-on-call))                                                               | blocked-on-owner   |                                                  |
-| G25 | Email deliverability                  | Owner → Agent | SPF, DKIM and DMARC published for the sending domain (`EMAIL_FROM`); one Arabic and one English template each score at least 9/10 on a mail tester                                                                                                                     | blocked-on-owner   |                                                  |
-| G26 | Incident response runbook             | Agent         | [`incident-response.md`](incident-response.md) merged: severity levels, AR/EN customer messages, PDPL breach notice to SDAIA within 72 h, postmortem template (#705)                                                                                                   | ready              | [#711](https://github.com/xb3sox/wasil/pull/711) |
-| G27 | External pentest or staging scan      | Owner / Agent | Owner picks: a vendor pentest report, or the documented staging scan (#704); either way 0 open High findings, each finding added to the register                                                                                                                       | blocked-on-owner   |                                                  |
-| G16 | ZATCA seller profile configured       | Owner         | **After launch** (#73, #839). Seller details supplied (#73, #130); all required `ZATCA_SELLER_*` set on web and worker; `/admin` shows invoicing on; one invoice reviewed by an accountant (`docs/OPERATIONS.md` section 3)                                            | post-launch        |                                                  |
-| G17 | Legal pages counsel-approved          | Owner         | #118 closed: signed AR + EN privacy, terms, refund, cookie, DPA texts published                                                                                                                                                                                        | blocked-on-owner   |                                                  |
-| G18 | Production LLM and embeddings         | Owner         | #136 closed: provider picked by the Arabic eval bake-off; `AI_CHAT_PROVIDER` / `AI_EMBEDDING_PROVIDER` chosen and keys supplied (or `offline` chosen on purpose)                                                                                                       | blocked-on-owner   |                                                  |
-| G19 | WhatsApp production acceptance        | Owner         | #140 closed: real-number loop recorded (inbound, AI reply, takeover, staff reply, resume AI, delivery receipts), a template sent outside the 24 h window, customer connect and revoke flow documented and tested, Meta app review and business verification (#68) done | blocked-on-owner   |                                                  |
-| G20 | Launch journey green                  | Agent         | The launch journey E2E (#133, `apps/web/e2e`) is green on the release commit in CI, and one manual run of the same journey passes on staging                                                                                                                           | blocked-on-staging |                                                  |
-| G21 | Rollback plan rehearsed               | Owner → Agent | One rollback to the previous release done on staging and timed ([plan](#rollback-plan))                                                                                                                                                                                | blocked-on-staging |                                                  |
+| #   | Item                                  | Who           | Pass criterion                                                                                                                                                                                                                                                         | Status             | Evidence                                          |
+| --- | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------- |
+| G1  | Hosting, region, domain chosen        | Owner         | #135 closed: host + region recorded, DNS access, secrets in the host's secret manager; its Postgres offers **pgvector 0.8.0 or later** (#463)                                                                                                                          | blocked-on-owner   |                                                   |
+| G2  | Staging + deploy pipeline             | Owner → Agent | `infra/gcp` applied for staging and production (README) and a `CD / Deploy staging` run plus an owner-approved `CD / Deploy production` run that **deployed** (not skipped) and passed the smoke test                                                                  | blocked-on-owner   |                                                   |
+| G3  | Production-config guard passes        | Owner → Agent | Web build, web start and worker start succeed with `NODE_ENV=production` and the real secrets (guard: `packages/api/src/production-config.ts`); no `Invalid production configuration` line; the worker start's **pgvector 0.8.0** minimum check passes (#463)          | blocked-on-staging |                                                   |
+| G4  | Migrations applied                    | Owner → Agent | The migrate job's log shows `(none)` under `Pending migrations:` and `pgvector: <version> (minimum 0.8.0)` ([recipe](#migrations))                                                                                                                                     | blocked-on-staging |                                                   |
+| G5  | Postgres backup + timed restore drill | Owner → Agent | Backups and PITR are on (RPO < 1 h); a timed restore to a recent point finishes inside the RTO (30 min) and the [restore checks](#postgres-backup-and-restore-drill) pass                                                                                              | blocked-on-staging |                                                   |
+| G6  | Bucket backup + restore drill         | Owner → Agent | Bucket versioning is on; one deleted test object is restored byte-identical and its knowledge source opens again ([recipe](#s3-bucket-backup-and-restore))                                                                                                             | blocked-on-staging |                                                   |
+| G7  | `SECRETS_ENCRYPTION_KEY` escrowed     | Owner         | The key is stored outside the host (second secret store or offline) and its SHA-256 matches the one in Secret Manager. Without it, restored WhatsApp tokens and tool secrets cannot be decrypted and the audit chain's keyed hashes cannot be verified                 | blocked-on-owner   |                                                   |
+| G8  | Error tracking on (PostHog)           | Owner → Agent | `NEXT_PUBLIC_POSTHOG_KEY` set at build and runtime; a browser, a server-side and a worker test error from staging all show up in PostHog error tracking; an alert rule routes to a human ([recipe](#error-tracking))                                                   | blocked-on-owner   |                                                   |
+| G9  | Uptime alerts on health and ready     | Owner         | External monitor polls `GET /api/health` and `GET /api/ready` every 1 min, alerts a human after 2 failures; a test alert was received for each ([recipe](#uptime-alerts))                                                                                              | blocked-on-staging |                                                   |
+| G10 | Worker running and alerting           | Owner → Agent | Worker pool running one instance; seeded work completes (a knowledge file indexes, a staged WhatsApp send leaves the outbox, with Moyasar a pending payment is reconciled); a forced worker error and a stopped worker each raise an alert ([recipe](#worker))         | blocked-on-staging |                                                   |
+| G11 | Load test at target                   | Agent         | Proposed target met as **successful** (2xx) RPS per route: 50 RPS mixed for 10 min, 429 < 1 %, 5xx < 0.1 %, non-chat p95 < 500 ms; on the real model, chat first streamed text p95 < 800 ms and complete turn p95 < 3.5 s ([recipe](#load-test))                       | blocked-on-staging |                                                   |
+| G12 | Security pass                         | Agent         | [Findings register](../audit/07-security-register.md) shows 0 open P0/P1 ([process](#security-findings-process)), including a staging scan; `pnpm audit:deps` green on the release commit                                                                              | blocked-on-staging |                                                   |
+| G13 | Accessibility pass                    | Agent + Owner | The manual checklist in [Accessibility pass](#accessibility-pass) done in ar and en; no open `accessibility` issue titled `[P0]` or `[P1]`                                                                                                                             | ready              |                                                   |
+| G14 | Stripe live keys and pricing          | Owner         | Stripe live keys and webhook secret of Brngt LLC stored as deployment secrets; SAR and USD prices approved (#839, #350); Stripe selected in code (#846)                                                                                                                | blocked-on-owner   |                                                   |
+| G15 | Stripe test-mode run                  | Owner → Agent | On staging with Stripe test keys: webhook verified, one test payment activates the plan, one refund reflected in billing status (#839)                                                                                                                                 | blocked-on-staging |                                                   |
+| G22 | Stripe production webhook verified    | Owner         | With live keys: webhook URL registered in Stripe; one real low-value card payment on production, then refunded (#839)                                                                                                                                                  | blocked-on-owner   |                                                   |
+| G23 | Public status page                    | Owner         | A status page on its own domain (e.g. `status.<domain>`) shows the G9 monitors; linked from the footer and help center (#353); one test incident posted and resolved ([recipe](#status-page-and-on-call))                                                              | blocked-on-owner   |                                                   |
+| G24 | On-call and support contact           | Owner         | Named on-call person and backup for launch week (2027-01-26 → 2027-02-08) receive G8/G9/G10 alerts on phone; support inbox answers within 4 h in KSA business hours ([recipe](#status-page-and-on-call))                                                               | blocked-on-owner   |                                                   |
+| G25 | Email deliverability                  | Owner → Agent | SPF, DKIM and DMARC published for the sending domain (`EMAIL_FROM`); one Arabic and one English template each score at least 9/10 on a mail tester                                                                                                                     | blocked-on-owner   |                                                   |
+| G26 | Incident response runbook             | Agent         | [`incident-response.md`](incident-response.md) merged: severity levels, AR/EN customer messages, PDPL breach notice to SDAIA within 72 h, postmortem template (#705)                                                                                                   | ready              | [#711](https://github.com/xb3sox/baynun/pull/711) |
+| G27 | External pentest or staging scan      | Owner / Agent | Owner picks: a vendor pentest report, or the documented staging scan (#704); either way 0 open High findings, each finding added to the register                                                                                                                       | blocked-on-owner   |                                                   |
+| G16 | ZATCA seller profile configured       | Owner         | **After launch** (#73, #839). Seller details supplied (#73, #130); all required `ZATCA_SELLER_*` set on web and worker; `/admin` shows invoicing on; one invoice reviewed by an accountant (`docs/OPERATIONS.md` section 3)                                            | post-launch        |                                                   |
+| G17 | Legal pages counsel-approved          | Owner         | #118 closed: signed AR + EN privacy, terms, refund, cookie, DPA texts published                                                                                                                                                                                        | blocked-on-owner   |                                                   |
+| G18 | Production LLM and embeddings         | Owner         | #136 closed: provider picked by the Arabic eval bake-off; `AI_CHAT_PROVIDER` / `AI_EMBEDDING_PROVIDER` chosen and keys supplied (or `offline` chosen on purpose)                                                                                                       | blocked-on-owner   |                                                   |
+| G19 | WhatsApp production acceptance        | Owner         | #140 closed: real-number loop recorded (inbound, AI reply, takeover, staff reply, resume AI, delivery receipts), a template sent outside the 24 h window, customer connect and revoke flow documented and tested, Meta app review and business verification (#68) done | blocked-on-owner   |                                                   |
+| G20 | Launch journey green                  | Agent         | The launch journey E2E (#133, `apps/web/e2e`) is green on the release commit in CI, and one manual run of the same journey passes on staging                                                                                                                           | blocked-on-staging |                                                   |
+| G21 | Rollback plan rehearsed               | Owner → Agent | One rollback to the previous release done on staging and timed ([plan](#rollback-plan))                                                                                                                                                                                | blocked-on-staging |                                                   |
 
 ## Checklist: steps, evidence and coverage
 
-Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use staging (`wasil-staging-*`, region `me-central2`). Set `PROJECT_ID` first. Paste command output as the evidence, never a secret value.
+Resource names follow `infra/gcp` (`baynun-<environment>-*`); the commands use staging (`baynun-staging-*`, region `me-central2`). Set `PROJECT_ID` first. Paste command output as the evidence, never a secret value.
 
 ### G1 Hosting, region, domain
 
@@ -77,7 +77,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 ### G2 Staging + deploy pipeline
 
 - **Do (Owner):** `infra/gcp/README.md` "First-time apply", steps 1 to 8 (state bucket, two applies, DB user, HMAC key, secret values, DNS, GitHub `staging` environment and variables). Then `infra/gcp/README.md` "Production" in the production project (`Production` environment with the owner as required reviewer, `PRODUCTION_*` variables). **Do (Agent):** after the owner says it is done, open the latest `CD / Deploy staging` run and check that the `🚀 Deploy staging` job ran (not `skipped`) and its smoke step passed; then the owner runs `CD / Deploy production` with that run's commit SHA and approves it, and the agent checks the same for `🚀 Deploy production`.
-- **Evidence:** both run links with their job summaries (web revision, digests); `gcloud certificate-manager certificates describe wasil-<env>-web --location me-central2` showing `ACTIVE` in each project.
+- **Evidence:** both run links with their job summaries (web revision, digests); `gcloud certificate-manager certificates describe baynun-<env>-web --location me-central2` showing `ACTIVE` in each project.
 - **Repo covers:** [`infra/gcp/`](../../infra/gcp/README.md), [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml), [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (manual, `Production` approval, staging-deployed SHA only), smoke action [`tooling/github/smoke`](../../tooling/github/smoke), [`deploy.md`](deploy.md#production-on-gcp).
 - **Missing:** not applied (owner). `.terraform.lock.hcl` to commit from the first real `terraform init` (Agent, after the owner shares it).
 
@@ -90,7 +90,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 
 ### G4 Migrations applied
 
-- **Do (Owner → Agent):** `gcloud run jobs executions list --job wasil-staging-migrate --region me-central2 --limit 1`, then read that execution's log (`gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="wasil-staging-migrate"' --limit 50`).
+- **Do (Owner → Agent):** `gcloud run jobs executions list --job baynun-staging-migrate --region me-central2 --limit 1`, then read that execution's log (`gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="baynun-staging-migrate"' --limit 50`).
 - **Evidence:** the log lines `Pending migrations:` / `(none)` and `pgvector: <version> (minimum 0.8.0)`.
 - **Repo covers:** the migrate job fails on pending migrations or old pgvector ([`infra/gcp/run.tf`](../../infra/gcp/run.tf)); [Migrations](#migrations) below for manual releases.
 - **Missing:** nothing in code.
@@ -98,14 +98,14 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 ### G5 Postgres backup + timed restore drill
 
 - **Do (Owner):**
-  1. `gcloud sql instances describe wasil-staging-db --format='yaml(settings.backupConfiguration)'`: `enabled: true`, `pointInTimeRecoveryEnabled: true`.
-  2. `gcloud sql backups list --instance wasil-staging-db --limit 3`: a successful backup from the last 24 h.
-  3. Timed point-in-time clone (a **new** instance; never restore over the source): `time gcloud sql instances clone wasil-staging-db wasil-staging-drill-$(date +%Y%m%d) --point-in-time "<UTC time, 15 min ago, RFC 3339>"`.
+  1. `gcloud sql instances describe baynun-staging-db --format='yaml(settings.backupConfiguration)'`: `enabled: true`, `pointInTimeRecoveryEnabled: true`.
+  2. `gcloud sql backups list --instance baynun-staging-db --limit 3`: a successful backup from the last 24 h.
+  3. Timed point-in-time clone (a **new** instance; never restore over the source): `time gcloud sql instances clone baynun-staging-db baynun-staging-drill-$(date +%Y%m%d) --point-in-time "<UTC time, 15 min ago, RFC 3339>"`.
   4. Run the [restore checks](#postgres-backup-and-restore-drill) against the clone. Cloud SQL has no public IP, so they run from inside the VPC (a one-off Cloud Run job from the `migrate` image with the clone's `DATABASE_URL`, or a VM in the VPC): **owner to confirm** which.
-  5. Delete the clone: `gcloud sql instances delete wasil-staging-drill-<date>`.
+  5. Delete the clone: `gcloud sql instances delete baynun-staging-drill-<date>`.
 - **Evidence:** outputs of 1 and 2, the `time` line of 3 (RTO < 30 min, plus the time to a working app), the check outputs of 4, the delete of 5.
 - **Repo covers:** daily backups (7 kept), PITR (7 days of logs), backups in me-central2: [`infra/gcp/main.tf`](../../infra/gcp/main.tf) (`backup_configuration`); checks in the recipe below.
-- **Repo covers (checks):** `pnpm --filter @workspace/db restore:check` ([`restore-check.ts`](../../packages/db/src/scripts/restore-check.ts), [#718](https://github.com/xb3sox/wasil/pull/718)), read-only, exits 0 only when all pass.
+- **Repo covers (checks):** `pnpm --filter @workspace/db restore:check` ([`restore-check.ts`](../../packages/db/src/scripts/restore-check.ts), [#718](https://github.com/xb3sox/baynun/pull/718)), read-only, exits 0 only when all pass.
 - **Missing:** the drill itself (owner, needs staging). Production retention: 14 daily backups and 7 days of PITR in `infra/gcp/production.tfvars.example`; **owner to confirm**.
 
 ### G6 Bucket backup + restore drill
@@ -113,7 +113,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Owner):** `gcloud storage buckets describe gs://<bucket> --format='value(versioning_enabled)'` prints `True`; then the [GCS steps](#s3-bucket-backup-and-restore) below on the **staging** bucket.
 - **Evidence:** the describe output; the object's MD5 before delete and after restore (`gcloud storage objects describe gs://<bucket>/<key> --format='value(md5_hash)'`); a screenshot of the knowledge source opening; the restore time.
 - **Repo covers:** versioning and 30-day noncurrent-version retention in [`infra/gcp/main.tf`](../../infra/gcp/main.tf) (`google_storage_bucket.files`). 30 days covers the 7-day database recovery window.
-- **Missing:** the drill itself (owner, needs staging). The referenced-object check is in `restore:check` ([#718](https://github.com/xb3sox/wasil/pull/718)).
+- **Missing:** the drill itself (owner, needs staging). The referenced-object check is in `restore:check` ([#718](https://github.com/xb3sox/baynun/pull/718)).
 
 ### G7 `SECRETS_ENCRYPTION_KEY` escrowed
 
@@ -127,7 +127,7 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Owner):** create the PostHog project (region per #135), put `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` in `web_env` of `staging.tfvars`, `terraform apply`, run the deploy workflow (the key is baked in at build). **Do (Agent or Owner):** the browser and server test errors in [Error tracking](#error-tracking); the owner creates the alert rule.
 - **Evidence:** links to the two errors in PostHog and the alert rule; the alert notification.
 - **Repo covers:** `packages/monitoring/web/src/providers/index.ts` (PostHog selected), `apps/web/instrumentation.ts`, `packages/api/src/utils/on-error.ts`.
-- **Repo covers (worker):** worker error lines go to PostHog ([`apps/worker/src/error-tracking.ts`](../../apps/worker/src/error-tracking.ts), [#766](https://github.com/xb3sox/wasil/pull/766)).
+- **Repo covers (worker):** worker error lines go to PostHog ([`apps/worker/src/error-tracking.ts`](../../apps/worker/src/error-tracking.ts), [#766](https://github.com/xb3sox/baynun/pull/766)).
 - **Missing:** the PostHog project and key (owner). PostHog instead of Sentry: **owner to confirm**.
 
 ### G9 Uptime alerts
@@ -135,15 +135,15 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Owner):** in Cloud Monitoring (Uptime checks) or an external uptime service: checks on `https://<domain>/api/health` and `https://<domain>/api/ready`, every 1 min, alert after 2 failures to a phone and an email. Test: for `/api/health`, point a temporary check at a wrong path; for `/api/ready`, see [Uptime alerts](#uptime-alerts).
 - **Evidence:** screenshot or `gcloud monitoring uptime list-configs` output; the two test notifications as received.
 - **Repo covers:** the endpoints (`packages/api/src/monitor.ts`); the deploy smoke test checks both after every deploy.
-- **Repo covers (alerts):** uptime checks and alert policies as Terraform in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) ([#713](https://github.com/xb3sox/wasil/pull/713)).
+- **Repo covers (alerts):** uptime checks and alert policies as Terraform in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) ([#713](https://github.com/xb3sox/baynun/pull/713)).
 - **Missing:** `alert_emails` / `alert_sms` set and applied, and the two test alerts received (owner).
 
 ### G10 Worker
 
-- **Do (Owner → Agent):** `gcloud run worker-pools describe wasil-staging-worker --region me-central2` (one instance, latest image); the job checks in [Worker](#worker); one alert test for a worker error line and one for a stopped worker.
+- **Do (Owner → Agent):** `gcloud run worker-pools describe baynun-staging-worker --region me-central2` (one instance, latest image); the job checks in [Worker](#worker); one alert test for a worker error line and one for a stopped worker.
 - **Evidence:** describe output; the indexed knowledge source, the outbox row sent, the reconciled payment's audit row; the two alert notifications.
 - **Repo covers:** the worker pool ([`infra/gcp/run.tf`](../../infra/gcp/run.tf)), `WORKER_DRAIN_MS=8000` ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)), the error log lines listed in [Worker](#worker).
-- **Repo covers (liveness):** JSON logs with severity and a heartbeat line ([#715](https://github.com/xb3sox/wasil/pull/715)); worker error and missing-heartbeat alerts in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) ([#713](https://github.com/xb3sox/wasil/pull/713)).
+- **Repo covers (liveness):** JSON logs with severity and a heartbeat line ([#715](https://github.com/xb3sox/baynun/pull/715)); worker error and missing-heartbeat alerts in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) ([#713](https://github.com/xb3sox/baynun/pull/713)).
 - **Missing:** the run on staging (owner). Whether worker pools expose an instance or restart metric to alert on: **owner to confirm**.
 
 ### G11 Load test
@@ -151,19 +151,19 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Do (Agent):** [Load test](#load-test), against staging only, from 15 or more source IPs.
 - **Evidence:** the merged report (`g11-offline.json` and the real-model one) and Cloud SQL CPU and connections during the run (Owner: Cloud SQL, Monitoring tab screenshot).
 - **Repo covers:** `pnpm load-test` ([`tooling/scripts/src/load-test.mjs`](../../tooling/scripts/src/load-test.mjs)) with the merge step and the G11 verdict; the `Load test / staging (G11)` workflow ([`.github/workflows/load-test-staging.yml`](../../.github/workflows/load-test-staging.yml)) that runs it from many runners at once ([recipe](#from-github-actions)); `TRUSTED_PROXY_PROVIDER=gcp-lb` so rate limits see client IPs.
-- **Missing:** a run against staging (needs #134); the workflow exists ([#740](https://github.com/xb3sox/wasil/pull/740)). Real-model run needs #136 and a provider spend cap (Owner).
+- **Missing:** a run against staging (needs #134); the workflow exists ([#740](https://github.com/xb3sox/baynun/pull/740)). Real-model run needs #136 and a provider spend cap (Owner).
 
 ### G12 Security pass
 
-- **Do (Agent):** on the release commit: `pnpm audit:deps`; `gh issue list -R xb3sox/wasil --state open --label security`; update [the register](../audit/07-security-register.md) (its summary is as of 2026-12-08; #459 has since closed); add the staging scan's findings (G27).
+- **Do (Agent):** on the release commit: `pnpm audit:deps`; `gh issue list -R xb3sox/baynun --state open --label security`; update [the register](../audit/07-security-register.md) (its summary is as of 2026-12-08; #459 has since closed); add the staging scan's findings (G27).
 - **Evidence:** the command outputs (on 2026-12-12 the open `security` list is empty), the updated register commit.
 - **Repo covers:** register, `pnpm audit:deps` in `tests.yml`, weekly `advisories.yml`, the [staging scan](#staging-security-scan-zap) (`security-scan-staging.yml`).
-- **Missing:** a staging scan run (needs staging, #134; workflow from [#737](https://github.com/xb3sox/wasil/pull/737)). Severity labels `severity:P0` / `severity:P1` exist (created 2026-12-14); open `security` issues on 2026-12-14: 0.
+- **Missing:** a staging scan run (needs staging, #134; workflow from [#737](https://github.com/xb3sox/baynun/pull/737)). Severity labels `severity:P0` / `severity:P1` exist (created 2026-12-14); open `security` issues on 2026-12-14: 0.
 
 ### G13 Accessibility pass
 
 - **Do (Agent):** take the `CI / E2E` run of the release commit (axe WCAG 2.2 A/AA on every route, ar and en, light and dark, 375 and 1440: `docs/QUALITY_GATES.md` §3.5); keyboard-only pass of the pages in [Accessibility pass](#accessibility-pass). **Do (Owner):** the screen-reader pass (NVDA or VoiceOver).
-- **Evidence:** the CI run link; a list of pages × locales × tools checked; `gh issue list -R xb3sox/wasil --state open --label accessibility --json title --jq '.[].title' | grep -E '^\[P[01]\]'` prints nothing.
+- **Evidence:** the CI run link; a list of pages × locales × tools checked; `gh issue list -R xb3sox/baynun --state open --label accessibility --json title --jq '.[].title' | grep -E '^\[P[01]\]'` prints nothing.
 - **Repo covers:** `apps/web/e2e/specs/a11y.spec.ts`, `a11y.authenticated.spec.ts`, `.github/workflows/e2e-web.yml`.
 - **Missing:** nothing in code.
 
@@ -222,9 +222,9 @@ The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides t
 
 ### G21 Rollback rehearsed
 
-- **Do (Owner):** see [Rollback plan](#rollback-plan): on staging, time `gcloud run services update-traffic wasil-staging-web --region me-central2 --to-revisions <previous-revision>=100` plus `gcloud run worker-pools deploy wasil-staging-worker --region me-central2 --image <previous-worker-image>`, then the smoke checks.
+- **Do (Owner):** see [Rollback plan](#rollback-plan): on staging, time `gcloud run services update-traffic baynun-staging-web --region me-central2 --to-revisions <previous-revision>=100` plus `gcloud run worker-pools deploy baynun-staging-worker --region me-central2 --image <previous-worker-image>`, then the smoke checks.
 - **Evidence:** commands, timings and `curl -fsS https://<domain>/api/ready` after the rollback.
-- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) and [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (`⏪ Roll back`, the same step); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)). Production rollback by hand: the same commands on `wasil-production-*` ([`deploy.md`](deploy.md#production-on-gcp)).
+- **Repo covers:** automatic rollback on a failed deploy in [`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml) and [`deploy-production.yml`](../../.github/workflows/deploy-production.yml) (`⏪ Roll back`, the same step); Artifact Registry keeps the last 10 images ([`infra/gcp/main.tf`](../../infra/gcp/main.tf)). Production rollback by hand: the same commands on `baynun-production-*` ([`deploy.md`](deploy.md#production-on-gcp)).
 - **Missing:** nothing in code; the rehearsal on staging (owner).
 
 ### G23, G24 Status page and on-call
@@ -232,7 +232,7 @@ The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides t
 - **Do (Owner):** pick the status page service and the on-call person and backup; route G8, G9 and G10 alerts to both.
 - **Evidence:** the status page URL with one resolved test incident; the names (in the private on-call doc, not this repo) and a received test page.
 - **Repo covers:** [Status page and on-call](#status-page-and-on-call), [support playbook](support-playbook.md).
-- **Missing:** owner only; the incident runbook is G26 ([#711](https://github.com/xb3sox/wasil/pull/711)).
+- **Missing:** owner only; the incident runbook is G26 ([#711](https://github.com/xb3sox/baynun/pull/711)).
 
 ### G25 Email deliverability
 
@@ -244,7 +244,7 @@ The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides t
 ### G26 Incident response runbook
 
 - **Do (Agent):** [`incident-response.md`](incident-response.md) (#705): SEV1 to SEV3, roles and escalation, first-hour commands, AR/EN customer messages, PDPL breach process, postmortem template.
-- **Evidence:** [#711](https://github.com/xb3sox/wasil/pull/711) (merged).
+- **Evidence:** [#711](https://github.com/xb3sox/baynun/pull/711) (merged).
 - **Missing:** on-call names and counsel's breach wording (#118): **owner to confirm**.
 
 ### G27 Pentest or staging scan
@@ -286,7 +286,7 @@ Backup (custom format, from any machine with the Postgres 18 client tools). Run 
 ```bash
 # source URL without a password; the password comes from a protected ~/.pgpass (chmod 600) or PGPASSFILE
 SOURCE_URL="postgresql://<backup-role>@<production-db-host>:5432/<database>"
-DUMP_FILE="wasil_$(date +%Y%m%d_%H%M%S).dump"
+DUMP_FILE="baynun_$(date +%Y%m%d_%H%M%S).dump"
 pg_dump --format=custom --file="$DUMP_FILE" "$SOURCE_URL"
 ```
 
@@ -296,7 +296,7 @@ Timed restore into a **new, uniquely named** database on a **separate, isolated 
 set -euo pipefail   # stop at the first failure, e.g. when the database name already exists
 # psql, createdb and pg_restore read passwords from ~/.pgpass / PGPASSFILE, never from the URL or the command line
 ADMIN_URL="postgresql://<superuser>@<isolated-restore-host>:5432"   # never the production server
-RESTORE_DB="wasil_restore_$(date +%Y%m%d_%H%M%S)"
+RESTORE_DB="baynun_restore_$(date +%Y%m%d_%H%M%S)"
 RESTORE_URL="$ADMIN_URL/$RESTORE_DB"
 createdb --maintenance-db="$ADMIN_URL/postgres" "$RESTORE_DB"
 psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION vector;"
@@ -337,15 +337,15 @@ It checks, without writing to the database or the bucket (its connection is read
 It never prints the connection string or keys. On GCP, Cloud SQL has no public IP, so run it as a one-off Cloud Run job in the VPC from the migrate image (the worker Dockerfile's `migrate` target, which holds `packages/db` and its dependencies), with the **restore copy's** `DATABASE_URL` and the drill bucket's credentials in their own Secret Manager secrets (never the production ones, never on the command line):
 
 ```bash
-gcloud run jobs deploy wasil-staging-restore-check \
+gcloud run jobs deploy baynun-staging-restore-check \
   --region="$REGION" --image="$MIGRATE_IMAGE" \
   --service-account="<a runtime account that can read only the secrets below>" \
-  --network=wasil-staging --subnet=wasil-staging-run --vpc-egress=private-ranges-only \
+  --network=baynun-staging --subnet=baynun-staging-run --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=900s \
   --command=node --args=--import,tsx,src/scripts/restore-check.ts \
   --set-env-vars=S3_BUCKET="$DRILL_BUCKET",S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto \
   --set-secrets=DATABASE_URL=restore-check-database-url:latest,S3_ACCESS_KEY_ID=restore-check-s3-key-id:latest,S3_SECRET_ACCESS_KEY=restore-check-s3-secret:latest
-gcloud run jobs execute wasil-staging-restore-check --region="$REGION" --wait   # fails when the check fails
+gcloud run jobs execute baynun-staging-restore-check --region="$REGION" --wait   # fails when the check fails
 ```
 
 Locally or from any host that reaches the database, the same image runs it with `docker run --rm -e DATABASE_URL -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY <migrate-image> node --import tsx src/scripts/restore-check.ts`.
@@ -393,7 +393,7 @@ Pass evidence for G8 (links or screenshots from PostHog error tracking):
 
 1. **Browser:** from the console on a staging page, `setTimeout(() => { throw new Error("go-live G8 test") })`.
 2. **Server:** an API exception on staging. There is no test-error route; the simplest trigger is during the restore drill (G5) or a planned maintenance window on staging: make the database unreachable for a moment and call a database-backed route such as `GET /api/widget/<agentId>/config`, which then fails with a 500 through the API error handler.
-3. **Worker:** a worker error on staging, for example a Moyasar reconciliation pass with a revoked test key in staging, or a database outage as in step 2 (the worker logs `Wasil worker loop crashed` or a pass failure). The exception shows up in PostHog with `service: worker` and no message bodies, tokens or customer data.
+3. **Worker:** a worker error on staging, for example a Moyasar reconciliation pass with a revoked test key in staging, or a database outage as in step 2 (the worker logs `Baynun worker loop crashed` or a pass failure). The exception shows up in PostHog with `service: worker` and no message bodies, tokens or customer data.
 4. **Alert:** a PostHog alert on new errors or error spikes, routed to a human.
 
 ### Uptime alerts
@@ -402,7 +402,7 @@ Pass evidence for G8 (links or screenshots from PostHog error tracking):
 - Monitor `GET https://<domain>/api/health` (expects HTTP 200 and `{"status":"ok"}`) from an external uptime service, every 1 min, alert after 2 consecutive failures, to at least one phone and one email.
 - Do **not** monitor `/api/status`: since #254 it needs a signed-in global admin outside local development, so an unauthenticated probe would always fail.
 - Also monitor `GET https://<domain>/api/ready` (expects HTTP 200 and `{"status":"ok"}`) with the same cadence and alert rule. `/api/health` is liveness only: it answers before the rate limiter and does not touch the database, so it stays green during a database outage. `/api/ready` runs `SELECT 1` and answers 503 `{"status":"unavailable"}` when the database fails or takes over 3 s (`packages/api/src/monitor.ts`). It sits behind the global per-IP limit (300/min), which a 1 min probe never reaches.
-- Test alert for `/api/ready`: during the G5 restore drill or a planned staging window, make the database unreachable for 3 min and confirm the alert arrives. On Google Cloud staging: `gcloud sql instances patch wasil-staging-db --activation-policy NEVER` (stops the instance), wait for the alert, then `--activation-policy ALWAYS`. Never on production.
+- Test alert for `/api/ready`: during the G5 restore drill or a planned staging window, make the database unreachable for 3 min and confirm the alert arrives. On Google Cloud staging: `gcloud sql instances patch baynun-staging-db --activation-policy NEVER` (stops the instance), wait for the alert, then `--activation-policy ALWAYS`. Never on production.
 - On Google Cloud, Cloud Monitoring uptime checks can do this; they are in [`infra/gcp/monitoring.tf`](../../infra/gcp/monitoring.tf) (#701). A check from Google's own probes does not cover a Google Cloud outage: the status page (G23) should use an uptime service outside Google Cloud.
 - Optional end-to-end check: a synthetic `GET /api/widget/<agentId>/config` for a published test agent every 5 min (that route reads the agent row). It must send an `Origin` (or `Referer`) header from the agent's allowed domains, or it gets a 403.
 - Also alert on the host's own signals: container restarts, disk above 80 %, database connections near the limit. On Google Cloud: Cloud SQL CPU, disk and connections, and the load balancer's 5xx ratio (#701).
@@ -413,10 +413,10 @@ Pass evidence for G8 (links or screenshots from PostHog error tracking):
 
 The worker (`apps/worker`, image `apps/worker/Dockerfile`) runs ingestion, the WhatsApp outbox, appointment notice emails and Moyasar reconciliation in one process. It has no HTTP port:
 
-- **Health:** it touches `wasil-worker.alive` in the OS temp directory every 15 s; the Dockerfile `HEALTHCHECK` fails when the file is older than 60 s. This proves the process is alive, not that jobs succeed. Alert when the container is unhealthy or restarts; to test the alert, freeze the worker on staging with `docker kill --signal=SIGSTOP <worker-container>` (the probes keep running, the heartbeat goes stale and three failed probes mark it unhealthy after about 2 to 3 min), confirm the alert arrives, then `docker kill --signal=SIGCONT <worker-container>`. Test the stopped-container or restart alert separately.
-- **On Google Cloud (Cloud Run worker pool):** the Dockerfile `HEALTHCHECK` is **not used** (Cloud Run ignores it, and the pool has no port to probe), so the heartbeat file proves nothing there. Liveness comes from logs instead: the worker logs `Worker heartbeat` (`INFO`) every 5 min while its loop runs and stops when shutdown starts (#700). Terraform sets `LOG_FORMAT=json` on the worker and web, so each log line is one JSON object with `severity`, `message` and its fields (unset: plain text, as locally). Alert when no heartbeat arrives for 15 min (#701; log-based metric on `resource.type="cloud_run_worker_pool" AND jsonPayload.message="Worker heartbeat"`), and on errors with `severity>=ERROR AND jsonPayload.message="Wasil worker loop crashed"` (same for the messages below). Check it by hand: `gcloud run worker-pools describe wasil-staging-worker --region me-central2` and `gcloud logging read 'resource.type="cloud_run_worker_pool" AND jsonPayload.message="Worker heartbeat"' --limit 5`. To test the stopped-worker alert on staging: `gcloud run worker-pools update wasil-staging-worker --region me-central2 --instance-count 0` (flag name: **owner to confirm** against the installed `gcloud`), wait for the alert, then set it back to `1`.
+- **Health:** it touches `baynun-worker.alive` in the OS temp directory every 15 s; the Dockerfile `HEALTHCHECK` fails when the file is older than 60 s. This proves the process is alive, not that jobs succeed. Alert when the container is unhealthy or restarts; to test the alert, freeze the worker on staging with `docker kill --signal=SIGSTOP <worker-container>` (the probes keep running, the heartbeat goes stale and three failed probes mark it unhealthy after about 2 to 3 min), confirm the alert arrives, then `docker kill --signal=SIGCONT <worker-container>`. Test the stopped-container or restart alert separately.
+- **On Google Cloud (Cloud Run worker pool):** the Dockerfile `HEALTHCHECK` is **not used** (Cloud Run ignores it, and the pool has no port to probe), so the heartbeat file proves nothing there. Liveness comes from logs instead: the worker logs `Worker heartbeat` (`INFO`) every 5 min while its loop runs and stops when shutdown starts (#700). Terraform sets `LOG_FORMAT=json` on the worker and web, so each log line is one JSON object with `severity`, `message` and its fields (unset: plain text, as locally). Alert when no heartbeat arrives for 15 min (#701; log-based metric on `resource.type="cloud_run_worker_pool" AND jsonPayload.message="Worker heartbeat"`), and on errors with `severity>=ERROR AND jsonPayload.message="Baynun worker loop crashed"` (same for the messages below). Check it by hand: `gcloud run worker-pools describe baynun-staging-worker --region me-central2` and `gcloud logging read 'resource.type="cloud_run_worker_pool" AND jsonPayload.message="Worker heartbeat"' --limit 5`. To test the stopped-worker alert on staging: `gcloud run worker-pools update baynun-staging-worker --region me-central2 --instance-count 0` (flag name: **owner to confirm** against the installed `gcloud`), wait for the alert, then set it back to `1`.
 - **Shutdown:** give it a stop grace period of 45 s (it drains for up to 30 s after SIGTERM). Cloud Run gives about 10 s, so `infra/gcp` sets `WORKER_DRAIN_MS=8000`.
-- **Logs** (shared console logger: plain text locally, JSON with `LOG_FORMAT=json`; errors on stderr): `Starting Wasil background ingestion worker` at start (`apps/worker/src/cli.ts`); from `apps/worker/src/index.ts`, `WhatsApp outbox swept` when the sweep did work and `Billing reconciliation pass` when reconciliation claimed rows. Alert on `Billing reconciliation failed`, `Billing reconciliation unavailable`, `WhatsApp outbox sweep failed`, `Wasil worker loop crashed` and `Unhandled promise rejection in worker`.
+- **Logs** (shared console logger: plain text locally, JSON with `LOG_FORMAT=json`; errors on stderr): `Starting Baynun background ingestion worker` at start (`apps/worker/src/cli.ts`); from `apps/worker/src/index.ts`, `WhatsApp outbox swept` when the sweep did work and `Billing reconciliation pass` when reconciliation claimed rows. Alert on `Billing reconciliation failed`, `Billing reconciliation unavailable`, `WhatsApp outbox sweep failed`, `Baynun worker loop crashed` and `Unhandled promise rejection in worker`.
 - **Prove the jobs, not just the logs:** on staging, upload a knowledge file and confirm it reaches indexed; send a staff reply on a WhatsApp test conversation (simulator is off in production, so this needs the #140 number or a staging WABA test number) and confirm it leaves the outbox; with Moyasar, create a test payment and confirm reconciliation settles it.
 - **Billing:** reconciliation runs while Moyasar is the selected provider and `MOYASAR_SECRET_KEY` is set on the worker; in production the guard already refuses to start the worker without `MOYASAR_SECRET_KEY` and `MOYASAR_WEBHOOK_SECRET`. Set the same billing, ZATCA and database variables on the worker as on the web app.
 
@@ -493,8 +493,8 @@ The register is [`docs/audit/07-security-register.md`](../audit/07-security-regi
 4. **Gate check on launch day:** every register row marked P0/P1 is closed with a linked fix (and, for scan findings, a re-scan showing it is gone), and once the labels exist this returns an empty list (an error from the command is a failed check, not a pass):
 
 ```bash
-gh issue list -R xb3sox/wasil --state open --label security --label severity:P0
-gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
+gh issue list -R xb3sox/baynun --state open --label security --label severity:P0
+gh issue list -R xb3sox/baynun --state open --label security --label severity:P1
 ```
 
 ### Staging security scan (ZAP)
@@ -509,10 +509,10 @@ gh issue list -R xb3sox/wasil --state open --label security --label severity:P1
 Run it (owner or agent with `actions: write`):
 
 ```bash
-gh workflow run security-scan-staging.yml -R xb3sox/wasil -f chat_path=/ar/chat/<workspace>/<agent>
-gh run list -R xb3sox/wasil --workflow security-scan-staging.yml --limit 1   # note the run id
-gh run watch <run-id> -R xb3sox/wasil --exit-status
-gh run download <run-id> -R xb3sox/wasil -D zap-reports
+gh workflow run security-scan-staging.yml -R xb3sox/baynun -f chat_path=/ar/chat/<workspace>/<agent>
+gh run list -R xb3sox/baynun --workflow security-scan-staging.yml --limit 1   # note the run id
+gh run watch <run-id> -R xb3sox/baynun --exit-status
+gh run download <run-id> -R xb3sox/baynun -D zap-reports
 ```
 
 Add the findings to [the register](../audit/07-security-register.md):
@@ -553,7 +553,7 @@ G27 evidence for the scan path: the run link, the artifact, and the register com
 Staging runs on Google Cloud ([`deploy.md`](deploy.md#google-cloud-staging-me-central2)); production deploys only through `CD / Deploy production` ([`deploy-production.yml`](../../.github/workflows/deploy-production.yml), [`deploy.md`](deploy.md#production-on-gcp)), whose automatic rollback is the same step as staging's. The plan to rehearse on staging (G21):
 
 1. **Keep the previous release deployable:** tag every image with the commit SHA; keep at least the last 3 (Artifact Registry keeps the last 10, `infra/gcp/main.tf`). Cloud Run keeps old web revisions, so the web rollback is a traffic switch.
-2. **Code rollback:** redeploy the previous web and worker images together. On Google Cloud: `gcloud run services update-traffic wasil-<env>-web --region me-central2 --to-revisions <previous-revision>=100` and `gcloud run worker-pools deploy wasil-<env>-worker --region me-central2 --image <previous-worker-image>` (the same commands the deploy workflow's `⏪ Roll back` step runs on a failed deploy; it prints both values as `Previous web revision` and `Previous worker image`). When the release's migrations were checked as compatible with the previous image (see [Migrations](#migrations)), the database is **not** rolled back.
+2. **Code rollback:** redeploy the previous web and worker images together. On Google Cloud: `gcloud run services update-traffic baynun-<env>-web --region me-central2 --to-revisions <previous-revision>=100` and `gcloud run worker-pools deploy baynun-<env>-worker --region me-central2 --image <previous-worker-image>` (the same commands the deploy workflow's `⏪ Roll back` step runs on a failed deploy; it prints both values as `Previous web revision` and `Previous worker image`). When the release's migrations were checked as compatible with the previous image (see [Migrations](#migrations)), the database is **not** rolled back.
 3. **Bad or incompatible migration, or data corruption:** put the web app in maintenance (stop traffic at the proxy) and stop the worker so nothing writes; restore into a new database (G5 recipe, here on the production database server, with the application role present so owners and grants are recreated) and, if needed, the objects into a **new, separate bucket** at a matching point (see [S3](#s3-bucket-backup-and-restore)), never in place over the live bucket; verify access **as the application role** (the two `APP_URL` checks in G5) and run `restore:check` against the restored database and the recovered bucket (every referenced object must be present, abandoned `pending` uploads excepted; if it fails, traffic stays closed); switch `DATABASE_URL` and the `S3_*` settings together while writes are still stopped; keep the original database and bucket untouched as the fallback pair until the incident is closed; start the previous images; reopen traffic. Accept the data loss window (RPO) and say so in the incident note. Never run a destructive migration as a rollback.
 4. **Feature-level off switch:** leaving the ZATCA seller profile incomplete stops invoice generation (`docs/OPERATIONS.md` section 3). Do not unset `MOYASAR_SECRET_KEY` on the worker to stop reconciliation: the production guard then refuses to start the worker.
 5. Record the rollback time in the G21 evidence.

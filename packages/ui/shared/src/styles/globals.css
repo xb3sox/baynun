@@ -73,7 +73,7 @@
   --shadow-sm: var(--elevation-sm);
   --shadow-lg: var(--elevation-lg);
 
-  --ease-wasil: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-baynun: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Display face for headings (Albert Sans; see themes/brand.css). */
   --font-heading: var(--heading-face);

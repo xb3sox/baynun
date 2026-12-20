@@ -50,7 +50,7 @@ export const ALLOWED = [
     key: "landing.footer.company.label",
     banned: "شركة",
     reason:
-      "Wasil's own registered company (CR, VAT), not the customer's business",
+      "Baynun's own registered company (CR, VAT), not the customer's business",
   },
 ];
 

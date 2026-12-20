@@ -14,7 +14,7 @@ const KEY = "k3y_k3y-K3Y_k3y-k3y_k3y-k3y_k3yX";
 const call = (query: string, locale = "ar") =>
   GET(
     new NextRequest(
-      `https://wasil.example/${locale}/demo/${TOKEN}/claim${query}`,
+      `https://baynun.example/${locale}/demo/${TOKEN}/claim${query}`,
     ),
     { params: Promise.resolve({ locale, token: TOKEN }) },
   );

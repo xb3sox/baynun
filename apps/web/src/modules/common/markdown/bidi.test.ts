@@ -11,12 +11,12 @@ describe("splitBidiIsolates", () => {
   it("isolates phone numbers, emails, URLs and order IDs in Arabic text", () => {
     expect(
       isolated(
-        "مرحبا، اتصل على +966 50 123 4567 أو راسل help@wasil.sa، الرابط https://wasil.sa/track؟ طلبك ORD-1042 و #88",
+        "مرحبا، اتصل على +966 50 123 4567 أو راسل help@baynun.sa، الرابط https://baynun.sa/track؟ طلبك ORD-1042 و #88",
       ),
     ).toEqual([
       "+966 50 123 4567",
-      "help@wasil.sa",
-      "https://wasil.sa/track",
+      "help@baynun.sa",
+      "https://baynun.sa/track",
       "ORD-1042",
       "#88",
     ]);

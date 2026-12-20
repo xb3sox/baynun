@@ -6,7 +6,7 @@
 export const IDENTITY_SIGNING_GUIDE = `// 1. On your server (never in the browser)
 import { createHmac } from "node:crypto";
 
-const signature = createHmac("sha256", process.env.WASIL_IDENTITY_SECRET)
+const signature = createHmac("sha256", process.env.BAYNUN_IDENTITY_SECRET)
   .update(userId)
   .digest("hex");
 

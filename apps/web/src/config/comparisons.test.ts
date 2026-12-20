@@ -82,7 +82,7 @@ describe("comparison pages with the flag off (default)", () => {
   });
 
   it("hides the competitor blog post", () => {
-    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-wasil")).toBe(
+    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-baynun")).toBe(
       true,
     );
   });
@@ -98,7 +98,7 @@ describe("comparison pages with the flag on", () => {
       await expect(page.generateMetadata({ params })).resolves.toBeTruthy();
       expect(sitemapPaths()).toContain(`/en/${name}/chatbase`);
     }
-    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-wasil")).toBe(
+    expect(isContentHidden(CollectionType.BLOG, "chatbase-vs-baynun")).toBe(
       false,
     );
   });

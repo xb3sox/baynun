@@ -175,7 +175,7 @@ denied, session expired, offline, retry, partial failure.
 ## 6. Glossary
 
 One canonical term per concept, in product, help, emails and marketing.
-Merged from the old wasil `GLOSSARY.md` and the PRD terms (PRD §3). Source:
+Merged from the old baynun `GLOSSARY.md` and the PRD terms (PRD §3). Source:
 audit finding MKT-09 (`docs/archive/audit/05-copy-marketing.md` §3.4).
 
 | EN                          | AR (canonical)       | Rule                                                                    |

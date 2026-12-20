@@ -5,7 +5,7 @@
 project_id           = "your-gcp-production-project-id"
 environment          = "production"
 domain               = "app.example.com"
-github_repository    = "your-github-owner/wasil"
+github_repository    = "your-github-owner/baynun"
 github_repository_id = "123456789" # gh api repos/<owner>/<name> --jq .id
 
 # Only jobs in this GitHub environment may deploy (wif.tf). Create it with the
@@ -41,13 +41,13 @@ app_env = {
   NODEMAILER_PORT       = "587"
   AI_CHAT_PROVIDER      = "openai"
   AI_EMBEDDING_PROVIDER = "openai"
-  PRODUCT_NAME          = "Wasil"
+  PRODUCT_NAME          = "Baynun"
   DEFAULT_LOCALE        = "ar"
 }
 
 # Web only (also passed to the web image build).
 web_env = {
   CONTACT_EMAIL            = "support@example.com"
-  NEXT_PUBLIC_PRODUCT_NAME = "Wasil"
+  NEXT_PUBLIC_PRODUCT_NAME = "Baynun"
   # MOYASAR_PUBLISHABLE_KEY = "pk_live_..."
 }

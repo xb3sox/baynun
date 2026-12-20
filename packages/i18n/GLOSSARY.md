@@ -2,7 +2,7 @@
 
 Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-15.
 
-> Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them. Here the dicts are the JSON namespaces in `src/translations/{ar,en}/` (migrated by `scripts/migrate-wasil-dicts.ts`, issue #52) and the drift guard is `pnpm i18n:check`.
+> Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them. Here the dicts are the JSON namespaces in `src/translations/{ar,en}/` (migrated by `scripts/migrate-legacy-dicts.ts`, issue #52) and the drift guard is `pnpm i18n:check`.
 
 One glossary for every user-facing noun, enforced across ALL 19 dict modules
 (`src/lib/i18n/dicts/*`). The rule: **one concept → one term family per

@@ -134,7 +134,7 @@ export const ComparisonPage = async ({
                   {text(row.label)}
                 </TableHead>
                 <TableCell className="min-w-56 text-pretty whitespace-normal">
-                  {text(row.wasil)}
+                  {text(row.baynun)}
                 </TableCell>
                 <TableCell className="min-w-56 text-pretty whitespace-normal">
                   <p>{text(row.competitor.value)}</p>

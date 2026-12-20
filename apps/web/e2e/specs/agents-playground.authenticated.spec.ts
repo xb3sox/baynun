@@ -86,8 +86,9 @@ test("operator indexes a PDF, gets a cited answer in the Test tab and a strict-g
 
 const OPENING_HOURS = {
   title: "Opening hours",
-  content: "Wasil Dental Clinic is open from 9 am to 5 pm, Sunday to Thursday.",
-  question: "When is Wasil Dental Clinic open?",
+  content:
+    "Baynun Dental Clinic is open from 9 am to 5 pm, Sunday to Thursday.",
+  question: "When is Baynun Dental Clinic open?",
 };
 
 /**

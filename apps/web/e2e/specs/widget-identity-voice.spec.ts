@@ -34,7 +34,7 @@ function speechWav(): string {
   header.writeUInt16LE(16, 34);
   header.write("data", 36);
   header.writeUInt32LE(data.length, 40);
-  const file = join(tmpdir(), "wasil-widget-speech.wav");
+  const file = join(tmpdir(), "baynun-widget-speech.wav");
   writeFileSync(file, Buffer.concat([header, data]));
   return file;
 }

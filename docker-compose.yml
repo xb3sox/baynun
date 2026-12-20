@@ -1,4 +1,4 @@
-name: wasil
+name: baynun
 
 # Local development stack. Everything here is for development and CI only.
 # Host ports are env-configurable (set them in the root .env) and default to
@@ -80,7 +80,7 @@ services:
         condition: service_healthy
     restart: "no"
     environment:
-      S3_BUCKET: ${S3_BUCKET:-wasil-local}
+      S3_BUCKET: ${S3_BUCKET:-baynun-local}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-wasil}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-wasil_local_dev}

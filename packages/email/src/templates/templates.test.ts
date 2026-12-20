@@ -7,7 +7,7 @@ import { getTemplate, templates } from "./index";
 
 import type { EmailVariables } from "../types";
 
-const URL = "https://app.wasil.example/dashboard";
+const URL = "https://app.baynun.example/dashboard";
 
 /** Sample variables for the lifecycle set (issue #127). */
 const lifecycle = {
@@ -89,10 +89,10 @@ describe("lifecycle email templates", () => {
       const { html } = await render(id, locale);
 
       expect(html).toContain(
-        `https://app.wasil.example/images/logo-${locale}.png`,
+        `https://app.baynun.example/images/logo-${locale}.png`,
       );
       expect(html).toMatch(
-        /<a[^>]*dir="ltr"[^>]*href="mailto:support@wasil\.example"|<a[^>]*href="mailto:support@wasil\.example"[^>]*dir="ltr"/,
+        /<a[^>]*dir="ltr"[^>]*href="mailto:support@baynun\.example"|<a[^>]*href="mailto:support@baynun\.example"[^>]*dir="ltr"/,
       );
     });
 
@@ -108,8 +108,10 @@ describe("lifecycle email templates", () => {
     it.each(LIFECYCLE)("%s links the help centre", async (id) => {
       const { html, text } = await render(id, locale);
 
-      expect(html).toContain(`href="https://app.wasil.example/${locale}/docs"`);
-      expect(text).toContain(`https://app.wasil.example/${locale}/docs`);
+      expect(html).toContain(
+        `href="https://app.baynun.example/${locale}/docs"`,
+      );
+      expect(text).toContain(`https://app.baynun.example/${locale}/docs`);
     });
 
     it.each(LIFECYCLE)("%s has one primary button and no emoji", async (id) => {
@@ -185,12 +187,14 @@ describe("existing templates", () => {
     // language the content falls back to (#851 review).
     const { html, subject } = await getTemplate({
       id: EmailTemplate.MAGIC_LINK,
-      variables: { url: "https://app.wasil.example/api/auth/magic-link" },
+      variables: { url: "https://app.baynun.example/api/auth/magic-link" },
     });
     const fallback = /\p{Script=Arabic}/u.test(subject) ? "ar" : "en";
 
     expect(html).toContain(`/images/logo-${fallback}.png`);
-    expect(html).toContain(`href="https://app.wasil.example/${fallback}/docs"`);
+    expect(html).toContain(
+      `href="https://app.baynun.example/${fallback}/docs"`,
+    );
   });
 
   it.each(LOCALES)("set dir for $locale", async ({ locale, dir }) => {
@@ -262,7 +266,7 @@ describe("weekly report (issue #512)", () => {
 
 describe("AI margin alert (issue #588)", () => {
   const variables = {
-    url: "https://app.wasil.example/admin/margins?month=2026-12",
+    url: "https://app.baynun.example/admin/margins?month=2026-12",
     period: "2026-12",
     threshold: "50%",
     workspaces: [
@@ -340,7 +344,7 @@ describe("waitlist emails (issue #582)", () => {
 
 describe("health digest (issue #586)", () => {
   const variables: EmailVariables[typeof EmailTemplate.HEALTH_DIGEST] = {
-    url: "https://app.wasil.example/admin/health",
+    url: "https://app.baynun.example/admin/health",
     week: "2026-W50",
     needHelp: 2,
     total: 40,

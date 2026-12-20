@@ -137,7 +137,7 @@ tooling/       oxfmt, oxlint, typescript, vitest, github, scripts
 
 Environment: copy the committed templates (the real files are gitignored): `cp .env.example .env` and `cp apps/web/.env.example apps/web/.env.local` (PowerShell: `Copy-Item`). Docker Compose reads the root `.env` too.
 
-Local stack (`docker-compose.yml`, project `wasil`): Postgres+pgvector (`POSTGRES_PORT`, default 54329), RustFS S3 (`S3_PORT` 19000, console `S3_CONSOLE_PORT` 19001, bucket `wasil-local` created by the one-shot `s3-init`), Mailpit (SMTP `MAILPIT_SMTP_PORT` 11025, inbox `MAILPIT_WEB_PORT` 18025). Defaults avoid 5432/1025/8025/9000; see README "Getting started". `pnpm services:setup` = start (waits for health, creates bucket) + migrate + seed. Do not run `docker compose down` while others use the shared DB container.
+Local stack (`docker-compose.yml`, project `baynun`): Postgres+pgvector (`POSTGRES_PORT`, default 54329), RustFS S3 (`S3_PORT` 19000, console `S3_CONSOLE_PORT` 19001, bucket `baynun-local` created by the one-shot `s3-init`), Mailpit (SMTP `MAILPIT_SMTP_PORT` 11025, inbox `MAILPIT_WEB_PORT` 18025). Defaults avoid 5432/1025/8025/9000; see README "Getting started". `pnpm services:setup` = start (waits for health, creates bucket) + migrate + seed. Do not run `docker compose down` while others use the shared DB container.
 
 ## Code conventions
 

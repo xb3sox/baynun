@@ -12,11 +12,11 @@ import type { Attributes, Tracer } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace-base";
 
 let initializedProvider: BasicTracerProvider | null = null;
-let serviceName = "wasil-api";
+let serviceName = "baynun-api";
 
 /**
  * Sets the OTEL `service.name` for this process (the worker passes
- * `wasil-worker`). Call before the first span; later calls are ignored.
+ * `baynun-worker`). Call before the first span; later calls are ignored.
  */
 export function setOtelServiceName(name: string): void {
   if (initializedProvider) return;

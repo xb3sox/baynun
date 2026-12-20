@@ -4,7 +4,7 @@ import { getCompanyIdentity } from "./company";
 
 const full = {
   ZATCA_SELLER_NAME_AR: "شركة واصل",
-  ZATCA_SELLER_NAME_EN: "Wasil Co.",
+  ZATCA_SELLER_NAME_EN: "Baynun Co.",
   ZATCA_SELLER_CR_NUMBER: "1010101010",
   ZATCA_SELLER_VAT_NUMBER: "300000000000003",
   ZATCA_SELLER_ADDRESS_LINE_1: "طريق الملك فهد",
@@ -22,7 +22,7 @@ describe("getCompanyIdentity", () => {
       address: "طريق الملك فهد، الرياض 12345",
       supportEmail: "support@example.com",
     });
-    expect(getCompanyIdentity(full, "en").legalName).toBe("Wasil Co.");
+    expect(getCompanyIdentity(full, "en").legalName).toBe("Baynun Co.");
     expect(getCompanyIdentity(full, "en").address).toBe(
       "طريق الملك فهد, الرياض 12345",
     );

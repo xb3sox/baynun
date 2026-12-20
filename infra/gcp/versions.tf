@@ -19,7 +19,7 @@ provider "google" {
   region  = var.region
 
   default_labels = {
-    app         = "wasil"
+    app         = "baynun"
     environment = var.environment
     managed-by  = "terraform"
   }

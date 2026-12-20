@@ -38,8 +38,8 @@ describe("plain-fetch Telegram client (recorded responses)", () => {
       ok: true,
       value: {
         id: "7123456789",
-        username: "wasil_support_bot",
-        firstName: "Wasil Support",
+        username: "baynun_support_bot",
+        firstName: "Baynun Support",
       },
     });
     expect(calls[0]!.url).toBe(`https://api.telegram.org/bot${TOKEN}/getMe`);

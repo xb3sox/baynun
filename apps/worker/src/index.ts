@@ -141,7 +141,7 @@ const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_ABANDONED_CART_INTERVAL_MS = 60_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
 /** Touched while the worker runs; the Docker HEALTHCHECK reads its mtime. */
-export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "wasil-worker.alive");
+export const DEFAULT_LIVENESS_FILE = join(tmpdir(), "baynun-worker.alive");
 
 export interface EnqueueIngestionJobInput {
   workspaceId: string;
@@ -625,13 +625,13 @@ export async function runWorker(
       if (result.memoryExceeded) exitCode = 1;
       logger.info(
         { processedCount: result.processedCount },
-        "Wasil worker loops stopped",
+        "Baynun worker loops stopped",
       );
       return true as const;
     },
     (error: unknown) => {
       exitCode = 1;
-      logger.error(safeErrorSummary(error), "Wasil worker loop crashed");
+      logger.error(safeErrorSummary(error), "Baynun worker loop crashed");
       return true as const;
     },
   );

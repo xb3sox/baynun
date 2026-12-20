@@ -25,7 +25,7 @@ export const SHOPIFY_CART_TOPICS = [
 
 export type ShopifyCartTopic = (typeof SHOPIFY_CART_TOPICS)[number];
 
-/** Any topic Wasil subscribes a store to for WhatsApp events. */
+/** Any topic Baynun subscribes a store to for WhatsApp events. */
 export type ShopifyEventTopic = ShopifyOrderTopic | ShopifyCartTopic;
 
 export function isShopifyCartTopic(topic: string): topic is ShopifyCartTopic {

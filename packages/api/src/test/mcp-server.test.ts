@@ -1,5 +1,5 @@
 /**
- * Issue #591: the Wasil MCP server on the public API. Keys, scopes, rate
+ * Issue #591: the Baynun MCP server on the public API. Keys, scopes, rate
  * limits, the audit log and knowledge queueing run for real against
  * Postgres, scoped to this run's workspaces (the database is shared).
  */
@@ -217,7 +217,7 @@ describe("MCP server (issue #591)", () => {
       capabilities: {},
       clientInfo: { name: "test", version: "1" },
     });
-    expect(init.result?.serverInfo?.name).toBe("wasil");
+    expect(init.result?.serverInfo?.name).toBe("baynun");
 
     const list = await rpc(readOnly, "tools/list");
     expect(list.result?.tools?.map((tool) => tool.name)).toEqual([

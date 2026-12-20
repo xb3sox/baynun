@@ -33,19 +33,19 @@ const sandboxDraft = {
 
 describe("webhook url", () => {
   it("joins the public url and the callback path", () => {
-    expect(buildWebhookUrl("https://wasil.app")).toBe(
-      "https://wasil.app/api/whatsapp/webhook",
+    expect(buildWebhookUrl("https://baynun.app")).toBe(
+      "https://baynun.app/api/whatsapp/webhook",
     );
-    expect(buildWebhookUrl(" https://wasil.app/// ")).toBe(
-      "https://wasil.app/api/whatsapp/webhook",
+    expect(buildWebhookUrl(" https://baynun.app/// ")).toBe(
+      "https://baynun.app/api/whatsapp/webhook",
     );
   });
 
   it("flags urls Meta cannot reach", () => {
-    expect(isPublicHttpsUrl("https://wasil.app/api/whatsapp/webhook")).toBe(
+    expect(isPublicHttpsUrl("https://baynun.app/api/whatsapp/webhook")).toBe(
       true,
     );
-    expect(isPublicHttpsUrl("http://wasil.app")).toBe(false);
+    expect(isPublicHttpsUrl("http://baynun.app")).toBe(false);
     expect(isPublicHttpsUrl("https://localhost:3100")).toBe(false);
     expect(isPublicHttpsUrl("http://127.0.0.1:3100")).toBe(false);
     expect(isPublicHttpsUrl("nonsense")).toBe(false);

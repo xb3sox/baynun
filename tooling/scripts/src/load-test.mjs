@@ -639,7 +639,7 @@ export async function runLoad(options, deps = {}) {
     ]),
   );
   const report = {
-    tool: "wasil-load-test",
+    tool: "baynun-load-test",
     version: 1,
     runId,
     startedAt: startedAt.toISOString(),
@@ -778,7 +778,7 @@ export function mergeReports(reports) {
   );
   const models = new Set(reports.map((r) => r.model));
   const merged = {
-    tool: "wasil-load-test",
+    tool: "baynun-load-test",
     version: 1,
     mergedFrom: reports.length,
     startedAt: reports
@@ -926,7 +926,7 @@ function printReport(report) {
   });
   console.log(
     [
-      `Wasil load test: ${report.baseUrl}, model ${report.model}, ${report.rps} RPS for ${report.durationS} s`,
+      `Baynun load test: ${report.baseUrl}, model ${report.model}, ${report.rps} RPS for ${report.durationS} s`,
       ...rows,
       `dropped ${report.dropped}, message reads skipped before a conversation existed ${report.skipped}`,
       report.gate.pass

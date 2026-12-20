@@ -94,7 +94,7 @@ export function HandoffAlertsToggle() {
   );
 }
 
-const CHANGE_EVENT = "wasil:handoff-alerts-change";
+const CHANGE_EVENT = "baynun:handoff-alerts-change";
 
 function readSetting(): boolean {
   try {

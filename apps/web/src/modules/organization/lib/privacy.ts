@@ -90,7 +90,7 @@ export function exportFilename(header: string | null, now = new Date()) {
   const sent = /filename="([^"]+)"/.exec(header ?? "")?.[1];
   return sent && SAFE_FILENAME.test(sent) && !sent.startsWith(".")
     ? sent
-    : `wasil-export-${now.toISOString().slice(0, 10)}.json`;
+    : `baynun-export-${now.toISOString().slice(0, 10)}.json`;
 }
 
 const route = () => api.organizations[":id"].privacy;

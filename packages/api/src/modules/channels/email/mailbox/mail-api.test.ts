@@ -13,7 +13,7 @@ import {
 import type { MailboxFetch } from "./providers";
 
 const NOW = 1_800_000_000_000;
-const TOPIC = "projects/wasil-test/topics/gmail-push";
+const TOPIC = "projects/baynun-test/topics/gmail-push";
 const NOTIFY =
   "https://app.example.com/api/channels/email/mailbox/push/outlook";
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";

@@ -19,7 +19,7 @@ vi.mock("@workspace/shared/logger", () => ({
 }));
 
 const BREACHED = "password1234";
-const SAFE = "a-long-unique-passphrase-for-wasil-tests";
+const SAFE = "a-long-unique-passphrase-for-baynun-tests";
 
 const sha1 = (value: string) =>
   createHash("sha1").update(value).digest("hex").toUpperCase();

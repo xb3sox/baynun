@@ -4,7 +4,7 @@
  * verification, tenant routing, idempotency and the handoff state machine run
  * for real. Model gateway and retrieval are mocked (no AI calls), and AI
  * turns run through an injected scheduler so the tests can await them.
- * Ports wasil tests/integration/whatsapp-routing, whatsapp-replay and
+ * Ports baynun tests/integration/whatsapp-routing, whatsapp-replay and
  * whatsapp-simulate-gate.
  */
 import { Hono } from "hono";

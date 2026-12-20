@@ -1,4 +1,4 @@
-# Public API v1 — OpenAPI 3.0 contract (Wasil AI), issue #75.
+# Public API v1 — OpenAPI 3.0 contract (Baynun AI), issue #75.
 #
 # Ported from the legacy app (archive/legacy-v1, issue #78) and adapted to
 # this codebase. Served at runtime as JSON from `GET /api/v1/openapi.json`

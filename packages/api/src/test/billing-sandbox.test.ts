@@ -400,7 +400,7 @@ describe("billing sandbox (BILLING_PROVIDER=sandbox)", () => {
     const { url, attempt } = await checkout(owner, referenceId, "sar-month");
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("ALLOW_LOCAL_PRODUCTION", "true");
-    vi.stubEnv("URL", "https://app.wasil.example");
+    vi.stubEnv("URL", "https://app.baynun.example");
     try {
       expect((await page(url)).status).toBe(500);
       expect((await pay(url, "paid")).status).toBe(500);

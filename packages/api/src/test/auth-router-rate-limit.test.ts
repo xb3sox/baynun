@@ -6,7 +6,7 @@ import { authRouter } from "../modules/auth/router";
 import { onError } from "../utils/on-error";
 import { nextRouteHandlerRequest } from "./next-request";
 
-const CLIENT_IP_HEADER = "x-wasil-client-ip";
+const CLIENT_IP_HEADER = "x-baynun-client-ip";
 
 const { handler } = vi.hoisted(() => ({
   handler: vi.fn<(request: Request) => Promise<Response>>(),
@@ -14,7 +14,7 @@ const { handler } = vi.hoisted(() => ({
 
 vi.mock("@workspace/auth/server", () => ({
   auth: { handler },
-  CLIENT_IP_HEADER: "x-wasil-client-ip",
+  CLIENT_IP_HEADER: "x-baynun-client-ip",
 }));
 
 const app = new Hono<{ Variables: { locale: string } }>()

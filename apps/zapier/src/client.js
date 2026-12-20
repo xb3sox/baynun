@@ -1,6 +1,6 @@
-/** @import { Bundle, WasilEvent, Z, ZapierRequestOptions } from "./types" */
+/** @import { Bundle, BaynunEvent, Z, ZapierRequestOptions } from "./types" */
 
-/** Wasil's production address (the same in every Zapier app version). */
+/** Baynun's production address (the same in every Zapier app version). */
 export const BASE_URL = "https://app.baynun.com";
 
 /**
@@ -38,7 +38,7 @@ export function addApiKey(request, _z, bundle) {
  * @returns {Record<string, unknown>}
  */
 export function flattenEvent(body) {
-  if (!isWasilEvent(body)) {
+  if (!isBaynunEvent(body)) {
     throw new Error("Baynun sent a body that is not a webhook event");
   }
   return {
@@ -52,9 +52,9 @@ export function flattenEvent(body) {
 
 /**
  * @param {unknown} body
- * @returns {body is WasilEvent}
+ * @returns {body is BaynunEvent}
  */
-function isWasilEvent(body) {
+function isBaynunEvent(body) {
   if (!body || typeof body !== "object") return false;
   const event = /** @type {Record<string, unknown>} */ (body);
   return (

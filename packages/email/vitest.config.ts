@@ -5,6 +5,6 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   test: {
     include: ["src/**/*.test.ts"],
-    env: { SKIP_ENV_VALIDATION: "1", CONTACT_EMAIL: "support@wasil.example" },
+    env: { SKIP_ENV_VALIDATION: "1", CONTACT_EMAIL: "support@baynun.example" },
   },
 });

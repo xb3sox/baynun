@@ -16,7 +16,7 @@ const ISOLATE_PATTERN = new RegExp(
     String.raw`(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}`,
     // Phone: optional +, then digit groups split by one space, dot, dash or ().
     String.raw`\+?\(?${DIGIT}+\)?(?:[\s.-]?\(?${DIGIT}+\)?)+`,
-    // Order or reference ID: `#1042`, `ORD-1042`, `Wasil-42`.
+    // Order or reference ID: `#1042`, `ORD-1042`, `Baynun-42`.
     String.raw`#[0-9A-Za-z][\w-]*|(?<![\w-])[A-Za-z]+[-_]?[0-9][\w-]*`,
   ].join("|"),
   "g",

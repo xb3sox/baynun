@@ -24,7 +24,7 @@ const isText = (value: unknown, max = 512): value is string =>
 export function getStore(): KeyValueStore | null {
   try {
     const store = window.localStorage;
-    const probe = "wasil_probe";
+    const probe = "baynun_probe";
     store.setItem(probe, "1");
     store.removeItem(probe);
     return store;

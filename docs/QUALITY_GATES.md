@@ -91,12 +91,12 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 | Cascade (cheap model)         | 15,000 ms | The strong model answers                  |
 | Reply checks                  | none      | Deterministic, no network call            |
 
-| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                                                                                                                                                                      |
-| :------------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | ≤ 1,500 ms: a margin for run-to-run variance over the measured all-replies p95 of 1,233 ms ([run 50636171998](https://github.com/xb3sox/wasil/actions/runs/50636171998)), owner decision 2026-12-20 |
-| Cost per reply                   | $0.00002 (measured $0.000011)  | ≤ $0.015 (measured p95 $0.00031, same run)                                                                                                                                                          |
+| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                                                                                                                                                                       |
+| :------------------------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | ≤ 1,500 ms: a margin for run-to-run variance over the measured all-replies p95 of 1,233 ms ([run 50636171998](https://github.com/xb3sox/baynun/actions/runs/50636171998)), owner decision 2026-12-20 |
+| Cost per reply                   | $0.00002 (measured $0.000011)  | ≤ $0.015 (measured p95 $0.00031, same run)                                                                                                                                                           |
 
-`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. On real providers, `eval:replies` (`REPLY_BUDGET` in `packages/api/src/modules/evaluations/reply-metrics.ts`) fails the capped `live_evals` job when all replies, pooled, exceed the real-provider budget ([decision](https://github.com/xb3sox/wasil/issues/617#issuecomment-7888399152)).
+`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. On real providers, `eval:replies` (`REPLY_BUDGET` in `packages/api/src/modules/evaluations/reply-metrics.ts`) fails the capped `live_evals` job when all replies, pooled, exceed the real-provider budget ([decision](https://github.com/xb3sox/baynun/issues/617#issuecomment-7888399152)).
 
 ### 3.4 Limits enforced in code
 
@@ -176,12 +176,12 @@ Baselines (median of 3 runs) from two CI runs on `ubuntu-latest` (PR #472) and
 6 runs on a local production build. CLS depends on the fallback fonts and TBT
 on the CPU, so the ratchets follow CI:
 
-| Page                                           | LCP CI          | CLS CI   | TBT CI      | Local LCP / CLS / TBT     |
-| :--------------------------------------------- | :-------------- | :------- | :---------- | :------------------------ |
-| `/` (→ `/en`)                                  | 1,586, 1,281 ms | 0.225    | 406, 774 ms | 1,589 ms / 0 / 860 ms     |
-| `/ar`                                          | 1,100, 1,432 ms | 0.206    | 305, 395 ms | 1,401 ms / 0.092 / 562 ms |
-| `/pricing` (→ `/en/pricing`)                   | 958, 1,301 ms   | 0.005    | 270, 507 ms | 1,268 ms / 0 / 531 ms     |
-| Hosted chat (`/chat/wasil-demo/support-guide`) | 1,255, 1,409 ms | 0, 0.556 | 613, 833 ms | 1,324 ms / 0.328 / 797 ms |
+| Page                                            | LCP CI          | CLS CI   | TBT CI      | Local LCP / CLS / TBT     |
+| :---------------------------------------------- | :-------------- | :------- | :---------- | :------------------------ |
+| `/` (→ `/en`)                                   | 1,586, 1,281 ms | 0.225    | 406, 774 ms | 1,589 ms / 0 / 860 ms     |
+| `/ar`                                           | 1,100, 1,432 ms | 0.206    | 305, 395 ms | 1,401 ms / 0.092 / 562 ms |
+| `/pricing` (→ `/en/pricing`)                    | 958, 1,301 ms   | 0.005    | 270, 507 ms | 1,268 ms / 0 / 531 ms     |
+| Hosted chat (`/chat/baynun-demo/support-guide`) | 1,255, 1,409 ms | 0, 0.556 | 613, 833 ms | 1,324 ms / 0.328 / 797 ms |
 
 Fixed since: the `/` and `/ar` shift was the body-font swap (#820, fonts now
 `optional`), and the hosted chat shift was the phone consent banner pushing the

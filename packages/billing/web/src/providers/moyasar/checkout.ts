@@ -144,7 +144,7 @@ export const checkout = async ({
     const invoice = await createInvoice({
       amount: attempt.amount,
       currency: attempt.currency,
-      description: `Wasil ${attempt.variantId}`,
+      description: `Baynun ${attempt.variantId}`,
       success_url: redirect.success,
       back_url: redirect.cancel,
       // A founding reservation is never extended: its invoice stops when

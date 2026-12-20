@@ -411,7 +411,7 @@ describe("redactContactDetails", () => {
     ["slashes", "call 055/123/4567 now", "call ••• now"],
     ["brackets", "call (055) 123-4567 now", "call ••• now"],
     ["a link with no scheme", "see shop.example.sa/p/1 ok", "see ••• ok"],
-    ["a bare domain", "visit wasil.com today", "visit ••• today"],
+    ["a bare domain", "visit baynun.com today", "visit ••• today"],
     ["a handle", "dm @some_user.name please", "dm ••• please"],
     ["an Arabic handle", "تابعني @متجر_واصل", "تابعني •••"],
   ])("hides %s", (_, input, output) => {

@@ -8,7 +8,7 @@ import { buildWorker } from "../../build";
 
 const workerDir = path.join(import.meta.dirname, "../..");
 
-const outdir = mkdtempSync(path.join(tmpdir(), "wasil-worker-build-"));
+const outdir = mkdtempSync(path.join(tmpdir(), "baynun-worker-build-"));
 
 afterAll(() => {
   rmSync(outdir, { recursive: true, force: true });

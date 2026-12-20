@@ -14,7 +14,7 @@ TurboStarter Core does not include a helpdesk or escalation integration.
 
 ## Options Considered
 
-1. **Option A: Build a custom human support live-chat dashboard inside Wasil.**
+1. **Option A: Build a custom human support live-chat dashboard inside Baynun.**
    - _Pros:_ Fully unified interface.
    - _Cons:_ Enormous scope bloat; reimplementing agent presence, typing indicators, omni-channel routing, ticket queues, mobile agent apps, and agent macros.
 2. **Option B: Modify Chatwoot source code or build deep forks.**
@@ -33,12 +33,12 @@ TurboStarter Core does not include a helpdesk or escalation integration.
    - Adapter checks if visitor exists in Chatwoot via email or session identifier. Creates or links Contact.
    - Creates a conversation in the assigned Chatwoot Inbox.
    - Posts recent conversation history as private internal notes so human agents have instant context.
-   - Sets conversation status to `open` and marks Wasil conversation state as `escalated`.
+   - Sets conversation status to `open` and marks Baynun conversation state as `escalated`.
 3. **Live Syncing:**
    - When human support replies in Chatwoot, Chatwoot dispatches a signed webhook `message_created` (message_type: `outgoing`).
-   - Wasil webhook receiver validates HMAC signature, deduplicates message ID, and streams the human agent's message directly to the customer's active widget session.
+   - Baynun webhook receiver validates HMAC signature, deduplicates message ID, and streams the human agent's message directly to the customer's active widget session.
 4. **Handoff Return / Resolution:**
-   - When the human agent resolves the Chatwoot conversation, webhook `conversation_status_changed` (status: `resolved`) notifies Wasil, resetting the agent state to standard automated assistance.
+   - When the human agent resolves the Chatwoot conversation, webhook `conversation_status_changed` (status: `resolved`) notifies Baynun, resetting the agent state to standard automated assistance.
 
 ## Security & Reliability Controls
 

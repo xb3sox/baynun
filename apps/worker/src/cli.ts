@@ -11,7 +11,7 @@ import { drainTimeoutFromEnv } from "./drain";
 import { isErrorTrackingEnabled, startErrorTracking } from "./error-tracking";
 import { runWorker } from "./index";
 
-setOtelServiceName("wasil-worker");
+setOtelServiceName("baynun-worker");
 
 // Error-level log lines go to PostHog when NEXT_PUBLIC_POSTHOG_KEY is set (#702).
 const errorTracking = startErrorTracking(
@@ -23,7 +23,7 @@ async function main() {
   let fatal = false;
 
   const handleShutdown = (sig: string) => {
-    logger.info({ signal: sig }, "Shutting down Wasil ingestion worker");
+    logger.info({ signal: sig }, "Shutting down Baynun ingestion worker");
     controller.abort();
   };
 
@@ -51,14 +51,14 @@ async function main() {
     process.exit(1);
   }
 
-  logger.info("Starting Wasil background ingestion worker");
+  logger.info("Starting Baynun background ingestion worker");
   const exitCode = await runWorker({
     signal: controller.signal,
     drainTimeoutMs: drainTimeoutFromEnv(),
     closePool: () => db.$client.end({ timeout: 5 }),
     flushErrors: errorTracking.flush,
   });
-  logger.info({ exitCode }, "Wasil ingestion worker stopped");
+  logger.info({ exitCode }, "Baynun ingestion worker stopped");
   // A job stuck past the drain deadline would keep the process alive.
   process.exit(fatal ? 1 : exitCode);
 }

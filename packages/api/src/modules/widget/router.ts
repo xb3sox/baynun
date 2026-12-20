@@ -465,7 +465,7 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
     description: found.description,
     visionEnabled: found.visionEnabled,
     // No primaryColor fallback: clients use their own default (the widget's
-    // is the Wasil indigo token). The badge follows the plan, not just the
+    // is the Baynun indigo token). The badge follows the plan, not just the
     // saved value.
     branding: publicBranding(found.branding, allowHidePoweredBy),
     // Flow starter buttons (issue #494) lead: a tap starts that flow.

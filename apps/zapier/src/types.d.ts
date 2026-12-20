@@ -38,7 +38,7 @@ export interface Bundle {
   targetUrl?: string;
   /** REST hooks: what `performSubscribe` returned (incl. the signing secret). */
   subscribeData?: { id?: string; secret?: string };
-  /** REST hooks: the parsed body Wasil POSTed to `targetUrl`. */
+  /** REST hooks: the parsed body Baynun POSTed to `targetUrl`. */
   cleanedRequest?: unknown;
   /**
    * REST hooks: the request as received. Zapier prefixes header names with
@@ -47,8 +47,8 @@ export interface Bundle {
   rawRequest?: { headers?: Record<string, string>; content?: string };
 }
 
-/** A Wasil webhook body (`docs/api/public-v1.yaml`, `WebhookEvent`). */
-export interface WasilEvent {
+/** A Baynun webhook body (`docs/api/public-v1.yaml`, `WebhookEvent`). */
+export interface BaynunEvent {
   id: string;
   type: string;
   createdAt: string;

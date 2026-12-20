@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.12
 #
-# Wasil web app (Next.js standalone server + Hono API), ADR-011.
+# Baynun web app (Next.js standalone server + Hono API), ADR-011.
 # Build from the REPO ROOT (the build context is the whole monorepo):
 #
-#   docker build -f apps/web/Dockerfile -t wasil-web:<sha> \
+#   docker build -f apps/web/Dockerfile -t baynun-web:<sha> \
 #     --build-arg URL=... --build-arg NEXT_PUBLIC_URL=... (see below) \
 #     --secret id=DATABASE_URL,env=DATABASE_URL ... .
 #
@@ -58,7 +58,7 @@ RUN pnpm install --frozen-lockfile --offline --ignore-scripts \
 ARG URL
 ARG BETTER_AUTH_URL
 ARG NEXT_PUBLIC_URL
-ARG NEXT_PUBLIC_PRODUCT_NAME=Wasil
+ARG NEXT_PUBLIC_PRODUCT_NAME=Baynun
 ARG NEXT_PUBLIC_DEFAULT_LOCALE=ar
 ARG NEXT_PUBLIC_POSTHOG_KEY
 ARG NEXT_PUBLIC_POSTHOG_HOST
@@ -74,7 +74,7 @@ ARG NEXT_PUBLIC_C15T_BACKEND_URL
 # Beta flags (#849), read at build time; off unless "true".
 ARG NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT=false
 ARG NEXT_PUBLIC_FLAG_COMPETITOR_PAGES=false
-ARG PRODUCT_NAME=Wasil
+ARG PRODUCT_NAME=Baynun
 ARG DEFAULT_LOCALE=ar
 ARG CONTACT_EMAIL
 ARG EMAIL_FROM

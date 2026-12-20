@@ -17,7 +17,7 @@ import type { BetterAuthOptions } from "better-auth";
  * forwarding headers itself. When it is absent in production, Better Auth
  * falls back to one shared bucket per path (fail conservative).
  */
-export const CLIENT_IP_HEADER = "x-wasil-client-ip";
+export const CLIENT_IP_HEADER = "x-baynun-client-ip";
 
 const STORE_UNAVAILABLE_RETRY_AFTER_SECONDS = 5;
 

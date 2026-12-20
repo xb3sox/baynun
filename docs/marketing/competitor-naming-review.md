@@ -6,7 +6,7 @@ Purpose: rules for naming competitors in public copy. Last reviewed: 2026-12-15.
 is not legal advice. Every "counsel to confirm" item needs a written answer on
 #124.
 
-**Scope:** every public place where Wasil names a competitor or a third-party
+**Scope:** every public place where Baynun names a competitor or a third-party
 trademark: the compare and alternatives pages, the blog, marketing
 translations, metadata, JSON-LD, the sitemap and the legal pages. Integration
 code that is never shown as marketing copy is out of scope.
@@ -14,7 +14,7 @@ code that is never shown as marketing copy is out of scope.
 ## Summary
 
 - **Chatbase is the only competitor named** in public copy: on `/compare/chatbase`,
-  `/alternatives/chatbase` and the draft blog post `chatbase-vs-wasil`. No
+  `/alternatives/chatbase` and the draft blog post `chatbase-vs-baynun`. No
   other competitor (Tidio, Intercom, respond.io, ManyChat, WATI, Freshchat,
   Zoho) is named. No competitor logo is used.
 - 🚨 **The comparison pages are live without approval.** The blog post is
@@ -34,7 +34,7 @@ code that is never shown as marketing copy is out of scope.
 - ⚠️ **No source is archived.** A `retrievedAt` date alone cannot prove what a
   page said. Recommendation: add `archiveUrl` (Wayback link or a screenshot in
   `docs/`) to `FactSource`.
-- ⚠️ **No statement that Wasil is not affiliated with Chatbase.** The notice
+- ⚠️ **No statement that Baynun is not affiliated with Chatbase.** The notice
   says only "trademark of its owner". See C15 and B6.
 - ⚠️ **The Arabic blog title transliterates the mark.** «شات بيس بالعربي» can
   read as an Arabic edition of Chatbase. See B2.
@@ -69,38 +69,38 @@ Abbreviations:
 
 - CI = `packages/cms/src/collections/compare/index.ts`
 - MJ = `packages/i18n/src/translations/{en,ar}/marketing.json`
-- CB = `packages/cms/src/collections/blog/content/chatbase-vs-wasil/{en,ar}.mdx`
+- CB = `packages/cms/src/collections/blog/content/chatbase-vs-baynun/{en,ar}.mdx`
 
 ### Compare and alternatives pages
 
-| ID  | Where                                        | Wording                                                                                                         | Type                       | Source + read date              | Rec                       | Reason                                                                                          |
-| --- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------- |
-| C1  | CI:70-71, page metadata, breadcrumb JSON-LD  | "Wasil vs Chatbase: an Arabic-first Chatbase alternative" / «واصل مقابل Chatbase: بديل Chatbase عربي من الأساس» | Name in title and metadata | n/a                             | KEEP (counsel to confirm) | Name only, as plain text. "Arabic-first" describes Wasil, not Chatbase                          |
-| C2  | CI:74-75                                     | "A sourced comparison of Wasil and Chatbase on pricing, languages…"                                             | Meta description           | n/a                             | KEEP                      | Neutral                                                                                         |
-| C3  | CI:80-85                                     | "Looking for a Chatbase alternative? … move your agent to Wasil in a few steps."                                | Name in title, SEO         | n/a                             | SOFTEN                    | "A few steps" promises how little effort it takes                                               |
-| C4  | `apps/web/src/config/paths.ts`, `sitemap.ts` | `/compare/chatbase`, `/alternatives/chatbase`                                                                   | Name in URL                | n/a                             | KEEP + GATE               | Names in URLs are common; counsel to confirm. Gate the pages until this review is signed        |
-| C5  | CI:98-99                                     | "Hobby US$40/month, Basic US$150/month, Business US$500/month billed monthly (20% less billed yearly)…"         | Competitor price           | chatbase.co/pricing, 2026-12-05 | KEEP after re-check       | Conflicts with the 2026-11-29 reading. Re-read, archive, and re-check within 30 days of go-live |
-| C6  | CI:113-114                                   | "95+ languages including Arabic, with automatic language detection."                                            | Factual row                | chatbase.co FAQ, 2026-12-05     | KEEP                      | Repeats their own claim fairly                                                                  |
-| C7  | CI:128-129                                   | "WhatsApp integration listed as included on every plan…"                                                        | Factual row                | Pricing, 2026-12-05             | KEEP                      | Accurate, and in their favour                                                                   |
-| C8  | CI:143-144                                   | "Shared inbox and ticketing (Chatbase Helpdesk) on the Basic plan and above."                                   | Factual row, product name  | Pricing, 2026-12-05             | KEEP                      | Uses the product name only                                                                      |
-| C9  | CI:158-159 (and CB:43)                       | "…it doesn't name a hosting region."                                                                            | Says something is missing  | FAQ, 2026-12-05                 | SOFTEN                    | A claim that something is missing is hard to prove; say what we didn't find, and where          |
-| C10 | CI:167-185, CB:52-57                         | Migration steps ("List the pages your Chatbase agent was trained on…")                                          | Steps                      | n/a                             | KEEP                      | Describes what the customer does; says nothing about Chatbase                                   |
-| C11 | CI:191-196                                   | FAQ "Is Wasil a Chatbase alternative?"                                                                          | FAQ, FAQPage JSON-LD       | n/a                             | KEEP                      | Neutral, and admits WhatsApp isn't live                                                         |
-| C12 | CI:202-207                                   | "From Chatbase's public pages. Each fact links to its source…"                                                  | Sourcing note              | n/a                             | KEEP                      | Good practice                                                                                   |
-| C13 | CI:213-218 (and CB:69-71)                    | "Do I need to export anything from Chatbase?" → "No. …"                                                         | FAQ                        | n/a                             | SOFTEN                    | Make clear that conversation history doesn't move                                               |
-| C14 | `comparison.tsx`, MJ `compare.*`             | Table header `{name}`, "Wasil and {{name}} side by side", "Move from {{name}} to Wasil"                         | Name in UI                 | n/a                             | KEEP                      | Plain-text name, no logo                                                                        |
-| C15 | MJ:397 (en) / 417 (ar)                       | "{{name}} is a trademark of its owner. We read these facts…"                                                    | Trademark notice           | n/a                             | SOFTEN                    | Add that Wasil is not affiliated with or endorsed by the competitor                             |
+| ID  | Where                                        | Wording                                                                                                          | Type                       | Source + read date              | Rec                       | Reason                                                                                          |
+| --- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------- |
+| C1  | CI:70-71, page metadata, breadcrumb JSON-LD  | "Baynun vs Chatbase: an Arabic-first Chatbase alternative" / «واصل مقابل Chatbase: بديل Chatbase عربي من الأساس» | Name in title and metadata | n/a                             | KEEP (counsel to confirm) | Name only, as plain text. "Arabic-first" describes Baynun, not Chatbase                         |
+| C2  | CI:74-75                                     | "A sourced comparison of Baynun and Chatbase on pricing, languages…"                                             | Meta description           | n/a                             | KEEP                      | Neutral                                                                                         |
+| C3  | CI:80-85                                     | "Looking for a Chatbase alternative? … move your agent to Baynun in a few steps."                                | Name in title, SEO         | n/a                             | SOFTEN                    | "A few steps" promises how little effort it takes                                               |
+| C4  | `apps/web/src/config/paths.ts`, `sitemap.ts` | `/compare/chatbase`, `/alternatives/chatbase`                                                                    | Name in URL                | n/a                             | KEEP + GATE               | Names in URLs are common; counsel to confirm. Gate the pages until this review is signed        |
+| C5  | CI:98-99                                     | "Hobby US$40/month, Basic US$150/month, Business US$500/month billed monthly (20% less billed yearly)…"          | Competitor price           | chatbase.co/pricing, 2026-12-05 | KEEP after re-check       | Conflicts with the 2026-11-29 reading. Re-read, archive, and re-check within 30 days of go-live |
+| C6  | CI:113-114                                   | "95+ languages including Arabic, with automatic language detection."                                             | Factual row                | chatbase.co FAQ, 2026-12-05     | KEEP                      | Repeats their own claim fairly                                                                  |
+| C7  | CI:128-129                                   | "WhatsApp integration listed as included on every plan…"                                                         | Factual row                | Pricing, 2026-12-05             | KEEP                      | Accurate, and in their favour                                                                   |
+| C8  | CI:143-144                                   | "Shared inbox and ticketing (Chatbase Helpdesk) on the Basic plan and above."                                    | Factual row, product name  | Pricing, 2026-12-05             | KEEP                      | Uses the product name only                                                                      |
+| C9  | CI:158-159 (and CB:43)                       | "…it doesn't name a hosting region."                                                                             | Says something is missing  | FAQ, 2026-12-05                 | SOFTEN                    | A claim that something is missing is hard to prove; say what we didn't find, and where          |
+| C10 | CI:167-185, CB:52-57                         | Migration steps ("List the pages your Chatbase agent was trained on…")                                           | Steps                      | n/a                             | KEEP                      | Describes what the customer does; says nothing about Chatbase                                   |
+| C11 | CI:191-196                                   | FAQ "Is Baynun a Chatbase alternative?"                                                                          | FAQ, FAQPage JSON-LD       | n/a                             | KEEP                      | Neutral, and admits WhatsApp isn't live                                                         |
+| C12 | CI:202-207                                   | "From Chatbase's public pages. Each fact links to its source…"                                                   | Sourcing note              | n/a                             | KEEP                      | Good practice                                                                                   |
+| C13 | CI:213-218 (and CB:69-71)                    | "Do I need to export anything from Chatbase?" → "No. …"                                                          | FAQ                        | n/a                             | SOFTEN                    | Make clear that conversation history doesn't move                                               |
+| C14 | `comparison.tsx`, MJ `compare.*`             | Table header `{name}`, "Baynun and {{name}} side by side", "Move from {{name}} to Baynun"                        | Name in UI                 | n/a                             | KEEP                      | Plain-text name, no logo                                                                        |
+| C15 | MJ:397 (en) / 417 (ar)                       | "{{name}} is a trademark of its owner. We read these facts…"                                                     | Trademark notice           | n/a                             | SOFTEN                    | Add that Baynun is not affiliated with or endorsed by the competitor                            |
 
-### Blog (`chatbase-vs-wasil`, draft)
+### Blog (`chatbase-vs-baynun`, draft)
 
 | ID  | Where     | Wording                                                                           | Type                                  | Source + read date | Rec                | Reason                                                            |
 | --- | --------- | --------------------------------------------------------------------------------- | ------------------------------------- | ------------------ | ------------------ | ----------------------------------------------------------------- |
-| B1  | CB en:2-4 | "Chatbase vs Wasil: choosing an AI agent for Arabic customer service"             | Name in title, keyword                | n/a                | KEEP               | Neutral                                                           |
+| B1  | CB en:2-4 | "Chatbase vs Baynun: choosing an AI agent for Arabic customer service"            | Name in title, keyword                | n/a                | KEEP               | Neutral                                                           |
 | B2  | CB ar:2,4 | «بديل شات بيس بالعربي: مقارنة بين Chatbase وواصل», keyword «بديل شات بيس بالعربي» | Transliterated mark in title, keyword | n/a                | SOFTEN             | Reads as an Arabic edition of Chatbase, which implies affiliation |
 | B3  | CB:13-43  | Per-fact links, "as we read them on December 5, 2026"                             | Sourced facts                         | 2026-12-05         | KEEP (re-check C5) | Matches the compare data                                          |
-| B4  | CB:47-50  | "Chatbase may suit you if… Wasil may suit you if…"                                | Balanced comparison                   | n/a                | KEEP               | Fair to both; doesn't rank them                                   |
-| B5  | CB:61-63  | "Is Wasil a Chatbase alternative? Yes, if…"                                       | FAQ                                   | n/a                | KEEP               | The answer is qualified                                           |
-| B6  | CB, end   | (none)                                                                            | Missing notice                        | n/a                | ADD                | Add a line saying Wasil is not affiliated with Chatbase           |
+| B4  | CB:47-50  | "Chatbase may suit you if… Baynun may suit you if…"                               | Balanced comparison                   | n/a                | KEEP               | Fair to both; doesn't rank them                                   |
+| B5  | CB:61-63  | "Is Baynun a Chatbase alternative? Yes, if…"                                      | FAQ                                   | n/a                | KEEP               | The answer is qualified                                           |
+| B6  | CB, end   | (none)                                                                            | Missing notice                        | n/a                | ADD                | Add a line saying Baynun is not affiliated with Chatbase          |
 
 ### Other third-party marks
 
@@ -113,37 +113,37 @@ Abbreviations:
 | O1  | `legal/content/privacy-policy/{en,ar}.mdx:54`, `sub-processors`            | "our AI provider (OpenAI). Under our agreement, this data is not used to train their models." | Processor name, contract claim       | KEEP the name; counsel to confirm the claim | The name is a required disclosure. The training claim needs the provider terms on file (#121, #136) |
 
 Out of scope, but worth checking: `docs/archive/audit/04-competitors.md:78` lists a Salla
-app called "Wasl". That could clash with the Wasil name, so consider a trademark
+app called "Wasl". That could clash with the Baynun name, so consider a trademark
 clearance search.
 
 ## Replacement wording
 
-| ID  | EN                                                                                                                                                                                   | AR                                                                                                                                          |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| C3  | Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Wasil.                                                                     | تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في واصل.                                                       |
-| C9  | Its FAQ says data is stored on AWS servers and encrypted in transit and at rest. We didn't find a hosting region on that page.                                                       | تذكر صفحة الأسئلة الشائعة لديه أن البيانات مخزّنة على خوادم AWS ومشفّرة أثناء النقل والتخزين، ولم نجد منطقة الاستضافة في تلك الصفحة.        |
-| C13 | No export is needed to start. Wasil learns from your website link and PDF files. Your Chatbase conversation history and settings don't move over.                                    | لا يلزم تصدير شيء للبدء. يتعلّم واصل من رابط موقعك وملفات PDF، ولا تنتقل سجلات المحادثات والإعدادات من Chatbase.                            |
-| C15 | {{name}} is a trademark of its owner. Wasil is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since. | {{name}} علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه. قرأنا هذه المعلومات في صفحاته العامة في التواريخ الموضّحة، وقد تكون تغيّرت. |
-| B2  | (no change)                                                                                                                                                                          | Title: «مقارنة بين Chatbase وواصل لخدمة العملاء بالعربية»; keyword: «بديل Chatbase»                                                         |
-| B6  | Chatbase is a trademark of its owner. Wasil is not affiliated with or endorsed by Chatbase.                                                                                          | Chatbase علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه.                                                                             |
-| M3  | Checked against Meta's WhatsApp Business Platform documentation on <date>. WhatsApp and Meta are trademarks of Meta Platforms, Inc.                                                  | راجعنا هذه المعلومات في وثائق منصة واتساب للأعمال لدى Meta بتاريخ <date>. واتساب وMeta علامتان تجاريتان لشركة Meta Platforms.               |
+| ID  | EN                                                                                                                                                                                    | AR                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| C3  | Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Baynun.                                                                     | تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في واصل.                                                       |
+| C9  | Its FAQ says data is stored on AWS servers and encrypted in transit and at rest. We didn't find a hosting region on that page.                                                        | تذكر صفحة الأسئلة الشائعة لديه أن البيانات مخزّنة على خوادم AWS ومشفّرة أثناء النقل والتخزين، ولم نجد منطقة الاستضافة في تلك الصفحة.        |
+| C13 | No export is needed to start. Baynun learns from your website link and PDF files. Your Chatbase conversation history and settings don't move over.                                    | لا يلزم تصدير شيء للبدء. يتعلّم واصل من رابط موقعك وملفات PDF، ولا تنتقل سجلات المحادثات والإعدادات من Chatbase.                            |
+| C15 | {{name}} is a trademark of its owner. Baynun is not affiliated with or endorsed by {{name}}. We read these facts on its public pages on the dates shown; they may have changed since. | {{name}} علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه. قرأنا هذه المعلومات في صفحاته العامة في التواريخ الموضّحة، وقد تكون تغيّرت. |
+| B2  | (no change)                                                                                                                                                                           | Title: «مقارنة بين Chatbase وواصل لخدمة العملاء بالعربية»; keyword: «بديل Chatbase»                                                         |
+| B6  | Chatbase is a trademark of its owner. Baynun is not affiliated with or endorsed by Chatbase.                                                                                          | Chatbase علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه.                                                                             |
+| M3  | Checked against Meta's WhatsApp Business Platform documentation on <date>. WhatsApp and Meta are trademarks of Meta Platforms, Inc.                                                   | راجعنا هذه المعلومات في وثائق منصة واتساب للأعمال لدى Meta بتاريخ <date>. واتساب وMeta علامتان تجاريتان لشركة Meta Platforms.               |
 
 The C3 change also needs `apps/web/src/lib/compare.test.ts` updated, because
 that test requires the titles to contain "Chatbase alternative" / «بديل Chatbase».
 
 ## Allowed phrases (proposed)
 
-| EN                                                                                      | AR                                                            |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Wasil vs {Name}                                                                         | واصل مقابل {Name}                                             |
-| Wasil and {Name} compared                                                               | مقارنة بين واصل و{Name}                                       |
-| An alternative to {Name} / {Name} alternative                                           | بديل {Name}                                                   |
-| Moving from {Name}? See the steps                                                       | تنتقل من {Name}؟ اطّلع على الخطوات                            |
-| According to {Name}'s pricing page (read {date})…                                       | بحسب صفحة الأسعار لدى {Name} (قُرئت في {date})…               |
-| {Name} may suit you if…; Wasil may suit you if…                                         | قد يناسبك {Name} إن…، وقد يناسبك واصل إن…                     |
-| Prices and features change; check their site before you decide.                         | الأسعار والميزات تتغير، فراجع موقعهم قبل أن تقرر.             |
-| {Name} is a trademark of its owner. Wasil is not affiliated with or endorsed by {Name}. | {Name} علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه. |
-| For Salla and Zid stores                                                                | لمتاجر سلة وزد                                                |
+| EN                                                                                       | AR                                                            |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Baynun vs {Name}                                                                         | واصل مقابل {Name}                                             |
+| Baynun and {Name} compared                                                               | مقارنة بين واصل و{Name}                                       |
+| An alternative to {Name} / {Name} alternative                                            | بديل {Name}                                                   |
+| Moving from {Name}? See the steps                                                        | تنتقل من {Name}؟ اطّلع على الخطوات                            |
+| According to {Name}'s pricing page (read {date})…                                        | بحسب صفحة الأسعار لدى {Name} (قُرئت في {date})…               |
+| {Name} may suit you if…; Baynun may suit you if…                                         | قد يناسبك {Name} إن…، وقد يناسبك واصل إن…                     |
+| Prices and features change; check their site before you decide.                          | الأسعار والميزات تتغير، فراجع موقعهم قبل أن تقرر.             |
+| {Name} is a trademark of its owner. Baynun is not affiliated with or endorsed by {Name}. | {Name} علامة تجارية لمالكها، وواصل غير تابع له ولا معتمد منه. |
+| For Salla and Zid stores                                                                 | لمتاجر سلة وزد                                                |
 
 ## Not allowed (proposed)
 

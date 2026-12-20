@@ -26,14 +26,14 @@ describe("isJsonLogFormat", () => {
     expect(isJsonLogFormat({ LOG_FORMAT: " JSON " })).toBe(true);
     expect(isJsonLogFormat({})).toBe(false);
     expect(isJsonLogFormat({ LOG_FORMAT: "text" })).toBe(false);
-    expect(isJsonLogFormat({ K_SERVICE: "wasil-worker" })).toBe(false);
+    expect(isJsonLogFormat({ K_SERVICE: "baynun-worker" })).toBe(false);
   });
 });
 
 describe("createJsonLogger", () => {
   it("writes one JSON object per line with severity, message and fields", () => {
     const { logger, out, err, parse } = capture();
-    logger.info({ processedCount: 3 }, "Wasil worker loops stopped");
+    logger.info({ processedCount: 3 }, "Baynun worker loops stopped");
     logger.warn("Disk almost full");
     logger.error({ drainTimeoutMs: 50 }, "Worker drain deadline exceeded");
 
@@ -42,7 +42,7 @@ describe("createJsonLogger", () => {
     for (const line of [...out, ...err]) expect(line).not.toContain("\n");
     expect(parse(out[0])).toEqual({
       severity: "INFO",
-      message: "Wasil worker loops stopped",
+      message: "Baynun worker loops stopped",
       processedCount: 3,
     });
     expect(parse(out[1])).toEqual({

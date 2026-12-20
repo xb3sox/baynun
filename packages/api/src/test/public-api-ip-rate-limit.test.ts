@@ -53,7 +53,7 @@ describe("API-key requests and the global per-IP limit", () => {
     resetRateLimiterStore();
   });
 
-  it("knows public API calls that carry a Wasil key", async () => {
+  it("knows public API calls that carry a Baynun key", async () => {
     const app = new Hono()
       .basePath("/api")
       .all("*", (c) => c.json(isApiKeyRequest(c)));

@@ -3,13 +3,13 @@ import { ThemeMode } from "../../../types";
 import type { ThemeColors } from "../../../types";
 
 /**
- * Wasil palette (design system approved 2026-12-18, #271/#873): ink, one
+ * Baynun palette (design system approved 2026-12-18, #271/#873): ink, one
  * indigo (#2B2788, hue ~276) and an off-white paper, with warm neutrals and
  * muted status colours. Chart and sidebar tokens reuse the same roles. The
  * night glow and the landing stage colours live in `../brand.css`. The
  * computed contrast ratios live in `docs/DESIGN.md`.
  */
-export const wasil = {
+export const baynun = {
   [ThemeMode.LIGHT]: {
     background: [0.97, 0.007, 88.6],
     foreground: [0.192, 0.004, 286],

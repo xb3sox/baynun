@@ -37,5 +37,7 @@ rows; this only affects databases that held audit rows before `0022`.
 
 - Databases created before this change hold secrets and audit hashes under the
   old labels; reset them (`pnpm services:setup` on a fresh volume).
+- The rename to Baynun (#826, #945) keeps every id above, the webhook headers
+  (`X-Wasil-*`), the API key prefix (`wasil_`) and the auth cookie prefix.
 - Future renames or rotations must add a new versioned id (`-v2`) with a
   migration path, never edit these strings.

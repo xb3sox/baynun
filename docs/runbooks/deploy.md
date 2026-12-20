@@ -13,7 +13,7 @@ The launch gate (backups, alerts, load test, rollback drill) is [`go-live.md`](g
 | web    | `apps/web/Dockerfile`    | the full web configuration (build args + BuildKit secrets) | `node apps/web/server.js` (Next.js standalone), port 3000                                 |
 | worker | `apps/worker/Dockerfile` | nothing                                                    | `node dist/cli.js` (bundled JS, prod deps only); its `migrate` target runs the migrations |
 
-Both: `node:24.23.0-alpine3.24` pinned by digest, pnpm from `package.json#packageManager` (corepack), frozen lockfile, install scripts off, run as the `node` user with root-owned app files, `HEALTHCHECK` built in. Build release images from a **fresh clone** of the release commit (never a working tree with local files: `.dockerignore` drops env files, keys and `node_modules`, but anything else untracked would enter the build context). Build both from the **repo root**. Tag the worker (and its `migrate` target, `wasil-worker-migrate:<sha>`) with the commit SHA and the web image with environment and SHA (`wasil-web:staging-<sha>`), because the web image differs per environment; keep at least the last 3 of each for [rollback](#rollback), and once a registry exists, deploy by digest.
+Both: `node:24.23.0-alpine3.24` pinned by digest, pnpm from `package.json#packageManager` (corepack), frozen lockfile, install scripts off, run as the `node` user with root-owned app files, `HEALTHCHECK` built in. Build release images from a **fresh clone** of the release commit (never a working tree with local files: `.dockerignore` drops env files, keys and `node_modules`, but anything else untracked would enter the build context). Build both from the **repo root**. Tag the worker (and its `migrate` target, `baynun-worker-migrate:<sha>`) with the commit SHA and the web image with environment and SHA (`baynun-web:staging-<sha>`), because the web image differs per environment; keep at least the last 3 of each for [rollback](#rollback), and once a registry exists, deploy by digest.
 
 ### Why the web build needs configuration
 
@@ -31,7 +31,7 @@ How secrets reach the build without ending up in the image:
 # Secrets: passed by NAME; BuildKit reads each from the shell's environment.
 SHA=$(git rev-parse --short HEAD)
 ENV_NAME=staging   # the web image is per environment: tag it so
-docker build -f apps/web/Dockerfile -t wasil-web:$ENV_NAME-$SHA \
+docker build -f apps/web/Dockerfile -t baynun-web:$ENV_NAME-$SHA \
   --build-arg URL --build-arg BETTER_AUTH_URL --build-arg NEXT_PUBLIC_URL \
   --build-arg NEXT_PUBLIC_PRODUCT_NAME --build-arg CONTACT_EMAIL \
   --build-arg EMAIL_FROM --build-arg TRUSTED_PROXY_PROVIDER \
@@ -56,8 +56,8 @@ docker build -f apps/web/Dockerfile -t wasil-web:$ENV_NAME-$SHA \
   --secret id=MOYASAR_WEBHOOK_SECRET,env=MOYASAR_WEBHOOK_SECRET \
   --secret id=OPENAI_API_KEY,env=OPENAI_API_KEY \
   .
-docker build -f apps/worker/Dockerfile -t wasil-worker:$SHA .
-docker build -f apps/worker/Dockerfile --target migrate -t wasil-worker-migrate:$SHA .
+docker build -f apps/worker/Dockerfile -t baynun-worker:$SHA .
+docker build -f apps/worker/Dockerfile --target migrate -t baynun-worker-migrate:$SHA .
 ```
 
 A `--build-arg NAME` without `=value` takes the value from the shell; an unset one stays unset. `OPENAI_API_KEY` is the only optional secret (needed when a provider is `openai`). The build does not need the database, S3, the mail server or the payment and AI providers (the local test build used a database URL with credentials that do not exist); it only checks the values. It does download the Google Fonts used by `next/font/google`, so a build needs internet access and depends on that service (pinning or vendoring the fonts is a follow-up). BuildKit can reuse the build layer when only a secret changed, skipping the build-time check; the output does not depend on secret values, and the same guard runs again when the containers start.
@@ -92,7 +92,7 @@ Generated from the presets the code reads (`packages/*/src/**/env.ts`, `apps/web
 | `ZATCA_SELLER_*`, `ZATCA_INVOICE_PREFIX`                                                                                                                                        | x   | x   | x   |      | if live key   | with a live key (`sk_live_`) the guard needs the profile; else invoicing stays off until complete (`docs/OPERATIONS.md` section 3)                                                          |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`                                                                                                                           | x   | x   | x   |      | no            | error tracking (G8); a new key needs a new web image; the worker gets it from `web_env` (#702)                                                                                              |
 | `NEXT_PUBLIC_DEFAULT_LOCALE`, `NEXT_PUBLIC_THEME_MODE`, `NEXT_PUBLIC_THEME_COLOR`, `NEXT_PUBLIC_AUTH_*`, `NEXT_PUBLIC_GOOGLE_ONE_TAP_CLIENT_ID`, `NEXT_PUBLIC_C15T_BACKEND_URL` | x   | x   |     |      | no            | build-time defaults in `apps/web/env.config.ts`                                                                                                                                             |
-| `PRODUCT_NAME`, `DEFAULT_LOCALE`                                                                                                                                                | x   | x   | x   |      | no            | defaults `Wasil`, `ar` (build args with the same defaults)                                                                                                                                  |
+| `PRODUCT_NAME`, `DEFAULT_LOCALE`                                                                                                                                                | x   | x   | x   |      | no            | defaults `Baynun`, `ar` (build args with the same defaults)                                                                                                                                 |
 | `WORKER_DRAIN_MS`                                                                                                                                                               |     |     | x   |      | no            | drain after SIGTERM, ms (default 30000); below the stop grace period (Cloud Run: about 10 s)                                                                                                |
 | `EMAIL_THEME`                                                                                                                                                                   |     | x   | x   |      | no            |                                                                                                                                                                                             |
 | `CHATWOOT_*`, `OTEL_EXPORTER_OTLP_*`, `GOOGLE_*` / `GITHUB_*` / `APPLE_*` OAuth, `AUTH_ANONYMOUS`                                                                               |     | x   | x   | some | no            | optional integrations, validated only when set                                                                                                                                              |
@@ -119,10 +119,10 @@ List the new files in `packages/db/migrations` since the running release. Most m
 Run from the **new migrate image** (`--target migrate` of the worker Dockerfile; the worker image itself carries production dependencies only), with the target `DATABASE_URL` (drizzle-kit applies the migrations in `packages/db/migrations`, forward only):
 
 ```bash
-docker run --rm --env-file /etc/wasil/staging.env \
-  wasil-worker-migrate:$SHA node /app/node_modules/drizzle-kit/bin.cjs migrate
-docker run --rm --env-file /etc/wasil/staging.env \
-  wasil-worker-migrate:$SHA node --import tsx src/scripts/status.ts
+docker run --rm --env-file /etc/baynun/staging.env \
+  baynun-worker-migrate:$SHA node /app/node_modules/drizzle-kit/bin.cjs migrate
+docker run --rm --env-file /etc/baynun/staging.env \
+  baynun-worker-migrate:$SHA node --import tsx src/scripts/status.ts
 # Under "Pending migrations:" expect "(none)". Pending migrations still exit 0, so read the output.
 # Then "pgvector: <version> (minimum 0.8.0)"; it exits 1 when pgvector is missing or too old.
 ```
@@ -136,29 +136,29 @@ The env file path is an example; use the host's secret mechanism.
 ### 3. Start web and worker
 
 ```bash
-docker run -d --name wasil-web --restart unless-stopped \
-  --env-file /etc/wasil/staging.env -p 127.0.0.1:3000:3000 wasil-web:$ENV_NAME-$SHA
-docker run -d --name wasil-worker --restart unless-stopped --stop-timeout 45 \
-  --env-file /etc/wasil/staging.env wasil-worker:$SHA
+docker run -d --name baynun-web --restart unless-stopped \
+  --env-file /etc/baynun/staging.env -p 127.0.0.1:3000:3000 baynun-web:$ENV_NAME-$SHA
+docker run -d --name baynun-worker --restart unless-stopped --stop-timeout 45 \
+  --env-file /etc/baynun/staging.env baynun-worker:$SHA
 ```
 
 - The web container listens on port 3000 inside; put the TLS proxy (Caddy, Traefik, the platform's router) in front and set `TRUSTED_PROXY_PROVIDER` to match it.
 - Per-agent widget country rules read the visitor country only from that proxy: `cloudflare` (`cf-ipcountry`, IP geolocation on) or `vercel` (`x-vercel-ip-country`). With `none` or `forwarded` the country is unknown, so rules are not applied (allowed and logged).
 - The worker has no port. Give it a stop grace period above its 30 s drain (`--stop-timeout 45`, compose `stop_grace_period: 45s`).
 - Run one worker per environment (job claims use `FOR UPDATE SKIP LOCKED`, so a second one is safe but not needed).
-- **Replacing a running release** (single host, short gap): `docker stop --time 45 wasil-worker && docker rm wasil-worker`, `docker stop wasil-web && docker rm wasil-web`, then the two `docker run` commands above with the new SHA. Without a gap: start the new web as `wasil-web-<sha>` on another host port (`-p 127.0.0.1:3001:3000`), wait until it is `healthy`, then run a database-backed check against it before any traffic moves (`curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'origin: <URL>' -d '{"email":"no-such-user@example.com","password":"not-a-real-password"}' http://127.0.0.1:3001/api/auth/sign-in/email` must print `401`, which means the database answered); switch the proxy upstream to it, and remove the old web container only after the public checks in step 4 pass; the worker is always stopped before the new one starts. Write down the live web container name and host port (and the previous SHA) in the deploy record: the checks below and a rollback use them (`wasil-web` and `3000` in the commands here are the stop-and-replace defaults).
+- **Replacing a running release** (single host, short gap): `docker stop --time 45 baynun-worker && docker rm baynun-worker`, `docker stop baynun-web && docker rm baynun-web`, then the two `docker run` commands above with the new SHA. Without a gap: start the new web as `baynun-web-<sha>` on another host port (`-p 127.0.0.1:3001:3000`), wait until it is `healthy`, then run a database-backed check against it before any traffic moves (`curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'origin: <URL>' -d '{"email":"no-such-user@example.com","password":"not-a-real-password"}' http://127.0.0.1:3001/api/auth/sign-in/email` must print `401`, which means the database answered); switch the proxy upstream to it, and remove the old web container only after the public checks in step 4 pass; the worker is always stopped before the new one starts. Write down the live web container name and host port (and the previous SHA) in the deploy record: the checks below and a rollback use them (`baynun-web` and `3000` in the commands here are the stop-and-replace defaults).
 - **Rolling back** is the same replacement with the previous SHA (see [Rollback](#rollback)).
 
 ### 4. Post-deploy checks
 
 1. **Production-config guard:** a missing or unsafe setting shows up as `Invalid production configuration (N problems)` with the variable names (never values) in `docker logs`. The **worker** exits at start. The **web** server keeps running, but the guard runs on every request (from `env.config.ts` in the proxy), so every route, `/api/health` included, answers 500 and the container turns `unhealthy`. Fix the env and restart.
 2. **Web health:** `docker inspect --format '{{.State.Health.Status}}' <live web container>` is `healthy`, and from outside `curl -fsS https://<domain>/api/health` returns `{"status":"ok"}`. This is liveness only (it does not touch the database), so also check that `curl -fsS https://<domain>/api/ready` returns `{"status":"ok"}` (database readiness), load `https://<domain>/ar` and sign in once with a test account. `tooling/github/smoke/smoke.sh https://<domain>` runs the three URL checks (the same script the deploy workflows run); it retries each path for about 2 minutes (`SMOKE_ATTEMPTS`, `SMOKE_INTERVAL`) and exits 1 when one fails.
-3. **Worker:** `docker inspect --format '{{.State.Health.Status}}' wasil-worker` is `healthy` (heartbeat file, about 1 min after start), and `docker logs wasil-worker` shows `Starting Wasil background ingestion worker` (a pgvector older than 0.8.0 stops it before that line with `pgvector <version> is too old`) with none of the alert lines from `go-live.md` [Worker](go-live.md#worker).
+3. **Worker:** `docker inspect --format '{{.State.Health.Status}}' baynun-worker` is `healthy` (heartbeat file, about 1 min after start), and `docker logs baynun-worker` shows `Starting Baynun background ingestion worker` (a pgvector older than 0.8.0 stops it before that line with `pgvector <version> is too old`) with none of the alert lines from `go-live.md` [Worker](go-live.md#worker).
 4. **Migrations:** the step 2 status output shows no pending migrations (G4 evidence).
 
 ## Rollback
 
-Follow `go-live.md` [Rollback plan](go-live.md#rollback-plan): redeploy the previous `wasil-web:<env>-<sha>` and `wasil-worker:<sha>` together, replacing the live containers recorded at deploy time as in step 3. The database is not rolled back when the release's migrations were checked as compatible with the previous images (step 1); otherwise it needs the restore path described there. Never run a destructive migration as a rollback.
+Follow `go-live.md` [Rollback plan](go-live.md#rollback-plan): redeploy the previous `baynun-web:<env>-<sha>` and `baynun-worker:<sha>` together, replacing the live containers recorded at deploy time as in step 3. The database is not rolled back when the release's migrations were checked as compatible with the previous images (step 1); otherwise it needs the restore path described there. Never run a destructive migration as a rollback.
 
 ## Google Cloud staging (me-central2)
 
@@ -166,16 +166,16 @@ Staging runs on Google Cloud in **me-central2 (Dammam)**. Terraform in [`infra/g
 
 | Piece       | GCP resource                                                                                                                  |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| web         | Cloud Run service `wasil-staging-web`, reachable only through a regional HTTPS load balancer (ingress internal + LB)          |
-| worker      | Cloud Run worker pool `wasil-staging-worker`: CPU always allocated, 1 instance                                                |
-| migrations  | Cloud Run job `wasil-staging-migrate` (the worker Dockerfile's `migrate` target)                                              |
+| web         | Cloud Run service `baynun-staging-web`, reachable only through a regional HTTPS load balancer (ingress internal + LB)         |
+| worker      | Cloud Run worker pool `baynun-staging-worker`: CPU always allocated, 1 instance                                               |
+| migrations  | Cloud Run job `baynun-staging-migrate` (the worker Dockerfile's `migrate` target)                                             |
 | Postgres    | Cloud SQL Postgres 16 (`db_version`), private IP only, TLS required, daily backups (7 kept) + 7 days PITR                     |
 | S3          | GCS bucket through the S3-compatible XML API (HMAC key); see the README for the two known gaps                                |
 | secrets     | Secret Manager, `staging-<NAME>`, replicated in me-central2 only                                                              |
-| images      | Artifact Registry `me-central2-docker.pkg.dev/<project>/wasil/{web,worker,worker-migrate}`                                    |
+| images      | Artifact Registry `me-central2-docker.pkg.dev/<project>/baynun/{web,worker,worker-migrate}`                                   |
 | CI identity | Workload Identity Federation: only `deploy-staging.yml` from `main`, in the `staging` environment, of this repository (by id) |
 
-Production is the same set in its own project, named `wasil-production-*`, `production-<NAME>` secrets, see [Production on GCP](#production-on-gcp).
+Production is the same set in its own project, named `baynun-production-*`, `production-<NAME>` secrets, see [Production on GCP](#production-on-gcp).
 
 ### First-time setup
 
@@ -205,11 +205,11 @@ By hand (e.g. a problem found later):
 
 ```bash
 REGION=me-central2
-gcloud run revisions list --service wasil-staging-web --region $REGION   # pick the previous good one
-gcloud run services update-traffic wasil-staging-web --region $REGION --to-revisions <revision>=100
-gcloud run worker-pools describe wasil-staging-worker --region $REGION   # current image
-gcloud artifacts docker images list me-central2-docker.pkg.dev/<project>/wasil/worker --include-tags
-gcloud run worker-pools deploy wasil-staging-worker --region $REGION --image <previous worker image>
+gcloud run revisions list --service baynun-staging-web --region $REGION   # pick the previous good one
+gcloud run services update-traffic baynun-staging-web --region $REGION --to-revisions <revision>=100
+gcloud run worker-pools describe baynun-staging-worker --region $REGION   # current image
+gcloud artifacts docker images list me-central2-docker.pkg.dev/<project>/baynun/worker --include-tags
+gcloud run worker-pools deploy baynun-staging-worker --region $REGION --image <previous worker image>
 ```
 
 Artifact Registry keeps the 10 most recent versions of each image. Database: migrations are forward only. When the previous images do not work on the new schema, restore with Cloud SQL point-in-time recovery to a clone (`gcloud sql instances clone <instance> <new-instance> --point-in-time <RFC 3339 time>`), check it, then point `DATABASE_URL` at it (new secret version and a redeploy); see `go-live.md` [Rollback plan](go-live.md#rollback-plan).
@@ -221,11 +221,11 @@ Artifact Registry keeps the 10 most recent versions of each image. Database: mig
 - **Start:** Actions, `CD / Deploy production`, **Run workflow** from `main`, with the full commit SHA of a release that `CD / Deploy staging` deployed successfully.
 - **Check job:** skips with a notice until the `PRODUCTION_*` repository variables exist ([`infra/gcp/README.md`](../../infra/gcp/README.md#production)); otherwise fails closed unless the `Production` environment requires the owner's review and allows `main` only (set both **before** the variables), and refuses a run not from `main`, a commit not on `main`, or a commit without a successful `CD / Deploy staging` run on `main` whose deploy job ran (not skipped).
 - **Approval:** the deploy job runs in the `Production` GitHub environment; the owner (required reviewer) approves each run. WIF for the production project accepts only this workflow file, from `main`, in `Production`.
-- **Deploy:** the same steps as [What the workflow does](#what-the-workflow-does), on `wasil-production-*` and `PRODUCTION_URL`: the release's images are built again for production (the web image inlines production's public settings), then migrate, no-traffic web revision, worker, traffic shift, smoke test through the load balancer, and automatic rollback on failure or cancellation.
+- **Deploy:** the same steps as [What the workflow does](#what-the-workflow-does), on `baynun-production-*` and `PRODUCTION_URL`: the release's images are built again for production (the web image inlines production's public settings), then migrate, no-traffic web revision, worker, traffic shift, smoke test through the load balancer, and automatic rollback on failure or cancellation.
 - **Before you run it:** read the release's migrations (step 1); a release that is not safe for the pipeline is deployed by hand, as on staging.
-- **Rollback by hand:** the [Rollback on GCP](#rollback-on-gcp) commands with `wasil-production-web` / `wasil-production-worker` and the production project; the run summary lists the previous web revision and worker image.
+- **Rollback by hand:** the [Rollback on GCP](#rollback-on-gcp) commands with `baynun-production-web` / `baynun-production-worker` and the production project; the run summary lists the previous web revision and worker image.
 
-`CI / Publish db` (`publish-db.yml`) is not part of this path: production migrations run in the `wasil-production-migrate` job.
+`CI / Publish db` (`publish-db.yml`) is not part of this path: production migrations run in the `baynun-production-migrate` job.
 
 ### PDPL: data stays in me-central2
 
@@ -243,7 +243,7 @@ Recorded result (2026-12-01, this PR, Docker Desktop on Windows):
 
 - Image sizes as Docker Desktop reports them: web **249 MB**; worker **1.47 GB** (the previous single-stage worker image: 1.96 GB). The CI runner's Docker reports the unpacked size: web **352 MB**, worker **2.21 GB**. The worker carries the whole hoisted workspace `node_modules` (see the comment in its Dockerfile).
 - Migrate and status from the worker image into a fresh scratch database on the local Postgres: `migrations applied successfully!`, then `Pending migrations: (none)`.
-- Web and worker started side by side: both `healthy`, both run as `node`, no restarts. Web: `/api/health` 200, `/ar` and `/en` 200, `/ar/legal/privacy-policy` 200, `/widget.js` and `/_next/static` chunks 200, a sign-in with a wrong password 401 (the database answered), S3 endpoint reachable from the container. Worker log: `Starting Wasil background ingestion worker`.
+- Web and worker started side by side: both `healthy`, both run as `node`, no restarts. Web: `/api/health` 200, `/ar` and `/en` 200, `/ar/legal/privacy-policy` 200, `/widget.js` and `/_next/static` chunks 200, a sign-in with a wrong password 401 (the database answered), S3 endpoint reachable from the container. Worker log: `Starting Baynun background ingestion worker`.
 - Guard: web without `BETTER_AUTH_SECRET` kept running and answered 500 on `/api/health` with the guard error in its log; worker without `MOYASAR_SECRET_KEY` exited at start with the guard error.
 - Build secrets: the image was built with unique marker values for every secret; none of them appears in `docker history`, the image config or any layer.
 - Against the shared local development database, whose migration history has diverged from this branch (rows applied from other branches), `drizzle-kit migrate` exited 1 **without an error message** (the same from a host checkout). Gate on the exit code and read the `db:status` output; never assume a silent run succeeded.

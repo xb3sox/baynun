@@ -11,7 +11,7 @@ import {
  */
 
 const ONE_CLICK =
-  "https://app.wasil.example/api/waitlist/unsubscribe?id=a&token=b";
+  "https://app.baynun.example/api/waitlist/unsubscribe?id=a&token=b";
 const HEADERS = listUnsubscribeHeaders({ url: ONE_CLICK });
 
 const smtp = vi.hoisted(() => ({ raw: "" }));
@@ -59,7 +59,7 @@ const jsonBody = () => {
 };
 
 beforeEach(() => {
-  vi.stubEnv("EMAIL_FROM", "noreply@wasil.example");
+  vi.stubEnv("EMAIL_FROM", "noreply@baynun.example");
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockClear();
 });
@@ -81,10 +81,10 @@ describe("listUnsubscribeHeaders", () => {
     expect(
       listUnsubscribeHeaders({
         url: ONE_CLICK,
-        mailto: "unsubscribe@wasil.example",
+        mailto: "unsubscribe@baynun.example",
       })["List-Unsubscribe"],
     ).toBe(
-      `<${ONE_CLICK}>, <mailto:unsubscribe@wasil.example?subject=unsubscribe>`,
+      `<${ONE_CLICK}>, <mailto:unsubscribe@baynun.example?subject=unsubscribe>`,
     );
   });
 

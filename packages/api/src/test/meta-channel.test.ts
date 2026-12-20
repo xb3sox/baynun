@@ -391,7 +391,7 @@ function accountsEntry(page: GrantedPage): Json {
     ...recorded,
     id: page.id,
     access_token: page.token,
-    instagram_business_account: { id: page.igId, username: "wasil.cafe" },
+    instagram_business_account: { id: page.igId, username: "baynun.cafe" },
   };
 }
 
@@ -739,7 +739,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         agentId: agentA,
         pageName: "مقهى واصل",
         instagramAccountId: pageA.igId,
-        instagramUsername: "wasil.cafe",
+        instagramUsername: "baynun.cafe",
         status: "connected",
         sandbox: false,
       });
@@ -787,7 +787,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         expect.objectContaining({
           id: row!.id,
           pageId: pageA.id,
-          instagramUsername: "wasil.cafe",
+          instagramUsername: "baynun.cafe",
           status: "connected",
         }),
       ]);
@@ -842,7 +842,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         expect.objectContaining({
           pageId: keep.id,
           pageName: "مقهى واصل",
-          instagramUsername: "wasil.cafe",
+          instagramUsername: "baynun.cafe",
           connected: false,
         }),
         expect.objectContaining({ pageId: skip.id, connected: false }),
@@ -1075,7 +1075,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       expect(await channelOf(page.id)).toMatchObject({
         workspaceId: orgB,
         instagramAccountId: before.igId,
-        instagramUsername: "wasil.cafe",
+        instagramUsername: "baynun.cafe",
       });
       expect(await channelOf(before.id)).toMatchObject({
         workspaceId: orgA,

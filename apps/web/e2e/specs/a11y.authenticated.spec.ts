@@ -111,7 +111,7 @@ const seedRoutes = async (page: Page, workspace: E2eWorkspace) => {
     agentId: workspace.agentId,
     name: "سارة أحمد",
     phone: "+966500000000",
-    email: "sara@wasil.test",
+    email: "sara@baynun.test",
   });
   return dashboardRoutes({ ...workspace, conversationId });
 };

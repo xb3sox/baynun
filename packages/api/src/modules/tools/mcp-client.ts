@@ -16,7 +16,7 @@ import { redactSecretValues } from "./secrets-vault";
 import type { SafeHttpDeps } from "../core/safe-http";
 import type { FetchLike, RequestOptions } from "@modelcontextprotocol/client";
 
-const CLIENT_INFO = { name: "wasil", version: "1.0.0" };
+const CLIENT_INFO = { name: "baynun", version: "1.0.0" };
 
 /** Session teardown (DELETE) never holds a finished call for long. */
 const TERMINATE_TIMEOUT_MS = 2000;

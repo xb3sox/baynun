@@ -18,7 +18,7 @@ const FLAGGED_CONTENT: Partial<
   },
   // Posts that name a competitor follow the competitor-pages flag (#849).
   [CollectionType.BLOG]: {
-    "chatbase-vs-wasil": isComparisonsPublished,
+    "chatbase-vs-baynun": isComparisonsPublished,
   },
 };
 

@@ -586,7 +586,7 @@
     "internalNote": "Internal note",
     "copyCode": "Copy code"
   },
-  "wasilStatus": {
+  "baynunStatus": {
     "DRAFT": "Draft",
     "ACTIVE": "Active",
     "PAUSED": "Paused",
@@ -664,7 +664,7 @@
     "switching": "Switching workspace…",
     "switchFailed": "Couldn't switch workspace"
   },
-  "wasilPlan": {
+  "baynunPlan": {
     "free": "Free plan"
   },
   "toast": {

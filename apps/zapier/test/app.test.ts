@@ -1,6 +1,6 @@
 /**
- * Issue #495: the Zapier app, run offline against recorded Wasil API
- * fixtures. `fetch` is stubbed to fail, so neither Wasil production nor
+ * Issue #495: the Zapier app, run offline against recorded Baynun API
+ * fixtures. `fetch` is stubbed to fail, so neither Baynun production nor
  * Zapier can be reached from CI.
  */
 import { createHmac } from "node:crypto";
@@ -40,13 +40,13 @@ function create(key: string): Action {
   return found;
 }
 
-/** Wasil's format: `t=<unix seconds>,v1=<HMAC-SHA256 of "<t>.<body>">`. */
+/** Baynun's format: `t=<unix seconds>,v1=<HMAC-SHA256 of "<t>.<body>">`. */
 function signDelivery(t: number, key: string, body: string): string {
   const digest = createHmac("sha256", key).update(`${t}.${body}`).digest("hex");
   return `t=${t},v1=${digest}`;
 }
 
-/** A delivery as Wasil sends it: raw body plus its signature header. */
+/** A delivery as Baynun sends it: raw body plus its signature header. */
 function signedBundle(payload: unknown, secret = "whsec_fixture"): Bundle {
   const content = JSON.stringify(payload);
   const now = Math.floor(Date.now() / 1000);
@@ -67,7 +67,7 @@ const HOOK_TRIGGERS = {
   conversation_resolved: "conversation.resolved",
 } as const;
 
-describe("Wasil Zapier app (issue #495)", () => {
+describe("Baynun Zapier app (issue #495)", () => {
   beforeAll(() => {
     vi.stubGlobal("fetch", () => {
       throw new Error("Network is off in tests");
@@ -136,7 +136,7 @@ describe("Wasil Zapier app (issue #495)", () => {
     ).resolves.toEqual({ deleted: true });
     expect(z.sent[0]?.method).toBe("DELETE");
 
-    // Removed in Wasil already: turning the Zap off still works.
+    // Removed in Baynun already: turning the Zap off still works.
     const goneBundle = bundle({ subscribeData: { id: "hook_gone" } });
     await expect(
       operation.performUnsubscribe?.(run(goneBundle), goneBundle),

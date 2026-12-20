@@ -32,8 +32,8 @@ const read = (locale: string) =>
 const build = (locale: string) => {
   const m = read(locale);
   return buildLandingJsonLd({
-    base: "https://wasil.example",
-    url: `https://wasil.example/${locale}`,
+    base: "https://baynun.example",
+    url: `https://baynun.example/${locale}`,
     locale,
     locales: ["ar", "en"],
     name: m.product.title,
@@ -86,12 +86,12 @@ describe.each(["ar", "en"])("landing JSON-LD (%s)", (locale) => {
 
 const organization = (contactEmail: string | null) =>
   buildLandingJsonLd({
-    base: "https://wasil.example",
-    url: "https://wasil.example/en",
+    base: "https://baynun.example",
+    url: "https://baynun.example/en",
     locale: "en",
     locales: ["ar", "en"],
-    name: "Wasil",
-    title: "Wasil",
+    name: "Baynun",
+    title: "Baynun",
     description: "d",
     productDescription: "p",
     faq: [],
@@ -100,12 +100,12 @@ const organization = (contactEmail: string | null) =>
 
 describe("landing JSON-LD contact point", () => {
   it("adds the support inbox the footer shows", () => {
-    expect(organization("support@wasil.example")).toMatchObject({
+    expect(organization("support@baynun.example")).toMatchObject({
       contactPoint: [
         {
           "@type": "ContactPoint",
           contactType: "customer support",
-          email: "support@wasil.example",
+          email: "support@baynun.example",
           availableLanguage: ["ar", "en"],
         },
       ],
@@ -121,9 +121,9 @@ describe("breadcrumb JSON-LD", () => {
   it("numbers the trail from 1 and links every crumb", () => {
     expect(
       buildBreadcrumbJsonLd([
-        { name: "Wasil", url: "https://wasil.example/en" },
-        { name: "Blog", url: "https://wasil.example/en/blog" },
-        { name: "Post", url: "https://wasil.example/en/blog/post" },
+        { name: "Baynun", url: "https://baynun.example/en" },
+        { name: "Blog", url: "https://baynun.example/en/blog" },
+        { name: "Post", url: "https://baynun.example/en/blog/post" },
       ]),
     ).toEqual({
       "@context": "https://schema.org",
@@ -132,20 +132,20 @@ describe("breadcrumb JSON-LD", () => {
         {
           "@type": "ListItem",
           position: 1,
-          name: "Wasil",
-          item: "https://wasil.example/en",
+          name: "Baynun",
+          item: "https://baynun.example/en",
         },
         {
           "@type": "ListItem",
           position: 2,
           name: "Blog",
-          item: "https://wasil.example/en/blog",
+          item: "https://baynun.example/en/blog",
         },
         {
           "@type": "ListItem",
           position: 3,
           name: "Post",
-          item: "https://wasil.example/en/blog/post",
+          item: "https://baynun.example/en/blog/post",
         },
       ],
     });
@@ -154,10 +154,10 @@ describe("breadcrumb JSON-LD", () => {
 
 describe("article JSON-LD", () => {
   const article = buildArticleJsonLd({
-    base: "https://wasil.example",
-    url: "https://wasil.example/ar/blog/post",
+    base: "https://baynun.example",
+    url: "https://baynun.example/ar/blog/post",
     locale: "ar",
-    name: "Wasil",
+    name: "Baynun",
     headline: "Title",
     description: "Summary",
     image: "/images/post.png",
@@ -172,18 +172,21 @@ describe("article JSON-LD", () => {
       headline: "Title",
       description: "Summary",
       inLanguage: "ar",
-      image: "https://wasil.example/images/post.png",
+      image: "https://baynun.example/images/post.png",
       datePublished: "2026-01-02T00:00:00.000Z",
       dateModified: "2026-02-03T00:00:00.000Z",
       mainEntityOfPage: {
         "@type": "WebPage",
-        "@id": "https://wasil.example/ar/blog/post",
+        "@id": "https://baynun.example/ar/blog/post",
       },
       publisher: {
         "@type": "Organization",
-        "@id": "https://wasil.example/#organization",
-        name: "Wasil",
-        logo: { "@type": "ImageObject", url: "https://wasil.example/icon.svg" },
+        "@id": "https://baynun.example/#organization",
+        name: "Baynun",
+        logo: {
+          "@type": "ImageObject",
+          url: "https://baynun.example/icon.svg",
+        },
       },
     });
   });
@@ -193,7 +196,7 @@ describe("buildPricingJsonLd", () => {
   it("emits SAR offers per billing period, VAT excluded", () => {
     const data = buildPricingJsonLd({
       url: "https://example.com/en/pricing",
-      name: "Wasil",
+      name: "Baynun",
       description: "d",
       offers: [
         { name: "Free", price: 0, currency: "SAR", unitCode: "MON" },

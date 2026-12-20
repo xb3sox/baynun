@@ -145,7 +145,7 @@ describe("sellerProfileFrom", () => {
 
   it("rejects each invalid field by name, never leaking the value", () => {
     const cases: [Record<string, string>, string][] = [
-      [{ ZATCA_SELLER_NAME_AR: "Wasil Ltd" }, "ZATCA_SELLER_NAME_AR"],
+      [{ ZATCA_SELLER_NAME_AR: "Baynun Ltd" }, "ZATCA_SELLER_NAME_AR"],
       [
         { ZATCA_SELLER_VAT_NUMBER: "31012345670000" },
         "ZATCA_SELLER_VAT_NUMBER",
@@ -190,13 +190,13 @@ describe("sellerProfileFrom", () => {
   it("keeps optional fields when valid", () => {
     const status = sellerProfileFrom({
       ...complete,
-      ZATCA_SELLER_NAME_EN: "Wasil Technology Co.",
+      ZATCA_SELLER_NAME_EN: "Baynun Technology Co.",
       ZATCA_SELLER_CR_NUMBER: "1010123456",
       ZATCA_SELLER_ADDRESS_LINE_2: "مبنى 3",
       ZATCA_INVOICE_PREFIX: "wsl",
     });
     expect(status.enabled && status.profile).toMatchObject({
-      legalNameEn: "Wasil Technology Co.",
+      legalNameEn: "Baynun Technology Co.",
       crNumber: "1010123456",
       addressLines: [
         complete.ZATCA_SELLER_ADDRESS_LINE_1,

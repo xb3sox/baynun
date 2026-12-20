@@ -3,7 +3,7 @@
 // Ported from coss ui `tabs` (https://coss.com/ui, MIT, cosscom/ui): Base UI
 // tabs with a sliding indicator. One tab system for the app (#271):
 // `default` is the segmented control, `line` the underline tabs. Adapted to
-// Wasil tokens, the solid focus outline and logical properties; the
+// Baynun tokens, the solid focus outline and logical properties; the
 // indicator is positioned with Base UI's measured offsets (physical px), so
 // it stays correct in RTL.
 
@@ -75,7 +75,7 @@ function TabsList({
         data-slot="tab-indicator"
         style={indicatorStyle}
         className={cn(
-          "ease-wasil pointer-events-none absolute transition-[width,translate] duration-(--duration-enter) motion-reduce:transition-none",
+          "ease-baynun pointer-events-none absolute transition-[width,translate] duration-(--duration-enter) motion-reduce:transition-none",
           variant === "line"
             ? "bg-primary z-10 h-0.5! translate-y-px"
             : "bg-background dark:bg-secondary -z-1 rounded-md shadow-sm",

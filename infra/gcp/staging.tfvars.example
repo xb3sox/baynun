@@ -3,7 +3,7 @@
 
 project_id           = "your-gcp-project-id"
 domain               = "staging.example.com"
-github_repository    = "your-github-owner/wasil"
+github_repository    = "your-github-owner/baynun"
 github_repository_id = "123456789" # gh api repos/<owner>/<name> --jq .id
 
 # false on the first apply, true once every required secret has a value.
@@ -26,13 +26,13 @@ app_env = {
   NODEMAILER_PORT       = "587"
   AI_CHAT_PROVIDER      = "offline"
   AI_EMBEDDING_PROVIDER = "offline"
-  PRODUCT_NAME          = "Wasil"
+  PRODUCT_NAME          = "Baynun"
   DEFAULT_LOCALE        = "ar"
 }
 
 # Web only (also passed to the web image build).
 web_env = {
   CONTACT_EMAIL            = "support@example.com"
-  NEXT_PUBLIC_PRODUCT_NAME = "Wasil"
+  NEXT_PUBLIC_PRODUCT_NAME = "Baynun"
   # MOYASAR_PUBLISHABLE_KEY = "pk_test_..."
 }

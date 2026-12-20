@@ -25,7 +25,7 @@ interface FixtureFile {
 }
 
 export const fixtures = JSON.parse(
-  readFileSync(new URL("fixtures/wasil-api.json", import.meta.url), "utf8"),
+  readFileSync(new URL("fixtures/baynun-api.json", import.meta.url), "utf8"),
 ) as FixtureFile;
 
 type Middleware = (
@@ -67,7 +67,7 @@ export function createReplayZ(
       );
       sent.push(request);
       const url = new URL(request.url);
-      // Replayed, never sent: only Wasil's own API is recorded.
+      // Replayed, never sent: only Baynun's own API is recorded.
       if (url.origin !== BASE_URL) {
         throw new Error(`Unexpected host in test: ${url.origin}`);
       }

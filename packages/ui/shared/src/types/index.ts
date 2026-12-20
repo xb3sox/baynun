@@ -26,7 +26,7 @@ export const ThemeFont = {
 } as const;
 
 export const ThemeColor = {
-  WASIL: "wasil",
+  BAYNUN: "baynun",
 } as const;
 
 export const DEFAULT_BREAKPOINTS = {

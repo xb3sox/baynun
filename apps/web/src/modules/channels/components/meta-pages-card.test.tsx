@@ -40,9 +40,9 @@ const PAGE = {
   disabledReason: null,
   agentId: "agent-1",
   pageId: "104830228123456",
-  pageName: "Wasil Cafe",
+  pageName: "Baynun Cafe",
   instagramAccountId: "17841400455012345",
-  instagramUsername: "wasil.cafe",
+  instagramUsername: "baynun.cafe",
   sandbox: false,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
@@ -55,9 +55,9 @@ const SELECTION = {
   pages: [
     {
       pageId: "104830228123456",
-      pageName: "Wasil Cafe",
+      pageName: "Baynun Cafe",
       instagramAccountId: "17841400455012345",
-      instagramUsername: "wasil.cafe",
+      instagramUsername: "baynun.cafe",
       connected: true,
     },
     {
@@ -174,17 +174,17 @@ describe("MetaPagesCard", () => {
       oauthConfigured: true,
       simulatorEnabled: false,
     });
-    await vi.waitFor(() => expect(host.textContent).toContain("Wasil Cafe"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Baynun Cafe"));
     expect(host.textContent).toContain("channels.metaPages.messenger");
     expect(host.textContent).toContain("channels.metaPages.instagram");
-    expect(host.textContent).toContain("@wasil.cafe");
+    expect(host.textContent).toContain("@baynun.cafe");
     expect(host.textContent).toContain("Support");
     const facebook = host.querySelector<HTMLAnchorElement>(
       'a[href="https://www.facebook.com/104830228123456"]',
     );
     expect(facebook?.rel).toContain("noopener");
     expect(
-      host.querySelector('a[href="https://www.instagram.com/wasil.cafe/"]'),
+      host.querySelector('a[href="https://www.instagram.com/baynun.cafe/"]'),
     ).not.toBeNull();
     expect(host.textContent).not.toContain(
       "channels.metaPages.unconfiguredTitle",

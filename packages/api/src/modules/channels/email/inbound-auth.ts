@@ -7,7 +7,7 @@
  *
  * - a signing relay (any provider, JSON or form body): `X-Wasil-Signature:
  *   t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>." + raw body>` with
- *   `EMAIL_INBOUND_SIGNING_SECRET` (the format of Wasil's outbound webhooks);
+ *   `EMAIL_INBOUND_SIGNING_SECRET` (the format of Baynun's outbound webhooks);
  * - SendGrid Inbound Parse with a signature security policy: ECDSA P-256 over
  *   `<timestamp><raw body>` (`X-Twilio-Email-Event-Webhook-Signature` and
  *   `-Timestamp`), checked with `EMAIL_INBOUND_SENDGRID_PUBLIC_KEY`.

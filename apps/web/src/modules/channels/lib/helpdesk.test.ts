@@ -102,9 +102,9 @@ describe("helpdesk draft", () => {
   it("joins the public URL and the webhook path", () => {
     expect(
       buildHelpdeskWebhookUrl(
-        "https://app.wasil.test/",
+        "https://app.baynun.test/",
         "/api/escalation/webhooks/helpdesk/abc",
       ),
-    ).toBe("https://app.wasil.test/api/escalation/webhooks/helpdesk/abc");
+    ).toBe("https://app.baynun.test/api/escalation/webhooks/helpdesk/abc");
   });
 });

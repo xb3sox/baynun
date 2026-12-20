@@ -1,7 +1,7 @@
 /**
  * Issue #633: WhatsApp event templates on Zid store events, as Salla's
  * (#532). A Zid `order.create` (new order) or `order.status.update` into
- * delivery (order shipped) webhook, with the Basic auth Wasil registered,
+ * delivery (order shipped) webhook, with the Basic auth Baynun registered,
  * queues the template the workspace mapped to the event, in the
  * transaction that finds the store's workspace: opted-out and
  * never-opted-in customers are skipped, every event is logged once, and a

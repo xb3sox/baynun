@@ -23,7 +23,7 @@ import { enforceApiKey } from "./v1";
 import type { AuthenticatedApiKey } from "./api-keys";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
-export const MCP_SERVER_NAME = "wasil";
+export const MCP_SERVER_NAME = "baynun";
 export const MCP_SERVER_VERSION = "1.0.0";
 export const MCP_STATS_PERIODS = [7, 30, 90] as const;
 
@@ -58,7 +58,7 @@ const statsInput = z.object({
 });
 
 /**
- * Wasil MCP server (#591), under `POST /api/v1/mcp` (streamable HTTP,
+ * Baynun MCP server (#591), under `POST /api/v1/mcp` (streamable HTTP,
  * stateless). Authenticated with a scoped workspace API key; every request
  * is rate limited and every tool call is written to the audit log.
  */

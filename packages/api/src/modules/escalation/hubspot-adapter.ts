@@ -55,7 +55,7 @@ const DEFAULT_PIPELINE = "0";
 const NEW_STAGE = "1";
 const CLOSED_STAGE = "4";
 /** File manager folder for the visitors' files (private access). */
-const FILES_FOLDER = "/wasil-handoffs";
+const FILES_FOLDER = "/baynun-handoffs";
 
 const idSchema = z.union([z.string(), z.number()]).transform(String);
 const objectSchema = z.object({ id: idSchema });

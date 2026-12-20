@@ -6,7 +6,7 @@ Accepted (Subject to Phase 0 Human Review)
 
 ## Context & Purpose
 
-Wasil is a multi-tenant platform where customers configure AI agents, upload confidential knowledge documents, and store customer conversations. A strict tenant boundary is an absolute security requirement to prevent cross-tenant data leakage, IDOR vulnerabilities, or prompt-injection exfiltration. We must decide how Wasil's product-facing "Workspace" concept maps to the database and session architecture.
+Baynun is a multi-tenant platform where customers configure AI agents, upload confidential knowledge documents, and store customer conversations. A strict tenant boundary is an absolute security requirement to prevent cross-tenant data leakage, IDOR vulnerabilities, or prompt-injection exfiltration. We must decide how Baynun's product-facing "Workspace" concept maps to the database and session architecture.
 
 ## Current Repository Capability
 
@@ -48,7 +48,7 @@ TurboStarter Core defines an `organization` entity (`packages/db/src/schema/auth
 
 ## Decision & Recommendation
 
-Adopt **Option C**. All tenant-owned entities in Wasil will reference `organization.id` as `workspace_id`. No duplicate workspace or membership system will be created.
+Adopt **Option C**. All tenant-owned entities in Baynun will reference `organization.id` as `workspace_id`. No duplicate workspace or membership system will be created.
 
 ## Required Approval
 

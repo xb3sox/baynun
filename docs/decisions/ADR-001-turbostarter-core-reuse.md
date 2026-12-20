@@ -6,7 +6,7 @@ Accepted (Subject to Phase 0 Human Review)
 
 ## Context & Purpose
 
-Wasil requires a robust SaaS backbone for tenant isolation, user authentication, role-based access control, subscription billing, file storage, email delivery, and a responsive web dashboard. The repository already contains TurboStarter Core, a complete enterprise-grade SaaS starter. We must decide whether to build custom foundations, adopt third-party monolithic SaaS platforms, or extend TurboStarter Core.
+Baynun requires a robust SaaS backbone for tenant isolation, user authentication, role-based access control, subscription billing, file storage, email delivery, and a responsive web dashboard. The repository already contains TurboStarter Core, a complete enterprise-grade SaaS starter. We must decide whether to build custom foundations, adopt third-party monolithic SaaS platforms, or extend TurboStarter Core.
 
 ## Current Repository Capability
 
@@ -42,7 +42,7 @@ TurboStarter Core provides:
 
 ## Decision & Recommendation
 
-Adopt **Option C**. Treat TurboStarter Core as the single authoritative foundation for all tenancy, authentication, authorization, billing, storage, and UI primitives. Map Wasil product concepts directly to TurboStarter entities without creating parallel systems.
+Adopt **Option C**. Treat TurboStarter Core as the single authoritative foundation for all tenancy, authentication, authorization, billing, storage, and UI primitives. Map Baynun product concepts directly to TurboStarter entities without creating parallel systems.
 
 ## Required Approval
 

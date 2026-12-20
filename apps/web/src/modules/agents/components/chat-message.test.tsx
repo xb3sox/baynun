@@ -9,7 +9,7 @@ import { ChatMessage, ChatReplyAnnouncer } from "./chat-message";
 import type { Root } from "react-dom/client";
 
 const FIXTURE =
-  "مرحبا Sara، طلب iPhone 15 Pro رقم ORD-1042 جاهز. اتصل على +966 50 123 4567 أو زر https://wasil.sa/track";
+  "مرحبا Sara، طلب iPhone 15 Pro رقم ORD-1042 جاهز. اتصل على +966 50 123 4567 أو زر https://baynun.sa/track";
 
 const renderStatic = (node: React.ReactNode) => {
   const host = document.createElement("div");
@@ -36,7 +36,7 @@ describe("ChatMessage", () => {
       expect(isolated).toEqual([
         "ORD-1042",
         "+966 50 123 4567",
-        "https://wasil.sa/track",
+        "https://baynun.sa/track",
       ]);
     },
   );

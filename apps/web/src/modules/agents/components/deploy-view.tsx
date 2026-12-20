@@ -867,7 +867,7 @@ function ChannelPicker({
         return (
           <FieldLabel
             key={channel}
-            className="has-data-checked:border-primary has-data-checked:bg-accent hover:bg-accent/50 ease-wasil flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-xl border p-4 transition-colors duration-(--duration-micro)"
+            className="has-data-checked:border-primary has-data-checked:bg-accent hover:bg-accent/50 ease-baynun flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-xl border p-4 transition-colors duration-(--duration-micro)"
           >
             <span className="flex items-start justify-between gap-2">
               <Icon aria-hidden="true" className="text-primary size-5" />

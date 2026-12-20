@@ -8,12 +8,12 @@ import type { ClaimFlag } from "./claims";
 
 /**
  * Launch blog posts (#126) read against the claims registry. A sentence that
- * names Wasil may state a claim only while its flag is on, and a post that
+ * names Baynun may state a claim only while its flag is on, and a post that
  * names a competitor cites the sourced comparison data (#123) and stays
  * neutral. Drafts are checked too: they are what gets reviewed and published.
  */
 const LAUNCH_POSTS = [
-  "chatbase-vs-wasil",
+  "chatbase-vs-baynun",
   "chatbot-lead-capture",
   "human-handoff-best-practices",
   "train-ai-agent-on-your-website",
@@ -30,8 +30,8 @@ const FAQ_HEADING: Partial<Record<string, string>> = {
   en: "## Frequently asked questions",
 };
 
-/** "Wasil", or "واصل" with an attached و/ب/ل (not تواصل or مواصلة). */
-const NAMES_WASIL = /\bWasil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u;
+/** "Baynun", or "بينون" / "بَيْنُون" with an attached و/ب/ل. */
+const NAMES_PRODUCT = /\bBaynun\b|(?<!\p{L})[وبل]?(?:بينون|بَيْنُون)(?!\p{L})/u;
 
 const NAMES_WHATSAPP = /WhatsApp|واتساب|\bAPI\b/i;
 
@@ -65,9 +65,9 @@ const sentences = (text: string) =>
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 
-const wasilSentences = (post: (typeof posts)[number]) =>
+const productSentences = (post: (typeof posts)[number]) =>
   sentences(`${post.title}\n${post.description}\n${post.content}`).filter(
-    (sentence) => NAMES_WASIL.test(sentence),
+    (sentence) => NAMES_PRODUCT.test(sentence),
   );
 
 const formatDate = (locale: string, isoDate: string) =>
@@ -102,17 +102,17 @@ describe("launch blog posts", () => {
         expect(faq.match(/^### .+/gm)?.length ?? 0).toBeGreaterThanOrEqual(2);
       });
 
-      it.each(OFF_FLAGS)("states no %s claim about Wasil", (flag) => {
-        const offenders = wasilSentences(post).filter((sentence) =>
+      it.each(OFF_FLAGS)("states no %s claim about Baynun", (flag) => {
+        const offenders = productSentences(post).filter((sentence) =>
           CLAIM_PATTERNS[flag].test(sentence),
         );
         expect(offenders).toEqual([]);
       });
 
       it.runIf(!claims.whatsappLive)(
-        "says WhatsApp hasn't launched wherever it ties it to Wasil",
+        "says WhatsApp hasn't launched wherever it ties it to Baynun",
         () => {
-          const offenders = wasilSentences(post).filter(
+          const offenders = productSentences(post).filter(
             (sentence) =>
               NAMES_WHATSAPP.test(sentence) && !WHATSAPP_PENDING.test(sentence),
           );
@@ -124,15 +124,15 @@ describe("launch blog posts", () => {
         "drops the 'not yet' WhatsApp line once WhatsApp is live",
         () => {
           expect(
-            wasilSentences(post).filter((sentence) =>
+            productSentences(post).filter((sentence) =>
               WHATSAPP_PENDING.test(sentence),
             ),
           ).toEqual([]);
         },
       );
 
-      it("makes no hosting or residency claim about Wasil", () => {
-        const offenders = wasilSentences(post).filter((sentence) =>
+      it("makes no hosting or residency claim about Baynun", () => {
+        const offenders = productSentences(post).filter((sentence) =>
           RESIDENCY.some((pattern) => pattern.test(sentence)),
         );
         expect(offenders).toEqual([]);
@@ -153,7 +153,7 @@ describe.each(comparisons)(
     it("include the planned comparison post in both languages", () => {
       expect(
         naming
-          .filter(({ slug }) => slug === `${comparison.slug}-vs-wasil`)
+          .filter(({ slug }) => slug === `${comparison.slug}-vs-baynun`)
           .map(({ locale }) => locale ?? "")
           .sort((a, b) => a.localeCompare(b)),
       ).toEqual([...LOCALES]);
@@ -218,7 +218,7 @@ describe("changelog entries", () => {
     }
   });
 
-  // Every sentence of an entry speaks about Wasil.
+  // Every sentence of an entry speaks about Baynun.
   describe.each(
     entries.map((entry) => [`${entry.slug}/${entry.locale}`, entry]),
   )("%s", (_, entry) => {

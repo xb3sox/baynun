@@ -1572,7 +1572,7 @@ async function seedWorkspace(
         invoiceNumber: `INV-${tag}`,
         seller: {
           legalNameAr: "واصل",
-          legalNameEn: "Wasil",
+          legalNameEn: "Baynun",
           vatNumber: `3${RUN_ID}${tag}`,
           crNumber: null,
           addressLines: [],
@@ -1622,7 +1622,7 @@ async function seedWorkspace(
       reason: "refund",
       seller: {
         legalNameAr: "واصل",
-        legalNameEn: "Wasil",
+        legalNameEn: "Baynun",
         vatNumber: `3${RUN_ID}${tag}`,
         crNumber: null,
         addressLines: [],

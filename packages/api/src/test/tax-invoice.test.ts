@@ -38,7 +38,7 @@ const { SECRET, SELLER_VAT } = vi.hoisted(() => {
   process.env.MOYASAR_SECRET_KEY = "sk_test_simulated";
   process.env.MOYASAR_WEBHOOK_SECRET = secret;
   process.env.ZATCA_SELLER_NAME_AR = "شركة واصل للتقنية";
-  process.env.ZATCA_SELLER_NAME_EN = "Wasil Technology Co.";
+  process.env.ZATCA_SELLER_NAME_EN = "Baynun Technology Co.";
   process.env.ZATCA_SELLER_VAT_NUMBER = vat;
   process.env.ZATCA_SELLER_ADDRESS_LINE_1 = "طريق الملك فهد، حي العليا";
   process.env.ZATCA_SELLER_CITY = "الرياض";
@@ -398,7 +398,7 @@ describe("tax invoice issuance", () => {
       buyerName: "Org a",
       seller: {
         legalNameAr: "شركة واصل للتقنية",
-        legalNameEn: "Wasil Technology Co.",
+        legalNameEn: "Baynun Technology Co.",
         vatNumber: SELLER_VAT,
         crNumber: null,
         addressLines: ["طريق الملك فهد، حي العليا", "الرياض 12214"],

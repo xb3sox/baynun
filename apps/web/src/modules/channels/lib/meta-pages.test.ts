@@ -60,12 +60,12 @@ describe("meta pages helpers", () => {
     expect(
       metaPageLinks({
         pageId: "104830228123456",
-        instagramUsername: "wasil.cafe",
+        instagramUsername: "baynun.cafe",
         sandbox: false,
       }),
     ).toEqual({
       facebook: "https://www.facebook.com/104830228123456",
-      instagram: "https://www.instagram.com/wasil.cafe/",
+      instagram: "https://www.instagram.com/baynun.cafe/",
     });
     expect(
       metaPageLinks({ pageId: "9", instagramUsername: "x", sandbox: true }),

@@ -37,7 +37,7 @@ async function main() {
     .values({
       id: seedUserId,
       name: "Baynun Seed Owner",
-      email: "owner@wasil.test",
+      email: "owner@baynun.test",
       emailVerified: true,
     })
     .onConflictDoNothing();

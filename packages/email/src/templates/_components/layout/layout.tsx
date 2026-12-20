@@ -13,7 +13,7 @@ import type { PropsWithChildren } from "react";
 
 // One theme only. Reading it directly (not via env.EMAIL_THEME) keeps a stale or
 // unvalidated value from crashing every email at import.
-const variables = themes.wasil[ThemeMode.LIGHT];
+const variables = themes.baynun[ThemeMode.LIGHT];
 const colors = mapValues(variables, ([l, c, h, alpha]) =>
   formatHex(
     oklch({

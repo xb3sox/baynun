@@ -18,8 +18,8 @@ const VALID = {
 
 describe("Chatwoot Agent Bot helpers", () => {
   it("builds the bot webhook URL from the public URL and the token", () => {
-    expect(buildChatwootBotWebhookUrl("https://app.wasil.test/", "tok")).toBe(
-      "https://app.wasil.test/api/channels/chatwoot/bot/tok",
+    expect(buildChatwootBotWebhookUrl("https://app.baynun.test/", "tok")).toBe(
+      "https://app.baynun.test/api/channels/chatwoot/bot/tok",
     );
   });
 

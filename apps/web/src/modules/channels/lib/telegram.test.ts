@@ -108,8 +108,8 @@ describe("telegram channel helpers", () => {
     expect(telegramImagePath("org 1", "msg/2")).toBe(
       "/api/organizations/org%201/channels/telegram/messages/msg%2F2/image",
     );
-    expect(telegramBotLink("wasil_help_bot")).toBe(
-      "https://t.me/wasil_help_bot",
+    expect(telegramBotLink("baynun_help_bot")).toBe(
+      "https://t.me/baynun_help_bot",
     );
     expect(telegramBotLink(null)).toBeNull();
   });

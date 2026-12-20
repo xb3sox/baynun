@@ -10,7 +10,7 @@ import { auth } from "../server";
 import { MemberRole, UserRole } from "../types";
 
 /** Local-only fallbacks; production must set SEED_EMAIL and SEED_PASSWORD. */
-const DEV_SEED_EMAIL = "me@wasil.test";
+const DEV_SEED_EMAIL = "me@baynun.test";
 const DEV_SEED_PASSWORD = "Pa$$w0rd";
 
 const isProduction = env.NODE_ENV === NodeEnv.PRODUCTION;
