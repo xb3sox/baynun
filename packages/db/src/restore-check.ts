@@ -4,7 +4,7 @@ import { listObjects } from "@workspace/storage/server";
 
 import { getMigrationStatus } from "./migration-status";
 import { checkPgvectorVersion } from "./pgvector";
-import { createDatabase } from "./server";
+import { createDatabase, SESSION_DATABASE_URL } from "./server";
 
 import type { PgvectorVersionCheck } from "./pgvector";
 
@@ -34,7 +34,7 @@ export const ROW_COUNT_TABLES = [
  * starts read-only, so a statement that would change data fails.
  */
 export const createRestoreCheckDatabase = (url?: string) =>
-  createDatabase(url, {
+  createDatabase(url ?? SESSION_DATABASE_URL, {
     max: 1,
     connection: { default_transaction_read_only: true },
   });

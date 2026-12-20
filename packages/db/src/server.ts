@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { env } from "./env";
 import { getDatabaseUrl } from "./region";
 import * as schema from "./schema";
-import { connectionOptions } from "./url";
+import { connectionOptions, unpooledUrl } from "./url";
 
 import type { Region } from "@workspace/shared/schema";
 
@@ -48,6 +48,11 @@ export const createDatabase = (
   options?: DatabaseOptions,
 ) => {
   const { prepare, sendStartupSettings } = connectionOptions(url);
+  if (!sendStartupSettings && Object.keys(options?.connection ?? {}).length) {
+    throw new Error(
+      "Startup settings do not stick behind a transaction pooler: use the session URL (SESSION_DATABASE_URL).",
+    );
+  }
   const startupSettings = sendStartupSettings
     ? {
         lock_timeout: DB_LOCK_TIMEOUT_MS,
@@ -67,6 +72,18 @@ export const createDatabase = (
 };
 
 export const db = createDatabase();
+
+/**
+ * Direct or session URL (#135): DATABASE_URL_UNPOOLED, else DATABASE_URL.
+ * For clients that need a session: LISTEN, or their own startup timeouts.
+ */
+export const SESSION_DATABASE_URL = unpooledUrl(env);
+
+/** Session client for LISTEN (inbox presence); `db` when there is no pooler. */
+export const sessionDb =
+  SESSION_DATABASE_URL === env.DATABASE_URL
+    ? db
+    : createDatabase(SESSION_DATABASE_URL);
 
 type Database = ReturnType<typeof createDatabase>;
 

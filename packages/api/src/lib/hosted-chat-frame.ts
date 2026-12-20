@@ -1,6 +1,6 @@
 import { and, eq } from "@workspace/db";
 import { agent, allowedDomain, organization } from "@workspace/db/schema";
-import { createDatabase } from "@workspace/db/server";
+import { createDatabase, SESSION_DATABASE_URL } from "@workspace/db/server";
 
 /**
  * The agent a hosted chat page renders and its allowed domains, for the
@@ -26,7 +26,7 @@ let pool: ReturnType<typeof createDatabase> | undefined;
 // connects and statements give up on their own shortly after the caller has,
 // and at most MAX_IN_FLIGHT lookups ever wait for the pool.
 const database = () =>
-  (pool ??= createDatabase(undefined, {
+  (pool ??= createDatabase(SESSION_DATABASE_URL, {
     max: POOL_SIZE,
     connect_timeout: 2,
     connection: { statement_timeout: LOOKUP_TIMEOUT_MS },

@@ -57,3 +57,14 @@ describe("unpooledUrl", () => {
     ).toBe(LOCAL);
   });
 });
+
+describe("createDatabase on the transaction pooler (#135)", () => {
+  it("refuses startup settings the pooler would not keep", async () => {
+    const { createDatabase } = await import("../server");
+    expect(() =>
+      createDatabase(SUPABASE_POOLER, {
+        connection: { statement_timeout: 1000 },
+      }),
+    ).toThrow(/session URL/);
+  });
+});

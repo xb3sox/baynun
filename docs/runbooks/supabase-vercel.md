@@ -8,10 +8,10 @@ The organisation region `ksa` is only a name for "the database in `DATABASE_URL`
 
 Supabase dashboard → project `baynun` → **Connect**:
 
-| Use                     | Supabase string                       | Port   | Env var                 |
-| ----------------------- | ------------------------------------- | ------ | ----------------------- |
-| Web app (Vercel)        | Transaction pooler (Supavisor)        | `6543` | `DATABASE_URL`          |
-| Migrations + the worker | Session pooler (or Direct, IPv6 only) | `5432` | `DATABASE_URL_UNPOOLED` |
+| Use                                             | Supabase string                       | Port   | Env var                 |
+| ----------------------------------------------- | ------------------------------------- | ------ | ----------------------- |
+| Web app (Vercel)                                | Transaction pooler (Supavisor)        | `6543` | `DATABASE_URL`          |
+| Migrations, the worker, and web session clients | Session pooler (or Direct, IPv6 only) | `5432` | `DATABASE_URL_UNPOOLED` |
 
 Shapes (placeholders, never commit real values):
 
@@ -43,7 +43,7 @@ Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` e
 
 1. Import the repo; root directory `apps/web`.
 2. **Settings → Functions → Function Region**: `Frankfurt, Germany (fra1)`, next to the database.
-3. **Settings → Environment Variables** (Production; Preview too if previews use this database): `DATABASE_URL` (transaction pooler, port `6543`) plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app does not need `DATABASE_URL_UNPOOLED`.
+3. **Settings → Environment Variables** (Production; Preview too if previews use this database): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
 
 ## 5. Run migrations
 

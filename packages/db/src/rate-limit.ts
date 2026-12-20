@@ -3,7 +3,7 @@ import { sql, TransactionRollbackError } from "drizzle-orm";
 import { logger } from "@workspace/shared/logger";
 
 import { rateLimitBucket } from "./schema";
-import { createDatabase } from "./server";
+import { createDatabase, SESSION_DATABASE_URL } from "./server";
 
 export type RateLimitDatabase = ReturnType<typeof createDatabase>;
 
@@ -16,7 +16,7 @@ export const RATE_LIMIT_STORE_TIMEOUT_MS = 1000;
  * statement (or lock wait) that outlives the deadline, so a timed-out write
  * does not keep running.
  */
-export const rateLimitDb = createDatabase(undefined, {
+export const rateLimitDb = createDatabase(SESSION_DATABASE_URL, {
   max: 5,
   connection: {
     statement_timeout: RATE_LIMIT_STORE_TIMEOUT_MS,
