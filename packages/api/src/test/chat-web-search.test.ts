@@ -46,6 +46,8 @@ const usage = {
 };
 
 const PAGE_URL = "https://docs.example.com/hours";
+/** Names the branch, so it is not underspecified (issue #926). */
+const CLEAR_QUESTION = "When does the Riyadh branch open on Fridays?";
 // Two sentences: the first streams before the end, the last is held at
 // the time-promise gate until the step ends (PR #546 review).
 const WEB_ANSWER = "We open at nine in the morning. Call us on weekdays.";
@@ -458,7 +460,9 @@ describe("agent web search (issue #509)", () => {
   it("offers no web tools when the agent has web search off or the server has no backend", async () => {
     await setAgent(a, { webSearchEnabled: false });
     reset([{ tool: "WebSearch", input: { query: "hours" } }]);
-    const off = await sendTurn(a);
+    // A clear question: an underspecified one may get a clarifying
+    // question instead (issue #926).
+    const off = await sendTurn(a, CLEAR_QUESTION);
     expect(off.status).toBe(200);
     // No knowledge answer and no tools: the refusal, without the model.
     expect(scenario.calls).toHaveLength(0);
@@ -469,7 +473,7 @@ describe("agent web search (issue #509)", () => {
 
     reset([{ tool: "WebSearch", input: { query: "hours" } }]);
     scenario.provider = null;
-    const unconfigured = await sendTurn(a);
+    const unconfigured = await sendTurn(a, CLEAR_QUESTION);
     expect(unconfigured.status).toBe(200);
     expect(scenario.calls).toHaveLength(0);
   }, 30_000);
@@ -490,7 +494,7 @@ describe("agent web search (issue #509)", () => {
 
     // B is out of lookups: no web tools, the refusal.
     reset([{ tool: "WebSearch", input: { query: "hours" } }]);
-    const blocked = await sendTurn(b);
+    const blocked = await sendTurn(b, CLEAR_QUESTION);
     expect(blocked.status).toBe(200);
     expect(scenario.calls).toHaveLength(0);
     expect(provider.searches).toEqual([]);

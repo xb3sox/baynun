@@ -1142,6 +1142,7 @@ export async function runArabicDialectBenchmark(
         mode: "allowed",
         refusalReason: refusal.reason,
         chunkCount: retrieval.chunks.length,
+        underspecified: isUnderspecifiedMessage(question),
       });
       if (refusal.shouldRefuse && !weakTurn) {
         turn.finish();
@@ -1172,8 +1173,9 @@ export async function runArabicDialectBenchmark(
             replyStyle: "mirror",
             clarify: {
               mode: "allowed",
-              weakContext: weakTurn,
+              weakContext: weakTurn && retrieval.chunks.length > 0,
               underspecified: isUnderspecifiedMessage(question),
+              emptyContext: retrieval.chunks.length === 0,
             },
           }),
           messages: [{ role: "user", content: question }],

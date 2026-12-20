@@ -1518,6 +1518,13 @@ async function runGroundedChatTurn(
         })
       : false,
   });
+  // An underspecified first message ("كم السعر؟") may get a clarifying
+  // question even when retrieval finds nothing (issue #926). A follow-up
+  // ("how much is it?") refers to earlier turns.
+  const underspecifiedTurn =
+    clarifyMode === "allowed" &&
+    normalizedHistory.filter((m) => m.role === "user").length === 1 &&
+    isUnderspecifiedMessage(latestUserMessage.content);
   // Procedures (issue #476): the model picks at most one per turn and
   // reports its steps through two tools; the tracker enforces the order.
   const procedures = activeVersion?.procedures ?? [];
@@ -1576,12 +1583,8 @@ async function runGroundedChatTurn(
               weakContext:
                 chunks.length > 0 &&
                 !hasGroundedChunks(chunks, calibratedThreshold),
-              underspecified:
-                clarifyMode === "allowed" &&
-                // A follow-up ("how much is it?") refers to earlier turns.
-                normalizedHistory.filter((m) => m.role === "user").length ===
-                  1 &&
-                isUnderspecifiedMessage(latestUserMessage.content),
+              underspecified: underspecifiedTurn,
+              emptyContext: chunks.length === 0,
             },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
@@ -2341,11 +2344,13 @@ async function runGroundedChatTurn(
   const procedureTurn =
     refusal.reason === "no_grounded_chunks" && procedures.length > 0;
   // So can a clarifying question, when sources are only loosely related
-  // (issue #622): clarify before refusing.
+  // (issue #622) or the message is underspecified (issue #926): clarify
+  // before refusing.
   const clarifyTurn = isWeakClarifyTurn({
     mode: clarifyMode,
     refusalReason: refusal.reason,
     chunkCount: promptChunks.length,
+    underspecified: underspecifiedTurn,
   });
 
   if (

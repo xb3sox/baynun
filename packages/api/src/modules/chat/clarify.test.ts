@@ -78,6 +78,35 @@ describe("isWeakClarifyTurn", () => {
     ).toBe(false);
   });
 
+  it("lets an underspecified message reach the model with no source (#926)", () => {
+    expect(
+      isWeakClarifyTurn({
+        mode: "allowed",
+        refusalReason: "no_grounded_chunks",
+        chunkCount: 0,
+        underspecified: true,
+      }),
+    ).toBe(true);
+    for (const mode of ["spent", "off"] as const) {
+      expect(
+        isWeakClarifyTurn({
+          mode,
+          refusalReason: "no_grounded_chunks",
+          chunkCount: 0,
+          underspecified: true,
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isWeakClarifyTurn({
+        mode: "allowed",
+        refusalReason: "prompt_injection_detected",
+        chunkCount: 0,
+        underspecified: true,
+      }),
+    ).toBe(false);
+  });
+
   it("never after a clarifying question, when off, or on an injection", () => {
     for (const mode of ["spent", "off"] as const) {
       expect(
@@ -366,6 +395,25 @@ describe("underspecified clarify instruction", () => {
     expect(prompt).toMatch(/names no specific business/);
     expect(prompt).toMatch(/do not answer, guess one or list them all/);
     expect(prompt).toMatch(/exactly one fitting answer/);
+  });
+
+  it("with empty <context>, asks which one is meant and states no fact (#926)", () => {
+    const prompt = buildGroundedSystemPrompt({
+      ...base,
+      clarify: {
+        mode: "allowed",
+        weakContext: false,
+        underspecified: true,
+        emptyContext: true,
+      },
+    });
+    expect(prompt).toMatch(/<context> has nothing for this message/);
+    expect(
+      buildGroundedSystemPrompt({
+        ...base,
+        clarify: { mode: "allowed", weakContext: false, emptyContext: true },
+      }),
+    ).not.toMatch(/<context> has nothing for this message/);
   });
 
   it("is absent for a specific message", () => {
