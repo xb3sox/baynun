@@ -19,6 +19,11 @@ import {
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
+import {
+  configuredEmbeddingOrigin,
+  OFFLINE_EMBEDDING_MODEL,
+} from "../modules/ai/provider";
+import { migrateAgentEmbeddings } from "../modules/knowledge/embedding-migration";
 import { claimAndProcessNextJob } from "../modules/knowledge/indexer";
 
 import type { IndexerDependencies } from "../modules/knowledge/indexer";
@@ -162,5 +167,93 @@ describe("chunk-context experiment in the indexer (#623)", () => {
       .orderBy(asc(dataSource.createdAt))
       .offset(1);
     expect(marked?.metadata).toMatchObject({ chunkContext: true });
+  });
+
+  it("an embedding migration keeps each source's chunk-context mode", async () => {
+    // Codex review on #925: migration re-embedded bare content for a
+    // source marked as embedded with context.
+    const migrated = `agt_chunkctx_m_${generateId()}`;
+    await db.insert(agent).values({
+      id: migrated,
+      workspaceId: orgId,
+      name: "chunk ctx migration",
+      slug: `chunk-ctx-m-${generateId().toLowerCase()}`,
+      status: "active",
+    });
+    const rows = [
+      { name: "clinic-faq.pdf", marked: true },
+      { name: "store.txt", marked: false },
+    ].map((s) => ({ ...s, id: `src_chunkctx_m_${generateId()}` }));
+    for (const [idx, row] of rows.entries()) {
+      await db.insert(dataSource).values({
+        id: row.id,
+        workspaceId: orgId,
+        agentId: migrated,
+        type: "text",
+        name: row.name,
+        status: "ready",
+        contentHash: `chunkctx_m_${row.id}`,
+        embeddingModel: OFFLINE_EMBEDDING_MODEL,
+        ...configuredEmbeddingOrigin(),
+        metadata: row.marked ? { chunkContext: true } : {},
+        totalChunks: 1,
+      });
+      await db.insert(documentChunk).values({
+        sourceId: row.id,
+        workspaceId: orgId,
+        agentId: migrated,
+        chunkIndex: 0,
+        content: CHUNKS[idx]?.content ?? "",
+        heading: CHUNKS[idx]?.heading,
+        tokenCount: 4,
+        embedding: Array.from({ length: DIMS }, (_, i) => (i === 0 ? 1 : 0)),
+      });
+    }
+    const [job] = await db
+      .insert(ingestionJob)
+      .values({
+        workspaceId: orgId,
+        agentId: migrated,
+        type: "migrate",
+        idempotencyKey: `migrate:${migrated}`,
+        status: "processing",
+      })
+      .returning({ id: ingestionJob.id });
+
+    const embedded: string[] = [];
+    await migrateAgentEmbeddings(
+      {
+        jobId: job?.id ?? "",
+        workspaceId: orgId,
+        agentId: migrated,
+        targetModel: OFFLINE_EMBEDDING_MODEL,
+        targetDimensions: DIMS,
+      },
+      {
+        embedder: {
+          getDimensions: () => DIMS,
+          generateEmbeddings: ({ texts }) => {
+            embedded.push(...texts);
+            return Promise.resolve({
+              embeddings: texts.map(() => ({
+                embedding: Array.from({ length: DIMS }, (_, i) =>
+                  i === 0 ? 1 : 0,
+                ),
+                tokenCount: 1,
+              })),
+              model: OFFLINE_EMBEDDING_MODEL,
+              totalTokens: texts.length,
+            });
+          },
+        },
+      },
+    );
+    expect(embedded).toHaveLength(2);
+    expect(embedded).toEqual(
+      expect.arrayContaining([
+        `clinic-faq\n${CHUNKS[0]?.heading}\n\n${CHUNKS[0]?.content}`,
+        CHUNKS[1]?.content,
+      ]),
+    );
   });
 });

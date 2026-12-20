@@ -251,8 +251,15 @@ export function chunkPages(
  * (dialect grounding +3 points, no slice down more than 2).
  */
 export const isChunkContextEnabled = (
-  source: { KNOWLEDGE_CHUNK_CONTEXT?: string } = process.env,
+  source: Readonly<Record<string, string | undefined>> = process.env,
 ) => source.KNOWLEDGE_CHUNK_CONTEXT?.trim().toLowerCase() === "true";
+
+/** Whether a source's vectors were embedded with chunk context (#623). */
+export function hasChunkContextMark(
+  metadata: Record<string, unknown> | null | undefined,
+): boolean {
+  return metadata?.chunkContext === true;
+}
 
 /**
  * The text a chunk is embedded as: its content, prefixed with the document

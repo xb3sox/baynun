@@ -51,7 +51,11 @@ import {
 } from "../integrations/knowledge-sync";
 import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
 import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
-import { chunkEmbeddingText, isChunkContextEnabled } from "./chunker";
+import {
+  chunkEmbeddingText,
+  hasChunkContextMark,
+  isChunkContextEnabled,
+} from "./chunker";
 import {
   crawlWebsite,
   isStorePolicyUrl,
@@ -1955,13 +1959,6 @@ export async function ingestInlineKnowledgeSource(input: {
     statusCode,
     outcome,
   };
-}
-
-/** Whether a source's vectors were embedded with chunk context (#623). */
-function hasChunkContextMark(
-  metadata: Record<string, unknown> | null | undefined,
-): boolean {
-  return metadata?.chunkContext === true;
 }
 
 /** The metadata with the chunk-context mark set, or removed when off. */
