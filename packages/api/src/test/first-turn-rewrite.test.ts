@@ -26,6 +26,10 @@ const spy = vi.hoisted(() => ({
   queries: [] as string[],
   /** Prompts the rewrite model (doGenerate) received. */
   rewritePrompts: [] as string[],
+  /** Searches for these queries score below the grounding bar (#617). */
+  weakQueries: new Set<string>(),
+  /** How long the rewrite model takes (simulated provider latency). */
+  rewriteDelayMs: 0,
 }));
 
 const REWRITE_TEXT = "ما هي أوقات دوام العيادة؟";
@@ -48,9 +52,18 @@ vi.mock("../modules/ai/provider", async (importOriginal) => {
     isChatLive: () => true,
     resolveLanguageModel: () =>
       new MockLanguageModelV4({
-        doGenerate: async ({ prompt }) => {
+        doGenerate: async ({ prompt, abortSignal }) => {
           const text = JSON.stringify(prompt);
           spy.rewritePrompts.push(text);
+          if (spy.rewriteDelayMs > 0) {
+            await new Promise<void>((done, fail) => {
+              const timer = setTimeout(done, spy.rewriteDelayMs);
+              abortSignal?.addEventListener("abort", () => {
+                clearTimeout(timer);
+                fail(abortSignal.reason as Error);
+              });
+            });
+          }
           return {
             content: [
               {
@@ -98,17 +111,18 @@ vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
     retrieveWorkspaceChunks: async (input: { query: string }) => {
       spy.queries.push(input.query);
       const id = `chunk-${spy.queries.length}`;
+      const score = spy.weakQueries.has(input.query) ? 0.05 : 0.9;
       return {
         chunks: [
           {
             chunkId: id,
-            score: 0.9,
-            denseScore: 0.9,
+            score,
+            denseScore: score,
             content: `We are open from 9am to 5pm (${id}).`,
             sourceId: "src-rewrite",
           },
         ],
-        maxDenseScore: 0.9,
+        maxDenseScore: score,
         retrievalMs: 1,
       };
     },
@@ -155,6 +169,8 @@ describe("first-turn query rewrite in the chat (issue #616)", () => {
   beforeEach(() => {
     spy.queries = [];
     spy.rewritePrompts = [];
+    spy.weakQueries = new Set();
+    spy.rewriteDelayMs = 0;
   });
 
   const turn = (content: string) =>
@@ -167,6 +183,9 @@ describe("first-turn query rewrite in the chat (issue #616)", () => {
     });
 
   it("rewrites an Arabizi first message and retrieves for the original and the rewrite", async () => {
+    // The Arabizi words alone find only a weak match: the rewrite is waited
+    // for (#617).
+    spy.weakQueries = new Set(["wsh awgat dawam el3yada?"]);
     const res = await turn("wsh awgat dawam el3yada?");
     await drain(res);
     expect(spy.rewritePrompts).toHaveLength(1);
@@ -185,6 +204,29 @@ describe("first-turn query rewrite in the chat (issue #616)", () => {
       );
     // The rewrite is metered (the chat reply too, once it has streamed).
     expect(rows.length).toBeGreaterThanOrEqual(1);
+  }, 30_000);
+
+  it("drops a slow rewrite when the original search is already grounded (#617)", async () => {
+    spy.rewriteDelayMs = 1_500;
+    const started = Date.now();
+    const res = await turn("wsh awgat dawam el3yada?");
+    await drain(res);
+    // Answered on the original's search, not after the 800 ms deadline.
+    expect(Date.now() - started).toBeLessThan(700);
+    expect(spy.queries).toEqual(["wsh awgat dawam el3yada?"]);
+    expect(spy.rewritePrompts).toHaveLength(1);
+  }, 30_000);
+
+  it("waits at most 800 ms for a rewrite of a weak search, then uses the original (#617)", async () => {
+    spy.rewriteDelayMs = 5_000;
+    spy.weakQueries = new Set(["wsh awgat dawam el3yada?"]);
+    const started = Date.now();
+    const res = await turn("wsh awgat dawam el3yada?");
+    await drain(res);
+    const waited = Date.now() - started;
+    expect(waited).toBeGreaterThanOrEqual(780);
+    expect(waited).toBeLessThan(2_000);
+    expect(spy.queries).toEqual(["wsh awgat dawam el3yada?"]);
   }, 30_000);
 
   it("a clean first message goes to retrieval as typed, with no model call", async () => {

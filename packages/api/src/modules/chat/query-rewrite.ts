@@ -3,12 +3,10 @@ import { generateText } from "ai";
 import { logger } from "@workspace/shared/logger";
 
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
-import {
-  calculateModelCostUsd,
-  estimateTokens,
-  REWRITE_TIMEOUT_MS,
-} from "./model-gateway";
+import { screenRetrievedChunks } from "./injection-guard";
+import { calculateModelCostUsd, estimateTokens } from "./model-gateway";
 import { estimateChatPromptTokens } from "./prompt-budget";
+import { hasGroundedChunks } from "./refusal-guard";
 
 import type { VectorSearchResult } from "../core/contracts";
 import type { RetrievalOutput } from "../retrieval/retrieval-service";
@@ -314,10 +312,19 @@ const REWRITE_SYSTEM = [
 ].join(" ");
 
 /**
+ * First-turn rewrite deadline (#617). The original query is searched
+ * meanwhile, so a timeout costs the same answer at less time; a follow-up
+ * rewrite keeps the longer REWRITE_TIMEOUT_MS (its original is a poor
+ * substitute).
+ */
+export const FIRST_TURN_REWRITE_TIMEOUT_MS = 800;
+
+/**
  * Rewrites a first message before retrieval (issue #616). Skipped (no model
  * call, no latency) when the query is clean; offline, only the
  * deterministic steps run (question split, elongation). A live rewrite that
- * times out (REWRITE_TIMEOUT_MS) or fails falls back to the original query.
+ * times out (FIRST_TURN_REWRITE_TIMEOUT_MS) or fails falls back to the
+ * original query.
  * The added latency is logged, and usage goes to `onUsage` as for the
  * multi-turn rewrite.
  */
@@ -373,9 +380,9 @@ export async function rewriteFirstTurnQuery(input: {
   const timeout = input.abortSignal
     ? AbortSignal.any([
         input.abortSignal,
-        AbortSignal.timeout(input.timeoutMs ?? REWRITE_TIMEOUT_MS),
+        AbortSignal.timeout(input.timeoutMs ?? FIRST_TURN_REWRITE_TIMEOUT_MS),
       ])
-    : AbortSignal.timeout(input.timeoutMs ?? REWRITE_TIMEOUT_MS);
+    : AbortSignal.timeout(input.timeoutMs ?? FIRST_TURN_REWRITE_TIMEOUT_MS);
   let result: FirstTurnRewrite;
   let usageStatus: RewriteUsage["status"];
   try {
@@ -1023,6 +1030,21 @@ export function isSelfContainedFollowUp(
 }
 
 /**
+ * The `isGrounded` check of a first turn (#617): the original's search
+ * clears the grounding bar on the sources the model will see (injected
+ * text screened out). None for a multi-part message: the rewrite splits it
+ * into questions, which one search of the whole message may not cover.
+ */
+export function groundedFirstTurnCheck(
+  query: string,
+  minDenseScore: number,
+): ((retrieval: RetrievalOutput) => boolean) | undefined {
+  if (detectRewriteReasons(query).includes("multi_part")) return undefined;
+  return (retrieval) =>
+    hasGroundedChunks(screenRetrievedChunks(retrieval.chunks), minDenseScore);
+}
+
+/**
  * Rewrite and retrieval overlapped (#617): the visitor's own words are
  * searched while the rewrite runs, so a rewrite costs the turn only its
  * own time. Every rewritten query that equals the original reuses that
@@ -1030,17 +1052,45 @@ export function isSelfContainedFollowUp(
  * unchanged, failed or timed-out follow-up rewrite returns it as is. The
  * search of a follow-up whose rewrite differs is discarded (its embedding
  * is still metered), so what the model sees is the same as before.
+ *
+ * With `isGrounded` (first turn only): when the original's search ends
+ * first and already clears the grounding bar, the turn goes on with it and
+ * the rewrite is aborted. Weak or empty searches still wait for the
+ * rewrite (the Arabizi or dialect case it exists for).
  */
 export async function retrieveWithRewrite(input: {
   query: string;
-  rewrite: () => Promise<string[]>;
+  rewrite: (signal: AbortSignal) => Promise<string[]>;
   retrieve: (query: string) => Promise<RetrievalOutput>;
   limit: number;
+  isGrounded?: (retrieval: RetrievalOutput) => boolean;
 }): Promise<{ queries: string[]; retrieval: RetrievalOutput }> {
   const original = input.retrieve(input.query);
   // Unused when the rewrite differs: its failure must not go unhandled.
   original.catch(() => undefined);
-  const queries = await input.rewrite();
+  const dropRewrite = new AbortController();
+  const rewritten = input.rewrite(dropRewrite.signal);
+  const { isGrounded } = input;
+  if (isGrounded) {
+    const groundedFirst = await Promise.race([
+      original.then(isGrounded, () => false),
+      rewritten.then(
+        () => false,
+        () => false,
+      ),
+    ]);
+    if (groundedFirst) {
+      dropRewrite.abort();
+      const queries = [input.query];
+      const retrieval = await retrieveForQueries(
+        queries,
+        () => original,
+        input.limit,
+      );
+      return { queries, retrieval };
+    }
+  }
+  const queries = await rewritten;
   const retrieval = await retrieveForQueries(
     queries,
     (query) => (query === input.query ? original : input.retrieve(query)),
