@@ -206,27 +206,50 @@ describe("first-turn query rewrite in the chat (issue #616)", () => {
     expect(rows.length).toBeGreaterThanOrEqual(1);
   }, 30_000);
 
+  // A dialect message: #617's drop and 800 ms deadline still apply to it.
+  const dialect = "وش أوقات دوام العيادة؟";
+  const arabizi = "wsh awgat dawam el3yada?";
+
   it("drops a slow rewrite when the original search is already grounded (#617)", async () => {
     spy.rewriteDelayMs = 1_500;
     const started = Date.now();
-    const res = await turn("wsh awgat dawam el3yada?");
+    const res = await turn(dialect);
     await drain(res);
     // Answered on the original's search, not after the 800 ms deadline.
     expect(Date.now() - started).toBeLessThan(700);
-    expect(spy.queries).toEqual(["wsh awgat dawam el3yada?"]);
+    expect(spy.queries).toEqual([dialect]);
     expect(spy.rewritePrompts).toHaveLength(1);
   }, 30_000);
 
   it("waits at most 800 ms for a rewrite of a weak search, then uses the original (#617)", async () => {
     spy.rewriteDelayMs = 5_000;
-    spy.weakQueries = new Set(["wsh awgat dawam el3yada?"]);
+    spy.weakQueries = new Set([dialect]);
     const started = Date.now();
-    const res = await turn("wsh awgat dawam el3yada?");
+    const res = await turn(dialect);
     await drain(res);
     const waited = Date.now() - started;
     expect(waited).toBeGreaterThanOrEqual(780);
     expect(waited).toBeLessThan(2_000);
-    expect(spy.queries).toEqual(["wsh awgat dawam el3yada?"]);
+    expect(spy.queries).toEqual([dialect]);
+  }, 30_000);
+
+  it("waits for an Arabizi rewrite even when the original search is grounded (#933)", async () => {
+    spy.rewriteDelayMs = 300;
+    const res = await turn(arabizi);
+    await drain(res);
+    expect(spy.rewritePrompts).toHaveLength(1);
+    expect(spy.queries).toEqual([arabizi, REWRITE_TEXT]);
+  }, 30_000);
+
+  it("gives an Arabizi rewrite up to 2 s, then uses the original (#933)", async () => {
+    spy.rewriteDelayMs = 5_000;
+    const started = Date.now();
+    const res = await turn(arabizi);
+    await drain(res);
+    const waited = Date.now() - started;
+    expect(waited).toBeGreaterThanOrEqual(1_980);
+    expect(waited).toBeLessThan(3_500);
+    expect(spy.queries).toEqual([arabizi]);
   }, 30_000);
 
   it("a clean first message goes to retrieval as typed, with no model call", async () => {
