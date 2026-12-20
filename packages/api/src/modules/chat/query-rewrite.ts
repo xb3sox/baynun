@@ -320,10 +320,18 @@ const REWRITE_SYSTEM = [
 export const FIRST_TURN_REWRITE_TIMEOUT_MS = 800;
 
 /**
+ * Arabizi first-turn deadline (#933): Latin letters and digits rarely match
+ * Arabic sources, so its original search is a poor substitute and the
+ * rewrite into Arabic script is worth the wait (pre-#617 p95 about 1.2 s).
+ */
+export const ARABIZI_REWRITE_TIMEOUT_MS = 2000;
+
+/**
  * Rewrites a first message before retrieval (issue #616). Skipped (no model
  * call, no latency) when the query is clean; offline, only the
  * deterministic steps run (question split, elongation). A live rewrite that
- * times out (FIRST_TURN_REWRITE_TIMEOUT_MS) or fails falls back to the
+ * times out (FIRST_TURN_REWRITE_TIMEOUT_MS; ARABIZI_REWRITE_TIMEOUT_MS for
+ * Arabizi) or fails falls back to the
  * original query.
  * The added latency is logged, and usage goes to `onUsage` as for the
  * multi-turn rewrite.
@@ -377,12 +385,14 @@ export async function rewriteFirstTurnQuery(input: {
     return skipped;
   }
 
+  const timeoutMs =
+    input.timeoutMs ??
+    (reasons.includes("arabizi")
+      ? ARABIZI_REWRITE_TIMEOUT_MS
+      : FIRST_TURN_REWRITE_TIMEOUT_MS);
   const timeout = input.abortSignal
-    ? AbortSignal.any([
-        input.abortSignal,
-        AbortSignal.timeout(input.timeoutMs ?? FIRST_TURN_REWRITE_TIMEOUT_MS),
-      ])
-    : AbortSignal.timeout(input.timeoutMs ?? FIRST_TURN_REWRITE_TIMEOUT_MS);
+    ? AbortSignal.any([input.abortSignal, AbortSignal.timeout(timeoutMs)])
+    : AbortSignal.timeout(timeoutMs);
   let result: FirstTurnRewrite;
   let usageStatus: RewriteUsage["status"];
   try {
@@ -1047,12 +1057,18 @@ function withDeadline<T>(
  * clears the grounding bar on the sources the model will see (injected
  * text screened out). None for a multi-part message: the rewrite splits it
  * into questions, which one search of the whole message may not cover.
+ * None for Arabizi either (#933): a grounded-looking search of the Latin
+ * letters still misses the expected source, so the rewrite into Arabic
+ * script always runs.
  */
 export function groundedFirstTurnCheck(
   query: string,
   minDenseScore: number,
 ): ((retrieval: RetrievalOutput) => boolean) | undefined {
-  if (detectRewriteReasons(query).includes("multi_part")) return undefined;
+  const reasons = detectRewriteReasons(query);
+  if (reasons.includes("multi_part") || reasons.includes("arabizi")) {
+    return undefined;
+  }
   return (retrieval) =>
     hasGroundedChunks(screenRetrievedChunks(retrieval.chunks), minDenseScore);
 }
