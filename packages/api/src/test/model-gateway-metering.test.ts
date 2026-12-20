@@ -1210,8 +1210,8 @@ describe("requestWaitUntil", () => {
 });
 
 describe("query rewrite", () => {
-  it("waits at least 2s and records estimated usage when it times out", async () => {
-    expect(REWRITE_TIMEOUT_MS).toBeGreaterThanOrEqual(2000);
+  it("gives up after 1.2 s, falls back and records estimated usage (#617)", async () => {
+    expect(REWRITE_TIMEOUT_MS).toBe(1200);
     spy.live = true;
     spy.rewrite = "hang";
     try {
@@ -1220,10 +1220,14 @@ describe("query rewrite", () => {
       const query = await rewriteMultiTurnQuery({
         history: [{ role: "user", content: "Do you open on Fridays?" }],
         latestQuery: "and Saturdays?",
+        fallbackQuery: "Do you open on Fridays? and Saturdays?",
         onUsage,
       });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
-      expect(query).toBe("and Saturdays?");
+      const waited = Date.now() - started;
+      expect(waited).toBeGreaterThanOrEqual(1150);
+      expect(waited).toBeLessThan(1900);
+      // The contextual fallback, not the bare follow-up.
+      expect(query).toBe("Do you open on Fridays? and Saturdays?");
       expect(onUsage).toHaveBeenCalledWith(
         expect.objectContaining({ status: "aborted", completionTokens: 0 }),
       );
