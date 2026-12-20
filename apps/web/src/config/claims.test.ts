@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -106,6 +106,7 @@ describe("claims registry", () => {
       zatcaLive: false,
       pdplReviewed: false,
       hasCustomerProof: false,
+      dataResidency: false,
     });
   });
 
@@ -202,4 +203,33 @@ describe("claims registry", () => {
       expect(offenders).toEqual([]);
     });
   });
+});
+
+/**
+ * #911 (owner decision in #121): help and legal pages name no hosting country
+ * or region while `dataResidency` is off. Marketing copy is covered above.
+ */
+describe("hosting location in help and legal copy (#911)", () => {
+  const content = new URL(
+    "../../../../packages/cms/src/collections/",
+    import.meta.url,
+  );
+  const pages = ["docs", "legal"].flatMap((collection) => {
+    const dir = new URL(`${collection}/content/`, content);
+    return readdirSync(dir).flatMap((slug) =>
+      ["ar", "en"].map(
+        (locale) => `${collection}/content/${slug}/${locale}.mdx`,
+      ),
+    );
+  });
+
+  it.skipIf(claims.dataResidency).each(pages)(
+    "%s claims no hosting location",
+    (page) => {
+      const lines = readFileSync(new URL(page, content), "utf8")
+        .split("\n")
+        .filter((line) => CLAIM_PATTERNS.dataResidency.test(line));
+      expect(lines).toEqual([]);
+    },
+  );
 });
