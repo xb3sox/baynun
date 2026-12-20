@@ -15,6 +15,33 @@ Purpose: data classes, retention and deletion policy. Last reviewed: 2026-12-15.
 
 ---
 
+## 0. Company and provider fact sheet (#130)
+
+Facts supplied by the owner on 2026-12-20. No secrets. Legal choices (governing law, court venue, tax wording) are open for counsel (#118).
+
+| Fact                    | Value                                                                        |
+| :---------------------- | :--------------------------------------------------------------------------- |
+| Contracting company     | brngt, LLC (Delaware limited liability company, formed through Stripe Atlas) |
+| Company address         | 651 N Broad St, Suite 201, Middletown, DE 19709, United States               |
+| Product and domain      | Baynun · بَيْنُون, baynun.com                                                |
+| Saudi CR / VAT number   | None yet; not required for the invite-only beta                              |
+| EIN                     | Held by the company; not published                                           |
+| Support and billing     | support@baynun.com                                                           |
+| Privacy requests        | privacy@baynun.com                                                           |
+| Security reports        | security@baynun.com                                                          |
+| Data protection officer | Not appointed; whether one is required is a question for counsel             |
+
+| Provider | Purpose                    | Region        | Contract status                            |
+| :------- | :------------------------- | :------------ | :----------------------------------------- |
+| Stripe   | Subscription payments      | United States | Account live; DPA to be confirmed          |
+| Resend   | Account and service emails | United States | Domain not set up yet; DPA to be confirmed |
+| Sentry   | Error monitoring           | United States | DPA to be confirmed                        |
+| PostHog  | Product analytics          | EU            | DPA to be confirmed                        |
+
+Hosting, AI providers and Meta are listed on the public sub-processors page (`packages/cms/src/collections/legal/content/sub-processors/`).
+
+---
+
 ## 1. Data Classification Scheme
 
 | Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                       |

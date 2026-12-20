@@ -10,6 +10,7 @@ export const BRAND = {
   url: "https://baynun.com",
   appUrl: "https://app.baynun.com",
   salesEmail: "sales@baynun.com",
+  supportEmail: "support@baynun.com",
 } as const;
 
 /** Browser chrome colours (manifest, `theme-color`): indigo and paper/ink. */
