@@ -90,21 +90,22 @@ describe("assertPasswordNotBreached (issue #913)", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    ["/sign-up/email", { password: BREACHED }],
-    ["/change-password", { currentPassword: SAFE, newPassword: BREACHED }],
-    ["/reset-password", { token: "t", newPassword: BREACHED }],
-  ])("rejects a breached password on %s", async (path, body) => {
-    stubFetch(async () => new Response(rangeBody(BREACHED, 42)));
-    await expect(assertPasswordNotBreached(path, body)).rejects.toMatchObject({
-      body: { code: "PASSWORD_COMPROMISED" },
-    });
-  });
+  it.each(["/sign-up/email", "/change-password", "/reset-password"])(
+    "rejects a breached password on %s",
+    async (path) => {
+      stubFetch(async () => new Response(rangeBody(BREACHED, 42)));
+      await expect(
+        assertPasswordNotBreached(path, BREACHED),
+      ).rejects.toMatchObject({
+        body: { code: "PASSWORD_COMPROMISED" },
+      });
+    },
+  );
 
   it("accepts a password that is not in the list", async () => {
     stubFetch(async () => new Response(rangeBody(BREACHED, 42)));
     await expect(
-      assertPasswordNotBreached("/sign-up/email", { password: SAFE }),
+      assertPasswordNotBreached("/sign-up/email", SAFE),
     ).resolves.toBeUndefined();
   });
 
@@ -113,24 +114,27 @@ describe("assertPasswordNotBreached (issue #913)", () => {
       throw new TypeError("fetch failed");
     });
     await expect(
-      assertPasswordNotBreached("/change-password", { newPassword: BREACHED }),
+      assertPasswordNotBreached("/change-password", BREACHED),
     ).resolves.toBeUndefined();
   });
 
-  it("does not call the API for other endpoints", async () => {
+  it("does not call the API for other endpoints or outside one", async () => {
     const fetchMock = stubFetch(async () => new Response(""));
-    await assertPasswordNotBreached("/sign-in/email", { password: BREACHED });
+    await assertPasswordNotBreached("/sign-in/email", BREACHED);
+    await assertPasswordNotBreached(undefined, BREACHED);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
 describe("breached-password plugin config", () => {
   it("checks sign-up, change-password and reset-password", () => {
-    expect(BREACHED_PASSWORD_PATHS).toMatchObject({
-      "/sign-up/email": "password",
-      "/change-password": "newPassword",
-      "/reset-password": "newPassword",
-    });
+    for (const path of [
+      "/sign-up/email",
+      "/change-password",
+      "/reset-password",
+    ]) {
+      expect(BREACHED_PASSWORD_PATHS.has(path)).toBe(true);
+    }
   });
 
   it("exposes a stable error code", () => {

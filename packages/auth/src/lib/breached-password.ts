@@ -1,4 +1,5 @@
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
+import { APIError } from "better-auth/api";
 
 import { logger } from "@workspace/shared/logger";
 
@@ -25,17 +26,15 @@ export const BREACHED_PASSWORD_ERROR_CODES = {
   },
 } as const;
 
-/** Endpoint path → body field holding the new password. */
-export const BREACHED_PASSWORD_PATHS: Readonly<
-  Record<string, "password" | "newPassword">
-> = {
-  "/sign-up/email": "password",
-  "/change-password": "newPassword",
-  "/reset-password": "newPassword",
-  "/email-otp/reset-password": "password",
-  "/admin/create-user": "password",
-  "/admin/set-user-password": "newPassword",
-};
+/** Endpoints that set a new password. */
+export const BREACHED_PASSWORD_PATHS: ReadonlySet<string> = new Set([
+  "/sign-up/email",
+  "/change-password",
+  "/reset-password",
+  "/email-otp/reset-password",
+  "/admin/create-user",
+  "/admin/set-user-password",
+]);
 
 /** Whether the password is in the breached corpus; `false` if the API fails. */
 export const isPasswordBreached = async (password: string) => {
@@ -61,21 +60,17 @@ export const isPasswordBreached = async (password: string) => {
   }
 };
 
-/** Throws `PASSWORD_COMPROMISED` when the request sets a breached password. */
+/**
+ * Throws `PASSWORD_COMPROMISED` when `path` sets a password found in the
+ * breached corpus. Other paths (and no endpoint, e.g. the seed script) pass.
+ */
 export const assertPasswordNotBreached = async (
-  path: string,
-  body: unknown,
+  path: string | undefined,
+  password: string,
 ) => {
-  const field = BREACHED_PASSWORD_PATHS[path];
-  if (!field || typeof body !== "object" || body === null) {
+  if (!path || !BREACHED_PASSWORD_PATHS.has(path)) {
     return;
   }
-
-  const password = (body as Record<string, unknown>)[field];
-  if (typeof password !== "string" || password.length === 0) {
-    return;
-  }
-
   if (await isPasswordBreached(password)) {
     throw new APIError(
       "BAD_REQUEST",
@@ -84,19 +79,33 @@ export const assertPasswordNotBreached = async (
   }
 };
 
+/**
+ * Checks at hash time, like Better Auth's own plugin: hashing runs only after
+ * the endpoint validated the body, session, current password or reset token,
+ * so unauthenticated or invalid requests never reach the range API.
+ */
 export const breachedPassword = ({ enabled }: { enabled: boolean }) =>
   ({
     id: "breached-password",
-    hooks: {
-      before: [
-        {
-          matcher: (ctx) =>
-            enabled && (ctx.path ?? "") in BREACHED_PASSWORD_PATHS,
-          handler: createAuthMiddleware(async (ctx) => {
-            await assertPasswordNotBreached(ctx.path ?? "", ctx.body);
-          }),
+    init: (ctx) => {
+      if (!enabled) {
+        return {};
+      }
+      const { hash } = ctx.password;
+      return {
+        context: {
+          password: {
+            ...ctx.password,
+            hash: async (password: string) => {
+              await assertPasswordNotBreached(
+                tryGetCurrentAuthEndpointContext()?.path,
+                password,
+              );
+              return hash(password);
+            },
+          },
         },
-      ],
+      };
     },
     $ERROR_CODES: BREACHED_PASSWORD_ERROR_CODES,
   }) satisfies BetterAuthPlugin;
