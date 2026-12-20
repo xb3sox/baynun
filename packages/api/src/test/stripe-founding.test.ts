@@ -26,7 +26,8 @@ const {
   // Rows each seat `update ... returning` finds, in call order (default 1).
   updateResults: [] as number[],
   ownSeat: vi.fn<() => Promise<{ seat: number } | null>>(),
-  takeSeat: vi.fn<() => Promise<{ seat: number } | null>>(),
+  takeSeat:
+    vi.fn<() => Promise<{ seat: number; startsAt?: Date | null } | null>>(),
   deletedDiscounts: [] as string[],
 }));
 
@@ -306,6 +307,14 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     updateResults.push(0);
     await checkoutStatusChangeHandler(paid);
     expect(deletedDiscounts).toEqual(["sub_test_3"]);
+  });
+
+  it("keeps the coupon when a concurrent delivery started the recovered seat", async () => {
+    updateResults.push(0);
+    takeSeat.mockResolvedValue({ seat: 7, startsAt: NOW });
+    await checkoutStatusChangeHandler(paid);
+    expect(seatUpdates).toHaveLength(1);
+    expect(deletedDiscounts).toEqual([]);
   });
 
   it("a seat already started keeps its start and the coupon", async () => {

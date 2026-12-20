@@ -107,8 +107,11 @@ export const startStripeFoundingSeat = async ({
         .returning({ seat: foundingSeat.seat });
     if ((await start()).length) return true;
     if (await foundingSeatOf(tx, referenceId)) return true; // started
-    if (!(await takeSeat(tx, referenceId, planId, paidAt))) return false;
-    return (await start()).length > 0;
+    const taken = await takeSeat(tx, referenceId, planId, paidAt);
+    if (!taken) return false;
+    // A concurrent delivery may have started the seat it returns.
+    if (taken.startsAt || (await start()).length) return true;
+    return !!(await foundingSeatOf(tx, referenceId))?.startsAt;
   });
   if (hasSeat || !subscriptionId) return;
   logger.error(
