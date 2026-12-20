@@ -11,6 +11,7 @@
 import { isUnderspecifiedMessage } from "./clarify";
 import { screenRetrievedChunks } from "./injection-guard";
 import { detectRewriteReasons } from "./query-rewrite";
+import { removeUnlistedContacts } from "./reply-guard";
 
 import type { VectorSearchResult } from "../core/contracts";
 
@@ -179,6 +180,10 @@ export function isSafeLabel(heading: string): boolean {
   const label = heading.trim();
   if (label.length === 0 || label.length > MAX_LABEL_LENGTH) return false;
   if (/\p{Nd}|https?:|www\.|@|\.(?:com|net|org|sa)\b/iu.test(label)) {
+    return false;
+  }
+  // The reply guard's own contact check: no link, email or phone at all.
+  if (removeUnlistedContacts(label, () => false).removed.length > 0) {
     return false;
   }
   const [screened] = screenRetrievedChunks([{ content: label, score: 0 }]);
