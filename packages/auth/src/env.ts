@@ -21,6 +21,12 @@ export const preset = {
     AUTH_ANONYMOUS: z.stringbool().optional().default(false),
 
     /**
+     * Issue #913: check new passwords against the Have I Been Pwned range API.
+     * Unset means on, except under NODE_ENV=test so tests never call the API.
+     */
+    AUTH_BREACHED_PASSWORD_CHECK: z.stringbool().optional(),
+
+    /**
      * Test-only: multiplies the password endpoint rate limits (sign-in,
      * sign-up, password reset) for E2E runs that sign in repeatedly from one
      * address. Ignored unless URL (the app URL) is a localhost URL.
