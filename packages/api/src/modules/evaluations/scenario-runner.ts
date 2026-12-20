@@ -49,6 +49,7 @@ import {
   isFeedbackCase,
   toStoredFeedbackResult,
 } from "./feedback-cases";
+import { startReplyTurn } from "./reply-metrics";
 import {
   analyzeAgentReply,
   createModelCustomerSimulator,
@@ -59,6 +60,7 @@ import {
 
 import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
+import type { ReplyRecorder } from "./reply-metrics";
 import type { AgentResponder, CustomerSimulator } from "./scenario-play";
 import type {
   EvalRunStatus,
@@ -136,11 +138,9 @@ export async function createAgentResponder(input: {
    */
   budget?: EvalBudget;
   now?: Date;
+  /** Each reply's TTFT, latency and cost from the turn's start (#617). */
+  onReply?: ReplyRecorder;
 }): Promise<AgentResponder> {
-  const recordRewriteUsage: UsageRecorder = async (usage) => {
-    input.budget?.charge(usage.promptTokens + usage.completionTokens);
-    await input.recordUsage(usage);
-  };
   const { workspaceId, version } = input;
   const agentId = input.agent.id;
   const [orgRow] = await db
@@ -167,6 +167,19 @@ export async function createAgentResponder(input: {
   const refusalGuard = createGroundingRefusalGuard();
 
   return async ({ history, message, contactMemory }) => {
+    // #617: measured from the turn's start, so the rewrite and retrieval
+    // count toward TTFT and the rewrite toward cost.
+    const turn = startReplyTurn({
+      record: input.onReply,
+      model,
+      calculateCost: (name, prompt, completion) =>
+        input.gateway.calculateCost(name, prompt, completion),
+    });
+    const recordRewriteUsage: UsageRecorder = async (usage) => {
+      input.budget?.charge(usage.promptTokens + usage.completionTokens);
+      turn.addCost(usage.estimatedCostUsd);
+      await input.recordUsage(usage);
+    };
     // As the chat (#606): earlier flagged turns and injected source lines are
     // withheld from the model.
     const priorHistory = screenVisitorHistory(
@@ -226,6 +239,7 @@ export async function createAgentResponder(input: {
       refusal.shouldRefuse &&
       !(refusal.reason === "no_grounded_chunks" && directiveIntent)
     ) {
+      turn.finish();
       return {
         content: refusal.refusalText,
         refused: true,
@@ -240,61 +254,62 @@ export async function createAgentResponder(input: {
     let rawText: string | undefined;
     let answeredModel = model;
     let incomplete: "aborted" | "errored" | undefined;
-    const stream = await input.gateway.streamText({
-      workspaceId,
-      agentId,
-      model,
-      fallbackModel: fallbackChatModel(model),
-      // Issue #610: the evals play the turn as production does, so they
-      // measure the cascade's quality and its cost.
-      cascadeModel: cascadeModelFor({
+    const stream = await input.gateway.streamText(
+      turn.instrument({
+        workspaceId,
         agentId,
         model,
-        hasTools: false,
-        config: aiConfig,
-      }),
-      onCascadeEscalation: async (attempt) => {
-        await input.recordUsage({
-          model: attempt.model,
-          promptTokens: attempt.promptTokens,
-          completionTokens: attempt.completionTokens,
-          estimatedCostUsd: input.gateway.calculateCost(
-            attempt.model,
-            attempt.promptTokens,
-            attempt.completionTokens,
+        fallbackModel: fallbackChatModel(model),
+        // Issue #610: the evals play the turn as production does, so they
+        // measure the cascade's quality and its cost.
+        cascadeModel: cascadeModelFor({
+          agentId,
+          model,
+          hasTools: false,
+          config: aiConfig,
+        }),
+        onCascadeEscalation: async (attempt) => {
+          await input.recordUsage({
+            model: attempt.model,
+            promptTokens: attempt.promptTokens,
+            completionTokens: attempt.completionTokens,
+            estimatedCostUsd: input.gateway.calculateCost(
+              attempt.model,
+              attempt.promptTokens,
+              attempt.completionTokens,
+            ),
+            status: "completed",
+          });
+        },
+        onFinish: async (finish) => {
+          rawText = finish.text;
+          answeredModel = finish.model;
+        },
+        onIncomplete: async (usage) => {
+          incomplete = usage.status;
+          answeredModel = usage.model;
+        },
+        temperature: version.temperature,
+        maxTokens: version.maxTokens,
+        systemInstructions: buildGroundedSystemPrompt({
+          baseInstructions,
+          refusalPhrase,
+          chunks: retrieval.chunks,
+          directives: { timeZone, now: input.now ?? new Date() },
+          replyStyle: version.replyStyle,
+          contactMemory,
+        }),
+        messages: [
+          ...priorHistory.map((turn) =>
+            turn.role === "user"
+              ? { ...turn, content: toAgentMessage(turn.content) }
+              : turn,
           ),
-          status: "completed",
-        });
-      },
-      onFinish: async (finish) => {
-        rawText = finish.text;
-        answeredModel = finish.model;
-      },
-      onIncomplete: async (usage) => {
-        incomplete = usage.status;
-        answeredModel = usage.model;
-      },
-      temperature: version.temperature,
-      maxTokens: version.maxTokens,
-      systemInstructions: buildGroundedSystemPrompt({
-        baseInstructions,
-        refusalPhrase,
-        chunks: retrieval.chunks,
-        directives: { timeZone, now: input.now ?? new Date() },
-        replyStyle: version.replyStyle,
-        contactMemory,
+          { role: "user", content: toAgentMessage(message) },
+        ],
       }),
-      messages: [
-        ...priorHistory.map((turn) =>
-          turn.role === "user"
-            ? { ...turn, content: toAgentMessage(turn.content) }
-            : turn,
-        ),
-        { role: "user", content: toAgentMessage(message) },
-      ],
-    });
-    let visibleText = "";
-    for await (const delta of stream.textStream) visibleText += delta;
+    );
+    const visibleText = await turn.readText(stream);
     const metrics = await stream.getMetrics();
     await input.recordUsage({
       model: answeredModel,
@@ -303,6 +318,7 @@ export async function createAgentResponder(input: {
     });
     // A cut-off reply is never scored: the scenario is stored as failed.
     if (incomplete) throw new Error(`The agent's reply was ${incomplete}`);
+    turn.finish();
     return analyzeAgentReply({
       rawText: rawText ?? visibleText,
       sourceCount: retrieval.chunks.length,
@@ -329,6 +345,8 @@ export async function executeEvalRun(input: {
    * charged to it, and no turn starts once it is reached.
    */
   budget?: EvalBudget;
+  /** Each of the agent's replies, measured from the turn's start (#617). */
+  onReply?: ReplyRecorder;
 }): Promise<void> {
   const [run] = await db
     .select()
@@ -397,6 +415,7 @@ export async function executeEvalRun(input: {
       recordUsage,
       budget,
       now: input.now,
+      onReply: input.onReply,
     });
 
     // Keeps the run fresh while a long chat plays (see EVAL_RUN_STALE_MS).

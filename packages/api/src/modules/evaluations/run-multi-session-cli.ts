@@ -9,7 +9,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
-import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
+import { replyMetricsSink } from "./reply-metrics";
 import { summarizeMultiSession } from "./scenario-sessions";
 import {
   formatMultiSessionTable,
@@ -60,11 +60,9 @@ async function main(): Promise<void> {
       memory,
       maxCases: caps.maxCases,
       budget,
+      onReply: replyMetricsSink(`sessions (memory ${memory ? "on" : "off"})`),
       gateway: withTokenBudget(
-        withReplyMetrics(
-          createDefaultModelGateway(),
-          replyMetricsSink(`sessions (memory ${memory ? "on" : "off"})`),
-        ),
+        createDefaultModelGateway(),
         budget,
         aiConfig.cascadeModel ? 2 : 1,
       ),

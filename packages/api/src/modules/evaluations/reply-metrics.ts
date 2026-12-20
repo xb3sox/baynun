@@ -2,20 +2,27 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import * as z from "zod";
 
-import type { IModelGateway } from "../core/contracts";
+import { percentile } from "../chat/reply-budget";
+
+import type {
+  IModelGateway,
+  StreamGenerationInput,
+  StreamGenerationOutput,
+} from "../core/contracts";
 
 /**
  * Per-reply measurement for the live evals (issue #617): time to first
- * token, total reply latency and cost of every reply a suite generates.
+ * token from the turn's start, total reply latency and cost (rewrite,
+ * answer, escalated cascade attempts) of every reply a suite plays.
  * Each eval CLI appends its replies as JSON lines to EVAL_REPLY_METRICS_OUT;
  * `eval:replies` reports them against the reply budget.
  */
 
 export const REPLY_BUDGET = {
-  /** p95 time to first token the visitor sees. */
+  /** p95 time to first token the visitor sees, from the turn's start. */
   ttftP95Ms: 800,
-  /** Mean cost of one reply, escalated cascade attempts included. */
-  costPerReplyUsd: 0.015,
+  /** p95 cost of one reply: rewrite, answer and escalated attempts. */
+  costP95Usd: 0.015,
 } as const;
 
 export const replyMetricSchema = z.object({
@@ -28,28 +35,48 @@ export const replyMetricSchema = z.object({
 
 export type ReplyMetric = z.infer<typeof replyMetricSchema>;
 
+export type ReplyRecorder = (metric: Omit<ReplyMetric, "suite">) => void;
+
+/** One reply, measured at the turn boundary (docs/QUALITY_GATES.md 3.3.1). */
+export interface ReplyTurn {
+  /** Adds a model call made before the answer (the query rewrite). */
+  addCost(costUsd: number): void;
+  /** The answer's call, with its escalated cascade attempts priced. */
+  instrument(call: StreamGenerationInput): StreamGenerationInput;
+  /** Reads the answer: its first text is the turn's TTFT; adds its cost. */
+  readText(stream: StreamGenerationOutput): Promise<string>;
+  /** Records the reply; a turn with no text (refused) shows it now. */
+  finish(): void;
+}
+
 /**
- * Records each finished reply of `gateway`: the visitor's TTFT, the whole
- * reply's latency, and its cost (the answering model's usage plus any
- * escalated cascade attempt's). Unfinished replies (cap, abort) are not
- * counted.
+ * Starts measuring one reply when the turn starts, before the query
+ * rewrite and retrieval: TTFT runs to the first visible text, latency to
+ * the reply's end, and cost sums the rewrite, the answer and any escalated
+ * cascade attempt (embeddings are not priced: a fraction of a cent).
+ * Without `record` it measures nothing. A turn that throws (token cap,
+ * abort) is never finished, so never counted.
  */
-export function withReplyMetrics(
-  gateway: IModelGateway,
-  record: (metric: Omit<ReplyMetric, "suite">) => void,
-): IModelGateway {
+export function startReplyTurn(input: {
+  record?: ReplyRecorder;
+  model: string;
+  calculateCost: IModelGateway["calculateCost"];
+  now?: () => number;
+}): ReplyTurn {
+  const now = input.now ?? Date.now;
+  const start = now();
+  let firstTextMs: number | undefined;
+  let costUsd = 0;
+  let model = input.model;
   return {
-    calculateCost: (model, prompt, completion) =>
-      gateway.calculateCost(model, prompt, completion),
-    ...(gateway.generateText && {
-      generateText: gateway.generateText.bind(gateway),
-    }),
-    streamText(call) {
-      let escalationCostUsd = 0;
-      return gateway.streamText({
+    addCost(cost) {
+      costUsd += cost;
+    },
+    instrument(call) {
+      return {
         ...call,
         onCascadeEscalation: async (attempt) => {
-          escalationCostUsd += gateway.calculateCost(
+          costUsd += input.calculateCost(
             attempt.model,
             attempt.promptTokens,
             attempt.completionTokens,
@@ -57,19 +84,28 @@ export function withReplyMetrics(
           await call.onCascadeEscalation?.(attempt);
         },
         onFinish: async (finish) => {
-          record({
-            model: finish.model,
-            ttftMs: finish.ttftMs,
-            latencyMs: finish.durationMs,
-            costUsd:
-              gateway.calculateCost(
-                finish.model,
-                finish.promptTokens,
-                finish.completionTokens,
-              ) + escalationCostUsd,
-          });
+          model = finish.model;
           await call.onFinish?.(finish);
         },
+      };
+    },
+    async readText(stream) {
+      let text = "";
+      for await (const delta of stream.textStream) {
+        if (firstTextMs === undefined && delta) firstTextMs = now() - start;
+        text += delta;
+      }
+      costUsd += (await stream.getMetrics()).estimatedCostUsd;
+      return text;
+    },
+    finish() {
+      if (!input.record) return;
+      const latencyMs = now() - start;
+      input.record({
+        model,
+        ttftMs: firstTextMs ?? latencyMs,
+        latencyMs,
+        costUsd,
       });
     },
   };
@@ -104,14 +140,6 @@ export function parseReplyMetrics(jsonl: string): ReplyMetric[] {
     .map((line) => replyMetricSchema.parse(JSON.parse(line)));
 }
 
-/** Nearest-rank percentile (p in 0-100); 0 for no values. */
-export function percentile(values: readonly number[], p: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const rank = Math.ceil((p / 100) * sorted.length);
-  return sorted[Math.min(sorted.length, Math.max(rank, 1)) - 1] ?? 0;
-}
-
 export interface ReplySummary {
   replies: number;
   ttftP50Ms: number;
@@ -131,6 +159,7 @@ export function summarizeReplies(
   const costMeanUsd =
     cost.length === 0 ? 0 : cost.reduce((a, b) => a + b, 0) / cost.length;
   const ttftP95Ms = percentile(ttft, 95);
+  const costP95Usd = percentile(cost, 95);
   return {
     replies: metrics.length,
     ttftP50Ms: percentile(ttft, 50),
@@ -140,9 +169,9 @@ export function summarizeReplies(
       95,
     ),
     costMeanUsd,
-    costP95Usd: percentile(cost, 95),
+    costP95Usd,
     ttftPass: ttftP95Ms < REPLY_BUDGET.ttftP95Ms,
-    costPass: costMeanUsd < REPLY_BUDGET.costPerReplyUsd,
+    costPass: costP95Usd < REPLY_BUDGET.costP95Usd,
   };
 }
 
@@ -152,7 +181,7 @@ export function formatReplyMetricsReport(
   const lines = [
     "## ⏱️ Per-reply latency and cost (#617)",
     "",
-    `Budget: TTFT p95 < ${REPLY_BUDGET.ttftP95Ms} ms, mean cost < $${REPLY_BUDGET.costPerReplyUsd} per reply.`,
+    `Budget (docs/QUALITY_GATES.md 3.3.1): TTFT p95 < ${REPLY_BUDGET.ttftP95Ms} ms and cost p95 < $${REPLY_BUDGET.costP95Usd} per reply, both from the turn's start (query rewrite and retrieval included).`,
     "",
   ];
   if (metrics.length === 0) {

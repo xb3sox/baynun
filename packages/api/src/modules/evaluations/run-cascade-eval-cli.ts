@@ -37,7 +37,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
-import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
+import { replyMetricsSink } from "./reply-metrics";
 
 import type { IModelGateway } from "../core/contracts";
 import type {
@@ -125,12 +125,9 @@ async function main(): Promise<number> {
   const base = createDefaultModelGateway();
   const arms = (["strong", "cascade"] as const).map((arm) => {
     const stats = createCascadeArmStats(arm);
-    const gateway: IModelGateway = withReplyMetrics(
-      withCascadeArm(
-        withTokenBudget(base, budgets[arm], arm === "cascade" ? 2 : 1),
-        { cascadeModel: arm === "cascade" ? cascadeModel : undefined, stats },
-      ),
-      replyMetricsSink(`cascade (${arm} arm)`),
+    const gateway: IModelGateway = withCascadeArm(
+      withTokenBudget(base, budgets[arm], arm === "cascade" ? 2 : 1),
+      { cascadeModel: arm === "cascade" ? cascadeModel : undefined, stats },
     );
     return { arm, stats, gateway };
   });
@@ -138,9 +135,11 @@ async function main(): Promise<number> {
   const ragas: Partial<Record<CascadeArm, CascadeQuality>> = {};
   const arabic: Partial<Record<CascadeArm, CascadeQuality>> = {};
   async function playArm(arm: CascadeArm, gateway: IModelGateway) {
+    const onReply = replyMetricsSink(`cascade (${arm} arm)`);
     const golden = await runGoldenSetBenchmark({
       maxCases: caps.maxCases,
       gateway,
+      onReply,
     });
     ragas[arm] = {
       cases: golden.fixtures.length,
@@ -156,6 +155,7 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       gateway,
       budget: budgets[arm],
+      onReply,
     });
     // The clarify cases run through the same gateway: counted with the set,
     // so arms cut short there are flagged as unequal.

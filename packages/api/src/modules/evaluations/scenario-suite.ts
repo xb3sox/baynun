@@ -26,6 +26,7 @@ import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
 import type { ScenarioSuiteReport } from "./eval-gate";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
+import type { ReplyRecorder } from "./reply-metrics";
 import type { ConsistencySummary } from "./scenario-scoring";
 
 /**
@@ -97,6 +98,8 @@ export async function runScenarioSuite(
     maxCases?: number;
     /** Token cap; a run it cut short throws (never scored as failures). */
     budget?: EvalBudget;
+    /** Each of the agent's replies, measured from the turn's start (#617). */
+    onReply?: ReplyRecorder;
   } = {},
 ): Promise<ScenarioSuiteReport> {
   const loaded = loadScenarioSuite(options.suitePath);
@@ -159,6 +162,7 @@ export async function runScenarioSuite(
       gateway: options.gateway,
       simulator: createScriptedCustomerSimulator(),
       budget: options.budget,
+      onReply: options.onReply,
     });
     // Scenarios the cap stopped read as failed: the run is not a result.
     if (options.budget?.isExhausted()) throw budgetStop();

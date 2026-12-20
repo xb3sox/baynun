@@ -6,18 +6,21 @@ import { describe, expect, it } from "vitest";
 import {
   formatReplyMetricsReport,
   parseReplyMetrics,
-  percentile,
   replyMetricsSink,
+  startReplyTurn,
   summarizeReplies,
-  withReplyMetrics,
 } from "./reply-metrics";
 
 import type { IModelGateway, StreamGenerationInput } from "../core/contracts";
 import type { ReplyMetric } from "./reply-metrics";
 
-/** Fake gateway (no provider call): $1 per token, fixed timings. */
-function fakeGateway(escalate: boolean): IModelGateway {
-  return {
+/**
+ * Fake clock and gateway (no provider call): $1 per token. The answer's
+ * stream yields its first text 300 ms after the call starts; its own
+ * metrics cost $5.
+ */
+function fakeTurnGateway(clock: { ms: number }, escalate: boolean) {
+  const gateway: IModelGateway = {
     calculateCost: (_model, prompt, completion) => prompt + completion,
     async streamText(input) {
       if (escalate) {
@@ -40,7 +43,10 @@ function fakeGateway(escalate: boolean): IModelGateway {
       return {
         toUIMessageStreamResponse: () => new Response(""),
         textStream: (async function* () {
-          yield "answer";
+          clock.ms += 300;
+          yield "ans";
+          clock.ms += 600;
+          yield "wer";
         })(),
         getMetrics: async () => ({
           promptTokens: 3,
@@ -51,6 +57,7 @@ function fakeGateway(escalate: boolean): IModelGateway {
       };
     },
   };
+  return gateway;
 }
 
 const call: StreamGenerationInput = {
@@ -71,36 +78,73 @@ const metric = (ttftMs: number, costUsd: number): ReplyMetric => ({
   costUsd,
 });
 
-describe("withReplyMetrics", () => {
-  it("records TTFT, latency and cost, escalated attempts included", async () => {
+describe("startReplyTurn", () => {
+  it("measures from the turn's start: rewrite and retrieval included", async () => {
+    const clock = { ms: 1000 };
     const recorded: Array<Omit<ReplyMetric, "suite">> = [];
+    const gateway = fakeTurnGateway(clock, true);
     let finished = false;
-    const gateway = withReplyMetrics(fakeGateway(true), (m) =>
-      recorded.push(m),
-    );
-    await gateway.streamText({
-      ...call,
-      onFinish: async () => {
-        finished = true;
-      },
+    const turn = startReplyTurn({
+      record: (m) => recorded.push(m),
+      model: "strong",
+      calculateCost: (model, prompt, completion) =>
+        gateway.calculateCost(model, prompt, completion),
+      now: () => clock.ms,
     });
+    // Query rewrite (cost $0.5) and retrieval take 400 ms before the answer.
+    turn.addCost(0.5);
+    clock.ms += 400;
+    const stream = await gateway.streamText(
+      turn.instrument({
+        ...call,
+        onFinish: async () => {
+          finished = true;
+        },
+      }),
+    );
+    expect(await turn.readText(stream)).toBe("answer");
+    turn.finish();
+    // TTFT 400 + 300; cost: rewrite 0.5 + answer 5 + escalated attempt 2.
     expect(recorded).toEqual([
-      { model: "strong", ttftMs: 300, latencyMs: 900, costUsd: 7 },
+      { model: "strong", ttftMs: 700, latencyMs: 1300, costUsd: 7.5 },
     ]);
     expect(finished).toBe(true);
+  });
+
+  it("records a refused turn (no answer) as shown when it ends", () => {
+    const clock = { ms: 0 };
+    const recorded: Array<Omit<ReplyMetric, "suite">> = [];
+    const turn = startReplyTurn({
+      record: (m) => recorded.push(m),
+      model: "strong",
+      calculateCost: () => 0,
+      now: () => clock.ms,
+    });
+    turn.addCost(0.25);
+    clock.ms += 120;
+    turn.finish();
+    expect(recorded).toEqual([
+      { model: "strong", ttftMs: 120, latencyMs: 120, costUsd: 0.25 },
+    ]);
+  });
+
+  it("records nothing without a recorder", async () => {
+    const clock = { ms: 0 };
+    const gateway = fakeTurnGateway(clock, false);
+    const turn = startReplyTurn({
+      model: "strong",
+      calculateCost: (model, prompt, completion) =>
+        gateway.calculateCost(model, prompt, completion),
+    });
+    const stream = await gateway.streamText(turn.instrument(call));
+    expect(await turn.readText(stream)).toBe("answer");
+    expect(() => turn.finish()).not.toThrow();
   });
 });
 
 describe("reply metrics report", () => {
-  it("takes nearest-rank percentiles", () => {
-    const values = Array.from({ length: 20 }, (_, i) => i + 1);
-    expect(percentile(values, 50)).toBe(10);
-    expect(percentile(values, 95)).toBe(19);
-    expect(percentile([], 95)).toBe(0);
-  });
-
   it("passes within the budget and fails past it", () => {
-    const within = summarizeReplies([metric(100, 0.001), metric(700, 0.01)]);
+    const within = summarizeReplies([metric(100, 0.001), metric(700, 0.014)]);
     expect(within).toMatchObject({ ttftPass: true, costPass: true });
     const slow = summarizeReplies([metric(100, 0.001), metric(900, 0.04)]);
     expect(slow).toMatchObject({
@@ -110,6 +154,10 @@ describe("reply metrics report", () => {
       ttftPass: false,
       costPass: false,
     });
+    // The cost budget is on the p95 (3.3.1), not the mean.
+    const spiky = summarizeReplies([metric(100, 0.001), metric(100, 0.02)]);
+    expect(spiky.costMeanUsd).toBeLessThan(0.015);
+    expect(spiky.costPass).toBe(false);
   });
 
   it("reports each suite and all replies with pass/fail", () => {

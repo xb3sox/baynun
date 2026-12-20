@@ -34,7 +34,7 @@ import {
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
-import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
+import { replyMetricsSink } from "./reply-metrics";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -158,7 +158,7 @@ async function main(): Promise<number> {
     const { createDefaultModelGateway } = await import("../chat/model-gateway");
     const budget = createEvalBudget(caps.maxTokens);
     const gateway = withTokenBudget(
-      withReplyMetrics(createDefaultModelGateway(), replyMetricsSink("arabic")),
+      createDefaultModelGateway(),
       budget,
       aiConfig.cascadeModel ? 2 : 1,
     );
@@ -170,6 +170,7 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       budget,
       gateway,
+      onReply: replyMetricsSink("arabic"),
       onAnswer: (answer) => answers.push(answer),
     });
     report = run;

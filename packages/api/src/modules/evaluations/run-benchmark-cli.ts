@@ -30,7 +30,7 @@ import {
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
-import { replyMetricsSink, withReplyMetrics } from "./reply-metrics";
+import { replyMetricsSink } from "./reply-metrics";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   const caps = parseEvalCaps(process.argv.slice(2));
   const budget = createEvalBudget(caps.maxTokens);
   const gateway = withTokenBudget(
-    withReplyMetrics(createDefaultModelGateway(), replyMetricsSink("ragas")),
+    createDefaultModelGateway(),
     budget,
     aiConfig.cascadeModel ? 2 : 1,
   );
@@ -120,6 +120,7 @@ async function main(): Promise<void> {
     commitSha: resolveCommitSha(),
     maxCases: caps.maxCases,
     gateway,
+    onReply: replyMetricsSink("ragas"),
     onAnswer: (answer) => answers.push(answer),
   });
   const total = goldenSetSchema.parse(
