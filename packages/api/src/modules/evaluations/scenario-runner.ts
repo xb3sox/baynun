@@ -30,7 +30,8 @@ import {
   interpolatePromptVariables,
 } from "../chat/prompt-builder";
 import {
-  retrieveForQueries,
+  isSelfContainedFollowUp,
+  retrieveWithRewrite,
   rewriteFirstTurnQuery,
 } from "../chat/query-rewrite";
 import {
@@ -189,33 +190,37 @@ export async function createAgentResponder(input: {
         content: turn.content,
       })),
     );
-    // As the chat: the first turn gets the first-turn rewrite (#616).
-    const queries =
-      priorHistory.length === 0
-        ? (
-            await rewriteFirstTurnQuery({
-              query: message,
-              onUsage: recordRewriteUsage,
-            })
-          ).queries
-        : [
-            await rewriteMultiTurnQuery({
-              history: priorHistory,
-              latestQuery: message,
-              onUsage: recordRewriteUsage,
-            }),
-          ];
-    const retrieved = await retrieveForQueries(
-      queries,
-      (query) =>
+    // As the chat: the first turn gets the first-turn rewrite (#616), a
+    // follow-up the multi-turn one unless it is self-contained, and the
+    // visitor's own words are searched while it runs (#617).
+    const { retrieval: retrieved } = await retrieveWithRewrite({
+      query: message,
+      rewrite: async () =>
+        priorHistory.length === 0
+          ? (
+              await rewriteFirstTurnQuery({
+                query: message,
+                onUsage: recordRewriteUsage,
+              })
+            ).queries
+          : isSelfContainedFollowUp(message, priorHistory)
+            ? [message]
+            : [
+                await rewriteMultiTurnQuery({
+                  history: priorHistory,
+                  latestQuery: message,
+                  onUsage: recordRewriteUsage,
+                }),
+              ],
+      retrieve: (query) =>
         retrieveWorkspaceChunks({
           workspaceId,
           agentId,
           query,
           scoreThreshold: DEFAULT_CALIBRATED_THRESHOLD,
         }),
-      DEFAULT_RETRIEVAL_LIMIT,
-    );
+      limit: DEFAULT_RETRIEVAL_LIMIT,
+    });
     const retrieval = {
       ...retrieved,
       chunks: screenRetrievedChunks(retrieved.chunks),

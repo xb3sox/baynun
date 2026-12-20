@@ -546,3 +546,234 @@ export async function retrieveForQueries(
     ? { ...merged, retrievalMs: Date.now() - started }
     : merged;
 }
+
+/** English words that point back at an earlier turn ("it", "that one"). */
+const FOLLOW_UP_WORDS_EN = new Set([
+  "it",
+  "its",
+  "it's",
+  "that",
+  "this",
+  "these",
+  "those",
+  "they",
+  "them",
+  "their",
+  "theirs",
+  "there",
+  "he",
+  "she",
+  "him",
+  "her",
+  "his",
+  "hers",
+  "one",
+  "ones",
+  "same",
+  "also",
+  "too",
+  "else",
+  "other",
+  "another",
+  "more",
+  "then",
+  "again",
+  "instead",
+  "both",
+  "either",
+  "neither",
+  "former",
+  "latter",
+  "above",
+  "mentioned",
+  "previous",
+  "earlier",
+  "here",
+  "first",
+  "second",
+  "third",
+  "last",
+  "next",
+  "option",
+  "options",
+  "choice",
+]);
+/** "the <noun>" that names something from the conversation, not a topic. */
+const FOLLOW_UP_GENERIC_NOUNS_EN = new Set([
+  "procedure",
+  "treatment",
+  "appointment",
+  "service",
+  "price",
+  "cost",
+  "product",
+  "item",
+  "order",
+  "offer",
+  "package",
+  "plan",
+  "doctor",
+  "session",
+  "booking",
+  "slot",
+  "time",
+  "date",
+  "branch",
+  "one",
+]);
+/** English openers of an elliptical follow-up ("and on Friday?"). */
+const FOLLOW_UP_OPENERS_EN = new Set(["and", "or", "but", "so", "also"]);
+/** Arabic demonstratives, pronouns and "also"/"same" words. */
+const FOLLOW_UP_WORDS_AR = new Set([
+  "هذا",
+  "هذه",
+  "هذي",
+  "هاذا",
+  "هاذي",
+  "هاد",
+  "هادا",
+  "هادي",
+  "ذا",
+  "ذي",
+  "ذاك",
+  "ذيك",
+  "ذلك",
+  "تلك",
+  "هذول",
+  "هذولا",
+  "هاذول",
+  "هؤلاء",
+  "اولئك",
+  "أولئك",
+  "هو",
+  "هي",
+  "هم",
+  "هن",
+  "هما",
+  "كمان",
+  "برضو",
+  "برضه",
+  "بعد",
+  "ايضا",
+  "أيضا",
+  "أيضاً",
+  "ايضاً",
+  "نفس",
+  "نفسه",
+  "نفسها",
+  "الثاني",
+  "الثانية",
+  "التاني",
+  "التانية",
+  "غيره",
+  "غيرها",
+  "السابق",
+  "المذكور",
+  "الأول",
+  "الاول",
+  "الأولى",
+  "الاولى",
+  "الأخير",
+  "الاخير",
+  "الأخيرة",
+  "الاخيرة",
+  "الثالث",
+  "الثالثة",
+  "هنا",
+  "هناك",
+  "الخيار",
+  "الإجراء",
+  "الاجراء",
+  "العلاج",
+  "الموعد",
+  "الخدمة",
+  "السعر",
+  "المنتج",
+  "الطلب",
+  "العرض",
+  "الباقة",
+  "الدكتور",
+  "الجلسة",
+  "الفرع",
+]);
+/** An Arabic word with an attached pronoun ("سعره", "مواعيدها", "عندهم"). */
+const ARABIC_ATTACHED_PRONOUN = /^[؀-ۿ]{2,}(?:ه|ها|هم|هن|هما)$/;
+/** Fewer words than this always go to the rewrite. */
+const MIN_STANDALONE_WORDS = 4;
+
+/**
+ * Whether a follow-up can be searched as typed, so the multi-turn rewrite
+ * (a model call on the critical path) is skipped (#617). Conservative: any
+ * sign it leans on the conversation keeps the rewrite — a reference word or
+ * attached pronoun, an elliptical opener, a short message, an answer to the
+ * assistant's question, or anything the first-turn rewrite would restate
+ * (Arabizi, dialect, several questions, typos).
+ */
+export function isSelfContainedFollowUp(
+  latestQuery: string,
+  history: ReadonlyArray<{ role: "user" | "assistant"; content: string }>,
+): boolean {
+  const text = latestQuery.trim();
+  if (!text) return false;
+  const lastAssistant = [...history]
+    .reverse()
+    .find((m) => m.role === "assistant");
+  // Any question in the assistant's last turn: the visitor may be answering.
+  if (lastAssistant && /[?؟]/.test(lastAssistant.content)) {
+    return false;
+  }
+  if (detectRewriteReasons(text).length > 0) return false;
+  const words = text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) =>
+      w
+        .replace(/[’‘`]/g, "'")
+        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}']+$/gu, "")
+        // "that's", "they're", "it'll": the word before the contraction.
+        .replace(/'(?:s|re|ll|d|ve|m)$/, ""),
+    )
+    .filter(Boolean);
+  if (words.length < MIN_STANDALONE_WORDS) return false;
+  const [first = "", second = ""] = words;
+  if (FOLLOW_UP_OPENERS_EN.has(first)) return false;
+  if (["what", "how"].includes(first) && second === "about") return false;
+  // "و" (and) or "طيب"/"بس" (so/but) opening an Arabic follow-up.
+  if (/^(?:و|ف)[؀-ۿ]/.test(first) || ["طيب", "بس", "اوك"].includes(first)) {
+    return false;
+  }
+  return !words.some(
+    (w, i) =>
+      FOLLOW_UP_WORDS_EN.has(w) ||
+      FOLLOW_UP_WORDS_AR.has(w) ||
+      ARABIC_ATTACHED_PRONOUN.test(w) ||
+      (words[i - 1] === "the" && FOLLOW_UP_GENERIC_NOUNS_EN.has(w)),
+  );
+}
+
+/**
+ * Rewrite and retrieval overlapped (#617): the visitor's own words are
+ * searched while the rewrite runs, so a rewrite costs the turn only its
+ * own time. Every rewritten query that equals the original reuses that
+ * search: the first-turn rewrite always keeps the original first, and an
+ * unchanged, failed or timed-out follow-up rewrite returns it as is. The
+ * search of a follow-up whose rewrite differs is discarded (its embedding
+ * is still metered), so what the model sees is the same as before.
+ */
+export async function retrieveWithRewrite(input: {
+  query: string;
+  rewrite: () => Promise<string[]>;
+  retrieve: (query: string) => Promise<RetrievalOutput>;
+  limit: number;
+}): Promise<{ queries: string[]; retrieval: RetrievalOutput }> {
+  const original = input.retrieve(input.query);
+  // Unused when the rewrite differs: its failure must not go unhandled.
+  original.catch(() => undefined);
+  const queries = await input.rewrite();
+  const retrieval = await retrieveForQueries(
+    queries,
+    (query) => (query === input.query ? original : input.retrieve(query)),
+    input.limit,
+  );
+  return { queries, retrieval };
+}

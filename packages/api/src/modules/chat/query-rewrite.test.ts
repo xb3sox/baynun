@@ -8,10 +8,12 @@ import { logger } from "@workspace/shared/logger";
 import { loadArabicDialectSet } from "../evaluations/golden-arabic";
 import {
   detectRewriteReasons,
+  isSelfContainedFollowUp,
   MAX_MERGED_SOURCES,
   mergeRetrievals,
   parseRewrittenQueries,
   retrieveForQueries,
+  retrieveWithRewrite,
   rewriteFirstTurnQuery,
   splitQuestionParts,
 } from "./query-rewrite";
@@ -244,7 +246,7 @@ describe("mergeRetrievals", () => {
   });
 });
 
-function delay(ms: number, out: RetrievalOutput): Promise<RetrievalOutput> {
+function delay<T>(ms: number, out: T): Promise<T> {
   return new Promise((r) => setTimeout(() => r(out), ms));
 }
 
@@ -309,6 +311,127 @@ describe("retrieveForQueries", () => {
         5,
       ),
     ).rejects.toThrow("db down");
+  });
+});
+
+describe("isSelfContainedFollowUp (#617)", () => {
+  const history = [
+    { role: "user" as const, content: "When are you open?" },
+    { role: "assistant" as const, content: "From 9am to 5pm." },
+  ];
+
+  it.each([
+    "Do you offer teeth whitening for adults",
+    "How much does a dental cleaning cost",
+    "هل عندكم تبييض اسنان للكبار",
+    "كم سعر تنظيف الاسنان عندكم",
+  ])("searches %s as typed", (query) => {
+    expect(isSelfContainedFollowUp(query, history)).toBe(true);
+  });
+
+  it.each([
+    "And on Friday?",
+    "How much does it cost",
+    "Is that open on weekends too",
+    "What about the other branch near the mall",
+    "Can I book the same doctor next week",
+    "كم سعره للكبار والصغار",
+    "وكم سعر التنظيف للكبار",
+    "هل هذا متوفر في الفرع الثاني",
+    "abi a3rf el as3ar 3ndkm",
+    "When do you open? Do you take insurance?",
+    "That's great, how do I book",
+    "That’s great, how do I book",
+    "I'll take the second option please",
+    "How long does the procedure take",
+    "أريد حجز الموعد الأول من فضلك",
+    "",
+  ])("rewrites %j", (query) => {
+    expect(isSelfContainedFollowUp(query, history)).toBe(false);
+  });
+
+  it("rewrites an answer to a question inside the assistant's turn", () => {
+    expect(
+      isSelfContainedFollowUp("Yes please for my son tomorrow", [
+        { role: "user", content: "I want braces" },
+        { role: "assistant", content: "Would you like to book? Let me know." },
+      ]),
+    ).toBe(false);
+  });
+
+  it("rewrites an answer to the assistant's question", () => {
+    expect(
+      isSelfContainedFollowUp("My son is seven years old", [
+        { role: "user", content: "I want braces" },
+        { role: "assistant", content: "Who are the braces for?" },
+      ]),
+    ).toBe(false);
+  });
+});
+
+describe("retrieveWithRewrite (#617)", () => {
+  it("searches the original while the rewrite runs", async () => {
+    const searched: string[] = [];
+    const started = Date.now();
+    const { queries, retrieval } = await retrieveWithRewrite({
+      query: "original",
+      rewrite: () => delay(60, ["original", "part"]),
+      retrieve: (query) => {
+        searched.push(query);
+        return delay(60, output([result(query, 0.5)]));
+      },
+      limit: 5,
+    });
+    // Serial would be 60 (rewrite) + 60 (search); overlapped is about 120
+    // only for the part, which starts after the rewrite.
+    expect(searched).toEqual(["original", "part"]);
+    expect(queries).toEqual(["original", "part"]);
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual([
+      "original",
+      "part",
+    ]);
+    expect(Date.now() - started).toBeLessThan(200);
+  });
+
+  it("reuses the original's search for an unchanged rewrite", async () => {
+    const retrieve = vi.fn<(query: string) => Promise<RetrievalOutput>>(
+      (query) => delay(60, output([result(query, 0.5)])),
+    );
+    const started = Date.now();
+    await retrieveWithRewrite({
+      query: "original",
+      rewrite: () => delay(60, ["original"]),
+      retrieve,
+      limit: 5,
+    });
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    // Overlapped: about 60 ms, not 120.
+    expect(Date.now() - started).toBeLessThan(110);
+  });
+
+  it("answers from the rewritten query alone when it differs", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and friday?",
+      rewrite: async () => ["opening hours on friday"],
+      retrieve: async (query) => output([result(query, 0.5)]),
+      limit: 5,
+    });
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual([
+      "opening hours on friday",
+    ]);
+  });
+
+  it("ignores a failed search of an unused original", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and friday?",
+      rewrite: async () => ["opening hours on friday"],
+      retrieve: async (query) => {
+        if (query === "and friday?") throw new Error("db blip");
+        return output([result(query, 0.5)]);
+      },
+      limit: 5,
+    });
+    expect(retrieval.chunks).toHaveLength(1);
   });
 });
 

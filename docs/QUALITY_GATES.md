@@ -77,6 +77,10 @@ These are **targets**, not measured gates. They need a staging host and a load t
 
 Every reply emits a `chat.budget` trace span: time to first token (from turn start), total time, and per-step `durationMs`, tokens and `costUsd` for `rewrite`, `retrieve` (embedding), `rerank`, `generate` and `checks` (`packages/api/src/modules/chat/reply-budget.ts`).
 
+**Where the time goes** (live run 50575222795, gpt-4o-mini, before the change below): retrieval plus the model's first token is about 500 ms (ragas suite, p50 496 ms, mostly no rewrite); every follow-up paid a serial rewrite of about 550 ms on top (sessions suite, p50 ~1,050 ms), and Arabizi or dialect first turns a first-turn rewrite (arabic suite, p95 1,526 ms).
+
+**Default pipeline since #617:** the visitor's own words are searched while the rewrite runs, and every rewritten query equal to them reuses that search (first-turn rewrites always keep the original first; an unchanged, failed or timed-out follow-up rewrite returns it). A self-contained follow-up (no reference, ordinal or choice word, attached pronoun or "the procedure"-style back-reference, no elliptical opener, at least 4 words, no question in the assistant's last turn, nothing the first-turn rewrite would restate) skips the rewrite call. A follow-up rewrite cut off at its 300-token cap falls back to the visitor's words, and contact memory loads in parallel. What the model sees is unchanged; a follow-up whose rewrite differs pays one extra embedding (metered). `src/test/reply-budget.test.ts` fails if either overlap or skip is lost (simulated 600 ms rewrite and search). Step durations can now overlap (the reused search runs during the rewrite), so `rewrite` + `retrieve` can exceed the critical path; time to first token is the end-to-end figure. A discarded original search that settles after the reply is billed in `ai_cost_event` but absent from `chat.budget`, as for rewritten parts (#852).
+
 | Optional step                | Timeout   | Fallback                       |
 | :--------------------------- | :-------- | :----------------------------- |
 | Query rewrite (first/next)   | 2,000 ms  | The visitor's own message      |
