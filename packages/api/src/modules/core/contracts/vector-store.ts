@@ -40,6 +40,8 @@ export const vectorSearchResultSchema = z.object({
   heading: z.string().optional(),
   sourceId: z.string().min(1),
   sourceName: z.string().optional(),
+  /** ISO date of the source's content: its last re-sync, else creation (#939). */
+  sourceDate: z.string().optional(),
 });
 
 export type VectorPoint = z.infer<typeof vectorPointSchema>;
