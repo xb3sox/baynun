@@ -11,6 +11,13 @@ import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
@@ -27,14 +34,22 @@ import {
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
 import { unwrap } from "~/modules/common/records/errors";
+import { formatDate } from "~/modules/common/records/format";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { SallaCard } from "~/modules/integrations/salla/salla-card";
 import { ZidCard } from "~/modules/integrations/zid/zid-card";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
-import { apiKeyScopeOptions } from "./api-key-scopes";
+import {
+  API_KEY_EXPIRY_OPTIONS,
+  apiKeyExpiryStatus,
+  apiKeyScopeOptions,
+  DEFAULT_API_KEY_EXPIRY,
+  isApiKeyExpiryOption,
+  toExpiresInDays,
+} from "./api-key-scopes";
 
-import type { ApiKeyScope } from "./api-key-scopes";
+import type { ApiKeyExpiryOption, ApiKeyScope } from "./api-key-scopes";
 import type { InferResponseType } from "hono/client";
 
 const KEY = "integrations";
@@ -68,6 +83,12 @@ const SCOPE_LABEL_KEYS = {
   "knowledge:write": "knowledgeWrite",
   "stats:read": "statsRead",
 } as const satisfies Record<ApiKeyScope, string>;
+const EXPIRY_LABEL_KEYS = {
+  "30": "days30",
+  "90": "days90",
+  "365": "days365",
+  never: "never",
+} as const satisfies Record<ApiKeyExpiryOption, string>;
 const hooksRoute = () => api.organizations[":id"].webhooks;
 
 type ApiKeyRow = InferResponseType<
@@ -257,6 +278,14 @@ function ApiKeysCard({
   const nameId = useId();
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiKeyScope[]>(["messages:send"]);
+  const [expiry, setExpiry] = useState<ApiKeyExpiryOption>(
+    DEFAULT_API_KEY_EXPIRY,
+  );
+  const expiryId = useId();
+  const expiryItems = API_KEY_EXPIRY_OPTIONS.map((value) => ({
+    value,
+    label: t(`integrations.keys.expiry.options.${EXPIRY_LABEL_KEYS[value]}`),
+  }));
   const [created, setCreated] = useState<string | null>(null);
   const queryKey = [KEY, organizationId, "keys"];
   const query = useQuery({
@@ -271,13 +300,18 @@ function ApiKeysCard({
       unwrap(
         keysRoute().$post({
           param: { id: organizationId },
-          json: { name: keyName, scopes },
+          json: {
+            name: keyName,
+            scopes,
+            expiresInDays: toExpiresInDays(expiry),
+          },
         }),
       ),
     onSuccess: (data) => {
       setCreated(data.secret);
       setName("");
       setScopes(["messages:send"]);
+      setExpiry(DEFAULT_API_KEY_EXPIRY);
       void refresh();
     },
     onError: () => toast.add({ title: t("integrations.error"), type: "error" }),
@@ -336,6 +370,29 @@ function ApiKeysCard({
                   placeholder={t("integrations.keys.namePlaceholder")}
                   onChange={(event) => setName(event.target.value)}
                 />
+              </div>
+              <div className="flex min-w-40 flex-col gap-1.5">
+                <Label htmlFor={expiryId}>
+                  {t("integrations.keys.expiry.label")}
+                </Label>
+                <Select
+                  items={expiryItems}
+                  value={expiry}
+                  onValueChange={(next) => {
+                    if (isApiKeyExpiryOption(next)) setExpiry(next);
+                  }}
+                >
+                  <SelectTrigger id={expiryId} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {expiryItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <Button
                 type="submit"
@@ -445,6 +502,7 @@ function ApiKeyItem({
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const isRevoked = apiKey.revokedAt !== null;
+  const expiryStatus = apiKeyExpiryStatus(apiKey.expiresAt);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 ps-3">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -456,6 +514,14 @@ function ApiKeyItem({
             <Badge variant="destructive">
               {t("integrations.keys.revokedBadge")}
             </Badge>
+          ) : expiryStatus === "expired" ? (
+            <Badge variant="destructive">
+              {t("integrations.keys.expiry.expiredBadge")}
+            </Badge>
+          ) : expiryStatus === "soon" ? (
+            <Badge variant="warning">
+              {t("integrations.keys.expiry.soonBadge")}
+            </Badge>
           ) : null}
         </span>
         <span className="text-muted-foreground text-xs">
@@ -466,6 +532,15 @@ function ApiKeyItem({
                 time: formatRelativeTime(apiKey.lastUsedAt, i18n.language),
               })
             : t("integrations.keys.neverUsed")}
+          {" · "}
+          {apiKey.expiresAt
+            ? t(
+                expiryStatus === "expired"
+                  ? "integrations.keys.expiry.expiredOn"
+                  : "integrations.keys.expiry.expiresOn",
+                { date: formatDate(apiKey.expiresAt, i18n.language) },
+              )
+            : t("integrations.keys.expiry.neverExpires")}
         </span>
       </div>
       {canManage && !isRevoked ? (

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { createHash, randomBytes } from "node:crypto";
 import * as z from "zod";
 
-import { and, desc, eq, isNull } from "@workspace/db";
+import { and, desc, eq, gt, isNull, or } from "@workspace/db";
 import { apiKey } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
@@ -41,6 +41,10 @@ const DISPLAY_PREFIX_LENGTH = API_KEY_PREFIX.length + 6;
 const MAX_ACTIVE_KEYS_PER_WORKSPACE = 20;
 /** `lastUsedAt` is written at most this often per key. */
 const LAST_USED_RESOLUTION_MS = 60_000;
+/** Expiry choices for a new key (#914); `null` never expires. */
+export const API_KEY_EXPIRY_DAYS = [30, 90, 365] as const;
+const DEFAULT_API_KEY_EXPIRY_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AuthenticatedApiKey {
   id: string;
@@ -75,12 +79,19 @@ export function hasApiKeyScope(scopes: string[], scope: ApiKeyScope): boolean {
 const unauthorized = () =>
   new HttpException(HttpStatusCode.UNAUTHORIZED, {
     code: "api.unauthorized",
-    message: "Missing, invalid or revoked API key",
+    message: "Missing, invalid, revoked or expired API key",
   });
+
+/** Not revoked and not past its expiry (null never expires). */
+const isUsableKey = (now: Date) =>
+  and(
+    isNull(apiKey.revokedAt),
+    or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now)),
+  );
 
 /**
  * Resolves `Authorization: Bearer wasil_…` to its workspace. The key is
- * hashed and looked up by hash; revoked keys are refused.
+ * hashed and looked up by hash; revoked and expired keys are refused.
  */
 export async function authenticateApiKey(
   authorization: string | undefined,
@@ -99,7 +110,7 @@ export async function authenticateApiKey(
       lastUsedAt: apiKey.lastUsedAt,
     })
     .from(apiKey)
-    .where(and(eq(apiKey.keyHash, hashApiKey(key)), isNull(apiKey.revokedAt)))
+    .where(and(eq(apiKey.keyHash, hashApiKey(key)), isUsableKey(now)))
     .limit(1);
   if (!row) throw unauthorized();
 
@@ -122,7 +133,22 @@ const createKeySchema = z.object({
     .min(1)
     .default(["messages:send"])
     .transform((scopes) => [...new Set(scopes)]),
+  /** Days until the key expires; `null` never expires. Default 90 (#914). */
+  expiresInDays: z
+    .union([...API_KEY_EXPIRY_DAYS.map((days) => z.literal(days)), z.null()])
+    .default(DEFAULT_API_KEY_EXPIRY_DAYS),
 });
+
+const keyColumns = {
+  id: apiKey.id,
+  name: apiKey.name,
+  prefix: apiKey.prefix,
+  scopes: apiKey.scopes,
+  lastUsedAt: apiKey.lastUsedAt,
+  revokedAt: apiKey.revokedAt,
+  expiresAt: apiKey.expiresAt,
+  createdAt: apiKey.createdAt,
+};
 
 const can =
   (permissions: Permissions) =>
@@ -141,15 +167,7 @@ export const apiKeysRouter = new Hono()
   .get("/", can({ apikey: ["read"] }), async (c) => {
     const workspaceId = c.req.param("id") ?? "";
     const keys = await db
-      .select({
-        id: apiKey.id,
-        name: apiKey.name,
-        prefix: apiKey.prefix,
-        scopes: apiKey.scopes,
-        lastUsedAt: apiKey.lastUsedAt,
-        revokedAt: apiKey.revokedAt,
-        createdAt: apiKey.createdAt,
-      })
+      .select(keyColumns)
       .from(apiKey)
       .where(eq(apiKey.workspaceId, workspaceId))
       .orderBy(desc(apiKey.createdAt));
@@ -162,13 +180,16 @@ export const apiKeysRouter = new Hono()
     async (c) => {
       const workspaceId = c.req.param("id") ?? "";
       const body = c.req.valid("json");
+      const now = new Date();
+      const expiresAt =
+        body.expiresInDays === null
+          ? null
+          : new Date(now.getTime() + body.expiresInDays * DAY_MS);
 
       const active = await db
         .select({ id: apiKey.id })
         .from(apiKey)
-        .where(
-          and(eq(apiKey.workspaceId, workspaceId), isNull(apiKey.revokedAt)),
-        );
+        .where(and(eq(apiKey.workspaceId, workspaceId), isUsableKey(now)));
       if (active.length >= MAX_ACTIVE_KEYS_PER_WORKSPACE) {
         throw new HttpException(HttpStatusCode.CONFLICT, {
           code: "api_keys.limit_reached",
@@ -186,17 +207,11 @@ export const apiKeysRouter = new Hono()
             prefix: generated.prefix,
             keyHash: generated.keyHash,
             scopes: body.scopes,
+            expiresAt,
             createdBy: c.var.user.id,
+            createdAt: now,
           })
-          .returning({
-            id: apiKey.id,
-            name: apiKey.name,
-            prefix: apiKey.prefix,
-            scopes: apiKey.scopes,
-            lastUsedAt: apiKey.lastUsedAt,
-            revokedAt: apiKey.revokedAt,
-            createdAt: apiKey.createdAt,
-          });
+          .returning(keyColumns);
         if (row) {
           await recordAuditEvent(
             {
@@ -207,7 +222,11 @@ export const apiKeysRouter = new Hono()
               resourceType: "api_key",
               resourceId: row.id,
               ...extractRequestAuditMeta(c),
-              diff: { name: body.name, scopes: body.scopes },
+              diff: {
+                name: body.name,
+                scopes: body.scopes,
+                expiresAt: expiresAt?.toISOString() ?? null,
+              },
             },
             tx,
           );

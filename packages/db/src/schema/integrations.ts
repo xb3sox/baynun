@@ -121,6 +121,8 @@ export const apiKey = pgTable(
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
     lastUsedAt: timestamp(),
     revokedAt: timestamp(),
+    /** #914: refused from this time on. Null never expires (older keys). */
+    expiresAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),
   },
   (t) => [

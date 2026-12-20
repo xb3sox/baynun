@@ -3981,6 +3981,20 @@
       "revokeBody": "ستُرفض الطلبات التي تستخدم هذا المفتاح فورًا. لا يمكن التراجع عن ذلك.",
       "revoked": "أُلغي المفتاح",
       "revokedBadge": "ملغى",
+      "expiry": {
+        "label": "تاريخ الانتهاء",
+        "options": {
+          "days30": "بعد 30 يومًا",
+          "days90": "بعد 90 يومًا",
+          "days365": "بعد سنة",
+          "never": "لا ينتهي"
+        },
+        "expiresOn": "ينتهي في {{date}}",
+        "expiredOn": "انتهى في {{date}}",
+        "neverExpires": "لا ينتهي أبدًا",
+        "soonBadge": "ينتهي قريبًا",
+        "expiredBadge": "منتهي"
+      },
       "scopes": {
         "label": "صلاحيات هذا المفتاح",
         "webhooksManage": "إدارة خطافات الويب (مشغّلات Zapier)",
