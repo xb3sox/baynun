@@ -82,6 +82,29 @@ for (const { locale } of MATRIX_LOCALES) {
     expect(reached, `CTA focused within ${MAX_TABS} Tab presses`).toBe(true);
   });
 
+  // WCAG 2.4.1 (#271): every shell opens with a skip link to `#main`, drawn
+  // above the phone consent card (2.4.11, focus not obscured).
+  for (const path of ["/", "/auth/login", "/auth/register"]) {
+    test(`${locale} ${path}: first Tab focuses the skip link`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(localized(path, locale));
+      await page.keyboard.press("Tab");
+      const skip = page.locator("a[href='#main']");
+      await expect(skip).toBeFocused();
+      await expect(skip).toBeInViewport();
+      const isOnTop = await skip.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return !!hit && element.contains(hit);
+      });
+      expect(isOnTop, "skip link is not covered").toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#main")).toBeFocused();
+    });
+  }
+
   // c15t ships its legal links with `outline: none` (#271, WCAG 2.4.7).
   test(`${locale} consent banner links show a focus ring`, async ({ page }) => {
     await page.goto(localized("/auth/login", locale));
