@@ -82,6 +82,11 @@ export function withRerankStats(
   };
 }
 
+/** A copy of the stats so far; later calls don't change it. */
+export function snapshotRerankStats(stats: RerankStats): RerankStats {
+  return { ...stats, latenciesMs: [...stats.latenciesMs] };
+}
+
 /** Nearest-rank 95th percentile; 0 for no samples. */
 export function p95(values: number[]): number {
   if (values.length === 0) return 0;

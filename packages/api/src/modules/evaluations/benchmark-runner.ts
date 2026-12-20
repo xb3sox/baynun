@@ -1069,6 +1069,8 @@ export async function runArabicDialectBenchmark(
     reranker?: IReranker;
     /** #605: vector candidates handed to `reranker`. */
     rerankCandidates?: number;
+    /** #605: called once the dialect cases are done, before the clarify set. */
+    onDialectCasesDone?: () => void;
   } = {},
 ): Promise<ArabicBenchmarkReport & { clarify: ClarifyBenchmarkReport }> {
   const queryRewrite = options.queryRewrite ?? true;
@@ -1317,6 +1319,7 @@ export async function runArabicDialectBenchmark(
       }
     }
     dataset.cases = dataset.cases.slice(0, responses.length);
+    options.onDialectCasesDone?.();
     // The dialect report's rewrite summary covers the dialect cases only.
     const dialectRewrites = [...rewrites];
     const clarifyResponses: ClarifyCaseResponse[] = [];

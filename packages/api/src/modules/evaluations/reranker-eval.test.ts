@@ -6,6 +6,7 @@ import {
   createRerankStats,
   formatRerankerComparison,
   p95,
+  snapshotRerankStats,
   summarizeRerankerRun,
   withRerankStats,
 } from "./reranker-eval";
@@ -61,6 +62,18 @@ const input = {
   topN: 1,
   minScoreThreshold: 0,
 };
+
+describe("snapshotRerankStats", () => {
+  it("is not changed by later calls", () => {
+    const stats = createRerankStats();
+    stats.latenciesMs.push(5);
+    const snap = snapshotRerankStats(stats);
+    stats.latenciesMs.push(900);
+    stats.costUsd = 1;
+    expect(snap.latenciesMs).toEqual([5]);
+    expect(snap.costUsd).toBe(0);
+  });
+});
 
 describe("withRerankStats", () => {
   it("records latency, calls and errors of the wrapped reranker", async () => {
