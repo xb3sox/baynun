@@ -6,7 +6,13 @@ import { foundingSeat } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
-import { planOfVariant, reserveFoundingCheckout } from "../moyasar/founding";
+import {
+  foundingSeatOf,
+  planOfVariant,
+  reserveFoundingCheckout,
+  takeSeat,
+} from "../moyasar/founding";
+import { stripe } from "./sdk";
 
 /**
  * Founding-50 on Stripe (#942), with the same seats as Moyasar (#689): a
@@ -61,39 +67,52 @@ export const reserveStripeFounding = async (
 /**
  * A founding checkout was paid: the workspace's reserved seat starts now,
  * for `FOUNDING_OFFER.months` months, on the plan bought. A seat already
- * started keeps its start.
+ * started keeps its start. A reservation released before this payment
+ * arrived (a late webhook, a delayed payment method) takes a free seat
+ * again; with none left (or no claimable store), the coupon is removed:
+ * the period paid keeps its price and renewals are at list price, as on
+ * Moyasar (#689).
  */
 export const startStripeFoundingSeat = async ({
   referenceId,
   sessionId,
+  subscriptionId,
   variantId,
   paidAt,
 }: {
   referenceId: string;
   sessionId: string;
+  subscriptionId: string | null;
   variantId: string;
   paidAt: Date;
 }) => {
   const planId = planOfVariant(variantId);
   if (!planId) return;
-  const started = await db
-    .update(foundingSeat)
-    .set({
-      planId,
-      attemptId: sessionId,
-      startsAt: paidAt,
-      endsAt: dayjs(paidAt).add(FOUNDING_OFFER.months, "month").toDate(),
-    })
-    .where(
-      and(
-        eq(foundingSeat.workspaceId, referenceId),
-        isNull(foundingSeat.startsAt),
-      ),
-    )
-    .returning({ seat: foundingSeat.seat });
-  if (!started.length) {
-    logger.warn(
-      `[stripe] founding checkout ${sessionId} paid with no reserved seat to start`,
-    );
-  }
+  const hasSeat = await db.transaction(async (tx) => {
+    const start = () =>
+      tx
+        .update(foundingSeat)
+        .set({
+          planId,
+          attemptId: sessionId,
+          startsAt: paidAt,
+          endsAt: dayjs(paidAt).add(FOUNDING_OFFER.months, "month").toDate(),
+        })
+        .where(
+          and(
+            eq(foundingSeat.workspaceId, referenceId),
+            isNull(foundingSeat.startsAt),
+          ),
+        )
+        .returning({ seat: foundingSeat.seat });
+    if ((await start()).length) return true;
+    if (await foundingSeatOf(tx, referenceId)) return true; // started
+    if (!(await takeSeat(tx, referenceId, planId, paidAt))) return false;
+    return (await start()).length > 0;
+  });
+  if (hasSeat || !subscriptionId) return;
+  logger.error(
+    `[stripe] founding checkout ${sessionId} paid with no seat to take; coupon removed, renewals at list price`,
+  );
+  await stripe().subscriptions.deleteDiscount(subscriptionId);
 };

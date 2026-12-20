@@ -66,6 +66,12 @@ export const webhookHandler = async (
       await callbacks?.onCheckoutSessionCompleted?.(event.data.object.id);
       await checkoutStatusChangeHandler(event.data.object);
       break;
+
+    // A delayed payment (e.g. ACH) settles after the session completed
+    // unpaid; it starts the Founding-50 seat then (#942).
+    case "checkout.session.async_payment_succeeded":
+      await checkoutStatusChangeHandler(event.data.object);
+      break;
   }
 
   return new Response(JSON.stringify({ received: true }), {

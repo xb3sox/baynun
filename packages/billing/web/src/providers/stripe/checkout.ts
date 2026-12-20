@@ -102,6 +102,7 @@ const startFoundingIfPaid = async (
   await startStripeFoundingSeat({
     referenceId: customer.referenceId,
     sessionId: session.id,
+    subscriptionId: session.subscription as string | null,
     variantId,
     paidAt: new Date(),
   });

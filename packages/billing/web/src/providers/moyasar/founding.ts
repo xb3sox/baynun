@@ -165,7 +165,7 @@ const claimableIdentity = async (
  * when every seat is taken, the workspace proved no store identity, or the
  * store already holds a seat. No deadline check: callers decide that.
  */
-const takeSeat = async (
+export const takeSeat = async (
   tx: BillingTx,
   workspaceId: string,
   planId: string,

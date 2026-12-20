@@ -6,7 +6,15 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sessions, reserve, seatUpdates } = vi.hoisted(() => ({
+const {
+  sessions,
+  reserve,
+  seatUpdates,
+  updateResults,
+  ownSeat,
+  takeSeat,
+  deletedDiscounts,
+} = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   reserve: vi.fn<
     (...args: unknown[]) => Promise<{
@@ -15,6 +23,11 @@ const { sessions, reserve, seatUpdates } = vi.hoisted(() => ({
     }>
   >(),
   seatUpdates: [] as Record<string, unknown>[],
+  // Rows each seat `update ... returning` finds, in call order (default 1).
+  updateResults: [] as number[],
+  ownSeat: vi.fn<() => Promise<{ seat: number } | null>>(),
+  takeSeat: vi.fn<() => Promise<{ seat: number } | null>>(),
+  deletedDiscounts: [] as string[],
 }));
 
 vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
@@ -55,6 +68,10 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
             ],
           },
         }),
+      deleteDiscount: (id: string) => {
+        deletedDiscounts.push(id);
+        return Promise.resolve({ deleted: true });
+      },
     },
     promotionCodes: {
       list: () => Promise.resolve({ data: [{ id: "promo_test_1" }] }),
@@ -83,7 +100,8 @@ vi.mock("@workspace/db/server", () => {
         where: () => ({
           returning: () => {
             seatUpdates.push(values);
-            return Promise.resolve([{ seat: 1 }]);
+            const rows = updateResults.shift() ?? 1;
+            return Promise.resolve(rows ? [{ seat: 1 }] : []);
           },
         }),
       }),
@@ -102,6 +120,8 @@ vi.mock(
   async (orig) => ({
     ...(await orig<object>()),
     reserveFoundingCheckout: reserve,
+    foundingSeatOf: ownSeat,
+    takeSeat,
   }),
 );
 
@@ -144,6 +164,10 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     sessions.length = 0;
     seatUpdates.length = 0;
     reserve.mockReset();
+    updateResults.length = 0;
+    deletedDiscounts.length = 0;
+    ownSeat.mockReset().mockResolvedValue(null);
+    takeSeat.mockReset().mockResolvedValue(null);
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   });
 
@@ -258,5 +282,37 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
       await checkoutStatusChangeHandler(session);
     }
     expect(seatUpdates).toEqual([]);
+  });
+
+  const paid = {
+    id: "cs_test_3",
+    mode: "subscription",
+    customer: "cus",
+    subscription: "sub_test_3",
+    payment_status: "paid",
+    metadata: { founding: "starter-month-usd" },
+  };
+
+  it("late payment: a released reservation takes a free seat again", async () => {
+    updateResults.push(0, 1); // released, then started on the new seat
+    takeSeat.mockResolvedValue({ seat: 7 });
+    await checkoutStatusChangeHandler(paid);
+    expect(takeSeat).toHaveBeenCalledOnce();
+    expect(seatUpdates).toHaveLength(2);
+    expect(deletedDiscounts).toEqual([]);
+  });
+
+  it("late payment with no seat left: removes the coupon (list-price renewals)", async () => {
+    updateResults.push(0);
+    await checkoutStatusChangeHandler(paid);
+    expect(deletedDiscounts).toEqual(["sub_test_3"]);
+  });
+
+  it("a seat already started keeps its start and the coupon", async () => {
+    updateResults.push(0);
+    ownSeat.mockResolvedValue({ seat: 3 });
+    await checkoutStatusChangeHandler(paid);
+    expect(takeSeat).not.toHaveBeenCalled();
+    expect(deletedDiscounts).toEqual([]);
   });
 });
