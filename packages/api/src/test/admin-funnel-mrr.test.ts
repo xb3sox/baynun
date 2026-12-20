@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthlyRevenue } from "../modules/admin/funnel/mrr";
+import { monthlyRevenue, pricedVariant } from "../modules/admin/funnel/mrr";
 
 describe("monthlyRevenue", () => {
   it("normalises recurring variants to a month", () => {
@@ -13,5 +13,21 @@ describe("monthlyRevenue", () => {
     expect(monthlyRevenue({ cost: 19_900 })).toBe(0);
     expect(monthlyRevenue({ cost: 100, interval: "decade" })).toBe(0);
     expect(monthlyRevenue(undefined)).toBe(0);
+  });
+});
+
+describe("pricedVariant (#902)", () => {
+  it("keeps each variant's own currency, so USD is not read as SAR", () => {
+    expect(pricedVariant("starter-month-usd")).toEqual({
+      cost: 3_900,
+      interval: "month",
+      currency: "usd",
+    });
+    expect(pricedVariant("growth-year-sar")).toEqual({
+      cost: 449_000,
+      interval: "year",
+      currency: "sar",
+    });
+    expect(pricedVariant("nope")).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BillingPlan } from "@workspace/billing";
+import { BillingPlan, Currency } from "@workspace/billing";
 
 import { getPricingPlans } from "~/modules/billing/pricing/plans";
 
@@ -48,10 +48,14 @@ const render = async ({
   canCheckout = true,
   isFoundingOpen = false,
   currentPlanId,
+  plans = getPricingPlans(),
+  defaultCurrency,
 }: {
   canCheckout?: boolean;
   isFoundingOpen?: boolean;
   currentPlanId?: BillingPlan;
+  plans?: ReturnType<typeof getPricingPlans>;
+  defaultCurrency?: Currency;
 } = {}) => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
@@ -60,7 +64,8 @@ const render = async ({
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <PlanPicker
-          plans={getPricingPlans()}
+          plans={plans}
+          defaultCurrency={defaultCurrency}
           referenceId="org-1"
           canCheckout={canCheckout}
           isFoundingOpen={isFoundingOpen}
@@ -184,6 +189,66 @@ describe("PlanPicker (#590)", () => {
   it("renders nothing for an active period on the top plan", async () => {
     const { host, root } = await render({ currentPlanId: BillingPlan.GROWTH });
     expect(host.querySelector("[data-testid='billing-plans']")).toBeNull();
+    await act(async () => root.unmount());
+  });
+});
+
+describe("PlanPicker in USD (#902)", () => {
+  const both = [
+    ...getPricingPlans(),
+    ...getPricingPlans(undefined, undefined, Currency.USD),
+  ];
+
+  it("shows USD without VAT outside Saudi Arabia and checks out USD", async () => {
+    const { host, root } = await render({
+      plans: both,
+      defaultCurrency: Currency.USD,
+    });
+    const plans = plansIn(host);
+    expect(plans).toHaveLength(2);
+    expect(plans[0]).toContain('pricePerMonthUsd {"amount":"39.00"}');
+    expect(plans[1]).toContain('pricePerMonthUsd {"amount":"119.00"}');
+    expect(plans[0]).not.toContain("withVat");
+
+    await act(async () => periodButton(host, "settings.plans.yearly").click());
+    expect(plansIn(host)[0]).toContain('pricePerYearUsd {"amount":"390.00"}');
+    const choose = host.querySelectorAll<HTMLButtonElement>(
+      "[data-testid='billing-plan'] button",
+    );
+    await act(async () => choose[0]?.click());
+    expect(checkout.mock.calls[0]?.[0]).toMatchObject({
+      json: { variant: { id: "starter-year-usd" } },
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("switches currency by hand", async () => {
+    const { host, root } = await render({
+      plans: both,
+      defaultCurrency: Currency.USD,
+    });
+    await act(async () =>
+      periodButton(host, "settings.plans.currencySar").click(),
+    );
+    expect(plansIn(host)[0]).toContain('pricePerMonth {"amount":"149.00"}');
+    expect(plansIn(host)[0]).toContain('withVat {"amount":"171.35"}');
+    await act(async () => root.unmount());
+  });
+
+  it("shows the Founding-50 price in USD too", async () => {
+    const { host, root } = await render({
+      plans: both,
+      defaultCurrency: Currency.USD,
+      isFoundingOpen: true,
+      canCheckout: false,
+    });
+    expect(plansIn(host)[0]).toContain('foundingPriceUsd {"amount":"19.50"}');
+    await act(async () => root.unmount());
+  });
+
+  it("offers no currency switch when only one currency is given", async () => {
+    const { host, root } = await render();
+    expect(host.textContent).not.toContain("settings.plans.currencyUsd");
     await act(async () => root.unmount());
   });
 });

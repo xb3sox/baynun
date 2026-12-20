@@ -1,4 +1,4 @@
-import { RecurringInterval } from "@workspace/billing";
+import { RecurringInterval, findVariantById } from "@workspace/billing";
 
 interface PricedVariant {
   cost?: number;
@@ -22,4 +22,20 @@ export const monthlyRevenue = (variant: PricedVariant | undefined) => {
     : undefined;
   if (!variant?.cost || !months) return 0;
   return Math.round(variant.cost / months);
+};
+
+/**
+ * A variant's config price with its own currency (#902): plans sell in SAR
+ * (halalas) and USD (cents), so a cost is never read without its currency.
+ */
+export const pricedVariant = (variantId: string) => {
+  const variant = findVariantById(variantId);
+  if (!variant || !("cost" in variant) || typeof variant.cost !== "number") {
+    return undefined;
+  }
+  return {
+    cost: variant.cost,
+    interval: "interval" in variant ? variant.interval : undefined,
+    currency: variant.currency.toLowerCase(),
+  };
 };

@@ -174,6 +174,23 @@ Resource names follow `infra/gcp` (`wasil-<environment>-*`); the commands use st
 - **Repo covers:** the production guard checks every one of these settings (`packages/api/src/production-config.ts`); secrets exist in [`infra/gcp/secrets.tf`](../../infra/gcp/secrets.tf).
 - **Missing:** owner only.
 
+#### Stripe prices to create (#902)
+
+Checkout finds each price by its `lookup_key`, which is the catalog variant id (`packages/billing/shared/src/config/index.ts`). Create one recurring price per row in test mode and live mode, under the plan's product, with that lookup key. Annual = 10 x monthly. USD prices get no tax (Brngt LLC is not VAT-registered); SAR prices are before 15% VAT.
+
+| Lookup key          | Amount     | Interval |
+| ------------------- | ---------- | -------- |
+| `starter-month-usd` | 39.00 USD  | month    |
+| `starter-year-usd`  | 390.00 USD | year     |
+| `growth-month-usd`  | 119.00 USD | month    |
+| `growth-year-usd`   | 1,190 USD  | year     |
+| `starter-month-sar` | 149.00 SAR | month    |
+| `starter-year-sar`  | 1,490 SAR  | year     |
+| `growth-month-sar`  | 449.00 SAR | month    |
+| `growth-year-sar`   | 4,490 SAR  | year     |
+
+Free (`free-month-sar`, `free-month-usd`) needs no Stripe price. Visitors see USD outside Saudi Arabia and SAR inside, by the trusted proxy's country header (`TRUSTED_PROXY_PROVIDER`); with no trusted header they see SAR, and either can switch by hand. Tests and CI never call Stripe.
+
 ### G15 Stripe test-mode run
 
 - **Do (Owner):** add Stripe test keys as secret versions; register the staging webhook. **Do (Agent):** the payment and refund checks from #839 (SQL run by the Owner inside the VPC, as in G5).

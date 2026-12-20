@@ -4,7 +4,12 @@ import { PLAN_ENTITLEMENTS } from "@workspace/billing";
 
 import { claims } from "~/config/claims";
 
-import { freeMonthsPerYear, getPricingPlans, priceBreakdown } from "./plans";
+import {
+  freeMonthsPerYear,
+  getPricingPlans,
+  priceBreakdown,
+  resolvePricingCurrency,
+} from "./plans";
 
 import type { Claims } from "~/config/claims";
 
@@ -83,5 +88,71 @@ describe("priceBreakdown (#590)", () => {
       withVat: 0,
       founding: null,
     });
+  });
+});
+
+describe("USD prices (#902)", () => {
+  const usd = getPricingPlans(undefined, undefined, "usd");
+
+  it("reads Free / Starter / Growth in USD, annual = 10 x monthly", () => {
+    expect(usd.map((p) => [p.id, p.monthly, p.yearly, p.currency])).toEqual([
+      ["free", 0, null, "USD"],
+      ["starter", 3_900, 39_000, "USD"],
+      ["growth", 11_900, 119_000, "USD"],
+    ]);
+    expect(usd.map((p) => p.variantIds)).toEqual([
+      { month: "free-month-usd", year: null },
+      { month: "starter-month-usd", year: "starter-year-usd" },
+      { month: "growth-month-usd", year: "growth-year-usd" },
+    ]);
+  });
+
+  it("keeps the same quotas and features as SAR", () => {
+    const sar = getPricingPlans();
+    expect(
+      usd.map((p) => [p.id, p.monthlyConversations, p.members, p.features]),
+    ).toEqual(
+      sar.map((p) => [p.id, p.monthlyConversations, p.members, p.features]),
+    );
+  });
+
+  it("adds no VAT to USD and keeps the Founding-50 price", () => {
+    const starter = usd.find((p) => p.id === "starter")!;
+    expect(priceBreakdown(starter.monthly, true, "USD")).toEqual({
+      net: 3_900,
+      withVat: null,
+      founding: 1_950,
+    });
+    expect(priceBreakdown(starter.yearly!, false, "USD")).toEqual({
+      net: 39_000,
+      withVat: null,
+      founding: null,
+    });
+  });
+});
+
+describe("resolvePricingCurrency (#902)", () => {
+  it("shows SAR in Saudi Arabia and USD elsewhere", () => {
+    expect(resolvePricingCurrency({ country: "SA" })).toBe("sar");
+    expect(resolvePricingCurrency({ country: "US" })).toBe("usd");
+    expect(resolvePricingCurrency({ country: null })).toBe("sar");
+  });
+
+  it("lets the visitor's manual choice win over the country", () => {
+    expect(resolvePricingCurrency({ requested: "usd", country: "SA" })).toBe(
+      "usd",
+    );
+    expect(resolvePricingCurrency({ requested: "SAR", country: "US" })).toBe(
+      "sar",
+    );
+  });
+
+  it("ignores an unknown currency in the URL", () => {
+    expect(resolvePricingCurrency({ requested: "eur", country: "US" })).toBe(
+      "usd",
+    );
+    expect(resolvePricingCurrency({ requested: ["usd"], country: "SA" })).toBe(
+      "usd",
+    );
   });
 });

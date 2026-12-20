@@ -8,7 +8,8 @@ export const formatPrice = (
     numberingSystem: "latn",
     style: "currency",
     currency: price.currency,
-    minimumFractionDigits: 0,
+    // Whole amounts bare ($39); others to the cent ($19.50, not $19.5).
+    minimumFractionDigits: price.amount % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(price.amount / 100);
 };

@@ -151,9 +151,14 @@ export const calculateRecurringDiscount = (variant: BillingConfigVariant) => {
     return null;
   }
 
+  // Only the same currency: a plan sells in SAR and USD (#902).
   const recurringVariants = plan.variants
     .filter(isRecurringVariant)
-    .filter((v) => v.type === variant.type);
+    .filter(
+      (v) =>
+        v.type === variant.type &&
+        v.currency.toLowerCase() === variant.currency.toLowerCase(),
+    );
 
   if (!recurringVariants.length) {
     return null;
