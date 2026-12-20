@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { logger } from "@workspace/shared/logger";
 
 import { loadArabicDialectSet } from "../evaluations/golden-arabic";
+import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
 import { contextualFollowUpQuery } from "./model-gateway";
 import {
   detectRewriteReasons,
@@ -595,6 +596,21 @@ describe("retrieveWithRewrite: follow-up fallback searched meanwhile (#617)", ()
     ]);
   });
 
+  it("answers from the visitor's own words when the fallback search fails", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      // The rewrite timed out: its fallback.
+      rewrite: async () => ["Fridays? and Saturdays?"],
+      retrieve: async (query) => {
+        if (query.startsWith("Fridays")) throw new Error("embedding 429");
+        return output([result(query, 0.8)]);
+      },
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual(["and Saturdays?"]);
+  });
+
   it("ignores a failed fallback search when the rewrite completes", async () => {
     const { retrieval } = await retrieveWithRewrite({
       query: "and Saturdays?",
@@ -624,6 +640,18 @@ describe("contextualFollowUpQuery", () => {
     expect(contextualFollowUpQuery([], "and Saturdays?")).toBe(
       "and Saturdays?",
     );
+  });
+
+  it("adds no withheld turn's placeholder (#606)", () => {
+    expect(
+      contextualFollowUpQuery(
+        [
+          { role: "user", content: WITHHELD_UNTRUSTED_TEXT },
+          { role: "assistant", content: "I could not verify that." },
+        ],
+        "and Saturdays?",
+      ),
+    ).toBe("and Saturdays?");
   });
 });
 

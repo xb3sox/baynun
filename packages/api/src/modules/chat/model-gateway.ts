@@ -30,6 +30,7 @@ import {
   promisesBookedSlot,
   scrubDirectives,
 } from "./directives";
+import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
 import { estimateChatPromptTokens } from "./prompt-budget";
 
 import type {
@@ -1496,7 +1497,9 @@ export function contextualFollowUpQuery(
   latestQuery: string,
 ): string {
   const prev = [...history].reverse().find((m) => m.role === "user")?.content;
-  return prev ? `${prev} ${latestQuery}` : latestQuery;
+  // A withheld turn (#606) holds only the placeholder: it adds no context.
+  if (!prev || prev.includes(WITHHELD_UNTRUSTED_TEXT)) return latestQuery;
+  return `${prev} ${latestQuery}`;
 }
 /** Output cap of the follow-up rewrite, as the first-turn one's (#617). */
 const MULTI_TURN_REWRITE_MAX_OUTPUT_TOKENS = 300;

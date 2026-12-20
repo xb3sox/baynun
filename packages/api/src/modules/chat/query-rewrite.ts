@@ -1074,9 +1074,11 @@ export async function retrieveWithRewrite(input: {
   // Unused when the rewrite differs: its failure must not go unhandled.
   original.catch(() => undefined);
   const { fallbackQuery } = input;
+  // A failed contextual search gives way to the visitor's own words: the
+  // turn never fails on the fallback alone.
   const fallback =
     fallbackQuery !== undefined && fallbackQuery !== input.query
-      ? input.retrieve(fallbackQuery)
+      ? input.retrieve(fallbackQuery).catch(() => original)
       : undefined;
   fallback?.catch(() => undefined);
   const searched = (query: string) =>
