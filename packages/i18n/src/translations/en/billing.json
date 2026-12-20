@@ -133,7 +133,7 @@
     },
     "growth": {
       "name": "Growth",
-      "description": "For growing teams that need insight and bookings"
+      "description": "For growing teams that need insight and appointment requests"
     }
   },
   "feature": {
@@ -143,7 +143,7 @@
     "whatsapp": "WhatsApp Business",
     "orderLookup": "Salla order status",
     "analytics": "Conversation analytics",
-    "appointments": "Appointment booking",
+    "appointments": "Appointment requests",
     "noBranding": "No Baynun badge"
   },
   "error": {
