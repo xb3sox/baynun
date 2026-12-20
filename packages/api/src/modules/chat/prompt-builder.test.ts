@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { isRefusalText } from "../evaluations/arabic-text";
+import { isDirectiveTurn } from "./directives";
 import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
 import { fitPromptBudget } from "./prompt-budget";
 import {
@@ -280,14 +282,23 @@ describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-sa
     directives: { timeZone: "Asia/Riyadh", now: new Date("2026-12-16") },
   });
 
-  it("keeps the refusal phrase verbatim for an English customer", () => {
+  it("keeps the refusal phrase whole, in the customer's language", () => {
     expect(prompt).toContain(
-      `respond ONLY with: "${refusalPhrase}" (copied exactly, word for word, whatever language the customer writes in`,
+      `respond ONLY with: "${refusalPhrase}" (word for word, with nothing added before or after it; when the customer writes in another language, write exactly that sentence translated faithfully into their language)`,
     );
-    expect(prompt).toMatch(/only the refusal phrase is always copied exactly/);
+    expect(prompt).toMatch(
+      /the refusal phrase is copied exactly, or translated faithfully into their language/,
+    );
     expect(prompt).toMatch(
       /friendly sentence[^\n]*except a refusal: that is the refusal phrase alone/,
     );
+    // A faithful English translation still scores as a refusal.
+    expect(
+      isRefusalText(
+        "Sorry, I couldn't verify that from the available sources.",
+        refusalPhrase,
+      ),
+    ).toBe(true);
   });
 
   it("asks for a citation on every fact, in every language", () => {
@@ -302,9 +313,21 @@ describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-sa
     );
   });
 
-  it("never hands off a question <context> answers, urgent ones included", () => {
+  it("hands off an explicit request for a person, even when <context> answers", () => {
+    // Codex review: "What is your refund policy? Please connect me to a person".
     expect(prompt).toMatch(
-      /HANDOFF:[^\n]*never hand off a question <context> answers, urgent ones included/,
+      /HANDOFF:[^\n]*a customer who asks for a person is always handed off/,
+    );
+    expect(
+      isDirectiveTurn(
+        "What is your refund policy? Please connect me to a person",
+      ),
+    ).toBe(true);
+  });
+
+  it("never hands off on its own, for urgency or missing information, what <context> answers", () => {
+    expect(prompt).toMatch(
+      /HANDOFF:[^\n]*never hand off on your own, for urgency or missing information, a question <context> answers/,
     );
   });
 });
