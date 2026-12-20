@@ -54,6 +54,8 @@ const renderable = (locale: string, state: Claims) => {
  */
 const PENDING_PATTERNS: Partial<Record<ClaimFlag, RegExp>> = {
   whatsappLive: /hasn't launched|لم نطلق/i,
+  pricesPublished:
+    /prices (?:are )?not published|aren't final|الأسعار لم تُنشر|لم تُعتمد/i,
   paymentsLive: /aren't final|still being decided|لم تُعتمد|قيد الإعداد/i,
 };
 
@@ -96,9 +98,10 @@ const allOn = Object.fromEntries(FLAGS.map((flag) => [flag, true])) as Record<
 >;
 
 describe("claims registry", () => {
-  it("ships with every claim off until it is verified", () => {
+  it("ships with only owner-approved claims on (#121)", () => {
     expect(claims).toEqual({
       whatsappLive: false,
+      pricesPublished: true,
       paymentsLive: false,
       zatcaLive: false,
       pdplReviewed: false,
@@ -126,6 +129,17 @@ describe("claims registry", () => {
 
   describe.each(["ar", "en"])("%s marketing copy", (locale) => {
     const strings = new Map(flatten(read(locale)));
+
+    it("states the Founding-50 terms as built (#121)", () => {
+      const founding = strings.get("landing.pricing.founding") ?? "";
+      for (const slot of ["stores", "date", "percent", "months"]) {
+        expect(founding).toContain(`{{${slot}}}`);
+      }
+      // Price locked for `FOUNDING_OFFER.months`; plan limits are not.
+      expect(founding).toMatch(/price locked|السعر ثابتًا/);
+      expect(founding).toMatch(/limits aren't locked|حدود الخطة غير ثابتة/);
+      expect(founding).not.toMatch(CLAIM_PATTERNS.paymentsLive);
+    });
 
     it("has both variants for every claim-backed key", () => {
       const missing = FLAGS.flatMap((flag) =>

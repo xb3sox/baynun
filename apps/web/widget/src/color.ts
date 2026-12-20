@@ -4,7 +4,7 @@ export const toTheme = (value?: string | null): Theme =>
   value === "light" || value === "dark" ? value : "auto";
 
 const LIGHT_TEXT = "#ffffff";
-const DARK_TEXT = "#171f28";
+const DARK_TEXT = "#141416";
 
 function luminance(hex: string): number {
   const channel = (offset: number) => {

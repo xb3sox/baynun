@@ -48,6 +48,7 @@
     "eval:cascade": "tsx src/modules/evaluations/run-cascade-eval-cli.ts",
     "eval:handoff": "tsx src/modules/evaluations/run-handoff-eval-cli.ts",
     "eval:outcome": "tsx src/modules/analysis/run-outcome-eval-cli.ts",
+    "eval:provider": "tsx src/modules/evaluations/run-live-eval-provider-cli.ts",
     "eval:ragas": "tsx src/modules/evaluations/run-benchmark-cli.ts",
     "eval:scenarios": "tsx src/modules/evaluations/run-scenario-suite-cli.ts",
     "eval:sessions": "tsx src/modules/evaluations/run-multi-session-cli.ts",

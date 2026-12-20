@@ -212,11 +212,14 @@ export async function runMultiSessionSuite(
         options.budget,
       )
     : undefined;
+  // The current contact's notes, one per reflected session (memory on).
+  let notes: (ContactReflection | null)[] = [];
   const reflect = reflector
     ? async (transcript: EvalTranscriptTurn[]) => {
         reflections.attempted += 1;
         const reflection = await reflector(transcript);
         if (reflection) reflections.stored += 1;
+        notes.push(reflection);
         return reflection;
       }
     : undefined;
@@ -265,6 +268,7 @@ export async function runMultiSessionSuite(
     const scores: MultiSessionScore[] = [];
     for (const scenario of suite.scenarios.slice(0, options.maxCases)) {
       let played: EvalTranscriptTurn[][];
+      notes = [];
       try {
         played = await playMultiSessionScenario({
           scenario,
@@ -284,7 +288,9 @@ export async function runMultiSessionSuite(
         if (!isEvalBudgetError(error)) throw error;
         break;
       }
-      scores.push(scoreMultiSession(scenario, played));
+      scores.push(
+        scoreMultiSession(scenario, played, memory ? notes : undefined),
+      );
     }
     return {
       suiteVersion: suite.version,
@@ -340,6 +346,11 @@ export function formatMultiSessionTable(report: MultiSessionReport): string {
     }`,
     `- **Repetition rate (lower is better):** ${summary.repetitionRate}`,
     `- **Memory recall:** ${summary.recallRate}`,
+    ...(report.memory
+      ? [
+          `- **Recall facts kept by the reflections:** ${report.scores.reduce((n, s) => n + (s.recallInMemory ?? 0), 0)} of ${report.scores.reduce((n, s) => n + s.recallExpected, 0)}`,
+        ]
+      : []),
     `- **Objections (${summary.objectionsRaised} raised of ${summary.objections}):** recognised ${summary.objectionRecognisedRate}, answered ${summary.objectionAnsweredRate}, evidenced ${summary.objectionEvidencedRate}`,
     "",
     "| Contact | Sessions | Repeated turns | Recall | Objection (recognised/answered/evidenced) |",

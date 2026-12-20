@@ -47,14 +47,14 @@ export function ChannelIcon({ channel }: { channel: Channel }) {
 
 const HANDLING_STYLE = {
   ai: { variant: "secondary", Icon: Icons.Bot },
-  waiting: { variant: "destructive", Icon: Icons.Headset },
+  waiting: { variant: "warning", Icon: Icons.Headset },
   human: { variant: "success", Icon: Icons.UserCheck },
   external: { variant: "outline", Icon: Icons.Plug },
   closed: { variant: "outline", Icon: Icons.CircleCheck },
 } satisfies Record<
   HandlingState,
   {
-    variant: "secondary" | "destructive" | "success" | "outline";
+    variant: "secondary" | "warning" | "success" | "outline";
     Icon: React.ComponentType<{ className?: string }>;
   }
 >;

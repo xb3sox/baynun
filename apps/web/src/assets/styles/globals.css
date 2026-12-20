@@ -4,24 +4,38 @@
 @source "../../../../../node_modules/streamdown/dist/*.js";
 
 /* Brand type stack (fonts load in modules/common/layout/base.tsx).
-   IBM Plex Sans Arabic leads and covers Arabic glyphs; Inter is the Latin
-   face. English pages lead with Inter and keep Plex for any Arabic text.
+   IBM Plex Sans Arabic leads and covers Arabic glyphs; Commissioner is the
+   Latin face. English pages lead with Commissioner and keep Plex for any
+   Arabic text.
 
    The real faces are named first, before the next/font variables: each
    variable is '"Face", "Face Fallback"', and the generated fallback is
    local(Arial) with no unicode-range (Next ignores adjustFontFallback:false
-   here). In 'var(--font-inter), var(--font-arabic)' that Arial fallback sat
+   here). In 'var(--font-latin), var(--font-arabic)' that Arial fallback sat
    ahead of Plex and drew every Arabic glyph on /en (#271 audit, P0). The
    variables stay after the names as the metric-adjusted fallbacks. */
 html {
   --font-sans:
-    "IBM Plex Sans Arabic", "Inter", var(--font-arabic), var(--font-inter),
-    ui-sans-serif, system-ui, sans-serif;
+    "IBM Plex Sans Arabic", "Commissioner", "System Arabic", var(--font-arabic),
+    var(--font-latin), ui-sans-serif, system-ui, sans-serif;
+}
+/* Arabic text on any page, first visit included. Plex loads
+   with `optional`, so a first visit keeps the fallback, and the generated
+   Arial fallbacks draw Arabic as a serif naskh. This face covers only the
+   Arabic blocks, from the system's sans Arabic, and sits ahead of them; Latin
+   fallback metrics are untouched (#885). */
+@font-face {
+  font-family: "System Arabic";
+  src:
+    local("Segoe UI"), local("SF Arabic"), local("Geeza Pro"),
+    local("Noto Sans Arabic"), local("Tahoma");
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
 html:not(:lang(ar)) {
   --font-sans:
-    "Inter", "IBM Plex Sans Arabic", var(--font-inter), var(--font-arabic),
-    ui-sans-serif, system-ui, sans-serif;
+    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Landing motion (#271). One easing (--ease-wasil) and one rise distance

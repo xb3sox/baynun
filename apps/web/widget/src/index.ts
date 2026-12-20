@@ -128,8 +128,22 @@ const icon = (d: string, cls = "") => {
   return svg;
 };
 const X_PATH = "M18 6 6 18M6 6l12 12";
-/** The Baynun mark ("Nun", docs/BRAND.md) on the 24 grid, for the footer. */
-const NUN_PATH = "M3.5 6.5V9a8.5 8.5 0 0 0 17 0V6.5M12 8h0";
+/** The Baynun mark ("Rotational Relay", docs/BRAND.md): its two arms, one colour, for the footer. */
+const MARK_PATHS = [
+  "M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z",
+  "M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z",
+];
+const mark = () => {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "10 10 80 80");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of MARK_PATHS) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  }
+  return svg;
+};
 const PHONE_PATH =
   "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z";
 const BOOK_PATH = "M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14";
@@ -641,7 +655,7 @@ function boot() {
       );
       if (branding.showPoweredBy !== false) {
         const foot = h("div", "foot", {}, t.powered);
-        foot.prepend(icon(NUN_PATH));
+        foot.prepend(mark());
         panel.appendChild(foot);
       }
       panel.appendChild(live);

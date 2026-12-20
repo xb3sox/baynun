@@ -463,7 +463,7 @@ function ContactsTable({ rows, hrefFor }: RowsProps) {
                   href={hrefFor(row.id)}
                   className="focus-visible:outline-ring block min-h-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                  <bdi>{contactLabel(row, t("contacts.guest"))}</bdi>
+                  <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
                 </Link>
               </TableCell>
               <TableCell>
@@ -507,7 +507,7 @@ function ContactsCards({ rows, hrefFor }: RowsProps) {
           >
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-semibold">
-                <bdi>{contactLabel(row, t("contacts.guest"))}</bdi>
+                <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
               </span>
               <WhatsAppBadge status={row.whatsappStatus} />
             </div>

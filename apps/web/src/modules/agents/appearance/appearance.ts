@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /** The widget's own default (`--p` in apps/web/widget/src/styles.css). */
-export const DEFAULT_WIDGET_COLOR = "#395097";
+export const DEFAULT_WIDGET_COLOR = "#2B2788";
 
 export const WIDGET_POSITIONS = ["bottom-right", "bottom-left"] as const;
 export type WidgetPosition = (typeof WIDGET_POSITIONS)[number];

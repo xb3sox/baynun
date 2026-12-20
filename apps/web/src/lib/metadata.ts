@@ -1,4 +1,5 @@
 import { config, getPathname, isKey } from "@workspace/i18n";
+import { BRAND_COLORS } from "@workspace/shared/constants";
 
 import { appConfig } from "~/config/app";
 import { getTranslation } from "~/lib/i18n";
@@ -106,7 +107,7 @@ export const generateDefaultMetadata = async ({
 
 export const DEFAULT_VIEWPORT: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafaf7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d131a" },
+    { media: "(prefers-color-scheme: light)", color: BRAND_COLORS.paper },
+    { media: "(prefers-color-scheme: dark)", color: BRAND_COLORS.ink },
   ],
 };

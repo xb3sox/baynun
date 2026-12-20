@@ -8,12 +8,12 @@
   },
   "contact": {
     "label": "Contact",
-    "title": "Get in touch with us today for support",
+    "title": "Talk to us",
     "cta": "Talk to sales",
     "description": "Reach us for assistance or feedback. We aim to reply within 4 hours during Saudi business hours.",
     "form": {
       "name": {
-        "placeholder": "John Doe"
+        "placeholder": "Your name"
       },
       "email": {
         "placeholder": "your@email.com"
@@ -162,7 +162,7 @@
       "members_other": "Up to {{formatted}} team members",
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
-      "founding": "Founding 50: the first {{stores}} stores that subscribe before {{date}} get {{percent}}% off for {{months}} months, monthly or yearly.",
+      "founding": "Founding 50: the first {{stores}} stores that start a paid plan before {{date}} get {{percent}}% off, with that price locked for {{months}} months, monthly or yearly. Plan limits aren't locked and may change.",
       "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
       "compare": {
         "title": "What each plan includes",

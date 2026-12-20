@@ -1,4 +1,4 @@
-import { BRAND } from "@workspace/shared/constants";
+import { BRAND, BRAND_COLORS } from "@workspace/shared/constants";
 
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
@@ -23,8 +23,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#fafaf7",
-    theme_color: "#395097",
+    background_color: BRAND_COLORS.paper,
+    theme_color: BRAND_COLORS.indigo,
     categories: ["business", "productivity"],
     icons: [
       {

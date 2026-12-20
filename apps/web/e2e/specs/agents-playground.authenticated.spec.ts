@@ -71,15 +71,11 @@ test("operator indexes a PDF, gets a cited answer in the Test tab and a strict-g
 
     // The verified citation shows the quoted passage beside the chat.
     await citation.click();
-    await expect(
-      panel.getByRole("heading", { name: "Verified Citations" }),
-    ).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Sources" })).toBeVisible();
     await expect(panel.locator("blockquote")).toContainText("30 days");
 
     // Strict grounding: an off-topic question is refused, not answered.
-    await panel
-      .getByRole("switch", { name: "Strict Grounding Threshold (0.75)" })
-      .click();
+    await panel.getByRole("switch", { name: "Strict mode" }).click();
     await composer.fill("Who won the 2022 World Cup?");
     await composer.press("Enter");
     await expect(

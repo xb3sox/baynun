@@ -21,6 +21,8 @@ const badgeVariants = cva(
           "text-destructive border-transparent bg-[color-mix(in_oklab,var(--destructive)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--destructive)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))]",
         success:
           "text-success border-transparent bg-[color-mix(in_oklab,var(--success)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--success)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--success)_10%,var(--card))]",
+        warning:
+          "text-warning border-transparent bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--warning)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--warning)_10%,var(--card))]",
         outline:
           "border-border text-foreground [a]:hover:bg-accent [a]:hover:text-accent-foreground",
         ghost:
