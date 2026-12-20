@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isRefusalText } from "../evaluations/arabic-text";
+import { GOLDEN_HANDBOOK_SECTIONS } from "../evaluations/golden-handbook";
 import { isDirectiveTurn } from "./directives";
 import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
 import { fitPromptBudget } from "./prompt-budget";
@@ -312,6 +313,44 @@ describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-sa
       /Answer the exact question the customer asked first/,
     );
   });
+
+  // #922: golden q19/q20/q34 were refused on live runs once rule 1 told the
+  // model to refuse when <context> lacked the exact detail asked for.
+  describe.each(["q19", "q20", "q34"])(
+    "partial context answers (golden %s, #922)",
+    (id) => {
+      const section = GOLDEN_HANDBOOK_SECTIONS.find((s) => s.id === id);
+      const casePrompt = buildGroundedSystemPrompt({
+        baseInstructions: "Answer using only the provided source excerpts.",
+        refusalPhrase: "I could not verify that from the available sources.",
+        chunks: [
+          {
+            chunkId: id,
+            sourceId: id,
+            score: 0.9,
+            sourceName: section?.heading,
+            content: section?.content ?? "",
+          },
+        ],
+      });
+
+      it("answers with what <context> says instead of refusing", () => {
+        expect(section).toBeDefined();
+        expect(casePrompt).toMatch(
+          /only part of it, or says how or where to get it[^\n]*answer with what it says/,
+        );
+        expect(casePrompt).toMatch(
+          /refusal phrase only when nothing in <context> answers the question/,
+        );
+      });
+
+      it("never tells the model to refuse a missing exact detail", () => {
+        expect(casePrompt).not.toMatch(
+          /if it does not, say so with a citation or use the refusal phrase/,
+        );
+      });
+    },
+  );
 
   it("hands off an explicit request for a person, even when <context> answers", () => {
     // Codex review: "What is your refund policy? Please connect me to a person".
