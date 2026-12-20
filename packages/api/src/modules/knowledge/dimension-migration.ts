@@ -16,6 +16,7 @@ import {
   calculateEmbeddingCostUsd,
   isMeteredEmbedding,
 } from "../chat/model-gateway";
+import { chunkEmbeddingText, hasChunkContextMark } from "./chunker";
 import {
   createDeterministicEmbeddingProvider,
   createOpenAIEmbeddingProvider,
@@ -439,15 +440,27 @@ async function backfillAgent(
   let lastChunkId = "";
   for (;;) {
     const batch = z
-      .array(z.object({ id: z.string(), content: z.string() }))
+      .array(
+        z.object({
+          id: z.string(),
+          content: z.string(),
+          heading: z.string().nullable(),
+          source_name: z.string().nullable(),
+          source_metadata: z.record(z.string(), z.unknown()).nullable(),
+        }),
+      )
       .parse(
+        // #623: each chunk is re-embedded in its source's chunk-context mode.
         await executor.execute(sql`
-          SELECT id, content FROM document_chunk
-          WHERE workspace_id = ${scope.workspaceId}
-            AND agent_id = ${scope.agentId}
-            AND embedding_next IS NULL
-            AND id > ${lastChunkId}
-          ORDER BY id
+          SELECT c.id, c.content, c.heading,
+            s.name AS source_name, s.metadata AS source_metadata
+          FROM document_chunk c
+          LEFT JOIN data_source s ON s.id = c.source_id
+          WHERE c.workspace_id = ${scope.workspaceId}
+            AND c.agent_id = ${scope.agentId}
+            AND c.embedding_next IS NULL
+            AND c.id > ${lastChunkId}
+          ORDER BY c.id
           LIMIT ${run.batchSize}`),
       );
     const lastRow = batch.at(-1);
@@ -469,7 +482,13 @@ async function backfillAgent(
 
     const embedded = await run.embedder.generateEmbeddings({
       workspaceId: scope.workspaceId,
-      texts: batch.map((chunk) => chunk.content),
+      texts: batch.map((chunk) =>
+        chunkEmbeddingText(
+          chunk.content,
+          { title: chunk.source_name, heading: chunk.heading },
+          hasChunkContextMark(chunk.source_metadata),
+        ),
+      ),
       model: plan.embeddingModel,
       dimensions: plan.embeddingDimensions,
     });
