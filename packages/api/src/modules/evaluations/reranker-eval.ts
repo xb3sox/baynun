@@ -1,4 +1,4 @@
-import type { IReranker } from "../core/contracts";
+import type { IReranker, RerankInput } from "../core/contracts";
 import type { RerankerMode } from "../retrieval/rerankers";
 import type { ArabicBenchmarkReport } from "./golden-arabic";
 
@@ -13,6 +13,7 @@ export const RERANKER_MAX_ADDED_P95_MS = 300;
 export interface RerankStats {
   latenciesMs: number[];
   errors: number;
+  timeouts: number;
   costUsd: number;
 }
 
@@ -26,29 +27,56 @@ export interface RerankerSummary {
   searches: number;
   p95Ms: number;
   errors: number;
+  timeouts: number;
   costUsd: number;
   costPerQueryUsd: number;
 }
 
 export function createRerankStats(): RerankStats {
-  return { latenciesMs: [], errors: 0, costUsd: 0 };
+  return { latenciesMs: [], errors: 0, timeouts: 0, costUsd: 0 };
 }
 
-/** Times every rerank call (the real duration, past any timeout). */
+/**
+ * Times every rerank call. A call still pending at `timeoutMs` is recorded
+ * at the timeout, as the search waits no longer (#617), so pending calls
+ * never drop out of the p95. `reserve` runs first: false skips the call.
+ */
 export function withRerankStats(
   reranker: IReranker,
   stats: RerankStats,
+  options: {
+    timeoutMs?: number;
+    reserve?: (input: RerankInput) => boolean;
+  } = {},
 ): IReranker {
   return {
     async rerank(input) {
+      if (options.reserve && !options.reserve(input)) {
+        stats.errors += 1;
+        throw new Error("Rerank skipped: token cap reached");
+      }
       const started = performance.now();
+      let recorded = false;
+      const record = (ms: number) => {
+        if (recorded) return;
+        recorded = true;
+        stats.latenciesMs.push(Math.round(ms));
+      };
+      const timer =
+        options.timeoutMs === undefined
+          ? undefined
+          : setTimeout(() => {
+              stats.timeouts += 1;
+              record(options.timeoutMs ?? 0);
+            }, options.timeoutMs);
       try {
         return await reranker.rerank(input);
       } catch (error) {
         stats.errors += 1;
         throw error;
       } finally {
-        stats.latenciesMs.push(Math.round(performance.now() - started));
+        clearTimeout(timer);
+        record(performance.now() - started);
       }
     },
   };
@@ -84,6 +112,7 @@ export function summarizeRerankerRun(input: {
     searches: input.stats.latenciesMs.length,
     p95Ms: p95(input.stats.latenciesMs),
     errors: input.stats.errors,
+    timeouts: input.stats.timeouts,
     costUsd: input.stats.costUsd,
     costPerQueryUsd: questions === 0 ? 0 : input.stats.costUsd / questions,
   };
@@ -123,11 +152,11 @@ export function formatRerankerComparison(
       ? `- **Winner: \`${winner.c.mode}\`** (set \`RETRIEVAL_RERANKER=${winner.c.mode}\`)`
       : "- **No reranker meets the target: ship with `RETRIEVAL_RERANKER` off**",
     "",
-    "| Reranker | Cases | Grounding | Δ | Ar → En grounding | Retrieval hit | Searches | p95 ms | Errors | Cost USD | USD / query |",
+    "| Reranker | Cases | Grounding | Δ | Ar → En grounding | Retrieval hit | Searches | p95 ms | Errors | Timeouts | Cost USD | USD / query |",
     "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...[baseline, ...candidates].map(
       (s) =>
-        `| ${s.mode} | ${s.cases} | ${pct(s.grounding)} | ${pts(s.grounding - baseline.grounding)} | ${pct(s.groundingArEn)} (${s.arEnCases}) | ${pct(s.retrievalHit)} | ${s.searches} | ${s.p95Ms} | ${s.errors} | ${s.costUsd.toFixed(4)} | ${s.costPerQueryUsd.toFixed(6)} |`,
+        `| ${s.mode} | ${s.cases} | ${pct(s.grounding)} | ${pts(s.grounding - baseline.grounding)} | ${pct(s.groundingArEn)} (${s.arEnCases}) | ${pct(s.retrievalHit)} | ${s.searches} | ${s.p95Ms} | ${s.errors} | ${s.timeouts} | ${s.costUsd.toFixed(4)} | ${s.costPerQueryUsd.toFixed(6)} |`,
     ),
     "",
   ].join("\n");

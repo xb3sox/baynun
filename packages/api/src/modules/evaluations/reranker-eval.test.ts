@@ -54,6 +54,14 @@ describe("p95", () => {
   });
 });
 
+const input = {
+  workspaceId: "org_x",
+  query: "q",
+  candidates: [],
+  topN: 1,
+  minScoreThreshold: 0,
+};
+
 describe("withRerankStats", () => {
   it("records latency, calls and errors of the wrapped reranker", async () => {
     const stats = createRerankStats();
@@ -63,19 +71,42 @@ describe("withRerankStats", () => {
         throw new Error("down");
       },
     };
-    const input = {
-      workspaceId: "org_x",
-      query: "q",
-      candidates: [],
-      topN: 1,
-      minScoreThreshold: 0,
-    };
     await withRerankStats(ok, stats).rerank(input);
     await expect(withRerankStats(bad, stats).rerank(input)).rejects.toThrow(
       "down",
     );
     expect(stats.latenciesMs).toHaveLength(2);
     expect(stats.errors).toBe(1);
+  });
+
+  it("records a pending call at the timeout, once", async () => {
+    const stats = createRerankStats();
+    const pending: Array<(value: []) => void> = [];
+    const slow: IReranker = {
+      rerank: () => new Promise((resolve) => pending.push(resolve)),
+    };
+    const call = withRerankStats(slow, stats, { timeoutMs: 10 }).rerank(input);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(stats.latenciesMs).toEqual([10]);
+    expect(stats.timeouts).toBe(1);
+    pending[0]?.([]);
+    await call;
+    expect(stats.latenciesMs).toEqual([10]);
+  });
+
+  it("skips the call when the reservation is refused", async () => {
+    const stats = createRerankStats();
+    let called = false;
+    const r: IReranker = {
+      rerank: async () => {
+        called = true;
+        return [];
+      },
+    };
+    await expect(
+      withRerankStats(r, stats, { reserve: () => false }).rerank(input),
+    ).rejects.toThrow("token cap");
+    expect(called).toBe(false);
   });
 });
 
@@ -84,7 +115,7 @@ describe("summarizeRerankerRun and verdict (#605)", () => {
   const off = summarizeRerankerRun({
     mode: "off",
     report: report([false, true, false, true]),
-    stats: { latenciesMs: [1, 1], errors: 0, costUsd: 0 },
+    stats: { latenciesMs: [1, 1], errors: 0, timeouts: 0, costUsd: 0 },
     arEnCaseIds: arEn,
   });
 
@@ -98,7 +129,12 @@ describe("summarizeRerankerRun and verdict (#605)", () => {
     const fast = summarizeRerankerRun({
       mode: "llm",
       report: report([true, true, false, true]),
-      stats: { latenciesMs: [200, 250], errors: 0, costUsd: 0.004 },
+      stats: {
+        latenciesMs: [200, 250],
+        errors: 0,
+        timeouts: 0,
+        costUsd: 0.004,
+      },
       arEnCaseIds: arEn,
     });
     const slow = { ...fast, mode: "embedding" as const, p95Ms: 900 };
@@ -116,7 +152,7 @@ describe("summarizeRerankerRun and verdict (#605)", () => {
     const flat = summarizeRerankerRun({
       mode: "llm",
       report: report([false, true, false, true]),
-      stats: { latenciesMs: [100], errors: 0, costUsd: 0.001 },
+      stats: { latenciesMs: [100], errors: 0, timeouts: 0, costUsd: 0.001 },
       arEnCaseIds: arEn,
     });
     expect(formatRerankerComparison(off, [flat])).toContain(
