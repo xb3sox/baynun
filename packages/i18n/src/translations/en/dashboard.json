@@ -3953,6 +3953,20 @@
       "revokeBody": "Requests using this key will be refused straight away. This cannot be undone.",
       "revoked": "Key revoked",
       "revokedBadge": "Revoked",
+      "expiry": {
+        "label": "Expires",
+        "options": {
+          "days30": "In 30 days",
+          "days90": "In 90 days",
+          "days365": "In 1 year",
+          "never": "Never"
+        },
+        "expiresOn": "Expires {{date}}",
+        "expiredOn": "Expired {{date}}",
+        "neverExpires": "Never expires",
+        "soonBadge": "Expires soon",
+        "expiredBadge": "Expired"
+      },
       "scopes": {
         "label": "What this key can do",
         "webhooksManage": "Manage webhooks (Zapier triggers)",

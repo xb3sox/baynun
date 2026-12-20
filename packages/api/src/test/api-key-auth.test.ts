@@ -12,6 +12,7 @@ import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
   apiKey,
+  auditEvent,
   message,
   organization,
   outboxEvent,
@@ -21,7 +22,7 @@ import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
 import { setTrustedProxyProviderForTest } from "../modules/abuse/rate-limiter";
-import { hashApiKey } from "../modules/public-api/api-keys";
+import { authenticateApiKey, hashApiKey } from "../modules/public-api/api-keys";
 import { PUBLIC_V1_OPENAPI } from "../modules/public-api/openapi";
 import { PUBLIC_V1_REQUESTS_PER_MINUTE } from "../modules/public-api/v1";
 
@@ -356,6 +357,105 @@ describe("API keys and public v1 messages (issue #75)", () => {
     expect(
       await statusOf(sendMessage(secret, { publicId: agentA, message: "hi" })),
     ).toBe(403);
+  });
+
+  it("expires keys: never by default, optional expiry, audited (#914)", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const byDefault = await createKey("Default expiry");
+    const never = await json<{ key: { id: string; expiresAt: string | null } }>(
+      call(owner, "POST", keysPath(orgA), {
+        name: "Never expires",
+        expiresInDays: null,
+      }),
+      201,
+    );
+    const quarter = await json<{ key: { id: string } }>(
+      call(owner, "POST", keysPath(orgA), {
+        name: "90 days",
+        expiresInDays: 90,
+      }),
+      201,
+    );
+    const month = await json<{ key: { id: string; expiresAt: string } }>(
+      call(owner, "POST", keysPath(orgA), {
+        name: "30 days",
+        expiresInDays: 30,
+      }),
+      201,
+    );
+
+    const rows = await db
+      .select()
+      .from(apiKey)
+      .where(
+        inArray(apiKey.id, [
+          byDefault.key.id,
+          never.key.id,
+          quarter.key.id,
+          month.key.id,
+        ]),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const days = (id: string) => {
+      const row = byId.get(id);
+      return row?.expiresAt
+        ? (row.expiresAt.getTime() - row.createdAt.getTime()) / DAY_MS
+        : null;
+    };
+    expect(days(byDefault.key.id)).toBeNull();
+    expect(days(quarter.key.id)).toBeCloseTo(90, 2);
+    expect(days(month.key.id)).toBeCloseTo(30, 2);
+    expect(days(never.key.id)).toBeNull();
+    expect(never.key.expiresAt).toBeNull();
+
+    const [audit] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.resourceId, month.key.id),
+          eq(auditEvent.action, "api_key.created"),
+        ),
+      );
+    expect(audit?.diff).toMatchObject({
+      expiresAt: byId.get(month.key.id)?.expiresAt?.toISOString(),
+    });
+
+    const list = await json<{
+      keys: { id: string; expiresAt: string | null }[];
+    }>(call(owner, "GET", keysPath(orgA)), 200);
+    const listed = new Map(list.keys.map((k) => [k.id, k.expiresAt]));
+    expect(listed.get(never.key.id)).toBeNull();
+    expect(listed.get(month.key.id)).toBe(month.key.expiresAt);
+
+    expect(
+      await statusOf(
+        call(owner, "POST", keysPath(orgA), { name: "x", expiresInDays: 7 }),
+      ),
+    ).toBe(422);
+  });
+
+  it("refuses an expired key with 401 api.unauthorized (#914)", async () => {
+    const { key, secret } = await createKey("Expiring");
+    const expiresAt = new Date("2030-01-01T00:00:00.000Z");
+    await db.update(apiKey).set({ expiresAt }).where(eq(apiKey.id, key.id));
+
+    // Fixed clock: valid up to the instant before expiry, refused from it on.
+    const authorization = `Bearer ${secret}`;
+    await expect(
+      authenticateApiKey(authorization, new Date(expiresAt.getTime() - 1)),
+    ).resolves.toMatchObject({ id: key.id });
+    await expect(
+      authenticateApiKey(authorization, expiresAt),
+    ).rejects.toMatchObject({ status: 401 });
+
+    await db
+      .update(apiKey)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(apiKey.id, key.id));
+    const res = await sendMessage(secret, { publicId: agentA, message: "hi" });
+    const body = await json<{ code: string }>(res, 401);
+    expect(body.code).toBe("api.unauthorized");
   });
 
   it("validates the body strictly", async () => {
