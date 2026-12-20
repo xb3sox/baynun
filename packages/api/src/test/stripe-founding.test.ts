@@ -15,6 +15,7 @@ const {
   takeSeat,
   deletedDiscounts,
   trueUps,
+  invoiceMetadata,
 } = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   reserve: vi.fn<
@@ -34,6 +35,8 @@ const {
     vi.fn<() => Promise<{ seat: number; startsAt?: Date | null } | null>>(),
   deletedDiscounts: [] as string[],
   trueUps: [] as Record<string, unknown>[],
+  // Metadata Stripe holds per invoice (what `invoices.retrieve` returns).
+  invoiceMetadata: new Map<string, Record<string, string>>(),
 }));
 
 vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
@@ -64,6 +67,7 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
         Promise.resolve({
           id,
           status: "active",
+          default_payment_method: "pm_sub",
           items: {
             data: [
               {
@@ -83,6 +87,15 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
       create: (params: Record<string, unknown>) => {
         trueUps.push({ invoice: params });
         return Promise.resolve({ id: "in_true_up" });
+      },
+      retrieve: (id: string) =>
+        Promise.resolve({ id, metadata: invoiceMetadata.get(id) ?? {} }),
+      update: (
+        id: string,
+        { metadata }: { metadata: Record<string, string> },
+      ) => {
+        invoiceMetadata.set(id, { ...invoiceMetadata.get(id), ...metadata });
+        return Promise.resolve({ id, metadata: invoiceMetadata.get(id) });
       },
       finalizeInvoice: (id: string) => {
         trueUps.push({ finalized: id });
@@ -195,6 +208,7 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     updateResults.length = 0;
     deletedDiscounts.length = 0;
     trueUps.length = 0;
+    invoiceMetadata.clear();
     ownSeat.mockReset().mockResolvedValue(null);
     takeSeat.mockReset().mockResolvedValue(null);
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -396,7 +410,13 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
         (at("2029-11-20T00:00:00Z") - at("2028-12-20T00:00:00Z")) / (365 * DAY);
       expect(amount).toBe(Math.round(19_500 * share));
       expect(trueUps).toEqual([
-        { invoice: expect.objectContaining({ customer: "cus" }) },
+        {
+          invoice: expect.objectContaining({
+            customer: "cus",
+            // Collected with the card the subscription pays with.
+            default_payment_method: "pm_sub",
+          }),
+        },
         {
           item: expect.objectContaining({
             invoice: "in_true_up",
@@ -408,6 +428,16 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
       ]);
       // Later invoices are at list price.
       expect(deletedDiscounts).toEqual(["sub_year"]);
+    });
+
+    it("a redelivered invoice.paid bills nothing again, even past Stripe's idempotency window", async () => {
+      const paid = invoice("2028-11-20T00:00:00Z", "2029-11-20T00:00:00Z");
+      const amount = await trueUpFoundingInvoice(paid);
+      expect(amount).toBeGreaterThan(0);
+      trueUps.length = 0;
+      // The redelivered event still carries the original discount amounts.
+      expect(await trueUpFoundingInvoice(paid)).toBe(0);
+      expect(trueUps).toEqual([]);
     });
 
     it("a yearly period inside the window keeps its discount", async () => {

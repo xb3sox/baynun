@@ -34,6 +34,9 @@ export const foundingCouponId = (planId: string) => `founding-50-${planId}`;
 /** Checkout session metadata key holding the founding variant id. */
 export const FOUNDING_METADATA_KEY = "founding";
 
+/** Paid invoice metadata key holding the id of its founding true-up. */
+export const TRUE_UP_METADATA_KEY = "founding_true_up";
+
 /** Stripe Checkout's longest session; a reservation is payable as long. */
 export const CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -169,6 +172,20 @@ export const trueUpFoundingInvoice = async (
   const amount = overDiscount(invoice.lines.data, seat.endsAt.getTime());
   if (amount <= 0) return 0;
 
+  // A redelivered event still carries the original discount amounts, and
+  // Stripe's idempotency keys expire: the paid invoice itself records its
+  // true-up (read fresh, not from the event), so it is billed once.
+  const current = await stripe().invoices.retrieve(invoice.id);
+  if (current.metadata?.[TRUE_UP_METADATA_KEY]) return 0;
+
+  // A one-off invoice is not tied to the subscription: give it the
+  // subscription's card, else Stripe falls back to the customer default.
+  const subscription = await stripe().subscriptions.retrieve(subscriptionId);
+  const paymentMethod =
+    typeof subscription.default_payment_method === "string"
+      ? subscription.default_payment_method
+      : subscription.default_payment_method?.id;
+
   const description = `Founding-50 discount beyond the ${FOUNDING_OFFER.months}-month window (invoice ${invoice.id})`;
   const trueUp = await stripe().invoices.create(
     {
@@ -178,6 +195,7 @@ export const trueUpFoundingInvoice = async (
       pending_invoice_items_behavior: "exclude",
       description,
       metadata: { [FOUNDING_METADATA_KEY]: invoice.id },
+      ...(paymentMethod && { default_payment_method: paymentMethod }),
     },
     { idempotencyKey: `founding-true-up-${invoice.id}` },
   );
@@ -191,7 +209,14 @@ export const trueUpFoundingInvoice = async (
     },
     { idempotencyKey: `founding-true-up-item-${invoice.id}` },
   );
-  await stripe().invoices.finalizeInvoice(trueUp.id);
+  // Marked before finalizing: a crash after this leaves a draft that
+  // `auto_advance` finalizes, never a second true-up.
+  await stripe().invoices.update(invoice.id, {
+    metadata: { [TRUE_UP_METADATA_KEY]: trueUp.id },
+  });
+  await stripe().invoices.finalizeInvoice(trueUp.id, undefined, {
+    idempotencyKey: `founding-true-up-finalize-${invoice.id}`,
+  });
   try {
     await stripe().subscriptions.deleteDiscount(subscriptionId);
   } catch (e) {
