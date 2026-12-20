@@ -340,6 +340,46 @@ describe("Phase 2 Slice 2: Onboarding, Resync, Business Hours, Triage, Leads, Fe
       .parse(await unchangedRes.json());
     expect(unchangedBody.unchanged).toBe(true);
 
+    // #623 (Codex on #925): the same text after the chunk-context flag
+    // flips is re-indexed in the new mode, not answered as unchanged.
+    const resyncSame = () =>
+      appRouter.request(
+        `${ORIGIN}/api/organizations/${orgId}/agents/${agentId}/sources/${firstSourceId}/resync`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: ORIGIN,
+            cookie: ownerCookie,
+          },
+          body: JSON.stringify({
+            content:
+              "Hardware devices include a 24-month replacement warranty with free courier pickup.",
+          }),
+        },
+      );
+    vi.stubEnv("KNOWLEDGE_CHUNK_CONTEXT", "true");
+    try {
+      const flippedRes = await resyncSame();
+      expect(flippedRes.status).toBe(202);
+      const [contextual] = await drainIngestionJobs(orgId);
+      expect(contextual?.status).toBe("ready");
+      const [marked] = await db
+        .select({ metadata: dataSource.metadata })
+        .from(dataSource)
+        .where(eq(dataSource.id, firstSourceId));
+      expect(marked?.metadata).toMatchObject({ chunkContext: true });
+      // Same text, same mode: unchanged again.
+      const sameModeRes = await resyncSame();
+      expect(sameModeRes.status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // Flag off again: back to bare vectors.
+    const offRes = await resyncSame();
+    expect(offRes.status).toBe(202);
+    await drainIngestionJobs(orgId);
+
     const updatedRes = await appRouter.request(
       `${ORIGIN}/api/organizations/${orgId}/agents/${agentId}/sources/${firstSourceId}/resync`,
       {
