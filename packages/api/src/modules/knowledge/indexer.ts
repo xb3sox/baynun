@@ -51,6 +51,7 @@ import {
 } from "../integrations/knowledge-sync";
 import { SALLA_SOURCE_INTEGRATION } from "../integrations/salla/service";
 import { ZID_SOURCE_INTEGRATION } from "../integrations/zid/service";
+import { chunkEmbeddingText } from "./chunker";
 import {
   crawlWebsite,
   isStorePolicyUrl,
@@ -1142,7 +1143,12 @@ export async function processSourceIngestion(
       });
       const batchTexts = parsed.chunks
         .slice(offset, offset + EMBEDDING_BATCH_SIZE)
-        .map((c) => c.content);
+        .map((c) =>
+          chunkEmbeddingText(c.content, {
+            title: effectiveSource.name,
+            heading: c.heading,
+          }),
+        );
       const batchOutput = await embedder.generateEmbeddings({
         workspaceId,
         texts: batchTexts,
