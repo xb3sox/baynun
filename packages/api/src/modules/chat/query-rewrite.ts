@@ -1029,6 +1029,19 @@ export function isSelfContainedFollowUp(
   );
 }
 
+/** `promise`, or `onLate()` once `ms` pass without it settling. */
+function withDeadline<T>(
+  promise: Promise<T>,
+  ms: number,
+  onLate: () => Promise<T>,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(onLate()), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * The `isGrounded` check of a first turn (#617): the original's search
  * clears the grounding bar on the sources the model will see (injected
@@ -1074,11 +1087,16 @@ export async function retrieveWithRewrite(input: {
   // Unused when the rewrite differs: its failure must not go unhandled.
   original.catch(() => undefined);
   const { fallbackQuery } = input;
-  // A failed contextual search gives way to the visitor's own words: the
-  // turn never fails on the fallback alone.
+  // A failed or stalled contextual search gives way to the visitor's own
+  // words: the turn never fails on the fallback alone, and never waits for
+  // it longer than for a reworded part (RETRIEVAL_PART_TIMEOUT_MS).
   const fallback =
     fallbackQuery !== undefined && fallbackQuery !== input.query
-      ? input.retrieve(fallbackQuery).catch(() => original)
+      ? withDeadline(
+          input.retrieve(fallbackQuery).catch(() => original),
+          RETRIEVAL_PART_TIMEOUT_MS,
+          () => original,
+        )
       : undefined;
   fallback?.catch(() => undefined);
   const searched = (query: string) =>

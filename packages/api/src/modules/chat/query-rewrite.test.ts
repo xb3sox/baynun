@@ -16,6 +16,7 @@ import {
   MAX_MERGED_SOURCES,
   mergeRetrievals,
   parseRewrittenQueries,
+  RETRIEVAL_PART_TIMEOUT_MS,
   retrieveForQueries,
   retrieveWithRewrite,
   rewriteFirstTurnQuery,
@@ -608,6 +609,24 @@ describe("retrieveWithRewrite: follow-up fallback searched meanwhile (#617)", ()
       limit: 5,
       fallbackQuery: "Fridays? and Saturdays?",
     });
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual(["and Saturdays?"]);
+  });
+
+  it("never waits on a stalled fallback search past the part deadline", async () => {
+    const started = Date.now();
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      rewrite: async () => ["Fridays? and Saturdays?"],
+      retrieve: (query) =>
+        query.startsWith("Fridays")
+          ? new Promise<RetrievalOutput>(() => undefined)
+          : delay(10, output([result(query, 0.8)])),
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    const waited = Date.now() - started;
+    expect(waited).toBeGreaterThanOrEqual(RETRIEVAL_PART_TIMEOUT_MS - 50);
+    expect(waited).toBeLessThan(RETRIEVAL_PART_TIMEOUT_MS + 500);
     expect(retrieval.chunks.map((c) => c.chunkId)).toEqual(["and Saturdays?"]);
   });
 
