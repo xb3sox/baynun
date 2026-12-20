@@ -24,21 +24,23 @@ Notes:
 
 ## Budget at the Founding-50 price
 
-Founding-50 = 50% off (#350). Monthly list: Starter **$39** / SAR 149, Growth **$119** / SAR 449 (#902); USD is the lower one (SAR 149 / 3.75 = $39.73). 50% margin ⇒ cost at full use ≤ 50% of the founding price.
+Founding-50 = 50% off (#350), on monthly and annual variants alike. List: Starter **$39** / SAR 149, Growth **$119** / SAR 449 (#902), pre-VAT; annual = 10 × monthly. The lowest revenue per month is the **annual USD** price: $390 / 12 = $32.50 (Starter), $1,190 / 12 = $99.17 (Growth); SAR at the 3.75 peg is slightly higher. 50% margin ⇒ cost at full use ≤ 50% of that founding price.
 
 Full-use cost = `defaultMonthlySpendCapUsd` (all metered AI spend) + `maxMonthlyVoiceMinutes` × $0.38.
 
-| Plan    | Founding price | Cost budget (50%) | Spend cap: now → proposed | Voice min: now → proposed | Full-use cost | Gross margin |
-| ------- | -------------- | ----------------- | ------------------------- | ------------------------- | ------------- | ------------ |
-| Starter | $19.50         | $9.75             | $100 → **$5**             | 100 → **10**              | $8.80         | 54.9%        |
-| Growth  | $59.50         | $29.75            | $1000 → **$15**           | 1,000 → **30**            | $26.40        | 55.6%        |
+| Plan    | Founding / month (annual, monthly) | Cost budget (50%, annual) | Spend cap: now → proposed | Voice min: now → proposed | Full-use cost | Margin (annual / monthly) |
+| ------- | ---------------------------------- | ------------------------- | ------------------------- | ------------------------- | ------------- | ------------------------- |
+| Starter | $16.25 / $19.50                    | $8.13                     | $100 → **$5**             | 100 → **8**               | $8.04         | 50.5% / 58.8%             |
+| Growth  | $49.58 / $59.50                    | $24.79                    | $1000 → **$12**           | 1,000 → **30**            | $23.40        | 52.8% / 60.7%             |
 
-Chat headroom: measured ~$0.0001 per reply (#903), so 5,000 / 100,000 monthly messages need ~$0.50 / ~$10, under the $5 / $15 caps.
+Chat headroom: measured ~$0.0001 per reply (#903), so 5,000 / 100,000 monthly messages need ~$0.50 / ~$10, under the $5 / $12 caps. The Starter cap stays at $5 (equal to Free) because the budget leaves no room above it.
+
+The test derives the budget from every catalog variant plus the #902 USD prices, so a price change re-checks these limits.
 
 ## Alternatives for the owner
 
-- **Voice as a paid add-on** (issue option): keep 10 / 30 minutes included, sell more at ≥ $0.76/min (2 × cost) or bundles.
-- **Web and inbound only, no outbound to mobiles**: at ~$0.06/min (+ inbound carrier fee) the same budget allows roughly 60 / 200 minutes.
+- **Voice as a paid add-on** (issue option): keep 8 / 30 minutes included, sell more at ≥ $0.76/min (2 × cost) or bundles.
+- **Web and inbound only, no outbound to mobiles**: at ~$0.06/min (+ inbound carrier fee) the same budget allows roughly 50 / 200 minutes.
 - A KSA carrier rate below Twilio's raises the minutes proportionally; `VOICE_COST_PER_MINUTE_USD` and the test in `packages/billing/shared/src/utils/test/entitlements.test.ts` enforce the margin.
 
 ## Out of scope

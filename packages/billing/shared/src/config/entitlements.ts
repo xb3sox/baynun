@@ -58,7 +58,7 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     allowHidePoweredBy: false,
     maxMonthlyWebLookups: 2_000,
     // #903 proposal (owner to confirm): docs/plans/voice-minute-cost.md.
-    maxMonthlyVoiceMinutes: 10,
+    maxMonthlyVoiceMinutes: 8,
     defaultMonthlySpendCapUsd: 5,
     workspaceRequestsPerMinute: 300,
   },
@@ -77,7 +77,7 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     maxMonthlyWebLookups: 20_000,
     // #903 proposal (owner to confirm): docs/plans/voice-minute-cost.md.
     maxMonthlyVoiceMinutes: 30,
-    defaultMonthlySpendCapUsd: 15,
+    defaultMonthlySpendCapUsd: 12,
     workspaceRequestsPerMinute: 1200,
   },
 };

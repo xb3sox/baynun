@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FOUNDING_OFFER } from "../../config";
+import { config, FOUNDING_OFFER } from "../../config";
 import {
   getPlanEntitlements,
   MIN_GROSS_MARGIN_AT_FULL_USE,
@@ -11,7 +11,11 @@ import {
   trialEndsAtFrom,
   VOICE_COST_PER_MINUTE_USD,
 } from "../../config/entitlements";
-import { BillingPlan } from "../../types";
+import { BillingPlan, RecurringInterval } from "../../types";
+
+/** USD per month from a price in minor units (SAR already at the 3.75 peg). */
+const perMonthUsd = (cents: number, interval: string) =>
+  cents / 100 / (interval === RecurringInterval.YEAR ? 12 : 1);
 
 describe("Billing Plan Entitlements", () => {
   it("defines monotonic entitlements across free, premium, and enterprise plans", () => {
@@ -80,17 +84,31 @@ describe("Billing Plan Entitlements", () => {
   });
 
   it("keeps paid plans at or above 50% gross margin at full use at the Founding-50 price (#903)", () => {
-    // Monthly list prices (#902): USD as sold, SAR pre-VAT at the 3.75 peg.
-    const paidPlans = [
-      { plan: BillingPlan.STARTER, monthlyUsd: Math.min(39, 149 / 3.75) },
-      { plan: BillingPlan.GROWTH, monthlyUsd: Math.min(119, 449 / 3.75) },
-    ];
+    // Lowest monthly revenue per plan: every catalog variant (SAR pre-VAT at
+    // the 3.75 peg, annual / 12) and the USD prices of #902 ($39 / $119,
+    // annual = 10 x monthly), all at the Founding-50 discount.
+    const usdMonthlyCents: Record<string, number> = {
+      [BillingPlan.STARTER]: 3_900,
+      [BillingPlan.GROWTH]: 11_900,
+    };
     expect(MIN_GROSS_MARGIN_AT_FULL_USE).toBe(0.5);
 
-    for (const { plan, monthlyUsd } of paidPlans) {
-      const limits = PLAN_ENTITLEMENTS[plan];
+    for (const plan of [BillingPlan.STARTER, BillingPlan.GROWTH]) {
+      const catalogPlan = config.plans.find(({ id }) => id === plan);
+      const usdCents = usdMonthlyCents[plan] ?? 0;
+      const revenuesUsd = [
+        perMonthUsd(usdCents, RecurringInterval.MONTH),
+        perMonthUsd(usdCents * 10, RecurringInterval.YEAR),
+        ...(catalogPlan?.variants ?? []).flatMap((variant) =>
+          "cost" in variant && "interval" in variant
+            ? [perMonthUsd(variant.cost / 3.75, variant.interval)]
+            : [],
+        ),
+      ];
+      expect(revenuesUsd.length).toBe(4);
       const foundingUsd =
-        (monthlyUsd * (100 - FOUNDING_OFFER.percentOff)) / 100;
+        (Math.min(...revenuesUsd) * (100 - FOUNDING_OFFER.percentOff)) / 100;
+      const limits = PLAN_ENTITLEMENTS[plan];
       const fullUseCostUsd =
         limits.defaultMonthlySpendCapUsd +
         limits.maxMonthlyVoiceMinutes * VOICE_COST_PER_MINUTE_USD;
