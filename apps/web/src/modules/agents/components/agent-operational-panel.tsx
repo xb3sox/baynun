@@ -235,7 +235,7 @@ export function AgentUnansweredInquiries({ agentId }: { agentId: string }) {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 font-medium break-words">
-                    <bdi>{inq.sampleQuestion}</bdi>
+                    <bdi dir="auto">{inq.sampleQuestion}</bdi>
                   </p>
                   <Badge variant="secondary" className="tabular-nums">
                     {t("agents.unanswered.timesAsked", {

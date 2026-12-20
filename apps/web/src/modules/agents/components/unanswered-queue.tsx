@@ -168,7 +168,7 @@ function InquiryItem({
     <li className="bg-card flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 font-medium break-words">
-          <bdi>{inquiry.sampleQuestion}</bdi>
+          <bdi dir="auto">{inquiry.sampleQuestion}</bdi>
         </p>
         <Badge variant="secondary" className="tabular-nums">
           {t("agents.unanswered.timesAsked", {

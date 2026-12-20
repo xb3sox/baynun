@@ -39,7 +39,7 @@ export default async function AuthLayout({
         {/* The image slot (login-04): the product on the Mirsal night stage. */}
         <aside
           aria-hidden
-          className="night dark hidden min-w-0 flex-col items-center justify-center px-10 py-12 lg:flex"
+          className="night dark hidden min-w-0 flex-col items-center justify-center overflow-clip px-10 py-12 lg:flex"
         >
           <AuthChatVignette />
         </aside>

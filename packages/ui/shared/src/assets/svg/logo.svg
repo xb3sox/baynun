@@ -1,4 +1,5 @@
-<!-- Baynun mark, direction A "Nun" (docs/BRAND.md): the bowl of ن with its dot. One colour; set it with text-primary. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48" fill="none">
-  <path d="M15 21V26A17 17 0 0 0 49 26V21" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="24" r="5.5" fill="currentColor"/>
+<!-- Baynun mark "Rotational Relay" (docs/BRAND.md): two half-turn arms handing over. Arm 1 follows the text colour, arm 2 is the primary colour. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 80 80" fill="none">
+  <path d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z" fill="currentColor"/>
+  <path d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z" fill="var(--primary)"/>
 </svg>

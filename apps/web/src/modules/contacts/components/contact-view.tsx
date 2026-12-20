@@ -124,7 +124,9 @@ function Contact(props: ContactProps) {
     <div className="flex w-full min-w-0 flex-col gap-6">
       {back}
       <PageHeader
-        title={<bdi>{contactLabel(detail, t("contacts.guest"))}</bdi>}
+        title={
+          <bdi dir="auto">{contactLabel(detail, t("contacts.guest"))}</bdi>
+        }
         description={t("contacts.detail.added", {
           date: formatDate(detail.createdAt, i18n.language),
         })}
@@ -867,7 +869,7 @@ function DuplicatesCard({
               className="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline"
             >
               <span className="truncate text-sm font-medium">
-                <bdi>{contactLabel(row, t("contacts.guest"))}</bdi>
+                <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
               </span>
               <ContactLines phone={row.phone} email={row.email} />
               <span className="text-muted-foreground text-xs">

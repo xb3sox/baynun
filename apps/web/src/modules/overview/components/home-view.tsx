@@ -774,11 +774,11 @@ function NeedsYouSection({
                 </time>
               )}
               <span className="min-w-0 truncate">
-                <bdi>{item.label}</bdi>
+                <bdi dir="auto">{item.label}</bdi>
               </span>
               {item.meta && (
                 <span className="text-muted-foreground max-w-[40%] flex-none truncate text-xs">
-                  <bdi>{item.meta}</bdi>
+                  <bdi dir="auto">{item.meta}</bdi>
                 </span>
               )}
             </TurboLink>

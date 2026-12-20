@@ -11,3 +11,10 @@ export const BRAND = {
   appUrl: "https://app.baynun.com",
   salesEmail: "sales@baynun.com",
 } as const;
+
+/** Browser chrome colours (manifest, `theme-color`): indigo and paper/ink. */
+export const BRAND_COLORS = {
+  indigo: "#2B2788",
+  paper: "#F7F5F0",
+  ink: "#141416",
+} as const;

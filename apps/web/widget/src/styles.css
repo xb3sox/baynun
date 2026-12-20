@@ -17,19 +17,19 @@
 }
 
 .w {
-  --bg: #fafaf7;
-  --card: #ffffff;
-  --fg: #171f28;
-  --mfg: #5e6771;
-  --bd: #dfded8;
-  --p: #395097;
-  --op: #fbfaf6;
-  --ring: #395097;
-  --ai: #ecf2fe;
-  --aifg: #273871;
-  --acc: #e9eefc;
-  --warn: #975800;
-  --err: #c9302d;
+  --bg: #f7f5f0;
+  --card: #f7f5f0;
+  --fg: #141416;
+  --mfg: #5d5952;
+  --bd: #e2ddd4;
+  --p: #2b2788;
+  --op: #f7f5f0;
+  --ring: #2b2788;
+  --ai: #ecebf6;
+  --aifg: #2b2788;
+  --acc: #ecebf6;
+  --warn: #8a5a19;
+  --err: #ba1a1a;
   --code: rgba(127, 127, 127, 0.16);
   color-scheme: light;
   font:
@@ -54,37 +54,37 @@
 }
 
 .w[data-t="dark"] {
-  --bg: #0d131a;
-  --card: #151c24;
-  --fg: #ecebe7;
-  --mfg: #9299a1;
-  --bd: #2a3139;
-  --p: #8da8f1;
-  --op: #0c111f;
-  --ring: #8da8f1;
-  --ai: #1c2338;
-  --aifg: #c9d7fa;
-  --acc: #232d47;
-  --warn: #dea143;
-  --err: #ea6a64;
+  --bg: #141416;
+  --card: #1c1c20;
+  --fg: #f7f5f0;
+  --mfg: #ada9a2;
+  --bd: #2a2a30;
+  --p: #a3a2ff;
+  --op: #0d006a;
+  --ring: #a3a2ff;
+  --ai: #26255a;
+  --aifg: #cfceff;
+  --acc: #26255a;
+  --warn: #e2b56e;
+  --err: #ffb4ab;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   .w[data-t="auto"] {
-    --bg: #0d131a;
-    --card: #151c24;
-    --fg: #ecebe7;
-    --mfg: #9299a1;
-    --bd: #2a3139;
-    --p: #8da8f1;
-    --op: #0c111f;
-    --ring: #8da8f1;
-    --ai: #1c2338;
-    --aifg: #c9d7fa;
-    --acc: #232d47;
-    --warn: #dea143;
-    --err: #ea6a64;
+    --bg: #141416;
+    --card: #1c1c20;
+    --fg: #f7f5f0;
+    --mfg: #ada9a2;
+    --bd: #2a2a30;
+    --p: #a3a2ff;
+    --op: #0d006a;
+    --ring: #a3a2ff;
+    --ai: #26255a;
+    --aifg: #cfceff;
+    --acc: #26255a;
+    --warn: #e2b56e;
+    --err: #ffb4ab;
     color-scheme: dark;
   }
 }
@@ -148,7 +148,7 @@
   color: var(--op);
   display: grid;
   place-items: center;
-  box-shadow: 0 10px 28px -8px rgba(13, 19, 26, 0.45);
+  box-shadow: 0 10px 28px -8px rgba(20, 20, 22, 0.45);
 }
 
 .launcher:focus-visible {
@@ -188,7 +188,7 @@
   background: var(--bg);
   border: 1px solid var(--bd);
   border-radius: 16px;
-  box-shadow: 0 24px 64px -16px rgba(13, 19, 26, 0.4);
+  box-shadow: 0 24px 64px -16px rgba(20, 20, 22, 0.4);
 }
 
 .head {
@@ -744,7 +744,8 @@
 .foot svg {
   width: 12px;
   height: 12px;
-  stroke-width: 4.5;
+  fill: currentColor;
+  stroke: none;
   vertical-align: -1px;
   margin-inline-end: 4px;
 }

@@ -253,6 +253,40 @@ describe("scoreMultiSession", () => {
   });
 });
 
+const note = (happened: string) => ({
+  happened,
+  why: "answered from the sources",
+  nextStep: "none",
+});
+
+describe("scoreMultiSession memory diagnostic (#603)", () => {
+  const played = [
+    [customer("كم سعر صندوق المجدول؟ اسمي أبو فهد"), agent("السعر ٢٠٠ [1]")],
+    [customer("كم رسوم التوصيل؟"), agent("التوصيل ٢٥ ريال [1]")],
+  ];
+
+  it("shows a recall fact the reflection dropped (why live recall was 0)", () => {
+    const score = scoreMultiSession(scenario, played, [
+      note("The customer asked about the price of a dates box"),
+    ]);
+    expect(score.recalled).toBe(0);
+    expect(score.recallInMemory).toBe(0);
+  });
+
+  it("counts a recall fact the reflection kept for the next session", () => {
+    const score = scoreMultiSession(scenario, played, [
+      note("أبو فهد سأل عن سعر صندوق المجدول"),
+    ]);
+    expect(score.recallInMemory).toBe(1);
+  });
+
+  it("leaves the field out with memory off", () => {
+    expect(scoreMultiSession(scenario, played)).not.toHaveProperty(
+      "recallInMemory",
+    );
+  });
+});
+
 describe("scoreMultiSession matching", () => {
   it("does not credit echoing a fact the customer restated in the session", () => {
     const score = scoreMultiSession(scenario, [

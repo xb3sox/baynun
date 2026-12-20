@@ -1,8 +1,8 @@
 import {
-  Alexandria,
-  IBM_Plex_Mono,
+  Albert_Sans,
+  Commissioner,
   IBM_Plex_Sans_Arabic,
-  Inter,
+  Source_Code_Pro,
 } from "next/font/google";
 
 import { getLanguageDirection } from "@workspace/i18n";
@@ -23,32 +23,32 @@ const arabic = IBM_Plex_Sans_Arabic({
   preload: false,
 });
 
-const inter = Inter({
+const latin = Commissioner({
   subsets: ["latin"],
   display: "optional",
-  variable: "--font-inter",
-  // Next still emits the "Inter Fallback" face (local Arial, which has Arabic
-  // glyphs); globals.css names Plex ahead of it, so it cannot draw Arabic.
+  variable: "--font-latin",
+  // Next still emits the "Commissioner Fallback" face (local Arial, which has
+  // Arabic glyphs); globals.css names Plex ahead of it, so it cannot draw Arabic.
   adjustFontFallback: false,
   preload: false,
 });
 
-const mono = IBM_Plex_Mono({
+const mono = Source_Code_Pro({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-mono",
-  weight: ["400", "500"],
+  weight: "500",
   preload: false,
 });
 
-// Display face for headings (brand, #60; Mirsal, #271): Alexandria, a heavy
-// geometric Arabic and Latin face (SIL OFL 1.1), self-hosted by next/font.
-// Variable, so one file covers the 700-800 headings. `optional`, not
+// Display face for headings (design system, #271/#873): Albert Sans, Latin
+// only (SIL OFL 1.1), self-hosted by next/font. Variable, so one file covers
+// the 500 and 600 headings; Arabic headings fall through to Plex. `optional`, not
 // `swap`: a late swap re-wraps the large hero heading and shifts the page
 // (CLS 0.18 on a throttled phone). If the face is not there within the block
-// period, the heading stays in Plex/Inter for that view.
-const display = Alexandria({
-  subsets: ["arabic", "latin"],
+// period, the heading stays in Plex/Commissioner for that view.
+const display = Albert_Sans({
+  subsets: ["latin"],
   variable: "--font-display",
   display: "optional",
   adjustFontFallback: false,
@@ -67,7 +67,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
       dir={getLanguageDirection(locale)}
       className={cn(
         arabic.variable,
-        inter.variable,
+        latin.variable,
         mono.variable,
         display.variable,
       )}

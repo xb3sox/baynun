@@ -69,7 +69,7 @@ function FlaggedSources({
               {/* Isolated, not `dir` on the line: a URL or an Arabic name
                   keeps the page's alignment instead of jumping sides. */}
               <span className="text-foreground font-medium">
-                <bdi>{source.name}</bdi>
+                <bdi dir="auto">{source.name}</bdi>
               </span>
               {source.flags.map((flag) => (
                 <FlagText
