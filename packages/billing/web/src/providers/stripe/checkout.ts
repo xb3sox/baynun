@@ -17,6 +17,12 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
+import {
+  FOUNDING_METADATA_KEY,
+  foundingCouponId,
+  reserveStripeFounding,
+  startStripeFoundingSeat,
+} from "./founding";
 import { toPaymentStatus } from "./mappers/to-billing-status";
 import { toCheckoutMode } from "./mappers/to-checkout-mode";
 import { getPriceIdByVariantId, toVariantId } from "./price";
@@ -84,6 +90,24 @@ const getCheckoutSession = async (sessionId: string) => {
   }
 };
 
+/** A paid Founding-50 checkout (#942) starts the workspace's seat. */
+const startFoundingIfPaid = async (
+  session: Stripe.Checkout.Session,
+  customerId: string,
+) => {
+  const variantId = session.metadata?.[FOUNDING_METADATA_KEY];
+  if (!variantId || session.payment_status === "unpaid") return;
+  const customer = await getCustomerByExternalId(customerId);
+  if (!customer) return;
+  await startStripeFoundingSeat({
+    referenceId: customer.referenceId,
+    sessionId: session.id,
+    subscriptionId: session.subscription as string | null,
+    variantId,
+    paidAt: new Date(),
+  });
+};
+
 export const checkoutStatusChangeHandler = async (
   session: Stripe.Checkout.Session,
 ) => {
@@ -100,6 +124,7 @@ export const checkoutStatusChangeHandler = async (
       id: session.subscription as string,
       customerId,
     });
+    await startFoundingIfPaid(session, customerId);
     return;
   }
 
@@ -177,6 +202,19 @@ export const checkout = async ({
     const code = discount?.code ? await getPromotionCode(discount.code) : null;
     const quantity = await getCheckoutQuantity({ variant, referenceId });
 
+    // Founding-50 (#942): the same seats as SAR; an eligible checkout gets
+    // the founding coupon instead of a typed code (one discount, as on SAR)
+    // and stays payable only while its reservation holds the seat.
+    const founding =
+      variant.model === BillingModel.RECURRING && "interval" in variant
+        ? await reserveStripeFounding(referenceId, variant.id, variant.interval)
+        : null;
+    const discounts = founding
+      ? [{ coupon: foundingCouponId(founding.planId) }]
+      : code
+        ? [{ promotion_code: code.id }]
+        : null;
+
     const session = await createCheckoutSession({
       mode: toCheckoutMode(variant.model),
       billing_address_collection: "required",
@@ -192,19 +230,24 @@ export const checkout = async ({
       ],
       success_url: redirect.success,
       cancel_url: redirect.cancel,
-      ...("trialDays" in variant && variant.trialDays
+      ...(("trialDays" in variant && variant.trialDays) || founding
         ? {
             subscription_data: {
-              trial_period_days: variant.trialDays,
+              ...("trialDays" in variant &&
+                variant.trialDays && {
+                  trial_period_days: variant.trialDays,
+                }),
+              // Marks a founding subscription's invoices for the true-up.
+              ...(founding && {
+                metadata: { [FOUNDING_METADATA_KEY]: variant.id },
+              }),
             },
           }
         : {}),
-      ...(code && {
-        discounts: [
-          {
-            promotion_code: code.id,
-          },
-        ],
+      ...(discounts && { discounts }),
+      ...(founding && {
+        expires_at: Math.ceil(founding.expiresAt.getTime() / 1000),
+        metadata: { [FOUNDING_METADATA_KEY]: variant.id },
       }),
     });
 

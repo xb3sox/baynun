@@ -4,6 +4,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { checkoutStatusChangeHandler } from "../checkout";
 import { env } from "../env";
+import { trueUpFoundingInvoice } from "../founding";
 import { subscriptionStatusChangeHandler } from "../subscription";
 import { STRIPE_SIGNATURE_HEADER } from "./constants";
 import { constructEvent } from "./event";
@@ -65,6 +66,17 @@ export const webhookHandler = async (
     case "checkout.session.completed":
       await callbacks?.onCheckoutSessionCompleted?.(event.data.object.id);
       await checkoutStatusChangeHandler(event.data.object);
+      break;
+
+    // A delayed payment (e.g. ACH) settles after the session completed
+    // unpaid; it starts the Founding-50 seat then (#942).
+    case "checkout.session.async_payment_succeeded":
+      await checkoutStatusChangeHandler(event.data.object);
+      break;
+
+    // A paid founding invoice reaching past the 24-month window (#942).
+    case "invoice.paid":
+      await trueUpFoundingInvoice(event.data.object);
       break;
   }
 

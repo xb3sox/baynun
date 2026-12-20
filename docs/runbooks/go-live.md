@@ -191,6 +191,21 @@ Checkout finds each price by its `lookup_key`, which is the catalog variant id (
 
 Free (`free-month-sar`, `free-month-usd`) needs no Stripe price. Visitors see USD outside Saudi Arabia and SAR inside, by the trusted proxy's country header (`TRUSTED_PROXY_PROVIDER`); with no trusted header they see SAR, and either can switch by hand. Tests and CI never call Stripe.
 
+#### Stripe coupons to create (Founding-50, #942)
+
+Checkout applies the Founding-50 offer by coupon id, one per paid plan; without it, an eligible store's checkout fails. Create both in test mode and live mode (Products → Coupons, or `stripe coupons create`):
+
+| ID (exact; set by hand) | Applies to (products) |
+| ----------------------- | --------------------- |
+| `founding-50-starter`   | Starter product only  |
+| `founding-50-growth`    | Growth product only   |
+
+Both: percentage discount `50` % off; duration multiple months (`repeating`), `24`; no redemption limits (the app caps seats at 50). The product restriction keeps the seat locked to its plan: after a plan change in the portal, the coupon no longer discounts the new plan.
+
+No promotion code is needed: the app attaches the coupon only to checkouts of stores holding a Founding-50 seat (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`). Keep its terms equal to `FOUNDING_OFFER`.
+
+The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides the subscription and `checkout.session.completed` events: `checkout.session.async_payment_succeeded` (delayed payments start the seat) and `invoice.paid`. On a paid founding invoice whose period ends after the seat's 24 months (a monthly → yearly switch late in the window, or a yearly renewal crossing it), the app bills back the discount on the time past month 24 on a new invoice and removes the coupon, so no time after month 24 stays discounted.
+
 ### G15 Stripe test-mode run
 
 - **Do (Owner):** add Stripe test keys as secret versions; register the staging webhook. **Do (Agent):** the payment and refund checks from #839 (SQL run by the Owner inside the VPC, as in G5).
