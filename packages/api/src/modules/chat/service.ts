@@ -164,6 +164,7 @@ import {
 import {
   isSelfContainedFollowUp,
   retrieveWithRewrite,
+  groundedFirstTurnCheck,
   rewriteFirstTurnQuery,
 } from "./query-rewrite";
 import { INTERACTIVE_METADATA_KEY } from "./quick-replies";
@@ -2137,14 +2138,21 @@ async function runGroundedChatTurn(
   })();
   // First turn (issue #616): Arabizi, dialect, typos or several questions
   // are rewritten before retrieval; a clean message costs no model call.
-  const rewriteFirstTurn = async (): Promise<string[]> => {
+  const rewriteFirstTurn = async (dropped: AbortSignal): Promise<string[]> => {
     const firstTurnRewrite = await rewriteFirstTurnQuery({
       query: latestUserMessage.content,
       tokenBudget: rewriteBudget,
-      abortSignal: input.abortSignal,
+      abortSignal: input.abortSignal
+        ? AbortSignal.any([input.abortSignal, dropped])
+        : dropped,
       onUsage: recordRewriteUsage,
     });
-    meter.add("rewrite", { durationMs: firstTurnRewrite.latencyMs });
+    // Dropped for a grounded search (#617): its time was not on the reply's
+    // path, and it is no fallback.
+    const wasDropped = dropped.aborted;
+    if (!wasDropped) {
+      meter.add("rewrite", { durationMs: firstTurnRewrite.latencyMs });
+    }
     if (firstTurnRewrite.status !== "skipped") {
       dispatchSpanNonBlocking(traceProvider, {
         workspaceId: input.workspaceId,
@@ -2154,7 +2162,7 @@ async function runGroundedChatTurn(
         model: firstTurnRewrite.model,
         input: { reasons: firstTurnRewrite.reasons },
         output: {
-          status: firstTurnRewrite.status,
+          status: wasDropped ? "dropped" : firstTurnRewrite.status,
           queryCount: firstTurnRewrite.queries.length,
         },
         durationMs: firstTurnRewrite.latencyMs,
@@ -2204,13 +2212,19 @@ async function runGroundedChatTurn(
     return [rewritten];
   };
   // The visitor's own words are searched while the rewrite runs (#617).
+  // First turn: a search of the visitor's own words that already clears the
+  // grounding bar drops the rewrite (#617).
+  const groundedFirstTurn =
+    priorHistory.length === 0
+      ? groundedFirstTurnCheck(latestUserMessage.content, calibratedThreshold)
+      : undefined;
   const { queries: retrievalQueries, retrieval } = await retrieveWithRewrite({
     query: latestUserMessage.content,
-    rewrite: async () =>
+    rewrite: async (dropped) =>
       isFlaggedQuery
         ? [latestUserMessage.content]
         : priorHistory.length === 0
-          ? rewriteFirstTurn()
+          ? rewriteFirstTurn(dropped)
           : modelHistory.length === 0
             ? [latestUserMessage.content]
             : rewriteFollowUp(),
@@ -2227,6 +2241,7 @@ async function runGroundedChatTurn(
           meter.add("retrieve", { promptTokens: tokens, costUsd }),
       }),
     limit: DEFAULT_RETRIEVAL_LIMIT,
+    isGrounded: groundedFirstTurn,
   });
 
   const visionSummaries = matchedAttachments

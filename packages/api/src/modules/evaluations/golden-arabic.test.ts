@@ -223,6 +223,23 @@ describe("scoreArabicDialectRun", () => {
     expect(formatArabicScoreTable(report)).not.toContain("## Retrieval");
   });
 
+  it("counts a rewrite dropped on a grounded search apart (#617)", () => {
+    expect(
+      summarizeQueryRewrites([
+        { status: "skipped", latencyMs: 0 },
+        { status: "rewritten", latencyMs: 300 },
+        { status: "dropped", latencyMs: 40 },
+      ]),
+    ).toMatchObject({
+      attempted: 1,
+      rewritten: 1,
+      fallbacks: 0,
+      dropped: 1,
+      skipped: 1,
+      maxLatencyMs: 300,
+    });
+  });
+
   it("summarizes the rewrites: attempted, fallbacks and added latency", () => {
     expect(
       summarizeQueryRewrites([
@@ -236,6 +253,7 @@ describe("scoreArabicDialectRun", () => {
       attempted: 3,
       rewritten: 1,
       fallbacks: 1,
+      dropped: 0,
       skipped: 1,
       meanLatencyMs: 117,
       p95LatencyMs: 200,

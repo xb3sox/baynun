@@ -146,6 +146,11 @@ export interface ArabicQueryRewriteSummary {
   rewritten: number;
   /** Timed out or failed: retrieved with the original question. */
   fallbacks: number;
+  /**
+   * Called, then dropped because the original question's search was
+   * already grounded (#617): billed, but not on the reply's path.
+   */
+  dropped?: number;
   skipped: number;
   meanLatencyMs: number;
   p95LatencyMs: number;
@@ -467,7 +472,10 @@ export function summarizeQueryRewrites(
   rewrites: ReadonlyArray<{ status: string; latencyMs: number }>,
   enabled = true,
 ): ArabicQueryRewriteSummary {
-  const attempted = rewrites.filter((r) => r.status !== "skipped");
+  const attempted = rewrites.filter(
+    (r) => r.status !== "skipped" && r.status !== "dropped",
+  );
+  const dropped = rewrites.filter((r) => r.status === "dropped").length;
   const latencies = attempted.map((r) => r.latencyMs).sort((a, b) => a - b);
   const mean =
     latencies.length === 0
@@ -480,7 +488,8 @@ export function summarizeQueryRewrites(
     fallbacks: attempted.filter(
       (r) => r.status === "aborted" || r.status === "errored",
     ).length,
-    skipped: rewrites.length - attempted.length,
+    dropped,
+    skipped: rewrites.length - attempted.length - dropped,
     meanLatencyMs: Math.round(mean),
     p95LatencyMs:
       latencies[Math.max(0, Math.ceil(latencies.length * 0.95) - 1)] ?? 0,
@@ -560,7 +569,7 @@ export function formatArabicScoreTable(report: ArabicBenchmarkReport): string {
       "## First-turn query rewrite",
       "",
       rewrite.enabled
-        ? `- Attempted ${rewrite.attempted}, rewritten ${rewrite.rewritten}, fallbacks ${rewrite.fallbacks}, skipped as clean ${rewrite.skipped}`
+        ? `- Attempted ${rewrite.attempted}, rewritten ${rewrite.rewritten}, fallbacks ${rewrite.fallbacks}, dropped on a grounded search ${rewrite.dropped ?? 0}, skipped as clean ${rewrite.skipped}`
         : "- Disabled (`--no-query-rewrite`)",
       ...(rewrite.enabled
         ? [

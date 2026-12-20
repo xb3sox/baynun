@@ -30,6 +30,7 @@ import {
   interpolatePromptVariables,
 } from "../chat/prompt-builder";
 import {
+  groundedFirstTurnCheck,
   isSelfContainedFollowUp,
   retrieveWithRewrite,
   rewriteFirstTurnQuery,
@@ -195,11 +196,12 @@ export async function createAgentResponder(input: {
     // visitor's own words are searched while it runs (#617).
     const { retrieval: retrieved } = await retrieveWithRewrite({
       query: message,
-      rewrite: async () =>
+      rewrite: async (dropped) =>
         priorHistory.length === 0
           ? (
               await rewriteFirstTurnQuery({
                 query: message,
+                abortSignal: dropped,
                 onUsage: recordRewriteUsage,
               })
             ).queries
@@ -220,6 +222,10 @@ export async function createAgentResponder(input: {
           scoreThreshold: DEFAULT_CALIBRATED_THRESHOLD,
         }),
       limit: DEFAULT_RETRIEVAL_LIMIT,
+      isGrounded:
+        priorHistory.length === 0
+          ? groundedFirstTurnCheck(message, DEFAULT_CALIBRATED_THRESHOLD)
+          : undefined,
     });
     const retrieval = {
       ...retrieved,

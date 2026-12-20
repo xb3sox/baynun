@@ -31,6 +31,7 @@ import { parseDirectives } from "../chat/directives";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
 import {
+  groundedFirstTurnCheck,
   retrieveWithRewrite,
   rewriteFirstTurnQuery,
 } from "../chat/query-rewrite";
@@ -1103,10 +1104,11 @@ export async function runArabicDialectBenchmark(
       // with the question's own words searched meanwhile (#617).
       const { retrieval } = await retrieveWithRewrite({
         query: question,
-        rewrite: async () => {
+        rewrite: async (dropped) => {
           if (!queryRewrite) return [question];
           const rewrite = await rewriteFirstTurnQuery({
             query: question,
+            abortSignal: dropped,
             // Charged after it runs: a rewrite is small, so the cap can be
             // passed by at most one rewrite.
             onUsage: async (usage) => {
@@ -1116,7 +1118,13 @@ export async function runArabicDialectBenchmark(
               turn.addCost(usage.estimatedCostUsd);
             },
           });
-          rewrites.push(rewrite);
+          // Dropped for a grounded original search (#617): billed, but not
+          // on the reply's path and not a fallback.
+          rewrites.push(
+            dropped.aborted
+              ? { status: "dropped", latencyMs: rewrite.latencyMs }
+              : rewrite,
+          );
           return rewrite.queries;
         },
         retrieve: (query) =>
@@ -1127,6 +1135,7 @@ export async function runArabicDialectBenchmark(
             scoreThreshold,
           }),
         limit: DEFAULT_RETRIEVAL_LIMIT,
+        isGrounded: groundedFirstTurnCheck(question, scoreThreshold),
       });
       const retrievedChunkIds = retrieval.chunks.flatMap((c) => {
         const id = chunkIdByContent.get(c.content);
