@@ -81,6 +81,24 @@ for (const { locale } of MATRIX_LOCALES) {
     }
     expect(reached, `CTA focused within ${MAX_TABS} Tab presses`).toBe(true);
   });
+
+  // c15t ships its legal links with `outline: none` (#271, WCAG 2.4.7).
+  test(`${locale} consent banner links show a focus ring`, async ({ page }) => {
+    await page.goto(localized("/auth/login", locale));
+    const link = page.getByTestId("consent-banner-legal-link-privacyPolicy");
+    await expect(link).toBeVisible();
+
+    let reached = false;
+    for (let i = 0; i < MAX_TABS && !reached; i++) {
+      await page.keyboard.press("Tab");
+      reached = await link.evaluate(
+        (element) => element === document.activeElement,
+      );
+    }
+    expect(reached, `link focused within ${MAX_TABS} Tab presses`).toBe(true);
+    await expect(link).toHaveCSS("outline-style", "solid");
+    await expect(link).toHaveCSS("outline-width", "2px");
+  });
 }
 
 test.describe("mobile (375px)", () => {
