@@ -17,13 +17,15 @@ import { stripe } from "./sdk";
 /**
  * Founding-50 on Stripe (#942), with the same seats as Moyasar (#689): a
  * checkout reserves a seat through `reserveFoundingCheckout`, and an
- * eligible one carries this coupon, which the owner creates in Stripe
+ * eligible one carries its plan's coupon, which the owner creates in Stripe
  * (docs/runbooks/go-live.md): `FOUNDING_OFFER.percentOff`% off, repeating
- * for `FOUNDING_OFFER.months` months. Stripe applies it to every invoice
- * in that window, monthly or yearly, then the subscription renews at list
- * price. The paid checkout starts the seat.
+ * for `FOUNDING_OFFER.months` months, applying only to that plan's product.
+ * Stripe applies it to every invoice in that window, monthly or yearly,
+ * then the subscription renews at list price. A seat is locked to its plan
+ * (`isFoundingPeriod`): after a plan change in the portal the coupon no
+ * longer applies. The paid checkout starts the seat.
  */
-export const FOUNDING_COUPON_ID = "founding-50";
+export const foundingCouponId = (planId: string) => `founding-50-${planId}`;
 
 /** Checkout session metadata key holding the founding variant id. */
 export const FOUNDING_METADATA_KEY = "founding";
@@ -45,7 +47,9 @@ export const reserveStripeFounding = async (
   variantId: string,
   interval: "day" | "week" | "month" | "year",
   now: Date = new Date(),
-): Promise<{ expiresAt: Date } | null> => {
+): Promise<{ planId: string; expiresAt: Date } | null> => {
+  const planId = planOfVariant(variantId);
+  if (!planId) return null;
   const quote = await db.transaction((tx) =>
     reserveFoundingCheckout(tx, referenceId, variantId, {
       now,
@@ -55,6 +59,7 @@ export const reserveStripeFounding = async (
   );
   if (!quote.isFounding || !quote.payableUntil) return null;
   return {
+    planId,
     expiresAt: new Date(
       Math.max(
         quote.payableUntil.getTime(),

@@ -191,17 +191,16 @@ Checkout finds each price by its `lookup_key`, which is the catalog variant id (
 
 Free (`free-month-sar`, `free-month-usd`) needs no Stripe price. Visitors see USD outside Saudi Arabia and SAR inside, by the trusted proxy's country header (`TRUSTED_PROXY_PROVIDER`); with no trusted header they see SAR, and either can switch by hand. Tests and CI never call Stripe.
 
-#### Stripe coupon to create (Founding-50, #942)
+#### Stripe coupons to create (Founding-50, #942)
 
-Checkout applies the Founding-50 offer by coupon id; without it, an eligible store's checkout fails. Create it once in test mode and live mode (Products → Coupons, or `stripe coupons create`):
+Checkout applies the Founding-50 offer by coupon id, one per paid plan; without it, an eligible store's checkout fails. Create both in test mode and live mode (Products → Coupons, or `stripe coupons create`):
 
-| Field               | Value                                 |
-| ------------------- | ------------------------------------- |
-| ID                  | `founding-50` (exact; set it by hand) |
-| Type                | Percentage discount, `50` % off       |
-| Duration            | Multiple months (`repeating`), `24`   |
-| Currency / products | Any (all plan prices)                 |
-| Redemption limits   | None (the app caps seats at 50)       |
+| ID (exact; set by hand) | Applies to (products) |
+| ----------------------- | --------------------- |
+| `founding-50-starter`   | Starter product only  |
+| `founding-50-growth`    | Growth product only   |
+
+Both: percentage discount `50` % off; duration multiple months (`repeating`), `24`; no redemption limits (the app caps seats at 50). The product restriction keeps the seat locked to its plan: after a plan change in the portal, the coupon no longer discounts the new plan.
 
 No promotion code is needed: the app attaches the coupon only to checkouts of stores holding a Founding-50 seat (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`). Keep its terms equal to `FOUNDING_OFFER`.
 

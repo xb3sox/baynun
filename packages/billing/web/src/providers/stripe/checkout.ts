@@ -18,8 +18,8 @@ import { HttpException } from "@workspace/shared/utils";
 import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
 import {
-  FOUNDING_COUPON_ID,
   FOUNDING_METADATA_KEY,
+  foundingCouponId,
   reserveStripeFounding,
   startStripeFoundingSeat,
 } from "./founding";
@@ -210,7 +210,7 @@ export const checkout = async ({
         ? await reserveStripeFounding(referenceId, variant.id, variant.interval)
         : null;
     const discounts = founding
-      ? [{ coupon: FOUNDING_COUPON_ID }]
+      ? [{ coupon: foundingCouponId(founding.planId) }]
       : code
         ? [{ promotion_code: code.id }]
         : null;

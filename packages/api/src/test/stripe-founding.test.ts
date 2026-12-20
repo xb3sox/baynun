@@ -142,8 +142,8 @@ const { checkout, checkoutStatusChangeHandler } =
   await vi.importActual<StripeCheckout>(
     "../../../billing/web/src/providers/stripe/checkout",
   );
-const { FOUNDING_COUPON_ID } = await vi.importActual<{
-  FOUNDING_COUPON_ID: string;
+const { foundingCouponId } = await vi.importActual<{
+  foundingCouponId: (planId: string) => string;
 }>("../../../billing/web/src/providers/stripe/founding");
 
 const NOW = new Date("2026-12-20T12:00:00Z");
@@ -192,7 +192,9 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     );
     const session = lastSession();
     // The founding coupon replaces any typed code: one discount, as on SAR.
-    expect(session.discounts).toEqual([{ coupon: FOUNDING_COUPON_ID }]);
+    expect(session.discounts).toEqual([{ coupon: "founding-50-starter" }]);
+    // One coupon per plan: Stripe only discounts the plan the seat is on.
+    expect(foundingCouponId("growth")).toBe("founding-50-growth");
     // The checkout is payable only while its reservation holds the seat.
     expect(session.expires_at).toBe((NOW.getTime() + 20 * HOUR) / 1000);
     expect(session.metadata).toEqual({ founding: "starter-month-usd" });
