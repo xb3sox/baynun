@@ -252,8 +252,13 @@ describe("first-turn query rewrite in the chat (issue #616)", () => {
     await drain(res);
     expect(spy.rewritePrompts).toHaveLength(1);
     expect(spy.rewritePrompts[0]).toContain("Follow-up:");
-    // The visitor's own words are searched while the rewrite runs (#617);
-    // the rewritten query's search is the one the model sees.
-    expect(spy.queries).toEqual(["and Saturdays?", FOLLOW_UP_TEXT]);
+    // The visitor's own words and the contextual fallback are searched
+    // while the rewrite runs (#617); the rewritten query's search is the
+    // one the model sees.
+    expect(spy.queries).toEqual([
+      "and Saturdays?",
+      "When are you open on Fridays? and Saturdays?",
+      FOLLOW_UP_TEXT,
+    ]);
   }, 30_000);
 });

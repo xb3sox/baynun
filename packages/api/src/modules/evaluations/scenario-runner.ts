@@ -23,6 +23,7 @@ import {
 } from "../chat/injection-guard";
 import {
   createDefaultModelGateway,
+  contextualFollowUpQuery,
   rewriteMultiTurnQuery,
 } from "../chat/model-gateway";
 import {
@@ -194,6 +195,12 @@ export async function createAgentResponder(input: {
     // As the chat: the first turn gets the first-turn rewrite (#616), a
     // follow-up the multi-turn one unless it is self-contained, and the
     // visitor's own words are searched while it runs (#617).
+    // As the chat: a follow-up that needs rewriting has its contextual query
+    // searched meanwhile, the rewrite's fallback (#617).
+    const followUpFallback =
+      priorHistory.length > 0 && !isSelfContainedFollowUp(message, priorHistory)
+        ? contextualFollowUpQuery(priorHistory, message)
+        : undefined;
     const { retrieval: retrieved } = await retrieveWithRewrite({
       query: message,
       rewrite: async (dropped) =>
@@ -211,6 +218,7 @@ export async function createAgentResponder(input: {
                 await rewriteMultiTurnQuery({
                   history: priorHistory,
                   latestQuery: message,
+                  fallbackQuery: followUpFallback,
                   onUsage: recordRewriteUsage,
                 }),
               ],
@@ -226,6 +234,7 @@ export async function createAgentResponder(input: {
         priorHistory.length === 0
           ? groundedFirstTurnCheck(message, DEFAULT_CALIBRATED_THRESHOLD)
           : undefined,
+      fallbackQuery: followUpFallback,
     });
     const retrieval = {
       ...retrieved,

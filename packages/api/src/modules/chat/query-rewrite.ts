@@ -313,9 +313,9 @@ const REWRITE_SYSTEM = [
 
 /**
  * First-turn rewrite deadline (#617). The original query is searched
- * meanwhile, so a timeout costs the same answer at less time; a follow-up
- * rewrite keeps the longer REWRITE_TIMEOUT_MS (its original is a poor
- * substitute).
+ * meanwhile, so a timeout costs the same answer at less time. A follow-up
+ * rewrite gets the longer REWRITE_TIMEOUT_MS: its bare words are a poor
+ * substitute, so its fallback is the contextual query instead.
  */
 export const FIRST_TURN_REWRITE_TIMEOUT_MS = 800;
 
@@ -1064,10 +1064,27 @@ export async function retrieveWithRewrite(input: {
   retrieve: (query: string) => Promise<RetrievalOutput>;
   limit: number;
   isGrounded?: (retrieval: RetrievalOutput) => boolean;
+  /**
+   * Follow-up (#617): the rewrite's fallback query, also searched while it
+   * runs, so a timed-out or failed rewrite waits for no further search.
+   */
+  fallbackQuery?: string;
 }): Promise<{ queries: string[]; retrieval: RetrievalOutput }> {
   const original = input.retrieve(input.query);
   // Unused when the rewrite differs: its failure must not go unhandled.
   original.catch(() => undefined);
+  const { fallbackQuery } = input;
+  const fallback =
+    fallbackQuery !== undefined && fallbackQuery !== input.query
+      ? input.retrieve(fallbackQuery)
+      : undefined;
+  fallback?.catch(() => undefined);
+  const searched = (query: string) =>
+    query === input.query
+      ? original
+      : fallback && query === fallbackQuery
+        ? fallback
+        : input.retrieve(query);
   const dropRewrite = new AbortController();
   const rewritten = input.rewrite(dropRewrite.signal);
   const { isGrounded } = input;
@@ -1091,10 +1108,6 @@ export async function retrieveWithRewrite(input: {
     }
   }
   const queries = await rewritten;
-  const retrieval = await retrieveForQueries(
-    queries,
-    (query) => (query === input.query ? original : input.retrieve(query)),
-    input.limit,
-  );
+  const retrieval = await retrieveForQueries(queries, searched, input.limit);
   return { queries, retrieval };
 }

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { logger } from "@workspace/shared/logger";
 
 import { loadArabicDialectSet } from "../evaluations/golden-arabic";
+import { contextualFollowUpQuery } from "./model-gateway";
 import {
   detectRewriteReasons,
   FIRST_TURN_REWRITE_TIMEOUT_MS,
@@ -549,6 +550,80 @@ describe("retrieveWithRewrite: grounded first turn drops the rewrite (#617)", ()
     });
     expect(seen.aborted).toBe(false);
     expect(queries).toEqual(["opening hours on friday"]);
+  });
+});
+
+describe("retrieveWithRewrite: follow-up fallback searched meanwhile (#617)", () => {
+  it("a timed-out rewrite falls back to the contextual search with no further wait", async () => {
+    const searched: string[] = [];
+    const started = Date.now();
+    const { queries, retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      // The rewrite times out and returns its fallback.
+      rewrite: () => delay(80, ["Fridays? and Saturdays?"]),
+      retrieve: (query) => {
+        searched.push(query);
+        return delay(60, output([result(query, 0.8)]));
+      },
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    // Both searched at once, nothing after the rewrite: about 80 ms, not 140.
+    expect(Date.now() - started).toBeLessThan(130);
+    expect(searched).toEqual(["and Saturdays?", "Fridays? and Saturdays?"]);
+    expect(queries).toEqual(["Fridays? and Saturdays?"]);
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual([
+      "Fridays? and Saturdays?",
+    ]);
+  });
+
+  it("a completed rewrite is searched as before; the fallback search is unused", async () => {
+    const searched: string[] = [];
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      rewrite: async () => ["opening hours on saturday"],
+      retrieve: async (query) => {
+        searched.push(query);
+        return output([result(query, 0.8)]);
+      },
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    expect(searched).toContain("opening hours on saturday");
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual([
+      "opening hours on saturday",
+    ]);
+  });
+
+  it("ignores a failed fallback search when the rewrite completes", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      rewrite: async () => ["opening hours on saturday"],
+      retrieve: async (query) => {
+        if (query.startsWith("Fridays")) throw new Error("db blip");
+        return output([result(query, 0.8)]);
+      },
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    expect(retrieval.chunks).toHaveLength(1);
+  });
+});
+
+describe("contextualFollowUpQuery", () => {
+  it("puts the visitor's previous message before the follow-up", () => {
+    expect(
+      contextualFollowUpQuery(
+        [
+          { role: "user", content: "When are you open on Fridays?" },
+          { role: "assistant", content: "From 4pm." },
+        ],
+        "and Saturdays?",
+      ),
+    ).toBe("When are you open on Fridays? and Saturdays?");
+    expect(contextualFollowUpQuery([], "and Saturdays?")).toBe(
+      "and Saturdays?",
+    );
   });
 });
 

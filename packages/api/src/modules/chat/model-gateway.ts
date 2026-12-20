@@ -1479,8 +1479,25 @@ export function createStaticStreamResponse(
   return createUIMessageStreamResponse({ stream: uiStream });
 }
 
-/** Query-rewrite deadline: long enough for a real provider round trip. */
-export const REWRITE_TIMEOUT_MS = 2000;
+/**
+ * Follow-up rewrite deadline (#617). Its fallback is the contextual query
+ * (`contextualFollowUpQuery`), searched while the rewrite runs, so a timeout
+ * costs no extra wait and keeps the earlier turn's context.
+ */
+export const REWRITE_TIMEOUT_MS = 1200;
+
+/**
+ * A follow-up with the visitor's previous message before it ("When are you
+ * open? and Saturdays?"): what an offline rewrite produces, and the
+ * fallback of a live one that times out or fails.
+ */
+export function contextualFollowUpQuery(
+  history: Array<{ role: "user" | "assistant"; content: string }>,
+  latestQuery: string,
+): string {
+  const prev = [...history].reverse().find((m) => m.role === "user")?.content;
+  return prev ? `${prev} ${latestQuery}` : latestQuery;
+}
 /** Output cap of the follow-up rewrite, as the first-turn one's (#617). */
 const MULTI_TURN_REWRITE_MAX_OUTPUT_TOKENS = 300;
 
@@ -1494,6 +1511,11 @@ export async function rewriteMultiTurnQuery(input: {
   tokenBudget?: number;
   /** Visitor disconnect: stop the rewrite too (the query is used as is). */
   abortSignal?: AbortSignal;
+  /**
+   * Returned when the rewrite times out, fails or is cut off (#617);
+   * defaults to `latestQuery`.
+   */
+  fallbackQuery?: string;
   onUsage?: (usage: {
     model: string;
     status: "completed" | "aborted" | "errored";
@@ -1506,16 +1528,11 @@ export async function rewriteMultiTurnQuery(input: {
   // Visitor already gone: no call is sent, so none is metered.
   if (input.abortSignal?.aborted) return input.latestQuery;
 
-  const recentUserTurns = input.history
-    .filter((m) => m.role === "user")
-    .slice(-2)
-    .map((m) => m.content);
-
   if (!isChatLive()) {
     // Offline/deterministic fallback: combine prior user turn context for pronoun resolution
-    const prev = recentUserTurns[recentUserTurns.length - 1];
-    return prev ? `${prev} ${input.latestQuery}` : input.latestQuery;
+    return contextualFollowUpQuery(input.history, input.latestQuery);
   }
+  const fallback = input.fallbackQuery ?? input.latestQuery;
 
   const modelName = aiConfig.utilityModel;
   const system =
@@ -1543,7 +1560,7 @@ export async function rewriteMultiTurnQuery(input: {
         AbortSignal.timeout(REWRITE_TIMEOUT_MS),
       ])
     : AbortSignal.timeout(REWRITE_TIMEOUT_MS);
-  let rewritten = input.latestQuery;
+  let rewritten = fallback;
   let usage: {
     status: "completed" | "aborted" | "errored";
     promptTokens: number;
@@ -1564,10 +1581,10 @@ export async function rewriteMultiTurnQuery(input: {
         res.usage.inputTokens ?? estimateTokens(`${system}\n${prompt}`),
       completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
     };
-    // A rewrite cut off at the cap is half a query: the visitor's own words.
+    // A rewrite cut off at the cap is half a query: the fallback.
     rewritten =
       res.finishReason === "length"
-        ? input.latestQuery
+        ? fallback
         : res.text.trim() || input.latestQuery;
   } catch {
     // Timed out or failed: the provider may still bill the prompt.
