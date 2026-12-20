@@ -370,6 +370,17 @@ describe("clarifying questions (issue #622)", () => {
     });
   }
 
+  it("keeps a booking request with no source free to book, not told to ask (#926)", async () => {
+    await setClarify(true);
+    state.score = null;
+    state.reply = "Sure, what day suits you?";
+    const conv = await newConversation(`vis_cl_book${RUN_ID}`);
+    const calls = systemPrompts.length;
+    await sendTurn(conv, "I want to book");
+    expect(systemPrompts.length).toBe(calls + 1);
+    expect(systemPrompts.at(-1)).not.toContain("<context> has nothing");
+  });
+
   for (const [lang, text] of [
     ["ar", "كم سعر زراعة الشعر عندكم؟"],
     ["en", "How much is a hair transplant at your clinic?"],

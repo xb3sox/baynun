@@ -195,7 +195,7 @@ export function buildClarifyInstructions(input: {
       : []),
     ...(input.underspecified && input.emptyContext
       ? [
-          "- <context> has nothing for this message: never answer it or state a fact. Ask which business, branch, service or product the customer means, so you can look it up.",
+          "- <context> has nothing for this message: never answer it, state a fact or name options. Ask which business, branch, service or product the customer means, so you can look it up.",
         ]
       : []),
     ...(input.weakContext

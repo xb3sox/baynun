@@ -1557,6 +1557,14 @@ async function runGroundedChatTurn(
   // Per-contact memory (issue #603): loaded once the conversation exists,
   // below; the budget check before it needs none.
   let promptMemory: PromptMemory[] = [];
+  // The last 3 visitor turns count: "book a cleaning" then "tomorrow at 4".
+  const directiveIntent = [
+    ...priorHistory
+      .filter((m) => m.role === "user")
+      .slice(-2)
+      .map((m) => m.content),
+    latestUserMessage.content,
+  ].some((text) => isDirectiveTurn(text));
   const buildSystem = (
     chunks: VectorSearchResult[],
     memory: PromptMemory[] = promptMemory,
@@ -1584,7 +1592,14 @@ async function runGroundedChatTurn(
                 chunks.length > 0 &&
                 !hasGroundedChunks(chunks, calibratedThreshold),
               underspecified: underspecifiedTurn,
-              emptyContext: chunks.length === 0,
+              // Only where nothing else may answer: a directive, an action,
+              // the web or a procedure step still goes ahead.
+              emptyContext:
+                chunks.length === 0 &&
+                !directiveIntent &&
+                actionTools.length === 0 &&
+                !webAvailable &&
+                procedures.length === 0,
             },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
@@ -2324,14 +2339,6 @@ async function runGroundedChatTurn(
   // Contact details, booking and handoff requests have no knowledge answer,
   // but the model must see them to acknowledge and emit the directive.
   // Grounding rule 4 still governs any factual claim.
-  // The last 3 visitor turns count: "book a cleaning" then "tomorrow at 4".
-  const directiveIntent = [
-    ...priorHistory
-      .filter((m) => m.role === "user")
-      .slice(-2)
-      .map((m) => m.content),
-    latestUserMessage.content,
-  ].some((text) => isDirectiveTurn(text));
   const directiveTurn =
     refusal.reason === "no_grounded_chunks" && directiveIntent;
   // The agent's HTTP actions can answer what the knowledge base cannot, so
