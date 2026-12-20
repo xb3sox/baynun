@@ -58,6 +58,28 @@ describe("demoteOutdatedChunks", () => {
     expect(ranked.map((c) => c.chunkId)).toEqual(["new", "old", "hours"]);
   });
 
+  it("promotes a newer chunk ranked past the limit over an outdated one", () => {
+    const ranked = demoteOutdatedChunks(
+      [
+        chunk(
+          "old",
+          "src_old",
+          "Returns are accepted within 14 days of delivery",
+          OLD,
+        ),
+        chunk("hours", "src_hours", "We are open from 9am to 5pm", OLD),
+        chunk(
+          "new",
+          "src_new",
+          "Returns are accepted within 30 days of delivery",
+          NEW,
+        ),
+      ],
+      2,
+    );
+    expect(ranked.map((c) => c.chunkId)).toEqual(["new", "old"]);
+  });
+
   it("keeps the order when the newer chunk already ranks first", () => {
     const input = [
       chunk(

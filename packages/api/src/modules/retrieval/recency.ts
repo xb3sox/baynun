@@ -22,9 +22,12 @@ export function isSameTopic(a: string, b: string): boolean {
  * Ranks an outdated chunk below a newer one on the same topic (#939): the
  * newer chunk takes the older one's place and the older follows it. Chunks
  * without a date, from the same source or on other topics keep their order.
+ * Pass the whole ranked pool and `limit`, so a newer chunk ranked just past
+ * the cut can still replace an outdated one inside it.
  */
 export function demoteOutdatedChunks(
   chunks: ReadonlyArray<VectorSearchResult>,
+  limit: number = chunks.length,
 ): VectorSearchResult[] {
   const ranked = [...chunks];
   // Each move fixes one inversion; the cap guards against any cycle.
@@ -36,7 +39,7 @@ export function demoteOutdatedChunks(
     const [newer] = ranked.splice(newerIndex, 1);
     if (newer) ranked.splice(olderIndex, 0, newer);
   }
-  return ranked;
+  return ranked.slice(0, limit);
 }
 
 function findInversion(

@@ -329,7 +329,8 @@ export async function retrieveWorkspaceChunks(
         content: r.content,
         initialScore: r.score,
       })),
-      topN: limit,
+      // The whole pool: recency below may promote a chunk past `limit`.
+      topN: rawResults.length,
       minScoreThreshold: 0,
     },
   );
@@ -347,6 +348,7 @@ export async function retrieveWorkspaceChunks(
     reranked
       .map((r) => byId.get(r.chunkId))
       .filter((r): r is VectorSearchResult => !!r),
+    limit,
   );
 
   const maxDenseScore = ordered.reduce(
