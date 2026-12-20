@@ -47,8 +47,14 @@ const USAGE = {
 /** Rewrites answer at once; replies stream six deltas, 20ms apart. */
 function fakeModel() {
   return new MockLanguageModelV4({
-    doGenerate: async () => {
-      await new Promise((r) => setTimeout(r, fake.rewriteMs));
+    doGenerate: async ({ abortSignal }) => {
+      await new Promise<void>((done, fail) => {
+        const timer = setTimeout(done, fake.rewriteMs);
+        abortSignal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          fail(abortSignal.reason as Error);
+        });
+      });
       return {
         content: [
           { type: "text", text: fake.rewriteText ?? "standalone query" },
@@ -238,9 +244,10 @@ describe("reply budget (fake providers, real Postgres)", () => {
     // The first turn searches once.
     expect(replies[0]!.steps.retrieve.promptTokens).toBe(8);
     // Follow-ups rewrite the query: its tokens and cost count, and the
-    // visitor's own words were searched meanwhile, so both searches count.
+    // visitor's own words and the contextual fallback were searched
+    // meanwhile (#617), so all three searches count.
     for (const reply of replies.slice(1)) {
-      expect(reply.steps.retrieve.promptTokens).toBe(16);
+      expect(reply.steps.retrieve.promptTokens).toBe(24);
       expect(reply.steps.rewrite.completionTokens).toBe(5);
       expect(reply.steps.rewrite.costUsd).toBeGreaterThan(0);
     }
@@ -326,11 +333,21 @@ describe("reply budget (fake providers, real Postgres)", () => {
       // ran during the rewrite: serial would add a whole search.
       fake.rewriteText = "And on Friday?";
       const unchanged = await timed("And on Friday?", true);
-      expect(unchanged.searches).toBe(1);
+      // The visitor's words and the contextual fallback, both meanwhile.
+      expect(unchanged.searches).toBe(2);
       expect(unchanged.reply.steps.rewrite.costUsd).toBeGreaterThan(0);
       expect(unchanged.reply.ttftMs!).toBeLessThan(
         baseline.reply.ttftMs! + DELAY_MS / 2,
       );
+
+      // A follow-up rewrite that hangs gives up at 1.2 s (#617) and answers
+      // from the contextual search, done meanwhile: no search after it.
+      fake.rewriteText = null;
+      fake.rewriteMs = 10_000;
+      const slow = await timed("And on Friday?", true);
+      expect(slow.searches).toBe(2);
+      expect(slow.reply.ttftMs!).toBeGreaterThanOrEqual(1150);
+      expect(slow.reply.ttftMs!).toBeLessThan(1150 + DELAY_MS);
     } finally {
       fake.rewriteMs = 0;
       fake.retrieveMs = 0;

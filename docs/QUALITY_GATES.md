@@ -63,15 +63,15 @@ Every PR runs these gates in `.github/workflows/tests.yml`; a PR merges only whe
 
 These are **targets**, not measured gates. They need a staging host and a load test (#142, #134, #135).
 
-| Target                                         | Value      |
-| :--------------------------------------------- | :--------- |
-| Time to first token (p95)                      | < 800 ms   |
-| Vector retrieval (p95, tenant-filtered hybrid) | < 150 ms   |
-| 20-page PDF ingestion (p95)                    | < 3,000 ms |
-| Total turn (p95)                               | < 3,500 ms |
-| Dropped SSE connections                        | < 0.1%     |
-| PDF ingestion error rate                       | < 1.0%     |
-| Average cost per turn                          | < $0.015   |
+| Target                                         | Value                                |
+| :--------------------------------------------- | :----------------------------------- |
+| Time to first token (p95)                      | ≤ 1,500 ms (live evals gate, §3.3.1) |
+| Vector retrieval (p95, tenant-filtered hybrid) | < 150 ms                             |
+| 20-page PDF ingestion (p95)                    | < 3,000 ms                           |
+| Total turn (p95)                               | < 3,500 ms                           |
+| Dropped SSE connections                        | < 0.1%                               |
+| PDF ingestion error rate                       | < 1.0%                               |
+| Average cost per turn                          | < $0.015                             |
 
 ### 3.3.1 Reply budget per step (#617)
 
@@ -79,24 +79,24 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 
 **Where the time goes** (live run 50575222795, gpt-4o-mini, before the change below): retrieval plus the model's first token is about 500 ms (ragas suite, p50 496 ms, mostly no rewrite); every follow-up paid a serial rewrite of about 550 ms on top (sessions suite, p50 ~1,050 ms), and Arabizi or dialect first turns a first-turn rewrite (arabic suite, p95 1,526 ms).
 
-**Default pipeline since #617:** the visitor's own words are searched while the rewrite runs, and every rewritten query equal to them reuses that search (first-turn rewrites always keep the original first; an unchanged, failed or timed-out follow-up rewrite returns it). A self-contained follow-up (no reference, ordinal or choice word, attached pronoun or "the procedure"-style back-reference, no elliptical opener, at least 4 words, no question in the assistant's last turn, nothing the first-turn rewrite would restate) skips the rewrite call. A follow-up rewrite cut off at its 300-token cap falls back to the visitor's words, and contact memory loads in parallel. What the model sees is unchanged; a follow-up whose rewrite differs pays one extra embedding (metered). `src/test/reply-budget.test.ts` fails if either overlap or skip is lost (simulated 600 ms rewrite and search). Step durations can now overlap (the reused search runs during the rewrite), so `rewrite` + `retrieve` can exceed the critical path; time to first token is the end-to-end figure. A discarded original search that settles after the reply is billed in `ai_cost_event` but absent from `chat.budget`, as for rewritten parts (#852).
+**Default pipeline since #617:** the visitor's own words are searched while the rewrite runs, and every rewritten query equal to them reuses that search (first-turn rewrites always keep the original first; an unchanged, failed or timed-out follow-up rewrite returns it). A first-turn search of the visitor's own words that already clears the grounding bar drops the first-turn rewrite (not for a multi-part message). A follow-up that needs rewriting also has its contextual query (the visitor's previous message before it) searched meanwhile: a rewrite that times out or fails falls back to it with no further wait. A self-contained follow-up (no reference, ordinal or choice word, attached pronoun or "the procedure"-style back-reference, no elliptical opener, at least 4 words, no question in the assistant's last turn, nothing the first-turn rewrite would restate) skips the rewrite call. A follow-up rewrite cut off at its 300-token cap falls back to the visitor's words, and contact memory loads in parallel. What the model sees is unchanged; a follow-up whose rewrite differs pays one extra embedding (metered). `src/test/reply-budget.test.ts` fails if either overlap or skip is lost (simulated 600 ms rewrite and search). Step durations can now overlap (the reused search runs during the rewrite), so `rewrite` + `retrieve` can exceed the critical path; time to first token is the end-to-end figure. A discarded original search that settles after the reply is billed in `ai_cost_event` but absent from `chat.budget`, as for rewritten parts (#852).
 
-| Optional step                 | Timeout   | Fallback                       |
-| :---------------------------- | :-------- | :----------------------------- |
-| Query rewrite (first turn)    | 800 ms    | The visitor's own message      |
-| Query rewrite (Arabizi, #933) | 2,000 ms  | The visitor's own message      |
-| Query rewrite (follow-up)     | 2,000 ms  | The visitor's own message      |
-| Retrieval of a reworded part  | 1,500 ms  | That part is dropped           |
-| Rerank                        | 1,500 ms  | Vector-score order             |
-| Cascade (cheap model)         | 15,000 ms | The strong model answers       |
-| Reply checks                  | none      | Deterministic, no network call |
+| Optional step                 | Timeout   | Fallback                                  |
+| :---------------------------- | :-------- | :---------------------------------------- |
+| Query rewrite (first turn)    | 800 ms    | The visitor's own message                 |
+| Query rewrite (Arabizi, #933) | 2,000 ms  | The visitor's own message                 |
+| Query rewrite (follow-up)     | 1,200 ms  | The contextual query (searched meanwhile) |
+| Retrieval of a reworded part  | 1,500 ms  | That part is dropped                      |
+| Rerank                        | 1,500 ms  | Vector-score order                        |
+| Cascade (cheap model)         | 15,000 ms | The strong model answers                  |
+| Reply checks                  | none      | Deterministic, no network call            |
 
-| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                       |
-| :------------------------------- | :----------------------------- | :--------------------------------------------------- |
-| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | Proposed < 800 ms, pending a capped `live_evals` run |
-| Cost per reply                   | $0.00002 (measured $0.000011)  | Proposed < $0.015, pending a capped `live_evals` run |
+| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                                                                                                                                                                      |
+| :------------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | ≤ 1,500 ms: a margin for run-to-run variance over the measured all-replies p95 of 1,233 ms ([run 50636171998](https://github.com/xb3sox/wasil/actions/runs/50636171998)), owner decision 2026-12-20 |
+| Cost per reply                   | $0.00002 (measured $0.000011)  | ≤ $0.015 (measured p95 $0.00031, same run)                                                                                                                                                          |
 
-`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. Real-provider numbers are agreed by the owner after a measured run, then recorded here.
+`src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. On real providers, `eval:replies` (`REPLY_BUDGET` in `packages/api/src/modules/evaluations/reply-metrics.ts`) fails the capped `live_evals` job when all replies, pooled, exceed the real-provider budget ([decision](https://github.com/xb3sox/wasil/issues/617#issuecomment-7888399152)).
 
 ### 3.4 Limits enforced in code
 

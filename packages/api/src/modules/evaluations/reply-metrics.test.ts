@@ -8,8 +8,10 @@ import { LIVE_EVAL_DEFAULT_CHAT_MODEL } from "./live-eval-provider";
 import {
   formatReplyLine,
   formatReplyMetricsReport,
+  meetsReplyBudget,
   parseReplyMetrics,
   recordReplies,
+  REPLY_BUDGET,
   replyMetricsSink,
   summarizeReplies,
 } from "./reply-metrics";
@@ -147,12 +149,24 @@ describe("startReplyTurn", () => {
 });
 
 describe("reply metrics report", () => {
-  it("passes within the budget and fails past it", () => {
-    const within = summarizeReplies([metric(100, 0.001), metric(700, 0.014)]);
+  it("sets the TTFT budget with a margin over the measured p95 (#617)", () => {
+    // All replies, run 50636171998: 1,233 ms; 1.5 s for variance margin.
+    expect(REPLY_BUDGET.ttftP95Ms).toBe(1500);
+  });
+
+  it("passes within the budget (at it too) and fails past it", () => {
+    const budget = REPLY_BUDGET.ttftP95Ms;
+    const within = summarizeReplies([
+      metric(100, 0.001),
+      metric(budget, 0.014),
+    ]);
     expect(within).toMatchObject({ ttftPass: true, costPass: true });
-    const slow = summarizeReplies([metric(100, 0.001), metric(900, 0.04)]);
+    const slow = summarizeReplies([
+      metric(100, 0.001),
+      metric(budget + 100, 0.04),
+    ]);
     expect(slow).toMatchObject({
-      ttftP95Ms: 900,
+      ttftP95Ms: budget + 100,
       costMeanUsd: 0.0205,
       costP95Usd: 0.04,
       ttftPass: false,
@@ -162,6 +176,20 @@ describe("reply metrics report", () => {
     const spiky = summarizeReplies([metric(100, 0.001), metric(100, 0.02)]);
     expect(spiky.costMeanUsd).toBeLessThan(0.015);
     expect(spiky.costPass).toBe(false);
+  });
+
+  it("fails the gate when all replies miss the budget, never with no reply", () => {
+    const budget = REPLY_BUDGET.ttftP95Ms;
+    expect(meetsReplyBudget([metric(100, 0.001), metric(budget, 0.001)])).toBe(
+      true,
+    );
+    expect(
+      meetsReplyBudget([metric(100, 0.001), metric(budget + 1, 0.001)]),
+    ).toBe(false);
+    expect(meetsReplyBudget([metric(100, 0.001), metric(100, 0.02)])).toBe(
+      false,
+    );
+    expect(meetsReplyBudget([])).toBe(true);
   });
 
   it("reports each suite and all replies with pass/fail", () => {

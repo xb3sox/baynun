@@ -13,8 +13,12 @@ import { percentile } from "../chat/reply-budget";
  */
 
 export const REPLY_BUDGET = {
-  /** p95 time to first token the visitor sees, from the turn's start. */
-  ttftP95Ms: 800,
+  /**
+   * p95 time to first token the visitor sees, from the turn's start:
+   * 1.5 s, a margin for run-to-run variance over the measured all-replies
+   * p95 (1,233 ms, run 50636171998); owner decision 2026-12-20, #617.
+   */
+  ttftP95Ms: 1500,
   /** p95 cost of one reply: rewrite, answer and escalated attempts. */
   costP95Usd: 0.015,
 } as const;
@@ -112,9 +116,19 @@ export function summarizeReplies(
     latencyP95Ms: percentile(latency, 95),
     costMeanUsd,
     costP95Usd,
-    ttftPass: ttftP95Ms < REPLY_BUDGET.ttftP95Ms,
-    costPass: costP95Usd < REPLY_BUDGET.costP95Usd,
+    ttftPass: ttftP95Ms <= REPLY_BUDGET.ttftP95Ms,
+    costPass: costP95Usd <= REPLY_BUDGET.costP95Usd,
   };
+}
+
+/**
+ * The live-eval gate (#617): all replies, pooled, within the budget. No
+ * reply recorded (a run without live suites) passes: nothing was measured.
+ */
+export function meetsReplyBudget(metrics: readonly ReplyMetric[]): boolean {
+  if (metrics.length === 0) return true;
+  const overall = summarizeReplies(metrics);
+  return overall.ttftPass && overall.costPass;
 }
 
 export function formatReplyMetricsReport(
@@ -123,7 +137,7 @@ export function formatReplyMetricsReport(
   const lines = [
     "## ⏱️ Per-reply latency and cost (#617)",
     "",
-    `Budget (docs/QUALITY_GATES.md 3.3.1): TTFT p95 < ${REPLY_BUDGET.ttftP95Ms} ms and cost p95 < $${REPLY_BUDGET.costP95Usd} per reply, both from the turn's start (query rewrite and retrieval included).`,
+    `Budget (docs/QUALITY_GATES.md 3.3.1): TTFT p95 ≤ ${REPLY_BUDGET.ttftP95Ms} ms and cost p95 ≤ $${REPLY_BUDGET.costP95Usd} per reply, both from the turn's start (query rewrite and retrieval included). A miss over all replies fails the job.`,
     "",
   ];
   if (metrics.length === 0) {

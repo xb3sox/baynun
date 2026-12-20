@@ -142,6 +142,7 @@ import {
   isPricedModel,
   keepAlive,
   resolveHeldReply,
+  contextualFollowUpQuery,
   rewriteMultiTurnQuery,
 } from "./model-gateway";
 import {
@@ -2196,12 +2197,22 @@ async function runGroundedChatTurn(
   };
   // A follow-up that leans on the conversation is rewritten standalone; a
   // self-contained one is searched as typed, with no model call (#617).
+  // A follow-up that needs rewriting also has its contextual query (the
+  // visitor's previous message before it) searched meanwhile (#617): a
+  // rewrite that times out or fails falls back to it with no further wait.
+  const isSelfContained = isSelfContainedFollowUp(
+    latestUserMessage.content,
+    modelHistory,
+  );
+  const followUpFallback =
+    !isFlaggedQuery &&
+    priorHistory.length > 0 &&
+    modelHistory.length > 0 &&
+    !isSelfContained
+      ? contextualFollowUpQuery(modelHistory, latestUserMessage.content)
+      : undefined;
   const rewriteFollowUp = async (): Promise<string[]> => {
     const started = Date.now();
-    const isSelfContained = isSelfContainedFollowUp(
-      latestUserMessage.content,
-      modelHistory,
-    );
     const rewritten = isSelfContained
       ? latestUserMessage.content
       : await rewriteMultiTurnQuery({
@@ -2209,6 +2220,7 @@ async function runGroundedChatTurn(
           latestQuery: latestUserMessage.content,
           tokenBudget: rewriteBudget,
           abortSignal: input.abortSignal,
+          fallbackQuery: followUpFallback,
           onUsage: recordRewriteUsage,
         });
     // Per-step timing (#617): the follow-up rewrite gets its own span too.
@@ -2225,7 +2237,9 @@ async function runGroundedChatTurn(
           ? "skipped"
           : rewritten === latestUserMessage.content
             ? "unchanged"
-            : "rewritten",
+            : rewritten === followUpFallback
+              ? "fallback"
+              : "rewritten",
       },
       durationMs,
     });
@@ -2262,6 +2276,7 @@ async function runGroundedChatTurn(
       }),
     limit: DEFAULT_RETRIEVAL_LIMIT,
     isGrounded: groundedFirstTurn,
+    fallbackQuery: followUpFallback,
   });
 
   const visionSummaries = matchedAttachments

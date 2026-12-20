@@ -9,16 +9,16 @@ import { dirname, resolve } from "node:path";
 
 import {
   formatReplyMetricsReport,
+  meetsReplyBudget,
   parseReplyMetrics,
   resolveReplyMetricsPath,
-  summarizeReplies,
 } from "./reply-metrics";
 
 /**
  * Per-reply latency and cost report for the live evals (issue #617). No
  * database, no provider call: reads the replies the eval CLIs recorded and
  * reports TTFT p50/p95, latency p95 and cost per reply against the budget.
- * Report only: a budget miss is a warning, never a failed job.
+ * The gate (#617): all replies over the budget fail the job (exit 1).
  *
  *   eval:replies -- --in reports/live-evals/replies.jsonl \
  *     --report-out reports/live-evals/reply-metrics.md
@@ -51,11 +51,11 @@ function main(): number {
   if (stepSummaryPath) appendFileSync(stepSummaryPath, `${markdown}\n`, "utf8");
   process.stdout.write(markdown);
 
-  const overall = summarizeReplies(metrics);
-  if (metrics.length > 0 && !(overall.ttftPass && overall.costPass)) {
+  if (!meetsReplyBudget(metrics)) {
     process.stderr.write(
-      "::warning::Live evals missed the reply budget (#617): see the per-reply table.\n",
+      "::error::Live evals missed the reply budget (#617): see the per-reply table.\n",
     );
+    return 1;
   }
   return 0;
 }
