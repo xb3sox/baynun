@@ -213,6 +213,7 @@ const ERROR_MESSAGES = {
   AUTHENTICATION_FAILED: "auth:error.authenticationFailed",
   ID_TOKEN_NOT_SUPPORTED: "auth:error.token.idNotSupported",
   CHANGE_EMAIL_DISABLED: "auth:error.credentials.email.changeDisabled",
+  PASSWORD_COMPROMISED: "auth:error.credentials.password.compromised",
   UNABLE_TO_CREATE_SESSION: "auth:error.session.creation",
   COULD_NOT_CREATE_SESSION: "auth:error.session.creation",
   CHALLENGE_NOT_FOUND: "auth:error.passkey.challengeNotFound",

@@ -21,12 +21,14 @@ import { EmailTemplate } from "@workspace/email";
 import { sendEmail } from "@workspace/email/server";
 import { config, Locale } from "@workspace/i18n";
 import { getLocaleFromRequest } from "@workspace/i18n/server";
+import { NodeEnv } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { DEFAULT_REGION } from "@workspace/shared/schema";
 
 import { env } from "./env";
 import { hooks } from "./hooks";
 import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
+import { breachedPassword } from "./lib/breached-password";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
 import {
   getOrganizationMembershipLimit,
@@ -193,6 +195,11 @@ export const auth = betterAuth({
           variables: { otp, url: getUrl({ request: ctx?.request }).toString() },
         });
       },
+    }),
+    // Issue #913: reject known-breached passwords (fail-open if HIBP is down).
+    breachedPassword({
+      enabled:
+        env.AUTH_BREACHED_PASSWORD_CHECK ?? env.NODE_ENV !== NodeEnv.TEST,
     }),
     passkey(),
     twoFactor(),
