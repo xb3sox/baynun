@@ -27,6 +27,7 @@ import {
   isWeakClarifyTurn,
   weakTurnOverride,
 } from "../chat/clarify";
+import { deterministicClarify } from "../chat/clarify-options";
 import { parseDirectives } from "../chat/directives";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
@@ -1147,6 +1148,37 @@ export async function runArabicDialectBenchmark(
         refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
         minDenseScore: scoreThreshold,
       });
+      // As in chat (#926): an underspecified question whose topic several
+      // sources hold gets the server's clarifying question, no model call.
+      const fixedClarify = isUnderspecifiedMessage(question)
+        ? await deterministicClarify({
+            message: question,
+            chunks: retrieval.chunks,
+            lookUpTopic: refusal.shouldRefuse,
+            searchTopic: async (query) =>
+              (
+                await retrieveWorkspaceChunks({
+                  workspaceId: orgId,
+                  agentId,
+                  query,
+                  scoreThreshold,
+                })
+              ).chunks,
+          })
+        : null;
+      if (fixedClarify) {
+        turn.finish();
+        return {
+          contexts: [],
+          response: {
+            answer: fixedClarify.question,
+            refused: false,
+            citedChunkIds: [],
+            retrievedChunkIds,
+          },
+          clarified: true,
+        };
+      }
       const weakTurn = isWeakClarifyTurn({
         mode: "allowed",
         refusalReason: refusal.reason,

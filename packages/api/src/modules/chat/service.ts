@@ -111,6 +111,7 @@ import {
   wasClarifyReply,
   weakTurnOverride,
 } from "./clarify";
+import { deterministicClarify } from "./clarify-options";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
   isDirectiveTurn,
@@ -2375,6 +2376,74 @@ async function runGroundedChatTurn(
     chunkCount: promptChunks.length,
     underspecified: underspecifiedTurn,
   });
+
+  // An underspecified first message whose topic the knowledge base holds for
+  // two or more services gets one clarifying question naming them, from the
+  // sources' metadata, without the model (issue #926): it states no fact.
+  const fixedClarify =
+    underspecifiedTurn &&
+    (refusal.reason === undefined || refusal.reason === "no_grounded_chunks")
+      ? await deterministicClarify({
+          message: latestUserMessage.content,
+          chunks: promptChunks,
+          lookUpTopic: refusal.shouldRefuse,
+          searchTopic: async (query) =>
+            screenRetrievedChunks(
+              (
+                await retrieveWorkspaceChunks({
+                  workspaceId: input.workspaceId,
+                  agentId: input.foundAgent.id,
+                  query,
+                  scoreThreshold: calibratedThreshold,
+                  onEmbeddingUsage: ({ tokens, costUsd }) =>
+                    meter.add("retrieve", { promptTokens: tokens, costUsd }),
+                })
+              ).chunks,
+            ),
+        }).catch((error: unknown) => {
+          logger.error(
+            { error, workspaceId: input.workspaceId, conversationId: convId },
+            "Building the clarifying question failed",
+          );
+          return null;
+        })
+      : null;
+  if (fixedClarify) {
+    const question = fixedClarify.question;
+    const totalDurationMs = Date.now() - start;
+    const stored = await withAiTurnGuard(aiTurn, async (tx) => {
+      const [saved] = await tx
+        .insert(message)
+        .values({
+          conversationId: convId,
+          senderType: "agent",
+          metadata: { ...replyMetadata, [CLARIFY_METADATA_KEY]: true },
+          deliveryStatus: agentReplyDelivery,
+          content: question,
+          isRefusal: false,
+          latencyMs: totalDurationMs,
+        })
+        .returning({ id: message.id });
+      await queueChannelReply(tx, input, saved?.id);
+      return saved;
+    });
+    if (stored === null) return lostTurn();
+    dispatchSpanNonBlocking(traceProvider, {
+      workspaceId: input.workspaceId,
+      traceId,
+      spanName: "chat.request",
+      agentId: input.foundAgent.id,
+      input: { conversationId: convId, query: latestUserMessage.content },
+      output: { clarified: true, options: fixedClarify.options.length },
+      durationMs: totalDurationMs,
+    });
+    // The question is the whole reply, sent once it is stored.
+    emitReplyBudget(Date.now() - start);
+    const res = createStaticStreamResponse(question);
+    res.headers.set("X-Conversation-Id", convId);
+    res.headers.set("X-Visitor-Token", visitorToken);
+    return res;
+  }
 
   if (
     refusal.shouldRefuse &&
