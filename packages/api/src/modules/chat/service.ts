@@ -105,6 +105,7 @@ import {
   CLARIFY_METADATA_KEY,
   clarifyModeFor,
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   spentTurnOverride,
   wasClarifyReply,
@@ -166,6 +167,7 @@ import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
+  isRefusalReply,
 } from "./refusal-guard";
 import { createReplyMeter } from "./reply-budget";
 import {
@@ -1570,6 +1572,12 @@ async function runGroundedChatTurn(
               weakContext:
                 chunks.length > 0 &&
                 !hasGroundedChunks(chunks, calibratedThreshold),
+              underspecified:
+                clarifyMode === "allowed" &&
+                // A follow-up ("how much is it?") refers to earlier turns.
+                normalizedHistory.filter((m) => m.role === "user").length ===
+                  1 &&
+                isUnderspecifiedMessage(latestUserMessage.content),
             },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
@@ -2814,7 +2822,8 @@ async function runGroundedChatTurn(
             })
           ).trim();
           const normalizedText = visibleText;
-          const isModelRefusal = normalizedText === refusalPhrase.trim();
+          // The phrase, or its translation for the customer (issue #916).
+          const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
           if (isModelRefusal) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
