@@ -7,7 +7,15 @@
  */
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { and, asc, eq, inArray } from "@workspace/db";
 import {
@@ -29,7 +37,35 @@ const state = {
   reply: `${QUESTION}\n[[CLARIFY]]`,
   /** Dense score of the one retrieved chunk; null: nothing retrieved. */
   score: 0.15 as number | null,
+  /**
+   * Headed sources (issue #926): what the visitor's own words find, and
+   * what any other query (the topic lookup) finds.
+   */
+  headed: { own: [] as HeadedChunk[], topic: [] as HeadedChunk[] },
 };
+
+interface HeadedChunk {
+  chunkId: string;
+  score: number;
+  denseScore: number;
+  content: string;
+  heading: string;
+  sourceId: string;
+}
+
+function headed(id: string, heading: string, content: string, score = 0.9) {
+  return {
+    chunkId: id,
+    score,
+    denseScore: score,
+    content,
+    heading,
+    sourceId: "src-fake",
+  };
+}
+
+/** The last visitor message sent, to tell its search from the topic's. */
+let lastSent = "";
 /** The system prompt of every model call, newest last. */
 const systemPrompts: string[] = [];
 
@@ -95,22 +131,28 @@ vi.mock("../modules/retrieval/retrieval-service", async (importOriginal) => {
     >();
   return {
     ...actual,
-    retrieveWorkspaceChunks: async () =>
-      state.score === null
-        ? { chunks: [], maxDenseScore: 0, retrievalMs: 1 }
-        : {
-            chunks: [
-              {
-                chunkId: "chunk-fake",
-                score: state.score,
-                denseScore: state.score,
-                content: "تنظيف الأسنان 200 ريال، التبييض 800 ريال.",
-                sourceId: "src-fake",
-              },
-            ],
-            maxDenseScore: state.score,
+    retrieveWorkspaceChunks: async ({ query }: { query: string }) =>
+      state.headed.own.length > 0 || state.headed.topic.length > 0
+        ? {
+            chunks: query === lastSent ? state.headed.own : state.headed.topic,
+            maxDenseScore: 0.9,
             retrievalMs: 1,
-          },
+          }
+        : state.score === null
+          ? { chunks: [], maxDenseScore: 0, retrievalMs: 1 }
+          : {
+              chunks: [
+                {
+                  chunkId: "chunk-fake",
+                  score: state.score,
+                  denseScore: state.score,
+                  content: "تنظيف الأسنان 200 ريال، التبييض 800 ريال.",
+                  sourceId: "src-fake",
+                },
+              ],
+              maxDenseScore: state.score,
+              retrievalMs: 1,
+            },
   };
 });
 
@@ -159,6 +201,7 @@ describe("clarifying questions (issue #622)", () => {
   }
 
   async function sendTurn(conv: { id: string; token: string }, text: string) {
+    lastSent = text;
     const res = await appRouter.request(
       `${ORIGIN}/api/widget/${found.id}/chat/stream`,
       {
@@ -392,6 +435,89 @@ describe("clarifying questions (issue #622)", () => {
       expect(replies[1]?.isRefusal).toBe(true);
     });
   }
+
+  describe("the server's own clarifying question (#926)", () => {
+    const CLINIC = headed("c1", "أسعار العيادة", "الكشف 150 ريالاً.");
+    const RESTAURANT = headed("c2", "قائمة المطعم", "الهامور 95 ريالاً.");
+    const AR = "تقصد أسعار العيادة ولا قائمة المطعم؟";
+
+    afterEach(() => {
+      state.headed = { own: [], topic: [] };
+    });
+
+    it("asks which one without the model when several sources hold the topic (ar)", async () => {
+      await setClarify(true);
+      state.headed = { own: [CLINIC, RESTAURANT], topic: [] };
+      state.reply = "الكشف 150 ريالاً.";
+      const conv = await newConversation(`vis_cl_fixed_ar${RUN_ID}`);
+      const calls = systemPrompts.length;
+      const body = await sendTurn(conv, "كم السعر؟");
+      expect(systemPrompts.length).toBe(calls);
+      expect(body).toContain(AR);
+      const replies = await agentReplies(conv.id);
+      expect(replies[0]?.content).toBe(AR);
+      expect(replies[0]?.content).not.toMatch(/\d|ريال/);
+      expect(replies[0]?.isRefusal).toBe(false);
+      expect(replies[0]?.metadata).toMatchObject({ clarify: true });
+
+      // Never twice in a row: a still-unclear answer is refused.
+      state.headed = { own: [], topic: [] };
+      state.score = null;
+      await sendTurn(conv, "hmm");
+      expect(systemPrompts.length).toBe(calls);
+      const after = await agentReplies(conv.id);
+      expect(after[1]?.isRefusal).toBe(true);
+    });
+
+    it("looks the topic up when the message alone finds nothing (en)", async () => {
+      await setClarify(true);
+      state.headed = {
+        own: [],
+        topic: [
+          headed("e1", "Clinic prices", "Check-up 150 SAR."),
+          headed("e2", "Restaurant menu", "Grilled fish 95 SAR."),
+        ],
+      };
+      const conv = await newConversation(`vis_cl_fixed_en${RUN_ID}`);
+      const calls = systemPrompts.length;
+      const body = await sendTurn(conv, "what are your prices?");
+      expect(systemPrompts.length).toBe(calls);
+      expect(body).toContain("Do you mean Clinic prices or Restaurant menu?");
+      const replies = await agentReplies(conv.id);
+      expect(replies[0]?.content).not.toMatch(/\d|SAR/);
+    });
+
+    it("leaves a single fitting source to the model", async () => {
+      await setClarify(true);
+      state.headed = { own: [CLINIC], topic: [CLINIC] };
+      state.reply = "الكشف 150 ريالاً [1].";
+      const conv = await newConversation(`vis_cl_fixed_one${RUN_ID}`);
+      const calls = systemPrompts.length;
+      const body = await sendTurn(conv, "كم السعر؟");
+      expect(systemPrompts.length).toBe(calls + 1);
+      expect(body).toContain("150");
+    });
+
+    it("never asks on a clear question, even with several sources", async () => {
+      await setClarify(true);
+      state.headed = { own: [CLINIC, RESTAURANT], topic: [] };
+      state.reply = "الكشف 150 ريالاً [1].";
+      const conv = await newConversation(`vis_cl_fixed_clear${RUN_ID}`);
+      const calls = systemPrompts.length;
+      await sendTurn(conv, "كم سعر الكشف في العيادة؟");
+      expect(systemPrompts.length).toBe(calls + 1);
+    });
+
+    it("is off with the agent's setting", async () => {
+      await setClarify(false);
+      state.headed = { own: [CLINIC, RESTAURANT], topic: [] };
+      state.reply = "الكشف 150 ريالاً [1].";
+      const conv = await newConversation(`vis_cl_fixed_off${RUN_ID}`);
+      const body = await sendTurn(conv, "كم السعر؟");
+      expect(body).not.toContain(AR);
+      await setClarify(true);
+    });
+  });
 
   it("keeps a booking request with no source free to book, not told to ask (#926)", async () => {
     await setClarify(true);

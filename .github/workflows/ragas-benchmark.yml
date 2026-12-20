@@ -269,6 +269,7 @@ jobs:
             --report-out reports/live-evals/ragas-claims.md \
             --trend-file reports/live-evals/ragas-trend.json
 
+      # #623: also runs the dialect set with chunk context on, same cap.
       - name: 🔎 Claim faithfulness, Arabic set (#604)
         if: ${{ !cancelled() }}
         env:
@@ -283,7 +284,8 @@ jobs:
           SUITE_REPEAT: ${{ steps.caps.outputs.repeat }}
         run: |
           pnpm with-env pnpm --filter @workspace/api eval:ar -- \
-            --claim-judge --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --claim-judge --chunk-context-compare \
+            --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
             --report-out reports/live-evals/arabic-claims.md
 
       - name: 🧠 Multi-session contact memory, on vs off (#603)

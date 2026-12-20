@@ -23,6 +23,7 @@ import {
   isMeteredEmbedding,
 } from "../chat/model-gateway";
 import { assertWorkspaceId } from "../core/contracts";
+import { chunkEmbeddingText, hasChunkContextMark } from "./chunker";
 import { createDefaultEmbeddingProvider } from "./embeddings";
 import { DEFAULT_VECTOR_DIMENSIONS } from "./vector-store";
 
@@ -167,7 +168,12 @@ export async function migrateAgentEmbeddings(
   assertEmbeddingMigrationTarget(input, embedder);
 
   const readySources = await db
-    .select({ id: dataSource.id, updatedAt: dataSource.updatedAt })
+    .select({
+      id: dataSource.id,
+      updatedAt: dataSource.updatedAt,
+      name: dataSource.name,
+      metadata: dataSource.metadata,
+    })
     .from(dataSource)
     .where(
       and(
@@ -178,6 +184,8 @@ export async function migrateAgentEmbeddings(
     );
 
   const sourceIds = readySources.map((s) => s.id);
+  // #623: a source keeps the embedding mode it was indexed in (its mark).
+  const sourceById = new Map(readySources.map((s) => [s.id, s]));
   const snapshotUpdatedAt = new Map(
     readySources.map((s) => [s.id, s.updatedAt.getTime()]),
   );
@@ -204,7 +212,12 @@ export async function migrateAgentEmbeddings(
   let lastChunkId = "";
   while (sourceIds.length > 0) {
     const batch = await db
-      .select({ id: documentChunk.id, content: documentChunk.content })
+      .select({
+        id: documentChunk.id,
+        content: documentChunk.content,
+        heading: documentChunk.heading,
+        sourceId: documentChunk.sourceId,
+      })
       .from(documentChunk)
       .where(and(agentChunks, gt(documentChunk.id, lastChunkId), notStaged))
       .orderBy(asc(documentChunk.id))
@@ -216,7 +229,14 @@ export async function migrateAgentEmbeddings(
     await attempt.beforeBatch?.();
     const embedResult = await embedder.generateEmbeddings({
       workspaceId,
-      texts: batch.map((c) => c.content),
+      texts: batch.map((c) => {
+        const source = sourceById.get(c.sourceId);
+        return chunkEmbeddingText(
+          c.content,
+          { title: source?.name, heading: c.heading },
+          hasChunkContextMark(source?.metadata),
+        );
+      }),
       model: input.targetModel,
       dimensions: input.targetDimensions,
     });
