@@ -19,6 +19,7 @@ import {
   parseEvalCaps,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink } from "./reply-metrics";
 import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
@@ -90,6 +91,7 @@ async function main(): Promise<number> {
     suiteRun = await runScenarioSuiteRepeated(options.repeat, {
       maxCases: caps.maxCases,
       budget,
+      onReply: replyMetricsSink("scenarios"),
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,

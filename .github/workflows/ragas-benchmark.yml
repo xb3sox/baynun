@@ -48,7 +48,7 @@ on:
         type: string
         default: ""
       cascade_model:
-        description: "Cheap model of that provider for the cascade comparison (#610); empty: gpt-4.1-nano for openai, skipped otherwise"
+        description: "Cheap model of that provider for the cascade comparison (#610); empty: gpt-5.6-luna for openai, skipped otherwise"
         type: string
         default: ""
   pull_request:
@@ -152,6 +152,8 @@ jobs:
       CASCADE_MODEL: ${{ inputs.cascade_model }}
       PROVIDER: ${{ inputs.provider }}
       CHAT_MODEL: ${{ inputs.chat_model }}
+      # #617: each suite appends its replies' TTFT, latency and cost here.
+      EVAL_REPLY_METRICS_OUT: ${{ github.workspace }}/reports/live-evals/replies.jsonl
 
     steps:
       - name: ✅ Checkout code
@@ -324,6 +326,12 @@ jobs:
         if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' && steps.models.outputs.cascade_model == '' }}
         run: |
           echo '_Cascade comparison (#610) skipped: no cheap `cascade_model` for this provider._' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ⏱️ Per-reply latency and cost vs budget (#617)
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm --filter @workspace/api eval:replies -- \
+            --report-out reports/live-evals/reply-metrics.md
 
       - name: 📦 Upload live eval reports
         if: always()

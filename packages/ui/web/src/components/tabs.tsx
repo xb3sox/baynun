@@ -78,7 +78,7 @@ function TabsList({
           "ease-wasil pointer-events-none absolute transition-[width,translate] duration-(--duration-enter) motion-reduce:transition-none",
           variant === "line"
             ? "bg-primary z-10 h-0.5! translate-y-px"
-            : "bg-background dark:bg-input -z-1 rounded-md shadow-sm",
+            : "bg-background dark:bg-secondary -z-1 rounded-md shadow-sm",
         )}
       />
     </TabsPrimitive.List>

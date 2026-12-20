@@ -4,14 +4,14 @@ import { resolveLanguageModel, resolveAiConfig } from "../ai/provider";
 import { resolveLiveEvalModels } from "./live-eval-provider";
 
 describe("resolveLiveEvalModels", () => {
-  it("defaults to the OpenAI baseline with the nano cascade", () => {
+  it("defaults to the OpenAI baseline with the luna cascade", () => {
     expect(resolveLiveEvalModels({ provider: undefined })).toEqual({
       ok: true,
       models: {
         provider: "openai",
         keyEnv: "OPENAI_API_KEY",
         chatModel: "gpt-4o-mini",
-        cascadeModel: "gpt-4.1-nano",
+        cascadeModel: "gpt-5.6-luna",
         embeddingModel: "text-embedding-3-small",
       },
     });
@@ -47,7 +47,7 @@ describe("resolveLiveEvalModels", () => {
   it("drops a cascade model equal to the chat model", () => {
     const result = resolveLiveEvalModels({
       provider: "openai",
-      chatModel: "gpt-4.1-nano",
+      chatModel: "gpt-5.6-luna",
     });
     expect(result.ok && result.models.cascadeModel).toBe("");
   });

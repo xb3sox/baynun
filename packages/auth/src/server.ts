@@ -32,6 +32,10 @@ import {
   getOrganizationMembershipLimit,
   syncSubscriptionSeats,
 } from "./lib/server";
+import {
+  MAGIC_LINK_TOKEN_STORAGE,
+  SIGN_IN_OTP_STORAGE,
+} from "./lib/token-storage";
 import { getUrl, isVerifiedUser, trustedOrigins } from "./lib/utils";
 import { ac, roles } from "./rbac";
 import { AuthProvider, SocialProvider, VerificationType } from "./types";
@@ -158,6 +162,7 @@ export const auth = betterAuth({
       defaultLocale: config.defaultLocale,
     }),
     magicLink({
+      storeToken: MAGIC_LINK_TOKEN_STORAGE,
       sendMagicLink: async ({ email, url }, ctx) =>
         sendEmail({
           to: email,
@@ -173,6 +178,7 @@ export const auth = betterAuth({
         }),
     }),
     emailOTP({
+      storeOTP: SIGN_IN_OTP_STORAGE,
       async sendVerificationOTP({ email, otp, type }, ctx) {
         if (type !== "sign-in") {
           /* Handle other types if you want to use OTP verification

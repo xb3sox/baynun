@@ -258,6 +258,13 @@ html:root[data-theme] {
   --consent-auth-reserve-lg: 17rem;
 }
 
+/* c15t sets `outline: none` on its legal links: give them the app's solid
+   focus ring (UX-16, WCAG 2.4.7; #271). */
+[data-testid^="consent-"] a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* Auth pages (#92): keep the first-visit consent card off the sign-in form. */
 @media (width >= 64rem) {
   /* The form is the inline-start column: while the card is shown, put it at

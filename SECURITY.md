@@ -10,7 +10,7 @@ Purpose: security policy, reporting and controls. Last reviewed: 2026-12-15.
 
 ## 1. Reporting a vulnerability
 
-Report security concerns privately to the repository administrators (GitHub private vulnerability report or a direct message). Do not open a public issue. A public security mailbox is not set up yet.
+Report security concerns privately to **security@baynun.com**, or through a GitHub private vulnerability report. Do not open a public issue.
 
 ---
 

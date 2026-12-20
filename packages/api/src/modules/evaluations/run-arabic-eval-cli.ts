@@ -34,6 +34,7 @@ import {
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
+import { replyMetricsSink } from "./reply-metrics";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -169,6 +170,7 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       budget,
       gateway,
+      onReply: replyMetricsSink("arabic"),
       onAnswer: (answer) => answers.push(answer),
     });
     report = run;
