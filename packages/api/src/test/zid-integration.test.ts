@@ -433,7 +433,7 @@ describe("Zid OAuth install", () => {
         (event) =>
           expect.objectContaining({
             event,
-            username: "baynun",
+            username: "wasil",
             password: WEBHOOK_SECRET,
             target_url: expect.stringContaining(
               `/api/integrations/zid/webhook?event=${event}&store=3001`,
