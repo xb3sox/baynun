@@ -23,6 +23,7 @@ import {
 } from "../ai/provider";
 import {
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   weakTurnOverride,
 } from "../chat/clarify";
@@ -30,7 +31,7 @@ import { parseDirectives } from "../chat/directives";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
 import {
-  retrieveForQueries,
+  retrieveWithRewrite,
   rewriteFirstTurnQuery,
 } from "../chat/query-rewrite";
 import {
@@ -1098,9 +1099,13 @@ export async function runArabicDialectBenchmark(
         calculateCost: (name, prompt, completion) =>
           gateway.calculateCost(name, prompt, completion),
       });
-      // Each case is a first turn: rewritten before retrieval, as in chat.
-      const rewrite = queryRewrite
-        ? await rewriteFirstTurnQuery({
+      // Each case is a first turn: rewritten before retrieval, as in chat,
+      // with the question's own words searched meanwhile (#617).
+      const { retrieval } = await retrieveWithRewrite({
+        query: question,
+        rewrite: async () => {
+          if (!queryRewrite) return [question];
+          const rewrite = await rewriteFirstTurnQuery({
             query: question,
             // Charged after it runs: a rewrite is small, so the cap can be
             // passed by at most one rewrite.
@@ -1110,20 +1115,19 @@ export async function runArabicDialectBenchmark(
               );
               turn.addCost(usage.estimatedCostUsd);
             },
-          })
-        : null;
-      if (rewrite) rewrites.push(rewrite);
-      const retrieval = await retrieveForQueries(
-        rewrite?.queries ?? [question],
-        (query) =>
+          });
+          rewrites.push(rewrite);
+          return rewrite.queries;
+        },
+        retrieve: (query) =>
           retrieveWorkspaceChunks({
             workspaceId: orgId,
             agentId,
             query,
             scoreThreshold,
           }),
-        DEFAULT_RETRIEVAL_LIMIT,
-      );
+        limit: DEFAULT_RETRIEVAL_LIMIT,
+      });
       const retrievedChunkIds = retrieval.chunks.flatMap((c) => {
         const id = chunkIdByContent.get(c.content);
         return id ? [id] : [];
@@ -1166,7 +1170,11 @@ export async function runArabicDialectBenchmark(
             refusalPhrase: ARABIC_EVAL_REFUSAL_PHRASE,
             chunks: retrieval.chunks,
             replyStyle: "mirror",
-            clarify: { mode: "allowed", weakContext: weakTurn },
+            clarify: {
+              mode: "allowed",
+              weakContext: weakTurn,
+              underspecified: isUnderspecifiedMessage(question),
+            },
           }),
           messages: [{ role: "user", content: question }],
         }),

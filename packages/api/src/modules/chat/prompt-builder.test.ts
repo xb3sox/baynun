@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { isRefusalText } from "../evaluations/arabic-text";
+import { isDirectiveTurn } from "./directives";
 import { WITHHELD_UNTRUSTED_TEXT } from "./injection-guard";
 import { fitPromptBudget } from "./prompt-budget";
 import {
@@ -268,5 +270,64 @@ describe("contact memory (issue #603)", () => {
       history: [],
       chunks: ["chunk one"],
     });
+  });
+});
+
+describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-saudi)", () => {
+  const refusalPhrase = "عذراً، لم أتمكن من التحقق من ذلك من المصادر المتاحة.";
+  const prompt = buildGroundedSystemPrompt({
+    baseInstructions: "You are a support agent.",
+    refusalPhrase,
+    chunks: [],
+    directives: { timeZone: "Asia/Riyadh", now: new Date("2026-12-16") },
+  });
+
+  it("keeps the refusal phrase whole, in the customer's language", () => {
+    expect(prompt).toContain(
+      `respond ONLY with: "${refusalPhrase}" (word for word, with nothing added before or after it; when the customer writes in another language, write exactly that sentence translated faithfully into their language)`,
+    );
+    expect(prompt).toMatch(
+      /the refusal phrase is copied exactly, or translated faithfully into their language/,
+    );
+    expect(prompt).toMatch(
+      /friendly sentence[^\n]*except a refusal: that is the refusal phrase alone/,
+    );
+    // A faithful English translation still scores as a refusal.
+    expect(
+      isRefusalText(
+        "Sorry, I couldn't verify that from the available sources.",
+        refusalPhrase,
+      ),
+    ).toBe(true);
+  });
+
+  it("asks for a citation on every fact, in every language", () => {
+    expect(prompt).toMatch(
+      /in every language: every sentence that states a fact/,
+    );
+  });
+
+  it("answers the asked question first, even on a wrong premise", () => {
+    expect(prompt).toMatch(
+      /Answer the exact question the customer asked first/,
+    );
+  });
+
+  it("hands off an explicit request for a person, even when <context> answers", () => {
+    // Codex review: "What is your refund policy? Please connect me to a person".
+    expect(prompt).toMatch(
+      /HANDOFF:[^\n]*a customer who asks for a person is always handed off/,
+    );
+    expect(
+      isDirectiveTurn(
+        "What is your refund policy? Please connect me to a person",
+      ),
+    ).toBe(true);
+  });
+
+  it("never hands off on its own, for urgency or missing information, what <context> answers", () => {
+    expect(prompt).toMatch(
+      /HANDOFF:[^\n]*never hand off on your own, for urgency or missing information, a question <context> answers/,
+    );
   });
 });

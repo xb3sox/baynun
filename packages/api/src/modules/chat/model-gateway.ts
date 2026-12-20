@@ -1481,6 +1481,8 @@ export function createStaticStreamResponse(
 
 /** Query-rewrite deadline: long enough for a real provider round trip. */
 export const REWRITE_TIMEOUT_MS = 2000;
+/** Output cap of the follow-up rewrite, as the first-turn one's (#617). */
+const MULTI_TURN_REWRITE_MAX_OUTPUT_TOKENS = 300;
 
 export async function rewriteMultiTurnQuery(input: {
   history: Array<{ role: "user" | "assistant"; content: string }>;
@@ -1553,6 +1555,7 @@ export async function rewriteMultiTurnQuery(input: {
       system,
       prompt,
       abortSignal: timeout,
+      maxOutputTokens: MULTI_TURN_REWRITE_MAX_OUTPUT_TOKENS,
     });
     usage = {
       status: "completed",
@@ -1561,7 +1564,11 @@ export async function rewriteMultiTurnQuery(input: {
         res.usage.inputTokens ?? estimateTokens(`${system}\n${prompt}`),
       completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
     };
-    rewritten = res.text.trim() || input.latestQuery;
+    // A rewrite cut off at the cap is half a query: the visitor's own words.
+    rewritten =
+      res.finishReason === "length"
+        ? input.latestQuery
+        : res.text.trim() || input.latestQuery;
   } catch {
     // Timed out or failed: the provider may still bill the prompt.
     usage = {

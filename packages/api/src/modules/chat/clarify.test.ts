@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { loadClarifySet } from "../evaluations/clarify-eval";
 import {
   CLARIFY_METADATA_KEY,
   clarifyModeFor,
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   spentTurnOverride,
   wasClarifyReply,
@@ -295,5 +297,111 @@ describe("clarify instructions in the system prompt", () => {
   it("are absent when the setting is off", () => {
     const prompt = buildGroundedSystemPrompt(base);
     expect(prompt).not.toContain("CLARIFY");
+  });
+});
+
+describe("isUnderspecifiedMessage (live evals: cl-msa-01..04 answered or refused)", () => {
+  const { dataset } = loadClarifySet();
+  const byExpect = (expect: string) =>
+    dataset.cases.filter((c) => c.expect === expect);
+
+  it.each(byExpect("clarify").map((c) => [c.id, c.question]))(
+    "flags %s (%s): it names no business, service or product",
+    (_id, question) => {
+      expect(isUnderspecifiedMessage(question)).toBe(true);
+    },
+  );
+
+  it.each(
+    [...byExpect("answer"), ...byExpect("refuse")].map((c) => [
+      c.id,
+      c.question,
+    ]),
+  )("leaves %s (%s) alone", (_id, question) => {
+    expect(isUnderspecifiedMessage(question)).toBe(false);
+  });
+
+  it("needs a topic: greetings, fillers and follow-ups are not flagged", () => {
+    for (const text of [
+      "مرحبا",
+      "السلام",
+      "طيب",
+      "ممكن",
+      "please",
+      "هل",
+      "when",
+      "how much is it?",
+    ]) {
+      expect(isUnderspecifiedMessage(text)).toBe(false);
+    }
+  });
+
+  it("leaves long, empty and specific English messages alone", () => {
+    expect(isUnderspecifiedMessage("")).toBe(false);
+    expect(
+      isUnderspecifiedMessage("Do you offer clear aligners for orthodontics?"),
+    ).toBe(false);
+    expect(isUnderspecifiedMessage("how much?")).toBe(false);
+    expect(isUnderspecifiedMessage("what are your opening hours?")).toBe(true);
+    expect(
+      isUnderspecifiedMessage(
+        "what are the opening hours of the clinic please",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("underspecified clarify instruction", () => {
+  const base = {
+    baseInstructions: "You are a support agent.",
+    refusalPhrase: "عذراً، لم أتمكن من التحقق من ذلك.",
+    chunks: [],
+  };
+
+  it("tells the model to ask which one, not answer or list them all", () => {
+    const prompt = buildGroundedSystemPrompt({
+      ...base,
+      clarify: { mode: "allowed", weakContext: false, underspecified: true },
+    });
+    expect(prompt).toMatch(/names no specific business/);
+    expect(prompt).toMatch(/do not answer, guess one or list them all/);
+    expect(prompt).toMatch(/exactly one fitting answer/);
+  });
+
+  it("is absent for a specific message", () => {
+    const prompt = buildGroundedSystemPrompt({
+      ...base,
+      clarify: { mode: "allowed", weakContext: false },
+    });
+    expect(prompt).not.toMatch(/names no specific business/);
+  });
+});
+
+describe("weakTurnOverride keeps a translated refusal (issue #916)", () => {
+  it("replaces a refusal that goes on to answer from weak sources", () => {
+    const refusalPhrase = "عذراً، لم أتمكن من التحقق من ذلك.";
+    for (const rawModelText of [
+      "I could not verify that, but the clinic is open every day.",
+      "لم أتمكن من التحقق من ذلك، لكن العيادة مفتوحة يومياً.",
+    ]) {
+      expect(
+        weakTurnOverride({
+          rawModelText,
+          refusalPhrase,
+          handoffReply: "A teammate will take over.",
+        }),
+      ).toBe(refusalPhrase);
+    }
+  });
+
+  it("keeps the model's refusal in the customer's language", () => {
+    expect(
+      weakTurnOverride({
+        rawModelText:
+          "Sorry, I couldn't verify that from the available sources.",
+        refusalPhrase: "عذراً، لم أتمكن من التحقق من ذلك.",
+        handoffReply: "A teammate will take over.",
+      }),
+    ).toBeNull();
   });
 });

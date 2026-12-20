@@ -31,6 +31,8 @@ const browsers = [
 // localhost.
 const serverEnv = {
   AUTH_RATE_LIMIT_MULTIPLIER: "10",
+  // No Have I Been Pwned calls from E2E runs (#913).
+  AUTH_BREACHED_PASSWORD_CHECK: "false",
   IP_RATE_LIMIT_MULTIPLIER: "10",
   // The suite runs a PRODUCTION build on localhost, which the production
   // configuration check (packages/api/src/production-config.ts) would

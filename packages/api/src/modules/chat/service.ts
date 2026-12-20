@@ -105,6 +105,7 @@ import {
   CLARIFY_METADATA_KEY,
   clarifyModeFor,
   isClarifyReply,
+  isUnderspecifiedMessage,
   isWeakClarifyTurn,
   spentTurnOverride,
   wasClarifyReply,
@@ -160,12 +161,17 @@ import {
   findUnknownPromptVariables,
   interpolatePromptVariables,
 } from "./prompt-builder";
-import { retrieveForQueries, rewriteFirstTurnQuery } from "./query-rewrite";
+import {
+  isSelfContainedFollowUp,
+  retrieveWithRewrite,
+  rewriteFirstTurnQuery,
+} from "./query-rewrite";
 import { INTERACTIVE_METADATA_KEY } from "./quick-replies";
 import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
+  isRefusalReply,
 } from "./refusal-guard";
 import { createReplyMeter } from "./reply-budget";
 import {
@@ -1570,6 +1576,12 @@ async function runGroundedChatTurn(
               weakContext:
                 chunks.length > 0 &&
                 !hasGroundedChunks(chunks, calibratedThreshold),
+              underspecified:
+                clarifyMode === "allowed" &&
+                // A follow-up ("how much is it?") refers to earlier turns.
+                normalizedHistory.filter((m) => m.role === "user").length ===
+                  1 &&
+                isUnderspecifiedMessage(latestUserMessage.content),
             },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
@@ -2099,54 +2111,81 @@ async function runGroundedChatTurn(
   };
   const traceProvider = createTraceProvider();
   const traceId = `tr_${generateId()}`;
+  // Contact memory (#603) is read while the query is rewritten and
+  // searched: it does not depend on them (#617). A failed read answers
+  // without memory.
+  const promptMemoryLoad = (async () => {
+    if (input.beforeMemoryLoad) {
+      await input.beforeMemoryLoad(convId).catch((error: unknown) => {
+        logger.error(
+          { error, workspaceId: input.workspaceId, conversationId: convId },
+          "Linking the contact before reading its memory failed",
+        );
+      });
+    }
+    return input.channel === "playground"
+      ? []
+      : await loadPromptMemory(input.workspaceId, convId).catch(
+          (error: unknown) => {
+            logger.error(
+              { error, workspaceId: input.workspaceId, conversationId: convId },
+              "Loading contact memory failed",
+            );
+            return [];
+          },
+        );
+  })();
   // First turn (issue #616): Arabizi, dialect, typos or several questions
   // are rewritten before retrieval; a clean message costs no model call.
-  const firstTurnRewrite =
-    priorHistory.length === 0 && !isFlaggedQuery
-      ? await rewriteFirstTurnQuery({
-          query: latestUserMessage.content,
+  const rewriteFirstTurn = async (): Promise<string[]> => {
+    const firstTurnRewrite = await rewriteFirstTurnQuery({
+      query: latestUserMessage.content,
+      tokenBudget: rewriteBudget,
+      abortSignal: input.abortSignal,
+      onUsage: recordRewriteUsage,
+    });
+    meter.add("rewrite", { durationMs: firstTurnRewrite.latencyMs });
+    if (firstTurnRewrite.status !== "skipped") {
+      dispatchSpanNonBlocking(traceProvider, {
+        workspaceId: input.workspaceId,
+        traceId,
+        spanName: "query.rewrite",
+        agentId: input.foundAgent.id,
+        model: firstTurnRewrite.model,
+        input: { reasons: firstTurnRewrite.reasons },
+        output: {
+          status: firstTurnRewrite.status,
+          queryCount: firstTurnRewrite.queries.length,
+        },
+        durationMs: firstTurnRewrite.latencyMs,
+        tokenCount: {
+          prompt: firstTurnRewrite.promptTokens,
+          completion: firstTurnRewrite.completionTokens,
+        },
+      });
+    }
+    return firstTurnRewrite.queries;
+  };
+  // A follow-up that leans on the conversation is rewritten standalone; a
+  // self-contained one is searched as typed, with no model call (#617).
+  const rewriteFollowUp = async (): Promise<string[]> => {
+    const started = Date.now();
+    const isSelfContained = isSelfContainedFollowUp(
+      latestUserMessage.content,
+      modelHistory,
+    );
+    const rewritten = isSelfContained
+      ? latestUserMessage.content
+      : await rewriteMultiTurnQuery({
+          history: modelHistory,
+          latestQuery: latestUserMessage.content,
           tokenBudget: rewriteBudget,
           abortSignal: input.abortSignal,
           onUsage: recordRewriteUsage,
-        })
-      : null;
-  meter.add("rewrite", { durationMs: firstTurnRewrite?.latencyMs ?? 0 });
-  if (firstTurnRewrite && firstTurnRewrite.status !== "skipped") {
-    dispatchSpanNonBlocking(traceProvider, {
-      workspaceId: input.workspaceId,
-      traceId,
-      spanName: "query.rewrite",
-      agentId: input.foundAgent.id,
-      model: firstTurnRewrite.model,
-      input: { reasons: firstTurnRewrite.reasons },
-      output: {
-        status: firstTurnRewrite.status,
-        queryCount: firstTurnRewrite.queries.length,
-      },
-      durationMs: firstTurnRewrite.latencyMs,
-      tokenCount: {
-        prompt: firstTurnRewrite.promptTokens,
-        completion: firstTurnRewrite.completionTokens,
-      },
-    });
-  }
-  const multiTurnRewriteStarted = Date.now();
-  const retrievalQueries = firstTurnRewrite
-    ? firstTurnRewrite.queries
-    : modelHistory.length === 0 || isFlaggedQuery
-      ? [latestUserMessage.content]
-      : [
-          await rewriteMultiTurnQuery({
-            history: modelHistory,
-            latestQuery: latestUserMessage.content,
-            tokenBudget: rewriteBudget,
-            abortSignal: input.abortSignal,
-            onUsage: recordRewriteUsage,
-          }),
-        ];
-  // Per-step timing (#617): the follow-up rewrite gets its own span too.
-  if (!firstTurnRewrite && modelHistory.length > 0 && !isFlaggedQuery) {
-    meter.add("rewrite", { durationMs: Date.now() - multiTurnRewriteStarted });
+        });
+    // Per-step timing (#617): the follow-up rewrite gets its own span too.
+    const durationMs = Date.now() - started;
+    meter.add("rewrite", { durationMs });
     dispatchSpanNonBlocking(traceProvider, {
       workspaceId: input.workspaceId,
       traceId,
@@ -2154,18 +2193,28 @@ async function runGroundedChatTurn(
       agentId: input.foundAgent.id,
       input: { kind: "multi_turn" },
       output: {
-        status:
-          retrievalQueries[0] === latestUserMessage.content
+        status: isSelfContained
+          ? "skipped"
+          : rewritten === latestUserMessage.content
             ? "unchanged"
             : "rewritten",
       },
-      durationMs: Date.now() - multiTurnRewriteStarted,
+      durationMs,
     });
-  }
-
-  const retrieval = await retrieveForQueries(
-    retrievalQueries,
-    (query) =>
+    return [rewritten];
+  };
+  // The visitor's own words are searched while the rewrite runs (#617).
+  const { queries: retrievalQueries, retrieval } = await retrieveWithRewrite({
+    query: latestUserMessage.content,
+    rewrite: async () =>
+      isFlaggedQuery
+        ? [latestUserMessage.content]
+        : priorHistory.length === 0
+          ? rewriteFirstTurn()
+          : modelHistory.length === 0
+            ? [latestUserMessage.content]
+            : rewriteFollowUp(),
+    retrieve: (query) =>
       retrieveWorkspaceChunks({
         workspaceId: input.workspaceId,
         agentId: input.foundAgent.id,
@@ -2177,8 +2226,8 @@ async function runGroundedChatTurn(
         onEmbeddingUsage: ({ tokens, costUsd }) =>
           meter.add("retrieve", { promptTokens: tokens, costUsd }),
       }),
-    DEFAULT_RETRIEVAL_LIMIT,
-  );
+    limit: DEFAULT_RETRIEVAL_LIMIT,
+  });
 
   const visionSummaries = matchedAttachments
     .filter(
@@ -2201,27 +2250,7 @@ async function runGroundedChatTurn(
   // or quoted (#606 review).
   const screenedChunks = screenRetrievedChunks(retrieval.chunks);
   // An identified contact's reflections from earlier conversations (#603).
-  // A failed read answers without memory.
-  if (input.beforeMemoryLoad) {
-    await input.beforeMemoryLoad(convId).catch((error: unknown) => {
-      logger.error(
-        { error, workspaceId: input.workspaceId, conversationId: convId },
-        "Linking the contact before reading its memory failed",
-      );
-    });
-  }
-  promptMemory =
-    input.channel === "playground"
-      ? []
-      : await loadPromptMemory(input.workspaceId, convId).catch(
-          (error: unknown) => {
-            logger.error(
-              { error, workspaceId: input.workspaceId, conversationId: convId },
-              "Loading contact memory failed",
-            );
-            return [];
-          },
-        );
+  promptMemory = await promptMemoryLoad;
   // Public chat: one token budget for system + context + history + the new
   // message (issue #147). Chunks the model does not see are not cited.
   const prompt = isPublicSurface
@@ -2814,7 +2843,8 @@ async function runGroundedChatTurn(
             })
           ).trim();
           const normalizedText = visibleText;
-          const isModelRefusal = normalizedText === refusalPhrase.trim();
+          // The phrase, or its translation for the customer (issue #916).
+          const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
           if (isModelRefusal) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,

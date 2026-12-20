@@ -378,6 +378,7 @@ flag in `claims.ts` before posting; it wins over this table.
 | `zatcaLive`        | ZATCA or e-invoicing                               | الفوترة الإلكترونية                   | ZATCA-ready                    |
 | `pdplReviewed`     | Compliance, certification or a legal review        | متوافق مع نظام حماية البيانات الشخصية | PDPL compliant, certified      |
 | `hasCustomerProof` | Customer logos, quotes, ratings or usage numbers   | يثق بنا أكثر من 100 متجر              | Trusted by 100+ stores         |
+| `dataResidency`    | Where data is hosted (country or region)           | تُستضاف البيانات داخل المملكة         | Hosted in Saudi Arabia         |
 
 Not in the registry, and not stated until #121 approves them: where data is
 stored, how model providers use data, Saudi-dialect support, uptime or
