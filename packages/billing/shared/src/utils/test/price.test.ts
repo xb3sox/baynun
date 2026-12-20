@@ -5,9 +5,10 @@ import {
   PAID_CHECKOUT_ENABLED,
   VAT_RATE_BASIS_POINTS,
   config,
+  isVatCharged,
 } from "../../config";
 import { RecurringInterval } from "../../types";
-import { addVat, foundingPrice } from "../price";
+import { addVat, formatPrice, foundingPrice } from "../price";
 
 describe("addVat", () => {
   it("adds 15% VAT to a pre-VAT price, rounded to the halala", () => {
@@ -20,10 +21,12 @@ describe("addVat", () => {
     expect(addVat(0)).toBe(0);
   });
 
-  it("charges every paid catalog price plus VAT", () => {
+  it("charges every paid SAR catalog price plus VAT", () => {
     const charges = config.plans.flatMap((plan) =>
       plan.variants.flatMap((v) =>
-        !v.custom && "cost" in v && v.cost > 0 ? [[v.id, addVat(v.cost)]] : [],
+        !v.custom && "cost" in v && v.cost > 0 && isVatCharged(v.currency)
+          ? [[v.id, addVat(v.cost)]]
+          : [],
       ),
     );
     expect(charges).toEqual([
@@ -69,5 +72,17 @@ describe("foundingPrice (#590)", () => {
       expect(foundingPrice(year)).toBe(foundingPrice(month) * 10);
       expect(foundingPrice(year)).toBeLessThan(year);
     }
+  });
+});
+
+describe("formatPrice (#902)", () => {
+  it("shows whole amounts bare and fractional ones to the cent", () => {
+    expect(formatPrice({ amount: 3_900, currency: "usd" }, "en")).toBe("$39");
+    expect(formatPrice({ amount: 1_950, currency: "usd" }, "en")).toBe(
+      "$19.50",
+    );
+    expect(formatPrice({ amount: 7_450, currency: "sar" }, "en")).toMatch(
+      /^SAR\s74\.50$/,
+    );
   });
 });

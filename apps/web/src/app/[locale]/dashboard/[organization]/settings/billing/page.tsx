@@ -10,6 +10,7 @@ import { toMemberRole } from "@workspace/auth";
 import {
   BillingReference,
   PAID_CHECKOUT_ENABLED,
+  Currency,
   config as billingConfig,
   isFoundingOfferOpen,
 } from "@workspace/billing";
@@ -27,6 +28,7 @@ import {
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { InvoicesList } from "~/modules/billing/invoices/invoices-list";
+import { getRequestCurrency } from "~/modules/billing/pricing/currency";
 import { getPricingPlans } from "~/modules/billing/pricing/plans";
 import { BillingEmpty } from "~/modules/billing/settings/billing-empty";
 import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
@@ -162,6 +164,12 @@ async function BillingSections({
   // Beside a live period only higher plans, through sales; none while a
   // renewal is past due (#95). See `getPlanPickerState`.
   const plans = getPricingPlans();
+  // Both currencies, SAR in Saudi Arabia and USD elsewhere first (#902).
+  const pickerPlans = [
+    ...plans,
+    ...getPricingPlans(undefined, undefined, Currency.USD),
+  ];
+  const defaultCurrency = await getRequestCurrency();
   const pickerState = getPlanPickerState(
     summary.flatMap((customer) => customer.subscriptions),
     plans,
@@ -169,7 +177,8 @@ async function BillingSections({
   const planPicker =
     canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
-        plans={plans}
+        plans={pickerPlans}
+        defaultCurrency={defaultCurrency}
         referenceId={organizationId}
         canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
         isFoundingOpen={isFoundingOfferOpen()}

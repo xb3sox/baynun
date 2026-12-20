@@ -1,4 +1,5 @@
 import {
+  Currency,
   FOUNDING_OFFER,
   TRIAL_DAYS,
   TRIAL_PLAN,
@@ -28,6 +29,7 @@ import { buildPricingJsonLd, toJsonLdScript } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
 import { BillingPeriodSwitch } from "~/modules/billing/pricing/billing-period-switch";
+import { getRequestCurrency } from "~/modules/billing/pricing/currency";
 import {
   IS_PRICING_PUBLISHED,
   freeMonthsPerYear,
@@ -51,14 +53,26 @@ export const generateMetadata = getMetadata({
   ...(IS_PRICING_PUBLISHED ? {} : { robots: "noindex-follow" as const }),
 });
 
-const PricingPage = async () => {
-  const [{ t }, billing, locale, session] = await Promise.all([
+interface PricingPageProps {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const PricingPage = async ({ searchParams }: PricingPageProps) => {
+  const [{ t }, billing, locale, session, currency] = await Promise.all([
     getTranslation({ ns: "marketing" }),
     getTranslation({ ns: "billing" }),
     getLocale(),
     getSession(),
+    searchParams.then(({ currency }) => getRequestCurrency(currency)),
   ]);
-  const plans = getPricingPlans();
+  // SAR in Saudi Arabia, USD elsewhere, or the visitor's choice (#902).
+  const plans = getPricingPlans(undefined, undefined, currency);
+  const isUsd = currency === Currency.USD;
+  // The SAR headline names riyals; USD visitors read the USD one (#902).
+  const headlineKey = (key: "title" | "body") =>
+    isUsd && !claims.paymentsLive
+      ? (`landing.pricing.${key}Usd` as const)
+      : claimKey(`landing.pricing.${key}`, claims.paymentsLive);
   /** Billing keys come from config, so check them before translating. */
   const tb = (key: string) =>
     isKey(key, billing.i18n, "billing") ? billing.t(key) : key;
@@ -66,7 +80,7 @@ const PricingPage = async () => {
   const jsonLd = buildPricingJsonLd({
     url: toAbsoluteUrl(seoOptions, locale, pathsConfig.marketing.pricing),
     name: t("product.title"),
-    description: t(claimKey("landing.pricing.body", claims.paymentsLive)),
+    description: t(headlineKey("body")),
     // No offers (prices) until they are published.
     offers: (IS_PRICING_PUBLISHED ? plans : []).flatMap((plan) => [
       {
@@ -103,12 +117,23 @@ const PricingPage = async () => {
             id="pricing-title"
             className="font-heading text-4xl leading-[1.1] font-bold tracking-[-0.02em] text-balance md:text-5xl rtl:leading-[1.3]"
           >
-            {t(claimKey("landing.pricing.title", claims.paymentsLive))}
+            {t(headlineKey("title"))}
           </h1>
           <p className="text-muted-foreground text-lg text-pretty">
-            {t(claimKey("landing.pricing.body", claims.paymentsLive))}
+            {t(headlineKey("body"))}
           </p>
         </div>
+
+        {IS_PRICING_PUBLISHED && (
+          <CurrencySwitch
+            current={currency}
+            label={t("landing.pricing.currency.label")}
+            names={{
+              [Currency.SAR]: t("landing.pricing.currency.sar"),
+              [Currency.USD]: t("landing.pricing.currency.usd"),
+            }}
+          />
+        )}
 
         <BillingPeriodSwitch
           label={t("landing.pricing.period.label")}
@@ -207,9 +232,11 @@ const PricingPage = async () => {
           )}
           {IS_PRICING_PUBLISHED && (
             <p>
-              {t("landing.pricing.vatNote", {
-                rate: VAT_RATE_BASIS_POINTS / 100,
-              })}
+              {isUsd
+                ? t("landing.pricing.usdNote")
+                : t("landing.pricing.vatNote", {
+                    rate: VAT_RATE_BASIS_POINTS / 100,
+                  })}
             </p>
           )}
           {claims.whatsappLive && <p>{t("landing.pricing.metaFees")}</p>}
@@ -384,7 +411,11 @@ const PlanPrice = ({
         )}
       >
         <PriceLines
-          price={priceBreakdown(plan.monthly, isFoundingPriceShown())}
+          price={priceBreakdown(
+            plan.monthly,
+            isFoundingPriceShown(),
+            plan.currency,
+          )}
           per={t("landing.pricing.perMonth")}
           amount={amount}
           t={t}
@@ -393,7 +424,11 @@ const PlanPrice = ({
       {hasYearly && (
         <div className="hidden flex-col gap-1 group-data-[period=year]/period:flex">
           <PriceLines
-            price={priceBreakdown(plan.yearly ?? 0, isFoundingPriceShown())}
+            price={priceBreakdown(
+              plan.yearly ?? 0,
+              isFoundingPriceShown(),
+              plan.currency,
+            )}
             per={t("landing.pricing.perYear")}
             amount={amount}
             t={t}
@@ -425,7 +460,7 @@ const PriceLines = ({ price, per, amount, t }: PriceLinesProps) => (
       </span>
       <span className="text-muted-foreground text-sm">{per}</span>
     </p>
-    {price.net > 0 && (
+    {price.net > 0 && price.withVat !== null && (
       <p className="text-muted-foreground text-xs tabular-nums">
         {t("landing.pricing.withVat", { amount: amount(price.withVat) })}
       </p>
@@ -447,6 +482,34 @@ const PriceLines = ({ price, per, amount, t }: PriceLinesProps) => (
  */
 const isFoundingPriceShown = () =>
   isFoundingOfferOpen() && !claims.paymentsLive;
+
+interface CurrencySwitchProps {
+  readonly current: Currency;
+  readonly label: string;
+  readonly names: Readonly<Record<Currency, string>>;
+}
+
+/**
+ * Manual currency choice (#902): plain links to `?currency=`, so it works
+ * without JavaScript and the server renders the chosen prices.
+ */
+const CurrencySwitch = ({ current, label, names }: CurrencySwitchProps) => (
+  <nav
+    aria-label={label}
+    className="bg-muted mx-auto mt-6 flex w-fit gap-1 rounded-full p-1"
+  >
+    {Object.values(Currency).map((currency) => (
+      <a
+        key={currency}
+        href={`?currency=${currency}`}
+        aria-current={currency === current ? "true" : undefined}
+        className="text-muted-foreground aria-[current]:bg-background aria-[current]:text-foreground focus-visible:ring-ring rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none aria-[current]:shadow-sm"
+      >
+        {names[currency]}
+      </a>
+    ))}
+  </nav>
+);
 
 /** `WEBSITE_WIDGET` → `websiteWidget`, the billing.json `feature.*` key. */
 const toFeatureKey = (feature: string) =>

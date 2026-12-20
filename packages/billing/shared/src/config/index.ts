@@ -25,13 +25,39 @@ export const VAT_RATE_BASIS_POINTS = 1500;
 export const PAID_CHECKOUT_ENABLED: boolean = false;
 
 /**
- * Wasil's SAR catalog (#350, #115). Costs are in halalas, BEFORE 15% VAT;
- * checkout charges `addVat(cost)`. Annual = 10 x monthly ("2 months free");
- * never a separately invented price. Monthly quotas come from
- * `PLAN_ENTITLEMENTS`, the limits the product enforces.
+ * Currencies plans are sold in (#902). SAR (#350, #115) in halalas, BEFORE
+ * 15% VAT, checkout charges `addVat(cost)`; USD in cents, no VAT (the seller
+ * is a US company, not VAT-registered). Annual = 10 x monthly ("2 months
+ * free"); never a separately invented price. Monthly quotas come from
+ * `PLAN_ENTITLEMENTS`, the limits the product enforces, the same for every
+ * currency: a plan's variants differ in price only.
  */
-const SAR = "sar";
+export const Currency = {
+  SAR: "sar",
+  USD: "usd",
+} as const;
+export type Currency = (typeof Currency)[keyof typeof Currency];
+
+const SAR = Currency.SAR;
 const ANNUAL_MONTHS_CHARGED = 10;
+
+/** Monthly list price of each paid plan, in its currency's minor unit. */
+const MONTHLY_PRICES = {
+  [BillingPlan.STARTER]: { [Currency.SAR]: 14_900, [Currency.USD]: 3_900 },
+  [BillingPlan.GROWTH]: { [Currency.SAR]: 44_900, [Currency.USD]: 11_900 },
+} as const satisfies Record<string, Record<Currency, number>>;
+
+/** Whether checkout adds KSA VAT on top of a price in `currency`. */
+export const isVatCharged = (currency: string) =>
+  currency.toLowerCase() === Currency.SAR;
+
+/**
+ * The currency a visitor sees by default (#902): SAR inside Saudi Arabia,
+ * USD outside. An unknown country (no trusted proxy header) shows SAR, the
+ * launch market; the pricing page also offers a manual switch.
+ */
+export const currencyForCountry = (country?: string | null): Currency =>
+  !country || country.toUpperCase() === "SA" ? Currency.SAR : Currency.USD;
 
 /**
  * Founding-50 (#350, revised 2026-12-11): the first 50 stores that sign
@@ -51,25 +77,34 @@ export const FOUNDING_OFFER = {
 export const isFoundingOfferOpen = (now: Date = new Date()) =>
   now.getTime() < FOUNDING_OFFER.signBefore.getTime();
 
-const sarPlanVariants = (plan: string, monthlyHalalas: number) =>
-  [
+/** A paid plan's monthly and yearly variants in one currency. */
+export const planVariants = (
+  plan: keyof typeof MONTHLY_PRICES,
+  currency: Currency,
+) => {
+  const monthly = MONTHLY_PRICES[plan][currency];
+  return [
     {
-      id: `${plan}-month-sar`,
-      cost: monthlyHalalas,
-      currency: SAR,
+      id: `${plan}-month-${currency}`,
+      cost: monthly,
+      currency,
       type: BillingType.FLAT,
       interval: RecurringInterval.MONTH,
       model: BillingModel.RECURRING,
     },
     {
-      id: `${plan}-year-sar`,
-      cost: monthlyHalalas * ANNUAL_MONTHS_CHARGED,
-      currency: SAR,
+      id: `${plan}-year-${currency}`,
+      cost: monthly * ANNUAL_MONTHS_CHARGED,
+      currency,
       type: BillingType.FLAT,
       interval: RecurringInterval.YEAR,
       model: BillingModel.RECURRING,
     },
   ] as const;
+};
+
+const paidPlanVariants = (plan: keyof typeof MONTHLY_PRICES) =>
+  Object.values(Currency).flatMap((currency) => planVariants(plan, currency));
 
 export const config = billingConfigSchema.parse({
   plans: [
@@ -78,16 +113,14 @@ export const config = billingConfigSchema.parse({
       name: "plan.free.name",
       description: "plan.free.description",
       features: Object.values(FEATURES[BillingPlan.FREE]),
-      variants: [
-        {
-          id: "free-month-sar",
-          cost: 0,
-          currency: SAR,
-          type: BillingType.FLAT,
-          interval: RecurringInterval.MONTH,
-          model: BillingModel.RECURRING,
-        },
-      ],
+      variants: Object.values(Currency).map((currency) => ({
+        id: `free-month-${currency}`,
+        cost: 0,
+        currency,
+        type: BillingType.FLAT,
+        interval: RecurringInterval.MONTH,
+        model: BillingModel.RECURRING,
+      })),
     },
     {
       id: BillingPlan.STARTER,
@@ -95,21 +128,21 @@ export const config = billingConfigSchema.parse({
       description: "plan.starter.description",
       badge: "plan.starter.badge",
       features: Object.values(FEATURES[BillingPlan.STARTER]),
-      variants: sarPlanVariants(BillingPlan.STARTER, 14_900),
+      variants: paidPlanVariants(BillingPlan.STARTER),
     },
     {
       id: BillingPlan.GROWTH,
       name: "plan.growth.name",
       description: "plan.growth.description",
       features: Object.values(FEATURES[BillingPlan.GROWTH]),
-      variants: sarPlanVariants(BillingPlan.GROWTH, 44_900),
+      variants: paidPlanVariants(BillingPlan.GROWTH),
     },
   ],
   // Owner-set top-up packs (#412). Halalas, VAT included and charged as is,
   // unlike plan prices, which are pre-VAT and get VAT added at checkout.
   topUpPacks: [
-    { id: "topup-1000", credits: 1_000, cost: 4_900, currency: "sar" },
-    { id: "topup-5000", credits: 5_000, cost: 19_900, currency: "sar" },
+    { id: "topup-1000", credits: 1_000, cost: 4_900, currency: SAR },
+    { id: "topup-5000", credits: 5_000, cost: 19_900, currency: SAR },
   ],
 }) satisfies BillingConfig;
 

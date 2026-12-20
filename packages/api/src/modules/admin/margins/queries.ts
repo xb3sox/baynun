@@ -1,10 +1,9 @@
-import { findVariantById } from "@workspace/billing";
 import { addInterval } from "@workspace/billing-web/moyasar";
 import { inArray, sql } from "@workspace/db";
 import { order, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { monthlyRevenue } from "../funnel/mrr";
+import { monthlyRevenue, pricedVariant } from "../funnel/mrr";
 import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
 
 import type {
@@ -24,11 +23,6 @@ export type Executor =
 
 /** Store whose payments are recorded as amounts (payment_attempt). */
 const MOYASAR = "moyasar";
-/**
- * Plan prices in the billing config are SAR minor units (halalas), the same
- * convention as the admin MRR; their schema default currency is not used.
- */
-const CONFIG_CURRENCY = "sar";
 
 /**
  * The month's margin report (#588) from recorded data only, never a provider
@@ -265,13 +259,14 @@ async function getSubscriptionRates(
       and s.period_ends_at > ${utc(start)}
   `);
   return rows.flatMap((row) => {
-    const monthlyMinor = monthlyRevenue(pricedVariant(row.variantId));
-    if (monthlyMinor <= 0) return [];
+    const priced = pricedVariant(row.variantId);
+    const monthlyMinor = monthlyRevenue(priced);
+    if (!priced || monthlyMinor <= 0) return [];
     return [
       {
         workspaceId: row.workspaceId,
         monthlyMinor,
-        currency: CONFIG_CURRENCY,
+        currency: priced.currency,
         activeFrom: fromUtc(row.activeFrom),
         activeTo: fromUtc(row.activeTo),
       },
@@ -297,27 +292,16 @@ async function getOrders(
       and o.created_at >= ${utc(start)} and o.created_at < ${utc(end)}
   `);
   return rows.flatMap((row) => {
-    const cost = pricedVariant(row.variantId)?.cost ?? 0;
-    if (cost <= 0) return [];
+    const priced = pricedVariant(row.variantId);
+    if (!priced || priced.cost <= 0) return [];
     return [
       {
         workspaceId: row.workspaceId,
-        amountMinor: cost,
-        currency: CONFIG_CURRENCY,
+        amountMinor: priced.cost,
+        currency: priced.currency,
       },
     ];
   });
-}
-
-function pricedVariant(variantId: string) {
-  const variant = findVariantById(variantId);
-  if (!variant || !("cost" in variant) || typeof variant.cost !== "number") {
-    return undefined;
-  }
-  return {
-    cost: variant.cost,
-    interval: "interval" in variant ? variant.interval : undefined,
-  };
 }
 
 /** The end of a paid Moyasar period (the grant's calendar rule). */

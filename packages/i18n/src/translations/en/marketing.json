@@ -142,12 +142,20 @@
       "titleLive": "Start free, and pay online when you need more",
       "body": "Start free with no card. Paid plans are in SAR, monthly or yearly; talk to us to start one today.",
       "bodyLive": "Start free within the free plan's limits, with no card. When you need more, choose a paid plan and pay online from your dashboard.",
+      "titleUsd": "Simple pricing in US dollars",
+      "bodyUsd": "Start free with no card. Paid plans are in USD, monthly or yearly; talk to us to start one today.",
       "cta": "Talk to us",
       "perMonth": "/ month",
       "vatNote": "Prices exclude {{rate}}% VAT, which is added at checkout.",
+      "usdNote": "Prices are in US dollars. No VAT is added.",
       "perYear": "/ year",
       "withVat": "{{amount}} with VAT",
       "foundingPrice": "Founding 50: {{amount}}",
+      "currency": {
+        "label": "Currency",
+        "sar": "SAR",
+        "usd": "USD"
+      },
       "period": {
         "label": "Billing period",
         "monthly": "Monthly",
