@@ -67,7 +67,10 @@ export const CI_FIXTURE_SECRETS: readonly string[] = [
  * templates). Anything containing one is a template default, not a deployment
  * secret, so it is accepted only for a local run.
  */
-export const LOCAL_STACK_SAMPLES: readonly string[] = ["wasil_local_dev"];
+export const LOCAL_STACK_SAMPLES: readonly string[] = [
+  "baynun_local_dev",
+  "wasil_local_dev",
+];
 
 /**
  * "server" is what the API and the worker need; "web" adds the web app's own
