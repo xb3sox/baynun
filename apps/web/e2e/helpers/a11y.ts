@@ -75,6 +75,87 @@ interface RouteCheck {
 }
 
 /**
+ * WCAG 1.4.11 (#271), which axe does not check: every visible form control
+ * (field, select, checkbox, radio, switch, OTP slot) draws its edge, or its
+ * fill, at 3:1 or more against the surface around it. Lists the failures as
+ * "control ratio".
+ */
+const findLowContrastControls = (page: Page) =>
+  page.evaluate(() => {
+    const CONTROLS =
+      "input:not([type=hidden],[type=checkbox],[type=radio],[data-slot=input-group-control]),textarea:not([data-slot=input-group-control]),[role=checkbox],[role=radio],[role=switch],[data-slot=select-trigger],[data-slot=input-group],[data-slot=input-otp-slot]";
+    type Rgba = [number, number, number, number];
+    const pixel = document.createElement("canvas").getContext("2d", {
+      willReadFrequently: true,
+    });
+    if (!pixel) return [];
+    const parse = (color: string): Rgba => {
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = color;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = pixel.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback alone
+    const over = (top: Rgba, bottom: Rgba): Rgba => [
+      top[0] * top[3] + bottom[0] * (1 - top[3]),
+      top[1] * top[3] + bottom[1] * (1 - top[3]),
+      top[2] * top[3] + bottom[2] * (1 - top[3]),
+      1,
+    ];
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback alone
+    const channel = (v: number) =>
+      v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+    const luminance = ([r, g, b]: Rgba) =>
+      0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    const ratio = (a: Rgba, b: Rgba) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+    };
+    /** The opaque colour behind an element: its ancestors' fills, composited. */
+    const surface = (element: Element | null) => {
+      const layers: Rgba[] = [];
+      for (let node = element; node; node = node.parentElement) {
+        const fill = parse(getComputedStyle(node).backgroundColor);
+        if (fill[3] > 0) layers.unshift(fill);
+        if (fill[3] === 1) break;
+      }
+      return layers.reduce<Rgba>(
+        (base, fill) => over(fill, base),
+        [255, 255, 255, 1],
+      );
+    };
+
+    const failures: string[] = [];
+    for (const control of document.querySelectorAll(CONTROLS)) {
+      const { width, height } = control.getBoundingClientRect();
+      // Visually hidden inputs (sr-only) draw nothing; their label does.
+      if (width < 4 || height < 4) continue;
+      if (control.closest("[aria-hidden=true],[inert]")) continue;
+      const style = getComputedStyle(control);
+      if (style.visibility === "hidden") continue;
+      const outside = surface(control.parentElement);
+      const fill = over(parse(style.backgroundColor), outside);
+      const edge = parse(style.borderTopColor);
+      const best = Math.max(
+        ratio(fill, outside),
+        parseFloat(style.borderTopWidth) > 0 && edge[3] > 0
+          ? ratio(over(edge, fill), outside)
+          : 0,
+      );
+      if (best < 3) {
+        const name =
+          control.getAttribute("data-slot") ??
+          control.getAttribute("role") ??
+          control.getAttribute("type") ??
+          control.tagName.toLowerCase();
+        failures.push(`${name} ${best.toFixed(2)}`);
+      }
+    }
+    return failures;
+  });
+
+/**
  * Visible Latin words on the page, outside code, inputs, `<bdi>`, `dir="ltr"`,
  * `translate="no"` and Unicode isolates (user data, emails, numbers).
  */
@@ -181,6 +262,18 @@ export const checkRoute = async (
         );
       },
       { message: `${label}: axe (${page.url()})`, timeout: 10_000 },
+    )
+    .toEqual([]);
+
+  // Client cards (the deploy page's appearance form) render once their data
+  // arrives.
+  await page
+    .waitForLoadState("networkidle", { timeout: 5_000 })
+    .catch(() => undefined);
+  expect
+    .soft(
+      await findLowContrastControls(page),
+      `${label}: control edges below 3:1 (${page.url()})`,
     )
     .toEqual([]);
 

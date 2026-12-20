@@ -192,7 +192,7 @@ function AppearanceEditor({
                       primaryColor: event.target.value,
                     }))
                   }
-                  className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
+                  className="border-input focus-visible:outline-ring size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
                 />
                 <Input
                   id="appearance-color"

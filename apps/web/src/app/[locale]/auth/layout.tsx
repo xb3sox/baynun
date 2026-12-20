@@ -3,6 +3,7 @@ import { getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { AppSegmentProviders } from "~/lib/providers/app-segment";
 import { AuthChatVignette } from "~/modules/auth/layout/chat-vignette";
+import { SkipLink } from "~/modules/common/skip-link";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { Logo } from "~/modules/common/wordmark";
 
@@ -18,8 +19,11 @@ export default async function AuthLayout({
 
   return (
     <AppSegmentProviders>
+      <SkipLink />
       <main
-        className="bg-background grid w-full flex-1 lg:grid-cols-2"
+        id="main"
+        tabIndex={-1}
+        className="bg-background grid w-full flex-1 outline-none lg:grid-cols-2"
         data-consent-placement="auth"
       >
         <section className="flex min-w-0 flex-col items-center px-6 py-8 sm:px-10 lg:py-10">
