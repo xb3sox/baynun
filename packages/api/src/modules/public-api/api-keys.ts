@@ -43,7 +43,6 @@ const MAX_ACTIVE_KEYS_PER_WORKSPACE = 20;
 const LAST_USED_RESOLUTION_MS = 60_000;
 /** Expiry choices for a new key (#914); `null` never expires. */
 export const API_KEY_EXPIRY_DAYS = [30, 90, 365] as const;
-const DEFAULT_API_KEY_EXPIRY_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AuthenticatedApiKey {
@@ -133,10 +132,10 @@ const createKeySchema = z.object({
     .min(1)
     .default(["messages:send"])
     .transform((scopes) => [...new Set(scopes)]),
-  /** Days until the key expires; `null` never expires. Default 90 (#914). */
+  /** Days until the key expires; `null` or omitted never expires (#914). */
   expiresInDays: z
     .union([...API_KEY_EXPIRY_DAYS.map((days) => z.literal(days)), z.null()])
-    .default(DEFAULT_API_KEY_EXPIRY_DAYS),
+    .default(null),
 });
 
 const keyColumns = {

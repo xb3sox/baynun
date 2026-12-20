@@ -23,7 +23,7 @@ export const apiKeyScopeOptions = (
 /** Expiry choices for a new key; mirrors `API_KEY_EXPIRY_DAYS` (#914). */
 export const API_KEY_EXPIRY_OPTIONS = ["30", "90", "365", "never"] as const;
 export type ApiKeyExpiryOption = (typeof API_KEY_EXPIRY_OPTIONS)[number];
-export const DEFAULT_API_KEY_EXPIRY: ApiKeyExpiryOption = "90";
+export const DEFAULT_API_KEY_EXPIRY: ApiKeyExpiryOption = "never";
 
 export const isApiKeyExpiryOption = (
   value: unknown,

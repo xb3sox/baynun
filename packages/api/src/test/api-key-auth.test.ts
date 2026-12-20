@@ -359,13 +359,20 @@ describe("API keys and public v1 messages (issue #75)", () => {
     ).toBe(403);
   });
 
-  it("expires keys: 90-day default, optional expiry, audited (#914)", async () => {
+  it("expires keys: never by default, optional expiry, audited (#914)", async () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
     const byDefault = await createKey("Default expiry");
     const never = await json<{ key: { id: string; expiresAt: string | null } }>(
       call(owner, "POST", keysPath(orgA), {
         name: "Never expires",
         expiresInDays: null,
+      }),
+      201,
+    );
+    const quarter = await json<{ key: { id: string } }>(
+      call(owner, "POST", keysPath(orgA), {
+        name: "90 days",
+        expiresInDays: 90,
       }),
       201,
     );
@@ -381,7 +388,12 @@ describe("API keys and public v1 messages (issue #75)", () => {
       .select()
       .from(apiKey)
       .where(
-        inArray(apiKey.id, [byDefault.key.id, never.key.id, month.key.id]),
+        inArray(apiKey.id, [
+          byDefault.key.id,
+          never.key.id,
+          quarter.key.id,
+          month.key.id,
+        ]),
       );
     const byId = new Map(rows.map((row) => [row.id, row]));
     const days = (id: string) => {
@@ -390,7 +402,8 @@ describe("API keys and public v1 messages (issue #75)", () => {
         ? (row.expiresAt.getTime() - row.createdAt.getTime()) / DAY_MS
         : null;
     };
-    expect(days(byDefault.key.id)).toBeCloseTo(90, 2);
+    expect(days(byDefault.key.id)).toBeNull();
+    expect(days(quarter.key.id)).toBeCloseTo(90, 2);
     expect(days(month.key.id)).toBeCloseTo(30, 2);
     expect(days(never.key.id)).toBeNull();
     expect(never.key.expiresAt).toBeNull();
