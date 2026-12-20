@@ -185,6 +185,14 @@ describe("claim judge run", () => {
     expect(parseJudgeVerdict("_UNSUPPORTED_")).toBe(false);
     expect(parseJudgeVerdict("The claim is not fully supported.")).toBe(false);
     expect(parseJudgeVerdict("Partially supported.")).toBe(false);
+    expect(parseJudgeVerdict("NOT\nSUPPORTED")).toBe(false);
+    expect(
+      parseJudgeVerdict(
+        "It is not possible to conclude that the claim is supported.",
+      ),
+    ).toBe(false);
+    expect(parseJudgeVerdict("Supported, though perhaps loosely.")).toBe(false);
+    expect(parseJudgeVerdict("Verdict:\n\nSUPPORTED")).toBe(true);
     expect(parseJudgeVerdict("SUPPORTED or UNSUPPORTED? UNSUPPORTED")).toBe(
       false,
     );

@@ -85,22 +85,21 @@ export function createLlmClaimVerifier(input: {
 }
 
 /**
- * SUPPORTED → true; UNSUPPORTED or a hedged form (NOT / PARTIALLY / NOT
- * FULLY SUPPORTED) → false; no verdict word → null. Markdown is ignored, so
- * a verdict wrapped in it or in a sentence still counts (issue #872).
+ * SUPPORTED → true; UNSUPPORTED, or SUPPORTED with any negation or hedge
+ * anywhere in the reply ("not fully supported", "not possible to conclude
+ * … supported") → false; no verdict word → null. Markdown and line breaks
+ * are ignored (issue #872). A hedged reply never counts as a pass.
  */
 export function parseJudgeVerdict(text: string | null): boolean | null {
-  const plain = text?.toUpperCase().replace(/[*_`]/g, " ");
-  if (!plain) return null;
-  if (
-    /\b(UNSUPPORTED|NOT|PARTIALLY|PARTLY)\b[^.\n]{0,20}?\bSUPPORTED\b|\bUNSUPPORTED\b/.test(
-      plain,
-    )
-  ) {
-    return false;
-  }
+  const plain = text?.toUpperCase().replace(/[*_`]/g, " ").replace(/\s+/g, " ");
+  if (!plain || !/SUPPORTED\b/.test(plain)) return null;
+  if (/\bUNSUPPORTED\b/.test(plain) || JUDGE_HEDGE.test(plain)) return false;
   return /\bSUPPORTED\b/.test(plain) ? true : null;
 }
+
+/** Words that make a SUPPORTED reply a negation or a doubt. */
+const JUDGE_HEDGE =
+  /\b(NOT|NO|NEVER|NEITHER|NOR|CANNOT|CAN'T|ISN'T|AREN'T|DOESN'T|PARTIALLY|PARTLY|UNCLEAR|UNCERTAIN|INSUFFICIENT|INSUFFICIENTLY|MAYBE|POSSIBLY|PERHAPS|MIGHT)\b/;
 
 /**
  * Thinking off where the provider accepts it: Claude (thinking disabled)
