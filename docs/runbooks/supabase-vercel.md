@@ -1,0 +1,75 @@
+# Supabase + Vercel hosting (#135)
+
+Production for now: **Supabase free** (project `baynun`, Frankfurt `eu-central-1`) + **Vercel Hobby**. Not KSA-hosted; a Saudi-hosted option comes later for clients that need data residency.
+
+The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Frankfurt database is not detected or reported as KSA hosting anywhere in code.
+
+## 1. Copy the connection strings
+
+Supabase dashboard → project `baynun` → **Connect**:
+
+| Use                                             | Supabase string                       | Port   | Env var                 |
+| ----------------------------------------------- | ------------------------------------- | ------ | ----------------------- |
+| Web app (Vercel)                                | Transaction pooler (Supavisor)        | `6543` | `DATABASE_URL`          |
+| Migrations, the worker, and web session clients | Session pooler (or Direct, IPv6 only) | `5432` | `DATABASE_URL_UNPOOLED` |
+
+Shapes (placeholders, never commit real values):
+
+```
+DATABASE_URL="postgresql://postgres.<ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:6543/postgres"
+DATABASE_URL_UNPOOLED="postgresql://postgres.<ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"
+```
+
+- The Direct string (`db.<ref>.supabase.co`) is IPv6 only on the free plan; use the Session pooler from IPv4 hosts (GitHub Actions, most worker hosts).
+- `DATABASE_URL_UNPOOLED` falls back to `DATABASE_URL` when unset (local dev needs only `DATABASE_URL`).
+- On port `6543` (or `?pgbouncer=true`) the app turns off prepared statements and sends no startup settings (`packages/db/src/url.ts`). Step 2 sets those settings on the role instead.
+
+## 2. Set the timeouts on the database role
+
+The app normally sends `lock_timeout` and `idle_in_transaction_session_timeout` when it connects. The transaction pooler does not keep them, so set them once in the Supabase **SQL Editor** (same values as `packages/db/src/server.ts`):
+
+```sql
+ALTER ROLE postgres SET lock_timeout = '10s';
+ALTER ROLE postgres SET idle_in_transaction_session_timeout = '60s';
+```
+
+Use the role from your connection string (`postgres`, shown as `postgres.<ref>` in the pooler URL). Check from a new connection: `SHOW lock_timeout; SHOW idle_in_transaction_session_timeout;`.
+
+## 3. pgvector
+
+Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` enables it. Supabase ships pgvector 0.8+; the worker checks the version at start (`packages/db/src/pgvector.ts`). To check by hand: `SELECT extversion FROM pg_extension WHERE extname = 'vector';`.
+
+## 4. Vercel (web)
+
+1. Import the repo; root directory `apps/web`.
+2. **Settings → Functions → Function Region**: `Frankfurt, Germany (fra1)`, next to the database.
+3. **Settings → Environment Variables** (Production; Preview too if previews use this database): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
+
+## 5. Run migrations
+
+From a trusted machine (never commit the URL):
+
+```sh
+DATABASE_URL="<session pooler URL>" DATABASE_URL_UNPOOLED="<session pooler URL>" \
+  pnpm -F @workspace/db db:migrate
+```
+
+`drizzle.config.ts` uses `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`. Run it before each deploy that adds a migration (see `deploy.md`).
+
+## 6. Where the worker runs
+
+The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel functions cannot host it. Options:
+
+| Option                            | Cost        | Notes                                                                        |
+| --------------------------------- | ----------- | ---------------------------------------------------------------------------- |
+| Small VM / VPS in Frankfurt       | ~$4–6/month | Run `apps/worker/Dockerfile` with `--stop-timeout 45`. Most control.         |
+| Fly.io / Railway / Render (`fra`) | Low / free  | Deploy the same Dockerfile; check the plan does not sleep the process.       |
+| Not running yet                   | $0          | Web works; background jobs (ingestion, outboxes, SLA, campaigns) do not run. |
+
+Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DATABASE_URL` and the rest of the production config. The worker prefers `DATABASE_URL_UNPOOLED` (`apps/worker/src/database-url.ts`).
+
+## 7. Free plan limits
+
+- **Free projects pause after 7 days with no activity.** A paused project refuses connections until restored from the dashboard. A running worker keeps it active; otherwise restore it by hand or upgrade before launch.
+- 500 MB database, limited pooler connections: keep Vercel and worker pool sizes small.
+- No point-in-time recovery on free; take your own `pg_dump` backups.

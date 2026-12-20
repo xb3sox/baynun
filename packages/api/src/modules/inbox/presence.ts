@@ -12,7 +12,7 @@ import * as z from "zod";
 
 import { and, eq } from "@workspace/db";
 import { conversation } from "@workspace/db/schema";
-import { db } from "@workspace/db/server";
+import { db, sessionDb } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -121,7 +121,8 @@ export async function subscribePresence(
       entries: new Map(),
       listening: Promise.resolve({ unlisten: async () => undefined }),
     };
-    created.listening = db.$client.listen(
+    // LISTEN needs a session connection, not the transaction pooler (#135).
+    created.listening = sessionDb.$client.listen(
       presenceChannel(workspaceId),
       (payload) => receive(workspaceId, created, payload),
     );

@@ -1,4 +1,6 @@
 import "@workspace/api/startup-guard";
+// Next: points DATABASE_URL at the unpooled URL before any client opens (#135).
+import "./database-url";
 import { setOtelServiceName } from "@workspace/api/lib/otel";
 import { checkPgvectorVersion } from "@workspace/db/pgvector";
 import { db } from "@workspace/db/server";

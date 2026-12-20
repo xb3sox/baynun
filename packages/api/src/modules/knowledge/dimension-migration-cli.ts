@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { createDatabase } from "@workspace/db/server";
+import { createDatabase, SESSION_DATABASE_URL } from "@workspace/db/server";
 
 import {
   abortDimensionMigration,
@@ -45,7 +45,7 @@ async function main(): Promise<number> {
   const step = positionals[0];
   // One connection, no lock wait limit: the concurrent index build waits
   // for older transactions; the swap sets its own limit.
-  const executor = createDatabase(undefined, {
+  const executor = createDatabase(SESSION_DATABASE_URL, {
     max: 1,
     connection: { lock_timeout: 0 },
   });
