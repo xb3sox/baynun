@@ -47,7 +47,9 @@ describe("underspecifiedTopic (#926)", () => {
       "هل يوجد موقف سيارات؟",
       "fi mawgif sayarat?",
     ]) {
-      expect(underspecifiedTopic(message), message).not.toBeNull();
+      expect({ message, found: underspecifiedTopic(message) !== null }).toEqual(
+        { message, found: true },
+      );
     }
   });
 
@@ -57,7 +59,9 @@ describe("underspecifiedTopic (#926)", () => {
       "How much is a hair transplant at your clinic?",
       "من فاز بكأس العالم الأخيرة؟",
     ]) {
-      expect(underspecifiedTopic(message), message).toBeNull();
+      expect({ message, found: underspecifiedTopic(message) !== null }).toEqual(
+        { message, found: false },
+      );
     }
   });
 });
@@ -129,7 +133,9 @@ describe("buildClarifyQuestion", () => {
 
 describe("deterministicClarify", () => {
   it("asks which one, naming options and stating no fact", async () => {
-    const searchTopic = vi.fn(async () => []);
+    const searchTopic = vi.fn<(query: string) => Promise<VectorSearchResult[]>>(
+      async () => [],
+    );
     const result = await deterministicClarify({
       message: "كم السعر؟",
       chunks: PRICES,
@@ -145,7 +151,9 @@ describe("deterministicClarify", () => {
   });
 
   it("looks the topic up once when the message's own search found too little", async () => {
-    const searchTopic = vi.fn(async () => PRICES);
+    const searchTopic = vi.fn<(query: string) => Promise<VectorSearchResult[]>>(
+      async () => PRICES,
+    );
     const result = await deterministicClarify({
       message: "what are your prices?",
       chunks: [],
@@ -157,7 +165,9 @@ describe("deterministicClarify", () => {
   });
 
   it("pays no extra search on a grounded turn (#617)", async () => {
-    const searchTopic = vi.fn(async () => PRICES);
+    const searchTopic = vi.fn<(query: string) => Promise<VectorSearchResult[]>>(
+      async () => PRICES,
+    );
     const result = await deterministicClarify({
       message: "what are your prices?",
       chunks: [PRICES[0] as VectorSearchResult],
@@ -179,7 +189,9 @@ describe("deterministicClarify", () => {
   });
 
   it("is null for a specific question, with no lookup", async () => {
-    const searchTopic = vi.fn(async () => PRICES);
+    const searchTopic = vi.fn<(query: string) => Promise<VectorSearchResult[]>>(
+      async () => PRICES,
+    );
     expect(
       await deterministicClarify({
         message: "كم سعر تنظيف الأسنان وإزالة الجير؟",
@@ -206,10 +218,16 @@ describe("deterministicClarify", () => {
         searchTopic: async () => kb,
       });
       if (item.expect === "clarify") {
-        expect(result?.options.length, item.id).toBeGreaterThanOrEqual(2);
-        expect(result?.question, item.id).not.toMatch(/\d/);
+        expect({
+          id: item.id,
+          asks: (result?.options.length ?? 0) >= 2,
+        }).toEqual({ id: item.id, asks: true });
+        expect(result?.question).not.toMatch(/\d/);
       } else {
-        expect(result, item.id).toBeNull();
+        expect({ id: item.id, asks: result !== null }).toEqual({
+          id: item.id,
+          asks: false,
+        });
       }
     }
   });

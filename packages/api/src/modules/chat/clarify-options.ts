@@ -113,17 +113,17 @@ function variants(word: string): string[] {
 /** The generic topic an underspecified message names, if any. */
 export function underspecifiedTopic(message: string): TopicFamily | null {
   if (!isUnderspecifiedMessage(message)) return null;
-  const said = tokens(message).flatMap(variants);
+  const said = new Set(tokens(message).flatMap(variants));
   return (
     Object.values(TOPIC_FAMILIES).find((family) =>
-      family.triggers.some((t) => said.includes(t)),
+      family.triggers.some((t) => said.has(t)),
     ) ?? null
   );
 }
 
 function mentions(text: string, family: TopicFamily): boolean {
-  const said = tokens(text).flatMap(variants);
-  return family.markers.some((m) => said.includes(m));
+  const said = new Set(tokens(text).flatMap(variants));
+  return family.markers.some((m) => said.has(m));
 }
 
 /** The text up to its first sentence or clause break. */
