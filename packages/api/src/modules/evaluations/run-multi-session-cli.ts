@@ -3,13 +3,15 @@ import { dirname, resolve } from "node:path";
 
 import { aiConfig } from "../ai/provider";
 import { createDefaultModelGateway } from "../chat/model-gateway";
+import { resolvedEvalModels } from "./benchmark-runner";
 import {
   createEvalBudget,
   formatBudgetLine,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
-import { replyMetricsSink } from "./reply-metrics";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 import { summarizeMultiSession } from "./scenario-sessions";
 import {
   formatMultiSessionTable,
@@ -56,11 +58,12 @@ async function main(): Promise<void> {
   const reports: MultiSessionReport[] = [];
   for (const memory of [false, true]) {
     const budget = createEvalBudget(perRun);
+    const replies = recordReplies(`sessions (memory ${memory ? "on" : "off"})`);
     const report = await runMultiSessionSuite({
       memory,
       maxCases: caps.maxCases,
       budget,
-      onReply: replyMetricsSink(`sessions (memory ${memory ? "on" : "off"})`),
+      onReply: replies.onReply,
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,
@@ -70,10 +73,13 @@ async function main(): Promise<void> {
     reports.push(report);
     writeReport(
       target,
-      `${formatMultiSessionTable(report)}${formatBudgetLine(budget, {
-        run: report.scores.length,
-        total,
-      })}\n`,
+      `${withEvalModels(formatMultiSessionTable(report), resolvedEvalModels())}${formatBudgetLine(
+        budget,
+        {
+          run: report.scores.length,
+          total,
+        },
+      )}${formatReplyLine(replies.metrics)}\n`,
     );
   }
   const [off, on] = reports;

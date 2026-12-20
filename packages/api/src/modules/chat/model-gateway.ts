@@ -1337,6 +1337,7 @@ export function createVercelModelGateway(
           system: parsed.system,
           prompt: parsed.prompt,
           maxOutputTokens: parsed.maxOutputTokens,
+          ...(parsed.reasoning && { reasoning: parsed.reasoning }),
           abortSignal: timeout,
         });
         return {

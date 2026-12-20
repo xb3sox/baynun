@@ -17,6 +17,7 @@ import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   goldenSetSchema,
   resolveGoldenDatasetPath,
+  resolvedEvalModels,
   runArabicDialectBenchmark,
   runGoldenSetBenchmark,
 } from "./benchmark-runner";
@@ -36,8 +37,9 @@ import {
   formatBudgetLine,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
-import { replyMetricsSink } from "./reply-metrics";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 
 import type { IModelGateway } from "../core/contracts";
 import type {
@@ -46,6 +48,7 @@ import type {
   CascadeSetResult,
 } from "./cascade-eval";
 import type { EvalBudget } from "./live-eval-budget";
+import type { ReplyMetric } from "./reply-metrics";
 
 /**
  * Model cascade eval CLI (issue #610). Needs Postgres. Plays the RAGAS and
@@ -134,8 +137,11 @@ async function main(): Promise<number> {
 
   const ragas: Partial<Record<CascadeArm, CascadeQuality>> = {};
   const arabic: Partial<Record<CascadeArm, CascadeQuality>> = {};
+  const replyMetrics: Partial<Record<CascadeArm, ReplyMetric[]>> = {};
   async function playArm(arm: CascadeArm, gateway: IModelGateway) {
-    const onReply = replyMetricsSink(`cascade (${arm} arm)`);
+    const replies = recordReplies(`cascade (${arm} arm)`);
+    replyMetrics[arm] = replies.metrics;
+    const { onReply } = replies;
     const golden = await runGoldenSetBenchmark({
       maxCases: caps.maxCases,
       gateway,
@@ -206,7 +212,10 @@ async function main(): Promise<number> {
     };
   });
 
-  let markdown = formatCascadeReport(results, cascadeModel, strongModel);
+  let markdown = withEvalModels(
+    formatCascadeReport(results, cascadeModel, strongModel),
+    resolvedEvalModels(),
+  );
   if (cascade.stats.generations > 0 && cascade.stats.cheapAnswered === 0) {
     process.stderr.write(
       `::warning::Cascade model ${cascadeModel} answered no reply: the cascade arm measured only the fallback.\n`,
@@ -216,7 +225,7 @@ async function main(): Promise<number> {
   }
   markdown +=
     "\n_Generations, cost, latency and escalations are totals over both sets per arm._\n";
-  // Requested cases: each set's first --max-cases.
+  // Requested cases: --max-cases per set (dialects spread, same count).
   const total =
     capCases(
       goldenSetSchema.parse(
@@ -234,6 +243,14 @@ async function main(): Promise<number> {
     run: (ragas.cascade?.cases ?? 0) + (arabic.cascade?.cases ?? 0),
     total,
   }).replace("_Spend:", "_Cascade arm spend:");
+  markdown += formatReplyLine(
+    replyMetrics.strong ?? [],
+    "Per reply, strong arm",
+  );
+  markdown += formatReplyLine(
+    replyMetrics.cascade ?? [],
+    "Per reply, cascade arm",
+  );
   writeReport(target, markdown);
   return 0;
 }

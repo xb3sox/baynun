@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 
 import { aiConfig } from "../ai/provider";
 import { createDefaultModelGateway } from "../chat/model-gateway";
+import { resolvedEvalModels } from "./benchmark-runner";
 import {
   checkScenarioGate,
   DEFAULT_GATE_TOLERANCE,
@@ -18,8 +19,9 @@ import {
   isEvalBudgetError,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
-import { replyMetricsSink } from "./reply-metrics";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
@@ -86,12 +88,13 @@ async function main(): Promise<number> {
   const budget = createEvalBudget(caps.maxTokens);
   const total = loadScenarioSuite().suite.scenarios.length;
   const target = resolve(repoRoot, options.reportOut);
+  const replies = recordReplies("scenarios");
   let suiteRun: Awaited<ReturnType<typeof runScenarioSuiteRepeated>>;
   try {
     suiteRun = await runScenarioSuiteRepeated(options.repeat, {
       maxCases: caps.maxCases,
       budget,
-      onReply: replyMetricsSink("scenarios"),
+      onReply: replies.onReply,
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,
@@ -113,12 +116,16 @@ async function main(): Promise<number> {
   // A capped run is report only: never gated or recorded as a baseline.
   const isCapped = isCappedRun(caps, budget) || report.results.length < total;
 
-  let markdown = formatScenarioSuiteTable(report);
+  let markdown = withEvalModels(
+    formatScenarioSuiteTable(report),
+    resolvedEvalModels(),
+  );
   if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
   markdown += formatBudgetLine(budget, {
     run: report.results.length,
     total,
   });
+  markdown += formatReplyLine(replies.metrics);
   if (reports.length < options.repeat) {
     markdown += `\n_Repeats stopped on the token cap: ${reports.length} of ${options.repeat} runs._\n`;
   }

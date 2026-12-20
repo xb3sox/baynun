@@ -1,5 +1,6 @@
 import { logger } from "@workspace/shared/logger";
 
+import { parseChatModelId } from "../ai/model-id";
 import { isEvalBudgetError } from "./eval-budget";
 import {
   createLexicalClaimVerifier,
@@ -16,8 +17,13 @@ import type {
   FaithfulnessSummary,
 } from "./faithfulness-judge";
 
-/** Output allowance of the claim judge: one word (16 is the OpenAI minimum). */
-const JUDGE_MAX_OUTPUT_TOKENS = 16;
+/**
+ * Output allowance of the claim judge (issue #872): room for a short
+ * preamble or markdown around the verdict, which some providers add.
+ */
+const JUDGE_MAX_OUTPUT_TOKENS = 64;
+/** Asks again once when a reply carries no verdict. */
+const JUDGE_ATTEMPTS = 2;
 /** Largest --max-cases / --max-tokens a CLI accepts. */
 const CAP_LIMITS = { "--max-cases": 1000, "--max-tokens": 10_000_000 } as const;
 const JUDGE_TIMEOUT_MS = 30_000;
@@ -51,33 +57,59 @@ export function createLlmClaimVerifier(input: {
   }
   return {
     async verify({ claim, sources }) {
-      const result = await gateway.generateText?.({
-        workspaceId: input.workspaceId,
-        model: input.model,
-        system:
-          "You check one claim against source excerpts. Reply SUPPORTED only if the excerpts state everything the claim says; otherwise reply UNSUPPORTED. Reply with that one word.",
-        prompt: `Sources:\n${sources.map((s, i) => `[${i + 1}] ${s}`).join("\n")}\n\nClaim: ${claim}`,
-        maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
-        timeoutMs: JUDGE_TIMEOUT_MS,
-      });
-      const verdict = parseJudgeVerdict(result?.text ?? null);
-      if (verdict === null) {
-        throw new Error(`The claim judge gave no verdict: ${result?.text}`);
+      let text: string | null | undefined;
+      for (let attempt = 0; attempt < JUDGE_ATTEMPTS; attempt++) {
+        const result = await gateway.generateText?.({
+          workspaceId: input.workspaceId,
+          model: input.model,
+          system:
+            "You check one claim against source excerpts. Reply SUPPORTED only if the excerpts state everything the claim says; otherwise reply UNSUPPORTED. Reply with that one word.",
+          prompt: `Sources:\n${sources.map((s, i) => `[${i + 1}] ${s}`).join("\n")}\n\nClaim: ${claim}`,
+          maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
+          timeoutMs: JUDGE_TIMEOUT_MS,
+          // Thinking models (Gemini, Claude) otherwise spend the allowance
+          // on reasoning and return no text (issue #872).
+          ...(judgeTurnsThinkingOff(input.model) && {
+            reasoning: "none" as const,
+          }),
+        });
+        text = result?.text;
+        const verdict = parseJudgeVerdict(text ?? null);
+        if (verdict !== null) return { supported: verdict };
       }
-      return { supported: verdict };
+      throw new Error(
+        `The claim judge gave no verdict: ${JSON.stringify(text)}`,
+      );
     },
   };
 }
 
-/** SUPPORTED → true, UNSUPPORTED → false, anything else → null. */
+/**
+ * SUPPORTED → true; UNSUPPORTED, or SUPPORTED with any negation or hedge
+ * anywhere in the reply ("not fully supported", "not possible to conclude
+ * … supported") → false; no verdict word → null. Markdown and line breaks
+ * are ignored (issue #872). A hedged reply never counts as a pass.
+ */
 export function parseJudgeVerdict(text: string | null): boolean | null {
-  const word = text
-    ?.trim()
-    .toUpperCase()
-    .match(/^[A-Z]+/)?.[0];
-  if (word === "SUPPORTED") return true;
-  if (word === "UNSUPPORTED") return false;
-  return null;
+  const plain = text?.toUpperCase().replace(/[*_`]/g, " ").replace(/\s+/g, " ");
+  if (!plain || !/SUPPORTED\b/.test(plain)) return null;
+  if (/\bUNSUPPORTED\b/.test(plain) || JUDGE_HEDGE.test(plain)) return false;
+  return /\bSUPPORTED\b/.test(plain) ? true : null;
+}
+
+/** Words that make a SUPPORTED reply a negation or a doubt. */
+const JUDGE_HEDGE =
+  /\b(NOT|NO|NEVER|NEITHER|NOR|CANNOT|CAN'T|ISN'T|AREN'T|DOESN'T|PARTIALLY|PARTLY|UNCLEAR|UNCERTAIN|INSUFFICIENT|INSUFFICIENTLY|MAYBE|POSSIBLY|PERHAPS|MIGHT)\b/;
+
+/**
+ * Thinking off where the provider accepts it: Claude (thinking disabled)
+ * and Gemini except 2.5 Pro (no zero budget). OpenAI keeps its default:
+ * its older reasoning models refuse `none`, and the rest do not think.
+ */
+export function judgeTurnsThinkingOff(model: string): boolean {
+  const { provider, name } = parseChatModelId(model);
+  if (provider === "anthropic") return true;
+  return provider === "google" && !name.startsWith("gemini-2.5-pro");
 }
 
 /**

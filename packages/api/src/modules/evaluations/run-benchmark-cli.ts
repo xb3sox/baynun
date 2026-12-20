@@ -20,6 +20,7 @@ import {
   resolveGoldenDatasetPath,
   runGoldenSetBenchmark,
   selectRagasBaseline,
+  resolvedEvalModels,
 } from "./benchmark-runner";
 import {
   createEvalBudget,
@@ -29,8 +30,9 @@ import {
   parseEvalCaps,
   runClaimJudge,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
-import { replyMetricsSink } from "./reply-metrics";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
 import type { FaithfulnessInput } from "./faithfulness-judge";
@@ -115,12 +117,13 @@ async function main(): Promise<void> {
   );
   const answers: FaithfulnessInput[] = [];
 
+  const replies = recordReplies("ragas");
   const report = await runGoldenSetBenchmark({
     datasetPath: datasetResolved,
     commitSha: resolveCommitSha(),
     maxCases: caps.maxCases,
     gateway,
-    onReply: replyMetricsSink("ragas"),
+    onReply: replies.onReply,
     onAnswer: (answer) => answers.push(answer),
   });
   const total = goldenSetSchema.parse(
@@ -143,7 +146,10 @@ async function main(): Promise<void> {
   );
   const currentEntry = buildTrendEntry(report);
   const trendForReport = appendTrendHistory(existingTrend, currentEntry);
-  let markdown = formatRagasMarkdownReport(report, existingTrend, regression);
+  let markdown = withEvalModels(
+    formatRagasMarkdownReport(report, existingTrend, regression),
+    resolvedEvalModels({ claimJudge: caps.claimJudge }),
+  );
   if (caps.claimJudge) {
     const judged = await runClaimJudge({
       answers,
@@ -157,6 +163,7 @@ async function main(): Promise<void> {
     run: report.fixtures.length,
     total,
   });
+  markdown += formatReplyLine(replies.metrics);
   if (isCapped) {
     markdown += `\nCapped run (${report.fixtures.length} of ${total} questions): report only, no gate or trend.\n`;
   }

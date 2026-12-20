@@ -45,6 +45,31 @@ export function replyMetricsSink(
   };
 }
 
+/**
+ * The sink plus the suite's own replies in memory, so the suite's report
+ * prints its cost and latency per reply too (issue #872).
+ */
+export function recordReplies(
+  suite: string,
+  path?: string,
+): {
+  onReply: (metric: Omit<ReplyMetric, "suite">) => void;
+  metrics: ReplyMetric[];
+} {
+  const sink = replyMetricsSink(
+    suite,
+    path ?? process.env.EVAL_REPLY_METRICS_OUT?.trim(),
+  );
+  const metrics: ReplyMetric[] = [];
+  return {
+    metrics,
+    onReply: (metric) => {
+      metrics.push({ suite, ...metric });
+      sink(metric);
+    },
+  };
+}
+
 /** A relative path is from the repo root, whatever the CLI's cwd. */
 export function resolveReplyMetricsPath(path: string): string {
   return resolve(import.meta.dirname, "../../../../..", path);
@@ -62,6 +87,7 @@ export interface ReplySummary {
   replies: number;
   ttftP50Ms: number;
   ttftP95Ms: number;
+  latencyMeanMs: number;
   latencyP95Ms: number;
   costMeanUsd: number;
   costP95Usd: number;
@@ -74,18 +100,16 @@ export function summarizeReplies(
 ): ReplySummary {
   const ttft = metrics.map((m) => m.ttftMs);
   const cost = metrics.map((m) => m.costUsd);
-  const costMeanUsd =
-    cost.length === 0 ? 0 : cost.reduce((a, b) => a + b, 0) / cost.length;
+  const latency = metrics.map((m) => m.latencyMs);
+  const costMeanUsd = mean(cost);
   const ttftP95Ms = percentile(ttft, 95);
   const costP95Usd = percentile(cost, 95);
   return {
     replies: metrics.length,
     ttftP50Ms: percentile(ttft, 50),
     ttftP95Ms,
-    latencyP95Ms: percentile(
-      metrics.map((m) => m.latencyMs),
-      95,
-    ),
+    latencyMeanMs: mean(latency),
+    latencyP95Ms: percentile(latency, 95),
     costMeanUsd,
     costP95Usd,
     ttftPass: ttftP95Ms < REPLY_BUDGET.ttftP95Ms,
@@ -115,17 +139,39 @@ export function formatReplyMetricsReport(
     ["**All replies**", summarizeReplies(metrics)],
   ];
   lines.push(
-    "| Suite | Replies | TTFT p50 (ms) | TTFT p95 (ms) | Latency p95 (ms) | Cost mean | Cost p95 | TTFT budget | Cost budget |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Suite | Replies | TTFT p50 (ms) | TTFT p95 (ms) | Latency mean (ms) | Latency p95 (ms) | Cost mean | Cost p95 | TTFT budget | Cost budget |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map(
       ([name, s]) =>
-        `| ${name} | ${s.replies} | ${Math.round(s.ttftP50Ms)} | ${Math.round(s.ttftP95Ms)} | ${Math.round(s.latencyP95Ms)} | ${usd(s.costMeanUsd)} | ${usd(s.costP95Usd)} | ${verdict(s.ttftPass)} | ${verdict(s.costPass)} |`,
+        `| ${name} | ${s.replies} | ${Math.round(s.ttftP50Ms)} | ${Math.round(s.ttftP95Ms)} | ${Math.round(s.latencyMeanMs)} | ${Math.round(s.latencyP95Ms)} | ${usd(s.costMeanUsd)} | ${usd(s.costP95Usd)} | ${verdict(s.ttftPass)} | ${verdict(s.costPass)} |`,
     ),
     "",
     "_All replies pools every suite, both cascade arms included: read each suite's row for its own configuration._",
     "",
   );
   return lines.join("\n");
+}
+
+/**
+ * One line for a suite's own report (issue #872): cost per reply in USD and
+ * reply latency, mean and p95, from the turn's start. `label` names the arm.
+ */
+export function formatReplyLine(
+  metrics: readonly ReplyMetric[],
+  label = "Per reply",
+): string {
+  if (metrics.length === 0) {
+    return `\n_${label}: no finished replies were recorded._\n`;
+  }
+  const s = summarizeReplies(metrics);
+  const models = [...new Set(metrics.map((m) => m.model))].join(", ");
+  return `\n_${label} (${s.replies} replies, ${models}): cost mean ${usd(s.costMeanUsd)}, p95 ${usd(s.costP95Usd)} (USD); latency mean ${Math.round(s.latencyMeanMs)} ms, p95 ${Math.round(s.latencyP95Ms)} ms; TTFT p95 ${Math.round(s.ttftP95Ms)} ms._\n`;
+}
+
+function mean(values: readonly number[]): number {
+  return values.length === 0
+    ? 0
+    : values.reduce((a, b) => a + b, 0) / values.length;
 }
 
 function verdict(pass: boolean): string {

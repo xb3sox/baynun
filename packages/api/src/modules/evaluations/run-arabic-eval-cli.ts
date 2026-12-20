@@ -33,10 +33,12 @@ import {
   parseEvalCaps,
   runClaimJudge,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
-import { replyMetricsSink } from "./reply-metrics";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
+import type { EvalModels } from "./eval-budget";
 import type { FaithfulnessInput } from "./faithfulness-judge";
 import type { ArabicBenchmarkReport } from "./golden-arabic";
 
@@ -49,8 +51,8 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
  *   eval:ar -- --model <id>                   pipeline with that catalog model
  *                                             (issue #534: the golden-set gate)
  *
- * Live spend cap (#602/#604), pipeline runs only: --max-cases <n> (first n
- * dialect and clarify cases), --max-tokens <n> (token cap), --claim-judge
+ * Live spend cap (#602/#604), pipeline runs only: --max-cases <n> (n dialect cases
+ * spread over dialects, first n clarify cases), --max-tokens <n>, --claim-judge
  * (claim-level faithfulness of the answers, #604). A capped run is report only.
  *
  * Options: --dataset <file>, --report-out <file> (default
@@ -132,6 +134,9 @@ async function main(): Promise<number> {
   let extra = "";
   // Clarifying questions (issue #622): pipeline runs only.
   let clarify: ClarifyBenchmarkReport | null = null;
+  // Pipeline runs only: external answers name their own system.
+  let models: EvalModels | null = null;
+  let replyLine = "";
   if (options.answersPath) {
     const { dataset, chunks } = loadArabicDialectSet(datasetPath);
     const external = externalAnswersSchema.parse(
@@ -151,7 +156,12 @@ async function main(): Promise<number> {
     });
   } else {
     // Loaded lazily: only the pipeline run needs the database.
-    const { runArabicDialectBenchmark } = await import("./benchmark-runner");
+    const { resolvedEvalModels, runArabicDialectBenchmark } =
+      await import("./benchmark-runner");
+    models = resolvedEvalModels({
+      chatModel: options.model,
+      claimJudge: caps.claimJudge,
+    });
     // --no-query-rewrite: the pipeline without the first-turn rewrite
     // (issue #616), to compare a run with and without it.
     const { aiConfig } = await import("../ai/provider");
@@ -163,6 +173,7 @@ async function main(): Promise<number> {
       aiConfig.cascadeModel ? 2 : 1,
     );
     const answers: FaithfulnessInput[] = [];
+    const replies = recordReplies("arabic");
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
@@ -170,10 +181,11 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       budget,
       gateway,
-      onReply: replyMetricsSink("arabic"),
+      onReply: replies.onReply,
       onAnswer: (answer) => answers.push(answer),
     });
     report = run;
+    replyLine = formatReplyLine(replies.metrics);
     clarify = run.clarify;
     const total = loadArabicDialectSet(datasetPath).dataset.cases.length;
     isCapped = isCappedRun(caps, budget) || run.cases.length < total;
@@ -193,7 +205,8 @@ async function main(): Promise<number> {
     formatArabicScoreTable(report),
     ...(clarify ? [formatClarifyScoreTable(clarify)] : []),
   ].join("\n");
-  markdown += extra;
+  if (models) markdown = withEvalModels(markdown, models);
+  markdown += extra + replyLine;
   let exitCode = 0;
   if (isCapped) {
     markdown += `\nCapped run (${report.cases.length} cases): report only, no gate or baseline.\n`;

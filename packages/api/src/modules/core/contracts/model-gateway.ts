@@ -178,6 +178,11 @@ export const textGenerationInputSchema = z.object({
   prompt: z.string().min(1),
   maxOutputTokens: z.number().int().positive(),
   timeoutMs: z.number().int().positive(),
+  /**
+   * `none` turns the model's thinking off (issue #872): a thinking model
+   * can spend a small output allowance on reasoning and return no text.
+   */
+  reasoning: z.enum(["none"]).optional(),
 });
 
 /** One non-streamed generation (issue #516: inbox translation). */

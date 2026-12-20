@@ -3,9 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { builtInModelPrice } from "../ai/pricing";
+import { LIVE_EVAL_DEFAULT_CHAT_MODEL } from "./live-eval-provider";
 import {
+  formatReplyLine,
   formatReplyMetricsReport,
   parseReplyMetrics,
+  recordReplies,
   replyMetricsSink,
   summarizeReplies,
 } from "./reply-metrics";
@@ -183,5 +187,36 @@ describe("reply metrics report", () => {
       { suite: "ragas", model: "m", ttftMs: 3, latencyMs: 4, costUsd: 0.25 },
     ]);
     expect(() => parseReplyMetrics('{"suite":"x"}')).toThrow(/model/);
+  });
+});
+
+describe("per-reply line in each suite report (issue #872)", () => {
+  it.each(Object.entries(LIVE_EVAL_DEFAULT_CHAT_MODEL))(
+    "prints cost and latency per reply on %s",
+    (_provider, model) => {
+      const price = builtInModelPrice(model);
+      // A priced model: the reply cost is never a silent $0.
+      expect(price?.inputUsd).toBeGreaterThan(0);
+      expect(price?.outputUsd).toBeGreaterThan(0);
+      const replies = recordReplies("ragas", "");
+      for (const [latencyMs, costUsd] of [
+        [100, 0.001],
+        [300, 0.003],
+      ] as const) {
+        replies.onReply({ model, ttftMs: 50, latencyMs, costUsd });
+      }
+      expect(summarizeReplies(replies.metrics).latencyMeanMs).toBe(200);
+      const line = formatReplyLine(replies.metrics);
+      expect(line).toContain(`2 replies, ${model}`);
+      expect(line).toContain("cost mean $0.00200");
+      expect(line).toContain("latency mean 200 ms");
+      expect(line).toMatch(/p95 \d+ ms; TTFT p95 50 ms/);
+    },
+  );
+
+  it("says when a suite recorded no reply", () => {
+    expect(formatReplyLine([], "Per reply, cascade arm")).toContain(
+      "Per reply, cascade arm: no finished replies were recorded.",
+    );
   });
 });

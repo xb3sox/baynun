@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import { loadArabicDialectSet } from "./golden-arabic";
 import {
   capCases,
+  capCasesAcrossSlices,
   createEvalBudget,
   formatBudgetLine,
   formatClaimJudgeReport,
   isCappedRun,
   isEvalBudgetError,
   parseEvalCaps,
+  judgeTurnsThinkingOff,
   parseJudgeVerdict,
   reserveEstimate,
+  withEvalModels,
   runClaimJudge,
   withTokenBudget,
 } from "./live-eval-budget";
@@ -125,6 +129,11 @@ describe("eval budget", () => {
     expect(capCases([1, 2, 3], 2)).toEqual([1, 2]);
     expect(capCases([1, 2, 3])).toEqual([1, 2, 3]);
     expect(
+      capCasesAcrossSlices(["a1", "a2", "b1"], 2, (x) => x[0] ?? ""),
+    ).toEqual(["a1", "b1"]);
+    expect(capCasesAcrossSlices([1, 2], undefined, String)).toEqual([1, 2]);
+    expect(capCasesAcrossSlices([1, 2], 5, String)).toEqual([1, 2]);
+    expect(
       parseEvalCaps([
         "--max-cases",
         "4",
@@ -172,6 +181,25 @@ describe("claim judge run", () => {
     expect(parseJudgeVerdict("SUPPORTED")).toBe(true);
     expect(parseJudgeVerdict(" unsupported.")).toBe(false);
     expect(parseJudgeVerdict("maybe")).toBeNull();
+    expect(parseJudgeVerdict("**SUPPORTED**")).toBe(true);
+    expect(parseJudgeVerdict("_UNSUPPORTED_")).toBe(false);
+    expect(parseJudgeVerdict("The claim is not fully supported.")).toBe(false);
+    expect(parseJudgeVerdict("Partially supported.")).toBe(false);
+    expect(parseJudgeVerdict("NOT\nSUPPORTED")).toBe(false);
+    expect(
+      parseJudgeVerdict(
+        "It is not possible to conclude that the claim is supported.",
+      ),
+    ).toBe(false);
+    expect(parseJudgeVerdict("Supported, though perhaps loosely.")).toBe(false);
+    expect(parseJudgeVerdict("Verdict:\n\nSUPPORTED")).toBe(true);
+    expect(parseJudgeVerdict("SUPPORTED or UNSUPPORTED? UNSUPPORTED")).toBe(
+      false,
+    );
+    expect(judgeTurnsThinkingOff("anthropic:claude-haiku-5-5")).toBe(true);
+    expect(judgeTurnsThinkingOff("google:gemini-3.5-flash-lite")).toBe(true);
+    expect(judgeTurnsThinkingOff("google:gemini-2.5-pro")).toBe(false);
+    expect(judgeTurnsThinkingOff("gpt-5-mini")).toBe(false);
     expect(parseJudgeVerdict(null)).toBeNull();
   });
 
@@ -226,5 +254,54 @@ describe("claim judge run", () => {
     expect(gateway.calls).toBe(0);
     expect(capped.skipped).toBe(2);
     expect(budget.isExhausted()).toBe(true);
+  });
+});
+
+describe("capped dialect sample (issue #872)", () => {
+  it("takes at least 2 Arabizi cases with --max-cases 20", () => {
+    const { cases } = loadArabicDialectSet().dataset;
+    const sample = capCasesAcrossSlices(cases, 20, (c) => c.dialect);
+    expect(sample).toHaveLength(20);
+    expect(
+      sample.filter((c) => c.dialect === "arabizi").length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(capCases(cases, 20).some((c) => c.dialect === "arabizi")).toBe(
+      false,
+    );
+  });
+});
+
+describe("report header models (issue #872)", () => {
+  const models = {
+    provider: "anthropic",
+    chatModel: "anthropic:claude-haiku-5-5",
+    judgeModel: "anthropic:claude-haiku-5-5",
+    embeddingModel: "text-embedding-3-small",
+  };
+  const lines = [
+    "- **Provider:** `anthropic`",
+    "- **Chat model:** `anthropic:claude-haiku-5-5`",
+    "- **Judge model:** `anthropic:claude-haiku-5-5`",
+    "- **Embedding model:** `text-embedding-3-small`",
+  ];
+
+  it("prints the models after the generation-mode line", () => {
+    const report = "# R\n\n- **Generation mode:** `live-openai`\n- **At:** t\n";
+    expect(withEvalModels(report, models)).toBe(
+      [
+        "# R",
+        "",
+        "- **Generation mode:** `live-openai`",
+        ...lines,
+        "- **At:** t",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("prints them under the first heading otherwise", () => {
+    expect(withEvalModels("## C\n\n- a", models)).toBe(
+      ["## C", "", ...lines, "", "- a"].join("\n"),
+    );
   });
 });
