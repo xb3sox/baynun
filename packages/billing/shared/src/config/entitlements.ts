@@ -57,8 +57,9 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     // The "Powered by" badge stays on Starter; hiding it is Growth (#350).
     allowHidePoweredBy: false,
     maxMonthlyWebLookups: 2_000,
-    maxMonthlyVoiceMinutes: 100,
-    defaultMonthlySpendCapUsd: 100,
+    // #903 proposal (owner to confirm): docs/plans/voice-minute-cost.md.
+    maxMonthlyVoiceMinutes: 10,
+    defaultMonthlySpendCapUsd: 5,
     workspaceRequestsPerMinute: 300,
   },
   [BillingPlan.GROWTH]: {
@@ -74,11 +75,22 @@ export const PLAN_ENTITLEMENTS: Record<BillingPlan, PlanEntitlements> = {
     allowScheduledResync: true,
     allowHidePoweredBy: true,
     maxMonthlyWebLookups: 20_000,
-    maxMonthlyVoiceMinutes: 1_000,
-    defaultMonthlySpendCapUsd: 1000,
+    // #903 proposal (owner to confirm): docs/plans/voice-minute-cost.md.
+    maxMonthlyVoiceMinutes: 30,
+    defaultMonthlySpendCapUsd: 15,
     workspaceRequestsPerMinute: 1200,
   },
 };
+
+/**
+ * Worst-case cost of one voice minute in USD (#903): an outbound call to a
+ * Saudi mobile over the #481 stack, rounded up. Derivation and sources:
+ * docs/plans/voice-minute-cost.md.
+ */
+export const VOICE_COST_PER_MINUTE_USD = 0.38;
+
+/** Lowest gross margin a paid plan may reach at full use (#903). */
+export const MIN_GROSS_MARGIN_AT_FULL_USE = 0.5;
 
 export function getPlanEntitlements(planId?: string | null): PlanEntitlements {
   if (planId === BillingPlan.GROWTH) {

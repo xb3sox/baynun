@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
+import { FOUNDING_OFFER } from "../../config";
 import {
   getPlanEntitlements,
+  MIN_GROSS_MARGIN_AT_FULL_USE,
   PLAN_ENTITLEMENTS,
   resolveEntitlements,
   TRIAL_DAYS,
   TRIAL_PLAN,
   trialEndsAtFrom,
+  VOICE_COST_PER_MINUTE_USD,
 } from "../../config/entitlements";
 import { BillingPlan } from "../../types";
 
@@ -32,7 +35,7 @@ describe("Billing Plan Entitlements", () => {
     expect(premium.allowScheduledResync).toBe(true);
     // #350: the badge comes off on Growth only.
     expect(premium.allowHidePoweredBy).toBe(false);
-    expect(premium.defaultMonthlySpendCapUsd).toBeGreaterThan(
+    expect(premium.defaultMonthlySpendCapUsd).toBeGreaterThanOrEqual(
       free.defaultMonthlySpendCapUsd,
     );
     expect(premium.workspaceRequestsPerMinute).toBeGreaterThan(
@@ -74,6 +77,29 @@ describe("Billing Plan Entitlements", () => {
     expect(PLAN_ENTITLEMENTS[BillingPlan.GROWTH].maxMembers).toBeGreaterThan(
       PLAN_ENTITLEMENTS[BillingPlan.STARTER].maxMembers,
     );
+  });
+
+  it("keeps paid plans at or above 50% gross margin at full use at the Founding-50 price (#903)", () => {
+    // Monthly list prices (#902): USD as sold, SAR pre-VAT at the 3.75 peg.
+    const paidPlans = [
+      { plan: BillingPlan.STARTER, monthlyUsd: Math.min(39, 149 / 3.75) },
+      { plan: BillingPlan.GROWTH, monthlyUsd: Math.min(119, 449 / 3.75) },
+    ];
+    expect(MIN_GROSS_MARGIN_AT_FULL_USE).toBe(0.5);
+
+    for (const { plan, monthlyUsd } of paidPlans) {
+      const limits = PLAN_ENTITLEMENTS[plan];
+      const foundingUsd =
+        (monthlyUsd * (100 - FOUNDING_OFFER.percentOff)) / 100;
+      const fullUseCostUsd =
+        limits.defaultMonthlySpendCapUsd +
+        limits.maxMonthlyVoiceMinutes * VOICE_COST_PER_MINUTE_USD;
+
+      expect(limits.defaultMonthlySpendCapUsd).toBeLessThanOrEqual(foundingUsd);
+      expect(fullUseCostUsd).toBeLessThanOrEqual(
+        foundingUsd * (1 - MIN_GROSS_MARGIN_AT_FULL_USE),
+      );
+    }
   });
 
   it("gives a free workspace the trial plan's limits until its trial ends", () => {
