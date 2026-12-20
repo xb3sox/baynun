@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createDatabase } from "../server";
 import { connectionOptions, isTransactionPooler, unpooledUrl } from "../url";
 
 const SUPABASE_POOLER =
@@ -59,8 +60,7 @@ describe("unpooledUrl", () => {
 });
 
 describe("createDatabase on the transaction pooler (#135)", () => {
-  it("refuses startup settings the pooler would not keep", async () => {
-    const { createDatabase } = await import("../server");
+  it("refuses startup settings the pooler would not keep", () => {
     expect(() =>
       createDatabase(SUPABASE_POOLER, {
         connection: { statement_timeout: 1000 },
