@@ -345,6 +345,13 @@ describe("isSelfContainedFollowUp (#617)", () => {
     "I'll take the second option please",
     "How long does the procedure take",
     "أريد حجز الموعد الأول من فضلك",
+    // Topic-free: they name no subject of their own (#919 review).
+    "Please explain in detail",
+    "How long does recovery take?",
+    "Can you tell me more details please",
+    "اشرح لي بالتفصيل لو سمحت",
+    "كم تستغرق فترة التعافي عادة",
+    "ممكن تعطيني معلومات اكثر عن",
     "",
   ])("rewrites %j", (query) => {
     expect(isSelfContainedFollowUp(query, history)).toBe(false);
