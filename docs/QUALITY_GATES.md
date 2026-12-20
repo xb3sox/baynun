@@ -81,13 +81,15 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 
 **Default pipeline since #617:** the visitor's own words are searched while the rewrite runs, and every rewritten query equal to them reuses that search (first-turn rewrites always keep the original first; an unchanged, failed or timed-out follow-up rewrite returns it). A self-contained follow-up (no reference, ordinal or choice word, attached pronoun or "the procedure"-style back-reference, no elliptical opener, at least 4 words, no question in the assistant's last turn, nothing the first-turn rewrite would restate) skips the rewrite call. A follow-up rewrite cut off at its 300-token cap falls back to the visitor's words, and contact memory loads in parallel. What the model sees is unchanged; a follow-up whose rewrite differs pays one extra embedding (metered). `src/test/reply-budget.test.ts` fails if either overlap or skip is lost (simulated 600 ms rewrite and search). Step durations can now overlap (the reused search runs during the rewrite), so `rewrite` + `retrieve` can exceed the critical path; time to first token is the end-to-end figure. A discarded original search that settles after the reply is billed in `ai_cost_event` but absent from `chat.budget`, as for rewritten parts (#852).
 
-| Optional step                | Timeout   | Fallback                       |
-| :--------------------------- | :-------- | :----------------------------- |
-| Query rewrite (first/next)   | 2,000 ms  | The visitor's own message      |
-| Retrieval of a reworded part | 1,500 ms  | That part is dropped           |
-| Rerank                       | 1,500 ms  | Vector-score order             |
-| Cascade (cheap model)        | 15,000 ms | The strong model answers       |
-| Reply checks                 | none      | Deterministic, no network call |
+| Optional step                 | Timeout   | Fallback                       |
+| :---------------------------- | :-------- | :----------------------------- |
+| Query rewrite (first turn)    | 800 ms    | The visitor's own message      |
+| Query rewrite (Arabizi, #933) | 2,000 ms  | The visitor's own message      |
+| Query rewrite (follow-up)     | 2,000 ms  | The visitor's own message      |
+| Retrieval of a reworded part  | 1,500 ms  | That part is dropped           |
+| Rerank                        | 1,500 ms  | Vector-score order             |
+| Cascade (cheap model)         | 15,000 ms | The strong model answers       |
+| Reply checks                  | none      | Deterministic, no network call |
 
 | Budget (p95)                     | Fake providers (CI gate)       | Real providers                                       |
 | :------------------------------- | :----------------------------- | :--------------------------------------------------- |
