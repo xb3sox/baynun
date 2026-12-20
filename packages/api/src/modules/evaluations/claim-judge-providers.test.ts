@@ -115,6 +115,12 @@ function mockProvider(
   }
 }
 
+const JUDGE_MODEL: Record<LiveEvalProvider, string> = {
+  openai: "gpt-4o-mini",
+  google: "google:gemini-3.5-flash-lite",
+  anthropic: "anthropic:claude-haiku-5-5",
+};
+
 const ANSWERS = Array.from({ length: 10 }, (_, i) => ({
   answer: `Refunds take ${i + 1} days [1].`,
   contexts: [`Refunds take ${i + 1} days.`],
@@ -131,7 +137,7 @@ describe.each(["openai", "google", "anthropic"] as const)(
       const verifier = createLlmClaimVerifier({
         gateway: createVercelModelGateway(() => model),
         workspaceId: "eval_claim_judge",
-        model: "judge",
+        model: JUDGE_MODEL[provider],
       });
       const input = { claim: "c", sources: ["s"] };
       await expect(verifier.verify(input)).resolves.toEqual({
@@ -150,7 +156,7 @@ describe.each(["openai", "google", "anthropic"] as const)(
         createLlmClaimVerifier({
           gateway: createVercelModelGateway(() => model),
           workspaceId: "eval_claim_judge",
-          model: "judge",
+          model: JUDGE_MODEL[provider],
         }),
         "llm",
         createEvalBudget(),

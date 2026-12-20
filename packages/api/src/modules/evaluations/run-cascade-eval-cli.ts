@@ -188,7 +188,7 @@ async function main(): Promise<number> {
   );
   markdown +=
     "\n_Generations, cost, latency and escalations are totals over both sets per arm._\n";
-  // Requested cases: each set's first --max-cases.
+  // Requested cases: --max-cases per set (dialects spread, same count).
   const total =
     capCases(
       goldenSetSchema.parse(

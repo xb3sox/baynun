@@ -1,5 +1,6 @@
 import { logger } from "@workspace/shared/logger";
 
+import { parseChatModelId } from "../ai/model-id";
 import { isEvalBudgetError } from "./eval-budget";
 import {
   createLexicalClaimVerifier,
@@ -68,7 +69,9 @@ export function createLlmClaimVerifier(input: {
           timeoutMs: JUDGE_TIMEOUT_MS,
           // Thinking models (Gemini, Claude) otherwise spend the allowance
           // on reasoning and return no text (issue #872).
-          reasoning: "none",
+          ...(judgeTurnsThinkingOff(input.model) && {
+            reasoning: "none" as const,
+          }),
         });
         text = result?.text;
         const verdict = parseJudgeVerdict(text ?? null);
@@ -82,16 +85,32 @@ export function createLlmClaimVerifier(input: {
 }
 
 /**
- * SUPPORTED → true, UNSUPPORTED / NOT SUPPORTED → false, anything else →
- * null. The first verdict word counts, wherever it is: providers may wrap
- * it in markdown or a short sentence (issue #872).
+ * SUPPORTED → true; UNSUPPORTED or a hedged form (NOT / PARTIALLY / NOT
+ * FULLY SUPPORTED) → false; no verdict word → null. Markdown is ignored, so
+ * a verdict wrapped in it or in a sentence still counts (issue #872).
  */
 export function parseJudgeVerdict(text: string | null): boolean | null {
-  const word = text
-    ?.toUpperCase()
-    .match(/\b(UNSUPPORTED|NOT\s+SUPPORTED|SUPPORTED)\b/)?.[1];
-  if (word === undefined) return null;
-  return word === "SUPPORTED";
+  const plain = text?.toUpperCase().replace(/[*_`]/g, " ");
+  if (!plain) return null;
+  if (
+    /\b(UNSUPPORTED|NOT|PARTIALLY|PARTLY)\b[^.\n]{0,20}?\bSUPPORTED\b|\bUNSUPPORTED\b/.test(
+      plain,
+    )
+  ) {
+    return false;
+  }
+  return /\bSUPPORTED\b/.test(plain) ? true : null;
+}
+
+/**
+ * Thinking off where the provider accepts it: Claude (thinking disabled)
+ * and Gemini except 2.5 Pro (no zero budget). OpenAI keeps its default:
+ * its older reasoning models refuse `none`, and the rest do not think.
+ */
+export function judgeTurnsThinkingOff(model: string): boolean {
+  const { provider, name } = parseChatModelId(model);
+  if (provider === "anthropic") return true;
+  return provider === "google" && !name.startsWith("gemini-2.5-pro");
 }
 
 /**

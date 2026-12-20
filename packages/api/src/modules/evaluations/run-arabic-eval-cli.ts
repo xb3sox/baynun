@@ -156,7 +156,10 @@ async function main(): Promise<number> {
     // Loaded lazily: only the pipeline run needs the database.
     const { resolvedEvalModels, runArabicDialectBenchmark } =
       await import("./benchmark-runner");
-    models = resolvedEvalModels(options.model);
+    models = resolvedEvalModels({
+      chatModel: options.model,
+      claimJudge: caps.claimJudge,
+    });
     // --no-query-rewrite: the pipeline without the first-turn rewrite
     // (issue #616), to compare a run with and without it.
     const { aiConfig } = await import("../ai/provider");

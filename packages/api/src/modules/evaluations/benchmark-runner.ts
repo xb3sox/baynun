@@ -984,13 +984,19 @@ async function untilBudget<T>(run: () => Promise<T>): Promise<T | null> {
  * The provider and models this run resolved to (issue #872): offline parts
  * are named as such, never as a model that was not called.
  */
-export function resolvedEvalModels(chatModel?: string): EvalModels {
+export function resolvedEvalModels(
+  options: { chatModel?: string; claimJudge?: boolean } = {},
+): EvalModels {
   const chatLive = isChatLive();
-  const chat = chatModel ?? aiConfig.chatModel;
+  const chat = options.chatModel ?? aiConfig.chatModel;
   return {
     provider: chatLive ? parseChatModelId(chat).provider : "offline",
     chatModel: chatLive ? chat : "deterministic",
-    judgeModel: chatLive ? aiConfig.utilityModel : "lexical (offline)",
+    judgeModel: !options.claimJudge
+      ? "none (claim judge off)"
+      : chatLive
+        ? aiConfig.utilityModel
+        : "lexical (offline)",
     embeddingModel: isEmbeddingLive() ? aiConfig.embeddingModel : "offline",
   };
 }

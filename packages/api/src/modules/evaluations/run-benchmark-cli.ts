@@ -145,7 +145,7 @@ async function main(): Promise<void> {
   const trendForReport = appendTrendHistory(existingTrend, currentEntry);
   let markdown = withEvalModels(
     formatRagasMarkdownReport(report, existingTrend, regression),
-    resolvedEvalModels(),
+    resolvedEvalModels({ claimJudge: caps.claimJudge }),
   );
   if (caps.claimJudge) {
     const judged = await runClaimJudge({

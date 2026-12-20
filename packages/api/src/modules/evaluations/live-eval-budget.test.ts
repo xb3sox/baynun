@@ -10,6 +10,7 @@ import {
   isCappedRun,
   isEvalBudgetError,
   parseEvalCaps,
+  judgeTurnsThinkingOff,
   parseJudgeVerdict,
   reserveEstimate,
   withEvalModels,
@@ -180,6 +181,17 @@ describe("claim judge run", () => {
     expect(parseJudgeVerdict("SUPPORTED")).toBe(true);
     expect(parseJudgeVerdict(" unsupported.")).toBe(false);
     expect(parseJudgeVerdict("maybe")).toBeNull();
+    expect(parseJudgeVerdict("**SUPPORTED**")).toBe(true);
+    expect(parseJudgeVerdict("_UNSUPPORTED_")).toBe(false);
+    expect(parseJudgeVerdict("The claim is not fully supported.")).toBe(false);
+    expect(parseJudgeVerdict("Partially supported.")).toBe(false);
+    expect(parseJudgeVerdict("SUPPORTED or UNSUPPORTED? UNSUPPORTED")).toBe(
+      false,
+    );
+    expect(judgeTurnsThinkingOff("anthropic:claude-haiku-5-5")).toBe(true);
+    expect(judgeTurnsThinkingOff("google:gemini-3.5-flash-lite")).toBe(true);
+    expect(judgeTurnsThinkingOff("google:gemini-2.5-pro")).toBe(false);
+    expect(judgeTurnsThinkingOff("gpt-5-mini")).toBe(false);
     expect(parseJudgeVerdict(null)).toBeNull();
   });
 
