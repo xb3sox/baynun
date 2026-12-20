@@ -1334,7 +1334,7 @@ export async function runArabicDialectBenchmark(
     }
     clarifySet.cases = clarifySet.cases.slice(0, clarifyResponses.length);
 
-    const system = options.model ? `wasil (${options.model})` : "wasil";
+    const system = options.model ? `baynun (${options.model})` : "baynun";
     // A catalog model's run is marked with its provider (issue #534).
     const generationMode = options.model
       ? goldenRunGenerationMode(model, isChatLive())

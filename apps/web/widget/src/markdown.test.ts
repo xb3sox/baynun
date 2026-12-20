@@ -95,7 +95,7 @@ describe("renderMarkdown", () => {
   });
 
   it("marks every block dir=auto for mixed Arabic and English", () => {
-    const host = render("مرحبًا Wasil 2024\n\nHello عربي");
+    const host = render("مرحبًا Baynun 2024\n\nHello عربي");
     const paragraphs = [...host.querySelectorAll("p")];
     expect(paragraphs).toHaveLength(2);
     expect(paragraphs.every((p) => p.dir === "auto")).toBe(true);

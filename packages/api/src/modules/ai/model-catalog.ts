@@ -72,7 +72,7 @@ export interface ChatModelOption {
   provider: ChatModelProvider;
   /**
    * Where the provider processes chat data (issue #671). Absent on a custom
-   * AI_BASE_URL endpoint: Wasil cannot know where it runs.
+   * AI_BASE_URL endpoint: Baynun cannot know where it runs.
    */
   dataLocation?: ChatModelDataLocation;
   creditMultiplier: number;

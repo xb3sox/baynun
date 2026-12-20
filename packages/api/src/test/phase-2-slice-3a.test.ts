@@ -167,7 +167,7 @@ describe("Phase 2 Slice 3A: Safe Crawler, Embedding Migration, Worker Queue & Qu
           type: "text",
           contentType: "text/plain",
           content:
-            "Wasil Enterprise backups run hourly with zero-downtime snapshots.",
+            "Baynun Enterprise backups run hourly with zero-downtime snapshots.",
         }),
       },
     );
@@ -1099,7 +1099,7 @@ describe("Phase 2 Slice 3A: Safe Crawler, Embedding Migration, Worker Queue & Qu
           type: "text",
           contentType: "text/plain",
           content:
-            "Wasil Premium plan includes 5000 monthly agent messages and 500MB storage.",
+            "Baynun Premium plan includes 5000 monthly agent messages and 500MB storage.",
         }),
       },
     );
@@ -1137,7 +1137,7 @@ describe("Phase 2 Slice 3A: Safe Crawler, Embedding Migration, Worker Queue & Qu
         },
         body: JSON.stringify({
           messages: [
-            { role: "user", content: "What does Wasil Premium include?" },
+            { role: "user", content: "What does Baynun Premium include?" },
           ],
         }),
       },
@@ -1226,7 +1226,7 @@ describe("Phase 2 Slice 3A: Safe Crawler, Embedding Migration, Worker Queue & Qu
         },
         body: JSON.stringify({
           messages: [
-            { role: "user", content: "What does Wasil Premium include?" },
+            { role: "user", content: "What does Baynun Premium include?" },
           ],
         }),
       },

@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import { changelogSeenKey, hasUnreadChangelog } from "./read-state";
 
-const CHANGE_EVENT = "wasil:changelog-seen-change";
+const CHANGE_EVENT = "baynun:changelog-seen-change";
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener(CHANGE_EVENT, onChange);

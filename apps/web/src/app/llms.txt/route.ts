@@ -4,7 +4,7 @@ import { API_REQUESTS_PER_MINUTE, buildLlmsTxt } from "~/lib/machine-readable";
 
 export const dynamic = "force-static";
 
-/** What Wasil is, its plans and limits, for AI assistants (#591). */
+/** What Baynun is, its plans and limits, for AI assistants (#591). */
 export function GET(): Response {
   return new Response(
     buildLlmsTxt({

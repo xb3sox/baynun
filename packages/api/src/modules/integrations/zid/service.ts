@@ -267,7 +267,7 @@ export function zidWebhookAuthorization(webhookSecret: string): string {
 
 /**
  * Checks a webhook's `Authorization` header: Basic auth with the username
- * and password Wasil registered the store webhooks with (and the Partner
+ * and password Baynun registered the store webhooks with (and the Partner
  * Dashboard sends for app events). Compared as HMACs, so the check takes
  * the same time whatever the header's length.
  */

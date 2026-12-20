@@ -36,7 +36,7 @@ function report(grounded: boolean[]): ArabicBenchmarkReport {
     languageMatch: 1,
   };
   return {
-    system: "wasil",
+    system: "baynun",
     datasetVersion: "v1",
     generationMode: "pipeline",
     timestamp: "2026-12-20T00:00:00Z",

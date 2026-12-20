@@ -224,7 +224,7 @@ export async function dispatchShopifyOrderEvent(
 }
 
 /**
- * What a shop's order events left in Wasil (#532): their send-log rows and
+ * What a shop's order events left in Baynun (#532): their send-log rows and
  * the messages they queued (the buyer's name, order number, total and links
  * are filled into the text). The GDPR webhooks act on it.
  */

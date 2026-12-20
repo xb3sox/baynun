@@ -95,7 +95,7 @@
     }
   }
 
-  :is(:root[data-theme="wasil"], [data-theme="wasil"]) {
+  :is(:root[data-theme="baynun"], [data-theme="baynun"]) {
     --background: oklch(0.97 0.007 88.6);
     --foreground: oklch(0.192 0.004 286);
     --card: oklch(0.97 0.007 88.6);

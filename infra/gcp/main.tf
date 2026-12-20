@@ -1,5 +1,5 @@
 locals {
-  name       = "wasil-${var.environment}"
+  name       = "baynun-${var.environment}"
   public_url = "https://${var.domain}"
 
   # The only GitHub workflow WIF accepts (wif.tf), and the prefix of the
@@ -159,7 +159,7 @@ resource "google_sql_database_instance" "db" {
 }
 
 resource "google_sql_database" "app" {
-  name     = "wasil"
+  name     = "baynun"
   instance = google_sql_database_instance.db.name
 }
 
@@ -208,10 +208,10 @@ resource "google_storage_bucket" "files" {
 # Artifact Registry: web, worker and worker-migrate images.
 
 resource "google_artifact_registry_repository" "images" {
-  repository_id = "wasil"
+  repository_id = "baynun"
   location      = var.region
   format        = "DOCKER"
-  description   = "Wasil container images"
+  description   = "Baynun container images"
 
   cleanup_policy_dry_run = false
 

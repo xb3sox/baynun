@@ -25,20 +25,20 @@ import type { SelectableBillingProvider } from "@workspace/billing-web/provider"
 /** A complete, valid production configuration (all values are fake). */
 const GOOD: Record<string, string> = {
   NODE_ENV: "production",
-  DATABASE_URL: "postgresql://wasil:pw@db.internal:5432/wasil",
+  DATABASE_URL: "postgresql://baynun:pw@db.internal:5432/baynun",
   BETTER_AUTH_SECRET: "a-production-auth-secret-of-32-chars-or-more",
-  URL: "https://app.wasil.example",
-  NEXT_PUBLIC_URL: "https://app.wasil.example",
-  NEXT_PUBLIC_PRODUCT_NAME: "Wasil",
-  CONTACT_EMAIL: "hello@wasil.example",
+  URL: "https://app.baynun.example",
+  NEXT_PUBLIC_URL: "https://app.baynun.example",
+  NEXT_PUBLIC_PRODUCT_NAME: "Baynun",
+  CONTACT_EMAIL: "hello@baynun.example",
   TRUSTED_PROXY_PROVIDER: "cloudflare",
   SECRETS_ENCRYPTION_KEY: "a-production-vault-key-of-32-chars-or-more",
-  S3_BUCKET: "wasil-prod",
+  S3_BUCKET: "baynun-prod",
   S3_ENDPOINT: "https://s3.example",
   S3_ACCESS_KEY_ID: "AKIAEXAMPLE",
   S3_SECRET_ACCESS_KEY: "s3-secret",
-  EMAIL_FROM: "noreply@wasil.example",
-  NODEMAILER_HOST: "smtp.wasil.example",
+  EMAIL_FROM: "noreply@baynun.example",
+  NODEMAILER_HOST: "smtp.baynun.example",
   NODEMAILER_PORT: "587",
   NODEMAILER_USER: "mailer",
   NODEMAILER_PASSWORD: "mailer-pw",
@@ -208,7 +208,7 @@ describe("validateProductionConfig", () => {
       expect(
         names(
           withValue({
-            DATABASE_URL: `postgresql://wasil:${sample}@db.internal:5432/wasil`,
+            DATABASE_URL: `postgresql://baynun:${sample}@db.internal:5432/baynun`,
           }),
         ),
       ).toEqual(["DATABASE_URL"]);
@@ -218,7 +218,7 @@ describe("validateProductionConfig", () => {
   describe("shapes", () => {
     it("requires a postgres DATABASE_URL", () => {
       expect(
-        names(withValue({ DATABASE_URL: "mysql://u:p@db:3306/wasil" })),
+        names(withValue({ DATABASE_URL: "mysql://u:p@db:3306/baynun" })),
       ).toEqual(["DATABASE_URL"]);
     });
 
@@ -237,11 +237,11 @@ describe("validateProductionConfig", () => {
 
   describe("public URL", () => {
     it("rejects http", () => {
-      expect(names(withValue({ URL: "http://app.wasil.example" }))).toEqual([
+      expect(names(withValue({ URL: "http://app.baynun.example" }))).toEqual([
         "URL",
       ]);
       expect(
-        names(withValue({ NEXT_PUBLIC_URL: "http://app.wasil.example" })),
+        names(withValue({ NEXT_PUBLIC_URL: "http://app.baynun.example" })),
       ).toEqual(["NEXT_PUBLIC_URL"]);
     });
 
@@ -278,7 +278,7 @@ describe("validateProductionConfig", () => {
         names(
           withValue({
             ALLOW_LOCAL_PRODUCTION: "true",
-            NEXT_PUBLIC_URL: "http://app.wasil.example",
+            NEXT_PUBLIC_URL: "http://app.baynun.example",
           }),
         ),
       ).toEqual(["NEXT_PUBLIC_URL"]);
@@ -765,8 +765,8 @@ describe("validateProductionConfig", () => {
       expect(
         names({
           ...local,
-          URL: "https://app.wasil.example",
-          NEXT_PUBLIC_URL: "https://app.wasil.example",
+          URL: "https://app.baynun.example",
+          NEXT_PUBLIC_URL: "https://app.baynun.example",
         }),
       ).toEqual(["AUTH_RATE_LIMIT_MULTIPLIER", "IP_RATE_LIMIT_MULTIPLIER"]);
     });

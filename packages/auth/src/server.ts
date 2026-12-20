@@ -52,7 +52,7 @@ const anonymousPlugin = (env.AUTH_ANONYMOUS
   : []) as unknown as [ReturnType<typeof anonymous>];
 
 export const auth = betterAuth({
-  appName: "Wasil",
+  appName: "Baynun",
   session: {
     cookieCache: {
       enabled: true,

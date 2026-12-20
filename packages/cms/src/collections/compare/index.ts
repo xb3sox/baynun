@@ -1,7 +1,7 @@
 /**
  * Competitor comparisons (#123). Every claim about a competitor carries the
  * public page it came from and the date we read it; nothing here is a claim
- * we could not link to. Wasil's own column repeats only what the landing page
+ * we could not link to. Baynun's own column repeats only what the landing page
  * already says. Re-read the sources and update `retrievedAt` before changing a
  * value.
  */
@@ -26,7 +26,7 @@ export interface SourcedFact {
 export interface ComparisonRow {
   readonly id: string;
   readonly label: LocalizedText;
-  readonly wasil: LocalizedText;
+  readonly baynun: LocalizedText;
   readonly competitor: SourcedFact;
 }
 
@@ -89,7 +89,7 @@ const chatbase: Comparison = {
     {
       id: "pricing",
       label: { ar: "الأسعار", en: "Pricing" },
-      wasil: {
+      baynun: {
         ar: "البدء مجاني ضمن حدود الخطة المجانية وبدون بطاقة. الخطط المدفوعة وأسعارها لم تُعتمد بعد.",
         en: "Free to start within the free plan's limits, no card needed. Paid plans and their prices aren't final yet.",
       },
@@ -104,7 +104,7 @@ const chatbase: Comparison = {
     {
       id: "languages",
       label: { ar: "اللغات", en: "Languages" },
-      wasil: {
+      baynun: {
         ar: "العربية والإنجليزية. لوحة التحكم وأداة المحادثة من اليمين إلى اليسار.",
         en: "Arabic and English. The dashboard and the chat widget are right to left.",
       },
@@ -119,7 +119,7 @@ const chatbase: Comparison = {
     {
       id: "whatsapp",
       label: { ar: "واتساب", en: "WhatsApp" },
-      wasil: {
+      baynun: {
         ar: "ليس بعد. لم نطلق واتساب، والوكيل يعمل اليوم على موقعك.",
         en: "Not yet. WhatsApp hasn't launched; today the agent runs on your website.",
       },
@@ -134,7 +134,7 @@ const chatbase: Comparison = {
     {
       id: "inbox",
       label: { ar: "صندوق وارد للفريق", en: "Team inbox" },
-      wasil: {
+      baynun: {
         ar: "صندوق وارد مشترك. تولَّ المحادثة لتتوقف الردود الآلية، ثم أعدها للوكيل متى شئت.",
         en: "A shared inbox. Take over a conversation to pause automatic replies, then hand it back to the agent.",
       },
@@ -149,7 +149,7 @@ const chatbase: Comparison = {
     {
       id: "data",
       label: { ar: "مكان البيانات", en: "Data location" },
-      wasil: {
+      baynun: {
         ar: "لم ننشر منطقة الاستضافة بعد. راجع سياسة الخصوصية أو تواصل معنا.",
         en: "We haven't published the hosting region yet. See the privacy policy or contact us.",
       },

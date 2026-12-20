@@ -1,6 +1,6 @@
 # Setup New Feature
 
-Set up a new feature in the Wasil monorepo following project conventions.
+Set up a new feature in the Baynun monorepo following project conventions.
 
 ## Before starting
 

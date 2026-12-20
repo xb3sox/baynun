@@ -225,7 +225,7 @@ describe("Phase 2 Slice 3B: Visitor Attachments, Controlled MCP Tools, HTTP Acti
           type: "text",
           contentType: "text/plain",
           content:
-            "Wasil hardware warranty covers damaged screens when customers attach a photo receipt.",
+            "Baynun hardware warranty covers damaged screens when customers attach a photo receipt.",
         }),
       },
     );

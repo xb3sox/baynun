@@ -10,12 +10,12 @@ variable "region" {
 
   validation {
     condition     = var.region == "me-central2"
-    error_message = "Wasil data must stay in Saudi Arabia (PDPL): use me-central2 (Dammam)."
+    error_message = "Baynun data must stay in Saudi Arabia (PDPL): use me-central2 (Dammam)."
   }
 }
 
 variable "environment" {
-  description = "Environment name, used in resource names (wasil-<environment>-*) and the deploy workflow WIF accepts (deploy-<environment>.yml): \"staging\" or \"production\"."
+  description = "Environment name, used in resource names (baynun-<environment>-*) and the deploy workflow WIF accepts (deploy-<environment>.yml): \"staging\" or \"production\"."
   type        = string
   default     = "staging"
 

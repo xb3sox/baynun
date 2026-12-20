@@ -1,6 +1,6 @@
 /*
- * Wasil brand tokens that are not generated colours (#60; design system
- * approved 2026-12-18, #271/#873). Colour tokens come from colors/wasil.ts via
+ * Baynun brand tokens that are not generated colours (#60; design system
+ * approved 2026-12-18, #271/#873). Colour tokens come from colors/baynun.ts via
  * variables.css; this file adds the display face, the highlight, elevation,
  * the night band and the landing stages. Unlayered on purpose, so it wins
  * over the generated `@layer theme` values. See docs/DESIGN.md.
@@ -37,7 +37,7 @@
   --stage-indigo-ink: oklch(0.97 0.007 88.6);
   --stage-saffron: #f5ede0;
   --stage-saffron-ink: #8a5a19;
-  /* One motion vocabulary (landing): the curve is --ease-wasil. */
+  /* One motion vocabulary (landing): the curve is --ease-baynun. */
   --rise: 0.75rem;
   --dir: 1;
   /* Modal scrim: one value, readable on both themes (#875). */

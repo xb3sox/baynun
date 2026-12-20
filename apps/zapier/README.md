@@ -28,7 +28,7 @@ The key needs the scopes `messages:send`, `webhooks:manage` and
 pnpm --filter @workspace/zapier test
 ```
 
-Offline: `z.request` is replayed from `test/fixtures/wasil-api.json` and
+Offline: `z.request` is replayed from `test/fixtures/baynun-api.json` and
 `fetch` is stubbed to fail. The sample fixtures are checked against the API's
 own `sampleWebhookEvent`, so they cannot drift.
 
@@ -40,6 +40,6 @@ account and runs outside CI:
 1. `cd apps/zapier && npm install zapier-platform-core@<version>` (outside
    the pnpm workspace install, or in a copy of this folder), and set
    `PLATFORM_VERSION` in `index.js` to the same version.
-2. `npx zapier-platform-cli login`, then `npx zapier-platform-cli register "Wasil"`
+2. `npx zapier-platform-cli login`, then `npx zapier-platform-cli register "Baynun"`
    (first time) and `npx zapier-platform-cli push`.
 3. Test in the Zapier editor, then submit the app for public review.

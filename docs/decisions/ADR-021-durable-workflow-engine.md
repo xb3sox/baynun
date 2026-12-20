@@ -8,7 +8,7 @@ Deferred (2026-12-11). The owner deferred DBOS Transact TS (#536) and keeps the 
 
 Outbound follow-ups and campaigns (#483) need flows that wait for days, react to an inbound reply or opt-out, survive deploys and restarts, retry sends without sending twice, and throttle sends per workspace. The `SKIP LOCKED` worker (ADR-008) runs scheduled and retried jobs, so automation rules (#479) do not need this, but it has no durable "wait for an event or a timeout" step.
 
-Wasil must also run on-premise (#496), so the engine has to be open source with a permissive licence and run on our existing Postgres with no extra service.
+Baynun must also run on-premise (#496), so the engine has to be open source with a permissive licence and run on our existing Postgres with no extra service.
 
 ## Options Considered
 
@@ -18,7 +18,7 @@ Wasil must also run on-premise (#496), so the engine has to be open source with 
 
 ## Spike
 
-Branch [`spike/501-workflow-engine`](https://github.com/xb3sox/wasil/tree/spike/501-workflow-engine) (`tooling/workflow-spike`, not merged) implements the same flow twice behind one port:
+Branch [`spike/501-workflow-engine`](https://github.com/xb3sox/baynun/tree/spike/501-workflow-engine) (`tooling/workflow-spike`, not merged) implements the same flow twice behind one port:
 
 ```ts
 interface IWorkflowEngine {

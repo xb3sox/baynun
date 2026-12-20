@@ -21,7 +21,7 @@ const sha1 = (value: string) =>
   createHash("sha1").update(value).digest("hex").toUpperCase();
 
 const BREACHED = "password1";
-const SAFE = "a-long-unique-passphrase-for-wasil-tests";
+const SAFE = "a-long-unique-passphrase-for-baynun-tests";
 
 /** Range API body: the breached suffix (count 42) plus a padding entry. */
 const rangeBody = (password: string, count: number) =>

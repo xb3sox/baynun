@@ -548,7 +548,7 @@
   transform: rotate(180deg);
 }
 
-/* Wasil tokens, not the brand colour: a mid-tone brand can fail AA with
+/* Baynun tokens, not the brand colour: a mid-tone brand can fail AA with
    either text colour. The thicker edge marks the choice without colour. */
 .rate[aria-pressed="true"] {
   background: var(--acc);
@@ -618,7 +618,7 @@
   text-decoration: underline;
 }
 
-/* Wasil tokens, not the brand colour: a mid-tone brand fails AA with either
+/* Baynun tokens, not the brand colour: a mid-tone brand fails AA with either
    text colour, and this button has a text label. */
 .go {
   min-height: 44px;

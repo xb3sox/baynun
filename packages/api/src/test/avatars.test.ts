@@ -10,7 +10,7 @@ import { getAvatarUrl } from "../modules/avatars/url";
 
 const storageEnv = vi.hoisted(() => {
   // The real storage module validates its env at import; test values only.
-  process.env.S3_BUCKET ??= "wasil-test";
+  process.env.S3_BUCKET ??= "baynun-test";
   process.env.S3_ENDPOINT ??= "http://localhost:9";
   process.env.S3_ACCESS_KEY_ID ??= "test-key";
   process.env.S3_SECRET_ACCESS_KEY ??= "test-secret";
@@ -27,12 +27,12 @@ vi.mock("@workspace/storage/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/storage/server")>()),
   getPublicUrl: vi.fn<(input: { path: string }) => Promise<{ url: string }>>(
     ({ path }: { path: string }) =>
-      Promise.resolve({ url: `https://wasil-test.s3.test/${path}` }),
+      Promise.resolve({ url: `https://baynun-test.s3.test/${path}` }),
   ),
   getSignedUrl: vi.fn<(input: { path: string }) => Promise<{ url: string }>>(
     ({ path }: { path: string }) =>
       Promise.resolve({
-        url: `https://s3.test/wasil-test/${path}?X-Amz-Signature=sig`,
+        url: `https://s3.test/baynun-test/${path}?X-Amz-Signature=sig`,
       }),
   ),
 }));
@@ -48,7 +48,7 @@ describe("avatar URLs", () => {
 
   it("uses the bucket's public URL when the bucket is public (unchanged)", async () => {
     await expect(getAvatarUrl({ path: PATH })).resolves.toEqual({
-      url: `https://wasil-test.s3.test/${PATH}`,
+      url: `https://baynun-test.s3.test/${PATH}`,
     });
   });
 
@@ -73,7 +73,7 @@ describe("GET /api/avatars/*", () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(
-      `https://s3.test/wasil-test/${PATH}?X-Amz-Signature=sig`,
+      `https://s3.test/baynun-test/${PATH}?X-Amz-Signature=sig`,
     );
     expect(res.headers.get("cache-control")).toBe("private, max-age=300");
   });

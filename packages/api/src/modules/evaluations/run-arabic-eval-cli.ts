@@ -57,7 +57,7 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
 /**
  * Saudi dialect benchmark CLI (issue #42).
  *
- *   eval:ar                                   Wasil pipeline (needs Postgres)
+ *   eval:ar                                   Baynun pipeline (needs Postgres)
  *   eval:ar -- --answers-template <file>      write an empty answers file
  *   eval:ar -- --answers <file>               score answers from another product
  *   eval:ar -- --model <id>                   pipeline with that catalog model
@@ -279,7 +279,7 @@ async function main(): Promise<number> {
     // against the platform model's baseline.
     markdown += goldenGateVerdict(options.model, report);
   } else if (!options.answersPath) {
-    // Only a Wasil pipeline run is gated: hand-collected answers are not.
+    // Only a Baynun pipeline run is gated: hand-collected answers are not.
     const baselinePath = options.baselinePath
       ? resolve(repoRoot, options.baselinePath)
       : undefined;

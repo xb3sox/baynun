@@ -399,7 +399,7 @@
     "hostedCountryBlocked": "Chat is not available in your region.",
     "talkToHuman": "Talk to a human",
     "escalating": "Connecting...",
-    "poweredByWasil": "Powered by Baynun",
+    "poweredByBaynun": "Powered by Baynun",
     "escalatedBanner": "Connected to human support. Messages here go directly to our team.",
     "escalateError": "Unable to connect to support right now.",
     "hostedWaitingBanner": "We have asked a teammate to join. They will reply here soon.",
@@ -4099,7 +4099,7 @@
     "reached": "Done {{date}}",
     "notReached": "Not yet"
   },
-  "wasilIntegrations": {
+  "baynunIntegrations": {
     "apiKeysTitle": "API keys",
     "apiKeysSub": "Send messages to your agents via /api/v1/messages",
     "createKey": "Create key",

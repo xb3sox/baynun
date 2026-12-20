@@ -23,7 +23,7 @@ describe("client env leak check", () => {
   });
 
   it("passes chunks that read only public env", () => {
-    write("chunks/app.js", 'const url="https://wasil.app";NEXT_PUBLIC_URL;');
+    write("chunks/app.js", 'const url="https://baynun.app";NEXT_PUBLIC_URL;');
     expect(findLeaks(staticDir)).toEqual([]);
   });
 

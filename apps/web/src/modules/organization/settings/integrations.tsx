@@ -634,7 +634,7 @@ function WebhooksCard({
                   inputMode="url"
                   value={url}
                   maxLength={2048}
-                  placeholder="https://example.com/webhooks/wasil"
+                  placeholder="https://example.com/webhooks/baynun"
                   onChange={(event) => setUrl(event.target.value)}
                 />
               </div>

@@ -70,7 +70,7 @@ describe("EmailInboxesCard inbound email state", () => {
         <QueryClientProvider client={new QueryClient()}>
           <EmailInboxesCard
             organizationId="org-1"
-            publicUrl="https://app.wasil.test"
+            publicUrl="https://app.baynun.test"
             roleKnown
             canManage
             agents={[{ id: "agent-1", name: "Support" }]}

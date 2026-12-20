@@ -87,17 +87,17 @@ describe("exportFilename", () => {
   it("uses the file name the API sent", () => {
     expect(
       exportFilename(
-        'attachment; filename="wasil-export-org_1-2026-12-09.json"',
+        'attachment; filename="baynun-export-org_1-2026-12-09.json"',
         new Date("2026-12-09T10:00:00Z"),
       ),
-    ).toBe("wasil-export-org_1-2026-12-09.json");
+    ).toBe("baynun-export-org_1-2026-12-09.json");
   });
 
   it("falls back to a dated name, never a path", () => {
     const now = new Date("2026-12-09T10:00:00Z");
-    expect(exportFilename(null, now)).toBe("wasil-export-2026-12-09.json");
+    expect(exportFilename(null, now)).toBe("baynun-export-2026-12-09.json");
     expect(exportFilename('attachment; filename="../x.json"', now)).toBe(
-      "wasil-export-2026-12-09.json",
+      "baynun-export-2026-12-09.json",
     );
   });
 });

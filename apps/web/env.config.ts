@@ -26,7 +26,7 @@ export default defineEnv({
     /** Send the CSP as Report-Only (rollout escape hatch). Default enforces. */
     CSP_REPORT_ONLY: castStringToBool.optional().default(false),
     /**
-     * An agent of this deployment to answer on /contact and /docs (Wasil's own
+     * An agent of this deployment to answer on /contact and /docs (Baynun's own
      * widget). Unset or blank: no widget script.
      */
     SUPPORT_WIDGET_AGENT_ID: z.string().optional(),

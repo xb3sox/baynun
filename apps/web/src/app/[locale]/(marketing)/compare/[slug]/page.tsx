@@ -14,7 +14,7 @@ interface PageParams {
   }>;
 }
 
-/** Wasil vs a competitor: a dated, sourced fact table and an FAQ (#123). */
+/** Baynun vs a competitor: a dated, sourced fact table and an FAQ (#123). */
 export default async function Page({ params }: PageParams) {
   const { slug, locale } = await params;
   // Hidden until competitor naming is approved (#124).

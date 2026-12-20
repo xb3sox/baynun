@@ -72,7 +72,7 @@ export interface EraseWorkspaceResult {
 }
 
 /**
- * Channels whose visitor id is one browser's own, made by Wasil's widget or
+ * Channels whose visitor id is one browser's own, made by Baynun's widget or
  * hosted page. The API's defaults to one per API key, so it never links.
  */
 const VISITOR_CHANNELS = ["widget", "hosted"] as const;

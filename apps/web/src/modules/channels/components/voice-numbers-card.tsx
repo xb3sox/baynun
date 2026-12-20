@@ -57,7 +57,7 @@ interface AgentOption {
 const EMPTY: VoiceNumberDraft = { agentId: "", phoneNumber: "" };
 
 /**
- * Phone calls (issue #526): an admin connects a number that reaches Wasil
+ * Phone calls (issue #526): an admin connects a number that reaches Baynun
  * through their SIP trunk and picks the agent that answers. Shows the
  * month's call minutes, and warns when calls cannot be answered (no speech
  * provider on this deployment yet, or no minutes left). A number only

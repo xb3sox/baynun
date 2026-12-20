@@ -637,7 +637,7 @@ describe("worker lease, backoff and shutdown", () => {
   }, 30_000);
 
   it("drains cleanly on shutdown and writes the liveness file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "wasil-worker-"));
+    const dir = await mkdtemp(join(tmpdir(), "baynun-worker-"));
     const livenessFile = join(dir, "alive");
     const controller = new AbortController();
     let poolClosed = 0;

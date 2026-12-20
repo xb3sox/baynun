@@ -73,7 +73,7 @@ vi.mock("@workspace/email/server", async (importOriginal) => {
 });
 
 const ORIGIN = "http://localhost:3000";
-const BASE = "https://app.wasil.example";
+const BASE = "https://app.baynun.example";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const userIds: string[] = [];

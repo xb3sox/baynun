@@ -147,7 +147,7 @@ export default defineConfig({
           command: "pnpm with-env pnpm -F @workspace/worker start",
           cwd: repoRoot,
           env: serverEnv,
-          wait: { stdout: /Starting Wasil background ingestion worker/ },
+          wait: { stdout: /Starting Baynun background ingestion worker/ },
           timeout: 120_000,
         },
       ],

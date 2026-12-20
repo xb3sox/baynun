@@ -26,7 +26,7 @@ const result = await build({
   write: false,
   define: { __WIDGET_CSS__: JSON.stringify(css.code.trim()) },
   banner: {
-    js: "/* Wasil chat widget. Generated from apps/web/widget/src by `pnpm widget:build`; do not edit. */",
+    js: "/* Baynun chat widget. Generated from apps/web/widget/src by `pnpm widget:build`; do not edit. */",
   },
 });
 

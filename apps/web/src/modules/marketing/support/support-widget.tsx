@@ -6,7 +6,7 @@ import env from "../../../../env.config";
 import { SupportWidgetPresence } from "./support-widget-presence";
 
 /**
- * Wasil's own chat widget (dogfood) for the help pages. Off unless
+ * Baynun's own chat widget (dogfood) for the help pages. Off unless
  * `SUPPORT_WIDGET_AGENT_ID` names an agent of this deployment: widget.js and
  * its API are same-origin, which the widget API always allows, so no CSP or
  * domain allowlist entry is needed.

@@ -25,9 +25,9 @@ pnpm services:setup
 pnpm dev
 ```
 
-Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@wasil.test`): `me+org-owner@wasil.test` owns a workspace, `me+user@wasil.test` has none.
+Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@baynun.test`): `me+org-owner@baynun.test` owns a workspace, `me+user@baynun.test` has none.
 
-Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@wasil.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@baynun.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
 
 The seeded workspace was renamed from `wasil-demo` (IDs `seed_*_wasil`) to `baynun-demo` (`seed_*_baynun`). A database seeded before the rename must be reset (the seed stops with a message saying so): `docker compose down -v` (deletes the local data volumes; not while others share the DB container), then `pnpm services:setup` and the demo seed above.
 
@@ -45,7 +45,7 @@ Launch billing is **Stripe**, sold by **Brngt LLC** (US) (#839; the code switch 
 | `pnpm services:setup`  | `services:start`, then DB migrations and seed.                                                                              |
 | `pnpm services:status` | `docker compose ps`.                                                                                                        |
 | `pnpm services:logs`   | Follows container logs.                                                                                                     |
-| `pnpm services:stop`   | `docker compose down`: containers are removed, the data volumes `wasil_postgres_data` and `wasil_s3_data` are kept.         |
+| `pnpm services:stop`   | `docker compose down`: containers are removed, the data volumes `baynun_postgres_data` and `baynun_s3_data` are kept.       |
 
 ### Ports
 
@@ -59,11 +59,15 @@ Defaults avoid the common 5432 / 1025 / 8025 / 9000 so they do not collide with 
 | Mailpit SMTP            | `11025`           | `MAILPIT_SMTP_PORT` | `NODEMAILER_PORT`             |
 | Mailpit inbox (web/API) | `18025`           | `MAILPIT_WEB_PORT`  | `MAILPIT_URL` for e2e, if set |
 
-Local credentials are throwaway dev values from the templates (database and user `wasil`, S3 bucket `wasil-local`). The Mailpit inbox is at http://localhost:18025.
+Local credentials are throwaway dev values from the templates (database and user `wasil`, kept from the old name so existing `.env` files still work; S3 bucket `baynun-local`). The Mailpit inbox is at http://localhost:18025.
+
+### Coming from the old `wasil` stack
+
+The compose project and bucket were renamed from `wasil` / `wasil-local` to `baynun` / `baynun-local` (#945). The old `wasil` containers hold the same host ports, so stop them first (`docker compose -p wasil stop`), then run `pnpm services:setup`: the `baynun` project starts on new, empty volumes and seeds again. Set `S3_BUCKET=baynun-local` in your `.env` (or keep `wasil-local`: `s3-init` creates whichever bucket `S3_BUCKET` names). The database user, password and name stay `wasil`, so `DATABASE_URL` does not change. The old `wasil_postgres_data` and `wasil_s3_data` volumes are left as they were; delete them with `docker volume rm` once you no longer need them.
 
 ### Coming from the old `turbostarter` stack
 
-The compose project is now `wasil`, so containers and volumes are named `wasil-*` / `wasil_*`. Volumes of an older checkout (`turbostarter_postgres_data`, `turbostarter_s3_data`) are not reused: the new stack starts empty. Dev data is disposable (`pnpm services:setup` migrates and seeds again); to keep a database, dump it from the old container before stopping it and restore it into the new one.
+The compose project is now `baynun`, so containers and volumes are named `baynun-*` / `baynun_*`. Volumes of an older checkout (`turbostarter_postgres_data`, `turbostarter_s3_data`) are not reused: the new stack starts empty. Dev data is disposable (`pnpm services:setup` migrates and seeds again); to keep a database, dump it from the old container before stopping it and restore it into the new one.
 
 ### Troubleshooting
 

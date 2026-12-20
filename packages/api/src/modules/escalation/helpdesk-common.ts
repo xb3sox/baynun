@@ -22,7 +22,7 @@ export interface HelpdeskAdapterOptions {
 }
 
 /**
- * A helpdesk webhook delivery reduced to what Wasil acts on. Everything else
+ * A helpdesk webhook delivery reduced to what Baynun acts on. Everything else
  * (customer comments, private notes, other event types) is dropped by the
  * provider's parser.
  */

@@ -8,7 +8,7 @@ const ENDPOINT = "https://storage.googleapis.com";
 let strategy: typeof S3Strategy;
 
 beforeAll(async () => {
-  vi.stubEnv("S3_BUCKET", "wasil-test");
+  vi.stubEnv("S3_BUCKET", "baynun-test");
   vi.stubEnv("S3_ENDPOINT", ENDPOINT);
   vi.stubEnv("S3_REGION", "auto");
   vi.stubEnv("S3_ACCESS_KEY_ID", "GOOG1TESTKEY");
@@ -37,7 +37,7 @@ describe("s3 presigned URLs", () => {
     expect(checksumParams(url)).toEqual([]);
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe(
-      `${ENDPOINT}/wasil-test/avatars/user-1/photo.png`,
+      `${ENDPOINT}/baynun-test/avatars/user-1/photo.png`,
     );
     expect(parsed.searchParams.get("X-Amz-SignedHeaders")).toBe(
       "content-length;content-type;host",

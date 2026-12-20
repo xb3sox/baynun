@@ -84,8 +84,8 @@ describe("sanitizeUrl (ISSUE-127 C1)", () => {
     expect(sanitizeUrl("https://example.com/path?q=1#frag")).toBe(
       "https://example.com/path?q=1#frag",
     );
-    expect(sanitizeUrl("mailto:support@wasil.example")).toBe(
-      "mailto:support@wasil.example",
+    expect(sanitizeUrl("mailto:support@baynun.example")).toBe(
+      "mailto:support@baynun.example",
     );
   });
 
@@ -124,8 +124,8 @@ describe("sanitizeUrl (ISSUE-127 C1)", () => {
 
 describe("displayHostname (ISSUE-127 C1)", () => {
   it("returns the hostname of a valid URL", () => {
-    expect(displayHostname("https://chat.wasil.ai/en/docs?x=1")).toBe(
-      "chat.wasil.ai",
+    expect(displayHostname("https://chat.baynun.ai/en/docs?x=1")).toBe(
+      "chat.baynun.ai",
     );
   });
 

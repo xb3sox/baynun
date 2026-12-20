@@ -44,7 +44,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 function exportFilename(workspaceId: string, exportedAt: string): string {
   const id = workspaceId.replace(/[^A-Za-z0-9_-]/g, "_");
-  return `wasil-export-${id}-${exportedAt.slice(0, 10)}.json`;
+  return `baynun-export-${id}-${exportedAt.slice(0, 10)}.json`;
 }
 
 export const privacyRouter = new Hono<{ Variables: { user: User } }>()

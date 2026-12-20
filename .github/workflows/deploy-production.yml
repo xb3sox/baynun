@@ -166,11 +166,11 @@ jobs:
     env:
       SHA: ${{ inputs.sha }}
       REGION: ${{ vars.PRODUCTION_GCP_REGION || 'me-central2' }}
-      REGISTRY: ${{ vars.PRODUCTION_GCP_REGION || 'me-central2' }}-docker.pkg.dev/${{ vars.PRODUCTION_GCP_PROJECT_ID }}/wasil
-      # Resource names from infra/gcp (wasil-<environment>-*).
-      WEB_SERVICE: wasil-production-web
-      WORKER_POOL: wasil-production-worker
-      MIGRATE_JOB: wasil-production-migrate
+      REGISTRY: ${{ vars.PRODUCTION_GCP_REGION || 'me-central2' }}-docker.pkg.dev/${{ vars.PRODUCTION_GCP_PROJECT_ID }}/baynun
+      # Resource names from infra/gcp (baynun-<environment>-*).
+      WEB_SERVICE: baynun-production-web
+      WORKER_POOL: baynun-production-worker
+      MIGRATE_JOB: baynun-production-migrate
 
     steps:
       # Into src/, the only build context: google-github-actions/auth writes

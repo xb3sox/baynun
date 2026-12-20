@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { createDatabase } from "./server";
 
 /**
- * Oldest pgvector release Wasil runs on. Retrieval sets `hnsw.iterative_scan`
+ * Oldest pgvector release Baynun runs on. Retrieval sets `hnsw.iterative_scan`
  * per query (`packages/api/src/modules/knowledge/vector-store.ts`), which
  * pgvector added in 0.8.0: an older server rejects it, so every
  * knowledge-backed chat turn fails with a 500 (#463).
@@ -45,12 +45,12 @@ export const describePgvectorProblem = (
   minimum: string = MIN_PGVECTOR_VERSION,
 ): string | null => {
   if (version === null) {
-    return `pgvector is not installed in this database (no "vector" row in pg_extension). Wasil needs pgvector ${minimum} or later: run db:migrate (migration 0016 creates the extension; on a managed database an administrator may first need to run CREATE EXTENSION vector;).`;
+    return `pgvector is not installed in this database (no "vector" row in pg_extension). Baynun needs pgvector ${minimum} or later: run db:migrate (migration 0016 creates the extension; on a managed database an administrator may first need to run CREATE EXTENSION vector;).`;
   }
   if (isPgvectorVersionSupported(version, minimum)) {
     return null;
   }
-  return `pgvector ${version} is too old: Wasil needs pgvector ${minimum} or later (retrieval sets hnsw.iterative_scan), otherwise every knowledge-backed chat turn fails. Upgrade pgvector on the database server, then run ALTER EXTENSION vector UPDATE; in this database.`;
+  return `pgvector ${version} is too old: Baynun needs pgvector ${minimum} or later (retrieval sets hnsw.iterative_scan), otherwise every knowledge-backed chat turn fails. Upgrade pgvector on the database server, then run ALTER EXTENSION vector UPDATE; in this database.`;
 };
 
 /**

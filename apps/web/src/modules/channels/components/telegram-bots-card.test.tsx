@@ -35,7 +35,7 @@ const BOT = {
   status: "connected",
   agentId: "agent-1",
   botId: "7123456789",
-  botUsername: "wasil_help_bot",
+  botUsername: "baynun_help_bot",
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
 };
@@ -73,7 +73,7 @@ describe("TelegramBotsCard", () => {
 
   const render = async (
     list: { bots: unknown[]; webhookConfigured: boolean },
-    publicUrl = "https://app.wasil.test",
+    publicUrl = "https://app.baynun.test",
   ) => {
     fetchMock.mockResolvedValue(Response.json(list));
     await act(async () =>
@@ -99,10 +99,10 @@ describe("TelegramBotsCard", () => {
   it("lists connected bots with their agent and a link to open them", async () => {
     await render({ bots: [BOT], webhookConfigured: true });
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("@wasil_help_bot"),
+      expect(host.textContent).toContain("@baynun_help_bot"),
     );
     const link = host.querySelector<HTMLAnchorElement>(
-      'a[href="https://t.me/wasil_help_bot"]',
+      'a[href="https://t.me/baynun_help_bot"]',
     );
     expect(link?.rel).toContain("noopener");
     expect(host.textContent).toContain("Support");

@@ -8,7 +8,7 @@ import { ARABIC_DIALECTS } from "./golden-arabic";
 /**
  * Clarifying-question benchmark (issue #622): should the bot ask one short
  * question, answer, or refuse? Messages in MSA, Saudi dialects and Arabizi
- * over the shared golden-set-ar-v1 knowledge base. Pure: scores the Wasil
+ * over the shared golden-set-ar-v1 knowledge base. Pure: scores the Baynun
  * pipeline (benchmark-runner.ts) or answers collected by hand.
  */
 

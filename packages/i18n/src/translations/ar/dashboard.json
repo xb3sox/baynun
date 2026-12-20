@@ -399,7 +399,7 @@
     "hostedCountryBlocked": "المحادثة غير متاحة في منطقتك.",
     "talkToHuman": "التحدث مع موظف",
     "escalating": "جارٍ الاتصال...",
-    "poweredByWasil": "مدعوم من بَيْنُون",
+    "poweredByBaynun": "مدعوم من بَيْنُون",
     "escalatedBanner": "تم تحويلك إلى الدعم البشري. الرسائل هنا تصل مباشرة إلى فريقنا.",
     "escalateError": "تعذّر الاتصال بالدعم حاليًا.",
     "hostedWaitingBanner": "طلبنا انضمام أحد أعضاء فريقنا، وسيرد عليك هنا قريبًا.",
@@ -4139,7 +4139,7 @@
     "reached": "أُنجزت {{date}}",
     "notReached": "لم تتحقق بعد"
   },
-  "wasilIntegrations": {
+  "baynunIntegrations": {
     "apiKeysTitle": "مفاتيح API",
     "apiKeysSub": "أرسل الرسائل إلى وكلائك عبر /api/v1/messages",
     "createKey": "إنشاء مفتاح",

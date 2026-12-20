@@ -133,7 +133,7 @@ describe.each([
 
   it("resolves direction per block and isolates links", () => {
     const { host } = render(
-      "Hello Sara, order Wasil-42 is ready\n\nمرحبا، اتصل على [+966500000000](tel:+966500000000)",
+      "Hello Sara, order Baynun-42 is ready\n\nمرحبا، اتصل على [+966500000000](tel:+966500000000)",
     );
     const [en, ar] = [...host.querySelectorAll("p")];
     expect(en?.closest("[dir]")?.getAttribute("dir")).toBe("ltr");

@@ -60,10 +60,10 @@ const ROBOTS: Record<RobotsMode, NonNullable<Metadata["robots"]>> = {
 export const getRobots = (mode: RobotsMode) => ROBOTS[mode];
 
 interface UrlOptions {
-  /** Public origin, e.g. `https://wasil.example` (trailing slash tolerated). */
+  /** Public origin, e.g. `https://baynun.example` (trailing slash tolerated). */
   readonly baseUrl: string;
   readonly locales: readonly string[];
-  /** Served at `x-default`: Wasil is Arabic first, so the Arabic URL. */
+  /** Served at `x-default`: Baynun is Arabic first, so the Arabic URL. */
   readonly defaultLocale: string;
   /** Maps a locale and an app path to the locale-prefixed pathname. */
   readonly getPathname: (args: { locale: string; path: string }) => string;

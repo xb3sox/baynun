@@ -26,10 +26,10 @@ describe("prompt variables", () => {
   it("expands known variables and keeps unknown placeholders", () => {
     expect(
       interpolatePromptVariables("Welcome to {company_name}, {city}! {x}", {
-        company_name: "Wasil",
+        company_name: "Baynun",
         city: " Riyadh ",
       }),
-    ).toBe("Welcome to Wasil, Riyadh! {x}");
+    ).toBe("Welcome to Baynun, Riyadh! {x}");
   });
 
   it("leaves a placeholder whose value is blank", () => {

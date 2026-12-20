@@ -12,7 +12,7 @@ import {
 
 // Same shape as the i18n package getPathname: every locale is prefixed.
 const options = {
-  baseUrl: "https://wasil.example/",
+  baseUrl: "https://baynun.example/",
   locales: ["ar", "en"],
   defaultLocale: "ar",
   getPathname: ({ locale, path }: { locale: string; path: string }) =>
@@ -22,7 +22,7 @@ const options = {
 const page = (locale: string, extra = {}) =>
   buildPageMetadata(options, {
     locale,
-    siteName: "Wasil",
+    siteName: "Baynun",
     title: "Title",
     description: "Description",
     canonical: "/contact",
@@ -34,19 +34,19 @@ describe("buildAlternates", () => {
     expect(
       buildAlternates(options, { locale: "en", path: "/contact" }),
     ).toEqual({
-      canonical: "https://wasil.example/en/contact",
+      canonical: "https://baynun.example/en/contact",
       languages: {
-        ar: "https://wasil.example/ar/contact",
-        en: "https://wasil.example/en/contact",
-        [X_DEFAULT]: "https://wasil.example/ar/contact",
+        ar: "https://baynun.example/ar/contact",
+        en: "https://baynun.example/en/contact",
+        [X_DEFAULT]: "https://baynun.example/ar/contact",
       },
     });
   });
 
   it("points x-default at the landing of the default (Arabic) language", () => {
     const { languages } = buildAlternates(options, { locale: "en", path: "/" });
-    expect(languages[X_DEFAULT]).toBe("https://wasil.example/ar");
-    expect(languages.en).toBe("https://wasil.example/en");
+    expect(languages[X_DEFAULT]).toBe("https://baynun.example/ar");
+    expect(languages.en).toBe("https://baynun.example/en");
   });
 
   it("only lists the languages a page exists in", () => {
@@ -56,8 +56,8 @@ describe("buildAlternates", () => {
       availableIn: ["en"],
     });
     expect(languages).toEqual({
-      en: "https://wasil.example/en/blog/post",
-      [X_DEFAULT]: "https://wasil.example/en/blog/post",
+      en: "https://baynun.example/en/blog/post",
+      [X_DEFAULT]: "https://baynun.example/en/blog/post",
     });
   });
 });
@@ -71,19 +71,21 @@ describe("buildPageMetadata", () => {
     expect(meta.openGraph).toMatchObject({
       locale: ogLocale,
       alternateLocale: alternate,
-      siteName: "Wasil",
-      url: `https://wasil.example/${locale}/contact`,
+      siteName: "Baynun",
+      url: `https://baynun.example/${locale}/contact`,
     });
     expect(getOgLocale(locale)).toBe(ogLocale);
   });
 
   it("uses absolute self canonical and hreflang for both languages", () => {
     const meta = page("ar");
-    expect(meta.alternates?.canonical).toBe("https://wasil.example/ar/contact");
+    expect(meta.alternates?.canonical).toBe(
+      "https://baynun.example/ar/contact",
+    );
     expect(meta.alternates?.languages).toMatchObject({
-      ar: "https://wasil.example/ar/contact",
-      en: "https://wasil.example/en/contact",
-      [X_DEFAULT]: "https://wasil.example/ar/contact",
+      ar: "https://baynun.example/ar/contact",
+      en: "https://baynun.example/en/contact",
+      [X_DEFAULT]: "https://baynun.example/ar/contact",
     });
   });
 
@@ -91,14 +93,14 @@ describe("buildPageMetadata", () => {
     const meta = page("ar");
     expect(meta.openGraph?.images).toEqual([
       expect.objectContaining({
-        url: "https://wasil.example/ar/opengraph-image",
+        url: "https://baynun.example/ar/opengraph-image",
         width: 1200,
         height: 630,
       }),
     ]);
     expect(meta.twitter?.images).toEqual([
       expect.objectContaining({
-        url: "https://wasil.example/ar/twitter-image",
+        url: "https://baynun.example/ar/twitter-image",
       }),
     ]);
     expect(meta.twitter).toMatchObject({ card: "summary_large_image" });
@@ -125,8 +127,8 @@ describe("buildPageMetadata", () => {
   it("advertises only the languages a page exists in (single-language content)", () => {
     const meta = page("en", { canonical: "/blog/post", availableIn: ["en"] });
     expect(meta.alternates?.languages).toEqual({
-      en: "https://wasil.example/en/blog/post",
-      [X_DEFAULT]: "https://wasil.example/en/blog/post",
+      en: "https://baynun.example/en/blog/post",
+      [X_DEFAULT]: "https://baynun.example/en/blog/post",
     });
     expect(meta.openGraph).toMatchObject({ alternateLocale: [] });
   });
@@ -138,11 +140,11 @@ describe("buildPageMetadata", () => {
   it("omits the title when none is given (the layout default applies)", () => {
     const meta = buildPageMetadata(options, {
       locale: "ar",
-      siteName: "Wasil",
+      siteName: "Baynun",
       description: "d",
     });
     expect(meta).not.toHaveProperty("title");
-    expect(meta.openGraph?.url).toBe("https://wasil.example");
+    expect(meta.openGraph?.url).toBe("https://baynun.example");
   });
 });
 
@@ -156,23 +158,23 @@ describe("buildSitemap", () => {
 
   it("lists each page once per language, absolute", () => {
     expect(sitemap.map((entry) => entry.url)).toEqual([
-      "https://wasil.example/ar",
-      "https://wasil.example/en",
-      "https://wasil.example/ar/contact",
-      "https://wasil.example/en/contact",
-      "https://wasil.example/en/blog/only-en",
+      "https://baynun.example/ar",
+      "https://baynun.example/en",
+      "https://baynun.example/ar/contact",
+      "https://baynun.example/en/contact",
+      "https://baynun.example/en/blog/only-en",
     ]);
   });
 
   it("gives every entry all its alternates, with x-default", () => {
     expect(sitemap[1]?.alternates?.languages).toEqual({
-      ar: "https://wasil.example/ar",
-      en: "https://wasil.example/en",
-      [X_DEFAULT]: "https://wasil.example/ar",
+      ar: "https://baynun.example/ar",
+      en: "https://baynun.example/en",
+      [X_DEFAULT]: "https://baynun.example/ar",
     });
     expect(sitemap[4]?.alternates?.languages).toEqual({
-      en: "https://wasil.example/en/blog/only-en",
-      [X_DEFAULT]: "https://wasil.example/en/blog/only-en",
+      en: "https://baynun.example/en/blog/only-en",
+      [X_DEFAULT]: "https://baynun.example/en/blog/only-en",
     });
     expect(sitemap[4]?.lastModified).toEqual(new Date(0));
   });
@@ -202,6 +204,6 @@ describe("buildRobots", () => {
   });
 
   it("points at the sitemap on the public URL", () => {
-    expect(robots.sitemap).toBe("https://wasil.example/sitemap.xml");
+    expect(robots.sitemap).toBe("https://baynun.example/sitemap.xml");
   });
 });

@@ -545,7 +545,7 @@ export const GLOBAL_IP_LIMIT_PER_MINUTE = 300;
 export const SIGNED_WEBHOOK_IP_LIMIT_PER_MINUTE = 6000;
 
 /**
- * Public API calls per sender address and minute when they carry a Wasil
+ * Public API calls per sender address and minute when they carry a Baynun
  * API key. Zapier calls for every customer from one shared pool of
  * addresses; each call is limited per key behind this guard (and failed
  * keys per address), so these get their own bucket too. Lower than the

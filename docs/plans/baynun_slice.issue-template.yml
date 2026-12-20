@@ -1,5 +1,5 @@
-name: Wasil vertical slice
-description: Issue-sized, approval-gated work item for Wasil
+name: Baynun vertical slice
+description: Issue-sized, approval-gated work item for Baynun
 labels: ["type:feature"]
 body:
   - type: textarea

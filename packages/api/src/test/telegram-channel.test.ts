@@ -510,7 +510,7 @@ describe("Issue #522: Telegram channel", () => {
         workspaceId: orgA,
         agentId: agentA,
         botId: botA.token.split(":")[0],
-        botUsername: "wasil_support_bot",
+        botUsername: "baynun_support_bot",
         status: "connected",
       });
       expect(row!.botTokenEncrypted).toMatch(/^v1:/);
@@ -534,7 +534,7 @@ describe("Issue #522: Telegram channel", () => {
       expect(list.bots[0]).toMatchObject({
         id: botA.id,
         status: "connected",
-        botUsername: "wasil_support_bot",
+        botUsername: "baynun_support_bot",
         agentId: agentA,
       });
       const serialized = JSON.stringify(list);

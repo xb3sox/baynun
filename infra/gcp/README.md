@@ -18,7 +18,7 @@ Terraform for one Baynun environment (`staging` by default, or `production`) in 
 | `lb.tf`         | Regional external HTTPS load balancer for `domain` with a Google-managed certificate (TLS terminates in me-central2); HTTP redirects to HTTPS                                                                                                                                                                                                                                                                                                         |
 | `monitoring.tf` | Alert channels from `alert_emails` / `alert_sms`; uptime checks on `/api/health` and `/api/ready` (60 s, body has `"status":"ok"`) and their alerts (2 failed checks); load balancer 5xx above 1 % for 5 min; Cloud SQL CPU and disk above 80 % for 10 min, connections above 80 % of `db_max_connections`; worker log metrics with alerts on any error line and on a missing heartbeat (all but the Cloud SQL alerts need `services_enabled = true`) |
 
-Names are `wasil-<environment>-*`. Use **one GCP project per environment** (and one state prefix each).
+Names are `baynun-<environment>-*`. Use **one GCP project per environment** (and one state prefix each).
 
 ### Why the worker is a worker pool
 
@@ -53,7 +53,7 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
    gcloud storage buckets create "gs://$PROJECT_ID-tfstate" --project "$PROJECT_ID" \
      --location me-central2 --uniform-bucket-level-access --public-access-prevention
    gcloud storage buckets update "gs://$PROJECT_ID-tfstate" --versioning
-   printf 'bucket = "%s-tfstate"\nprefix = "wasil/staging"\n' "$PROJECT_ID" > backend.hcl
+   printf 'bucket = "%s-tfstate"\nprefix = "baynun/staging"\n' "$PROJECT_ID" > backend.hcl
    ```
 
 2. **Everything except Cloud Run:** copy `staging.tfvars.example` to `staging.tfvars`, fill it in (keep `services_enabled = false`), then:
@@ -76,7 +76,7 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
 
    ```bash
    INSTANCE=$(terraform output -json database | jq -r .instance)
-   gcloud sql users create wasil --instance "$INSTANCE" --prompt-for-password
+   gcloud sql users create baynun --instance "$INSTANCE" --prompt-for-password
    # Users created this way belong to cloudsqlsuperuser, so migration 0016 can
    # CREATE EXTENSION vector.
    gcloud storage hmac create "$(terraform output -raw storage_service_account)"
@@ -88,7 +88,7 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
 
    ```bash
    add_secret() { read -rsp "$1: " v && printf '%s' "$v" | gcloud secrets versions add "staging-$1" --data-file=- && unset v; echo; }
-   add_secret DATABASE_URL            # postgresql://wasil:<password>@<private_ip>:5432/wasil?sslmode=require
+   add_secret DATABASE_URL            # postgresql://baynun:<password>@<private_ip>:5432/baynun?sslmode=require
    add_secret BETTER_AUTH_SECRET      # openssl rand -base64 32 (per environment)
    add_secret SECRETS_ENCRYPTION_KEY  # openssl rand -hex 32; losing it makes stored channel secrets unreadable
    add_secret S3_ACCESS_KEY_ID
@@ -103,7 +103,7 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
 
 5. **Cloud Run and the load balancer:** set `services_enabled = true` in `staging.tfvars`, then `terraform apply -var-file=staging.tfvars` again. The services start with a placeholder image until the first deploy. **Never set it back to `false`**: that plans to destroy the running services (with `deletion_protection` on, the apply fails instead).
 
-6. **DNS:** create the two records from `terraform output dns_records` at the DNS host: the `A` record (domain to the load balancer IP) and the `CNAME` (certificate authorization). The certificate turns `ACTIVE` some minutes after both resolve: `gcloud certificate-manager certificates describe wasil-staging-web --location me-central2`.
+6. **DNS:** create the two records from `terraform output dns_records` at the DNS host: the `A` record (domain to the load balancer IP) and the `CNAME` (certificate authorization). The certificate turns `ACTIVE` some minutes after both resolve: `gcloud certificate-manager certificates describe baynun-staging-web --location me-central2`.
 
 7. **GitHub:** create the `staging` environment (Settings, Environments): set **Deployment branches** to `main` only (the WIF condition also requires `refs/heads/main` and the `deploy-staging.yml` workflow file), and add required reviewers if wanted. Then set the repository variables from `terraform output github_variables`:
 
@@ -121,7 +121,7 @@ Run from this directory. Keep `staging.tfvars` and `backend.hcl` local (gitignor
 Production is the same Terraform in **its own GCP project**, applied with `production.tfvars`; it differs only by its variables (`production.tfvars.example`): `environment = "production"`, `github_environment = "Production"`, one warm web instance and 14 daily backups with 7 days of PITR.
 
 1. **GitHub `Production` environment first, before any `PRODUCTION_*` variable exists** (Settings, Environments): **Required reviewers** = the owner (leave **Prevent self-review** off when the owner also starts the runs, or they cannot approve their own), **Deployment branches** = **Selected branches** with exactly one rule, `main`. These two settings are what make every production deploy wait for the owner. `CD / Deploy production` reads them before each deploy and fails (closed) when the owner is not a required reviewer, the branch rule is not exactly `main`, or it cannot read them. Delete the old `VERCEL_*` secrets from it; the Vercel workflow is gone. `CI / Publish db` still reads that environment's `DATABASE_URL` secret: leave it unset (production migrates through the Cloud Run job) or delete the workflow.
-2. **Project and state:** a second project (billing attached), then steps 1 to 6 above with production values: the state bucket `gs://<production-project>-tfstate` with `prefix = "wasil/production"` in `backend-production.hcl` (gitignored), `cp production.tfvars.example production.tfvars`, `terraform init -reconfigure -backend-config=backend-production.hcl`, and `-var-file=production.tfvars` on every `terraform apply`. Switch back to staging with `terraform init -reconfigure -backend-config=backend.hcl`; check `terraform output github_variables` names the project you expect before each apply, so staging and production state never mix. Secrets are named `production-<NAME>` (`add_secret` with `production-$1`); use a live Moyasar key only once G16 allows it.
+2. **Project and state:** a second project (billing attached), then steps 1 to 6 above with production values: the state bucket `gs://<production-project>-tfstate` with `prefix = "baynun/production"` in `backend-production.hcl` (gitignored), `cp production.tfvars.example production.tfvars`, `terraform init -reconfigure -backend-config=backend-production.hcl`, and `-var-file=production.tfvars` on every `terraform apply`. Switch back to staging with `terraform init -reconfigure -backend-config=backend.hcl`; check `terraform output github_variables` names the project you expect before each apply, so staging and production state never mix. Secrets are named `production-<NAME>` (`add_secret` with `production-$1`); use a live Moyasar key only once G16 allows it.
 3. **Variables** (only once step 1 is done): `terraform output github_variables` gives `PRODUCTION_GCP_PROJECT_ID`, `PRODUCTION_GCP_REGION`, `PRODUCTION_GCP_WORKLOAD_IDENTITY_PROVIDER`, `PRODUCTION_GCP_DEPLOY_SERVICE_ACCOUNT` and `PRODUCTION_URL`; set them with the same `gh variable set` loop (step 7). Set `PRODUCTION_URL` last, once the certificate is active; until all four required ones exist, `CD / Deploy production` skips with a notice.
 4. **Deploy:** Actions, `CD / Deploy production`, **Run workflow** from `main` with the full SHA of a commit that `CD / Deploy staging` deployed successfully (the run's summary shows it). The `check` job refuses any other commit; the owner then approves the `Production` job. It builds that commit's images for production and runs the same migrate, no-traffic revision, traffic shift, smoke test and automatic rollback as staging.
 
@@ -140,8 +140,8 @@ WIF for production accepts only `deploy-production.yml` from `main` in `Producti
   PROJECT_ID=<your-project-id>
   curl -sS -X POST "https://logging.googleapis.com/v2/entries:write" \
     -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
-    -d '{"entries":[{"logName":"projects/'"$PROJECT_ID"'/logs/alert-test","textPayload":"Wasil worker loop crashed (alert test)",
-         "resource":{"type":"cloud_run_worker_pool","labels":{"project_id":"'"$PROJECT_ID"'","location":"me-central2","worker_pool_name":"wasil-staging-worker"}}}]}'
+    -d '{"entries":[{"logName":"projects/'"$PROJECT_ID"'/logs/alert-test","textPayload":"Baynun worker loop crashed (alert test)",
+         "resource":{"type":"cloud_run_worker_pool","labels":{"project_id":"'"$PROJECT_ID"'","location":"me-central2","worker_pool_name":"baynun-staging-worker"}}}]}'
   ```
 
   Uptime alerts are tested for real in the G9 recipe (database unreachable makes `/api/ready` fail).

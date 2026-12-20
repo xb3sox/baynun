@@ -57,13 +57,13 @@ describe("Chatbase pages", () => {
 
   it.each(["ar", "en"])("builds breadcrumb and FAQ JSON-LD (%s)", (locale) => {
     const graph = buildComparisonJsonLd({
-      url: `https://wasil.example/${locale}/compare/chatbase`,
+      url: `https://baynun.example/${locale}/compare/chatbase`,
       locale,
       breadcrumbs: [
-        { name: "Home", url: `https://wasil.example/${locale}` },
+        { name: "Home", url: `https://baynun.example/${locale}` },
         {
           name: localize(chatbase!.compare.title, locale),
-          url: `https://wasil.example/${locale}/compare/chatbase`,
+          url: `https://baynun.example/${locale}/compare/chatbase`,
         },
       ],
       faq: chatbase!.faq.map((item) => ({

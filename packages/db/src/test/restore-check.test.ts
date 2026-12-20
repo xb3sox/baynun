@@ -27,7 +27,7 @@ import { createDatabase } from "../server";
  */
 
 const RUN_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const DATABASE_NAME = `wasil_restore_check_${RUN_ID}`;
+const DATABASE_NAME = `baynun_restore_check_${RUN_ID}`;
 const PREFIX = `restore-check-${RUN_ID}/`;
 const PRESENT_KEY = `${PREFIX}sources/present.txt`;
 const MISSING_KEY = `${PREFIX}sources/missing.txt`;

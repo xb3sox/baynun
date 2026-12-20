@@ -33,7 +33,7 @@ interface FeatureSpec {
 }
 
 /**
- * What Wasil does (#279), the "how it works" target: one tabbed section,
+ * What Baynun does (#279), the "how it works" target: one tabbed section,
  * Train → Answer → Hand off → Leads, each tab a product window on the
  * page's neutral background (the hero's style, #278). The windows are
  * static, server-rendered and built from the app's own pieces with sample

@@ -10,7 +10,7 @@ English, and what to do when personal data may be exposed.
 
 Nothing here has been run on a live host yet: commands use the GCP names from
 [`deploy.md`](deploy.md#google-cloud-staging-me-central2) and Terraform
-(`infra/gcp/`), where every resource is `wasil-<env>-…`. Replace `<…>`
+(`infra/gcp/`), where every resource is `baynun-<env>-…`. Replace `<…>`
 placeholders with real values; never paste secrets or customer personal data
 into the incident channel, a GitHub issue or a status page.
 
@@ -81,11 +81,11 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    ```bash
    ENV=production   # or staging
    REGION=me-central2
-   gcloud run services describe wasil-$ENV-web --region $REGION \
+   gcloud run services describe baynun-$ENV-web --region $REGION \
      --format='yaml(status.conditions,status.traffic,status.latestReadyRevisionName)'
-   gcloud run revisions list --service wasil-$ENV-web --region $REGION --limit 5
+   gcloud run revisions list --service baynun-$ENV-web --region $REGION --limit 5
    gcloud logging read \
-     'resource.type="cloud_run_revision" AND resource.labels.service_name="wasil-'$ENV'-web" AND (severity>=ERROR OR textPayload:"error" OR textPayload:"Error")' \
+     'resource.type="cloud_run_revision" AND resource.labels.service_name="baynun-'$ENV'-web" AND (severity>=ERROR OR textPayload:"error" OR textPayload:"Error")' \
      --freshness=1h --limit 50 --format='value(timestamp,severity,textPayload)'
    ```
 
@@ -97,23 +97,23 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
 4. **Worker pool** (WhatsApp outbox, ingestion, Moyasar reconciliation):
 
    ```bash
-   gcloud run worker-pools describe wasil-$ENV-worker --region $REGION
+   gcloud run worker-pools describe baynun-$ENV-worker --region $REGION
    gcloud logging read \
-     'resource.labels.worker_pool_name="wasil-'$ENV'-worker" AND (textPayload:"failed" OR textPayload:"crashed" OR textPayload:"unavailable" OR textPayload:"Unhandled")' \
+     'resource.labels.worker_pool_name="baynun-'$ENV'-worker" AND (textPayload:"failed" OR textPayload:"crashed" OR textPayload:"unavailable" OR textPayload:"Unhandled")' \
      --freshness=1h --limit 50 --format='value(timestamp,textPayload)'
    ```
 
    If the filter returns nothing, open Logs Explorer and pick the worker
    pool as the resource. The alert lines are listed in go-live [Worker](go-live.md#worker)
-   (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Wasil
+   (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Baynun
 worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    stuck means the worker is not sweeping.
 
 5. **Cloud SQL status:**
 
    ```bash
-   gcloud sql instances describe wasil-$ENV-db --format='value(state,settings.activationPolicy)'   # expect RUNNABLE ALWAYS
-   gcloud sql operations list --instance wasil-$ENV-db --limit 5    # maintenance, restart, failover?
+   gcloud sql instances describe baynun-$ENV-db --format='value(state,settings.activationPolicy)'   # expect RUNNABLE ALWAYS
+   gcloud sql operations list --instance baynun-$ENV-db --limit 5    # maintenance, restart, failover?
    ```
 
    Check connections and CPU in the console (Cloud SQL → Monitoring). Google
@@ -124,8 +124,8 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    worker image ([`deploy.md` rollback](deploy.md#rollback-on-gcp)):
 
    ```bash
-   gcloud run services update-traffic wasil-$ENV-web --region $REGION --to-revisions <previous-revision>=100
-   gcloud run worker-pools deploy wasil-$ENV-worker --region $REGION --image <previous worker image>
+   gcloud run services update-traffic baynun-$ENV-web --region $REGION --to-revisions <previous-revision>=100
+   gcloud run worker-pools deploy baynun-$ENV-worker --region $REGION --image <previous worker image>
    ```
 
    Never run a destructive migration as a rollback. A bad migration or data

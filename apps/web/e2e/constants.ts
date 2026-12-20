@@ -2,13 +2,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const seedEmail = process.env.SEED_EMAIL ?? "me@wasil.test";
+const seedEmail = process.env.SEED_EMAIL ?? "me@baynun.test";
 const [localPart, domain] = seedEmail.split("@");
 
 /** Verified user created by `pnpm -F @workspace/auth db:seed`. */
 export const e2eUser = {
   email:
-    process.env.E2E_USER_EMAIL ?? `${localPart}+user@${domain ?? "wasil.test"}`,
+    process.env.E2E_USER_EMAIL ??
+    `${localPart}+user@${domain ?? "baynun.test"}`,
   password:
     process.env.E2E_USER_PASSWORD ?? process.env.SEED_PASSWORD ?? "Pa$$w0rd",
 };
@@ -17,7 +18,7 @@ export const e2eUser = {
 export const uniqueEmail = (label: string) =>
   `${localPart}+${label}-${Date.now().toString(36)}${Math.floor(
     Math.random() * 1e4,
-  )}@${domain ?? "wasil.test"}`;
+  )}@${domain ?? "baynun.test"}`;
 
 /**
  * The app always prefixes the locale and defaults to Arabic. The suite pins

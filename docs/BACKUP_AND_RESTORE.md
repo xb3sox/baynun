@@ -43,7 +43,7 @@ Host-independent fallback (a nightly dump alone gives up to 24 h RPO):
 
 ```bash
 # Logical dump (custom format)
-pg_dump -U wasil -d wasil -F c -b -v -f /backups/postgres_$(date +%Y%m%d_%H%M%S).dump
+pg_dump -U baynun -d baynun -F c -b -v -f /backups/postgres_$(date +%Y%m%d_%H%M%S).dump
 ```
 
 ### 3.2 S3 source documents
@@ -60,7 +60,7 @@ GCS bucket `google_storage_bucket.files` in [`infra/gcp/main.tf`](../infra/gcp/m
 
 1. **Restore PostgreSQL** (restores relational data and pgvector embeddings together): on Cloud SQL, clone to a point in time (section 3.1); with a dump:
    ```bash
-   pg_restore -U wasil -d wasil -v /backups/postgres_latest.dump
+   pg_restore -U baynun -d baynun -v /backups/postgres_latest.dump
    ```
    The pgvector extension must exist in the target database. Run the restore checks in [`runbooks/go-live.md`](runbooks/go-live.md#postgres-backup-and-restore-drill).
 2. **Restore S3 objects** from versioning or the copy (recipe in the runbook).

@@ -6,7 +6,7 @@ Accepted (2026-11-17 — MVP uses `pgvector/pgvector:pg18` + Postgres FTS behind
 
 ## Context & Purpose
 
-Wasil requires grounded, accurate retrieval across indexed customer documents. Pure dense semantic vector search frequently fails on exact identifiers, codes, part numbers, and acronyms, while pure keyword search misses paraphrased concepts. Additionally, multi-tenant isolation requires strict, unbypassable payload filtering so that no customer agent can ever retrieve another workspace's data.
+Baynun requires grounded, accurate retrieval across indexed customer documents. Pure dense semantic vector search frequently fails on exact identifiers, codes, part numbers, and acronyms, while pure keyword search misses paraphrased concepts. Additionally, multi-tenant isolation requires strict, unbypassable payload filtering so that no customer agent can ever retrieve another workspace's data.
 
 ## Current Repository Capability
 

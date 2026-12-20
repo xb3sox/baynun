@@ -11,7 +11,7 @@ import {
   LEGACY_TAG,
   LITERAL_TOKENS,
   toI18next,
-} from "./migrate-wasil-dicts";
+} from "./migrate-legacy-dicts";
 
 const TRANSLATIONS = join(__dirname, "../src/translations");
 
@@ -19,7 +19,7 @@ const missing = (): string => {
   throw new Error("fatal: Not a valid object name");
 };
 
-describe("migrate-wasil-dicts", () => {
+describe("migrate-legacy-dicts", () => {
   it("tells how to fetch the legacy tag when its commit is missing", () => {
     expect(() => assertLegacyRef(missing)).toThrow(
       `git fetch origin tag ${LEGACY_TAG}`,

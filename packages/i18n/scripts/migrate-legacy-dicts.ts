@@ -1,5 +1,5 @@
 /**
- * Migrates the legacy wasil dictionaries (19 flat TS dicts deep-merged by
+ * Migrates the legacy app dictionaries (19 flat TS dicts deep-merged by
  * `src/lib/i18n/index.tsx`) into i18next JSON namespaces (issue #52).
  *
  * Source: the legacy files in git history (`LEGACY_REF`, reachable through
@@ -19,7 +19,7 @@
  * 5. Re-read the written files and count legacy keys that did not land with
  *    their effective value. Exits 1 when any did.
  *
- * Run: `node packages/i18n/scripts/migrate-wasil-dicts.ts [--check]`
+ * Run: `node packages/i18n/scripts/migrate-legacy-dicts.ts [--check]`
  * `--check` writes nothing and exits 1 when a namespace file is out of date.
  */
 import { execFileSync } from "node:child_process";
@@ -104,9 +104,9 @@ const SUPERSEDED_SECTIONS: Record<string, string> = {
  * (`common.status`, `common.plan`, `dashboard.integrations`).
  */
 const RENAMED_SECTIONS: Record<string, string> = {
-  status: "wasilStatus",
-  plan: "wasilPlan",
-  integrations: "wasilIntegrations",
+  status: "baynunStatus",
+  plan: "baynunPlan",
+  integrations: "baynunIntegrations",
 };
 
 /** Default namespace per dict (port-map section F). */
@@ -222,7 +222,7 @@ const isEqual = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
 const loadDicts = async (): Promise<Dicts> => {
-  const dir = mkdtempSync(join(tmpdir(), "wasil-dicts-"));
+  const dir = mkdtempSync(join(tmpdir(), "baynun-dicts-"));
   try {
     const entries = await Promise.all(
       DICT_ORDER.map(async (name) => {

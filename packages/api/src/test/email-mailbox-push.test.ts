@@ -128,7 +128,7 @@ const RUN_ID = crypto.randomUUID().slice(0, 8);
 const GMAIL_ADDRESS = `support-${RUN_ID}@shop.example`;
 const OUTLOOK_ADDRESS = `help-${RUN_ID}@contoso.example`;
 const AUDIENCE = `${ORIGIN}/api/channels/email/mailbox/push/gmail`;
-const PUSH_ACCOUNT = "gmail-push@wasil-test.iam.gserviceaccount.com";
+const PUSH_ACCOUNT = "gmail-push@baynun-test.iam.gserviceaccount.com";
 const CLIENT_STATE = `client-state-${RUN_ID}-0123456789abcdef`;
 const userIds: string[] = [];
 const orgIds: string[] = [];
@@ -399,7 +399,7 @@ function gmailPush(historyId: string, emailAddress = GMAIL_ADDRESS) {
       ),
       messageId: "1",
     },
-    subscription: "projects/wasil-test/subscriptions/gmail-push",
+    subscription: "projects/baynun-test/subscriptions/gmail-push",
   };
 }
 
@@ -538,7 +538,7 @@ describe("Issue #523: mailbox push ingest", () => {
         gmail: {
           audience: AUDIENCE,
           serviceAccountEmail: PUSH_ACCOUNT,
-          topic: "projects/wasil-test/topics/gmail-push",
+          topic: "projects/baynun-test/topics/gmail-push",
         },
         outlookNotificationUrl: `${ORIGIN}/api/channels/email/mailbox/push/outlook`,
       },

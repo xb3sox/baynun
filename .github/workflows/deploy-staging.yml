@@ -70,11 +70,11 @@ jobs:
       id-token: write # Workload Identity Federation (no service account key)
     env:
       REGION: ${{ vars.GCP_REGION || 'me-central2' }}
-      REGISTRY: ${{ vars.GCP_REGION || 'me-central2' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/wasil
-      # Resource names from infra/gcp (wasil-<environment>-*).
-      WEB_SERVICE: wasil-staging-web
-      WORKER_POOL: wasil-staging-worker
-      MIGRATE_JOB: wasil-staging-migrate
+      REGISTRY: ${{ vars.GCP_REGION || 'me-central2' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/baynun
+      # Resource names from infra/gcp (baynun-<environment>-*).
+      WEB_SERVICE: baynun-staging-web
+      WORKER_POOL: baynun-staging-worker
+      MIGRATE_JOB: baynun-staging-migrate
 
     steps:
       # Into src/, the only build context: google-github-actions/auth writes

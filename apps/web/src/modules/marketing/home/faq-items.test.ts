@@ -41,7 +41,7 @@ const CLAIMS = [
 describe("landing FAQ", () => {
   it.each([
     "We comply with PDPL",
-    "Wasil is PDPL compliant",
+    "Baynun is PDPL compliant",
     "Our PDPL compliance is complete",
     "Your data is hosted on servers in Saudi Arabia",
     "Data is stored locally in the Kingdom",

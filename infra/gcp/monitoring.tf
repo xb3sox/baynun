@@ -22,7 +22,7 @@ locals {
     "Billing reconciliation failed",
     "Billing reconciliation unavailable",
     "WhatsApp outbox sweep failed",
-    "Wasil worker loop crashed",
+    "Baynun worker loop crashed",
     "Unhandled promise rejection in worker",
   ]
   worker_error_match = join(" OR ", [for l in local.worker_error_lines : "\"${l}\""])

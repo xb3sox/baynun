@@ -10,7 +10,7 @@ Proposed (2026-12-08), issue #459
 proof that a mail provider delivered the email. Every admin of a workspace
 sees that token, and self-service sign-up makes every user an admin. In
 `auto` reply mode the AI reply goes to the posted `from` address from the
-deployment-wide mail identity, so a forged post made Wasil a mail relay
+deployment-wide mail identity, so a forged post made Baynun a mail relay
 (phishing, spam, a blocklisted sending domain for every customer).
 
 ## Decision

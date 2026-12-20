@@ -31,7 +31,7 @@ function report(
   najdi: Partial<ArabicSliceScore> = {},
 ): ArabicBenchmarkReport {
   return {
-    system: "wasil",
+    system: "baynun",
     datasetVersion: "ar-dialects-v1",
     generationMode: "deterministic",
     timestamp: "2026-12-09T00:00:00.000Z",

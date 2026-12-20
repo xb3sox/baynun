@@ -27,7 +27,7 @@ function report(
   dialects: Record<string, number>,
 ): ArabicBenchmarkReport {
   return {
-    system: "wasil",
+    system: "baynun",
     datasetVersion: "ar-dialects-v1",
     generationMode: "fake",
     timestamp: "2026-12-20T00:00:00.000Z",

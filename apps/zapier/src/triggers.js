@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { apiUrl, flattenEvent } from "./client.js";
 
-/** Wasil signs every delivery (`packages/api/src/modules/webhooks/outbox.ts`). */
+/** Baynun signs every delivery (`packages/api/src/modules/webhooks/outbox.ts`). */
 const SIGNATURE_HEADER = "x-wasil-signature";
 
 /** A signature older (or newer) than this is a replay: dropped. */
@@ -59,7 +59,7 @@ function signatureHeader(headers) {
  * @param {number} nowSeconds
  * @returns {boolean}
  */
-export function isValidWasilSignature(secret, body, header, nowSeconds) {
+export function isValidBaynunSignature(secret, body, header, nowSeconds) {
   const parts = new Map(
     header.split(",").map((part) => {
       const [key, ...rest] = part.split("=");
@@ -82,10 +82,10 @@ export function isValidWasilSignature(secret, body, header, nowSeconds) {
 
 /**
  * The delivered event, once its signature checks out. A hook subscribed by
- * this app always has the secret Wasil returned on subscribe, so an
+ * this app always has the secret Baynun returned on subscribe, so an
  * unsigned, mis-signed or stale request is dropped (no trigger): anyone who
  * learns the Zap's catch URL cannot inject events. The signed raw body is
- * the one used. A hook without a secret cannot prove a delivery is Wasil's,
+ * the one used. A hook without a secret cannot prove a delivery is Baynun's,
  * so its requests are dropped too.
  * @param {Bundle} bundle
  * @returns {unknown[]}
@@ -97,14 +97,14 @@ function verifiedEvents(bundle) {
   const body = bundle.rawRequest?.content;
   if (!header || typeof body !== "string") return [];
   const nowSeconds = Math.floor(Date.now() / 1000);
-  if (!isValidWasilSignature(secret, body, header, nowSeconds)) return [];
+  if (!isValidBaynunSignature(secret, body, header, nowSeconds)) return [];
   return [JSON.parse(body)];
 }
 
 /**
- * Instant (REST hook) trigger for one Wasil event type. Turning a Zap on
+ * Instant (REST hook) trigger for one Baynun event type. Turning a Zap on
  * subscribes its URL (`POST /api/v1/hooks`); turning it off unsubscribes
- * (`DELETE /api/v1/hooks/:id`). Wasil then POSTs each event as it happens.
+ * (`DELETE /api/v1/hooks/:id`). Baynun then POSTs each event as it happens.
  * @param {{ key: string; event: string; noun: string; label: string; description: string; sample: Record<string, unknown> }} spec
  * @returns {Action}
  */
@@ -144,7 +144,7 @@ function hookTrigger(spec) {
           method: "DELETE",
           skipThrowForStatus: true,
         });
-        // Already removed in Wasil (e.g. deleted in settings): the Zap can
+        // Already removed in Baynun (e.g. deleted in settings): the Zap can
         // still be turned off.
         if (response.status === 404) return { deleted: false };
         if (response.status >= 400) {

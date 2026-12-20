@@ -8,7 +8,7 @@ compared with its `en.mdx`. Line numbers are as of this commit.
 
 ## Summary
 
-- The Wasil claims match English in every post. WhatsApp is not launched yet,
+- The Baynun claims match English in every post. WhatsApp is not launched yet,
   paid plans and prices are not final, and the hosting region is not published.
   Lead saving and handoff are described the same way in both languages. Claims
   are still subject to #121, and the Chatbase post to #124.
@@ -22,7 +22,7 @@ compared with its `en.mdx`. Line numbers are as of this commit.
 
 For each item, tick it once you have fixed it or decided to keep it as is.
 
-## chatbase-vs-wasil
+## chatbase-vs-baynun
 
 - [ ] `ar.mdx:2` «بديل شات بيس بالعربي: مقارنة بين Chatbase وواصل»: the English title says "choosing an AI agent for Arabic customer service". This title mixes شات بيس with Chatbase, and «بالعربي» is colloquial. Keep it if it is the search term on purpose; otherwise «بديل شات بيس بالعربية: مقارنة بين Chatbase وواصل».
 - [ ] `ar.mdx:11` «فما يهمك أبعد من قائمة الميزات»: word for word from English, and the keyword is not in the paragraph. Suggest «فالمهم لك لا يقتصر على قائمة الميزات. وإن كنت تبحث عن بديل شات بيس بالعربي، يقارن هذا المقال…».
@@ -75,7 +75,7 @@ For each item, tick it once you have fixed it or decided to keep it as is.
 - [ ] `ar.mdx:2` / `ar.mdx:4` title «نافذة الـ24 ساعة» vs keyword «نافذة 24 ساعة واتساب»: they do not match, and «الـ24» has the same Arabic-plus-digits problem. Suggest «نافذة 24 ساعة في واتساب: شرح مبسط».
 - [ ] `ar.mdx:11`: the keyword is not in the first paragraph. Suggest ending it with «يشرح هذا المقال نافذة 24 ساعة في واتساب وكيف تتعامل معها.».
 - [ ] `ar.mdx:26` «وصلنا جواب سؤالك»: colloquial. Suggest «لدينا إجابة عن سؤالك».
-- [ ] `ar.mdx:30` heading «أين يأتي دور واصل»: word for word ("where Wasil fits"). Suggest «ما دور واصل؟».
+- [ ] `ar.mdx:30` heading «أين يأتي دور واصل»: word for word ("where Baynun fits"). Suggest «ما دور واصل؟».
 
 ## whatsapp-business-api-saudi-arabia
 
@@ -90,22 +90,22 @@ For each item, tick it once you have fixed it or decided to keep it as is.
 
 ## Terms to settle once, across all posts
 
-| Term               | Options                                          | Suggested                                                                 |
-| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------- |
-| Chatbot            | شات بوت / روبوت محادثة / الوكيل الذكي            | «شات بوت» in titles and keywords; «الوكيل الذكي» in body (matches the UI) |
-| Lead               | عميل محتمل / ليد                                 | «عميل محتمل» (matches the UI)                                             |
-| Form               | نموذج / استمارة                                  | «استمارة», so «نموذج» means only an AI model                              |
-| Template           | قالب / نموذج رسالة                               | «قالب رسالة» (matches the UI)                                             |
-| 24-hour window     | نافذة الـ24 ساعة / نافذة الرد (24 ساعة)          | «نافذة الرد (24 ساعة)» in body, «نافذة 24 ساعة» in titles; never «الـ24»  |
-| WhatsApp API       | واتساب API للأعمال / الـAPI                      | «واتساب API للأعمال» first, then «واجهة API»; never «الـAPI»              |
-| Meta               | ميتا / Meta                                      | «ميتا» in text; product names stay in Latin                               |
-| Handoff staff      | شخص / موظف / أحد أعضاء الفريق                    | «موظف»                                                                    |
-| Widget / embed     | أداة المحادثة / ويدجت; وسم السكربت / كود التضمين | «أداة المحادثة» and «كود التضمين»; avoid «نافذة» for the widget           |
-| Knowledge          | المعرفة / المعلومات                              | «المعلومات» only for the setup step; «المعرفة» otherwise                  |
-| "Where Wasil fits" | أين يأتي دور واصل / ما دور واصل؟                 | «ما دور واصل؟»                                                            |
+| Term                | Options                                          | Suggested                                                                 |
+| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| Chatbot             | شات بوت / روبوت محادثة / الوكيل الذكي            | «شات بوت» in titles and keywords; «الوكيل الذكي» in body (matches the UI) |
+| Lead                | عميل محتمل / ليد                                 | «عميل محتمل» (matches the UI)                                             |
+| Form                | نموذج / استمارة                                  | «استمارة», so «نموذج» means only an AI model                              |
+| Template            | قالب / نموذج رسالة                               | «قالب رسالة» (matches the UI)                                             |
+| 24-hour window      | نافذة الـ24 ساعة / نافذة الرد (24 ساعة)          | «نافذة الرد (24 ساعة)» in body, «نافذة 24 ساعة» in titles; never «الـ24»  |
+| WhatsApp API        | واتساب API للأعمال / الـAPI                      | «واتساب API للأعمال» first, then «واجهة API»; never «الـAPI»              |
+| Meta                | ميتا / Meta                                      | «ميتا» in text; product names stay in Latin                               |
+| Handoff staff       | شخص / موظف / أحد أعضاء الفريق                    | «موظف»                                                                    |
+| Widget / embed      | أداة المحادثة / ويدجت; وسم السكربت / كود التضمين | «أداة المحادثة» and «كود التضمين»; avoid «نافذة» for the widget           |
+| Knowledge           | المعرفة / المعلومات                              | «المعلومات» only for the setup step; «المعرفة» otherwise                  |
+| "Where Baynun fits" | أين يأتي دور واصل / ما دور واصل؟                 | «ما دور واصل؟»                                                            |
 
 ## Sign-off
 
 - [ ] Native Saudi Arabic speaker reviewed all 6 posts (name, date):
 - [ ] Claims approved under #121
-- [ ] `chatbase-vs-wasil` cleared under #124
+- [ ] `chatbase-vs-baynun` cleared under #124

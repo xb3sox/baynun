@@ -55,7 +55,7 @@ for (const locale of VISUAL_LOCALES) {
               agentId: workspace.agentId,
               name: "سارة أحمد",
               phone: "+966500000000",
-              email: "sara@wasil.test",
+              email: "sara@baynun.test",
             });
             const runId = workspace.slug.replace("e2e-visual-", "");
             const screens = dashboardRoutes({

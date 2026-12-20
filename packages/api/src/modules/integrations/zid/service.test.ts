@@ -407,7 +407,7 @@ describe("Zid order lookup", () => {
 });
 
 describe("Zid webhook authorization", () => {
-  it("accepts the Basic auth Wasil registered", () => {
+  it("accepts the Basic auth Baynun registered", () => {
     expect(
       verifyZidWebhookAuthorization(
         zidWebhookAuthorization(WEBHOOK_SECRET),

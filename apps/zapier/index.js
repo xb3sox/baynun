@@ -1,5 +1,5 @@
 /**
- * Wasil for Zapier (issue #495). Plain app definition: Zapier's runtime
+ * Baynun for Zapier (issue #495). Plain app definition: Zapier's runtime
  * (`zapier-platform-core`) loads it. See README.md for publishing.
  */
 /** @import { Action } from "./src/types" */

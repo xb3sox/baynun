@@ -398,7 +398,7 @@ export const renewMoyasarSubscriptions = async (
       const invoice = await createInvoice({
         amount: attempt.amount,
         currency: attempt.currency,
-        description: `Wasil ${attempt.variantId} renewal`,
+        description: `Baynun ${attempt.variantId} renewal`,
         success_url: backUrl,
         back_url: backUrl,
         // Payable through the grace after the period end, never past the

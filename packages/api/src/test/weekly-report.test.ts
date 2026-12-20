@@ -32,7 +32,7 @@ import type { WeeklyReportEmail } from "../modules/assistant/weekly-report";
 
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const DAY = 24 * 60 * 60 * 1000;
-const APP = "https://app.wasil.example";
+const APP = "https://app.baynun.example";
 /** Sunday 6 December 2026, 09:00 UTC: last week is 29 Nov to 5 Dec. */
 const NOW = new Date("2026-12-06T09:00:00.000Z");
 const LAST_WEEK = new Date("2026-12-02T10:00:00.000Z");

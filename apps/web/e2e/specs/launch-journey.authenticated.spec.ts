@@ -39,8 +39,8 @@ const KNOWLEDGE = {
   en: {
     title: "Opening hours",
     content:
-      "Wasil Dental Clinic is open from 9 am to 5 pm, Sunday to Thursday.",
-    question: "When is Wasil Dental Clinic open?",
+      "Baynun Dental Clinic is open from 9 am to 5 pm, Sunday to Thursday.",
+    question: "When is Baynun Dental Clinic open?",
     fact: "9 am to 5 pm, Sunday to Thursday",
   },
   ar: {

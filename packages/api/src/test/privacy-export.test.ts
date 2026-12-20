@@ -377,7 +377,7 @@ describe("Issue #76: workspace data export", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("application/json");
     expect(res.headers.get("content-disposition")).toMatch(
-      /^attachment; filename="wasil-export-[\w-]+\.json"$/,
+      /^attachment; filename="baynun-export-[\w-]+\.json"$/,
     );
     expect(res.headers.get("cache-control")).toBe("no-store");
 

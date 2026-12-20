@@ -602,7 +602,7 @@
     "internalNote": "ملاحظة داخلية",
     "copyCode": "نسخ الكود"
   },
-  "wasilStatus": {
+  "baynunStatus": {
     "DRAFT": "مسودة",
     "ACTIVE": "نشط",
     "PAUSED": "موقوف",
@@ -680,7 +680,7 @@
     "switching": "جارٍ تبديل مساحة العمل…",
     "switchFailed": "تعذر تبديل مساحة العمل"
   },
-  "wasilPlan": {
+  "baynunPlan": {
     "free": "خطة مجانية"
   },
   "toast": {

@@ -15,27 +15,27 @@
 
 resource "google_service_account" "web" {
   account_id   = "${local.name}-web"
-  display_name = "Wasil ${var.environment} web (Cloud Run)"
+  display_name = "Baynun ${var.environment} web (Cloud Run)"
 }
 
 resource "google_service_account" "worker" {
   account_id   = "${local.name}-worker"
-  display_name = "Wasil ${var.environment} worker (Cloud Run worker pool)"
+  display_name = "Baynun ${var.environment} worker (Cloud Run worker pool)"
 }
 
 resource "google_service_account" "migrate" {
   account_id   = "${local.name}-migrate"
-  display_name = "Wasil ${var.environment} migrations (Cloud Run job)"
+  display_name = "Baynun ${var.environment} migrations (Cloud Run job)"
 }
 
 resource "google_service_account" "storage" {
   account_id   = "${local.name}-storage"
-  display_name = "Wasil ${var.environment} file storage (HMAC key owner)"
+  display_name = "Baynun ${var.environment} file storage (HMAC key owner)"
 }
 
 resource "google_service_account" "deployer" {
   account_id   = "${local.name}-deployer"
-  display_name = "Wasil ${var.environment} deployer (GitHub Actions)"
+  display_name = "Baynun ${var.environment} deployer (GitHub Actions)"
 }
 
 locals {

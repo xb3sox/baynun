@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.12
 #
-# Wasil background worker (ingestion, WhatsApp outbox, appointment notices,
+# Baynun background worker (ingestion, WhatsApp outbox, appointment notices,
 # Moyasar reconciliation), ADR-011. Build from the REPO ROOT:
 #
-#   docker build -f apps/worker/Dockerfile -t wasil-worker:<sha> .
+#   docker build -f apps/worker/Dockerfile -t baynun-worker:<sha> .
 #
 # The build takes no configuration and no secrets: the worker reads everything
 # at start, and the production-config guard runs first (apps/worker/src/cli.ts).
@@ -14,7 +14,7 @@
 # the `migrate` target of this file (the whole workspace):
 #
 #   docker build -f apps/worker/Dockerfile --target migrate \
-#     -t wasil-worker-migrate:<sha> .
+#     -t baynun-worker-migrate:<sha> .
 #
 # See docs/runbooks/deploy.md.
 
@@ -92,7 +92,7 @@ USER node
 
 # The worker touches this file every 15s while running and stops on shutdown.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "const s=require('fs').statSync(require('path').join(require('os').tmpdir(),'wasil-worker.alive'));process.exit(Date.now()-s.mtimeMs<60000?0:1)"]
+  CMD ["node", "-e", "const s=require('fs').statSync(require('path').join(require('os').tmpdir(),'baynun-worker.alive'));process.exit(Date.now()-s.mtimeMs<60000?0:1)"]
 
 # The worker drains for up to 30s after SIGTERM, then closes its DB pool:
 # run it with a stop grace period above that (docker run --stop-timeout 45,

@@ -13,19 +13,19 @@ naming live in [BRAND.md](./BRAND.md). The reasoning behind the direction is in
 
 | What                                                        | File                                                                                    |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Colour tokens (light and dark), the source of truth         | `packages/ui/shared/src/styles/themes/colors/wasil.ts`                                  |
+| Colour tokens (light and dark), the source of truth         | `packages/ui/shared/src/styles/themes/colors/baynun.ts`                                 |
 | Generated CSS variables (do not edit by hand)               | `packages/ui/shared/src/styles/themes/variables.css`                                    |
 | Tailwind mapping, radius, shadow, motion, micro type        | `packages/ui/shared/src/styles/globals.css`                                             |
 | Base layer: focus outline colour, line-height, Arabic rules | `packages/ui/web/src/styles/globals.css`                                                |
 | Fonts (next/font) and the per-locale font stack             | `apps/web/src/modules/common/layout/base.tsx`, `apps/web/src/assets/styles/globals.css` |
 
-After editing `wasil.ts`, regenerate the CSS:
+After editing `baynun.ts`, regenerate the CSS:
 
 ```sh
 cd packages/ui/shared && pnpm exec tsx ./src/styles/themes/build.ts
 ```
 
-There is one theme, `wasil` (`ThemeColor.WASIL`, also the default of
+There is one theme, `baynun` (`ThemeColor.BAYNUN`, also the default of
 `NEXT_PUBLIC_THEME_COLOR` and `EMAIL_THEME`). The TurboStarter colour presets
 are gone. Users still choose light, dark or system.
 
@@ -194,8 +194,8 @@ Rules:
   40% black value for both themes, defined in `themes/brand.css`.
 - **Motion:** `--duration-micro` 120 ms (hover, press), `--duration-enter`
   200 ms (popover, dialog), `--duration-sheet` 280 ms (sheets, drawers). One
-  easing, `ease-wasil` = `cubic-bezier(0.2, 0.8, 0.2, 1)`. Use them as
-  `duration-(--duration-enter) ease-wasil`. Animate opacity and transform
+  easing, `ease-baynun` = `cubic-bezier(0.2, 0.8, 0.2, 1)`. Use them as
+  `duration-(--duration-enter) ease-baynun`. Animate opacity and transform
   only, never delay LCP content, at most one ambient loop per screen.
   `prefers-reduced-motion` is honoured globally.
 - **Landing motion:** the same curve and one rise distance, `--rise`

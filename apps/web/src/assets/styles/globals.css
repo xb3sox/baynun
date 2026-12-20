@@ -38,7 +38,7 @@ html:not(:lang(ar)) {
     var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Landing motion (#271). One easing (--ease-wasil) and one rise distance
+/* Landing motion (#271). One easing (--ease-baynun) and one rise distance
    (--rise, themes/brand.css) for every entrance. Everything is
    server-rendered in its final state; motion is opt-in and plays once:
    - Headline words rise on load (transform + blur only, never opacity, so
@@ -64,21 +64,21 @@ html:not(:lang(ar)) {
 @media screen and (prefers-reduced-motion: no-preference) {
   .word-rise > span {
     display: inline-block;
-    animation: word-rise 720ms var(--ease-wasil)
+    animation: word-rise 720ms var(--ease-baynun)
       calc(120ms + var(--i, 0) * 45ms) both;
   }
 
   [data-live] [data-at] {
-    animation: chat-pop 420ms var(--ease-wasil) var(--t) both;
+    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
   }
 
   [data-live] [data-typed] > span {
-    animation: word-in 260ms var(--ease-wasil)
+    animation: word-in 260ms var(--ease-baynun)
       calc(var(--t) + var(--i, 0) * 55ms) both;
   }
 
   [data-live] [data-thinking] {
-    animation: thinking 0.8s var(--ease-wasil) var(--t) both;
+    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
   }
 
   [data-live] [data-thinking] > span:nth-child(-n + 3) {
@@ -94,16 +94,16 @@ html:not(:lang(ar)) {
   /* Bars grow from their baseline; meters fill from the inline start. */
   [data-live] [data-grow] {
     transform-origin: 50% 100%;
-    animation: grow-y 640ms var(--ease-wasil) var(--at, 0ms) both;
+    animation: grow-y 640ms var(--ease-baynun) var(--at, 0ms) both;
   }
   [data-live] [data-fill] {
     transform-origin: calc(50% - var(--dir) * 50%) 50%;
-    animation: grow-x 900ms var(--ease-wasil) var(--at, 0ms) both;
+    animation: grow-x 900ms var(--ease-baynun) var(--at, 0ms) both;
   }
 
   @supports (animation-timeline: view()) {
     .reveal {
-      animation: reveal var(--ease-wasil) both;
+      animation: reveal var(--ease-baynun) both;
       animation-timeline: view();
       animation-range: entry 0% entry 70%;
     }
@@ -112,16 +112,16 @@ html:not(:lang(ar)) {
 
 @media screen {
   [data-live][data-motion="force"] [data-at] {
-    animation: chat-pop 420ms var(--ease-wasil) var(--t) both;
+    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
   }
 
   [data-live][data-motion="force"] [data-typed] > span {
-    animation: word-in 260ms var(--ease-wasil)
+    animation: word-in 260ms var(--ease-baynun)
       calc(var(--t) + var(--i, 0) * 55ms) both;
   }
 
   [data-live][data-motion="force"] [data-thinking] {
-    animation: thinking 0.8s var(--ease-wasil) var(--t) both;
+    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
   }
 
   [data-live][data-motion="force"] [data-thinking] > span:nth-child(-n + 3) {

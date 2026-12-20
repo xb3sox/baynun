@@ -1,5 +1,5 @@
 /**
- * Wasil chat widget. Embed contract (unchanged since PR #169):
+ * Baynun chat widget. Embed contract (unchanged since PR #169):
  *   <script src="https://APP/widget.js" data-agent-id="AGENT_ID" defer></script>
  * Optional: data-lang="ar|en", data-theme="light|dark|auto", data-host="https://APP".
  * Build: `pnpm widget:build` (see ../README.md). Do not edit public/widget.js.

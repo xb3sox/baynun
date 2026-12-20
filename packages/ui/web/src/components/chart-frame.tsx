@@ -70,7 +70,7 @@ export interface ChartFrameProps<TDatum extends Record<string, unknown>> {
 
 /**
  * A bar, line or area chart that flips for RTL (latest category on the left,
- * value axis on the right), uses the wasil chart tokens, formats numbers with
+ * value axis on the right), uses the baynun chart tokens, formats numbers with
  * the workspace digit setting and tabular figures, swaps flat zero lines for
  * a no-data state and carries a figcaption plus a screen-reader table. The
  * drawing itself is hidden from assistive tech.
@@ -309,7 +309,7 @@ export function chartAxisLayout(dir: "ltr" | "rtl") {
   };
 }
 
-/** The wasil chart token for the series at `index` (chart-1..chart-5). */
+/** The baynun chart token for the series at `index` (chart-1..chart-5). */
 export function chartSeriesColor(index: number) {
   return `var(--chart-${(index % 5) + 1})`;
 }

@@ -183,7 +183,7 @@ describe("scoreArabicDialectRun", () => {
       };
     });
     const report = scoreArabicDialectRun({
-      system: "wasil",
+      system: "baynun",
       generationMode: "fixture",
       dataset,
       chunks,
@@ -267,7 +267,7 @@ describe("scoreArabicDialectRun", () => {
     });
     const disabled = formatArabicScoreTable({
       ...scoreArabicDialectRun({
-        system: "wasil",
+        system: "baynun",
         generationMode: "fixture",
         dataset,
         chunks,

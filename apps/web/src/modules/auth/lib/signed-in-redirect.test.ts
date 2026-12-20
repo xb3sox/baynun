@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { signedInRedirect } from "./signed-in-redirect";
 
-const user = { email: "me@wasil.test", isAnonymous: false };
+const user = { email: "me@baynun.test", isAnonymous: false };
 
 describe("signedInRedirect", () => {
   it.each([
@@ -34,12 +34,12 @@ describe("signedInRedirect", () => {
     expect(
       signedInRedirect({
         user,
-        email: "invited@wasil.test",
+        email: "invited@baynun.test",
         redirectTo: "/auth/join?invitationId=1",
       }),
     ).toBeUndefined();
     expect(
-      signedInRedirect({ user, email: "ME@wasil.test", redirectTo: "/x" }),
+      signedInRedirect({ user, email: "ME@baynun.test", redirectTo: "/x" }),
     ).toBe("/x");
   });
 });

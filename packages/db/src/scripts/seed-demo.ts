@@ -62,7 +62,7 @@ interface ConvSpec {
 const ORG = "seed_org_baynun";
 const SEED_USER = "seed_user_baynun";
 /** The org owner `pnpm -F @workspace/auth db:seed` creates (same SEED_EMAIL rule). */
-const ownerEmail = (seedEmail = process.env.SEED_EMAIL || "me@wasil.test") => {
+const ownerEmail = (seedEmail = process.env.SEED_EMAIL || "me@baynun.test") => {
   const [name, domain] = seedEmail.split("@");
   return `${name}+org-owner@${domain}`;
 };

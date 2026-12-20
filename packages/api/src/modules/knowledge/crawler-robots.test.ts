@@ -19,8 +19,8 @@ describe("parseRobotsTxtRules", () => {
     ]);
   });
 
-  it("still honours sections written for the old WasilBot name", () => {
-    expect(parseRobotsTxtRules(robots("WasilBot")).disallow).toEqual([
+  it("still honours sections written for the old BaynunBot name", () => {
+    expect(parseRobotsTxtRules(robots("BaynunBot")).disallow).toEqual([
       "/private",
     ]);
   });
