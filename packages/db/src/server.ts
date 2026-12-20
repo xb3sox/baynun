@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { env } from "./env";
 import { getDatabaseUrl } from "./region";
 import * as schema from "./schema";
+import { connectionOptions } from "./url";
 
 import type { Region } from "@workspace/shared/schema";
 
@@ -37,24 +38,33 @@ type DatabaseOptions = postgres.Options<Record<string, postgres.PostgresType>>;
  * after `DB_IDLE_TIMEOUT_S` unused, and every connection starts with the lock
  * and idle-in-transaction defaults above (sent as startup parameters). A
  * caller's own `idle_timeout` and `connection` values win per key.
+ *
+ * Behind a transaction pooler (Supabase port 6543, #135) prepared statements
+ * are off and no startup settings are sent: the same timeouts are set on the
+ * database role instead (docs/runbooks/supabase-vercel.md).
  */
 export const createDatabase = (
   url: string = env.DATABASE_URL,
   options?: DatabaseOptions,
-) =>
-  drizzle({
-    client: postgres(url, {
-      idle_timeout: DB_IDLE_TIMEOUT_S,
-      ...options,
-      connection: {
+) => {
+  const { prepare, sendStartupSettings } = connectionOptions(url);
+  const startupSettings = sendStartupSettings
+    ? {
         lock_timeout: DB_LOCK_TIMEOUT_MS,
         idle_in_transaction_session_timeout: DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
-        ...options?.connection,
-      },
+      }
+    : {};
+  return drizzle({
+    client: postgres(url, {
+      idle_timeout: DB_IDLE_TIMEOUT_S,
+      prepare,
+      ...options,
+      connection: { ...startupSettings, ...options?.connection },
     }),
     schema,
     casing: "snake_case",
   });
+};
 
 export const db = createDatabase();
 

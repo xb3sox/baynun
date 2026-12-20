@@ -53,6 +53,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----- | ------- |
 | [runbooks/go-live.md](./runbooks/go-live.md)                                             | Launch gate: every check, who does it, evidence       | Owner | current |
 | [runbooks/deploy.md](./runbooks/deploy.md)                                               | Build, migrate, start, check and roll back a release  | Eng   | current |
+| [runbooks/supabase-vercel.md](./runbooks/supabase-vercel.md)                             | Supabase + Vercel hosting setup (#135)                | Owner | current |
 | [DEPLOYMENT.md](./DEPLOYMENT.md)                                                         | Pointer to the deploy runbook                         | Eng   | current |
 | [infra/gcp/README.md](../infra/gcp/README.md)                                            | Terraform for Google Cloud me-central2                | Eng   | current |
 | [OPERATIONS.md](./OPERATIONS.md)                                                         | Telemetry, settings, invoices, cost and margin alerts | Eng   | current |
