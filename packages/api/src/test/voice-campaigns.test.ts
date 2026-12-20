@@ -24,6 +24,7 @@ import {
   organization,
   user,
   voiceCall,
+  voiceCampaign,
   voiceCampaignContact,
   voiceOptOut,
   whatsappOptOut,
@@ -44,6 +45,10 @@ import {
   createFakeTextToSpeech,
 } from "../modules/voice/fake";
 import {
+  hasLiveVoiceReservation,
+  WEB_CALL_PROVIDER,
+} from "../modules/voice/metering";
+import {
   setVoiceNumberVerifier,
   setVoiceProviders,
 } from "../modules/voice/providers";
@@ -54,6 +59,32 @@ import type { StreamGenerationInput } from "../modules/core/contracts";
 const AI_TEXT = "أكيد، عندنا مواعيد بكرة.";
 
 const spy = vi.hoisted(() => ({ prompts: [] as string[] }));
+
+/**
+ * These tests exercise call logic (reservations, concurrency, campaigns), not
+ * plan numbers, which the owner sets (#903). Pin the quota they run against.
+ */
+const TEST_VOICE_MINUTES = 1_000;
+
+vi.mock("../modules/billing/entitlements", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../modules/billing/entitlements")>();
+  return {
+    ...actual,
+    resolveWorkspaceEntitlements: async (
+      ...args: Parameters<typeof actual.resolveWorkspaceEntitlements>
+    ) => {
+      const resolved = await actual.resolveWorkspaceEntitlements(...args);
+      return {
+        ...resolved,
+        limits: {
+          ...resolved.limits,
+          maxMonthlyVoiceMinutes: TEST_VOICE_MINUTES,
+        },
+      };
+    },
+  };
+});
 
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
@@ -443,6 +474,90 @@ describe("outbound AI call campaigns (issue #530)", () => {
         .from(voiceCampaignContact)
         .where(eq(voiceCampaignContact.campaignId, campaignId));
       expect(all).toHaveLength(6);
+    });
+
+    it("defers contacts while live calls hold every minute, without failing (#903)", async () => {
+      // The state the plan limits reach after one dial: a live call's
+      // reservation covers the whole remaining quota.
+      const [live] = await db
+        .insert(voiceCall)
+        .values({
+          workspaceId: orgA,
+          provider: "sip",
+          providerCallId: `busy-${RUN_ID}`,
+          fromNumber: numberA.phoneNumber,
+          toNumber: people.booker!.phone,
+          status: "in_progress",
+          startedAt: SAT_0900,
+          allowedMinutes: TEST_VOICE_MINUTES,
+        })
+        .returning({ id: voiceCall.id });
+      const at = new Date(SAT_0900.getTime() + 5 * MINUTE);
+
+      const result = await pass(at);
+      expect(result.dialed).toBe(0);
+      expect(dialer.calls).toHaveLength(0);
+      const [campaign] = await db
+        .select()
+        .from(voiceCampaign)
+        .where(eq(voiceCampaign.id, campaignId));
+      expect(campaign?.status).toBe("running");
+      const booker = await rowOf("booker");
+      expect(booker.status).toBe("queued");
+      expect(booker.nextCallAt).toEqual(new Date(at.getTime() + 5 * MINUTE));
+
+      // The live call ends: its minutes return and later passes dial.
+      await db.delete(voiceCall).where(eq(voiceCall.id, live!.id));
+    });
+
+    it("counts only reservations that can still come back as live (#903)", async () => {
+      const now = new Date();
+      const since = new Date(now.getTime() - 35 * MINUTE);
+      const base = {
+        workspaceId: orgA,
+        fromNumber: numberA.phoneNumber,
+        toNumber: people.booker!.phone,
+        allowedMinutes: 30,
+      };
+      const rows = await db
+        .insert(voiceCall)
+        .values([
+          // Abandoned widget call: the meter bills only what it used.
+          {
+            ...base,
+            provider: WEB_CALL_PROVIDER,
+            providerCallId: `stale-web-${RUN_ID}`,
+            status: "in_progress",
+            startedAt: new Date(now.getTime() - 20 * MINUTE),
+            updatedAt: new Date(now.getTime() - 10 * MINUTE),
+          },
+          // Older than a lost call: never ends on its own.
+          {
+            ...base,
+            provider: "sip",
+            providerCallId: `lost-${RUN_ID}`,
+            status: "ringing",
+            startedAt: new Date(now.getTime() - 40 * MINUTE),
+          },
+        ])
+        .returning({ id: voiceCall.id });
+      expect(await hasLiveVoiceReservation(orgA, since, now)).toBe(false);
+
+      const [fresh] = await db
+        .insert(voiceCall)
+        .values({
+          ...base,
+          provider: "sip",
+          providerCallId: `fresh-${RUN_ID}`,
+          status: "ringing",
+          startedAt: now,
+        })
+        .returning({ id: voiceCall.id });
+      expect(await hasLiveVoiceReservation(orgA, since, now)).toBe(true);
+
+      await db
+        .delete(voiceCall)
+        .where(inArray(voiceCall.id, [...rows.map((r) => r.id), fresh!.id]));
     });
 
     it("calls each queued contact once from the campaign's number", async () => {

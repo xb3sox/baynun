@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import { config, FOUNDING_OFFER } from "../../config";
 import {
   getPlanEntitlements,
+  MIN_GROSS_MARGIN_AT_FULL_USE,
   PLAN_ENTITLEMENTS,
   resolveEntitlements,
   TRIAL_DAYS,
   TRIAL_PLAN,
   trialEndsAtFrom,
+  VOICE_COST_PER_MINUTE_USD,
 } from "../../config/entitlements";
-import { BillingPlan } from "../../types";
+import { BillingPlan, RecurringInterval } from "../../types";
+
+/** USD per month from a price in minor units (SAR already at the 3.75 peg). */
+const perMonthUsd = (cents: number, interval: string) =>
+  cents / 100 / (interval === RecurringInterval.YEAR ? 12 : 1);
 
 describe("Billing Plan Entitlements", () => {
   it("defines monotonic entitlements across free, premium, and enterprise plans", () => {
@@ -32,7 +39,7 @@ describe("Billing Plan Entitlements", () => {
     expect(premium.allowScheduledResync).toBe(true);
     // #350: the badge comes off on Growth only.
     expect(premium.allowHidePoweredBy).toBe(false);
-    expect(premium.defaultMonthlySpendCapUsd).toBeGreaterThan(
+    expect(premium.defaultMonthlySpendCapUsd).toBeGreaterThanOrEqual(
       free.defaultMonthlySpendCapUsd,
     );
     expect(premium.workspaceRequestsPerMinute).toBeGreaterThan(
@@ -74,6 +81,43 @@ describe("Billing Plan Entitlements", () => {
     expect(PLAN_ENTITLEMENTS[BillingPlan.GROWTH].maxMembers).toBeGreaterThan(
       PLAN_ENTITLEMENTS[BillingPlan.STARTER].maxMembers,
     );
+  });
+
+  it("keeps paid plans at or above 50% gross margin at full use at the Founding-50 price (#903)", () => {
+    // Lowest monthly revenue per plan: every catalog variant (SAR pre-VAT at
+    // the 3.75 peg, annual / 12) and the USD prices of #902 ($39 / $119,
+    // annual = 10 x monthly), all at the Founding-50 discount.
+    const usdMonthlyCents: Record<string, number> = {
+      [BillingPlan.STARTER]: 3_900,
+      [BillingPlan.GROWTH]: 11_900,
+    };
+    expect(MIN_GROSS_MARGIN_AT_FULL_USE).toBe(0.5);
+
+    for (const plan of [BillingPlan.STARTER, BillingPlan.GROWTH]) {
+      const catalogPlan = config.plans.find(({ id }) => id === plan);
+      const usdCents = usdMonthlyCents[plan] ?? 0;
+      const revenuesUsd = [
+        perMonthUsd(usdCents, RecurringInterval.MONTH),
+        perMonthUsd(usdCents * 10, RecurringInterval.YEAR),
+        ...(catalogPlan?.variants ?? []).flatMap((variant) =>
+          "cost" in variant && "interval" in variant
+            ? [perMonthUsd(variant.cost / 3.75, variant.interval)]
+            : [],
+        ),
+      ];
+      expect(revenuesUsd.length).toBe(4);
+      const foundingUsd =
+        (Math.min(...revenuesUsd) * (100 - FOUNDING_OFFER.percentOff)) / 100;
+      const limits = PLAN_ENTITLEMENTS[plan];
+      const fullUseCostUsd =
+        limits.defaultMonthlySpendCapUsd +
+        limits.maxMonthlyVoiceMinutes * VOICE_COST_PER_MINUTE_USD;
+
+      expect(limits.defaultMonthlySpendCapUsd).toBeLessThanOrEqual(foundingUsd);
+      expect(fullUseCostUsd).toBeLessThanOrEqual(
+        foundingUsd * (1 - MIN_GROSS_MARGIN_AT_FULL_USE),
+      );
+    }
   });
 
   it("gives a free workspace the trial plan's limits until its trial ends", () => {

@@ -6,7 +6,7 @@
  * An outbound call (#530) reserves when it is placed, so it counts while
  * `ringing` too.
  */
-import { and, eq, gte, lt, sql } from "@workspace/db";
+import { and, eq, gte, inArray, lt, not, sql } from "@workspace/db";
 import { voiceCall } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -79,6 +79,42 @@ export async function countMonthlyVoiceMinutes(
       ),
     );
   return row?.minutes ?? 0;
+}
+
+/**
+ * Whether a call that started after `liveSince` still holds a reservation the
+ * meter counts in full, so its unused minutes may come back (#903). An
+ * abandoned web call holds only what it used, so it never counts here.
+ */
+export async function hasLiveVoiceReservation(
+  workspaceId: string,
+  liveSince: Date,
+  now: Date = new Date(),
+  executor: Executor = db,
+): Promise<boolean> {
+  const { start, end } = utcMonthBounds(now);
+  const staleBefore = new Date(now.getTime() - WEB_CALL_STALE_MS);
+  const [live] = await executor
+    .select({ id: voiceCall.id })
+    .from(voiceCall)
+    .where(
+      and(
+        eq(voiceCall.workspaceId, workspaceId),
+        gte(voiceCall.startedAt, start),
+        lt(voiceCall.startedAt, end),
+        gte(voiceCall.startedAt, liveSince),
+        inArray(voiceCall.status, ["ringing", "in_progress"]),
+        not(
+          and(
+            eq(voiceCall.status, "in_progress"),
+            eq(voiceCall.provider, WEB_CALL_PROVIDER),
+            lt(voiceCall.updatedAt, staleBefore),
+          )!,
+        ),
+      ),
+    )
+    .limit(1);
+  return !!live;
 }
 
 export interface VoiceMinuteQuota {
