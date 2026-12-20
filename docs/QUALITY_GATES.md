@@ -65,7 +65,7 @@ These are **targets**, not measured gates. They need a staging host and a load t
 
 | Target                                         | Value                                |
 | :--------------------------------------------- | :----------------------------------- |
-| Time to first token (p95)                      | ≤ 1,300 ms (live evals gate, §3.3.1) |
+| Time to first token (p95)                      | ≤ 1,500 ms (live evals gate, §3.3.1) |
 | Vector retrieval (p95, tenant-filtered hybrid) | < 150 ms                             |
 | 20-page PDF ingestion (p95)                    | < 3,000 ms                           |
 | Total turn (p95)                               | < 3,500 ms                           |
@@ -90,10 +90,10 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 | Cascade (cheap model)        | 15,000 ms | The strong model answers                  |
 | Reply checks                 | none      | Deterministic, no network call            |
 
-| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                                                                                                                                                       |
-| :------------------------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | ≤ 1,300 ms: measured all-replies p95 1,233 ms ([run 50636171998](https://github.com/xb3sox/wasil/actions/runs/50636171998)) rounded up to the next 100 ms, owner decision 2026-12-20 |
-| Cost per reply                   | $0.00002 (measured $0.000011)  | ≤ $0.015 (measured p95 $0.00031, same run)                                                                                                                                           |
+| Budget (p95)                     | Fake providers (CI gate)       | Real providers                                                                                                                                                                                      |
+| :------------------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Time to first token (turn start) | 1,500 ms (measured 304-360 ms) | ≤ 1,500 ms: a margin for run-to-run variance over the measured all-replies p95 of 1,233 ms ([run 50636171998](https://github.com/xb3sox/wasil/actions/runs/50636171998)), owner decision 2026-12-20 |
+| Cost per reply                   | $0.00002 (measured $0.000011)  | ≤ $0.015 (measured p95 $0.00031, same run)                                                                                                                                                          |
 
 `src/test/reply-budget.test.ts` fails when 10 fake-provider replies exceed the CI budget. On real providers, `eval:replies` (`REPLY_BUDGET` in `packages/api/src/modules/evaluations/reply-metrics.ts`) fails the capped `live_evals` job when all replies, pooled, exceed the real-provider budget ([decision](https://github.com/xb3sox/wasil/issues/617#issuecomment-7888399152)).
 

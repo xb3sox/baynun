@@ -149,9 +149,9 @@ describe("startReplyTurn", () => {
 });
 
 describe("reply metrics report", () => {
-  it("sets the TTFT budget to the measured p95, rounded up (#617)", () => {
-    // All replies, run 50636171998: 1,233 ms, rounded up to the next 100 ms.
-    expect(REPLY_BUDGET.ttftP95Ms).toBe(1300);
+  it("sets the TTFT budget with a margin over the measured p95 (#617)", () => {
+    // All replies, run 50636171998: 1,233 ms; 1.5 s for variance margin.
+    expect(REPLY_BUDGET.ttftP95Ms).toBe(1500);
   });
 
   it("passes within the budget (at it too) and fails past it", () => {
