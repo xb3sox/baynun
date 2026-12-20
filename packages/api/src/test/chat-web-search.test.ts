@@ -361,6 +361,9 @@ describe("agent web search (issue #509)", () => {
     );
     expect(system).toContain("WebSearch");
     expect(system).toContain("full URL");
+    // "When do you open?" is underspecified and nothing was retrieved, but
+    // the web may answer it: the model is not told to only ask (#926).
+    expect(system).not.toContain("<context> has nothing");
 
     // The search ran with the agent's own allow-list; off-list and
     // look-alike results never reached the model.

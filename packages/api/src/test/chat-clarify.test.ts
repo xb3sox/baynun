@@ -370,6 +370,29 @@ describe("clarifying questions (issue #622)", () => {
     });
   }
 
+  for (const [lang, first, text] of [
+    ["ar", "كم سعر تنظيف الأسنان؟", "كم السعر؟"],
+    ["en", "How much is teeth cleaning?", "what are your prices?"],
+  ] as const) {
+    it(`refuses an underspecified follow-up with no source, no model call (${lang})`, async () => {
+      await setClarify(true);
+      // A grounded first turn, answered and stored.
+      state.score = 0.9;
+      state.reply = "التنظيف 200 ريال.";
+      const conv = await newConversation(`vis_cl_follow_${lang}${RUN_ID}`);
+      await sendTurn(conv, first);
+      // The widget sends only the latest message: the stored history says
+      // this is not a first message.
+      state.score = null;
+      const calls = systemPrompts.length;
+      await sendTurn(conv, text);
+      expect(systemPrompts.length).toBe(calls);
+      const replies = await agentReplies(conv.id);
+      expect(replies).toHaveLength(2);
+      expect(replies[1]?.isRefusal).toBe(true);
+    });
+  }
+
   it("keeps a booking request with no source free to book, not told to ask (#926)", async () => {
     await setClarify(true);
     state.score = null;

@@ -1520,10 +1520,11 @@ async function runGroundedChatTurn(
   });
   // An underspecified first message ("كم السعر؟") may get a clarifying
   // question even when retrieval finds nothing (issue #926). A follow-up
-  // ("how much is it?") refers to earlier turns.
+  // ("how much is it?") refers to earlier turns. The history is the stored
+  // one on public surfaces: their requests carry only the latest message.
   const underspecifiedTurn =
     clarifyMode === "allowed" &&
-    normalizedHistory.filter((m) => m.role === "user").length === 1 &&
+    !priorHistory.some((m) => m.role === "user") &&
     isUnderspecifiedMessage(latestUserMessage.content);
   // Procedures (issue #476): the model picks at most one per turn and
   // reports its steps through two tools; the tracker enforces the order.
