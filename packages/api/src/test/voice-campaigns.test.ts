@@ -24,6 +24,7 @@ import {
   organization,
   user,
   voiceCall,
+  voiceCampaign,
   voiceCampaignContact,
   voiceOptOut,
   whatsappOptOut,
@@ -469,6 +470,40 @@ describe("outbound AI call campaigns (issue #530)", () => {
         .from(voiceCampaignContact)
         .where(eq(voiceCampaignContact.campaignId, campaignId));
       expect(all).toHaveLength(6);
+    });
+
+    it("defers contacts while live calls hold every minute, without failing (#903)", async () => {
+      // The state the plan limits reach after one dial: a live call's
+      // reservation covers the whole remaining quota.
+      const [live] = await db
+        .insert(voiceCall)
+        .values({
+          workspaceId: orgA,
+          provider: "sip",
+          providerCallId: `busy-${RUN_ID}`,
+          fromNumber: numberA.phoneNumber,
+          toNumber: people.booker!.phone,
+          status: "in_progress",
+          startedAt: SAT_0900,
+          allowedMinutes: TEST_VOICE_MINUTES,
+        })
+        .returning({ id: voiceCall.id });
+      const at = new Date(SAT_0900.getTime() + 5 * MINUTE);
+
+      const result = await pass(at);
+      expect(result.dialed).toBe(0);
+      expect(dialer.calls).toHaveLength(0);
+      const [campaign] = await db
+        .select()
+        .from(voiceCampaign)
+        .where(eq(voiceCampaign.id, campaignId));
+      expect(campaign?.status).toBe("running");
+      const booker = await rowOf("booker");
+      expect(booker.status).toBe("queued");
+      expect(booker.nextCallAt).toEqual(new Date(at.getTime() + 5 * MINUTE));
+
+      // The live call ends: its minutes return and later passes dial.
+      await db.delete(voiceCall).where(eq(voiceCall.id, live!.id));
     });
 
     it("calls each queued contact once from the campaign's number", async () => {

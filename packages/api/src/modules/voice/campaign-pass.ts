@@ -61,6 +61,11 @@ const LEASE_MS = 2 * 60_000;
 /** A placed call with no end reported after this is counted as lost. */
 const LOST_CALL_MS = (MAX_CALL_MINUTES + 5) * 60_000;
 const CAMPAIGNS_PER_PASS = 5;
+/**
+ * A contact waits this long when live calls hold the rest of the month's
+ * minutes (#903): their unused reservations return when they end.
+ */
+const QUOTA_BUSY_RETRY_MS = 5 * 60_000;
 
 /** Saudi numbers are held to the Riyadh limit whatever the campaign zone. */
 const SAUDI_WINDOW: CallingWindow = {
@@ -501,7 +506,20 @@ async function processContact(
     );
     const quota = await getVoiceMinuteQuota(row.workspaceId, now, tx);
     const allowedMinutes = Math.min(quota.remaining, MAX_CALL_MINUTES);
-    if (allowedMinutes <= 0) return "no_minutes" as const;
+    if (allowedMinutes <= 0) {
+      // Live calls may still return reserved minutes: wait, do not fail.
+      const [live] = await tx
+        .select({ id: voiceCall.id })
+        .from(voiceCall)
+        .where(
+          and(
+            eq(voiceCall.workspaceId, row.workspaceId),
+            inArray(voiceCall.status, ["ringing", "in_progress"]),
+          ),
+        )
+        .limit(1);
+      return live ? ("quota_busy" as const) : ("no_minutes" as const);
+    }
     const [claimedRow] = await tx
       .update(voiceCampaignContact)
       .set({
@@ -553,6 +571,18 @@ async function processContact(
       await finishContact(row, "skipped", "phone_changed", now);
     }
     return "finished";
+  }
+  if (placed === "quota_busy") {
+    await db
+      .update(voiceCampaignContact)
+      .set({ nextCallAt: new Date(now.getTime() + QUOTA_BUSY_RETRY_MS) })
+      .where(
+        and(
+          eq(voiceCampaignContact.id, row.id),
+          eq(voiceCampaignContact.status, "queued"),
+        ),
+      );
+    return "deferred";
   }
   if (placed === "no_minutes") {
     await failCampaign(campaign, "no_minutes", now);
