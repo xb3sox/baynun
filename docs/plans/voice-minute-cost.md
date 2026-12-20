@@ -37,6 +37,8 @@ Chat headroom: measured ~$0.0001 per reply (#903), so 5,000 / 100,000 monthly me
 
 The test derives the budget from every catalog variant plus the #902 USD prices, so a price change re-checks these limits.
 
+**Product effect:** each call reserves up to `MAX_CALL_MINUTES` (30) of the quota while it runs (`packages/api/src/modules/voice/service.ts`). With 8 / 30 minutes, a workspace takes **one call at a time**, a Starter call ends at 8 minutes, and a campaign dials one contact at a time. The voice API tests pin their own quota (1,000 min) because they test call logic, not plan numbers.
+
 ## Alternatives for the owner
 
 - **Voice as a paid add-on** (issue option): keep 8 / 30 minutes included, sell more at ≥ $0.76/min (2 × cost) or bundles.

@@ -55,6 +55,32 @@ const AI_TEXT = "أكيد، عندنا مواعيد بكرة.";
 
 const spy = vi.hoisted(() => ({ prompts: [] as string[] }));
 
+/**
+ * These tests exercise call logic (reservations, concurrency, campaigns), not
+ * plan numbers, which the owner sets (#903). Pin the quota they run against.
+ */
+const TEST_VOICE_MINUTES = 1_000;
+
+vi.mock("../modules/billing/entitlements", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../modules/billing/entitlements")>();
+  return {
+    ...actual,
+    resolveWorkspaceEntitlements: async (
+      ...args: Parameters<typeof actual.resolveWorkspaceEntitlements>
+    ) => {
+      const resolved = await actual.resolveWorkspaceEntitlements(...args);
+      return {
+        ...resolved,
+        limits: {
+          ...resolved.limits,
+          maxMonthlyVoiceMinutes: TEST_VOICE_MINUTES,
+        },
+      };
+    },
+  };
+});
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();
