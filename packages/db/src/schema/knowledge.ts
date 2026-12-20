@@ -127,6 +127,12 @@ export const dataSource = pgTable(
   (t) => [
     index("data_source_workspace_agent_idx").on(t.workspaceId, t.agentId),
     index("data_source_content_hash_idx").on(t.workspaceId, t.contentHash),
+    // A source's date for recency ranking (#939): its last re-sync.
+    index("data_source_workspace_agent_synced_idx").on(
+      t.workspaceId,
+      t.agentId,
+      t.lastSyncedAt,
+    ),
     // One help center address per item within a workspace; kept while
     // unpublished so publishing again keeps the link.
     uniqueIndex("data_source_workspace_public_slug_idx")

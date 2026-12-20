@@ -24,6 +24,7 @@ const rawHybridRowSchema = z.object({
   content: z.string(),
   page_number: z.number().nullable(),
   heading: z.string().nullable(),
+  source_date: z.string().nullable().optional(),
   dense_score: z.number(),
   rrf_score: z.number(),
 });
@@ -133,6 +134,7 @@ export function createPgVectorStore(
             dc.page_number,
             dc.heading,
             ds.type::text AS source_type,
+            COALESCE(ds.last_synced_at, ds.created_at) AS source_date,
             COALESCE(1 - NULLIF(dc.embedding <=> ${vectorLiteral}::vector, 'NaN'::float8), 0)::float8 AS dense_score,
             ts_rank_cd(dc.fts, fq.q) AS fts_score
           FROM document_chunk dc
@@ -146,7 +148,7 @@ export function createPgVectorStore(
         fts_candidates AS (
           SELECT
             id, source_id, source_name, content, page_number, heading,
-            source_type, dense_score,
+            source_type, source_date, dense_score,
             ROW_NUMBER() OVER (ORDER BY fts_score DESC, id) AS fts_rank
           FROM fts_ranked
         )`
@@ -160,6 +162,7 @@ export function createPgVectorStore(
             NULL::int AS page_number,
             NULL::text AS heading,
             NULL::text AS source_type,
+            NULL::timestamp AS source_date,
             0.0::float8 AS dense_score,
             0::bigint AS fts_rank
           WHERE false
@@ -198,6 +201,7 @@ export function createPgVectorStore(
           SELECT
             dc.id, dc.source_id, ds.name AS source_name, dc.content,
             dc.page_number, dc.heading, ds.type::text AS source_type,
+            COALESCE(ds.last_synced_at, ds.created_at) AS source_date,
             dc.embedding <=> ${vectorLiteral}::vector AS distance
           FROM document_chunk dc
           INNER JOIN data_source ds ON ds.id = dc.source_id
@@ -210,6 +214,7 @@ export function createPgVectorStore(
           SELECT
             dc.id, dc.source_id, ds.name AS source_name, dc.content,
             dc.page_number, dc.heading, ds.type::text AS source_type,
+            COALESCE(ds.last_synced_at, ds.created_at) AS source_date,
             (dc.embedding <=> ${vectorLiteral}::vector) + 0 AS distance
           FROM document_chunk dc
           INNER JOIN data_source ds ON ds.id = dc.source_id
@@ -229,7 +234,7 @@ export function createPgVectorStore(
         dense_candidates AS (
           SELECT
             id, source_id, source_name, content, page_number, heading,
-            source_type,
+            source_type, source_date,
             -- a zero vector has NaN cosine distance; score it 0, not NaN
             COALESCE(1 - NULLIF(distance, 'NaN'::float8), 0)::float8 AS dense_score,
             ROW_NUMBER() OVER (ORDER BY distance + 0 ASC, id) AS dense_rank
@@ -243,6 +248,8 @@ export function createPgVectorStore(
           COALESCE(d.content, f.content) AS content,
           COALESCE(d.page_number, f.page_number) AS page_number,
           COALESCE(d.heading, f.heading) AS heading,
+          -- UTC like every stored timestamp; ISO so callers can compare it.
+          to_char(COALESCE(d.source_date, f.source_date), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS source_date,
           COALESCE(d.dense_score, f.dense_score)::float8 AS dense_score,
           (
             COALESCE(1.0 / (60.0 + d.dense_rank), 0.0) +
@@ -277,6 +284,7 @@ export function createPgVectorStore(
         heading: row.heading ?? undefined,
         sourceId: row.source_id,
         sourceName: row.source_name,
+        ...(row.source_date ? { sourceDate: row.source_date } : {}),
       }));
     },
 

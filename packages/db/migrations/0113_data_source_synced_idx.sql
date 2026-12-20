@@ -1,0 +1,1 @@
+CREATE INDEX "data_source_workspace_agent_synced_idx" ON "data_source" USING btree ("workspace_id","agent_id","last_synced_at");

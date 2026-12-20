@@ -20,6 +20,7 @@ import { assertWorkspaceId } from "../core/contracts";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import { createPgVectorStore } from "../knowledge/vector-store";
 import { createDefaultReranker, liveRerankerMode } from "./default-reranker";
+import { demoteOutdatedChunks } from "./recency";
 import { rerankWithFallback } from "./rerank";
 import { rerankCandidateCount, resolveRerankerMode } from "./rerankers";
 
@@ -341,9 +342,12 @@ export async function retrieveWorkspaceChunks(
   }
 
   const byId = new Map(rawResults.map((r) => [r.chunkId, r]));
-  const ordered = reranked
-    .map((r) => byId.get(r.chunkId))
-    .filter((r): r is VectorSearchResult => !!r);
+  // An outdated chunk ranks below a newer one on the same topic (#939).
+  const ordered = demoteOutdatedChunks(
+    reranked
+      .map((r) => byId.get(r.chunkId))
+      .filter((r): r is VectorSearchResult => !!r),
+  );
 
   const maxDenseScore = ordered.reduce(
     (max, item) => Math.max(max, item.denseScore ?? item.score),
