@@ -55,6 +55,10 @@ on:
         description: "Cheap model of that provider for the cascade comparison (#610); empty: gpt-5.6-luna for openai, skipped otherwise"
         type: string
         default: ""
+      reranker_compare:
+        description: "Only the reranker comparison on the Arabic set (#605): off vs llm vs embedding, whole token cap"
+        type: boolean
+        default: false
   pull_request:
     types: [labeled, synchronize, reopened]
 
@@ -158,6 +162,8 @@ jobs:
       CASCADE_MODEL: ${{ inputs.cascade_model }}
       PROVIDER: ${{ github.event_name == 'schedule' && 'openai' || inputs.provider }}
       CHAT_MODEL: ${{ inputs.chat_model }}
+      # #605: the reranker comparison alone; the other suites are skipped.
+      RERANKER_COMPARE: ${{ github.event_name == 'workflow_dispatch' && inputs.reranker_compare || false }}
       # #617: each suite appends its replies' TTFT, latency and cost here.
       EVAL_REPLY_METRICS_OUT: ${{ github.workspace }}/reports/live-evals/replies.jsonl
 
@@ -193,6 +199,9 @@ jobs:
           cascade=false
           if grep -q '"eval:cascade"' packages/api/package.json; then
             suites=5; cascade=true
+          fi
+          if [[ "$RERANKER_COMPARE" == "true" ]]; then
+            suites=1; cascade=false
           fi
           per_suite=$(( 10#$MAX_TOKENS / suites ))
           # The CLIs get these checked, normalised values, never the raw inputs.
@@ -236,6 +245,7 @@ jobs:
       # provider's chat key; the other chat key is empty.
       # Each CLI appends its markdown report to the job summary itself.
       - name: 🔁 Scenario consistency and policy adherence (#602)
+        if: ${{ env.RERANKER_COMPARE != 'true' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
@@ -252,7 +262,7 @@ jobs:
             --report-out reports/live-evals/scenarios.md
 
       - name: 🔎 Claim faithfulness, RAGAS set (#604)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RERANKER_COMPARE != 'true' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
@@ -271,7 +281,7 @@ jobs:
 
       # #623: also runs the dialect set with chunk context on, same cap.
       - name: 🔎 Claim faithfulness, Arabic set (#604)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RERANKER_COMPARE != 'true' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
@@ -289,7 +299,7 @@ jobs:
             --report-out reports/live-evals/arabic-claims.md
 
       - name: 🧠 Multi-session contact memory, on vs off (#603)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RERANKER_COMPARE != 'true' }}
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
@@ -326,7 +336,7 @@ jobs:
             --report-out reports/live-evals/cascade.md
 
       - name: ⏭️ Note skipped cascade sweep
-        if: ${{ !cancelled() && steps.caps.outputs.cascade != 'true' }}
+        if: ${{ !cancelled() && steps.caps.outputs.cascade != 'true' && env.RERANKER_COMPARE != 'true' }}
         run: |
           echo '_Cascade threshold sweep (#610) skipped: `eval:cascade` is not on this branch yet (PR #804)._' >> "$GITHUB_STEP_SUMMARY"
 
@@ -334,6 +344,24 @@ jobs:
         if: ${{ !cancelled() && steps.caps.outputs.cascade == 'true' && steps.models.outputs.cascade_model == '' }}
         run: |
           echo '_Cascade comparison (#610) skipped: no cheap `cascade_model` for this provider._' >> "$GITHUB_STEP_SUMMARY"
+
+      # #605: off vs llm vs embedding reranker, same cases, one token cap.
+      - name: 🔀 Reranker comparison, Arabic set (#605)
+        if: ${{ !cancelled() && env.RERANKER_COMPARE == 'true' }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          AI_CHAT_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_UTILITY_MODEL: ${{ steps.models.outputs.chat_model }}
+          AI_EMBEDDING_MODEL: ${{ steps.models.outputs.embedding_model }}
+          SUITE_TOKENS: ${{ steps.caps.outputs.per_suite_tokens }}
+          SUITE_CASES: ${{ steps.caps.outputs.max_cases }}
+        run: |
+          pnpm with-env pnpm --filter @workspace/api eval:ar -- \
+            --reranker-compare \
+            --max-cases "$SUITE_CASES" --max-tokens "$SUITE_TOKENS" \
+            --report-out reports/live-evals/reranker-compare.md
 
       - name: ⏱️ Per-reply latency and cost vs budget (#617)
         if: ${{ !cancelled() }}

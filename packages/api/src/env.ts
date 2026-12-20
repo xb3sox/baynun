@@ -50,6 +50,8 @@ export const preset = {
     WHATSAPP_FEES_PASS_THROUGH: z.enum(["true", "false"]).optional(),
     // Chunk-context experiment (#623): embed title + heading with each chunk.
     KNOWLEDGE_CHUNK_CONTEXT: z.enum(["true", "false"]).optional(),
+    // Retrieval reranker (#605): off unless a live eval meets the target.
+    RETRIEVAL_RERANKER: z.enum(["off", "llm", "embedding"]).optional(),
     // The agent whose replies the dialect challenge scoreboard counts (#583).
     DIALECT_CHALLENGE_AGENT_ID: z.string().trim().min(1).optional(),
     // ISO time the challenge starts; earlier replies (staff warm-up) don't count.
