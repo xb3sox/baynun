@@ -18,6 +18,7 @@ import {
   parseDirectives,
   promisesBookedSlot,
 } from "./directives";
+import { isRefusalReply } from "./refusal-guard";
 
 import type { ParsedDirectives } from "./directives";
 import type { RefusalDecision } from "./refusal-guard";
@@ -99,7 +100,7 @@ export function weakTurnOverride(input: {
   const parsed = parseDirectives(input.rawModelText, { timeZone: "UTC" });
   if (parsed.escalate) return input.handoffReply;
   const visible = parsed.visible.trim();
-  if (visible === input.refusalPhrase.trim()) return null;
+  if (isRefusalReply(visible, input.refusalPhrase)) return null;
   return isClarifyReply({
     mode: "allowed",
     parsed,

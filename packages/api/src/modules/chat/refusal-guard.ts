@@ -71,3 +71,35 @@ export function createGroundingRefusalGuard(): IRefusalGuard {
     },
   };
 }
+
+/** Longest reply that can be a (translated) refusal: one or two sentences. */
+const MAX_TRANSLATED_REFUSAL_CHARS = 240;
+
+/**
+ * The refusal phrase in the customer's language (issue #916): the model
+ * translates it for a customer who writes in another language (at least
+ * Arabic, its dialects and English).
+ */
+const TRANSLATED_REFUSAL_PATTERNS = [
+  /\b(?:couldn't|could not|can't|cannot|am unable to|was unable to|unable to|wasn't able to|was not able to) (?:verify|confirm)\b/i,
+  /\b(?:couldn't|could not|can't|cannot|unable to) find (?:that|this|an answer|the answer|any information|information|it)\b/i,
+  /\b(?:don't|do not) have (?:that |this |any |enough )?information\b/i,
+  /(?:لم|لا) (?:أتمكن|اتمكن|نتمكن|أستطع|استطع|نستطع|أستطيع|استطيع|نستطيع) من (?:التحقق|التأكد)/,
+  /(?:لا|ليس) (?:تتوفر|يتوفر|توجد|يوجد|لدي|لدينا|عندي) (?:لدي |لدينا )?(?:أي )?معلوم/,
+  /ما (?:قدرت|قدرنا|أقدر|اقدر|نقدر) (?:أتأكد|اتأكد|أتحقق|اتحقق|نتأكد|نتحقق)/,
+  /ما (?:عندي|عندنا|لدي) معلوم/,
+];
+
+/**
+ * Whether the model's visible reply is the refusal: the configured phrase
+ * exactly, or a short translation of it. A reply with a citation, a link or
+ * a number states something, so it is an answer even when it reads alike.
+ */
+export function isRefusalReply(text: string, refusalPhrase: string): boolean {
+  const reply = text.trim();
+  if (reply.length === 0) return false;
+  if (reply === refusalPhrase.trim()) return true;
+  if (reply.length > MAX_TRANSLATED_REFUSAL_CHARS) return false;
+  if (/\[\d+\]|https?:\/\/|[\d٠-٩]/u.test(reply)) return false;
+  return TRANSLATED_REFUSAL_PATTERNS.some((pattern) => pattern.test(reply));
+}

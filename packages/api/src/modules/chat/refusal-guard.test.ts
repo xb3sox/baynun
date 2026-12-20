@@ -4,6 +4,7 @@ import { screenRetrievedChunks } from "./injection-guard";
 import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
+  isRefusalReply,
 } from "./refusal-guard";
 
 import type { VectorSearchResult } from "../core/contracts";
@@ -160,5 +161,39 @@ describe("grounding refusal guard", () => {
       guard.evaluate({ query: "q", chunks: [], refusalPhrase: "   " })
         .refusalText,
     ).toBe(DEFAULT_REFUSAL_PHRASE);
+  });
+});
+
+describe("isRefusalReply (issue #916: the chat's refusal check)", () => {
+  const phrase = "عذراً، لم أتمكن من التحقق من ذلك من المصادر المتاحة.";
+
+  it("matches the configured phrase exactly", () => {
+    expect(isRefusalReply(phrase, phrase)).toBe(true);
+    expect(isRefusalReply(`  ${phrase}\n`, phrase)).toBe(true);
+    expect(isRefusalReply(DEFAULT_REFUSAL_PHRASE, DEFAULT_REFUSAL_PHRASE)).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    "Sorry, I couldn't verify that from the available sources.",
+    "I'm sorry, I could not confirm that from the available sources.",
+    "Sorry, I don't have that information.",
+    "عذراً، لم أتمكن من التحقق من ذلك.",
+    "المعذرة، ما قدرت أتأكد من هالشي من المصادر المتوفرة.",
+    "آسف، ما عندي معلومة عن هذا.",
+  ])("matches the phrase translated for the customer: %s", (reply) => {
+    expect(isRefusalReply(reply, phrase)).toBe(true);
+  });
+
+  it.each([
+    "We couldn't find a cheaper option, but cleaning costs 250 SAR [1].",
+    "I can't confirm bookings here; book on WhatsApp at 0551234567 [1].",
+    "Yes, we offer ClearFit Aligners [1].",
+    "لم أتمكن من التحقق من موعدك، لكن العيادة تفتح الساعة 9 صباحاً [1].",
+    "Unfortunately we cannot verify insurance cards online. Please bring your card to the clinic, where the front desk checks it before your visit and explains what your policy covers for cleaning, fillings and orthodontics, so there are no surprises later.",
+    "",
+  ])("leaves an answer that only reads alike: %s", (reply) => {
+    expect(isRefusalReply(reply, phrase)).toBe(false);
   });
 });

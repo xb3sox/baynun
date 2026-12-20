@@ -167,6 +167,7 @@ import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
   hasGroundedChunks,
+  isRefusalReply,
 } from "./refusal-guard";
 import { createReplyMeter } from "./reply-budget";
 import {
@@ -2821,7 +2822,8 @@ async function runGroundedChatTurn(
             })
           ).trim();
           const normalizedText = visibleText;
-          const isModelRefusal = normalizedText === refusalPhrase.trim();
+          // The phrase, or its translation for the customer (issue #916).
+          const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
           if (isModelRefusal) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,

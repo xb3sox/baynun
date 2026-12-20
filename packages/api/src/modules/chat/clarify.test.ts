@@ -376,3 +376,16 @@ describe("underspecified clarify instruction", () => {
     expect(prompt).not.toMatch(/names no specific business/);
   });
 });
+
+describe("weakTurnOverride keeps a translated refusal (issue #916)", () => {
+  it("keeps the model's refusal in the customer's language", () => {
+    expect(
+      weakTurnOverride({
+        rawModelText:
+          "Sorry, I couldn't verify that from the available sources.",
+        refusalPhrase: "عذراً، لم أتمكن من التحقق من ذلك.",
+        handoffReply: "A teammate will take over.",
+      }),
+    ).toBeNull();
+  });
+});
