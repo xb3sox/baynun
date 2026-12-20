@@ -1519,6 +1519,14 @@ async function runGroundedChatTurn(
         })
       : false,
   });
+  // An underspecified first message ("كم السعر؟") may get a clarifying
+  // question even when retrieval finds nothing (issue #926). A follow-up
+  // ("how much is it?") refers to earlier turns. The history is the stored
+  // one on public surfaces: their requests carry only the latest message.
+  const underspecifiedTurn =
+    clarifyMode === "allowed" &&
+    !priorHistory.some((m) => m.role === "user") &&
+    isUnderspecifiedMessage(latestUserMessage.content);
   // Procedures (issue #476): the model picks at most one per turn and
   // reports its steps through two tools; the tracker enforces the order.
   const procedures = activeVersion?.procedures ?? [];
@@ -1551,6 +1559,14 @@ async function runGroundedChatTurn(
   // Per-contact memory (issue #603): loaded once the conversation exists,
   // below; the budget check before it needs none.
   let promptMemory: PromptMemory[] = [];
+  // The last 3 visitor turns count: "book a cleaning" then "tomorrow at 4".
+  const directiveIntent = [
+    ...priorHistory
+      .filter((m) => m.role === "user")
+      .slice(-2)
+      .map((m) => m.content),
+    latestUserMessage.content,
+  ].some((text) => isDirectiveTurn(text));
   const buildSystem = (
     chunks: VectorSearchResult[],
     memory: PromptMemory[] = promptMemory,
@@ -1577,12 +1593,15 @@ async function runGroundedChatTurn(
               weakContext:
                 chunks.length > 0 &&
                 !hasGroundedChunks(chunks, calibratedThreshold),
-              underspecified:
-                clarifyMode === "allowed" &&
-                // A follow-up ("how much is it?") refers to earlier turns.
-                normalizedHistory.filter((m) => m.role === "user").length ===
-                  1 &&
-                isUnderspecifiedMessage(latestUserMessage.content),
+              underspecified: underspecifiedTurn,
+              // Only where nothing else may answer: a directive, an action,
+              // the web or a procedure step still goes ahead.
+              emptyContext:
+                chunks.length === 0 &&
+                !directiveIntent &&
+                actionTools.length === 0 &&
+                !webAvailable &&
+                procedures.length === 0,
             },
     });
   // Public chat (issue #147): a system prompt and visitor message that alone
@@ -2336,14 +2355,6 @@ async function runGroundedChatTurn(
   // Contact details, booking and handoff requests have no knowledge answer,
   // but the model must see them to acknowledge and emit the directive.
   // Grounding rule 4 still governs any factual claim.
-  // The last 3 visitor turns count: "book a cleaning" then "tomorrow at 4".
-  const directiveIntent = [
-    ...priorHistory
-      .filter((m) => m.role === "user")
-      .slice(-2)
-      .map((m) => m.content),
-    latestUserMessage.content,
-  ].some((text) => isDirectiveTurn(text));
   const directiveTurn =
     refusal.reason === "no_grounded_chunks" && directiveIntent;
   // The agent's HTTP actions can answer what the knowledge base cannot, so
@@ -2356,11 +2367,13 @@ async function runGroundedChatTurn(
   const procedureTurn =
     refusal.reason === "no_grounded_chunks" && procedures.length > 0;
   // So can a clarifying question, when sources are only loosely related
-  // (issue #622): clarify before refusing.
+  // (issue #622) or the message is underspecified (issue #926): clarify
+  // before refusing.
   const clarifyTurn = isWeakClarifyTurn({
     mode: clarifyMode,
     refusalReason: refusal.reason,
     chunkCount: promptChunks.length,
+    underspecified: underspecifiedTurn,
   });
 
   if (

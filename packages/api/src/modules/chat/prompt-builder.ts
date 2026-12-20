@@ -174,6 +174,8 @@ export function buildClarifyInstructions(input: {
   weakContext: boolean;
   /** The message names no business, service or product (`isUnderspecifiedMessage`). */
   underspecified?: boolean;
+  /** <context> is empty this turn (issue #926). */
+  emptyContext?: boolean;
   /** `ShowChoices` is offered (issue #510). */
   interactiveChoices?: boolean;
 }): string {
@@ -189,6 +191,11 @@ export function buildClarifyInstructions(input: {
     ...(input.underspecified
       ? [
           "- THIS message names no specific business, branch, service or product. If neither it nor the earlier conversation says which one, and <context> has different answers for two or more of them (for example prices of different services, opening hours or delivery fees of different places), do not answer, guess one or list them all: ask which one the customer means, naming those options. Answer directly only when <context> has exactly one fitting answer.",
+        ]
+      : []),
+    ...(input.underspecified && input.emptyContext
+      ? [
+          "- <context> has nothing for this message: never answer it, state a fact or name options. Ask which business, branch, service or product the customer means, so you can look it up.",
         ]
       : []),
     ...(input.weakContext
@@ -254,6 +261,7 @@ export function buildGroundedSystemPrompt(input: {
     mode: Exclude<ClarifyMode, "off">;
     weakContext: boolean;
     underspecified?: boolean;
+    emptyContext?: boolean;
   };
   /** The reply is spoken on a phone call (issue #526). */
   spokenReplies?: boolean;

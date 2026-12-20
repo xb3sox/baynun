@@ -44,18 +44,22 @@ export function clarifyModeFor(input: {
 /**
  * A turn the grounding bar would refuse, but whose retrieval found sources
  * that are only loosely related (they passed the store's lower, keyword-
- * backed floor): the model sees them and may ask what the customer means.
- * No related source at all means the message is out of scope: refuse.
+ * backed floor), or whose message is underspecified (`isUnderspecifiedMessage`,
+ * issue #926: "how much?" embeds too vaguely to find anything): the model
+ * may ask what the customer means. A clear message with no related source
+ * is out of scope: refuse.
  */
 export function isWeakClarifyTurn(input: {
   mode: ClarifyMode;
   refusalReason: RefusalDecision["reason"];
   chunkCount: number;
+  /** The first visitor message names no business, service or product. */
+  underspecified?: boolean;
 }): boolean {
   return (
     input.mode === "allowed" &&
     input.refusalReason === "no_grounded_chunks" &&
-    input.chunkCount > 0
+    (input.chunkCount > 0 || input.underspecified === true)
   );
 }
 

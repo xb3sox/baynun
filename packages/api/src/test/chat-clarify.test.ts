@@ -336,6 +336,89 @@ describe("clarifying questions (issue #622)", () => {
     expect(replies[0]?.isRefusal).toBe(true);
   });
 
+  // Issue #926: "how much?" embeds too vaguely to retrieve anything; the
+  // customer gets a clarifying question, not the pre-model refusal.
+  for (const [lang, text, question] of [
+    ["ar", "كم السعر؟", "تقصد سعر أي خدمة؟"],
+    ["en", "what are your prices?", "Which service do you mean?"],
+  ] as const) {
+    it(`asks on an underspecified message with no source (${lang})`, async () => {
+      await setClarify(true);
+      state.score = null;
+      state.reply = `${question}\n[[CLARIFY]]`;
+      const conv = await newConversation(`vis_cl_under_${lang}${RUN_ID}`);
+      const calls = systemPrompts.length;
+      const body = await sendTurn(conv, text);
+      expect(systemPrompts.length).toBe(calls + 1);
+      expect(systemPrompts.at(-1)).toContain("<context> has nothing");
+      expect(body).toContain(question);
+      const replies = await agentReplies(conv.id);
+      expect(replies[0]?.content).toBe(question);
+      expect(replies[0]?.isRefusal).toBe(false);
+      expect(replies[0]?.metadata).toMatchObject({ clarify: true });
+    });
+
+    it(`never answers an underspecified message with no source (${lang})`, async () => {
+      await setClarify(true);
+      state.score = null;
+      state.reply = "التنظيف 200 ريال.";
+      const conv = await newConversation(`vis_cl_under_ans_${lang}${RUN_ID}`);
+      const body = await sendTurn(conv, text);
+      expect(body).not.toContain("200");
+      const replies = await agentReplies(conv.id);
+      expect(replies[0]?.isRefusal).toBe(true);
+    });
+  }
+
+  for (const [lang, first, text] of [
+    ["ar", "كم سعر تنظيف الأسنان؟", "كم السعر؟"],
+    ["en", "How much is teeth cleaning?", "what are your prices?"],
+  ] as const) {
+    it(`refuses an underspecified follow-up with no source, no model call (${lang})`, async () => {
+      await setClarify(true);
+      // A grounded first turn, answered and stored.
+      state.score = 0.9;
+      state.reply = "التنظيف 200 ريال.";
+      const conv = await newConversation(`vis_cl_follow_${lang}${RUN_ID}`);
+      await sendTurn(conv, first);
+      // The widget sends only the latest message: the stored history says
+      // this is not a first message.
+      state.score = null;
+      const calls = systemPrompts.length;
+      await sendTurn(conv, text);
+      expect(systemPrompts.length).toBe(calls);
+      const replies = await agentReplies(conv.id);
+      expect(replies).toHaveLength(2);
+      expect(replies[1]?.isRefusal).toBe(true);
+    });
+  }
+
+  it("keeps a booking request with no source free to book, not told to ask (#926)", async () => {
+    await setClarify(true);
+    state.score = null;
+    state.reply = "Sure, what day suits you?";
+    const conv = await newConversation(`vis_cl_book${RUN_ID}`);
+    const calls = systemPrompts.length;
+    await sendTurn(conv, "I want to book");
+    expect(systemPrompts.length).toBe(calls + 1);
+    expect(systemPrompts.at(-1)).not.toContain("<context> has nothing");
+  });
+
+  for (const [lang, text] of [
+    ["ar", "كم سعر زراعة الشعر عندكم؟"],
+    ["en", "How much is a hair transplant at your clinic?"],
+  ] as const) {
+    it(`still refuses a clear question with no source, no model call (${lang})`, async () => {
+      await setClarify(true);
+      state.score = null;
+      const conv = await newConversation(`vis_cl_clear_${lang}${RUN_ID}`);
+      const calls = systemPrompts.length;
+      await sendTurn(conv, text);
+      expect(systemPrompts.length).toBe(calls);
+      expect((await agentReplies(conv.id))[0]?.isRefusal).toBe(true);
+    });
+  }
+
   it("setting off: loosely related sources are refused, no clarify rule", async () => {
     await setClarify(false);
     state.score = 0.15;
