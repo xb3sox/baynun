@@ -150,12 +150,13 @@ jobs:
     timeout-minutes: 90
     env:
       # Inputs reach the scripts as env vars only, never spliced into shell.
-      # The weekly schedule has no inputs: the dispatch defaults apply.
-      MAX_CASES: ${{ inputs.max_cases || 5 }}
-      MAX_TOKENS: ${{ inputs.max_tokens || 1500000 }}
-      REPEAT: ${{ inputs.repeat || 5 }}
+      # The weekly schedule has no inputs: the dispatch defaults apply there only,
+      # so a manual input (even 0) still reaches the spend-cap check unchanged.
+      MAX_CASES: ${{ github.event_name == 'schedule' && 5 || inputs.max_cases }}
+      MAX_TOKENS: ${{ github.event_name == 'schedule' && 1500000 || inputs.max_tokens }}
+      REPEAT: ${{ github.event_name == 'schedule' && 5 || inputs.repeat }}
       CASCADE_MODEL: ${{ inputs.cascade_model }}
-      PROVIDER: ${{ inputs.provider || 'openai' }}
+      PROVIDER: ${{ github.event_name == 'schedule' && 'openai' || inputs.provider }}
       CHAT_MODEL: ${{ inputs.chat_model }}
       # #617: each suite appends its replies' TTFT, latency and cost here.
       EVAL_REPLY_METRICS_OUT: ${{ github.workspace }}/reports/live-evals/replies.jsonl
@@ -216,7 +217,7 @@ jobs:
       - name: 🧭 Resolve chat provider (#136)
         id: models
         env:
-          LIVE_EVAL_PROVIDER: ${{ inputs.provider || 'openai' }}
+          LIVE_EVAL_PROVIDER: ${{ github.event_name == 'schedule' && 'openai' || inputs.provider }}
           LIVE_EVAL_CHAT_MODEL: ${{ inputs.chat_model }}
           LIVE_EVAL_CASCADE_MODEL: ${{ inputs.cascade_model }}
         run: pnpm --filter @workspace/api eval:provider
