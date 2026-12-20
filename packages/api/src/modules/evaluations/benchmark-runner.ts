@@ -14,6 +14,7 @@ import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
 import { goldenRunGenerationMode } from "../ai/golden-gate";
+import { parseChatModelId } from "../ai/model-id";
 import {
   aiConfig,
   configuredEmbeddingOrigin,
@@ -45,7 +46,12 @@ import {
 } from "../retrieval/retrieval-service";
 import { isRefusalText } from "./arabic-text";
 import { loadClarifySet, scoreClarifyRun } from "./clarify-eval";
-import { budgetStop, capCases, isEvalBudgetError } from "./eval-budget";
+import {
+  budgetStop,
+  capCases,
+  capCasesAcrossSlices,
+  isEvalBudgetError,
+} from "./eval-budget";
 import { DEFAULT_GATE_TOLERANCE } from "./eval-gate";
 import {
   ARABIC_EVAL_REFUSAL_PHRASE,
@@ -68,7 +74,7 @@ import type {
   ClarifyBenchmarkReport,
   ClarifyCaseResponse,
 } from "./clarify-eval";
-import type { EvalBudget } from "./eval-budget";
+import type { EvalBudget, EvalModels } from "./eval-budget";
 import type { FaithfulnessInput } from "./faithfulness-judge";
 import type {
   ArabicBenchmarkReport,
@@ -975,6 +981,21 @@ async function untilBudget<T>(run: () => Promise<T>): Promise<T | null> {
 }
 
 /**
+ * The provider and models this run resolved to (issue #872): offline parts
+ * are named as such, never as a model that was not called.
+ */
+export function resolvedEvalModels(chatModel?: string): EvalModels {
+  const chatLive = isChatLive();
+  const chat = chatModel ?? aiConfig.chatModel;
+  return {
+    provider: chatLive ? parseChatModelId(chat).provider : "offline",
+    chatModel: chatLive ? chat : "deterministic",
+    judgeModel: chatLive ? aiConfig.utilityModel : "lexical (offline)",
+    embeddingModel: isEmbeddingLive() ? aiConfig.embeddingModel : "offline",
+  };
+}
+
+/**
  * `deterministic` only when chat and embeddings both run on the fake
  * provider: live embeddings change retrieval, so a run with either live is
  * `live-openai` and never checked against (or recorded as) the fake baseline.
@@ -1000,7 +1021,7 @@ export async function runArabicDialectBenchmark(
     model?: string;
     /** First-turn query rewrite as in the chat (issue #616); default on. */
     queryRewrite?: boolean;
-    /** Live spend cap (#602/#604): the first n dialect and n clarify cases. */
+    /** Live spend cap (#602/#604): n dialect cases (spread over dialects) and the first n clarify cases. */
     maxCases?: number;
     /** Token cap: the gateway must be wrapped with it; rewrites are charged here. */
     budget?: EvalBudget;
@@ -1014,7 +1035,12 @@ export async function runArabicDialectBenchmark(
   const { chunks } = loaded;
   const dataset = {
     ...loaded.dataset,
-    cases: capCases(loaded.dataset.cases, options.maxCases),
+    // Every dialect, Arabizi included, in a capped run (issue #872).
+    cases: capCasesAcrossSlices(
+      loaded.dataset.cases,
+      options.maxCases,
+      (c) => c.dialect,
+    ),
   };
   const loadedClarify = loadClarifySet(options.clarifyDatasetPath);
   const clarifySet = {

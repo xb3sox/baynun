@@ -17,6 +17,7 @@ import { createDefaultModelGateway } from "../chat/model-gateway";
 import {
   goldenSetSchema,
   resolveGoldenDatasetPath,
+  resolvedEvalModels,
   runArabicDialectBenchmark,
   runGoldenSetBenchmark,
 } from "./benchmark-runner";
@@ -34,6 +35,7 @@ import {
   formatBudgetLine,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
 
 import type { IModelGateway } from "../core/contracts";
@@ -180,7 +182,10 @@ async function main(): Promise<number> {
     };
   });
 
-  let markdown = formatCascadeReport(results, cascadeModel, strongModel);
+  let markdown = withEvalModels(
+    formatCascadeReport(results, cascadeModel, strongModel),
+    resolvedEvalModels(),
+  );
   markdown +=
     "\n_Generations, cost, latency and escalations are totals over both sets per arm._\n";
   // Requested cases: each set's first --max-cases.

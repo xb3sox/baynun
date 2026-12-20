@@ -20,6 +20,7 @@ import {
   resolveGoldenDatasetPath,
   runGoldenSetBenchmark,
   selectRagasBaseline,
+  resolvedEvalModels,
 } from "./benchmark-runner";
 import {
   createEvalBudget,
@@ -29,6 +30,7 @@ import {
   parseEvalCaps,
   runClaimJudge,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
 
 import type { RagasTrendEntry } from "./benchmark-runner";
@@ -141,7 +143,10 @@ async function main(): Promise<void> {
   );
   const currentEntry = buildTrendEntry(report);
   const trendForReport = appendTrendHistory(existingTrend, currentEntry);
-  let markdown = formatRagasMarkdownReport(report, existingTrend, regression);
+  let markdown = withEvalModels(
+    formatRagasMarkdownReport(report, existingTrend, regression),
+    resolvedEvalModels(),
+  );
   if (caps.claimJudge) {
     const judged = await runClaimJudge({
       answers,

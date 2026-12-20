@@ -121,3 +121,66 @@ export function withTokenBudget(
 export function capCases<T>(items: readonly T[], maxCases?: number): T[] {
   return maxCases === undefined ? [...items] : items.slice(0, maxCases);
 }
+
+/**
+ * `maxCases` items taken in turn from each slice (issue #872), so a small
+ * capped run still covers every slice; order within a slice is kept. All
+ * items when uncapped.
+ */
+export function capCasesAcrossSlices<T>(
+  items: readonly T[],
+  maxCases: number | undefined,
+  sliceOf: (item: T) => string,
+): T[] {
+  if (maxCases === undefined) return [...items];
+  const slices = new Map<string, T[]>();
+  for (const item of items) {
+    const key = sliceOf(item);
+    const slice = slices.get(key);
+    if (slice) slice.push(item);
+    else slices.set(key, [item]);
+  }
+  const queues = [...slices.values()];
+  const picked: T[] = [];
+  for (
+    let round = 0;
+    picked.length < Math.min(maxCases, items.length);
+    round++
+  ) {
+    for (const queue of queues) {
+      const item = queue[round];
+      if (item !== undefined && picked.length < maxCases) picked.push(item);
+    }
+  }
+  return picked;
+}
+
+/** The models an eval run used, as resolved from its config (issue #872). */
+export interface EvalModels {
+  provider: string;
+  chatModel: string;
+  judgeModel: string;
+  embeddingModel: string;
+}
+
+/**
+ * Adds the resolved models to a report's header: after its generation-mode
+ * line, else under its first heading.
+ */
+export function withEvalModels(markdown: string, models: EvalModels): string {
+  const modelLines = [
+    `- **Provider:** \`${models.provider}\``,
+    `- **Chat model:** \`${models.chatModel}\``,
+    `- **Judge model:** \`${models.judgeModel}\``,
+    `- **Embedding model:** \`${models.embeddingModel}\``,
+  ];
+  const lines = markdown.split("\n");
+  const mode = lines.findIndex((l) => /^- \*\*Generation mode:\*\*/i.test(l));
+  if (mode !== -1) {
+    lines.splice(mode + 1, 0, ...modelLines);
+    return lines.join("\n");
+  }
+  const heading = lines.findIndex((l) => l.startsWith("#"));
+  lines.splice(heading + 1, 0, "", ...modelLines);
+  return lines.join("\n");
+}

@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 
 import { aiConfig } from "../ai/provider";
 import { createDefaultModelGateway } from "../chat/model-gateway";
+import { resolvedEvalModels } from "./benchmark-runner";
 import {
   checkScenarioGate,
   DEFAULT_GATE_TOLERANCE,
@@ -18,6 +19,7 @@ import {
   isEvalBudgetError,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
 import {
   formatConsistencyTable,
@@ -111,7 +113,10 @@ async function main(): Promise<number> {
   // A capped run is report only: never gated or recorded as a baseline.
   const isCapped = isCappedRun(caps, budget) || report.results.length < total;
 
-  let markdown = formatScenarioSuiteTable(report);
+  let markdown = withEvalModels(
+    formatScenarioSuiteTable(report),
+    resolvedEvalModels(),
+  );
   if (consistency.k > 1) markdown += `\n${formatConsistencyTable(consistency)}`;
   markdown += formatBudgetLine(budget, {
     run: report.results.length,

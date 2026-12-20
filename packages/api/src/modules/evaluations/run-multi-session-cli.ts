@@ -3,11 +3,13 @@ import { dirname, resolve } from "node:path";
 
 import { aiConfig } from "../ai/provider";
 import { createDefaultModelGateway } from "../chat/model-gateway";
+import { resolvedEvalModels } from "./benchmark-runner";
 import {
   createEvalBudget,
   formatBudgetLine,
   parseEvalCaps,
   withTokenBudget,
+  withEvalModels,
 } from "./live-eval-budget";
 import { summarizeMultiSession } from "./scenario-sessions";
 import {
@@ -68,10 +70,13 @@ async function main(): Promise<void> {
     reports.push(report);
     writeReport(
       target,
-      `${formatMultiSessionTable(report)}${formatBudgetLine(budget, {
-        run: report.scores.length,
-        total,
-      })}\n`,
+      `${withEvalModels(formatMultiSessionTable(report), resolvedEvalModels())}${formatBudgetLine(
+        budget,
+        {
+          run: report.scores.length,
+          total,
+        },
+      )}\n`,
     );
   }
   const [off, on] = reports;
