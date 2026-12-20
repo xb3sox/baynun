@@ -5,10 +5,11 @@
  * fit. So when a first message names only a generic topic ("كم السعر؟",
  * "wsh el dawam?", "what are your prices?") and the knowledge base holds
  * that topic for two or more services, the server asks which one is meant,
- * naming them from the sources' metadata (heading, then source name). The
- * reply states no fact: only labels the knowledge base already shows.
+ * naming them by their section headings. The reply states no fact: only
+ * short, screened headings the knowledge base already shows.
  */
 import { isUnderspecifiedMessage } from "./clarify";
+import { screenRetrievedChunks } from "./injection-guard";
 import { detectRewriteReasons } from "./query-rewrite";
 
 import type { VectorSearchResult } from "../core/contracts";
@@ -19,8 +20,15 @@ export const MAX_CLARIFY_OPTIONS = 3;
 interface TopicFamily {
   /** Words (after `normalizeTopicText`) that put a message in this topic. */
   triggers: readonly string[];
-  /** Words a source about this topic contains (heading or text). */
-  markers: readonly string[];
+  /** Two-word phrases that do so ahead of any other topic's words. */
+  phrases?: readonly string[];
+  /** Words a section heading about this topic contains: strict. */
+  headingMarkers: readonly string[];
+  /**
+   * Words a section's opening clause about this topic contains: looser,
+   * used only when the message's own search found no grounded answer.
+   */
+  openingMarkers: readonly string[];
   /** Searched when the message's own search found too few candidates. */
   query: string;
 }
@@ -30,62 +38,82 @@ const words = (...lines: string[]): string[] =>
 
 /**
  * Generic topics an underspecified message can name (see `clarify.ts`),
- * the more specific first: "كم رسوم التوصيل؟" is about delivery, not price.
+ * the more specific first: "كم رسوم التوصيل؟" is about delivery, not price,
+ * and a section belongs to the first topic its heading names.
  */
-const TOPIC_FAMILIES: Record<string, TopicFamily> = {
-  hours: {
+const TOPIC_FAMILIES: readonly TopicFamily[] = [
+  {
+    // "مواعيد العمل" is working hours (Gulf usage), not an appointment.
+    phrases: ["مواعيد العمل", "ساعات العمل", "اوقات العمل"],
     triggers: words(
       "اوقات وقت الدوام دوام تفتحون تسكرون",
-      "dawam el-dawam hours opening open",
+      "dawam el-dawam hours opening",
     ),
-    markers: words(
-      "اوقات الدوام دوام نستقبل يفتح متاحه الساعه",
-      "hours open opening",
+    headingMarkers: words("اوقات الدوام دوام", "hours opening"),
+    openingMarkers: words(
+      "اوقات الدوام دوام نستقبل يفتح متاحه",
+      "hours opening",
     ),
     query: "أوقات العمل الدوام opening hours",
   },
-  booking: {
+  {
     triggers: words(
       "احجز حجز الحجز موعد المواعيد مواعيد",
       "a7jz ahjz 7jz maw3d book booking appointment reservation",
     ),
-    markers: words(
-      "حجز موعد المواعيد طاوله",
-      "book booking appointment reservation reserve table",
+    headingMarkers: words(
+      "حجز الحجز موعد مواعيد المواعيد",
+      "booking appointment appointments reservation reservations",
+    ),
+    openingMarkers: words(
+      "حجز موعد المواعيد",
+      "book booking appointment reservation reserve",
     ),
     query: "حجز موعد حجز طاولة booking reservation",
   },
-  delivery: {
+  {
     triggers: words(
       "التوصيل توصيل توصلون الشحن شحن",
       "tawseel tawsil shahn delivery shipping",
     ),
-    markers: words("توصيل التوصيل نوصل شحن الشحن", "delivery shipping deliver"),
+    headingMarkers: words("توصيل التوصيل شحن الشحن", "delivery shipping"),
+    openingMarkers: words(
+      "توصيل التوصيل نوصل شحن الشحن",
+      "delivery shipping deliver",
+    ),
     query: "التوصيل الشحن delivery shipping",
   },
-  location: {
+  {
     triggers: words(
       "موقعكم مكانكم الموقع العنوان عنوانكم موقف مواقف",
       "mawgif mawqif makan makankom location address parking",
     ),
-    markers: words(
-      "موقع الموقع العنوان حي شارع موقف مواقف",
-      "location address parking street",
+    headingMarkers: words(
+      "موقع الموقع العنوان موقف مواقف",
+      "location address parking",
+    ),
+    openingMarkers: words(
+      "موقع الموقع العنوان موقف مواقف",
+      "location address parking",
     ),
     query: "الموقع العنوان مواقف السيارات location parking",
   },
-  price: {
+  {
     triggers: words(
       "سعر السعر الاسعار اسعار تكلفه التكلفه رسوم الرسوم بكم",
       "si3r s3r as3ar price prices cost fee fees",
     ),
-    markers: words(
-      "سعر اسعار الاسعار قائمه تكلفه رسوم ريال",
-      "price prices menu cost fee sar",
+    headingMarkers: words(
+      "سعر اسعار الاسعار تكلفه رسوم قائمه",
+      "price prices pricing cost costs fees menu",
+    ),
+    openingMarkers: words(
+      "سعر اسعار الاسعار تكلفه رسوم قائمه",
+      "price prices pricing cost costs fees menu",
     ),
     query: "الأسعار قائمة الأسعار prices price list",
   },
-};
+];
 
 /** Spelling variants folded (as `clarify.ts` does), lower-cased. */
 function normalizeTopicText(text: string): string {
@@ -110,20 +138,28 @@ function variants(word: string): string[] {
   return [word, word.replace(/^و/, ""), word.replace(/^(?:و?ال|لل|بال)/, "")];
 }
 
-/** The generic topic an underspecified message names, if any. */
-export function underspecifiedTopic(message: string): TopicFamily | null {
-  if (!isUnderspecifiedMessage(message)) return null;
-  const said = new Set(tokens(message).flatMap(variants));
+function hasPhrase(text: string, family: TopicFamily): boolean {
+  const folded = ` ${tokens(text).join(" ")} `;
+  return (family.phrases ?? []).some((p) => folded.includes(` ${p} `));
+}
+
+/** The first topic (in `TOPIC_FAMILIES` order) a text names, if any. */
+function topicOf(
+  text: string,
+  pick: (family: TopicFamily) => readonly string[],
+): TopicFamily | null {
+  const said = new Set(tokens(text).flatMap(variants));
   return (
-    Object.values(TOPIC_FAMILIES).find((family) =>
-      family.triggers.some((t) => said.has(t)),
-    ) ?? null
+    TOPIC_FAMILIES.find((f) => hasPhrase(text, f)) ??
+    TOPIC_FAMILIES.find((f) => pick(f).some((w) => said.has(w))) ??
+    null
   );
 }
 
-function mentions(text: string, family: TopicFamily): boolean {
-  const said = new Set(tokens(text).flatMap(variants));
-  return family.markers.some((m) => said.has(m));
+/** The generic topic an underspecified message names, if any. */
+export function underspecifiedTopic(message: string): TopicFamily | null {
+  if (!isUnderspecifiedMessage(message)) return null;
+  return topicOf(message, (f) => f.triggers);
 }
 
 /** The text up to its first sentence or clause break. */
@@ -131,44 +167,52 @@ function opening(text: string): string {
   return text.split(/[:.؟?!\n،]/u)[0] ?? "";
 }
 
+/** Longest label (in characters) a question may name. */
+const MAX_LABEL_LENGTH = 40;
+
 /**
- * How surely a source is about the topic: 2 when its heading says so, 1
- * when its opening clause does, 0 otherwise (a passing mention deeper in
- * the text is not enough to offer it as an option).
+ * A heading the visitor may see as an option: short, and holding no
+ * number, link, contact or instruction (the screen cuts injected text).
+ * Anything else could state a fact or carry a source's injected text.
  */
-function topicMatch(chunk: VectorSearchResult, family: TopicFamily): number {
-  if (mentions(chunk.heading ?? "", family)) return 2;
-  return mentions(opening(chunk.content), family) ? 1 : 0;
+export function isSafeLabel(heading: string): boolean {
+  const label = heading.trim();
+  if (label.length === 0 || label.length > MAX_LABEL_LENGTH) return false;
+  if (/\p{Nd}|https?:|www\.|@|\.(?:com|net|org|sa)\b/iu.test(label)) {
+    return false;
+  }
+  const [screened] = screenRetrievedChunks([{ content: label, score: 0 }]);
+  return screened?.content === label;
 }
 
 /**
- * Distinct options for a topic, best first: each source about it, named by
- * its heading (with the source's name when two sources share a heading).
- * Sources without a heading cannot be named and are left out.
+ * Distinct options for a topic, best first: each section about it (its
+ * heading names this topic before any other), named by its heading. On a
+ * grounded turn only headings count; otherwise a section's opening clause
+ * may too. Sections without a safe heading are left out, and a heading two
+ * sections share is offered once (the visitor sees no difference).
  */
 export function clarifyOptions(
   chunks: VectorSearchResult[],
   family: TopicFamily,
+  options: { grounded: boolean },
 ): string[] {
-  const candidates = chunks
-    .filter((c) => (c.heading ?? "").trim().length > 0)
-    .map((c) => ({ c, match: topicMatch(c, family) }))
-    .filter(({ match }) => match > 0)
-    .sort((a, b) => b.match - a.match || b.c.score - a.c.score)
-    .map(({ c }) => c);
-  const sourcesByHeading = new Map<string, Set<string>>();
-  for (const c of candidates) {
-    const heading = (c.heading ?? "").trim();
-    const sources = sourcesByHeading.get(heading) ?? new Set<string>();
-    sources.add(c.sourceId);
-    sourcesByHeading.set(heading, sources);
-  }
+  const match = (c: VectorSearchResult): number => {
+    const heading = c.heading ?? "";
+    const headingTopic = topicOf(heading, (f) => f.headingMarkers);
+    if (headingTopic) return headingTopic === family ? 2 : 0;
+    if (options.grounded) return 0;
+    return topicOf(opening(c.content), (f) => f.openingMarkers) === family
+      ? 1
+      : 0;
+  };
   const labels: string[] = [];
-  for (const c of candidates) {
-    const heading = (c.heading ?? "").trim();
-    const shared = (sourcesByHeading.get(heading)?.size ?? 0) > 1;
-    const label =
-      shared && c.sourceName ? `${heading} (${c.sourceName.trim()})` : heading;
+  for (const { c } of chunks
+    .filter((c) => isSafeLabel(c.heading ?? ""))
+    .map((c) => ({ c, m: match(c) }))
+    .filter(({ m }) => m > 0)
+    .sort((a, b) => b.m - a.m || b.c.score - a.c.score)) {
+    const label = (c.heading ?? "").trim();
     if (!labels.includes(label)) labels.push(label);
   }
   return labels.slice(0, MAX_CLARIFY_OPTIONS);
@@ -223,10 +267,14 @@ export async function deterministicClarify(input: {
 }): Promise<{ question: string; options: string[] } | null> {
   const family = underspecifiedTopic(input.message);
   if (!family) return null;
-  let options = clarifyOptions(input.chunks, family);
+  // A grounded turn (no lookup) is only overridden on clear headings.
+  const grounded = !input.lookUpTopic;
+  let options = clarifyOptions(input.chunks, family, { grounded });
   if (options.length < 2 && input.lookUpTopic) {
     const found = await input.searchTopic(family.query);
-    options = clarifyOptions([...input.chunks, ...found], family);
+    options = clarifyOptions([...input.chunks, ...found], family, {
+      grounded,
+    });
   }
   if (options.length < 2) return null;
   return {

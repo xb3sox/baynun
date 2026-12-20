@@ -2380,8 +2380,12 @@ async function runGroundedChatTurn(
   // An underspecified first message whose topic the knowledge base holds for
   // two or more services gets one clarifying question naming them, from the
   // sources' metadata, without the model (issue #926): it states no fact.
+  // An agent with procedures or HTTP actions handles a booking or lookup
+  // itself: the model may need to ask for details, so it is left to it.
   const fixedClarify =
     underspecifiedTurn &&
+    procedures.length === 0 &&
+    actionTools.length === 0 &&
     (refusal.reason === undefined || refusal.reason === "no_grounded_chunks")
       ? await deterministicClarify({
           message: latestUserMessage.content,

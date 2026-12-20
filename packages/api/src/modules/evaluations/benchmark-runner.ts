@@ -29,6 +29,7 @@ import {
 } from "../chat/clarify";
 import { deterministicClarify } from "../chat/clarify-options";
 import { parseDirectives } from "../chat/directives";
+import { screenRetrievedChunks } from "../chat/injection-guard";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
 import {
@@ -1150,22 +1151,27 @@ export async function runArabicDialectBenchmark(
       });
       // As in chat (#926): an underspecified question whose topic several
       // sources hold gets the server's clarifying question, no model call.
-      const fixedClarify = isUnderspecifiedMessage(question)
-        ? await deterministicClarify({
-            message: question,
-            chunks: retrieval.chunks,
-            lookUpTopic: refusal.shouldRefuse,
-            searchTopic: async (query) =>
-              (
-                await retrieveWorkspaceChunks({
-                  workspaceId: orgId,
-                  agentId,
-                  query,
-                  scoreThreshold,
-                })
-              ).chunks,
-          })
-        : null;
+      const fixedClarify =
+        isUnderspecifiedMessage(question) &&
+        (refusal.reason === undefined ||
+          refusal.reason === "no_grounded_chunks")
+          ? await deterministicClarify({
+              message: question,
+              chunks: retrieval.chunks,
+              lookUpTopic: refusal.shouldRefuse,
+              searchTopic: async (query) =>
+                screenRetrievedChunks(
+                  (
+                    await retrieveWorkspaceChunks({
+                      workspaceId: orgId,
+                      agentId,
+                      query,
+                      scoreThreshold,
+                    })
+                  ).chunks,
+                ),
+            })
+          : null;
       if (fixedClarify) {
         turn.finish();
         return {
