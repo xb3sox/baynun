@@ -16,7 +16,7 @@ GitHub → Actions → **CI / Ragas Benchmark** → **Run workflow** on `main`:
 | `live_evals`    | on                                                                                                                                                                                   |
 | `provider`      | `openai` (baseline), `google` or `anthropic`                                                                                                                                         |
 | `chat_model`    | empty for the provider's cheapest built-in model (`gpt-4o-mini`, `google:gemini-3.5-flash-lite`, `anthropic:claude-haiku-5-5`), or a model id of that provider with a built-in price |
-| `cascade_model` | empty: `gpt-4.1-nano` for `openai`, skipped otherwise; or a cheaper model of the same provider                                                                                       |
+| `cascade_model` | empty: `gpt-5.6-luna` for `openai`, skipped otherwise; or a cheaper model of the same provider                                                                                       |
 | `max_cases`     | same in every run (default 5)                                                                                                                                                        |
 | `max_tokens`    | same in every run (default 1500000)                                                                                                                                                  |
 | `repeat`        | same in every run (default 5)                                                                                                                                                        |

@@ -21,6 +21,7 @@ import {
   withTokenBudget,
   withEvalModels,
 } from "./live-eval-budget";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 import {
   formatConsistencyTable,
   formatScenarioSuiteTable,
@@ -87,11 +88,13 @@ async function main(): Promise<number> {
   const budget = createEvalBudget(caps.maxTokens);
   const total = loadScenarioSuite().suite.scenarios.length;
   const target = resolve(repoRoot, options.reportOut);
+  const replies = recordReplies("scenarios");
   let suiteRun: Awaited<ReturnType<typeof runScenarioSuiteRepeated>>;
   try {
     suiteRun = await runScenarioSuiteRepeated(options.repeat, {
       maxCases: caps.maxCases,
       budget,
+      onReply: replies.onReply,
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,
@@ -122,6 +125,7 @@ async function main(): Promise<number> {
     run: report.results.length,
     total,
   });
+  markdown += formatReplyLine(replies.metrics);
   if (reports.length < options.repeat) {
     markdown += `\n_Repeats stopped on the token cap: ${reports.length} of ${options.repeat} runs._\n`;
   }

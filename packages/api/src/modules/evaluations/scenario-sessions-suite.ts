@@ -36,6 +36,7 @@ import type { ContactReflection, TranscriptLine } from "../analysis/extract";
 import type { IModelGateway } from "../core/contracts";
 import type { EvalBudget } from "./eval-budget";
 import type { ArabicKnowledgeChunk } from "./golden-arabic";
+import type { ReplyRecorder } from "./reply-turn";
 import type {
   MultiSessionScore,
   MultiSessionSummary,
@@ -194,6 +195,8 @@ export async function runMultiSessionSuite(
     reflectionModel?: LanguageModel;
     maxCases?: number;
     budget?: EvalBudget;
+    /** Each of the agent's replies, measured from the turn's start (#617). */
+    onReply?: ReplyRecorder;
   } = {},
 ): Promise<MultiSessionReport> {
   const { suite, chunks } = loadMultiSessionSuite(options.suitePath);
@@ -263,6 +266,7 @@ export async function runMultiSessionSuite(
       recordUsage: async () => {},
       budget: options.budget,
       now: options.now,
+      onReply: options.onReply,
     });
     const simulator = createScriptedCustomerSimulator();
     const scores: MultiSessionScore[] = [];

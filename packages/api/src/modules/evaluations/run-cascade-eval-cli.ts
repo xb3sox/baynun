@@ -24,7 +24,9 @@ import {
 import {
   checkCascadeRun,
   createCascadeArmStats,
+  formatCascadeModelFailure,
   formatCascadeReport,
+  isCascadeModelError,
   withCascadeArm,
 } from "./cascade-eval";
 import { loadClarifySet } from "./clarify-eval";
@@ -37,6 +39,7 @@ import {
   withTokenBudget,
   withEvalModels,
 } from "./live-eval-budget";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 
 import type { IModelGateway } from "../core/contracts";
 import type {
@@ -45,6 +48,7 @@ import type {
   CascadeSetResult,
 } from "./cascade-eval";
 import type { EvalBudget } from "./live-eval-budget";
+import type { ReplyMetric } from "./reply-metrics";
 
 /**
  * Model cascade eval CLI (issue #610). Needs Postgres. Plays the RAGAS and
@@ -52,11 +56,12 @@ import type { EvalBudget } from "./live-eval-budget";
  * reports the quality delta, escalation rate, cost and latency. Report only:
  * never gated.
  *
- *   eval:cascade -- --cascade-model gpt-4.1-nano --max-cases 5 --max-tokens 400000
+ *   eval:cascade -- --cascade-model gpt-5.6-luna --max-cases 5 --max-tokens 400000
  *
  * --cascade-model defaults to AI_CASCADE_MODEL. Skipped (exit 0) with no
  * cascade model, the chat model itself, or an offline chat; not run (exit 1)
- * when the cascade model's provider is not configured or it has no price. --max-tokens is split: a third for the strong arm, the
+ * when the cascade model's provider is not configured, it has no price, or
+ * any of its calls fails (API error, timeout: the run stops at once). --max-tokens is split: a third for the strong arm, the
  * rest for the cascade arm (which can call two models a turn).
  * --report-out <file> defaults to reports/cascade-eval-report.md.
  */
@@ -132,11 +137,15 @@ async function main(): Promise<number> {
 
   const ragas: Partial<Record<CascadeArm, CascadeQuality>> = {};
   const arabic: Partial<Record<CascadeArm, CascadeQuality>> = {};
-  // Arms run one after the other: each set's two arms see the same cases.
-  for (const { arm, gateway } of arms) {
+  const replyMetrics: Partial<Record<CascadeArm, ReplyMetric[]>> = {};
+  async function playArm(arm: CascadeArm, gateway: IModelGateway) {
+    const replies = recordReplies(`cascade (${arm} arm)`);
+    replyMetrics[arm] = replies.metrics;
+    const { onReply } = replies;
     const golden = await runGoldenSetBenchmark({
       maxCases: caps.maxCases,
       gateway,
+      onReply,
     });
     ragas[arm] = {
       cases: golden.fixtures.length,
@@ -152,6 +161,7 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       gateway,
       budget: budgets[arm],
+      onReply,
     });
     // The clarify cases run through the same gateway: counted with the set,
     // so arms cut short there are flagged as unequal.
@@ -164,6 +174,26 @@ async function main(): Promise<number> {
         clarifyDecision: dialect.clarify.decision,
       },
     };
+  }
+
+  const failed = (errors: readonly string[]) => {
+    process.stderr.write(
+      `::error::Cascade model ${cascadeModel} failed: ${errors[0]}\n`,
+    );
+    writeReport(target, formatCascadeModelFailure(cascadeModel, errors));
+    return 1;
+  };
+  // Arms run one after the other: each set's two arms see the same cases.
+  for (const { arm, gateway, stats } of arms) {
+    try {
+      await playArm(arm, gateway);
+    } catch (error) {
+      // Another error after a cascade-model failure: report the cause first.
+      if (stats.modelErrors.length > 0) failed(stats.modelErrors);
+      if (!isCascadeModelError(error)) throw error;
+      return 1;
+    }
+    if (stats.modelErrors.length > 0) return failed(stats.modelErrors);
   }
 
   const [strong, cascade] = arms;
@@ -186,6 +216,13 @@ async function main(): Promise<number> {
     formatCascadeReport(results, cascadeModel, strongModel),
     resolvedEvalModels(),
   );
+  if (cascade.stats.generations > 0 && cascade.stats.cheapAnswered === 0) {
+    process.stderr.write(
+      `::warning::Cascade model ${cascadeModel} answered no reply: the cascade arm measured only the fallback.\n`,
+    );
+    markdown +=
+      "\n⚠️ The cascade model answered no reply: the cascade arm measured only the agent's-model fallback.\n";
+  }
   markdown +=
     "\n_Generations, cost, latency and escalations are totals over both sets per arm._\n";
   // Requested cases: --max-cases per set (dialects spread, same count).
@@ -206,6 +243,14 @@ async function main(): Promise<number> {
     run: (ragas.cascade?.cases ?? 0) + (arabic.cascade?.cases ?? 0),
     total,
   }).replace("_Spend:", "_Cascade arm spend:");
+  markdown += formatReplyLine(
+    replyMetrics.strong ?? [],
+    "Per reply, strong arm",
+  );
+  markdown += formatReplyLine(
+    replyMetrics.cascade ?? [],
+    "Per reply, cascade arm",
+  );
   writeReport(target, markdown);
   return 0;
 }

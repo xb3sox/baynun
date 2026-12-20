@@ -788,6 +788,8 @@ export interface CascadeEscalation {
   promptTokens: number;
   completionTokens: number;
   durationMs: number;
+  /** reason "error": what failed (provider message, or the timeout). */
+  errorMessage?: string;
 }
 
 /** The cheap call's own bound: past it, the agent's model answers. */
@@ -834,8 +836,13 @@ export function withCascadeModel(
         };
         const model = cheap();
         if (typeof model === "string" || model.specificationVersion !== "v4") {
-          escalated = true;
-          return toStrong();
+          return escalate({
+            reason: "error",
+            promptTokens: 0,
+            completionTokens: 0,
+            durationMs: 0,
+            errorMessage: "the cascade model is not a callable v4 model",
+          });
         }
         const timeout = AbortSignal.timeout(timeoutMs);
         const prompt = withCascadeInstruction(params.prompt);
@@ -866,6 +873,11 @@ export function withCascadeModel(
             promptTokens: timeout.aborted ? estimatedPromptTokens() : 0,
             completionTokens: 0,
             durationMs: Date.now() - start,
+            errorMessage: timeout.aborted
+              ? `timed out after ${timeoutMs} ms`
+              : error instanceof Error
+                ? error.message
+                : String(error),
           });
         }
         onCheapSettled?.();

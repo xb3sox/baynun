@@ -62,6 +62,8 @@ export interface StreamGenerationInput extends StreamGenerationInputBase {
     promptTokens: number;
     completionTokens: number;
     durationMs: number;
+    /** reason "error": what failed (provider message, or the timeout). */
+    errorMessage?: string;
   }) => Promise<void>;
   /**
    * Chat turns: given the raw model text at the end of the generation's

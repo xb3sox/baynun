@@ -25,6 +25,21 @@ export interface CascadeArmStats {
   /** Answering calls plus escalated cheap attempts. */
   costUsd: number;
   latencyMsTotal: number;
+  /** Cheap-model call failures (API error, timeout): the run fails on one. */
+  modelErrors: string[];
+}
+
+const CASCADE_MODEL_ERROR = "CascadeModelError";
+
+/** The cheap model failed: the run stops instead of measuring a fallback. */
+export function isCascadeModelError(error: unknown): boolean {
+  return error instanceof Error && error.name === CASCADE_MODEL_ERROR;
+}
+
+function cascadeModelError(model: string | undefined, message: string): Error {
+  const error = new Error(`The cascade model \`${model}\` failed: ${message}`);
+  error.name = CASCADE_MODEL_ERROR;
+  return error;
 }
 
 export interface CascadeQuality {
@@ -102,6 +117,7 @@ export function createCascadeArmStats(arm: CascadeArm): CascadeArmStats {
     escalationReasons: {},
     costUsd: 0,
     latencyMsTotal: 0,
+    modelErrors: [],
   };
 }
 
@@ -109,7 +125,9 @@ export function createCascadeArmStats(arm: CascadeArm): CascadeArmStats {
  * Plays every generation of `gateway` as one arm: the cascade arm sets
  * `cascadeModel` on each call, the strong arm clears it. Counts escalations
  * and which model answered, and adds each generation's cost and latency
- * once its text stream has been read.
+ * once its text stream has been read. A cheap-model call that fails
+ * (API error, timeout) is recorded, and the arm's next generation throws
+ * (isCascadeModelError): a run must not quietly measure the fallback.
  */
 export function withCascadeArm(
   gateway: IModelGateway,
@@ -123,11 +141,18 @@ export function withCascadeArm(
       generateText: gateway.generateText.bind(gateway),
     }),
     async streamText(call) {
+      const [firstError] = stats.modelErrors;
+      if (firstError !== undefined) {
+        throw cascadeModelError(cascadeModel, firstError);
+      }
       const output = await gateway.streamText({
         ...call,
         cascadeModel,
         onCascadeEscalation: async (attempt) => {
           stats.escalations += 1;
+          if (attempt.reason === "error") {
+            stats.modelErrors.push(attempt.errorMessage ?? "unknown error");
+          }
           stats.escalationReasons[attempt.reason] =
             (stats.escalationReasons[attempt.reason] ?? 0) + 1;
           stats.costUsd += gateway.calculateCost(
@@ -166,6 +191,22 @@ function measured(
       stats.latencyMsTotal += metrics.latencyMs;
     })(),
   };
+}
+
+/** The failed report: the cascade model errored, so nothing was measured. */
+export function formatCascadeModelFailure(
+  cascadeModel: string,
+  errors: readonly string[],
+): string {
+  const distinct = [...new Set(errors)].slice(0, 5);
+  return [
+    "## Model cascade vs always-strong (#610)",
+    "",
+    `❌ **Failed:** the cascade model \`${cascadeModel}\` errored on ${errors.length} call(s); the run stopped instead of measuring the agent's-model fallback.`,
+    "",
+    ...distinct.map((message) => `- ${message.replaceAll("\n", " ")}`),
+    "",
+  ].join("\n");
 }
 
 /** Cascade minus strong for each metric both arms report. */

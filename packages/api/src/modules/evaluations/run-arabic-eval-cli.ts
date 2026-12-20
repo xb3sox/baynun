@@ -35,6 +35,7 @@ import {
   withTokenBudget,
   withEvalModels,
 } from "./live-eval-budget";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 
 import type { ClarifyBenchmarkReport } from "./clarify-eval";
 import type { EvalModels } from "./eval-budget";
@@ -135,6 +136,7 @@ async function main(): Promise<number> {
   let clarify: ClarifyBenchmarkReport | null = null;
   // Pipeline runs only: external answers name their own system.
   let models: EvalModels | null = null;
+  let replyLine = "";
   if (options.answersPath) {
     const { dataset, chunks } = loadArabicDialectSet(datasetPath);
     const external = externalAnswersSchema.parse(
@@ -171,6 +173,7 @@ async function main(): Promise<number> {
       aiConfig.cascadeModel ? 2 : 1,
     );
     const answers: FaithfulnessInput[] = [];
+    const replies = recordReplies("arabic");
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
@@ -178,9 +181,11 @@ async function main(): Promise<number> {
       maxCases: caps.maxCases,
       budget,
       gateway,
+      onReply: replies.onReply,
       onAnswer: (answer) => answers.push(answer),
     });
     report = run;
+    replyLine = formatReplyLine(replies.metrics);
     clarify = run.clarify;
     const total = loadArabicDialectSet(datasetPath).dataset.cases.length;
     isCapped = isCappedRun(caps, budget) || run.cases.length < total;
@@ -201,7 +206,7 @@ async function main(): Promise<number> {
     ...(clarify ? [formatClarifyScoreTable(clarify)] : []),
   ].join("\n");
   if (models) markdown = withEvalModels(markdown, models);
-  markdown += extra;
+  markdown += extra + replyLine;
   let exitCode = 0;
   if (isCapped) {
     markdown += `\nCapped run (${report.cases.length} cases): report only, no gate or baseline.\n`;

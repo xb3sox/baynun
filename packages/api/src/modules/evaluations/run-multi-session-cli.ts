@@ -11,6 +11,7 @@ import {
   withTokenBudget,
   withEvalModels,
 } from "./live-eval-budget";
+import { formatReplyLine, recordReplies } from "./reply-metrics";
 import { summarizeMultiSession } from "./scenario-sessions";
 import {
   formatMultiSessionTable,
@@ -57,10 +58,12 @@ async function main(): Promise<void> {
   const reports: MultiSessionReport[] = [];
   for (const memory of [false, true]) {
     const budget = createEvalBudget(perRun);
+    const replies = recordReplies(`sessions (memory ${memory ? "on" : "off"})`);
     const report = await runMultiSessionSuite({
       memory,
       maxCases: caps.maxCases,
       budget,
+      onReply: replies.onReply,
       gateway: withTokenBudget(
         createDefaultModelGateway(),
         budget,
@@ -76,7 +79,7 @@ async function main(): Promise<void> {
           run: report.scores.length,
           total,
         },
-      )}\n`,
+      )}${formatReplyLine(replies.metrics)}\n`,
     );
   }
   const [off, on] = reports;

@@ -102,7 +102,7 @@ export function PeriodSwitch({
                 aria-current={current ? "page" : undefined}
                 className={
                   current
-                    ? "bg-background dark:bg-input text-foreground inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium shadow-sm"
+                    ? "bg-background dark:bg-secondary text-foreground inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium shadow-sm"
                     : "text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
                 }
               >
