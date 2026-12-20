@@ -7,6 +7,10 @@ import {
 import { dirname, resolve } from "node:path";
 
 import { goldenRunFromReport, goldenSetFailures } from "../ai/golden-gate";
+import {
+  compareChunkContext,
+  formatChunkContextComparison,
+} from "./chunk-context-eval";
 import { formatClarifyScoreTable } from "./clarify-eval";
 import {
   checkDialectGate,
@@ -54,6 +58,9 @@ import type { ArabicBenchmarkReport } from "./golden-arabic";
  * Live spend cap (#602/#604), pipeline runs only: --max-cases <n> (n dialect cases
  * spread over dialects, first n clarify cases), --max-tokens <n>, --claim-judge
  * (claim-level faithfulness of the answers, #604). A capped run is report only.
+ * --chunk-context-compare (#623): runs the dialect set again with chunks
+ * embedded with their title + heading and reports grounding off vs on
+ * against the keep target; the main report stays the run without it.
  *
  * Options: --dataset <file>, --report-out <file> (default
  * reports/arabic-dialect-report.md), --baseline <file> (default
@@ -174,10 +181,12 @@ async function main(): Promise<number> {
     );
     const answers: FaithfulnessInput[] = [];
     const replies = recordReplies("arabic");
+    const compareChunks = process.argv.includes("--chunk-context-compare");
     const run = await runArabicDialectBenchmark({
       datasetPath,
       model: options.model,
       queryRewrite: !process.argv.includes("--no-query-rewrite"),
+      ...(compareChunks ? { chunkContext: false } : {}),
       maxCases: caps.maxCases,
       budget,
       gateway,
@@ -197,6 +206,23 @@ async function main(): Promise<number> {
         budget,
       });
       extra += `\n${formatClaimJudgeReport("Claim faithfulness — Arabic set (#604)", judged)}`;
+    }
+    if (compareChunks) {
+      // Same cases and token cap; its replies are not in the #617 table.
+      const withContext = await runArabicDialectBenchmark({
+        datasetPath,
+        model: options.model,
+        queryRewrite: !process.argv.includes("--no-query-rewrite"),
+        chunkContext: true,
+        maxCases: caps.maxCases,
+        budget,
+        gateway,
+      });
+      // A token cap hit mid-run leaves fewer cases: not a fair comparison.
+      extra +=
+        run.cases.length > 0 && withContext.cases.length === run.cases.length
+          ? formatChunkContextComparison(compareChunkContext(run, withContext))
+          : `\n_Chunk-context experiment (#623): stopped by the token cap after ${withContext.cases.length} of ${run.cases.length} cases; no verdict._\n`;
     }
     extra += formatBudgetLine(budget, { run: run.cases.length, total });
   }

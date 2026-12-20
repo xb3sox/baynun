@@ -151,6 +151,10 @@ describe("stored-dimension migration (isolated tables)", () => {
         await insertChunk(workspaceId, agentId, content);
       }
     }
+    // #623: this source was embedded with chunk context (title + heading).
+    await isolated.execute(
+      sql`UPDATE data_source SET metadata = ${JSON.stringify({ chunkContext: true })}::jsonb WHERE id = 'src_agt_a2'`,
+    );
     // Not read yet: it moves to the new model too.
     await isolated.execute(sql`
       INSERT INTO data_source (id, workspace_id, agent_id, type, name, status, content_hash, updated_at)
@@ -201,7 +205,15 @@ describe("stored-dimension migration (isolated tables)", () => {
       { model: TARGET_MODEL, dimensions: 1024 },
       openai,
     );
-    const embedder = createTargetEmbedder(1024);
+    const target = createTargetEmbedder(1024);
+    const embeddedTexts: string[] = [];
+    const embedder: typeof target = {
+      getDimensions: () => target.getDimensions(),
+      generateEmbeddings: (input) => {
+        embeddedTexts.push(...input.texts);
+        return target.generateEmbeddings(input);
+      },
+    };
 
     expect(await dimensionMigrationStatus(isolated)).toMatchObject({
       liveDimensions: 1536,
@@ -242,6 +254,10 @@ describe("stored-dimension migration (isolated tables)", () => {
       budgetReached: false,
     });
     expect(batches).toEqual(["agt_a1", "agt_a1", "agt_a2", "agt_b1"]);
+    // #623: a source marked with chunk context keeps it (title "kb");
+    // unmarked sources are embedded as bare content.
+    expect(embeddedTexts).toContain("kb\n\nopening hours ramadan");
+    expect(embeddedTexts).toContain("refund policy annual");
     // Spend is recorded per agent batch, in the workspace that owns it.
     const events = await costEvents();
     expect(events.map((e) => [e.workspace_id, e.agent_id, e.model])).toEqual([

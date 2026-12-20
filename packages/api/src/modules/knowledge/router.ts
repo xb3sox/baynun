@@ -43,6 +43,7 @@ import {
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
 import { assertAgentInWorkspace } from "../chat/service";
+import { hasChunkContextMark, isChunkContextEnabled } from "./chunker";
 import { canonicalizeUrl, resolveCrawlSeed } from "./crawler";
 import { assertEmbeddingMigrationTarget } from "./embedding-migration";
 import { publicFailureReason } from "./failure-reason";
@@ -1524,7 +1525,12 @@ export const knowledgeRouter = new Hono()
           .update(contentBuffer)
           .digest("hex");
 
-        if (incomingHash === source.contentHash && source.status === "ready") {
+        // #623: the same text in another chunk-context mode re-indexes.
+        if (
+          incomingHash === source.contentHash &&
+          source.status === "ready" &&
+          hasChunkContextMark(source.metadata) === isChunkContextEnabled()
+        ) {
           await db
             .update(dataSource)
             .set({ lastSyncedAt: new Date() })

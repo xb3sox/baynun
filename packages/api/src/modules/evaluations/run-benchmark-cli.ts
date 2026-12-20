@@ -157,7 +157,13 @@ async function main(): Promise<void> {
       model: aiConfig.utilityModel,
       budget,
     });
-    markdown += `\n${formatClaimJudgeReport("Claim faithfulness — RAGAS set (#604)", judged)}`;
+    const claims = formatClaimJudgeReport(
+      "Claim faithfulness — RAGAS set (#604)",
+      judged,
+    );
+    markdown += `\n${claims}`;
+    // Also in the job log, which outlives the step summary and artifact.
+    process.stdout.write(`${claims}\n`);
   }
   markdown += formatBudgetLine(budget, {
     run: report.fixtures.length,

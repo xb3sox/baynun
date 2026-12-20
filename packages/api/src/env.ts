@@ -48,6 +48,8 @@ export const preset = {
     WHATSAPP_TEMPLATE_FEES_USD: z.string().trim().min(1).optional(),
     // Show WhatsApp template fees on the usage page (#413): owner decision.
     WHATSAPP_FEES_PASS_THROUGH: z.enum(["true", "false"]).optional(),
+    // Chunk-context experiment (#623): embed title + heading with each chunk.
+    KNOWLEDGE_CHUNK_CONTEXT: z.enum(["true", "false"]).optional(),
     // The agent whose replies the dialect challenge scoreboard counts (#583).
     DIALECT_CHALLENGE_AGENT_ID: z.string().trim().min(1).optional(),
     // ISO time the challenge starts; earlier replies (staff warm-up) don't count.

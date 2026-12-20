@@ -243,3 +243,45 @@ export function chunkPages(
 
   return results;
 }
+
+/**
+ * Chunk-context experiment (#623): whether chunks are embedded with their
+ * document title and section heading in front. Off unless
+ * `KNOWLEDGE_CHUNK_CONTEXT=true`; kept off until a live eval meets the target
+ * (dialect grounding +3 points, no slice down more than 2).
+ */
+export const isChunkContextEnabled = (
+  source: Readonly<Record<string, string | undefined>> = process.env,
+) => source.KNOWLEDGE_CHUNK_CONTEXT?.trim().toLowerCase() === "true";
+
+/** Whether a source's vectors were embedded with chunk context (#623). */
+export function hasChunkContextMark(
+  metadata: Record<string, unknown> | null | undefined,
+): boolean {
+  return metadata?.chunkContext === true;
+}
+
+/**
+ * The text a chunk is embedded as: its content, prefixed with the document
+ * title and section heading when the experiment is on. Only the vector
+ * changes; the stored chunk (and what the model is shown) stays the content.
+ * A file extension is dropped from the title; a heading the content already
+ * starts with, or one equal to the title, is not repeated.
+ */
+export function chunkEmbeddingText(
+  content: string,
+  context: { title?: string | null; heading?: string | null },
+  enabled: boolean = isChunkContextEnabled(),
+): string {
+  if (!enabled) return content;
+  const title = context.title
+    ?.trim()
+    .replace(/\.[a-z0-9]{1,5}$/i, "")
+    .trim();
+  const heading = context.heading?.trim();
+  const lines: string[] = [];
+  if (title) lines.push(title);
+  if (heading && heading !== title && !content.trimStart().startsWith(heading))
+    lines.push(heading);
+  return lines.length === 0 ? content : `${lines.join("\n")}\n\n${content}`;
+}

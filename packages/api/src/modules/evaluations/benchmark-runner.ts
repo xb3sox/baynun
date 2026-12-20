@@ -41,7 +41,7 @@ import {
   createGroundingRefusalGuard,
   DEFAULT_REFUSAL_PHRASE,
 } from "../chat/refusal-guard";
-import { estimateTokens } from "../knowledge/chunker";
+import { chunkEmbeddingText, estimateTokens } from "../knowledge/chunker";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
@@ -925,6 +925,8 @@ export async function seedEvalWorkspace(input: {
   label: string;
   sourceName: string;
   chunks: ArabicKnowledgeChunk[];
+  /** #623: embed title + heading with each chunk; default: the env flag. */
+  chunkContext?: boolean;
 }): Promise<void> {
   const { runId, orgId, agentId, sourceId, chunks } = input;
   const slug = input.label.toLowerCase().replace(/\s+/g, "-");
@@ -946,7 +948,17 @@ export async function seedEvalWorkspace(input: {
 
   const embedResult = await embedder.generateEmbeddings({
     workspaceId: orgId,
-    texts: chunks.map((c) => c.content),
+    // #623: the chunk-context experiment, when on, embeds title + heading.
+    texts: chunks.map((c) =>
+      chunkEmbeddingText(
+        c.content,
+        {
+          title: input.sourceName,
+          heading: c.heading,
+        },
+        input.chunkContext,
+      ),
+    ),
     dimensions: embedder.getDimensions(),
   });
 
@@ -1041,6 +1053,8 @@ export async function runArabicDialectBenchmark(
     model?: string;
     /** First-turn query rewrite as in the chat (issue #616); default on. */
     queryRewrite?: boolean;
+    /** #623: embed title + heading with each chunk; default: the env flag. */
+    chunkContext?: boolean;
     /** Live spend cap (#602/#604): n dialect cases (spread over dialects) and the first n clarify cases. */
     maxCases?: number;
     /** Token cap: the gateway must be wrapped with it; rewrites are charged here. */
@@ -1089,6 +1103,7 @@ export async function runArabicDialectBenchmark(
       label: "Arabic Dialect",
       sourceName: dataset.knowledgeBase,
       chunks,
+      chunkContext: options.chunkContext,
     });
 
     const rewrites: Array<{ status: string; latencyMs: number }> = [];
