@@ -14,6 +14,7 @@ const {
   ownSeat,
   takeSeat,
   deletedDiscounts,
+  trueUps,
 } = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   reserve: vi.fn<
@@ -25,10 +26,14 @@ const {
   seatUpdates: [] as Record<string, unknown>[],
   // Rows each seat `update ... returning` finds, in call order (default 1).
   updateResults: [] as number[],
-  ownSeat: vi.fn<() => Promise<{ seat: number } | null>>(),
+  ownSeat:
+    vi.fn<
+      () => Promise<{ seat: number; startsAt?: Date; endsAt?: Date } | null>
+    >(),
   takeSeat:
     vi.fn<() => Promise<{ seat: number; startsAt?: Date | null } | null>>(),
   deletedDiscounts: [] as string[],
+  trueUps: [] as Record<string, unknown>[],
 }));
 
 vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
@@ -72,6 +77,22 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
       deleteDiscount: (id: string) => {
         deletedDiscounts.push(id);
         return Promise.resolve({ deleted: true });
+      },
+    },
+    invoices: {
+      create: (params: Record<string, unknown>) => {
+        trueUps.push({ invoice: params });
+        return Promise.resolve({ id: "in_true_up" });
+      },
+      finalizeInvoice: (id: string) => {
+        trueUps.push({ finalized: id });
+        return Promise.resolve({ id });
+      },
+    },
+    invoiceItems: {
+      create: (params: Record<string, unknown>) => {
+        trueUps.push({ item: params });
+        return Promise.resolve({ id: "ii_true_up" });
       },
     },
     promotionCodes: {
@@ -142,6 +163,9 @@ const { checkout, checkoutStatusChangeHandler } =
   await vi.importActual<StripeCheckout>(
     "../../../billing/web/src/providers/stripe/checkout",
   );
+const { trueUpFoundingInvoice } = await vi.importActual<{
+  trueUpFoundingInvoice: (invoice: object) => Promise<number>;
+}>("../../../billing/web/src/providers/stripe/founding");
 const { foundingCouponId } = await vi.importActual<{
   foundingCouponId: (planId: string) => string;
 }>("../../../billing/web/src/providers/stripe/founding");
@@ -158,6 +182,9 @@ const buy = (variant: string, code?: string) =>
     redirect: { success: "https://s.test", cancel: "https://c.test" },
   });
 
+/** A Stripe timestamp (seconds) for an ISO date. */
+const at = (iso: string) => new Date(iso).getTime() / 1000;
+
 const lastSession = () => sessions.at(-1)!;
 
 describe("Founding-50 at Stripe checkout (#942)", () => {
@@ -167,6 +194,7 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     reserve.mockReset();
     updateResults.length = 0;
     deletedDiscounts.length = 0;
+    trueUps.length = 0;
     ownSeat.mockReset().mockResolvedValue(null);
     takeSeat.mockReset().mockResolvedValue(null);
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -198,6 +226,10 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     // The checkout is payable only while its reservation holds the seat.
     expect(session.expires_at).toBe((NOW.getTime() + 20 * HOUR) / 1000);
     expect(session.metadata).toEqual({ founding: "starter-month-usd" });
+    // The subscription carries it too, so its invoices can be trued up.
+    expect(session.subscription_data).toEqual({
+      metadata: { founding: "starter-month-usd" },
+    });
   });
 
   it("prices a yearly checkout's period as a year", async () => {
@@ -325,5 +357,84 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     await checkoutStatusChangeHandler(paid);
     expect(takeSeat).not.toHaveBeenCalled();
     expect(deletedDiscounts).toEqual([]);
+  });
+
+  describe("true-up past the 24-month window", () => {
+    const SEAT_ENDS = new Date("2028-12-20T00:00:00Z");
+    const DAY = 24 * 60 * 60;
+    const invoice = (
+      start: string,
+      end: string,
+      metadata: Record<string, string> = { founding: "starter-year-usd" },
+    ) => ({
+      id: "in_year",
+      customer: "cus",
+      currency: "usd",
+      parent: {
+        subscription_details: { subscription: "sub_year", metadata },
+      },
+      lines: {
+        data: [
+          {
+            period: { start: at(start), end: at(end) },
+            discount_amounts: [{ amount: 19_500, discount: "di_1" }],
+          },
+        ],
+      },
+    });
+
+    beforeEach(() => {
+      ownSeat.mockResolvedValue({ seat: 1, startsAt: NOW, endsAt: SEAT_ENDS });
+    });
+
+    it("late monthly -> yearly switch: bills back the discount past month 24", async () => {
+      // Switched one month before the window ends: 11 of 12 months are past it.
+      const amount = await trueUpFoundingInvoice(
+        invoice("2028-11-20T00:00:00Z", "2029-11-20T00:00:00Z"),
+      );
+      const share =
+        (at("2029-11-20T00:00:00Z") - at("2028-12-20T00:00:00Z")) / (365 * DAY);
+      expect(amount).toBe(Math.round(19_500 * share));
+      expect(trueUps).toEqual([
+        { invoice: expect.objectContaining({ customer: "cus" }) },
+        {
+          item: expect.objectContaining({
+            invoice: "in_true_up",
+            amount,
+            currency: "usd",
+          }),
+        },
+        { finalized: "in_true_up" },
+      ]);
+      // Later invoices are at list price.
+      expect(deletedDiscounts).toEqual(["sub_year"]);
+    });
+
+    it("a yearly period inside the window keeps its discount", async () => {
+      expect(
+        await trueUpFoundingInvoice(
+          invoice("2027-12-20T00:00:00Z", "2028-12-20T00:00:00Z"),
+        ),
+      ).toBe(0);
+      expect(trueUps).toEqual([]);
+      expect(deletedDiscounts).toEqual([]);
+    });
+
+    it("a period ending within the month-end margin stays founding", async () => {
+      expect(
+        await trueUpFoundingInvoice(
+          invoice("2028-11-23T00:00:00Z", "2028-12-23T00:00:00Z"),
+        ),
+      ).toBe(0);
+    });
+
+    it("ignores invoices of non-founding subscriptions", async () => {
+      expect(
+        await trueUpFoundingInvoice(
+          invoice("2028-11-20T00:00:00Z", "2029-11-20T00:00:00Z", {}),
+        ),
+      ).toBe(0);
+      expect(ownSeat).not.toHaveBeenCalled();
+    });
   });
 });

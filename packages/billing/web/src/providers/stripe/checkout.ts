@@ -230,10 +230,17 @@ export const checkout = async ({
       ],
       success_url: redirect.success,
       cancel_url: redirect.cancel,
-      ...("trialDays" in variant && variant.trialDays
+      ...(("trialDays" in variant && variant.trialDays) || founding
         ? {
             subscription_data: {
-              trial_period_days: variant.trialDays,
+              ...("trialDays" in variant &&
+                variant.trialDays && {
+                  trial_period_days: variant.trialDays,
+                }),
+              // Marks a founding subscription's invoices for the true-up.
+              ...(founding && {
+                metadata: { [FOUNDING_METADATA_KEY]: variant.id },
+              }),
             },
           }
         : {}),

@@ -1,18 +1,22 @@
 import dayjs from "dayjs";
 
 import { FOUNDING_OFFER } from "@workspace/billing";
+import { getCustomerByExternalId } from "@workspace/billing/server";
 import { and, eq, isNull } from "@workspace/db";
 import { foundingSeat } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import {
+  FOUNDING_END_MARGIN_MS,
   foundingSeatOf,
   planOfVariant,
   reserveFoundingCheckout,
   takeSeat,
 } from "../moyasar/founding";
 import { stripe } from "./sdk";
+
+import type { Stripe } from "stripe";
 
 /**
  * Founding-50 on Stripe (#942), with the same seats as Moyasar (#689): a
@@ -123,4 +127,99 @@ export const startStripeFoundingSeat = async ({
     `[stripe] founding checkout ${sessionId} paid with no seat to take; coupon removed, renewals at list price`,
   );
   await stripe().subscriptions.deleteDiscount(subscriptionId);
+};
+
+/**
+ * The founding discount on a paid invoice's time past the seat's window
+ * (#942): a monthly -> yearly switch in the portal, or a yearly renewal,
+ * can bill a period ending after month 24 while the coupon still runs.
+ * Stripe has already charged that invoice, so the discount on the time
+ * after `seat.endsAt` is billed back pro rata on a new invoice and the
+ * coupon is removed (later invoices at list price). Periods ending within
+ * `FOUNDING_END_MARGIN_MS` of the window stay founding, as on Moyasar.
+ * Returns the amount billed back (0 when none).
+ */
+export const trueUpFoundingInvoice = async (
+  invoice: Stripe.Invoice,
+): Promise<number> => {
+  const details = invoice.parent?.subscription_details;
+  const subscriptionId =
+    typeof details?.subscription === "string"
+      ? details.subscription
+      : details?.subscription?.id;
+  const customerId =
+    typeof invoice.customer === "string"
+      ? invoice.customer
+      : invoice.customer?.id;
+  if (
+    !invoice.id ||
+    !subscriptionId ||
+    !customerId ||
+    !details?.metadata?.[FOUNDING_METADATA_KEY]
+  ) {
+    return 0;
+  }
+  const customer = await getCustomerByExternalId(customerId);
+  if (!customer) return 0;
+  const seat = await db.transaction((tx) =>
+    foundingSeatOf(tx, customer.referenceId),
+  );
+  if (!seat?.endsAt) return 0;
+
+  const amount = overDiscount(invoice.lines.data, seat.endsAt.getTime());
+  if (amount <= 0) return 0;
+
+  const description = `Founding-50 discount beyond the ${FOUNDING_OFFER.months}-month window (invoice ${invoice.id})`;
+  const trueUp = await stripe().invoices.create(
+    {
+      customer: customerId,
+      collection_method: "charge_automatically",
+      auto_advance: true,
+      pending_invoice_items_behavior: "exclude",
+      description,
+      metadata: { [FOUNDING_METADATA_KEY]: invoice.id },
+    },
+    { idempotencyKey: `founding-true-up-${invoice.id}` },
+  );
+  await stripe().invoiceItems.create(
+    {
+      customer: customerId,
+      invoice: trueUp.id,
+      amount,
+      currency: invoice.currency,
+      description,
+    },
+    { idempotencyKey: `founding-true-up-item-${invoice.id}` },
+  );
+  await stripe().invoices.finalizeInvoice(trueUp.id);
+  try {
+    await stripe().subscriptions.deleteDiscount(subscriptionId);
+  } catch (e) {
+    logger.warn(`[stripe] founding coupon of ${subscriptionId} not removed`, e);
+  }
+  logger.info(
+    `[stripe] founding true-up of ${amount} ${invoice.currency} for invoice ${invoice.id}`,
+  );
+  return amount;
+};
+
+/**
+ * The discount on each line's time after `seatEndsAt`, for lines whose
+ * period ends past the window (plus margin). A founding subscription
+ * carries no other discount (the coupon replaces a typed code).
+ */
+const overDiscount = (lines: Stripe.InvoiceLineItem[], seatEndsAt: number) => {
+  let total = 0;
+  for (const line of lines) {
+    const start = line.period.start * 1000;
+    const end = line.period.end * 1000;
+    if (end <= seatEndsAt + FOUNDING_END_MARGIN_MS || end <= start) continue;
+    const discounted = (line.discount_amounts ?? []).reduce(
+      (sum, d) => sum + d.amount,
+      0,
+    );
+    const share = (end - Math.max(start, seatEndsAt)) / (end - start);
+    total += Math.round(discounted * Math.min(1, share));
+  }
+  return total;
 };
