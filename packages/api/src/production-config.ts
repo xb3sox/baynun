@@ -69,7 +69,6 @@ export const CI_FIXTURE_SECRETS: readonly string[] = [
  */
 export const LOCAL_STACK_SAMPLES: readonly string[] = [
   "baynun_local_dev",
-  "wasil_local_dev",
 ];
 
 /**
