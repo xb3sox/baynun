@@ -175,11 +175,11 @@ export const findKeyboardIssues = async (page: Page) => {
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
     // Rings that fade in (`transition-all`) would read as missing when
-    // measured right after Tab. A constructed sheet is not subject to CSP.
+    // measured right after Tab. Transitions only: some UI waits for an
+    // `animationend` before it becomes focusable. A constructed sheet is
+    // not subject to CSP.
     const still = new CSSStyleSheet();
-    still.replaceSync(
-      "*,*::before,*::after{transition:none!important;animation:none!important}",
-    );
+    still.replaceSync("*,*::before,*::after{transition:none!important}");
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
   });
 
