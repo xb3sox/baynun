@@ -22,7 +22,7 @@
      links, the logo, footer links) gets the solid ring, not the browser's
      thin default. Components with their own focus utilities override it. */
   :focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--color-ring, currentColor);
     outline-offset: 2px;
   }
 

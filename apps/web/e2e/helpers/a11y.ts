@@ -157,6 +157,8 @@ const findLowContrastControls = (page: Page) =>
 
 /** More stops than any page has: reaching it means focus never left a loop. */
 const MAX_TAB_STOPS = 250;
+/** Fewer stops than any real page has (skip link, logo, nav). */
+const MIN_TAB_STOPS = 3;
 
 /**
  * Keyboard pass (#946, WCAG 2.1.2, 2.4.3, 2.4.7): Tabs through the whole page
@@ -172,6 +174,13 @@ export const findKeyboardIssues = async (page: Page) => {
     // Smooth scrolling would leave a stop mid-scroll when it is measured.
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
+    // Rings that fade in (`transition-all`) would read as missing when
+    // measured right after Tab. A constructed sheet is not subject to CSP.
+    const still = new CSSStyleSheet();
+    still.replaceSync(
+      "*,*::before,*::after{transition:none!important;animation:none!important}",
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
   });
 
   for (let stop = 0; stop < MAX_TAB_STOPS; stop++) {
@@ -256,6 +265,9 @@ export const findKeyboardIssues = async (page: Page) => {
     }, stop);
 
     if (result.end) {
+      // Focus never reached the page (or barely): the walk proved nothing.
+      if (stop < MIN_TAB_STOPS)
+        issues.push(`only ${stop} Tab stops before focus left the page`);
       if (result.stuck) issues.push(`stuck on ${result.name}`);
       else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
