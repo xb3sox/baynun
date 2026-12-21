@@ -163,6 +163,7 @@ jobs:
         if: always()
         run: |
           f="$RUNNER_TEMP/resources.log"
+          [ -f "$f" ] || exit 0
           echo "peak used MB: $(grep -o 'used=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
           echo "min avail MB: $(grep -o 'avail=[0-9]*' "$f" | cut -d= -f2 | sort -n | head -1)"
           echo "peak swap MB: $(grep -o 'swap=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
