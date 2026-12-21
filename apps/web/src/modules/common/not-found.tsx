@@ -18,12 +18,20 @@ export async function NotFound({ locale }: { locale?: string } = {}) {
         </p>
       </div>
 
-      <TurboLink
-        href={pathsConfig.index}
-        className={buttonVariants({ variant: "outline" })}
-      >
-        {t("goBackHome")}
-      </TurboLink>
+      <div className="flex flex-wrap justify-center gap-3">
+        <TurboLink
+          href={pathsConfig.index}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          {t("goBackHome")}
+        </TurboLink>
+        <TurboLink
+          href={pathsConfig.marketing.docs.index}
+          className={buttonVariants({ variant: "ghost" })}
+        >
+          {t("helpGuides")}
+        </TurboLink>
+      </div>
     </main>
   );
 }

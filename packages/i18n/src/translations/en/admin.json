@@ -53,7 +53,8 @@
       "reason": "Reason",
       "count": "Stores",
       "viewAll": "See every answer"
-    }
+    },
+    "atRisk": "Stores at risk of leaving"
   },
   "users": {
     "header": {
@@ -251,7 +252,8 @@
     "belowThreshold": "Below target",
     "empty": "No AI cost or revenue this month.",
     "unattributed": "{{amount}} of revenue this month was billed to an account that is not a workspace (personal billing or a deleted workspace). It is not in the table or the totals.",
-    "approximateHistory": "Revenue so far: in the current month, revenue is counted up to now, like costs. Stripe, Lemon Squeezy and Polar store only each subscription's current plan and status, so their revenue for past months is approximate."
+    "approximateHistory": "Revenue so far: in the current month, revenue is counted up to now, like costs. Stripe, Lemon Squeezy and Polar store only each subscription's current plan and status, so their revenue for past months is approximate.",
+    "noSample": "No records for this month. Margin cannot be estimated."
   },
   "health": {
     "header": {
@@ -298,7 +300,7 @@
     "summary": "{{total}} on the list, {{confirmed}} confirmed, {{pending}} still to get the launch email.",
     "launch": {
       "cta": "Send launch email",
-      "confirm": "Send the launch email to every confirmed entry that has not had it? Up to {{batch}} go out per click.",
+      "confirm": "Send to confirmed recipients who have not received a launch email? Up to {{batch}} in this batch.",
       "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left."
     },
     "invite": "Invite",
@@ -319,7 +321,8 @@
       "pending": "Awaiting confirmation",
       "confirmed": "Confirmed",
       "invited": "Invited"
-    }
+    },
+    "confirmOne": "Send an individual invite to {{email}}?"
   },
   "challenge": {
     "header": {
@@ -385,7 +388,9 @@
     },
     "copy": "Copy link",
     "copied": "Link copied",
-    "empty": "No demo agents yet."
+    "empty": "No demo agents yet.",
+    "expiry": "Expires {{date}}",
+    "copiedFor": "Copied the demo link for {{domain}}"
   },
   "cancellations": {
     "header": {
@@ -413,6 +418,15 @@
       "resubscribed": "Skipped: paying again",
       "unsubscribed": "Skipped: unsubscribed"
     },
-    "personal": "Personal workspace"
+    "personal": "Personal workspace",
+    "sample": "Responses shown ({{total}})"
+  },
+  "directory": {
+    "customers": "Billing accounts · {{start}}–{{end}} of {{total}}",
+    "users": "User accounts · {{start}}–{{end}} of {{total}}",
+    "organizations": "Workspaces · {{start}}–{{end}} of {{total}}",
+    "empty": "No matches. Check your search and filters.",
+    "endOne": "End only this session?\n{{device}}\n{{ip}}",
+    "endAll": "End all sessions for this user ({{total}})?"
   }
 }

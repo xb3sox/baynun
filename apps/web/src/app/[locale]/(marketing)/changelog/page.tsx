@@ -84,7 +84,11 @@ export default async function ChangelogPage({
       ) : (
         <ol className="mx-auto flex w-full max-w-3xl flex-col gap-12">
           {entries.map((entry) => (
-            <li key={entry.slug} id={entry.slug} className="scroll-mt-24">
+            <li
+              key={entry.slug}
+              id={entry.slug}
+              className="target:border-primary scroll-mt-24 border-s-2 ps-5"
+            >
               <article className="flex flex-col gap-2">
                 <time
                   className="text-muted-foreground text-sm"
@@ -93,7 +97,12 @@ export default async function ChangelogPage({
                   {formatDate(entry.publishedAt, locale, "UTC")}
                 </time>
                 <h2 className="text-2xl font-semibold tracking-tight">
-                  {entry.title}
+                  <a
+                    href={`#${entry.slug}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {entry.title}
+                  </a>
                 </h2>
                 <Mdx mdx={entry.mdx} className="pb-0" />
               </article>

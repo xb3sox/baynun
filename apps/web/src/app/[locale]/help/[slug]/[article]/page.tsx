@@ -90,6 +90,14 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
           </div>
         )}
       </article>
+      {found.supportSlug && (
+        <TurboLink
+          className="text-primary mt-6 inline-flex min-h-11 items-center underline underline-offset-4"
+          href={`/chat/${encodeURIComponent(found.workspace.slug)}/${encodeURIComponent(found.supportSlug)}`}
+        >
+          {t("helpCenter.chat", { name: found.workspace.name })}
+        </TurboLink>
+      )}
     </HelpCenterShell>
   );
 }

@@ -53,7 +53,7 @@ export default async function WaitlistPage() {
           </p>
         </div>
         <LaunchButton
-          batch={WAITLIST_LAUNCH_BATCH_SIZE}
+          batch={Math.min(waitlist.launchPending, WAITLIST_LAUNCH_BATCH_SIZE)}
           disabled={waitlist.launchPending === 0}
         />
       </div>
@@ -135,6 +135,7 @@ export default async function WaitlistPage() {
                 <TableCell className={CELL}>
                   {entry.confirmedAt ? (
                     <InviteButton
+                      email={entry.email}
                       id={entry.id}
                       invited={entry.invitedAt !== null}
                     />

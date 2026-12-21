@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -12,6 +13,7 @@ import {
   CardHeader,
 } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
+import { Input } from "@workspace/ui-web/input";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
@@ -41,6 +43,12 @@ export function AgentsView() {
   });
 
   const agents = agentsQuery.data?.agents ?? [];
+  const [search, setSearch] = useState("");
+  const visible = agents.filter((item) =>
+    [item.name, item.slug].some((value) =>
+      value.toLowerCase().includes(search.trim().toLowerCase()),
+    ),
+  );
   const statsQuery = useQuery({
     ...agentQueries.queries.stats(orgId),
     enabled: !!orgId && agents.length > 0,
@@ -109,7 +117,23 @@ export function AgentsView() {
         </AgentEmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {agents.map((item) => {
+          {(agents.length > 1 || search) && (
+            <div className="md:col-span-2">
+              <Input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t("agents.searchList")}
+                aria-label={t("agents.searchList")}
+              />
+              {!visible.length && (
+                <p role="status" className="text-muted-foreground mt-2 text-sm">
+                  {t("agents.noMatches")}
+                </p>
+              )}
+            </div>
+          )}
+          {visible.map((item) => {
             const hasHostedChat =
               item.status === "active" && !!item.currentReleaseId;
             const hasWhatsApp =
@@ -138,6 +162,11 @@ export function AgentsView() {
                     </h2>
                     <CardDescription className="break-words">
                       <bdi dir="auto">{item.description || item.slug}</bdi>
+                      {item.description && agents.length > 1 && (
+                        <bdi dir="ltr" className="mt-1 block truncate">
+                          {item.slug}
+                        </bdi>
+                      )}
                     </CardDescription>
                   </div>
                   <AgentStatus status={item.status} />

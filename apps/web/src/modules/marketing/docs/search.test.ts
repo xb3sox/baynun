@@ -68,3 +68,9 @@ describe("searchDocs", () => {
     ]);
   });
 });
+
+it("matches Arabic queries with punctuation, Persian kaf and yeh", () => {
+  expect(searchDocs(docs, "الوکیل؟").map((item) => item.slug)).toEqual([
+    "add-knowledge",
+  ]);
+});

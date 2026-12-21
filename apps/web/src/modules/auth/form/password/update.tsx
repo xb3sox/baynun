@@ -14,6 +14,7 @@ import { Spinner } from "@workspace/ui-web/spinner";
 
 import { pathsConfig } from "~/config/paths";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
+import { TurboLink } from "~/modules/common/turbo-link";
 import { onPromise } from "~/utils";
 
 import { auth } from "../../lib/api";
@@ -69,11 +70,17 @@ export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
               aria-invalid={fieldState.invalid}
               aria-describedby={
                 fieldState.invalid
-                  ? "update-password-password-error"
-                  : undefined
+                  ? "update-password-hint update-password-password-error"
+                  : "update-password-hint"
               }
               disabled={form.formState.isSubmitting}
             />
+            <p
+              className="text-muted-foreground text-sm"
+              id="update-password-hint"
+            >
+              {t("account.password.update.description")}
+            </p>
             {fieldState.invalid && (
               <FieldError
                 id="update-password-password-error"
@@ -84,6 +91,14 @@ export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
         )}
       />
 
+      {resetPassword.isError && (
+        <TurboLink
+          className="text-primary underline"
+          href={pathsConfig.auth.forgotPassword}
+        >
+          {t("account.password.update.newLink")}
+        </TurboLink>
+      )}
       <Button
         type="submit"
         className="w-full"

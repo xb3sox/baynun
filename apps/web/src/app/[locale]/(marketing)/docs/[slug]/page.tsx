@@ -65,7 +65,9 @@ export default async function Page({ params }: PageParams) {
         <SectionTitle as="h1">{item.title}</SectionTitle>
         <SectionDescription>{item.description}</SectionDescription>
       </SectionHeader>
-      <Mdx mdx={item.mdx} />
+      <div className="mx-auto w-full max-w-3xl min-w-0 [&_pre]:overflow-x-auto [&_pre]:text-start [&_pre]:[direction:ltr]">
+        <Mdx mdx={item.mdx} />
+      </div>
       {item.faq.length > 0 && (
         <section
           aria-labelledby="docs-faq"
@@ -84,12 +86,18 @@ export default async function Page({ params }: PageParams) {
           </dl>
         </section>
       )}
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto flex w-full max-w-3xl flex-wrap justify-between gap-4">
         <TurboLink
           href={pathsConfig.marketing.docs.index}
           className="text-primary text-sm underline-offset-4 hover:underline"
         >
           {t("docs.back")}
+        </TurboLink>
+        <TurboLink
+          href={pathsConfig.marketing.contact}
+          className="text-primary text-sm underline underline-offset-4"
+        >
+          {t("docs.support")}
         </TurboLink>
       </div>
     </Section>

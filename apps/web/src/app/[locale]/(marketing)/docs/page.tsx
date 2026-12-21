@@ -90,6 +90,14 @@ export default async function Page({ params, searchParams }: PageProps) {
             >
               {t("docs.clear")}
             </TurboLink>
+            {!results.length && (
+              <TurboLink
+                className="text-primary inline-flex min-h-11 items-center text-sm underline"
+                href={pathsConfig.marketing.contact}
+              >
+                {t("docs.support")}
+              </TurboLink>
+            )}
           </section>
         ) : (
           Object.values(DocsCategory).map((category) => {

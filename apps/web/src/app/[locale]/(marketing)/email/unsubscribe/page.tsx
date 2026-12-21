@@ -56,7 +56,16 @@ export default async function EmailUnsubscribePage(props: {
           {t("emailUnsubscribe.back")}
         </TurboLink>
       ) : (
-        <form action={unsubscribeBillingEmailAction}>
+        <form
+          action={unsubscribeBillingEmailAction}
+          className="flex flex-wrap items-center justify-center gap-3"
+        >
+          <TurboLink
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+            href={pathsConfig.index}
+          >
+            {t("emailUnsubscribe.keep")}
+          </TurboLink>
           <input type="hidden" name="u" value={userId} />
           <input type="hidden" name="t" value={token} />
           <input type="hidden" name="locale" value={locale} />

@@ -161,6 +161,20 @@ export default async function AdminPage() {
           )}
         </AlertDescription>
       </Alert>
+      <div className="flex flex-wrap gap-x-5">
+        <TurboLink
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href={`${pathsConfig.admin.health.index}?level=at_risk`}
+        >
+          {t("admin:home.atRisk")}
+        </TurboLink>
+        <TurboLink
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href={pathsConfig.admin.waitlist.index}
+        >
+          {t("admin:waitlist.header.title")}
+        </TurboLink>
+      </div>
       <nav className="@container/stats w-full">
         <ul className="grid grid-cols-1 gap-4 @lg/stats:grid-cols-2 @2xl/stats:grid-cols-3">
           {cards.map((key) => (

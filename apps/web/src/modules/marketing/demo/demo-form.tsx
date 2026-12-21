@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -24,6 +24,7 @@ const INITIAL: DemoFormState = { error: null };
 /** Store URL in, demo agent out (issue #580). No signup. */
 export function DemoForm() {
   const { t, i18n } = useTranslation("marketing");
+  const [url, setUrl] = useState("");
   const [state, action, isPending] = useActionState(createDemoAction, INITIAL);
 
   return (
@@ -36,6 +37,8 @@ export function DemoForm() {
         <Input
           id={`${ID}-store`}
           name="storeUrl"
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
           type="text"
           inputMode="url"
           dir="ltr"
@@ -44,18 +47,26 @@ export function DemoForm() {
           required
           maxLength={2048}
           aria-invalid={state.error ? true : undefined}
-          aria-describedby={`${ID}-note`}
+          aria-describedby={
+            state.error ? `${ID}-note ${ID}-error` : `${ID}-note`
+          }
           placeholder={t("demo.form.storeUrlPlaceholder")}
           disabled={isPending}
         />
         <FieldDescription id={`${ID}-note`}>
           {t("demo.form.note")}
         </FieldDescription>
-        {state.error && <FieldError role="alert">{state.error}</FieldError>}
+        {state.error && (
+          <FieldError id={`${ID}-error`} role="alert">
+            {state.error}
+          </FieldError>
+        )}
       </Field>
       <Button type="submit" size="lg" disabled={isPending}>
         {isPending ? <Spinner /> : <Icons.Bot aria-hidden />}
-        {t("demo.form.submit")}
+        <span aria-live="polite">
+          {isPending ? t("demo.form.pending") : t("demo.form.submit")}
+        </span>
       </Button>
     </form>
   );

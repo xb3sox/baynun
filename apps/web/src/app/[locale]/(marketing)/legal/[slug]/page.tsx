@@ -96,7 +96,9 @@ export default async function Page({ params }: PageParams) {
                 </AlertDescription>
               </Alert>
             )}
-            <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
+            <div lang={item.locale} dir={item.locale === "ar" ? "rtl" : "ltr"}>
+              <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
+            </div>
           </div>
         </div>
       </div>
@@ -130,7 +132,7 @@ const TableOfContents = ({
   return (
     <nav aria-label={title} className="lg:sticky lg:top-24 lg:self-start">
       <details className="rounded-lg border p-2 lg:hidden">
-        <summary className="cursor-pointer px-2 py-1.5 text-sm font-medium">
+        <summary className="min-h-11 cursor-pointer px-2 py-1.5 py-2 text-sm font-medium">
           {title}
         </summary>
         <div className="mt-2">{links}</div>

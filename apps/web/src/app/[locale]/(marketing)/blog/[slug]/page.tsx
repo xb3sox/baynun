@@ -36,10 +36,13 @@ dayjs.extend(duration);
 
 export default async function Page({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ tag?: string }>;
   params: Promise<{ slug: string; locale: string }>;
 }) {
   const { slug, locale } = await params;
+  const { tag } = await searchParams;
   const item = getContentItemBySlug({
     collection: CollectionType.BLOG,
     slug,
@@ -124,6 +127,16 @@ export default async function Page({
       </SectionHeader>
 
       <Mdx mdx={item.mdx} />
+      <TurboLink
+        className="text-primary inline-flex min-h-11 items-center underline underline-offset-4"
+        href={
+          tag && item.tags.some((value) => value === tag)
+            ? `${BLOG_PREFIX}?tag=${encodeURIComponent(tag)}`
+            : BLOG_PREFIX
+        }
+      >
+        {t("blog.back")}
+      </TurboLink>
     </Section>
   );
 }

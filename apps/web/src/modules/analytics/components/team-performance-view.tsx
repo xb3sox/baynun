@@ -128,6 +128,18 @@ export async function TeamPerformanceView({
           timeZone: formatTimeZone(range.timeZone, locale),
         })}
       </p>
+      <p className="bg-muted rounded-lg p-3 text-sm">
+        {t("analytics.team.coverage", {
+          people: formatCount(report.staff.length, locale),
+          reviews: formatCount(
+            report.staff.reduce(
+              (sum, row) => sum + row.csat.up + row.csat.down,
+              0,
+            ),
+            locale,
+          ),
+        })}
+      </p>
       <PerformanceTable
         t={t}
         locale={locale}
@@ -245,6 +257,11 @@ function PerformanceTable({
                       <Timing t={t} locale={locale} timing={row.resolution} />
                     </TableCell>
                     <TableCell className="pe-4 text-end tabular-nums sm:pe-5">
+                      {ratings > 0 && ratings < 5 && (
+                        <span className="text-muted-foreground block text-xs">
+                          {t("analytics.team.smallSample")}
+                        </span>
+                      )}
                       {ratings > 0 ? (
                         <Stacked
                           value={formatShare(row.csat.up, ratings, locale)}

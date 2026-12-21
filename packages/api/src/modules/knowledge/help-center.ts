@@ -1,7 +1,12 @@
 import * as z from "zod";
 
 import { and, asc, eq, sql } from "@workspace/db";
-import { dataSource, documentChunk, organization } from "@workspace/db/schema";
+import {
+  agent,
+  dataSource,
+  documentChunk,
+  organization,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import {
   HELP_ARTICLE_SLUG_MAX_CHARS,
@@ -255,6 +260,35 @@ export interface HelpCenterWorkspace {
   id: string;
   name: string;
   slug: string;
+}
+
+/** Only route support to the active, published agent of public sources in
+ * this workspace. Ambiguous centers must not pick an arbitrary agent. */
+export async function publicSupportSlug(
+  workspaceId: string,
+  articleSlug?: string,
+) {
+  const matches = await db
+    .selectDistinct({ slug: agent.slug })
+    .from(dataSource)
+    .innerJoin(
+      agent,
+      and(
+        eq(agent.workspaceId, dataSource.workspaceId),
+        eq(agent.id, dataSource.agentId),
+      ),
+    )
+    .where(
+      and(
+        eq(dataSource.workspaceId, workspaceId),
+        publishedItem,
+        articleSlug ? eq(dataSource.publicSlug, articleSlug) : undefined,
+        eq(agent.status, "active"),
+        sql`${agent.currentReleaseId} IS NOT NULL`,
+      ),
+    )
+    .limit(2);
+  return matches.length === 1 ? (matches[0]?.slug ?? null) : null;
 }
 
 /** The workspace behind a public help center address, or null. */

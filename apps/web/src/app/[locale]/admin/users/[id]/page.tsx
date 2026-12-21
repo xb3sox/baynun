@@ -76,8 +76,30 @@ export default async function UserPage({
       <UserHeader id={id} />
       <UserDetails id={id} />
       <div className="mt-4 flex w-full flex-col gap-10">
-        {sections.map(({ label, component }) => (
-          <section key={label} className="flex w-full flex-col gap-4">
+        <div className="flex flex-wrap gap-2">
+          {sections.map(({ label }, index) => (
+            <a
+              className="bg-muted inline-flex min-h-11 items-center rounded-lg px-3 text-sm hover:underline"
+              key={label}
+              href={`#account-section-${index}`}
+            >
+              {label}
+            </a>
+          ))}
+          <a
+            href="#user-sessions"
+            className="bg-muted inline-flex min-h-11 items-center rounded-lg px-3 text-sm hover:underline"
+          >
+            {t("sessions")}
+          </a>
+        </div>
+        {sections.map(({ label, component }, index) => (
+          <section
+            key={label}
+            id={`account-section-${index}`}
+            tabIndex={-1}
+            className="target:border-primary flex w-full scroll-mt-24 flex-col gap-4 target:border-s-2 target:ps-4"
+          >
             <header>
               <h3 className="text-xl font-semibold tracking-tight">{label}</h3>
             </header>

@@ -40,6 +40,11 @@ export default async function CancellationsPage() {
     schema: getCancellationsResponseSchema,
   })();
 
+  const totals = new Map<(typeof rows)[number]["reason"], number>();
+  for (const { reason } of rows)
+    totals.set(reason, (totals.get(reason) ?? 0) + 1);
+  const oldest = rows.at(-1);
+  const newest = rows.at(0);
   return (
     <>
       <div>
@@ -51,6 +56,33 @@ export default async function CancellationsPage() {
         </p>
       </div>
 
+      {oldest && newest && (
+        <section className="rounded-lg border p-4">
+          <h2 className="text-sm font-semibold">
+            {t("admin:cancellations.sample", { total: rows.length })} ·{" "}
+            <bdi dir="ltr">
+              {riyadhDate(oldest.createdAt)} – {riyadhDate(newest.createdAt)}
+            </bdi>
+          </h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            {Array.from(totals)
+              .sort((a, b) => b[1] - a[1])
+              .map(([key, count]) => (
+                <div key={key} className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    {t(`billing:settings.cancel.reasons.${key}`)}
+                  </dt>
+                  <dd className="tabular-nums">
+                    <bdi>
+                      {count} / {rows.length}
+                    </bdi>{" "}
+                    · <bdi>{Math.round((100 * count) / rows.length)}%</bdi>
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        </section>
+      )}
       <div className="rounded-lg border" data-testid="admin-cancellations">
         <Table className="table-fixed">
           <TableCaption className="mt-0 caption-top p-3 text-start font-medium">

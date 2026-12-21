@@ -195,7 +195,20 @@ function Contacts({
           ) : null
         }
       />
-
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span
+          aria-current="page"
+          className="bg-muted rounded-lg p-3 font-medium"
+        >
+          {t("contacts.title")}
+        </span>
+        <Link
+          href={paths.leads}
+          className="text-primary inline-flex min-h-11 items-center px-3 underline underline-offset-4"
+        >
+          {t("leads.title")}
+        </Link>
+      </div>{" "}
       <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchField
@@ -352,7 +365,6 @@ function Contacts({
           ) : null}
         </div>
       </Card>
-
       {query.isError ? (
         <AgentEmptyState
           icon={<Icons.TriangleAlert />}
@@ -403,7 +415,6 @@ function Contacts({
           ) : null}
         </>
       )}
-
       {isAdmin ? (
         <>
           <FieldsDialog

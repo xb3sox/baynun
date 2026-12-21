@@ -108,3 +108,30 @@ test("ar: registration distinguishes missing and invalid values", async ({
     "استخدم 8 أحرف على الأقل.",
   );
 });
+
+for (const locale of ["ar", "en"] as const) {
+  test(`${locale}: recover from an expired link without exposing the internal error`, async ({
+    page,
+  }) => {
+    const health = watchPageHealth(page);
+    await page.goto(
+      localized(pathsConfig.auth.error, locale) + "?error=internal_fixture",
+    );
+    await expect(page.locator("body")).not.toContainText("internal_fixture");
+    await expect(
+      page
+        .locator(`a[href="${localized(pathsConfig.auth.login, locale)}"]`)
+        .first(),
+    ).toBeVisible();
+    await page.goto(localized(pathsConfig.auth.updatePassword, locale));
+    await expect(page.locator("#update-password-password")).toHaveCount(0);
+    await page
+      .locator(
+        `a[href="${localized(pathsConfig.auth.forgotPassword, locale)}"]`,
+      )
+      .first()
+      .click();
+    await expect(page.locator("#forgot-password-email")).toBeVisible();
+    expect(health.errors).toEqual([]);
+  });
+}

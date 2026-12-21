@@ -5,6 +5,7 @@ import { helpCenterPath } from "@workspace/shared/utils";
 
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata, noindexMetadata } from "~/lib/metadata";
+import { TurboLink } from "~/modules/common/turbo-link";
 import { HelpCenterShell } from "~/modules/help-center/components/help-center-shell";
 import { HelpItemList } from "~/modules/help-center/components/help-item-list";
 import { getHelpCenter } from "~/modules/help-center/lib/help-center";
@@ -82,7 +83,23 @@ export default async function HelpCenterPage({
               kindLabel={kindLabel}
             />
           ) : (
-            <p className="text-muted-foreground">{t("helpCenter.noResults")}</p>
+            <div className="bg-muted flex flex-col items-start gap-2 rounded-lg p-4">
+              <p role="status">{t("helpCenter.noResults")}</p>
+              {center.supportSlug && (
+                <TurboLink
+                  className="text-primary inline-flex min-h-11 items-center underline"
+                  href={`/chat/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(center.supportSlug)}`}
+                >
+                  {t("helpCenter.chat", { name: center.workspace.name })}
+                </TurboLink>
+              )}
+              <TurboLink
+                className="text-primary inline-flex min-h-11 items-center underline"
+                href={helpCenterPath(workspaceSlug)}
+              >
+                {t("helpCenter.clear")}
+              </TurboLink>
+            </div>
           )}
         </section>
       )}

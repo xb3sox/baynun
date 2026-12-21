@@ -18,7 +18,8 @@
       "billing": "Billing",
       "security": "Security and privacy",
       "dev": "Developers"
-    }
+    },
+    "support": "Contact support"
   },
   "legal": {
     "label": "Legal",
@@ -778,5 +779,7 @@
       "failed": "Failed payments or past-due subscriptions: {{count}}"
     }
   },
-  "dangerZone": "Danger zone"
+  "dangerZone": "Danger zone",
+  "helpGuides": "Help center",
+  "personalBilling": "These charges belong to the personal account for {{name}}. Each workspace is billed separately."
 }

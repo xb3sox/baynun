@@ -108,13 +108,10 @@ export default async function HealthPage(props: {
         ))}
       </nav>
 
-      <section
-        aria-labelledby="health-weights"
-        className="rounded-lg border p-4"
-      >
-        <h2 id="health-weights" className="mb-2 text-sm font-medium">
+      <details className="rounded-lg border p-4">
+        <summary className="cursor-pointer py-2 text-sm font-medium">
           {t("health.weights")}
-        </h2>
+        </summary>
         <dl className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
           {SIGNALS.map((signal) => (
             <div key={signal} className="flex justify-between gap-2">
@@ -129,7 +126,7 @@ export default async function HealthPage(props: {
             </div>
           ))}
         </dl>
-      </section>
+      </details>
 
       <div className="rounded-lg border" data-testid="health-table">
         <Table className="table-fixed">

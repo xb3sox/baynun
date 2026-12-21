@@ -39,7 +39,7 @@ export const FinalCta = async () => {
           <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
             <CtaButton
               initialSession={session}
-              label={t("landing.final.cta")}
+              label={t("landing.hero.primaryCta")}
               className={buttonVariants({
                 size: "lg",
                 className: `bg-(--stage-indigo-ink) text-base text-(--stage-indigo) hover:bg-white ${onStage}`,

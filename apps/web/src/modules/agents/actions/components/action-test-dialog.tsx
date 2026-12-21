@@ -109,7 +109,7 @@ export function ActionTestDialog({
 
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {t("agents.actions.test.title", {
@@ -123,6 +123,14 @@ export function ActionTestDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {action && (
+          <div className="bg-muted flex min-w-0 flex-col gap-1 rounded-lg p-3 text-sm">
+            <strong>{t("agents.actions.test.destination")}</strong>
+            <bdi dir="ltr" className="font-mono wrap-anywhere">
+              {action.config.method} {action.config.urlTemplate}
+            </bdi>
+          </div>
+        )}
         <form
           id="action-test-form"
           noValidate
@@ -176,6 +184,17 @@ export function ActionTestDialog({
             <AlertTitle>{t("agents.actions.test.confirmTitle")}</AlertTitle>
             <AlertDescription>
               {t("agents.actions.test.confirmDescription")}
+              {params.length > 0 && (
+                <ul className="list-disc ps-4">
+                  {params
+                    .filter((param) => values[param.key]?.trim())
+                    .map((param) => (
+                      <li key={param.key}>
+                        <bdi dir="ltr">{param.key}</bdi>
+                      </li>
+                    ))}
+                </ul>
+              )}
             </AlertDescription>
           </Alert>
         )}

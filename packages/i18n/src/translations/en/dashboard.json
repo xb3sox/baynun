@@ -321,7 +321,9 @@
         "title": "Team performance did not load",
         "description": "Your data is safe. Check your connection, then try again.",
         "retry": "Try again"
-      }
+      },
+      "coverage": "Staff listed · {{people}}. Ratings across individual rows · {{reviews}}.",
+      "smallSample": "Fewer than five ratings"
     }
   },
   "agents": {
@@ -769,7 +771,8 @@
         "canvasLabel": "Flow canvas",
         "canvasHint": "Drag from a dot to connect two steps, or pick the next step in the panel. Select a step to edit it; press Delete to remove it.",
         "problemsTitle": "Fix these before saving:",
-        "problemIn": "{{step}}: {{problem}}"
+        "problemIn": "{{step}}: {{problem}}",
+        "undo": "Undo"
       },
       "nodes": {
         "start": "Start",
@@ -1632,7 +1635,8 @@
           "string": "Enter a value.",
           "number": "Enter a number.",
           "boolean": "Enter true or false."
-        }
+        },
+        "destination": "External request destination"
       },
       "secrets": {
         "title": "API keys",
@@ -1718,7 +1722,8 @@
       "answerError": "The answer was not added. Try again.",
       "ignored": "Question ignored.",
       "ignoreError": "The question was not ignored. Try again.",
-      "open": "Review unanswered questions"
+      "open": "Review unanswered questions",
+      "confirmIgnore": "Remove this question from the queue?\n{{question}}"
     },
     "scrollToLatest": "Jump to the latest message",
     "health": {
@@ -1873,7 +1878,8 @@
         "livePassed": "Live: passed",
         "liveFailed": "Live: failed",
         "errored": "Not compared (couldn't be played): {{errored}}"
-      }
+      },
+      "jumpResults": "Jump to latest results"
     },
     "identity": {
       "title": "Identity verification",
@@ -1925,7 +1931,9 @@
       "testChat": "Test chat",
       "testingLive": "Testing live version {{number}}",
       "testingDraft": "Testing draft {{number}}"
-    }
+    },
+    "searchList": "Search by agent name or slug",
+    "noMatches": "No matching agents. Try another name."
   },
   "inbox": {
     "title": "Inbox",
@@ -2990,7 +2998,8 @@
         "no_channel": "The customer was not told: there is no way to reach them on this channel. Let them know yourself.",
         "send_failed": "The customer was not told: the message could not be delivered. Let them know yourself."
       }
-    }
+    },
+    "nextLoaded": "Next time in the loaded results"
   },
   "missions": {
     "title": "Missions",
@@ -4503,6 +4512,11 @@
       "invalidTransition": "not possible in the conversation's current state",
       "failed": "something went wrong",
       "other": "it could not apply"
+    },
+    "preview": {
+      "enabled": "After saving, this rule runs on matching events",
+      "disabled": "This rule will be off after saving",
+      "all": "All matches, with no extra conditions"
     }
   }
 }

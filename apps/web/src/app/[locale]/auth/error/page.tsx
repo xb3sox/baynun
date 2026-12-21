@@ -4,12 +4,7 @@ import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
 import { TurboLink } from "~/modules/common/turbo-link";
 
-const AuthError = async ({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) => {
-  const { error } = await searchParams;
+const AuthError = async () => {
   const { t } = await getTranslation({ ns: ["common", "auth"] });
 
   return (
@@ -22,15 +17,13 @@ const AuthError = async ({
         {t("error.general")}
       </h1>
 
-      {error && (
-        <code className="bg-muted rounded-md px-2 py-0.5 font-mono">
-          {error}
-        </code>
-      )}
+      <p className="text-muted-foreground max-w-sm text-center" role="alert">
+        {t("auth:login.recovery")}
+      </p>
 
       <TurboLink
         href={pathsConfig.auth.login}
-        className="text-muted-foreground hover:text-primary mt-3 inline-flex min-h-8 items-center text-sm font-medium underline underline-offset-4"
+        className="text-muted-foreground hover:text-primary mt-3 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
       >
         {t("goToLogin")}
       </TurboLink>

@@ -146,26 +146,32 @@ export default async function MarginsPage(props: {
         </Alert>
       )}
 
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {TOTALS.map((key) => (
-          <div key={key} className="rounded-lg border p-4">
+      {report.rows.length === 0 ? (
+        <p role="status" className="bg-muted rounded-lg p-4">
+          {t("margins.noSample")}
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {TOTALS.map((key) => (
+            <div key={key} className="rounded-lg border p-4">
+              <dt className="text-muted-foreground text-sm">
+                {t(`margins.columns.${key}`)}
+              </dt>
+              <dd className="font-mono text-xl font-bold">
+                <bdi>{money.format(report.totals[key])}</bdi>
+              </dd>
+            </div>
+          ))}
+          <div className="rounded-lg border p-4">
             <dt className="text-muted-foreground text-sm">
-              {t(`margins.columns.${key}`)}
+              {t("margins.columns.marginPercent")}
             </dt>
             <dd className="font-mono text-xl font-bold">
-              {money.format(report.totals[key])}
+              {percent(report.totals.marginPercent)}
             </dd>
           </div>
-        ))}
-        <div className="rounded-lg border p-4">
-          <dt className="text-muted-foreground text-sm">
-            {t("margins.columns.marginPercent")}
-          </dt>
-          <dd className="font-mono text-xl font-bold">
-            {percent(report.totals.marginPercent)}
-          </dd>
-        </div>
-      </dl>
+        </dl>
+      )}
 
       <p className="text-muted-foreground text-sm">
         {t("margins.approximateHistory")}
@@ -227,7 +233,7 @@ export default async function MarginsPage(props: {
                     key={key}
                     className={cn(CELL, "text-end font-mono")}
                   >
-                    {money.format(row[key])}
+                    <bdi>{money.format(row[key])}</bdi>
                     {key === "whatsappFeesUsd" && row.whatsappMessages > 0 && (
                       <span className="text-muted-foreground block text-xs">
                         {t("margins.messages", {
@@ -240,7 +246,7 @@ export default async function MarginsPage(props: {
                 ))}
                 <TableCell className={cn(CELL, "text-end")}>
                   <span className="font-mono">
-                    {percent(row.marginPercent)}
+                    <bdi>{percent(row.marginPercent)}</bdi>
                   </span>
                   {row.belowThreshold && (
                     <Badge variant="destructive" className="ms-2">

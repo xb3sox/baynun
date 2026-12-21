@@ -40,8 +40,8 @@ export const OrganizationPicker = () => {
               )}
               href={pathsConfig.dashboard.organization(organization.slug).index}
             >
-              <div className="flex w-full min-w-0 flex-col items-start gap-3">
-                <Avatar className="size-16">
+              <div className="flex w-full min-w-0 flex-col items-start gap-1">
+                <Avatar className="size-12">
                   <AvatarImage src={organization.logo ?? undefined} alt="" />
                   <AvatarFallback>
                     <span className="text-muted-foreground text-xl uppercase">
@@ -51,6 +51,12 @@ export const OrganizationPicker = () => {
                 </Avatar>
                 <bdi className="max-w-full truncate text-base">
                   {organization.name}
+                </bdi>
+                <bdi
+                  dir="ltr"
+                  className="text-muted-foreground max-w-full truncate text-sm"
+                >
+                  {organization.slug}
                 </bdi>
               </div>
 

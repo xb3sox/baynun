@@ -181,6 +181,7 @@ export async function AnalyticsView({
         />
       ) : (
         <>
+          <Insights t={t} overview={overview} locale={locale} paths={paths} />
           <Metrics t={t} overview={overview} locale={locale} period={period} />
           {resolution && (
             <ResolutionSection
@@ -205,7 +206,6 @@ export async function AnalyticsView({
               <ChannelsCard t={t} overview={overview} locale={locale} />
             )}
           </div>
-          <Insights t={t} overview={overview} locale={locale} paths={paths} />
           <SlaMetrics t={t} overview={overview} locale={locale} />
         </>
       )}

@@ -38,7 +38,7 @@ export function DeployChannelsCard({ agentId }: { agentId: string }) {
   const routed = connectionsForAgent(all, agentId);
 
   return (
-    <div id="channels" className="flex min-w-0 scroll-mt-6 flex-col gap-3">
+    <div className="flex min-w-0 scroll-mt-6 flex-col gap-3">
       <p className="text-muted-foreground text-sm">
         {t("agents.deploy.channels.description")}
       </p>

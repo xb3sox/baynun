@@ -31,7 +31,9 @@
       "subject": "You've received a new contact form submission",
       "body": "New contact form submission"
     },
-    "emailUs": "Or email us at"
+    "emailUs": "Or email us at",
+    "demo": "Try a demo with your store",
+    "guides": "Help guides"
   },
   "changelog": {
     "label": "Changelog",
@@ -54,7 +56,10 @@
       "prototype": "prototype",
       "launch": "launch"
     },
-    "empty": "No posts yet. Check back soon."
+    "empty": "No posts yet. Check back soon.",
+    "all": "All topics",
+    "back": "Back to articles",
+    "clear": "Clear filter"
   },
   "status": {
     "operational": "Service reachable (database check)",
@@ -84,7 +89,8 @@
         "languages": "Arabic and English",
         "noCode": "No coding"
       },
-      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation."
+      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation.",
+      "example": "Interactive example · See the source of an answer and a handoff to your team"
     },
     "demo": {
       "label": "Example conversation with a store's website agent",
@@ -434,7 +440,9 @@
       "qa": "Questions and answers"
     },
     "updated": "Updated {{date}}",
-    "back": "Back to the help center"
+    "back": "Back to the help center",
+    "clear": "Clear search and browse all articles",
+    "chat": "Chat with {{name}} support"
   },
   "waitlist": {
     "label": "Waitlist",
@@ -467,12 +475,13 @@
     },
     "unsubscribe": {
       "title": "Leave the waitlist",
-      "description": "We will delete your email and store from the waitlist and stop emailing you.",
+      "description": "This removes your waitlist details and stops invitations. Account email settings stay the same.",
       "submit": "Leave the waitlist",
       "done": "You have left the waitlist. We deleted your details.",
       "invalid": "This link is not valid."
     },
-    "back": "Back to the home page"
+    "back": "Back to the home page",
+    "retry": "Return to the waitlist"
   },
   "challenge": {
     "label": "Dialect challenge",
@@ -521,7 +530,8 @@
       "note": "The demo link works for 14 days. We only read public pages of your store.",
       "invalid": "Enter a valid store link, like mystore.com.",
       "blocked": "We cannot read this address. Check the link and try again.",
-      "tooMany": "Too many demos for now. Try again in an hour."
+      "tooMany": "Too many demos for now. Try again in an hour.",
+      "pending": "Checking your store link…"
     },
     "page": {
       "title": "Your demo agent",
@@ -545,7 +555,9 @@
       "expires": "This demo link works until {{date}}.",
       "copy": "Copy link",
       "copied": "Link copied",
-      "newDemo": "Build a new demo"
+      "newDemo": "Build a new demo",
+      "readyLabel": "Reading complete. Try a question about your store.",
+      "check": "Check reading status"
     },
     "claim": {
       "title": "Keep this agent",
@@ -571,6 +583,7 @@
     "submit": "Stop these emails",
     "done": "Done. We will not send you these emails again.",
     "invalid": "This link is not valid.",
-    "back": "Back to the home page"
+    "back": "Back to the home page",
+    "keep": "Keep these emails"
   }
 }

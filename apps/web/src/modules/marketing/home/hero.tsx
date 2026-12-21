@@ -75,6 +75,9 @@ export const Hero = async () => {
       </Container>
 
       <Container className="mt-12 max-w-7xl sm:mt-16">
+        <p className="text-muted-foreground mb-4 text-center text-sm">
+          {t("landing.hero.example")}
+        </p>
         <HeroScene />
       </Container>
     </section>

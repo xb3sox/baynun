@@ -781,7 +781,12 @@ function DeployStepper({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div
+            id="channels"
+            tabIndex={-1}
+            ref={focusChannelSection}
+            className="flex scroll-mt-24 flex-col gap-3"
+          >
             {/* Beta (#849): no WhatsApp connect until its flag is on. */}
             {isFlagEnabled(Flag.WHATSAPP_CONNECT) ? (
               <>
@@ -917,3 +922,10 @@ const CHANNEL_ICONS: Record<DeployChannel, (typeof Icons)[keyof typeof Icons]> =
     link: Icons.Link2,
     whatsapp: Icons.MessageCircle,
   };
+
+function focusChannelSection(node: HTMLDivElement | null) {
+  if (node && window.location.hash === "#channels") {
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "start" });
+  }
+}

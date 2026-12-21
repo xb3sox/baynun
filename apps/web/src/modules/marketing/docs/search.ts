@@ -41,7 +41,11 @@ const scoreDoc = (doc: SearchableDoc, words: string[]) => {
 
 const normalize = (text: string) =>
   text
+    .normalize("NFKC")
     .toLowerCase()
+    .replace(/[\p{P}\p{Z}]+/gu, " ")
+    .replace(/ک/g, "ك")
+    .replace(/ی/g, "ي")
     .replace(/[ً-ْـ]/g, "")
     .replace(/[أإآ]/g, "ا")
     .replace(/ة/g, "ه")

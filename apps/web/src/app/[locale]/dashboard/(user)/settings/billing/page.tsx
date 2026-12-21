@@ -35,7 +35,10 @@ export default async function BillingPage() {
   // The heading paints at once; the billing read streams in below it (#97).
   return (
     <>
-      <SettingsHeading title={t("billing")} />
+      <SettingsHeading
+        title={t("billing")}
+        description={t("personalBilling", { name: user.name || user.email })}
+      />
       <Suspense fallback={<SegmentLoading shape="settings" />}>
         <BillingSections userId={user.id} />
       </Suspense>

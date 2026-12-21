@@ -454,19 +454,19 @@ interface PriceLinesProps {
 /** A price before VAT, with VAT, and its Founding-50 price (#590). */
 const PriceLines = ({ price, per, amount, t }: PriceLinesProps) => (
   <>
-    <p className="flex items-baseline gap-1">
+    <p className="flex flex-wrap items-baseline gap-1">
       <span className="text-3xl font-semibold tabular-nums">
-        {amount(price.net)}
+        <bdi>{amount(price.net)}</bdi>
       </span>
       <span className="text-muted-foreground text-sm">{per}</span>
     </p>
     {price.net > 0 && price.withVat !== null && (
-      <p className="text-muted-foreground text-xs tabular-nums">
+      <p className="text-foreground text-sm font-medium tabular-nums">
         {t("landing.pricing.withVat", { amount: amount(price.withVat) })}
       </p>
     )}
     {price.founding !== null && (
-      <p className="text-foreground text-xs font-medium tabular-nums">
+      <p className="text-foreground text-sm font-medium tabular-nums">
         {t("landing.pricing.foundingPrice", {
           amount: amount(price.founding),
         })}

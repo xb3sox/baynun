@@ -55,7 +55,12 @@ export const LoginForm = ({
   onTwoFactorRedirect,
 }: LoginFormProps) => {
   const { t } = useTranslation(["auth", "common"]);
-  const [mainOption] = options;
+  const mainOption =
+    options.find((provider) =>
+      authClient.isLastUsedLoginMethod(
+        LOGIN_OPTIONS_DETAILS[provider].lastUsedMethodId,
+      ),
+    ) ?? options[0];
 
   if (!options.length || !mainOption) {
     return null;
@@ -82,14 +87,14 @@ export const LoginForm = ({
           <TabsTrigger
             key={provider}
             value={provider}
-            className="relative w-full"
+            className="relative w-full min-w-0 whitespace-normal"
           >
             {t(LOGIN_OPTIONS_DETAILS[provider].label)}
 
             {authClient.isLastUsedLoginMethod(
               LOGIN_OPTIONS_DETAILS[provider].lastUsedMethodId,
             ) && (
-              <Badge className="absolute -end-4 top-0 z-10 -translate-y-1/2 shadow-sm">
+              <Badge className="absolute end-0 top-0 z-10 -translate-y-1/2 shadow-sm">
                 {t("lastUsed")}
               </Badge>
             )}
