@@ -57,8 +57,6 @@ overrides:
   "cross-spawn@>=7 <7.1.2": 7.1.2
   "ws@>=8 <8.23.0": 8.23.1
   "dompurify@<3.5.0": 3.5.1
-  # GHSA-wp8c-jm64-5g84 affects both transitive parser versions used by hast.
-  "parse5@>=7 <8.1.1": 8.1.1
   # Issue #537: transitive copies, each bounded to the vulnerable major.
   "fast-uri@>=3 <3.1.9": 3.1.9
   "ip-address@>=10 <10.7.4": 10.7.7
@@ -83,6 +81,10 @@ overrides:
   "css-what@>=6 <8.1.0": 8.1.0
   # Issue #876: GHSA-p4f5-76q4-ffq7 (dev server), bounded to the 8.2 line.
   "vite@>=8.2.0 <8.2.6": 8.2.6
+  # GHSA-wp8c-jm64-5g84: no patched parse5 7.x. hast-util-raw drives the parser's
+  # private tokenizer and crashes on 8.1 before 9.2, so the two move together.
+  "parse5@>=7 <8.1.1": 8.1.1
+  "hast-util-raw@>=9 <9.2.2": 9.2.2
 
 allowBuilds:
   "@sentry/cli": true
