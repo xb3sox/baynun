@@ -64,9 +64,9 @@ const DELIVERY_MAX_RESPONSE_BYTES = 64 * 1024;
 const DEFAULT_BATCH_SIZE = 10;
 const MAX_ERROR_LENGTH = 300;
 
-export const WEBHOOK_SIGNATURE_HEADER = "X-Wasil-Signature";
-export const WEBHOOK_EVENT_ID_HEADER = "X-Wasil-Event-Id";
-export const WEBHOOK_EVENT_TYPE_HEADER = "X-Wasil-Event-Type";
+export const WEBHOOK_SIGNATURE_HEADER = "X-Baynun-Signature";
+export const WEBHOOK_EVENT_ID_HEADER = "X-Baynun-Event-Id";
+export const WEBHOOK_EVENT_TYPE_HEADER = "X-Baynun-Event-Type";
 
 type Executor = Pick<typeof db, "select" | "insert">;
 type UpdateExecutor = Pick<typeof db, "update">;

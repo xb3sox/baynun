@@ -18,7 +18,7 @@ import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
 import type { Permissions } from "@workspace/auth";
 import type { Context, Next } from "hono";
 
-export const API_KEY_PREFIX = "wasil_";
+export const API_KEY_PREFIX = "baynun_";
 export const API_KEY_SCOPES = [
   "messages:send",
   // Zapier REST hooks (#495).
@@ -89,7 +89,7 @@ const isUsableKey = (now: Date) =>
   );
 
 /**
- * Resolves `Authorization: Bearer wasil_…` to its workspace. The key is
+ * Resolves `Authorization: Bearer baynun_…` to its workspace. The key is
  * hashed and looked up by hash; revoked and expired keys are refused.
  */
 export async function authenticateApiKey(

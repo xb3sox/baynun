@@ -18,7 +18,7 @@ deployment-wide mail identity, so a forged post made Baynun a mail relay
 - **Provider signature, deployment key.** A delivery is accepted only when
   the deployment's inbound provider signed the exact request body, with a
   key no workspace admin holds:
-  - a signing relay: header `X-Wasil-Signature: t=<unix seconds>,v1=<hex>`,
+  - a signing relay: header `X-Baynun-Signature: t=<unix seconds>,v1=<hex>`,
     the HMAC-SHA256 of `<t>.<raw body>` with `EMAIL_INBOUND_SIGNING_SECRET`
     (the outbound webhook format), 5 minute window;
   - SendGrid Inbound Parse with a signature security policy (ECDSA P-256,

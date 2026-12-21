@@ -20,8 +20,8 @@ vi.mock("~/lib/i18n", () => ({
   getLocale: () => Promise.resolve(mocks.locale),
 }));
 
-const ROOT_ID = "wasil-widget-root";
-const BOOT_FLAG = "__wasilWidget";
+const ROOT_ID = "baynun-widget-root";
+const BOOT_FLAG = "__baynunWidget";
 
 /**
  * What widget.js mounts (apps/web/widget/src/index.ts): a root whose shadow

@@ -59,7 +59,7 @@ export const ZID_REFRESH_MARGIN_MS = 24 * 3600 * 1000;
 export const ZID_REFRESH_AFTER_MS = 300 * 24 * 3600 * 1000;
 
 /** Username of the Basic auth Zid sends with every webhook delivery. */
-export const ZID_WEBHOOK_USERNAME = "wasil";
+export const ZID_WEBHOOK_USERNAME = "baynun";
 /** Store events subscribed after a connect: they re-read the catalog. */
 export const ZID_PRODUCT_EVENTS = [
   "product.update",
@@ -487,7 +487,7 @@ export async function subscribeZidWebhooks(
         body: JSON.stringify({
           event,
           target_url: target.toString(),
-          original_id: `wasil-${event}`,
+          original_id: `baynun-${event}`,
           username: ZID_WEBHOOK_USERNAME,
           password: input.webhookSecret,
         }),

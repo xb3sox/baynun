@@ -14,7 +14,7 @@ export const authentication = {
       required: true,
       type: "password",
       helpText:
-        "Create a key in Baynun under Settings → Integrations with the scopes `messages:send`, `webhooks:manage` and `knowledge:write`. It starts with `wasil_`.",
+        "Create a key in Baynun under Settings → Integrations with the scopes `messages:send`, `webhooks:manage` and `knowledge:write`. It starts with `baynun_`.",
     },
   ],
   /**

@@ -5,7 +5,7 @@
  */
 import type { NotificationType } from "./notifications";
 
-export const HANDOFF_ALERTS_KEY = "wasil:inbox:handoff-alerts";
+export const HANDOFF_ALERTS_KEY = "baynun:inbox:handoff-alerts";
 
 /** Only an explicit "on" turns alerts on: they stay off by default. */
 export const parseAlertsSetting = (raw: string | null): boolean => raw === "on";

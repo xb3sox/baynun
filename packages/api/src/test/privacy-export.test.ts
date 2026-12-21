@@ -389,7 +389,7 @@ describe("Issue #76: workspace data export", () => {
     expect(raw).not.toContain(`other-visitor-${RUN_ID}`);
 
     const file = JSON.parse(raw) as ExportFile;
-    expect(file.format).toBe("wasil-workspace-export-v1");
+    expect(file.format).toBe("baynun-workspace-export-v1");
     expect(file.workspaceId).toBe(orgId);
     expect(file.workspace.id).toBe(orgId);
     expect(Object.values(file.truncated)).not.toContain(true);

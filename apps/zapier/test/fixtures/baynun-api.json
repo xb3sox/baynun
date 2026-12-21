@@ -1,6 +1,6 @@
 {
   "_comment": "Recorded Baynun public API v1 exchanges (docs/api/public-v1.yaml). Tests replay them; nothing reaches Baynun or Zapier. The hooks/sample bodies are checked against the API's own sample generator.",
-  "apiKey": "wasil_fixture_key_0123456789abcdef",
+  "apiKey": "baynun_fixture_key_0123456789abcdef",
   "interactions": [
     {
       "request": { "method": "GET", "path": "/api/v1/me" },

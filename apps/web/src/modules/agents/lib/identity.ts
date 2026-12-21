@@ -12,13 +12,13 @@ const signature = createHmac("sha256", process.env.BAYNUN_IDENTITY_SECRET)
 
 <!-- 2. In the page, before widget.js (leave it out when logged out) -->
 <script>
-  window.WasilWidgetConfig = {
+  window.BaynunWidgetConfig = {
     identity: { userId: "USER_ID", signature: "SIGNATURE" },
   };
 </script>
 
 <!-- 3. On login or logout without a page reload -->
 <script>
-  window.WasilWidgetConfig.identity = newIdentity; // or delete it on logout
-  window.WasilWidget.reset();
+  window.BaynunWidgetConfig.identity = newIdentity; // or delete it on logout
+  window.BaynunWidget.reset();
 </script>`;

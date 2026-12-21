@@ -130,10 +130,10 @@ export function canonicalizeJsonValue(value: unknown): unknown {
   return null;
 }
 
-// Labels for the audit chain key (#48) and the `wasil-audit-v1:` canonical
+// Labels for the audit chain key (#48) and the `baynun-audit-v1:` canonical
 // prefix (#28) are frozen ids: changing them after launch breaks every chain.
-const AUDIT_KEY_SALT = "wasil-audit-chain";
-const AUDIT_KEY_INFO = "wasil-audit-hmac-sha256-v1";
+const AUDIT_KEY_SALT = "baynun-audit-chain";
+const AUDIT_KEY_INFO = "baynun-audit-hmac-sha256-v1";
 let auditKey: Buffer | null = null;
 
 /**
@@ -180,7 +180,7 @@ export function computeAuditEntryHash(entry: AuditHashPayload): string {
     createdAt: entry.createdAt.toISOString(),
   };
 
-  return auditMac(`wasil-audit-v1:${JSON.stringify(canonical)}`);
+  return auditMac(`baynun-audit-v1:${JSON.stringify(canonical)}`);
 }
 
 export function extractRequestAuditMeta(input: Headers | Context): {
@@ -554,7 +554,7 @@ export async function verifyWorkspaceAuditChain(
   };
 }
 
-const AUDIT_EXPORT_FORMAT = "wasil-audit-export-v1";
+const AUDIT_EXPORT_FORMAT = "baynun-audit-export-v1";
 
 interface AuditExportManifest {
   format: string;
@@ -764,7 +764,7 @@ export interface PurgeWorkspaceAuditResult {
  * The retention path, and the only way audit rows are deleted. For a
  * workspace that no longer exists: write every row plus a MAC'd manifest to
  * object storage, then delete the rows. The delete runs only after the upload
- * succeeded, under the transaction-local `wasil.audit_purge` flag that the
+ * succeeded, under the transaction-local `baynun.audit_purge` flag that the
  * append-only trigger accepts for DELETE (never for UPDATE). Deleting a
  * workspace or a user leaves its audit rows in place; this purge is a
  * separate, explicit step.
@@ -802,7 +802,7 @@ export async function purgeWorkspaceAuditEvents(
     const exportPath = `audit-exports/${workspaceId}/${stamp}.json`;
     await upload(exportPath, JSON.stringify(file));
 
-    await tx.execute(sql`SELECT set_config('wasil.audit_purge', 'on', true)`);
+    await tx.execute(sql`SELECT set_config('baynun.audit_purge', 'on', true)`);
     const deleted = await tx
       .delete(auditEvent)
       .where(eq(auditEvent.workspaceId, workspaceId))
