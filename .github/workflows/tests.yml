@@ -61,6 +61,13 @@ jobs:
       - name: 🔨 Setup
         uses: ./tooling/github/setup
 
+      # Cores, then used/available memory every 5 s, so an out-of-memory death
+      # is visible in the log even when the runner is lost. Issue #955.
+      - name: 📈 Resource sampler
+        run: |
+          echo "nproc=$(nproc)"; free -m
+          nohup sh -c 'while true; do echo "$(date -u +%T) $(free -m | awk "/Mem:/{print \"used=\"\$3\" avail=\"\$7}") $(free -m | awk "/Swap:/{print \"swap=\"\$3}") load=$(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$RUNNER_TEMP/resources.log" 2>&1 &
+
       - name: 📋 Setup environment
         run: |
           cp .env.example .env
@@ -145,3 +152,14 @@ jobs:
       # chunk. Issue #747.
       - name: 🔒 Client env check
         run: pnpm --filter web check:client-env
+
+      - name: 📈 Resource summary
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/resources.log"
+          echo "peak used MB: $(grep -o 'used=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
+          echo "min avail MB: $(grep -o 'avail=[0-9]*' "$f" | cut -d= -f2 | sort -n | head -1)"
+          echo "peak swap MB: $(grep -o 'swap=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
+          echo "peak load: $(grep -o 'load=[0-9.]*' "$f" | cut -d= -f2 | sort -g | tail -1)"
+          sudo dmesg | grep -iE 'out of memory|oom-kill' || echo "no OOM kills in dmesg"
+          cat "$f"
