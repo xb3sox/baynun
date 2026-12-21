@@ -53,6 +53,11 @@ jobs:
   checks:
     name: 📝 Checks
     runs-on: ubuntu-latest
+    # Private-repo runners have 2 vCPU / 7.7 GB (issue #955). Type-aware oxlint
+    # (tsgolint) and tsgo are Go: without a soft limit tsgolint grows to ~7 GB and
+    # the runner dies. 5 GiB keeps it near 5.3 GB for ~30% more lint time.
+    env:
+      GOMEMLIMIT: 5GiB
 
     steps:
       - name: ✅ Checkout code
@@ -86,8 +91,9 @@ jobs:
       - name: 🧭 AGENTS.md names only paths that exist
         run: node tooling/scripts/src/agents-md.mjs
 
+      # One task per core: turbo's default (10) runs ~10 tsgo/vitest at once.
       - name: 🧬 Typecheck
-        run: pnpm typecheck
+        run: pnpm typecheck --concurrency=2
         env:
           SKIP_ENV_VALIDATION: "1"
 
@@ -124,7 +130,7 @@ jobs:
         run: pnpm with-env pnpm --filter @workspace/db db:migrate
 
       - name: 🧪 Test
-        run: pnpm with-env pnpm test
+        run: pnpm with-env pnpm test --concurrency=2
 
       # `next build` runs in production mode, which validates the production
       # configuration (issue #30, packages/api/src/production-config.ts) even with
