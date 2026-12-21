@@ -53,6 +53,11 @@ jobs:
   checks:
     name: 📝 Checks
     runs-on: ubuntu-latest
+    # Private-repo runners have 2 vCPU / 7.7 GB (issue #955). Type-aware oxlint
+    # (tsgolint) and tsgo are Go: without a soft limit tsgolint grows to ~7 GB and
+    # the runner dies. 5 GiB keeps it near 5.3 GB for ~30% more lint time.
+    env:
+      GOMEMLIMIT: 5GiB
 
     steps:
       - name: ✅ Checkout code
@@ -60,6 +65,16 @@ jobs:
 
       - name: 🔨 Setup
         uses: ./tooling/github/setup
+
+      # Cores, then used/available memory every 5 s, so an out-of-memory death
+      # is visible in the log even when the runner is lost. Issue #955.
+      - name: 📈 Swap and resource sampler
+        run: |
+          # Headroom: lint (tsgolint) and next build leave < 0.8 GB free (#955).
+          sudo fallocate -l 6G /mnt/swap-extra && sudo chmod 600 /mnt/swap-extra
+          sudo mkswap /mnt/swap-extra >/dev/null && sudo swapon /mnt/swap-extra
+          echo "nproc=$(nproc)"; free -m
+          nohup sh -c 'while true; do echo "$(date -u +%T) $(free -m | awk "/Mem:/{print \"used=\"\$3\" avail=\"\$7}") $(free -m | awk "/Swap:/{print \"swap=\"\$3}") load=$(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$RUNNER_TEMP/resources.log" 2>&1 &
 
       - name: 📋 Setup environment
         run: |
@@ -79,8 +94,9 @@ jobs:
       - name: 🧭 AGENTS.md names only paths that exist
         run: node tooling/scripts/src/agents-md.mjs
 
+      # One task per core: turbo's default (10) runs ~10 tsgo/vitest at once.
       - name: 🧬 Typecheck
-        run: pnpm typecheck
+        run: pnpm typecheck --concurrency=2
         env:
           SKIP_ENV_VALIDATION: "1"
 
@@ -117,7 +133,7 @@ jobs:
         run: pnpm with-env pnpm --filter @workspace/db db:migrate
 
       - name: 🧪 Test
-        run: pnpm with-env pnpm test
+        run: pnpm with-env pnpm test --concurrency=2
 
       # `next build` runs in production mode, which validates the production
       # configuration (issue #30, packages/api/src/production-config.ts) even with
@@ -145,3 +161,15 @@ jobs:
       # chunk. Issue #747.
       - name: 🔒 Client env check
         run: pnpm --filter web check:client-env
+
+      - name: 📈 Resource summary
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/resources.log"
+          [ -f "$f" ] || exit 0
+          echo "peak used MB: $(grep -o 'used=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
+          echo "min avail MB: $(grep -o 'avail=[0-9]*' "$f" | cut -d= -f2 | sort -n | head -1)"
+          echo "peak swap MB: $(grep -o 'swap=[0-9]*' "$f" | cut -d= -f2 | sort -n | tail -1)"
+          echo "peak load: $(grep -o 'load=[0-9.]*' "$f" | cut -d= -f2 | sort -g | tail -1)"
+          sudo dmesg | grep -iE 'out of memory|oom-kill' || echo "no OOM kills in dmesg"
+          cat "$f"
