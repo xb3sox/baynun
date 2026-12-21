@@ -169,6 +169,8 @@ export const findKeyboardIssues = async (page: Page) => {
   const issues: string[] = [];
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
+    // Smooth scrolling would leave a stop mid-scroll when it is measured.
+    document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
   });
 
@@ -177,6 +179,8 @@ export const findKeyboardIssues = async (page: Page) => {
     const result = await page.evaluate((index) => {
       const element = document.activeElement;
       if (!element || element === document.body) return { end: true };
+      // Focus is inside an embedded frame (widget preview): its own document.
+      if (element.tagName === "IFRAME") return { end: false };
       const seen = element.getAttribute("data-e2e-tab-stop");
       const name = `${element.tagName.toLowerCase()} "${(
         element.getAttribute("aria-label") ??
@@ -186,12 +190,13 @@ export const findKeyboardIssues = async (page: Page) => {
         .trim()
         .replace(/\s+/g, " ")
         .slice(0, 30)}"`;
+      // Back on a stop already seen: the walk wrapped. Back at the first
+      // stop is the page's natural end; anywhere else, focus looped early.
       if (seen !== null) {
-        return { end: true, stuck: Number(seen) === index - 1, name };
+        const at = Number(seen);
+        return { end: true, stuck: at === index - 1, looped: at > 0, name };
       }
       element.setAttribute("data-e2e-tab-stop", String(index));
-      // Focus moved into an embedded frame (widget preview): its own document.
-      if (element.tagName === "IFRAME") return { end: false };
 
       const chain: Element[] = [];
       for (
@@ -243,6 +248,8 @@ export const findKeyboardIssues = async (page: Page) => {
 
     if (result.end) {
       if (result.stuck) issues.push(`stuck on ${result.name}`);
+      else if (result.looped)
+        issues.push(`trap: focus looped back to ${result.name}`);
       return issues;
     }
     if (result.visible === false)

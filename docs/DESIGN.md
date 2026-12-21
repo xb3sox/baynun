@@ -50,7 +50,7 @@ are gone. Users still choose light, dark or system.
 | `ai`                                     | #ECEBF6 (0.944 0.015 290.3)                              | #222150 (0.278 0.084 280.4)                       | Indigo tint for AI-authored bubbles                     |
 | `ai-foreground`                          | #2B2788 (0.349 0.155 276.5)                              | #CFCEFF (0.868 0.068 285.8)                       |                                                         |
 | `border`                                 | #E2DDD4 (0.899 0.013 82.4)                               | #2A2A30 (0.287 0.011 285.7)                       | Hairlines                                               |
-| `input`                                  | #8B857C (0.62 0.016 82.8)                                | #6E6E77 (0.54 0.014 285.7)                        | Control boundaries (3:1)                                |
+| `input`                                  | #858076 (0.6 0.016 82.8)                                 | #797983 (0.58 0.014 285.7)                        | Control boundaries (3:1)                                |
 | `ring`                                   | #2B2788 (0.349 0.155 276.5)                              | #A3A2FF (0.75 0.133 283.2)                        | Focus outline (solid)                                   |
 | `success/warning/destructive-foreground` | #F7F5F0                                                  | #0F2219 / #2B1F08 / #3D1512                       | Text on status fills                                    |
 | `chart-1..5`                             | primary, success, warning, destructive, muted-foreground | same roles                                        | Series                                                  |
