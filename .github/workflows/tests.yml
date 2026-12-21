@@ -52,8 +52,6 @@ jobs:
 
   checks:
     name: 📝 Checks
-    env:
-      GOMEMLIMIT: 5GiB
     runs-on: ubuntu-latest
 
     steps:
@@ -82,7 +80,7 @@ jobs:
         run: node tooling/scripts/src/agents-md.mjs
 
       - name: 🧬 Typecheck
-        run: pnpm typecheck --concurrency=2
+        run: pnpm typecheck
         env:
           SKIP_ENV_VALIDATION: "1"
 
@@ -119,7 +117,7 @@ jobs:
         run: pnpm with-env pnpm --filter @workspace/db db:migrate
 
       - name: 🧪 Test
-        run: pnpm with-env pnpm test --concurrency=2
+        run: pnpm with-env pnpm test
 
       # `next build` runs in production mode, which validates the production
       # configuration (issue #30, packages/api/src/production-config.ts) even with
