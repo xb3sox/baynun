@@ -314,7 +314,7 @@
     "resourceDoesNotExist": "Check the link. The page may have moved or been removed.",
     "unauthorized": "Sign in to continue.",
     "forbidden": "You don’t have permission to do this.",
-    "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it in account security settings and try again.",
+    "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
     "assistantNotConfigured": "The assistant isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {

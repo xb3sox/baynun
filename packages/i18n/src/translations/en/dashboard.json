@@ -1233,7 +1233,7 @@
         "modelNotInPlan": "This model isn't on your plan. Pick another model or upgrade the plan.",
         "scheduleNotInPlan": "Your plan re-reads websites manually only. Upgrade to Starter to refresh them on a schedule.",
         "network": "Connection lost. Check your network and try again.",
-        "server": "We couldn’t complete your request. Try again shortly.",
+        "server": "Request failed. Wait a moment, then try again.",
         "secretHost": "The API key {{secret}} can't be sent to {{host}}. A workspace owner must add {{host}} to the key's allowed hosts.",
         "secretHostUnnamed": "This API key can't be sent to this host. A workspace owner must add the host to the key's allowed hosts.",
         "evalNoScenarios": "There are no scenarios yet. Add one to run the test.",
