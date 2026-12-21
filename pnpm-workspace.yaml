@@ -57,6 +57,8 @@ overrides:
   "cross-spawn@>=7 <7.1.2": 7.1.2
   "ws@>=8 <8.23.0": 8.23.1
   "dompurify@<3.5.0": 3.5.1
+  # GHSA-wp8c-jm64-5g84 affects both transitive parser versions used by hast.
+  "parse5@>=7 <8.1.1": 8.1.1
   # Issue #537: transitive copies, each bounded to the vulnerable major.
   "fast-uri@>=3 <3.1.9": 3.1.9
   "ip-address@>=10 <10.7.4": 10.7.7
