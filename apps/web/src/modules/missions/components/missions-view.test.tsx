@@ -287,6 +287,7 @@ describe("Missions page", () => {
       "missions.stats.optedOut": "3",
       "missions.stats.limitReached": "6",
       "missions.stats.stopped": "1",
+      "missions.stats.skipped": "1",
       "missions.stats.messagesSent": "77",
     });
     expect(running!.textContent).toContain("missions.status.running");
@@ -434,7 +435,10 @@ describe("Missions page", () => {
     await render([]);
     await vi.waitFor(() => expect(host.textContent).toContain("missions.new"));
     await click(button("missions.new"));
-    await click(button("missions.start"));
+    await click(button("missions.review.title"));
+    expect(document.body.textContent).not.toContain(
+      "missions.review.exclusions",
+    );
     for (const field of [
       "name",
       "goal",

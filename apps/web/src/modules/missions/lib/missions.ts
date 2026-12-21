@@ -46,6 +46,7 @@ export const MISSION_STATS = [
   "optedOut",
   "limitReached",
   "stopped",
+  "skipped",
   "messagesSent",
 ] as const;
 

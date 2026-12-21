@@ -606,5 +606,10 @@
       "success": "Weekly report settings saved.",
       "info": "This changes only your own emails."
     }
+  },
+  "roleSummary": {
+    "member": "Can view agents and knowledge sources.",
+    "admin": "Manages knowledge and edits agents. Only owners can publish.",
+    "owner": "Can publish and delete agents and manage billing and API keys."
   }
 }

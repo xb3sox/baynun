@@ -149,7 +149,10 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
         <ModalBody>
           <form id="invite-member-form" onSubmit={form.handleSubmit(onSubmit)}>
             {fields.map((field, index) => (
-              <div key={field.id} className="my-2 flex w-full gap-2">
+              <div
+                key={field.id}
+                className="my-3 flex w-full flex-col gap-2 sm:flex-row"
+              >
                 <Controller
                   name={`invites.${index}.email`}
                   control={form.control}
@@ -200,6 +203,7 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
                         >
                           <SelectTrigger
                             id={`invite-member-role-${index}`}
+                            aria-describedby={`invite-role-summary-${index}`}
                             className="w-full"
                             aria-invalid={fieldState.invalid}
                           >
@@ -214,6 +218,15 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
                           </SelectContent>
                         </Select>
                       </div>
+                      <p
+                        id={`invite-role-summary-${index}`}
+                        aria-live="polite"
+                        className="text-muted-foreground text-sm"
+                      >
+                        {t(
+                          `organization:roleSummary.${field.value ?? "member"}`,
+                        )}
+                      </p>
                       {fieldState.invalid && (
                         <FieldError errors={[fieldState.error]} />
                       )}
@@ -224,7 +237,7 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
                 {fields.length > 1 && (
                   <div
                     className={cn({
-                      "translate-y-7": !index,
+                      "sm:translate-y-7": !index,
                     })}
                   >
                     <Button

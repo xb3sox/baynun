@@ -135,6 +135,7 @@ export const UpdateMemberRoleModal = ({
                   >
                     <SelectTrigger
                       id="update-member-role"
+                      aria-describedby="update-role-summary"
                       className="w-full"
                       aria-invalid={fieldState.invalid}
                     >
@@ -148,8 +149,8 @@ export const UpdateMemberRoleModal = ({
                       ))}
                     </SelectContent>
                   </Select>
-                  <FieldDescription>
-                    {t("members.update.role.info")}
+                  <FieldDescription id="update-role-summary" aria-live="polite">
+                    {t(`organization:roleSummary.${field.value ?? "member"}`)}
                   </FieldDescription>
                   {fieldState.invalid && (
                     <FieldError errors={[fieldState.error]} />

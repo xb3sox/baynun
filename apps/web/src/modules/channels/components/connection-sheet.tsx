@@ -283,7 +283,13 @@ function ManageForm({
     value: agent.id,
     label: agent.name,
   }));
-  const agentUnknown = !agents.some((agent) => agent.id === connection.agentId);
+  const currentAgent = agents.find((agent) => agent.id === connection.agentId);
+  const nextAgent = agents.find((agent) => agent.id === agentId);
+  const agentUnknown = !currentAgent;
+  const currentLabel =
+    "\u2068" +
+    (currentAgent?.name ?? t("channels.whatsapp.unknownAgent")) +
+    "\u2069";
   const rotateError = (field: keyof RotateDraft) => {
     const kind = rotateErrors[field];
     return kind ? t(`channels.connect.errors.${kind}`) : undefined;
@@ -395,15 +401,35 @@ function ManageForm({
             </Select>
           </div>
           <div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={update.isPending || agentId === connection.agentId}
-              onClick={() => save({ agentId }, t("channels.manage.agentSaved"))}
-            >
-              {t("channels.manage.saveAgent")}
-            </Button>
+            <ConfirmAction
+              trigger={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    update.isPending ||
+                    !nextAgent ||
+                    agentId === connection.agentId
+                  }
+                >
+                  {t("channels.manage.saveAgent")}
+                </Button>
+              }
+              title={t("channels.routeTitle")}
+              description={t("channels.routeBody", {
+                from: currentLabel,
+                to: "\u2068" + (nextAgent?.name ?? "") + "\u2069",
+                number: "\u2068" + title + "\u2069",
+              })}
+              confirmLabel={t("channels.manage.saveAgent")}
+              pending={
+                update.isPending || !nextAgent || agentId === connection.agentId
+              }
+              onConfirm={() =>
+                save({ agentId }, t("channels.manage.agentSaved"))
+              }
+            />
           </div>
         </section>
 
@@ -632,7 +658,11 @@ function ManageForm({
                   open={confirmDisable}
                   onOpenChange={setConfirmDisable}
                   title={t("channels.manage.disableTitle")}
-                  description={t("channels.manage.disableConfirm")}
+                  description={
+                    t("channels.manage.disableConfirm") +
+                    " " +
+                    t("channels.affected", { name: currentLabel })
+                  }
                   phrase={title}
                   confirmLabel={t("channels.manage.disable")}
                   pending={update.isPending}

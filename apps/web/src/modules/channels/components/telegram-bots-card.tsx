@@ -80,7 +80,7 @@ export function TelegramBotsCard({
     query.data?.webhookConfigured === false || !isPublicHttpsUrl(publicUrl);
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-telegram" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.telegram.title")}</SettingsCardTitle>
         <SettingsCardDescription>
@@ -389,7 +389,16 @@ function BotRow({
           </Button>
         }
         title={t("channels.telegram.disconnectTitle", { name })}
-        description={t("channels.telegram.disconnectBody")}
+        description={
+          t("channels.telegram.disconnectBody") +
+          " " +
+          t("channels.affected", {
+            name:
+              "\u2068" +
+              (agentName ?? t("channels.whatsapp.unknownAgent")) +
+              "\u2069",
+          })
+        }
         confirmLabel={t("channels.telegram.disconnect")}
         destructive
         pending={disconnect.isPending}

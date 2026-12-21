@@ -162,12 +162,6 @@ function Integrations({
           <AlertDescription>{t("integrations.ownerOnly")}</AlertDescription>
         </Alert>
       )}
-      <ApiKeysCard
-        organizationId={organizationId}
-        canManage={canManage}
-        isZapierEnabled={isZapierEnabled}
-      />
-      <WebhooksCard organizationId={organizationId} canManage={canManage} />
       {canManage ? (
         <Suspense fallback={<Skeleton className="h-40 w-full" />}>
           <SallaCard organizationId={organizationId} />
@@ -178,6 +172,19 @@ function Integrations({
           <ZidCard organizationId={organizationId} />
         </Suspense>
       ) : null}
+      <details open={!canManage}>
+        <summary className="focus-visible:outline-ring cursor-pointer rounded-md py-3 text-base font-medium focus-visible:outline-2">
+          {t("integrations.developer")}
+        </summary>
+        <div className="flex flex-col gap-6 pt-2">
+          <ApiKeysCard
+            organizationId={organizationId}
+            canManage={canManage}
+            isZapierEnabled={isZapierEnabled}
+          />
+          <WebhooksCard organizationId={organizationId} canManage={canManage} />
+        </div>
+      </details>
     </div>
   );
 }

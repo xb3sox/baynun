@@ -1031,7 +1031,7 @@
       },
       "channels": {
         "title": "WhatsApp",
-        "description": "Pick which connected WhatsApp numbers this agent answers. Numbers are connected in Settings → Channels.",
+        "description": "Review the WhatsApp numbers this agent answers. Change routing in channel settings.",
         "attachLabel": "Attach a number",
         "attachPlaceholder": "Choose a number",
         "attach": "Attach",
@@ -3092,7 +3092,8 @@
       "optedOut": "Opted out",
       "limitReached": "Limit reached",
       "stopped": "Stopped",
-      "messagesSent": "Messages sent"
+      "messagesSent": "Messages sent",
+      "skipped": "Skipped"
     },
     "open": "View details",
     "close": "Hide details",
@@ -3154,6 +3155,16 @@
       "channelDisabled": "This bot or Page is disabled. Reconnect it in Channels.",
       "notFound": "This item no longer exists. Refresh the page.",
       "createNotFound": "The number, template or segment no longer exists. Refresh and choose again."
+    },
+    "review": {
+      "title": "Review mission",
+      "edit": "Back to edit",
+      "exclusions": "Recipients are determined at launch. People who opted out, declined or are in another active mission are excluded.",
+      "noQuiet": "No quiet hours",
+      "outdated": "The audience or channel changed. Go back and review your choices.",
+      "stop": "Stopping the mission cancels pending drafts and future sends. Sent messages stay in the inbox.",
+      "autoFirst": "The first message goes out automatically. You approve each AI follow-up.",
+      "all": "You approve every message, including the first."
     }
   },
   "channels": {
@@ -3958,11 +3969,15 @@
       "voiceTooManyAttempts": "Too many wrong codes. Connect the number again later.",
       "voiceCodeRecentlySent": "A code was just sent. Wait a minute before asking for another.",
       "voiceTooManyClaims": "Finish verifying your other numbers first."
-    }
+    },
+    "directory": "Jump to a channel",
+    "affected": "This affects {{name}}.",
+    "routeTitle": "Change the answering agent?",
+    "routeBody": "New messages to {{number}} will go to {{to}} instead of {{from}}."
   },
   "integrations": {
     "title": "Integrations",
-    "description": "API keys for the public API and webhooks that send events to your systems.",
+    "description": "Connect your store or other systems to this workspace.",
     "ownerOnly": "Only the workspace owner can create or remove API keys and webhooks.",
     "shownOnce": "Copy it now. For your security it is shown only this once.",
     "copy": "Copy secret",
@@ -4092,7 +4107,8 @@
       "disconnectBody": "We remove the store's access and its products from your agents' knowledge. This cannot be undone.",
       "disconnectConfirm": "Disconnect store",
       "disconnected": "Zid disconnected"
-    }
+    },
+    "developer": "For developers · API keys and webhooks"
   },
   "usage": {
     "title": "Usage",

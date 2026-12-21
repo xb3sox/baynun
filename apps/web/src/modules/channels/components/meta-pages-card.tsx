@@ -86,7 +86,7 @@ export function MetaPagesCard({
   const pages = query.data?.pages ?? [];
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-metaPages" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.metaPages.title")}</SettingsCardTitle>
         <SettingsCardDescription>
@@ -754,7 +754,16 @@ function PageRow({
             </Button>
           }
           title={t("channels.metaPages.disconnectTitle", { name })}
-          description={t("channels.metaPages.disconnectBody")}
+          description={
+            t("channels.metaPages.disconnectBody") +
+            " " +
+            t("channels.affected", {
+              name:
+                "\u2068" +
+                (agentName ?? t("channels.whatsapp.unknownAgent")) +
+                "\u2069",
+            })
+          }
           confirmLabel={t("channels.metaPages.disconnect")}
           destructive
           pending={disconnect.isPending}

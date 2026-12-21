@@ -1,22 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
-import { Label } from "@workspace/ui-web/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui-web/select";
 import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
-import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import {
@@ -27,17 +16,12 @@ import { channels } from "~/modules/channels/lib/api";
 import {
   canManageChannels,
   connectionsForAgent,
-  connectionsToAttach,
 } from "~/modules/channels/lib/state";
-import { useChannelsErrorText } from "~/modules/channels/lib/use-channels-error";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
-/**
- * Channels are connected once in Settings -> Channels; here an agent picks
- * which of them it answers (owners and admins, like the connections API).
- */
+/** Keep routing changes in workspace settings, including on mobile. */
 export function DeployChannelsCard({ agentId }: { agentId: string }) {
   const { t } = useTranslation("dashboard");
   const { activeOrganization, activeMember } = useActiveOrganization();
@@ -46,36 +30,12 @@ export function DeployChannelsCard({ agentId }: { agentId: string }) {
     activeOrganization?.slug ?? "",
   );
   const canManage = canManageChannels(activeMember?.role);
-  const queryClient = useQueryClient();
-  const errorText = useChannelsErrorText();
-  const [selected, setSelected] = useState("");
-
   const query = useQuery({
     ...channels.queries.connections(orgId),
     enabled: !!orgId && canManage,
   });
   const all = query.data?.connections ?? [];
   const routed = connectionsForAgent(all, agentId);
-  const others = connectionsToAttach(all, agentId);
-  const items = others.map((connection) => ({
-    value: connection.id,
-    label: connection.displayPhoneNumber ?? connection.phoneNumberId,
-  }));
-
-  const attach = useMutation({
-    ...channels.mutations.update,
-    onSuccess: () => {
-      setSelected("");
-      toast.add({
-        title: t("agents.deploy.channels.attached"),
-        type: "success",
-      });
-      void queryClient.invalidateQueries({ queryKey: channels.key(orgId) });
-    },
-    onError: (error) => {
-      toast.add({ title: errorText(error), type: "error" });
-    },
-  });
 
   return (
     <div id="channels" className="flex min-w-0 scroll-mt-6 flex-col gap-3">
@@ -114,68 +74,27 @@ export function DeployChannelsCard({ agentId }: { agentId: string }) {
                   </bdi>
                   <ModeBadge sandbox={connection.sandbox} />
                   <StatusBadge status={connection.status} />
+                  <Link
+                    href={`${routes.channels}?connection=${encodeURIComponent(connection.id)}`}
+                    className="text-primary ms-auto min-h-10 py-2 text-sm underline underline-offset-4"
+                    aria-label={t("channels.whatsapp.manageFor", {
+                      name:
+                        connection.displayPhoneNumber ??
+                        connection.phoneNumberId,
+                    })}
+                  >
+                    {t("channels.whatsapp.manage")}
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
-
-          {others.length > 0 ? (
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!selected || attach.isPending) return;
-                attach.mutate({
-                  organizationId: orgId,
-                  connectionId: selected,
-                  patch: { agentId },
-                });
-              }}
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <Label htmlFor="deploy-attach-channel">
-                  {t("agents.deploy.channels.attachLabel")}
-                </Label>
-                <Select
-                  items={items}
-                  value={selected}
-                  onValueChange={(next) => next && setSelected(next)}
-                >
-                  <SelectTrigger id="deploy-attach-channel">
-                    <SelectValue
-                      placeholder={t(
-                        "agents.deploy.channels.attachPlaceholder",
-                      )}
-                    />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {items.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        <bdi dir="ltr">{item.label}</bdi>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!selected || attach.isPending}
-              >
-                {attach.isPending ? <Spinner /> : null}
-                {t("agents.deploy.channels.attach")}
-              </Button>
-            </form>
-          ) : null}
-          <p className="text-muted-foreground text-xs">
-            {t("agents.deploy.channels.moveNote")}
-          </p>
         </>
       )}
       {canManage ? (
         <div>
           <Link
-            href={routes.channels}
+            href={`${routes.channels}#channel-whatsapp`}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             <Icons.Settings aria-hidden="true" />
