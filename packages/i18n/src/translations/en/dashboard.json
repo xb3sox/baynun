@@ -75,7 +75,7 @@
         "todo": "Publish the agent, then add the chat to your website.",
         "waiting": "Your agent is live. Add the embed code and open your site to check that chat appears.",
         "done": "The chat is live on {{host}}.",
-        "doneVisitor": "A visitor started a conversation on your website {{when}}.",
+        "doneVisitor": "Last chat on your website {{when}}.",
         "action": "Publish",
         "embedAction": "View embed code"
       },
@@ -83,7 +83,7 @@
         "title": "First customer conversation",
         "todo": "This step completes when your first customer writes in.",
         "waiting": "Waiting for a customer message on a connected channel.",
-        "done": "A customer started a conversation {{when}}."
+        "done": "First customer conversation {{when}}."
       },
       "whatsapp": {
         "title": "Connect WhatsApp",
@@ -115,8 +115,8 @@
       "conversations": "Conversations"
     },
     "attention": {
-      "title": "Needs you",
-      "empty": "Nothing needs you right now.",
+      "title": "Needs your attention",
+      "empty": "Nothing needs your attention right now.",
       "waiting": "Waiting for a teammate",
       "failedWhatsApp": "WhatsApp messages that failed to send (last 30 days)",
       "failedSources": "Knowledge sources that failed to process",
@@ -1284,7 +1284,7 @@
     },
     "sources": {
       "title": "Knowledge sources",
-      "description": "Everything your agent answers from. It only uses these sources.",
+      "description": "Your agent uses these sources to answer customer questions.",
       "tabs": {
         "website": "Website",
         "files": "Files",
@@ -1439,7 +1439,7 @@
         "busy": "A source can't be deleted while it is processing. Try again in a moment."
       },
       "empty": {
-        "description": "Add your website, files, text or questions and answers. Your agent only answers from what you add here."
+        "description": "Start with a website, a file, text or a set of questions and answers."
       },
       "reason": {
         "invalidJson": "The content isn't valid JSON. Fix the file, then upload it again.",
@@ -4306,7 +4306,7 @@
     "staffNote": "Replies are customer-facing messages sent in this period (internal notes excluded) · Open assigned = unresolved conversations currently assigned to the member",
     "gapsTitle": "Knowledge gaps",
     "gapsNote": "Questions the agent could not answer from the knowledge base — either an explicit insufficient-info escalation or an answer without a knowledge source. Add their answers as knowledge to strengthen the agent.",
-    "gapsEmpty": "No knowledge gaps in this period — the knowledge base covers incoming questions",
+    "gapsEmpty": "No unanswered questions were recorded in this period.",
     "gapsCapped": "Only the most recent 1000 signals are shown",
     "colQuestion": "Question",
     "colGapCount": "Occurrences",
