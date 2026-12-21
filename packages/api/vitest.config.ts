@@ -10,6 +10,8 @@ export default mergeConfig(
       // the in-app sandbox (`BILLING_PROVIDER="sandbox"`), so pin the provider
       // with test-format, NON-SECRET keys (as CI sets) so it runs locally too.
       env: {
+        // Delayed telemetry must never reach a test’s outbound HTTP recorder.
+        NEXT_PUBLIC_POSTHOG_KEY: "",
         BILLING_PROVIDER: "moyasar",
         MOYASAR_SECRET_KEY: "sk_test_ci_not_a_real_key",
         MOYASAR_WEBHOOK_SECRET: "ci_only_not_a_real_moyasar_webhook_secret",
