@@ -241,11 +241,8 @@ export const HeroScene = async () => {
             <div
               role="group"
               aria-label={t("landing.demo.try")}
-              className="mt-auto flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:px-5"
+              className="mt-auto grid grid-cols-3 gap-1.5 border-t px-2 py-3 sm:px-4"
             >
-              <span className="text-muted-foreground text-xs font-medium">
-                {t("landing.demo.try")}
-              </span>
               {PRESETS.map(({ key, shift }) => (
                 <button
                   key={key}
@@ -257,7 +254,7 @@ export const HeroScene = async () => {
                     variant: "outline",
                     size: "sm",
                     className:
-                      "aria-pressed:bg-accent aria-pressed:text-accent-foreground h-8 rounded-full text-xs",
+                      "aria-pressed:bg-primary aria-pressed:text-primary-foreground h-auto min-h-11 min-w-0 rounded-lg px-1 text-sm whitespace-normal",
                   })}
                 >
                   {t(`landing.demo.presets.${key}`)}
@@ -267,10 +264,7 @@ export const HeroScene = async () => {
           </div>
         </div>
       </ChatStage>
-      <figcaption className="text-muted-foreground flex items-center justify-center gap-1.5 px-12 pb-8 text-center text-xs sm:pb-10">
-        <Icons.Info aria-hidden className="size-3.5 shrink-0" />
-        {t("landing.demo.caption")}
-      </figcaption>
+      <figcaption className="sr-only">{t("landing.demo.label")}</figcaption>
     </figure>
   );
 };

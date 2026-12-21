@@ -335,7 +335,7 @@ test("five consecutive inbox loads never show the error page", async ({
         `load ${load}`,
       ).toBeVisible();
       await expect(
-        page.getByText("Something went wrong, please try again."),
+        page.getByText("We couldn’t complete your request. Try again."),
       ).toHaveCount(0);
       await expect(page.getByText("Too many requests")).toHaveCount(0);
     }

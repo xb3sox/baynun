@@ -10,17 +10,13 @@ import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@workspace/ui-web/input-group";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
+import { SearchField } from "~/modules/common/records/search-field";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
@@ -525,24 +521,17 @@ function SourceFilters({
   ];
   return (
     <div className="flex flex-col gap-3">
-      <InputGroup className="sm:max-w-sm">
-        <InputGroupAddon>
-          <Icons.Search aria-hidden />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="search"
-          value={search}
-          aria-label={t("agents.sources.filter.searchLabel")}
-          placeholder={t("agents.sources.filter.searchPlaceholder")}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
-      </InputGroup>
-      {/* The #287 filter bar: one chip row that scrolls inline, with a fade
-          at the inline end so a clipped chip reads as "scroll for more". */}
+      <SearchField
+        className="sm:max-w-sm"
+        label={t("agents.sources.filter.searchLabel")}
+        placeholder={t("agents.sources.filter.searchPlaceholder")}
+        value={search}
+        onChange={onSearchChange}
+      />
       <div
         role="toolbar"
         aria-label={t("agents.sources.filter.typeLabel")}
-        className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto ps-1 pe-8 pb-0.5 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
+        className="flex flex-wrap items-center gap-1.5"
       >
         {items.map((item) => (
           <FilterChip

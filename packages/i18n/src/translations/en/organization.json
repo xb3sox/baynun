@@ -120,7 +120,7 @@
       "description": "Owners and admins without two-factor authentication are blocked from workspace settings and data until they enable it. Members are not affected.",
       "enabled": "Two-factor authentication is now required for owners and admins.",
       "disabled": "Two-factor authentication is no longer required.",
-      "enableYourselfFirst": "Enable two-factor authentication on your own account before requiring it.",
+      "enableYourselfFirst": "Enable two-factor authentication on your own account first.",
       "blocked": "This workspace requires two-factor authentication for owners and admins. Enable it to continue.",
       "enableLink": "Enable two-factor authentication",
       "info": "Every change is recorded in the audit log.",
@@ -175,17 +175,17 @@
   "privacy": {
     "header": {
       "title": "Data & privacy",
-      "description": "Export your workspace data, choose how long conversations are kept, and find where to erase a contact or the whole workspace."
+      "description": "Export workspace data and choose how long to keep conversations."
     },
     "retry": "Try again",
     "export": {
       "title": "Export workspace data",
-      "description": "One JSON file for the whole workspace. Store it securely.",
+      "description": "Download a copy of your workspace data and store it securely.",
       "includes": "Includes members, invitations, AI agents and their versions, knowledge source details, contacts, conversations and their messages, attachment details, message feedback, leads, appointment requests, WhatsApp opt-outs, unanswered questions, notifications, AI usage and audit events.",
       "excludes": "Never includes passwords, API keys, webhook secrets, channel tokens or other secrets. Attachment and knowledge files are not included, only their details. Very large sections keep their newest rows, and the file names any section that was cut.",
       "scope": "What is included?",
       "confirmTitle": "Download data for the whole workspace?",
-      "confirmBody": "This includes personal data and messages from multiple customers. Secrets and original files are excluded. Large sections may be shortened. Never send the whole export to one customer.",
+      "confirmBody": "This file includes personal data and messages from multiple customers. Never share the entire file with one customer. Secrets and original files are excluded. Large sections may be shortened.",
       "confirm": "Download file",
       "cta": "Review export",
       "preparing": "Preparing export...",
@@ -540,7 +540,7 @@
   },
   "teams": {
     "title": "Teams",
-    "description": "Group your staff into teams. Conversations sent to a team are assigned in turn to its available members.",
+    "description": "Assign conversations to available teammates in rotation.",
     "create": {
       "label": "Team name",
       "placeholder": "For example: Sales",
@@ -548,7 +548,7 @@
       "success": "Team created"
     },
     "empty": "No teams yet.",
-    "emptyAdminHint": "Create a team, add its members, then choose it as an AI agent's handoff team.",
+    "emptyAdminHint": "Create a team, add members and choose it for handoffs.",
     "emptyMemberHint": "Ask a workspace owner or admin to create teams.",
     "members": "Members",
     "noMembers": "No members yet.",
@@ -570,7 +570,7 @@
     "loadError": "Unable to load teams",
     "staff": {
       "title": "Availability and capacity",
-      "description": "Members switch themselves to available in the inbox. Capacity is the most open conversations auto-assignment gives a member; leave it empty for no limit.",
+      "description": "Members set availability in the inbox. Capacity limits how many open conversations are assigned automatically to each person. Leave it blank for no limit.",
       "member": "Member",
       "status": "Status",
       "online": "Available",
@@ -583,7 +583,7 @@
     },
     "routing": {
       "title": "AI handoff routing",
-      "description": "When an AI agent hands a conversation to a teammate, it goes to the agent's team and is assigned there.",
+      "description": "Handoffs go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
       "teamLabel": "Handoff team for {{agent}}",
@@ -596,7 +596,7 @@
   "weeklyReport": {
     "edit": {
       "title": "Weekly report email",
-      "description": "Each Sunday morning: last week's conversations, resolution rate and top topics. Each owner and admin chooses for themselves.",
+      "description": "Get a Sunday summary of conversations, resolution rate and top topics. Each owner and admin opts in separately.",
       "enabled": "Email me the weekly report",
       "language": "Report language",
       "languages": {

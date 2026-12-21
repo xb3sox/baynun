@@ -386,10 +386,10 @@ const HandoffWindow = ({ t }: { t: Translate }) => {
   );
 };
 
-/** Leads: a visitor books in chat; the lead and the request your team sees. */
+/** Leads: a visitor requests an appointment in chat; the lead and the request your team sees. */
 const LeadsWindow = ({ t }: { t: Translate }) => (
   <>
-    <ChatPane t={t}>
+    <ChatPane t={t} name={t("landing.features.tabs.leads.uxClinicName")}>
       <ol className="flex flex-col gap-3">
         <Customer
           label={t("landing.demo.customer")}
@@ -460,7 +460,15 @@ const LeadsWindow = ({ t }: { t: Translate }) => (
 );
 
 /** The website chat, following the theme (#885), as in the hero. */
-const ChatPane = ({ t, children }: { t: Translate; children: ReactNode }) => (
+const ChatPane = ({
+  t,
+  name,
+  children,
+}: {
+  t: Translate;
+  name?: string;
+  children: ReactNode;
+}) => (
   <div className="bg-card text-card-foreground flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl border">
     <div className="bg-secondary text-secondary-foreground flex items-center gap-3 border-b px-4 py-3">
       <span
@@ -470,7 +478,7 @@ const ChatPane = ({ t, children }: { t: Translate; children: ReactNode }) => (
         <Icons.MessageCircle className="size-4" />
       </span>
       <p className="min-w-0 flex-1 truncate font-semibold">
-        {t("landing.demo.agentName")}
+        {name ?? t("landing.demo.agentName")}
       </p>
       <span className="bg-foreground/10 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
         {t("landing.demo.aiChip")}

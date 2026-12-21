@@ -34,8 +34,8 @@ import {
 } from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { errorKeyOf } from "~/modules/common/records/errors";
-import { SearchField } from "~/modules/common/records/filters";
 import { formatDateTime } from "~/modules/common/records/format";
+import { SearchField } from "~/modules/common/records/search-field";
 import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
@@ -212,6 +212,8 @@ function Contacts({
       <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchField
+            maxLength={120}
+            className="flex-1 sm:max-w-xs"
             value={draft.search}
             onChange={(value) => set({ search: value })}
             label={t("contacts.searchLabel")}

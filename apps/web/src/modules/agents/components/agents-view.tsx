@@ -13,7 +13,6 @@ import {
   CardHeader,
 } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
@@ -21,6 +20,8 @@ import { channels } from "~/modules/channels/lib/api";
 import { canGoLive, canManageChannels } from "~/modules/channels/lib/state";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
+import { SearchField } from "~/modules/common/records/search-field";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
@@ -44,11 +45,14 @@ export function AgentsView() {
 
   const agents = agentsQuery.data?.agents ?? [];
   const [search, setSearch] = useState("");
-  const visible = agents.filter((item) =>
-    [item.name, item.slug].some((value) =>
-      value.toLowerCase().includes(search.trim().toLowerCase()),
-    ),
-  );
+  const needle = normalizeSearchText(search);
+  const visible = !needle
+    ? agents
+    : agents.filter((item) =>
+        [item.name, item.slug].some((value) =>
+          normalizeSearchText(value).includes(needle),
+        ),
+      );
   const statsQuery = useQuery({
     ...agentQueries.queries.stats(orgId),
     enabled: !!orgId && agents.length > 0,
@@ -119,12 +123,10 @@ export function AgentsView() {
         <div className="grid gap-4 md:grid-cols-2">
           {(agents.length > 1 || search) && (
             <div className="md:col-span-2">
-              <Input
-                type="search"
+              <SearchField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("agents.searchList")}
-                aria-label={t("agents.searchList")}
+                onChange={setSearch}
+                label={t("agents.searchList")}
               />
               {!visible.length && (
                 <p role="status" className="text-muted-foreground mt-2 text-sm">

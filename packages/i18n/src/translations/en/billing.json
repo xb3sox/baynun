@@ -2,7 +2,7 @@
   "pricing": {
     "label": "Pricing",
     "title": "Plans and pricing",
-    "description": "Choose the plan that fits your team."
+    "description": "Compare usage limits and billing options."
   },
   "settings": {
     "subscriptions": {
@@ -17,7 +17,7 @@
     },
     "notEnabled": {
       "title": "Billing is not enabled yet",
-      "description": "This workspace has no paid plan yet. It works within these limits.",
+      "description": "This workspace is currently on the free plan.",
       "limitsTitle": "Current limits",
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",
@@ -29,13 +29,13 @@
     },
     "information": {
       "title": "Billing information",
-      "description": "Visit the link below to manage your billing details. There, you can update your payment method, cancel your subscription, download invoices, and more.",
+      "description": "Update your payment method, download invoices or cancel your subscription.",
       "visitPortal": "Visit Billing Portal",
       "reviewInStore": "Review in store"
     },
     "usage": {
       "title": "Usage",
-      "description": "What this workspace uses against its current limits. Each AI reply uses at least 1 credit; larger models use more. Credits reset at the start of each calendar month (UTC).",
+      "description": "Each AI reply uses at least one credit. Larger models can use more. Credits reset on the first of each month at midnight UTC.",
       "messages": "AI credits this month",
       "agents": "Agents",
       "storage": "Storage",
@@ -52,7 +52,7 @@
     },
     "plans": {
       "title": "Plans",
-      "description": "Monthly or yearly. Prices are in SAR before VAT. Online payment is not open yet, so talk to us to start a paid plan.",
+      "description": "Prices are in SAR before VAT. Choose monthly or annual billing and contact us to activate a plan. Online payment isn’t available yet.",
       "descriptionLive": "Pay monthly or yearly by card through Stripe. Sold by Brngt LLC; Stripe emails your invoice and receipt.",
       "descriptionUsd": "Monthly or yearly. Prices are in USD, with no VAT added. Online payment is not open yet, so talk to us to start a paid plan.",
       "upgradeTitle": "Upgrade your plan",
@@ -78,7 +78,7 @@
     },
     "topUp": {
       "title": "Buy more AI credits",
-      "description": "Add AI credits to this workspace's monthly allowance. Credits you buy last until the end of the calendar month (UTC) and appear in Usage once the payment is confirmed.",
+      "description": "Extra credits appear in Usage once payment is confirmed. They expire at the end of this calendar month (UTC).",
       "credits": "{{credits}} AI credits",
       "price": "{{amount}} SAR, incl. VAT",
       "buy": "Buy",
@@ -87,7 +87,7 @@
     "cancel": {
       "action": "Cancel subscription",
       "title": "Cancel your subscription",
-      "description": "Tell us the main reason you are leaving. It helps us improve Baynun.",
+      "description": "What’s the main reason you’re canceling?",
       "reasonLabel": "Main reason",
       "reasons": {
         "price": "The price is too high",

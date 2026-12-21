@@ -25,10 +25,10 @@ import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import {
   AgentSelect,
   DateRangeFilter,
-  SearchField,
   StatusChips,
 } from "~/modules/common/records/filters";
 import { dayRangeToIso, formatDateTime } from "~/modules/common/records/format";
+import { SearchField } from "~/modules/common/records/search-field";
 import { SetUpAgentLink } from "~/modules/common/records/set-up-agent-link";
 import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
 import { useSelectedParam } from "~/modules/common/records/use-selected-param";
@@ -117,6 +117,8 @@ function Leads({
         <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
             <SearchField
+              maxLength={120}
+              className="flex-1 sm:max-w-xs"
               value={searchInput}
               onChange={setSearchInput}
               label={t("leads.searchLabel")}

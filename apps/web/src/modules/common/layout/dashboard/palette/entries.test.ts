@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  filterPaletteEntries,
-  menuToEntries,
-  normalizeSearchText,
-} from "./entries";
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
+
+import { filterPaletteEntries, menuToEntries } from "./entries";
 
 import type { Menu } from "../sidebar/types";
 import type { PaletteEntry } from "./entries";

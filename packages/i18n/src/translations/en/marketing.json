@@ -84,32 +84,32 @@
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
-        "free": "Free to start",
-        "noCard": "No card needed",
+        "free": "Free plan",
+        "noCard": "No card required",
         "languages": "Arabic and English",
         "noCode": "No coding"
       },
-      "lede": "Answers your website visitors 24/7 from your own content, shows its sources, and lets your team take over any conversation.",
-      "example": "Interactive example · See the source of an answer and a handoff to your team"
+      "lede": "Your agent answers from your website and shows the source. Your team can step in at any time.",
+      "example": "Sample store conversation"
     },
     "demo": {
-      "label": "Example conversation with a store's website agent",
+      "label": "Sample chat with a store agent",
       "agentName": "Al Reef Store",
       "aiChip": "AI agent",
       "online": "Answers from the store's website",
       "customer": "Customer",
       "q1": "How long does delivery to Riyadh take, and is there a fee?",
-      "a1": "Delivery within Riyadh takes 1-2 days. The fee is SAR 20, and it's free on orders over SAR 300.",
+      "a1": "Delivery in Riyadh takes 1–2 days. It costs SAR 20 and is free on orders over SAR 300.",
       "source": "Source",
       "sourceName": "Shipping policy",
-      "q2": "Can you gift-wrap it with a custom name card?",
-      "a2": "I could not verify that from the available sources.",
+      "q2": "Can you gift-wrap it and add a card with my name?",
+      "a2": "I couldn’t find that in the store’s information. You can ask for a team member.",
       "q3": "Can I talk to a person?",
-      "handoff": "In your team's inbox: waiting for a team member, automatic replies paused.",
-      "caption": "Illustrative example with sample data, not a real customer conversation.",
+      "handoff": "Waiting for the team. Automatic replies are paused.",
+      "caption": "Interactive example with sample data",
       "thinking": "Checking the store's content",
       "replay": "Replay the example",
-      "try": "Try a question",
+      "try": "Choose a sample question",
       "presets": {
         "delivery": "Delivery time",
         "gift": "Gift wrapping",
@@ -146,8 +146,8 @@
     "pricing": {
       "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
-      "body": "Start free with no card. Paid plans are in SAR, monthly or yearly; talk to us to start one today.",
-      "bodyLive": "Start free within the free plan's limits, with no card. When you need more, choose a paid plan and pay online from your dashboard.",
+      "body": "Start free without a card. For a paid plan, choose monthly or annual billing and contact us to activate it.",
+      "bodyLive": "Start free without a card. Choose a plan and pay online from your dashboard when you’re ready.",
       "titleUsd": "Simple pricing in US dollars",
       "bodyUsd": "Start free with no card. Paid plans are in USD, monthly or yearly; talk to us to start one today.",
       "cta": "Talk to us",
@@ -198,28 +198,28 @@
       "items": {
         "price": {
           "q": "How much does it cost?",
-          "a": "Signing up is free and needs no card, and you start within the free plan's limits. Paid plan prices are on the pricing page; online payment isn't open yet, so <contact>contact us</contact> to start one.",
-          "aLive": "Signing up is free and needs no card, and you start within the free plan's limits. When you need more, choose a paid plan and pay online from your dashboard."
+          "a": "Start free without a card. <contact>Contact us</contact> to activate a paid plan. Online payment isn’t available yet.",
+          "aLive": "Start free without a card. To upgrade, choose your plan and pay online from your dashboard."
         },
         "arabic": {
           "q": "Does it understand Arabic dialects?",
-          "a": "It replies in Arabic and English, and the dashboard and the chat widget work right-to-left. We haven't published a dialect-by-dialect quality measure yet, so we recommend testing it with your customers' real questions before you publish."
+          "a": "The agent replies in Arabic and English. We haven’t published results by dialect, so test questions in your customers’ own words."
         },
         "tone": {
-          "q": "Can I control how it talks to my customers?",
-          "a": "Yes. In the agent's settings you choose its language and write its instructions, such as tone, how formal to be and what to avoid. It answers from your sources (and from the web or your connected tools only if you turn them on), and you can preview it after every change."
+          "q": "How do I set the tone?",
+          "a": "Choose a language in agent settings. Describe the tone you want, add an example reply and test it in the Playground."
         },
         "unknown": {
           "q": "What if the agent doesn't know the answer?",
-          "a": "It answers from your sources and can show the sources it drew on. When it finds nothing in your sources to back an answer, it is set up to say so instead of guessing, and the customer can ask for a person from your team. No AI model can guarantee every answer is right, which is why you preview it before publishing."
+          "a": "The agent is instructed to say when it can’t verify an answer. Customers can ask for a person. AI can make mistakes, so test replies before publishing."
         },
         "wrong": {
           "q": "What if it gives a wrong answer?",
-          "a": "Check the source the answer points to, then fix, remove or add the page or file behind it, or adjust the agent's instructions, and preview again. Customers can rate a resolved conversation as helpful or not, and analytics shows those ratings, so you can spot where the agent falls short. Your team can also take over any conversation from the inbox."
+          "a": "Check the cited source. Correct the content or update the instructions, then try the same question again. Your team can reply from the inbox."
         },
         "sources": {
           "q": "Where does the agent learn about my business?",
-          "a": "From your website pages and the PDF files you upload. You can add or remove sources as your content changes, within your plan's limits."
+          "a": "Add web pages and PDFs within your plan limits. You can update or remove sources."
         },
         "data": {
           "q": "How do you handle my data?",
@@ -235,7 +235,7 @@
         },
         "setup": {
           "q": "Do I need a developer to set it up?",
-          "a": "No coding is needed. Paste your website link, preview the agent and publish it, add your site's domain to its allowed list, then add one script tag to your site. If you can't edit your site's code yourself, send the line to whoever manages your site."
+          "a": "Add your website, test the agent and publish it. Allow your domain, then paste the embed code or send it to whoever manages your site."
         },
         "whatsapp": {
           "q": "Does it work on WhatsApp?",
@@ -244,22 +244,22 @@
         },
         "handoff": {
           "q": "Can my team reply themselves?",
-          "a": "Yes. Customer conversations are in a shared inbox. Take over a conversation to pause automatic replies, then hand it back to the agent whenever you like."
+          "a": "Yes. Take over a conversation in the inbox to pause automatic replies. Hand it back to the agent when you’re ready."
         },
         "export": {
-          "q": "Am I locked in? Can I take my data with me?",
-          "a": "You can leave whenever you like. The workspace owner can download the workspace's data as one file, or export single conversations as CSV or JSON from the inbox, and your sources are your own pages and files. If you want your data deleted when you leave, <contact>contact us</contact>."
+          "q": "Can I export or delete my data?",
+          "a": "Workspace owners can download a data archive or export one inbox conversation as CSV or JSON. To request deletion, <contact>contact us</contact>."
         }
       }
     },
     "final": {
-      "title": "See your own agent answer from your own site",
-      "subtitle": "Paste your website link and read its answers before you publish anything.",
+      "title": "Test your agent before you publish",
+      "subtitle": "Add your website and ask a question your customers often ask.",
       "cta": "Try it on your website",
       "secondary": "Contact us"
     },
     "footer": {
-      "tagline": "Answers from your own content, with your team a click away.",
+      "tagline": "Answers from your sources, with your team ready to step in.",
       "product": "Product",
       "account": "Account",
       "company": {
@@ -271,40 +271,40 @@
       }
     },
     "features": {
-      "title": "Train it once. It answers, hands over and keeps your leads.",
-      "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",
+      "title": "From your website to your first chat",
+      "body": "Add your sources, test the answers and see how your team takes over.",
       "tabsLabel": "What Baynun does",
       "tabs": {
         "train": {
           "label": "Train",
-          "title": "It learns from your site and files",
-          "body": "Paste your website link and add PDF files, then preview the agent before anyone else sees it. Publish it with one line of code.",
+          "title": "Start with your website",
+          "body": "Add a link or a PDF, then check the answers before you publish.",
           "windowLabel": "Example: knowledge sources being read and the embed code",
           "field": "Your website",
-          "codeLabel": "The one line you paste"
+          "codeLabel": "Embed code"
         },
         "answer": {
           "label": "Answer",
-          "title": "It understands your customers' dialect and answers with its source",
-          "body": "Customers write in their own dialect. The agent answers in clear Arabic from your sources, and when they don't cover a question, it is set up to say so instead of guessing.",
+          "title": "Show the source behind an answer",
+          "body": "The agent can cite a source and flag questions it doesn’t cover.",
           "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
           "dialect": "Gulf dialect",
           "q": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
-          "a": "التوصيل داخل الرياض خلال 1-2 يوم، والرسوم 20 ر.س، ومجاني للطلبات فوق 300 ر.س.",
-          "gloss": "In English: “How long does delivery to Riyadh take, and is there a fee?”",
+          "a": "Delivery in Riyadh takes 1–2 days. It costs SAR 20 and is free on orders over SAR 300.",
+          "gloss": "Answer based on the shipping policy.",
           "unsureQ": "Do you deliver to Bahrain?"
         },
         "handoff": {
           "label": "Hand off",
-          "title": "Your team takes over when a customer asks for a person",
-          "body": "When a customer asks for a person, the conversation waits in your team's inbox and automatic replies pause until someone takes it over.",
+          "title": "Pick up where the agent left off",
+          "body": "When a customer asks for a person, automatic replies pause and the conversation appears in your inbox.",
           "windowLabel": "Example: a customer asks for a person and the conversation waits in your team's inbox",
-          "a": "Sure. I've passed your conversation to the team, and someone will reply here."
+          "a": "I’ve passed this to the team. Someone will reply here."
         },
         "leads": {
           "label": "Leads",
-          "title": "From a question in chat to a lead your team follows up",
-          "body": "When a visitor leaves a phone number or email in chat, the agent can save them as a lead. When they ask for an appointment and give the service and a time that suits them, it can record an appointment request, and your team decides whether to confirm it.",
+          "title": "Follow up on customer requests",
+          "body": "The agent can save contact details and record appointment requests. Your team confirms each appointment.",
           "windowLabel": "Example lead and appointment request captured from chat",
           "lead": {
             "title": "New lead",
@@ -316,12 +316,13 @@
           "appointment": {
             "title": "Appointment request",
             "when": "Tomorrow at 5:30 pm",
-            "service": "Dental check-up"
+            "service": "Teeth whitening consultation"
           },
           "chat": {
-            "q": "Do you do teeth whitening? I'd also like a dental check-up tomorrow at 5:30 pm. I'm Khalid, ⁦+966 5• ••• 1234⁩.",
-            "a": "Thanks, Khalid. Your request for a dental check-up tomorrow at 5:30 pm is received, and the clinic team will contact you to confirm the time."
-          }
+            "q": "I'm Khalid. I'd like a teeth whitening consultation tomorrow at 5:30 pm. My number is ⁦+966 5• ••• 1234⁩.",
+            "a": "Thanks, Khalid. We’ve received your request and will contact you to confirm the appointment."
+          },
+          "uxClinicName": "Al Reef Clinic"
         }
       },
       "channels": {
@@ -333,27 +334,27 @@
       }
     },
     "security": {
-      "title": "Ready for Saudi stores: priced in riyals, your data kept apart.",
-      "body": "What Baynun does today for stores in Saudi Arabia, and what comes next.",
+      "title": "For stores in Saudi Arabia",
+      "body": "See prices in riyals and choose where your agent appears.",
       "items": {
         "riyals": {
           "title": "Plans in riyals"
         },
         "isolation": {
           "title": "Separate workspaces",
-          "body": "One workspace's conversations, sources and leads can't be opened from another workspace."
+          "body": "Each workspace has its own conversations, sources and leads."
         },
         "domains": {
           "title": "Only on your sites",
-          "body": "When embedded on another site, the chat widget works only on domains on the agent's allowed list."
+          "body": "The chat widget runs only on domains you allow."
         },
         "whatsapp": {
           "title": "WhatsApp",
-          "body": "Today the agent answers on your website. WhatsApp is next.",
+          "body": "Website chat is available now. WhatsApp is coming soon.",
           "bodyLive": "The agent also answers on WhatsApp, with manual setup on WhatsApp Business."
         }
       },
-      "note": "We don't show compliance badges we haven't earned. Questions about your data or the Saudi PDPL? Contact us, or",
+      "note": "For questions about your data or Saudi privacy law, contact us or",
       "noteLive": "A legal review has checked how Baynun handles personal data against the Saudi PDPL. Questions about your data? Contact us, or",
       "link": "read the privacy policy"
     }

@@ -3,8 +3,6 @@
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { DateRangePicker } from "@workspace/ui-web/date-range-picker";
-import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
 import {
   Select,
@@ -58,36 +56,6 @@ export function StatusChips<T extends string>({
           {labelOf(status)}
         </Button>
       ))}
-    </div>
-  );
-}
-
-export function SearchField({
-  value,
-  onChange,
-  label,
-  placeholder,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-  placeholder: string;
-}) {
-  return (
-    <div className="relative min-w-0 flex-1 sm:max-w-xs">
-      <Icons.Search
-        aria-hidden
-        className="text-muted-foreground pointer-events-none absolute inset-y-0 start-3 my-auto size-4"
-      />
-      <Input
-        type="search"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
-        className="ps-9"
-        maxLength={120}
-      />
     </div>
   );
 }
