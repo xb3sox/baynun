@@ -68,8 +68,11 @@ jobs:
 
       # Cores, then used/available memory every 5 s, so an out-of-memory death
       # is visible in the log even when the runner is lost. Issue #955.
-      - name: 📈 Resource sampler
+      - name: 📈 Swap and resource sampler
         run: |
+          # Headroom: lint (tsgolint) and next build leave < 0.8 GB free (#955).
+          sudo fallocate -l 6G /mnt/swap-extra && sudo chmod 600 /mnt/swap-extra
+          sudo mkswap /mnt/swap-extra >/dev/null && sudo swapon /mnt/swap-extra
           echo "nproc=$(nproc)"; free -m
           nohup sh -c 'while true; do echo "$(date -u +%T) $(free -m | awk "/Mem:/{print \"used=\"\$3\" avail=\"\$7}") $(free -m | awk "/Swap:/{print \"swap=\"\$3}") load=$(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$RUNNER_TEMP/resources.log" 2>&1 &
 
