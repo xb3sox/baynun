@@ -3,7 +3,7 @@ import { SettingsTabsSlot } from "./settings-tabs";
 
 interface SettingsHeadingProps {
   readonly title: string;
-  readonly description?: string;
+  readonly description?: React.ReactNode;
   /** The page's actions at the inline end, e.g. "Invite members". */
   readonly actions?: React.ReactNode;
 }

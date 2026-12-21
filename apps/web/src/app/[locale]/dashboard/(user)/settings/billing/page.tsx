@@ -37,7 +37,14 @@ export default async function BillingPage() {
     <>
       <SettingsHeading
         title={t("billing")}
-        description={t("personalBilling", { name: user.name || user.email })}
+        description={
+          <>
+            {t("personalBilling")}{" "}
+            <bdi className="font-medium wrap-anywhere">
+              {user.name || user.email}
+            </bdi>
+          </>
+        }
       />
       <Suspense fallback={<SegmentLoading shape="settings" />}>
         <BillingSections userId={user.id} />

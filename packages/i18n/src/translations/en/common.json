@@ -781,5 +781,5 @@
   },
   "dangerZone": "Danger zone",
   "helpGuides": "Help center",
-  "personalBilling": "These charges belong to the personal account for {{name}}. Each workspace is billed separately."
+  "personalBilling": "Each workspace is billed separately. Personal billing for"
 }

@@ -135,3 +135,33 @@ for (const locale of ["ar", "en"] as const) {
     expect(health.errors).toEqual([]);
   });
 }
+
+test("correct the reset address without resending to the same inbox", async ({
+  page,
+}) => {
+  const health = watchPageHealth(page);
+  let requests = 0;
+  await page.route("**/api/auth/request-password-reset*", async (route) => {
+    requests++;
+    await route.fulfill({ json: { status: true, message: "OK" } });
+  });
+  await page.goto(localized(pathsConfig.auth.forgotPassword, "en"));
+  const email = page.locator("#forgot-password-email");
+  const submit = page.locator("#forgot-password-form button[type=submit]");
+  await email.fill("first@example.com");
+  await submit.click();
+  await expect(
+    page.getByText("first@example.com", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit email" }).click();
+  await expect(email).toHaveValue("first@example.com");
+  await expect(submit).toBeDisabled();
+  await email.fill("second@example.com");
+  await submit.click();
+  await expect(
+    page.getByText("second@example.com", { exact: true }),
+  ).toBeVisible();
+  expect(requests).toBe(2);
+  expect(health.errors).toEqual([]);
+});

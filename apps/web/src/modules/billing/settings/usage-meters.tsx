@@ -94,6 +94,7 @@ export const UsageMeters = ({
           return (
             <Progress
               key={meter.id}
+              aria-label={meter.label}
               value={Math.min(meter.used, meter.limit)}
               max={meter.limit}
               getAriaValueText={() => text}

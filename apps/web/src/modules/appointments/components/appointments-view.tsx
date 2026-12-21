@@ -304,6 +304,7 @@ function Appointments({
               <time dateTime={nextTime}>
                 <bdi>
                   {new Intl.DateTimeFormat(i18n.language, {
+                    numberingSystem: "latn",
                     weekday: "short",
                     month: "short",
                     day: "numeric",

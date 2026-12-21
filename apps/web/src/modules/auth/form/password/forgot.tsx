@@ -4,7 +4,7 @@ import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { forgotPasswordSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
@@ -29,7 +29,12 @@ export const ForgotPasswordForm = () => {
     },
   });
 
+  const [sentTo, setSentTo] = useState("");
+  const [editing, setEditing] = useState(true);
+  const email = useWatch({ control: form.control, name: "email" });
   const [seconds, setSeconds] = useState(0);
+  const waiting =
+    seconds > 0 && email.trim().toLowerCase() === sentTo.toLowerCase();
   useEffect(() => {
     if (seconds < 1) return;
     const timer = setTimeout(() => setSeconds(seconds - 1), 1000);
@@ -37,14 +42,16 @@ export const ForgotPasswordForm = () => {
   }, [seconds]);
   const forgetPassword = useMutation({
     ...auth.mutations.password.forget,
-    onSuccess: () => {
+    onSuccess: (_, request) => {
+      setSentTo(request.email);
+      setEditing(false);
       setSeconds(60);
     },
   });
 
   return (
     <AnimatePresence mode="wait">
-      {forgetPassword.isSuccess ? (
+      {!editing ? (
         <motion.div
           className="mt-6 flex flex-col items-center justify-center gap-4"
           initial={{ opacity: 0 }}
@@ -64,16 +71,16 @@ export const ForgotPasswordForm = () => {
           <p className="max-w-sm text-center text-balance">
             {t("account.password.forgot.success.description")}
           </p>
-          <bdi className="text-sm font-medium wrap-anywhere">
-            {form.getValues("email")}
-          </bdi>
+          <bdi className="text-sm font-medium wrap-anywhere">{sentTo}</bdi>
           <div className="flex flex-wrap justify-center gap-2">
             <Button
               type="button"
               variant="outline"
+              disabled={forgetPassword.isPending}
               onClick={() => {
                 forgetPassword.reset();
-                form.reset(form.getValues());
+                form.reset({ email: sentTo });
+                setEditing(true);
               }}
             >
               {t("auth:account.password.forgot.edit")}
@@ -83,7 +90,7 @@ export const ForgotPasswordForm = () => {
               disabled={seconds > 0 || forgetPassword.isPending}
               onClick={() =>
                 forgetPassword.mutate({
-                  email: form.getValues("email"),
+                  email: sentTo,
                   redirectTo: pathsConfig.auth.updatePassword,
                 })
               }
@@ -109,10 +116,12 @@ export const ForgotPasswordForm = () => {
           noValidate
           onSubmit={onPromise(
             form.handleSubmit((data) =>
-              forgetPassword.mutateAsync({
-                ...data,
-                redirectTo: pathsConfig.auth.updatePassword,
-              }),
+              waiting
+                ? undefined
+                : forgetPassword.mutateAsync({
+                    ...data,
+                    redirectTo: pathsConfig.auth.updatePassword,
+                  }),
             ),
           )}
           className="space-y-6"
@@ -157,10 +166,12 @@ export const ForgotPasswordForm = () => {
             type="submit"
             className="w-full"
             size="lg"
-            disabled={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting || waiting}
           >
             {form.formState.isSubmitting ? (
               <Spinner />
+            ) : waiting ? (
+              t("auth:account.password.forgot.wait", { seconds })
             ) : (
               t("account.password.forgot.cta")
             )}
