@@ -155,6 +155,104 @@ const findLowContrastControls = (page: Page) =>
     return failures;
   });
 
+/** More stops than any page has: reaching it means focus never left a loop. */
+const MAX_TAB_STOPS = 250;
+
+/**
+ * Keyboard pass (#946, WCAG 2.1.2, 2.4.3, 2.4.7): Tabs through the whole page
+ * from the top and lists every stop that shows no focus indicator (a solid
+ * outline of 2 px or more, or an outline or shadow that appears on focus on
+ * the element or a near ancestor), sits off screen, or holds focus. Fails
+ * with "trap" when focus never leaves the page or loops early.
+ */
+export const findKeyboardIssues = async (page: Page) => {
+  const issues: string[] = [];
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+
+  for (let stop = 0; stop < MAX_TAB_STOPS; stop++) {
+    await page.keyboard.press("Tab");
+    const result = await page.evaluate((index) => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return { end: true };
+      const seen = element.getAttribute("data-e2e-tab-stop");
+      const name = `${element.tagName.toLowerCase()} "${(
+        element.getAttribute("aria-label") ??
+        (element as HTMLElement).innerText ??
+        ""
+      )
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 30)}"`;
+      if (seen !== null) {
+        return { end: true, stuck: Number(seen) === index - 1, name };
+      }
+      element.setAttribute("data-e2e-tab-stop", String(index));
+      // Focus moved into an embedded frame (widget preview): its own document.
+      if (element.tagName === "IFRAME") return { end: false };
+
+      const chain: Element[] = [];
+      for (
+        let node: Element | null = element;
+        node && chain.length < 4;
+        node = node.parentElement
+      ) {
+        chain.push(node);
+      }
+      // A solid outline of 2 px or more, or a box-shadow ring.
+      const look = () =>
+        chain.map((node) => {
+          const style = getComputedStyle(node);
+          const outline =
+            style.outlineStyle !== "none" &&
+            style.outlineStyle !== "auto" &&
+            parseFloat(style.outlineWidth) >= 2
+              ? `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`
+              : "";
+          return { outline, shadow: style.boxShadow };
+        });
+      const focused = look();
+      (element as HTMLElement).blur();
+      const blurred = look();
+      (element as HTMLElement).focus();
+      const visible =
+        !!focused[0]?.outline ||
+        focused.some(
+          ({ outline, shadow }, i) =>
+            (!!outline && outline !== blurred[i]?.outline) ||
+            (shadow !== "none" && shadow !== blurred[i]?.shadow),
+        );
+
+      const box = element.getBoundingClientRect();
+      const onScreen =
+        box.width > 0 &&
+        box.height > 0 &&
+        box.bottom > 0 &&
+        box.right > 0 &&
+        box.top < window.innerHeight &&
+        box.left < window.innerWidth;
+      return {
+        end: false,
+        name,
+        visible,
+        onScreen,
+      };
+    }, stop);
+
+    if (result.end) {
+      if (result.stuck) issues.push(`stuck on ${result.name}`);
+      return issues;
+    }
+    if (result.visible === false)
+      issues.push(`no focus indicator: ${result.name}`);
+    if (result.onScreen === false) issues.push(`off screen: ${result.name}`);
+  }
+  issues.push(`trap: focus still on the page after ${MAX_TAB_STOPS} stops`);
+  return issues;
+};
+
 /**
  * Visible Latin words on the page, outside code, inputs, `<bdi>`, `dir="ltr"`,
  * `translate="no"` and Unicode isolates (user data, emails, numbers).
