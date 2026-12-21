@@ -35,8 +35,8 @@ env:
 jobs:
   e2e:
     name: ${{ matrix.project }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}
-    # Keep the full PR suite on single-worker runners. Split across three
-    # isolated databases so visual retries cannot exhaust one 30-minute job.
+    # Run all PR tests. At three shards, one took 29m13s of the 30m limit.
+    # Four separate the signed-in accessibility and visual suites (#957).
     # Pinned: visual baselines (#357) depend on the image's fonts; keep in
     # step with `visual-baselines.yml`.
     runs-on: ubuntu-24.04
@@ -48,7 +48,7 @@ jobs:
       # stay well under the job limit (#769). Shards split in file order and
       # the slow signed-in specs come last, so two left one at ~20 min.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"chrome","shard":1,"shards":3},{"project":"chrome","shard":2,"shards":3},{"project":"chrome","shard":3,"shards":3}]' || '[{"project":"chrome","shard":1,"shards":1},{"project":"firefox","shard":1,"shards":1},{"project":"safari","shard":1,"shards":3},{"project":"safari","shard":2,"shards":3},{"project":"safari","shard":3,"shards":3}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"chrome","shard":1,"shards":4},{"project":"chrome","shard":2,"shards":4},{"project":"chrome","shard":3,"shards":4},{"project":"chrome","shard":4,"shards":4}]' || '[{"project":"chrome","shard":1,"shards":1},{"project":"firefox","shard":1,"shards":1},{"project":"safari","shard":1,"shards":3},{"project":"safari","shard":2,"shards":3},{"project":"safari","shard":3,"shards":3}]') }}
 
     steps:
       - name: ✅ Checkout code
