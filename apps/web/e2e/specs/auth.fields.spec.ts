@@ -82,3 +82,29 @@ test("ar: typed two-factor digits keep left-to-right order", async ({
 
   expect(health.errors).toEqual([]);
 });
+
+test("ar: registration distinguishes missing and invalid values", async ({
+  page,
+}) => {
+  await page.goto(localized(pathsConfig.auth.register, "ar"));
+  const password = page.locator("#register-password");
+  await fillPasswordWhenHydrated(page, password, "abc", "إظهار كلمة المرور");
+  await password.clear();
+  const email = page.locator("#register-email");
+  const submit = page.locator("#register-form button[type='submit']");
+  await submit.click();
+  await expect(email).toHaveAccessibleDescription("أدخل بريدك الإلكتروني.");
+  await expect(email).toBeFocused();
+  await expect(page.locator("#register-password-error")).toHaveText(
+    "أدخل كلمة مرور.",
+  );
+  await email.fill("missing-domain");
+  await password.fill("abc");
+  await submit.click();
+  await expect(email).toHaveAccessibleDescription(
+    "تحقّق من صيغة البريد الإلكتروني.",
+  );
+  await expect(page.locator("#register-password-error")).toHaveText(
+    "استخدم 8 أحرف على الأقل.",
+  );
+});

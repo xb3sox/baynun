@@ -94,9 +94,7 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       );
     expect(names).toEqual([
       "Home",
-      "Analytics",
       "Inbox",
-      "Agents",
       "Customers",
       // Listed under Customers (#287, #480): the main nav never swaps for a sub-nav.
       "Contacts",
@@ -104,6 +102,8 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       "Appointments",
       // Admin-only (#647); the e2e owner sees it.
       "Missions",
+      "Agents",
+      "Analytics",
       "Settings",
     ]);
     // Empty inbox: no queue badge, and the link reads just "Inbox".

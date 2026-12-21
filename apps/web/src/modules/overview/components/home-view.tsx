@@ -125,10 +125,6 @@ export async function HomeView({
   const metrics = (
     <Metrics t={t} overview={overview} locale={locale} period={period} />
   );
-  // The open checklist sits beside the list in a narrow column, so neither
-  // card leaves an empty half; a hidden or finished one is a single line.
-  const isSideBySide = hasAgent && !isSetupDone && !setupHidden;
-
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -147,42 +143,44 @@ export async function HomeView({
         }
       />
 
-      {isSetupDone && (
-        <SetupDone
-          label={t("home.setup.complete")}
-          action={{
-            href: paths.agents.index,
-            label: t("home.setup.completeAction"),
-          }}
+      {hasAgent && (
+        <NeedsYou
+          t={t}
+          overview={overview}
+          paths={paths}
+          locale={locale}
+          isWide
         />
       )}
-
       {!hasAgent ? (
         <div className="max-w-3xl">{setup}</div>
-      ) : isSideBySide ? (
-        <div className="grid items-start gap-6 lg:grid-cols-5">
-          <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
-            <NeedsYou t={t} overview={overview} paths={paths} locale={locale} />
-            {metrics}
-          </div>
-          <div className="min-w-0 lg:col-span-2">{setup}</div>
-        </div>
-      ) : (
+      ) : isSetupDone || setupHidden ? (
         <>
-          {setup}
-          <NeedsYou
-            t={t}
-            overview={overview}
-            paths={paths}
-            locale={locale}
-            isWide
-          />
           {metrics}
+          {setup}
+          {isSetupDone && (
+            <SetupDone
+              label={t("home.setup.complete")}
+              action={{
+                href: paths.agents.index,
+                label: t("home.setup.completeAction"),
+              }}
+            />
+          )}
         </>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-5">
+          <div className="min-w-0 lg:col-span-2">{setup}</div>
+          <div className="min-w-0 lg:col-span-3">{metrics}</div>
+        </div>
       )}
-
       {hasAgent && canAskAssistant && (
-        <OwnerAssistant organizationId={organizationId} slug={slug} />
+        <details className="rounded-xl border p-4">
+          <summary className="cursor-pointer py-2 font-medium">
+            {t("home.assistant.title")}
+          </summary>
+          <OwnerAssistant organizationId={organizationId} slug={slug} />
+        </details>
       )}
     </div>
   );

@@ -198,9 +198,9 @@ async function BillingSections({
   ) {
     return (
       <>
-        <BillingEmpty />
-        {planPicker}
+        <BillingEmpty workspace={entitlements} />
         {usageMeters}
+        {planPicker}
         {topUpPacks}
         {invoicesList}
       </>

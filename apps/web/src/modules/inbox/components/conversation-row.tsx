@@ -83,7 +83,7 @@ export function ConversationRow({
             </span>
             <time
               dateTime={conversation.lastMessageAt}
-              className="text-muted-foreground text-2xs ms-auto shrink-0"
+              className="text-muted-foreground ms-auto shrink-0 text-xs"
             >
               {formatRelativeTime(conversation.lastMessageAt, i18n.language)}
             </time>
@@ -133,7 +133,7 @@ export function ConversationRow({
                   </li>
                 ))}
                 {overflow > 0 ? (
-                  <li className="text-muted-foreground text-2xs tabular-nums">
+                  <li className="text-muted-foreground text-xs tabular-nums">
                     +{overflow}
                     <span className="sr-only">
                       {t("inbox.labels.more", { count: overflow })}
@@ -146,7 +146,7 @@ export function ConversationRow({
             {unread > 0 ? (
               <span
                 className={cn(
-                  "bg-primary text-primary-foreground text-2xs ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-semibold tabular-nums",
+                  "bg-primary text-primary-foreground ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
                 )}
               >
                 <span aria-hidden>{unread}</span>

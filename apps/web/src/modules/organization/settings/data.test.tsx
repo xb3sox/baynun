@@ -190,6 +190,13 @@ describe("DataPrivacySettings", () => {
     });
 
     await act(async () => button("privacy.export.cta").click());
+    expect(calls("POST", `${PRIVACY}/export`)).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("privacy.export.confirmBody"),
+    );
+    await act(async () =>
+      button("privacy.export.confirm", document.body).click(),
+    );
 
     await vi.waitFor(() => expect(state.saveBlob).toHaveBeenCalledTimes(1));
     expect(calls("POST", `${PRIVACY}/export`)).toHaveLength(1);
@@ -210,6 +217,13 @@ describe("DataPrivacySettings", () => {
     });
 
     await act(async () => button("privacy.export.cta").click());
+    expect(calls("POST", `${PRIVACY}/export`)).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("privacy.export.confirmBody"),
+    );
+    await act(async () =>
+      button("privacy.export.confirm", document.body).click(),
+    );
 
     await vi.waitFor(() =>
       expect(host.querySelector("[role='alert']")?.textContent).toContain(

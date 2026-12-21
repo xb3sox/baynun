@@ -506,7 +506,8 @@
     "question": "Question",
     "reply": "Reply",
     "noQuestion": "(no question text)",
-    "privacy": "We show no names, numbers or contact details. A question and its reply appear here only if the person who asked agreed."
+    "privacy": "We show no names, numbers or contact details. A question and its reply appear here only if the person who asked agreed.",
+    "upcoming": "Dialect challenge coming soon"
   },
   "demo": {
     "label": "Demo",

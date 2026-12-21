@@ -25,10 +25,10 @@ describe("getVisibleNav", () => {
     const visible = getVisibleNav("member");
     expect(ids(visible)).toEqual([
       "home",
-      "analytics",
       "inbox",
-      "agents",
       "customers",
+      "agents",
+      "analytics",
       "settings",
     ]);
   });
@@ -36,10 +36,10 @@ describe("getVisibleNav", () => {
   it.each(["admin", "owner"] as const)("shows %s the full nav", (role) => {
     expect(ids(getVisibleNav(role))).toEqual([
       "home",
-      "analytics",
       "inbox",
-      "agents",
       "customers",
+      "agents",
+      "analytics",
       "settings",
     ]);
   });

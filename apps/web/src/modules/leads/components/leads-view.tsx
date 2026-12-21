@@ -113,35 +113,41 @@ function Leads({
         description={t("leads.description")}
       />
 
-      <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-          <SearchField
-            value={searchInput}
-            onChange={setSearchInput}
-            label={t("leads.searchLabel")}
-            placeholder={t("leads.searchPlaceholder")}
+      {(hasFilters || rows.length > 0 || typed !== search) && (
+        <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <SearchField
+              value={searchInput}
+              onChange={setSearchInput}
+              label={t("leads.searchLabel")}
+              placeholder={t("leads.searchPlaceholder")}
+            />
+            <AgentSelect
+              agents={agents}
+              value={agentId}
+              onChange={setAgentId}
+            />
+            <DateRangeFilter
+              from={range.from}
+              to={range.to}
+              onChange={setRange}
+            />
+            {hasFilters ? (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <Icons.X aria-hidden />
+                {t("records.clearFilters")}
+              </Button>
+            ) : null}
+          </div>
+          <StatusChips
+            statuses={LEAD_STATUSES}
+            value={status}
+            onChange={setStatus}
+            label={t("leads.statusFilterLabel")}
+            labelOf={(s) => t(`leads.status.${s}`)}
           />
-          <AgentSelect agents={agents} value={agentId} onChange={setAgentId} />
-          <DateRangeFilter
-            from={range.from}
-            to={range.to}
-            onChange={setRange}
-          />
-          {hasFilters ? (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <Icons.X aria-hidden />
-              {t("records.clearFilters")}
-            </Button>
-          ) : null}
-        </div>
-        <StatusChips
-          statuses={LEAD_STATUSES}
-          value={status}
-          onChange={setStatus}
-          label={t("leads.statusFilterLabel")}
-          labelOf={(s) => t(`leads.status.${s}`)}
-        />
-      </Card>
+        </Card>
+      )}
 
       {query.isError ? (
         <AgentEmptyState

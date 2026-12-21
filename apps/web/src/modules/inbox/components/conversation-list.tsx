@@ -264,14 +264,11 @@ export function ConversationList({
             {t("inbox.bulk.select")}
           </Button>
         </div>
-        {/* Views (#288, the #287 filter-bar pattern): a scrollable chip row
-            with counts — nothing is clipped, RTL scrolls inline-first, and
-            overflow hides its scrollbar. The inline end fades so a clipped
-            chip reads as "scroll for more" (#271). */}
+        {/* Keep waiting and open in view in both writing directions. */}
         <div
           role="toolbar"
           aria-label={t("inbox.viewsLabel")}
-          className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto ps-1 pe-8 pb-0.5 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
+          className="flex flex-wrap items-center gap-1.5 py-1"
         >
           {INBOX_VIEWS.map((id) => {
             const count = counts?.[id];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import * as z from "zod";
 
@@ -34,6 +35,7 @@ import {
 import { toast } from "@workspace/ui-web/toast";
 
 import { claims } from "~/config/claims";
+import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
@@ -672,6 +674,14 @@ export function DeployView({ agentId }: { agentId: string }) {
         <p className="text-muted-foreground text-sm">
           {t("agents.deploy.description")}
         </p>
+        {isAdmin && (
+          <Link
+            href={pathsConfig.dashboard.organization(orgSlug).channels}
+            className="text-primary w-fit text-sm underline underline-offset-4"
+          >
+            {t("agents.review.channels")}
+          </Link>
+        )}
       </div>
 
       {found.status !== "active" && (

@@ -22,7 +22,10 @@
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",
       "sources": "Up to {{count}} knowledge sources per agent",
-      "storage": "Up to {{count}} MB of storage"
+      "storage": "Up to {{count}} MB of storage",
+      "trialTitle": "Current trial limits",
+      "trialEnd": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{credits}} AI credits per month.",
+      "unavailable": "Usage limits are unavailable. Reload the page to check your balance."
     },
     "information": {
       "title": "Billing information",

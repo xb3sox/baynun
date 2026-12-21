@@ -56,7 +56,9 @@ export default async function ChallengePage() {
     <Section>
       <SectionHeader>
         <SectionBadge>{t("challenge.label")}</SectionBadge>
-        <SectionTitle as="h1">{t("challenge.title")}</SectionTitle>
+        <SectionTitle as="h1">
+          {board.configured ? t("challenge.title") : t("challenge.upcoming")}
+        </SectionTitle>
         <SectionDescription>{t("challenge.description")}</SectionDescription>
       </SectionHeader>
 

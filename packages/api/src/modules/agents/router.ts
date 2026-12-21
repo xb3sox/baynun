@@ -344,6 +344,8 @@ const addAllowedDomainSchema = z.object({
 });
 
 const publishReleaseSchema = z.object({
+  expectedReleaseId: z.string().min(1).max(128).nullable().optional(),
+  expectedVersionId: z.string().min(1).max(128).optional(),
   changelog: z.string().trim().max(500).optional(),
   runRegressionGate: z.boolean().optional(),
   evaluationSamples: z
@@ -788,7 +790,7 @@ export const agentsRouter = new Hono()
         // released.
         found.currentReleaseId
           ? db
-              .select({ modelName: agentVersion.modelName })
+              .select({ version: agentVersion })
               .from(agentRelease)
               .innerJoin(
                 agentVersion,
@@ -816,7 +818,15 @@ export const agentsRouter = new Hono()
         agent: found,
         latestVersion,
         activeModelName:
-          released?.modelName ?? latestVersion?.modelName ?? null,
+          released?.version.modelName ?? latestVersion?.modelName ?? null,
+        // Return field names only. The review never needs a second prompt payload.
+        publishedVersionNumber: released?.version.versionNumber ?? null,
+        changedFields:
+          released && latestVersion
+            ? diffAgentConfigs(released.version, latestVersion).map(
+                ({ field }) => field,
+              )
+            : [],
         releases,
         language:
           found.branding?.language ??
@@ -1083,6 +1093,19 @@ export const agentsRouter = new Hono()
         throw new HttpException(HttpStatusCode.BAD_REQUEST, {
           code: "agent.no_version",
           message: "Create an agent version before publishing",
+        });
+      }
+
+      // Pin publication to the version the owner actually reviewed.
+      if (
+        (body.expectedVersionId &&
+          body.expectedVersionId !== latestVersion.id) ||
+        (body.expectedReleaseId !== undefined &&
+          body.expectedReleaseId !== found.currentReleaseId)
+      ) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "agent.version_changed",
+          message: "Review the latest version before publishing",
         });
       }
 

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { installConsentBannerHandler } from "../helpers/consent";
 import { watchPageHealth } from "../helpers/page-health";
 import { translator } from "../helpers/translations";
 import { DashboardPage } from "../pages/dashboard.page";
@@ -81,6 +82,7 @@ const visitorJourney = async (
   try {
     const visitor = await context.newPage();
     const health = watchPageHealth(visitor);
+    await installConsentBannerHandler(visitor);
     await visitor.goto(path);
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
@@ -123,6 +125,37 @@ const visitorJourney = async (
     }
 
     expect(health.documentLoads()).toBe(1);
+    // A new visitor can request a person before asking the AI a question.
+    const first = await context.newPage();
+    await installConsentBannerHandler(first);
+    await first.goto(path);
+    const draft = first.getByRole("textbox", {
+      name: t("agents.hostedMessageLabel"),
+    });
+    await draft.fill("مسودة خاصة");
+    const [streamedRequest, escalation] = await Promise.all([
+      first.waitForResponse((res) => res.url().endsWith("/chat/stream"), {
+        timeout: 40000,
+      }),
+      first.waitForResponse((res) => res.url().endsWith("/escalate"), {
+        timeout: 40000,
+      }),
+      first
+        .getByRole("button", { name: t("agents.talkToHuman") })
+        .click({ timeout: 12000 }),
+    ]);
+    expect(escalation.ok()).toBe(true);
+    expect(streamedRequest.ok()).toBe(true);
+    expect(streamedRequest.request().postData()).not.toContain("مسودة خاصة");
+    // The button must not generate an AI answer before the team notice.
+    expect(await streamedRequest.text()).not.toMatch(/"delta":"[^"]/);
+    await expect(
+      first.getByText(t("agents.hostedWaitingBanner")),
+    ).toBeVisible();
+    await expect(draft).toHaveValue("مسودة خاصة");
+    await expect(
+      first.getByText(t("agents.hostedSuggestedContact"), { exact: true }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }

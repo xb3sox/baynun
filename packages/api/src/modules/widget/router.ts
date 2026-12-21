@@ -107,6 +107,7 @@ const widgetChatStreamSchema = z
     retryOfMessageId: z.string().min(1).max(128).optional(),
     visitorId: z.string().min(1).max(128).optional(),
     channel: z.enum(["widget", "hosted"]).default("widget"),
+    requestHandoff: z.boolean().optional(),
     // Legacy clients may still send the full transcript. History comes from the
     // server-stored conversation, so earlier entries are opaque and discarded;
     // only the final user turn is validated and kept.
@@ -810,6 +811,7 @@ export const widgetRouter = new Hono()
             })
           : await executeGroundedChatTurn({
               ...turn,
+              requestHandoff: body.requestHandoff,
               conversationId: body.conversationId,
               attachmentIds: body.attachmentIds,
               messages: body.messages,

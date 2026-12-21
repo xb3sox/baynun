@@ -428,14 +428,7 @@ export function KnowledgeView({ agentId }: { agentId: string }) {
           icon={<Icons.BookOpen />}
           title={t("agents.knowledgeEmptyTitle")}
           description={t("agents.sources.empty.description")}
-        >
-          <Button
-            onClick={(event) => openSheet("website", event.currentTarget)}
-          >
-            <Icons.Plus />
-            {t("agents.addSources")}
-          </Button>
-        </AgentEmptyState>
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <SourceFilters

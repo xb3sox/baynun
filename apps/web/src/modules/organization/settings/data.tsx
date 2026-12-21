@@ -95,8 +95,15 @@ function ExportData({
         </SettingsCardDescription>
       </SettingsCardHeader>
       <SettingsCardContent className="flex flex-col gap-3 text-sm">
-        <p>{t("privacy.export.includes")}</p>
-        <p className="text-muted-foreground">{t("privacy.export.excludes")}</p>
+        <details>
+          <summary className="cursor-pointer py-2 font-medium">
+            {t("privacy.export.scope")}
+          </summary>
+          <p>{t("privacy.export.includes")}</p>
+          <p className="text-muted-foreground">
+            {t("privacy.export.excludes")}
+          </p>
+        </details>
         {exportData.error ? (
           <Alert variant="destructive">
             <Icons.AlertTriangle aria-hidden />
@@ -107,20 +114,25 @@ function ExportData({
           </Alert>
         ) : null}
         <div>
-          <Button
-            size="sm"
-            disabled={!canExport || exportData.isPending}
-            onClick={() => exportData.mutate({ organizationId })}
-          >
-            {exportData.isPending ? (
-              <Spinner />
-            ) : (
-              <Icons.Download aria-hidden />
-            )}
-            {exportData.isPending
-              ? t("privacy.export.preparing")
-              : t("privacy.export.cta")}
-          </Button>
+          <ConfirmAction
+            trigger={
+              <Button size="sm" disabled={!canExport || exportData.isPending}>
+                {exportData.isPending ? (
+                  <Spinner />
+                ) : (
+                  <Icons.Download aria-hidden />
+                )}
+                {exportData.isPending
+                  ? t("privacy.export.preparing")
+                  : t("privacy.export.cta")}
+              </Button>
+            }
+            title={t("privacy.export.confirmTitle")}
+            description={t("privacy.export.confirmBody")}
+            confirmLabel={t("privacy.export.confirm")}
+            pending={exportData.isPending || !canExport}
+            onConfirm={() => exportData.mutate({ organizationId })}
+          />
         </div>
       </SettingsCardContent>
       <SettingsCardFooter>

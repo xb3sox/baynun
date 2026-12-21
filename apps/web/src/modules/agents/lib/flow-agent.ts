@@ -19,6 +19,8 @@ export const flowAgentSchema = z.object({
   }),
   latestVersion: z
     .object({
+      id: z.string(),
+      versionNumber: z.number(),
       systemPrompt: z.string(),
       replyStyle: z.enum(AGENT_REPLY_STYLES).optional(),
       /** The stored model; the plan default answers when it is off-plan. */

@@ -526,33 +526,53 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   const submit = (text: string) => {
     const value = text.trim();
     // Keep an over-limit draft editable instead of sending it.
-    if (!value || isLoading || value.length > MAX_MESSAGE_CHARS) return;
+    if (!value || isLoading || isEscalating || value.length > MAX_MESSAGE_CHARS)
+      return;
     void sendMessage({ text: value });
     setInput("");
   };
 
   const handleEscalate = async () => {
-    if (!conversationId || !visitorToken || isEscalating) return;
+    if (isEscalating || isLoading || handling !== "ai") return;
     setIsEscalating(true);
     setEscalateError(null);
     try {
-      const res = await fetch(
-        `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(conversationId)}/escalate`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "X-Visitor-Token": visitorToken,
+      // The first turn establishes the visitor session. Keep the visitor's
+      // unsent composer text private, then use the normal handoff endpoint.
+      let id = conversationId;
+      let token = visitorToken;
+      if (!id && !token) {
+        await sendMessage(
+          { text: t("agents.hostedSuggestedContact") },
+          { body: { requestHandoff: true } },
+        );
+        id = window.sessionStorage.getItem(storageKey);
+        token = window.sessionStorage.getItem(tokenStorageKey);
+      }
+      if (!id || !token) {
+        setEscalateError(t("agents.escalateError"));
+        return;
+      }
+      const res = await withDeadline(10_000, (signal) =>
+        fetch(
+          `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(id)}/escalate`,
+          {
+            method: "POST",
+            signal,
+            headers: {
+              "content-type": "application/json",
+              "X-Visitor-Token": token,
+            },
+            body: JSON.stringify({
+              reason: "user_request",
+              visitorEmail: visitorEmail.trim() || undefined,
+            }),
           },
-          body: JSON.stringify({
-            reason: "user_request",
-            visitorEmail: visitorEmail.trim() || undefined,
-          }),
-        },
+        ),
       );
       if (
         res.status === 401 &&
-        window.sessionStorage.getItem(tokenStorageKey) === visitorToken
+        window.sessionStorage.getItem(tokenStorageKey) === token
       ) {
         // Expired or pre-rotation token: the next message starts a new
         // conversation, so this is not shown as an error.
@@ -564,7 +584,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         return;
       }
       setHandling((prev) => (prev === "ai" ? "waiting" : prev));
-      const hydrated = await fetchHistory(conversationId, visitorToken);
+      const hydrated = await fetchHistory(id, token).catch(() => []);
       if (hydrated.length > 0) {
         setMessages(hydrated);
       }
@@ -629,7 +649,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
   const prompts = agent.suggestedPrompts?.length
     ? agent.suggestedPrompts
-    : [t("agents.hostedSuggestedHelp"), t("agents.hostedSuggestedContact")];
+    : [t("agents.hostedSuggestedHelp")];
   const needsPreChat =
     preChatFields.length > 0 && !preChat && !conversationId && !isRestoring;
 
@@ -649,7 +669,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     return null;
   };
 
-  const canEscalate = !!conversationId && !!visitorToken && handling === "ai";
+  const canEscalate =
+    !isRestoring && !needsPreChat && !isCountryBlocked && handling === "ai";
 
   return (
     <div
@@ -1006,25 +1027,27 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
             {canEscalate ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  // LTR only once typed: an empty field keeps the page
-                  // direction so a localized placeholder renders correctly.
-                  dir={visitorEmail ? "ltr" : undefined}
-                  aria-label={t("agents.hostedEmailLabel")}
-                  placeholder={t("agents.hostedEmailPlaceholder")}
-                  className="h-8 min-w-0 flex-1 text-xs sm:max-w-56"
-                  value={visitorEmail}
-                  onChange={(e) => setVisitorEmail(e.target.value)}
-                />
+                {conversationId && (
+                  <Input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    // LTR only once typed: an empty field keeps the page
+                    // direction so a localized placeholder renders correctly.
+                    dir={visitorEmail ? "ltr" : undefined}
+                    aria-label={t("agents.hostedEmailLabel")}
+                    placeholder={t("agents.hostedEmailPlaceholder")}
+                    className="h-8 min-w-0 flex-1 text-xs sm:max-w-56"
+                    value={visitorEmail}
+                    onChange={(e) => setVisitorEmail(e.target.value)}
+                  />
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="rounded-full"
-                  disabled={isEscalating}
+                  className="min-h-11 rounded-full"
+                  disabled={isEscalating || isLoading}
                   onClick={() => void handleEscalate()}
                 >
                   <Icons.Headset aria-hidden className="size-4" />
@@ -1055,7 +1078,9 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   aria-label={t("agents.sendMessage")}
                   variant="default"
                   size="icon-sm"
-                  disabled={!input.trim() || isLoading || isOverLimit}
+                  disabled={
+                    !input.trim() || isLoading || isEscalating || isOverLimit
+                  }
                   onClick={() => submit(input)}
                 >
                   <Icons.SendHorizontal

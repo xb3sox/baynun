@@ -12,10 +12,10 @@ export type ConversationStatus =
   | "closed";
 
 export const INBOX_VIEWS = [
+  "waiting",
   "open",
   "mine",
   "unassigned",
-  "waiting",
   "closed",
 ] as const;
 export type InboxView = (typeof INBOX_VIEWS)[number];

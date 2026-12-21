@@ -19,6 +19,8 @@ export function useApiErrorText() {
   const { data: session } = authClient.useSession();
   return useCallback(
     (error: unknown) => {
+      if (error instanceof ApiError && error.code === "agent.version_changed")
+        return t("agents.review.changed");
       const denial = secretHostDenial(error);
       if (denial) {
         return denial.secret && denial.host

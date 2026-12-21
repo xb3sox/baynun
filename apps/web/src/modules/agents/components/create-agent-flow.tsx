@@ -1405,9 +1405,10 @@ function LiveStep({
   const [error, setError] = useState<string | null>(null);
   const agent = agentQuery.data;
   const published = !!agent?.agent.currentReleaseId;
+  const permission = usePermission({ agent: ["publish"] });
 
   const publish = async () => {
-    if (!agent) return;
+    if (!agent?.latestVersion || !permission.allowed || pending) return;
     setPending(true);
     setError(null);
     try {
@@ -1417,12 +1418,17 @@ function LiveStep({
           method: "POST",
           credentials: "include",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({}),
+          body: JSON.stringify({
+            expectedVersionId: agent.latestVersion.id,
+            expectedReleaseId: agent.agent.currentReleaseId,
+          }),
         },
       );
       if (!res.ok) throw await toApiError(res);
       await onPublished();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409)
+        void agentQuery.refetch();
       setError(errorText(err));
     } finally {
       setPending(false);
@@ -1483,20 +1489,49 @@ function LiveStep({
                 </Alert>
               )}
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant={published ? "outline" : "default"}
-                  disabled={pending}
-                  onClick={() => void publish()}
-                >
-                  {pending && <Spinner aria-hidden />}
-                  {pending
-                    ? t("agents.publishing")
-                    : published
-                      ? t("agents.create.live.publishAgain")
-                      : t("agents.create.live.publish")}
-                </Button>
-              </div>
+              {agent.latestVersion && (
+                <details>
+                  <summary className="cursor-pointer py-2 text-sm">
+                    {t("agents.review.version", {
+                      number: agent.latestVersion.versionNumber,
+                    })}{" "}
+                    · {t("agents.review.instructions")}
+                  </summary>
+                  <p
+                    dir="auto"
+                    className="text-sm wrap-anywhere whitespace-pre-wrap"
+                  >
+                    {agent.latestVersion.systemPrompt}
+                  </p>
+                </details>
+              )}
+              {permission.isLoading ? (
+                <Skeleton className="h-10 w-40" />
+              ) : !permission.allowed ? (
+                <p className="text-muted-foreground text-sm">
+                  {t("agents.review.owner")}
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={published ? "outline" : "default"}
+                    disabled={
+                      pending ||
+                      !agent.latestVersion ||
+                      agentQuery.isFetching ||
+                      agentQuery.isError
+                    }
+                    onClick={() => void publish()}
+                  >
+                    {pending && <Spinner aria-hidden />}
+                    {pending
+                      ? t("agents.publishing")
+                      : published
+                        ? t("agents.create.live.publishAgain")
+                        : t("agents.create.live.publish")}
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
 
