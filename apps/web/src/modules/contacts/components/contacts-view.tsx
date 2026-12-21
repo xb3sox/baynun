@@ -461,7 +461,7 @@ function ContactsTable({ rows, hrefFor }: RowsProps) {
               <TableCell className="max-w-56">
                 <Link
                   href={hrefFor(row.id)}
-                  className="focus-visible:outline-ring block min-h-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="focus-visible:outline-ring block min-h-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
                 >
                   <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
                 </Link>
@@ -503,7 +503,7 @@ function ContactsCards({ rows, hrefFor }: RowsProps) {
         <li key={row.id}>
           <Link
             href={hrefFor(row.id)}
-            className="bg-card hover:bg-accent/60 focus-visible:outline-ring flex flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="bg-card hover:bg-accent/60 focus-visible:outline-ring flex flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
           >
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-semibold">

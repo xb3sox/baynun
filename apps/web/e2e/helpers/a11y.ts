@@ -194,6 +194,15 @@ export const findKeyboardIssues = async (page: Page) => {
       // stop is the page's natural end; anywhere else, focus looped early.
       if (seen !== null) {
         const at = Number(seen);
+        // Date and time inputs take one Tab per segment (hour, minute,
+        // AM/PM) while staying the active element: not a trap.
+        const segmented =
+          element instanceof HTMLInputElement &&
+          /^(date|time|datetime-local|month|week)$/.test(element.type);
+        if (segmented && at === index - 1) {
+          element.setAttribute("data-e2e-tab-stop", String(index));
+          return { end: false };
+        }
         return { end: true, stuck: at === index - 1, looped: at > 0, name };
       }
       element.setAttribute("data-e2e-tab-stop", String(index));

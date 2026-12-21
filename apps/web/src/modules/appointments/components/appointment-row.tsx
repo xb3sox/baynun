@@ -109,7 +109,7 @@ export function AppointmentRow({
         aria-labelledby={headingId}
         data-appointment-id={appointment.id}
         tabIndex={-1}
-        className="focus-visible:outline-ring rounded-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="focus-visible:outline-ring rounded-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
       >
         {/* Mirsal tile row (#694): inset, no hairline; ≤ 56 px at 1440. */}
         <div
@@ -437,7 +437,7 @@ function AppointmentDetails({
       <Link
         href={conversationHref}
         data-focus-key="conversation"
-        className="text-primary focus-visible:outline-ring self-start rounded-sm text-sm font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="text-primary focus-visible:outline-ring self-start rounded-sm text-sm font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
       >
         {t("appointments.openConversation")}
       </Link>
