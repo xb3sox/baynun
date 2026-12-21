@@ -69,6 +69,7 @@
   ],
   "globalPassThroughEnv": [
     "NODE_ENV",
+    "GOMEMLIMIT",
     "SECRETS_ENCRYPTION_KEY",
     "SHOPIFY_CLIENT_ID",
     "SHOPIFY_CLIENT_SECRET",
