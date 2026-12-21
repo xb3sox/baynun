@@ -82,12 +82,12 @@ export const LoginForm = ({
       defaultValue={mainOption}
       className="flex w-full flex-col items-center justify-center gap-2"
     >
-      <TabsList className="w-full">
+      <TabsList variant="static" className="w-full">
         {options.map((provider) => (
           <TabsTrigger
             key={provider}
             value={provider}
-            className="relative w-full min-w-0 whitespace-normal"
+            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal"
           >
             {t(LOGIN_OPTIONS_DETAILS[provider].label)}
 
