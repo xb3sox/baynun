@@ -16,9 +16,12 @@ describe("not-found landmarks", () => {
     expect(read("not-found.tsx")).not.toMatch(/<main\b/);
   });
 
-  it("the global 404 supplies the skip-link target", () => {
-    expect(read("../../app/global-not-found.tsx")).toMatch(
-      /<main\b[^>]*id="main"/,
-    );
+  // Boundaries rendered outside a layout that owns `<main>` (the global 404,
+  // and the locale-level one `notFound()` in /invoice and /dashboard reaches).
+  it.each([
+    "../../app/global-not-found.tsx",
+    "../../app/[locale]/not-found.tsx",
+  ])("%s supplies the main landmark", (file) => {
+    expect(read(file)).toMatch(/<main\b[^>]*id="main"/);
   });
 });
