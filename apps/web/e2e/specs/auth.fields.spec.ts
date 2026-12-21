@@ -165,3 +165,41 @@ test("correct the reset address without resending to the same inbox", async ({
   expect(requests).toBe(2);
   expect(health.errors).toEqual([]);
 });
+
+test("Arabic sign-in methods fit a narrow screen and support keyboard selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(localized(pathsConfig.auth.login, "ar"));
+  const methods = page.getByRole("tablist").getByRole("tab");
+  const password = methods.first();
+  await expect(password).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => document.fonts.ready);
+  const sizes = await methods.evaluateAll((tabs) =>
+    tabs.map((tab) => ({
+      height: tab.getBoundingClientRect().height,
+      fits:
+        tab.scrollWidth <= tab.clientWidth &&
+        tab.scrollHeight <= tab.clientHeight,
+    })),
+  );
+  expect(sizes.length).toBeGreaterThan(1);
+  for (const { height, fits } of sizes) {
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(fits).toBe(true);
+  }
+
+  // Let consent and hydration finish before moving focus within the tablist.
+  await fillPasswordWhenHydrated(
+    page,
+    page.locator("#password-login-password"),
+    "placeholder-only",
+    "إظهار كلمة المرور",
+  );
+  await password.click();
+  await password.press("End");
+  await expect(methods.last()).toBeFocused();
+  await methods.last().press("Enter");
+  await expect(methods.last()).toHaveAttribute("aria-selected", "true");
+  await expect(password).toHaveAttribute("aria-selected", "false");
+});
