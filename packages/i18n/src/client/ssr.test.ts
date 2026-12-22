@@ -28,7 +28,30 @@ const BundleProbe = () => {
   return createElement("b", null, greeting + " · " + t("offline.banner"));
 };
 
+const LanguageProbe = () => {
+  const { i18n } = useTranslation("common");
+  return createElement("b", null, i18n.languages.join(","));
+};
+
 describe("I18nProvider SSR", () => {
+  it("uses just the streamed language unless a fallback bundle was supplied", () => {
+    const en = { common: { k: "Hello" } };
+    const ar = { common: { k: "مرحبا" } };
+    const renderLanguages = (resources: { en: typeof en; ar?: typeof ar }) =>
+      renderToString(
+        createElement(I18nProvider, {
+          locale: "en",
+          defaultLocale: "ar",
+          ns: ["common"],
+          resources,
+          children: createElement(LanguageProbe),
+        }),
+      );
+
+    expect(renderLanguages({ en })).toBe("<b>en</b>");
+    expect(renderLanguages({ en, ar })).toBe("<b>en,ar</b>");
+  });
+
   it.each([
     ["ar", "مرحبًا", "لا يوجد اتصال"],
     ["en", "Hello", "Offline"],

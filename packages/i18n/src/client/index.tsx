@@ -147,6 +147,13 @@ const createI18nClientFromResources = ({
     .init({
       ...getInitOptions({ locale, defaultLocale, ns }),
       resources,
+      // The web server supplies one complete locale. i18n:check enforces key
+      // and plural parity. Keep lazy namespaces, but don't eagerly fetch the
+      // same dictionaries in a second language on every English page.
+      fallbackLng:
+        locale && resources[locale] && Object.keys(resources).length === 1
+          ? false
+          : (defaultLocale ?? config.defaultLocale),
       partialBundledLanguages: true,
       react: { useSuspense: false },
     });
