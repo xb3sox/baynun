@@ -42,6 +42,19 @@ const findInvoice = async (paymentIntentId: string) => {
   return invoiceId ? stripe().invoices.retrieve(invoiceId) : null;
 };
 
+const findAttempt = async (tx: BillingTx, invoiceId: string) => {
+  const [attempt] = await tx
+    .select()
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.provider, BillingProvider.STRIPE),
+        eq(paymentAttempt.providerInvoiceId, invoiceId),
+      ),
+    );
+  return attempt;
+};
+
 /**
  * Brings an invoice's `payment_attempt` to its refunded total. A higher
  * total is new money returned: one ledger row and one audit row. A lower one
@@ -68,15 +81,7 @@ const recordRefund = async (
   },
 ) => {
   const provider = BillingProvider.STRIPE;
-  const [known] = await tx
-    .select()
-    .from(paymentAttempt)
-    .where(
-      and(
-        eq(paymentAttempt.provider, provider),
-        eq(paymentAttempt.providerInvoiceId, invoice.id),
-      ),
-    );
+  const known = await findAttempt(tx, invoice.id);
   const before = known?.refundedAmount ?? 0;
   if (total === before) return;
 
@@ -141,8 +146,7 @@ const recordRefund = async (
     })
     .onConflictDoNothing()
     .returning({ id: paymentEvent.id });
-  // The ledger keeps one row per total: after a refund was taken back, a new
-  // one can reach the same total. It is audited on the row already there.
+  // The ledger keeps one row when a refund fails and is made again (same total).
   const [event] = inserted
     ? [inserted]
     : await tx
@@ -203,16 +207,20 @@ export const refundStatusChangeHandler = async (
     customerId: payer.customerId,
     readRefund: async () => {
       const { total, refundedAt } = await sumRefunds(invoice.id);
-      return (tx, period) =>
-        recordRefund(tx, {
-          invoice,
-          paymentId,
-          referenceId: payer.referenceId,
-          total,
-          refundedAt: new Date(refundedAt * 1000),
-          period,
-          onPaymentEvent,
-        });
+      return {
+        isRecorded: async (tx) =>
+          ((await findAttempt(tx, invoice.id))?.refundedAmount ?? 0) === total,
+        write: (tx, period) =>
+          recordRefund(tx, {
+            invoice,
+            paymentId,
+            referenceId: payer.referenceId,
+            total,
+            refundedAt: new Date(refundedAt * 1000),
+            period,
+            onPaymentEvent,
+          }),
+      };
     },
   });
 };

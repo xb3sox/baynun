@@ -131,7 +131,7 @@ vi.mock("@workspace/billing/server", () => ({
 // No refund here (#980 has its own suite, on the real database).
 vi.mock("../../../billing/web/src/providers/stripe/refund-state", () => ({
   lockCustomer: () => Promise.resolve([]),
-  lastWrittenAt: () => Promise.resolve(0),
+  findStoredRow: () => Promise.resolve(undefined),
   hasRefunds: () => Promise.resolve(false),
   linkEndingRefunds: () => Promise.resolve(),
   isEndedByRefund: () => Promise.resolve(false),

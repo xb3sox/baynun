@@ -295,7 +295,7 @@ webhooks; `packages/billing/web/src/providers/stripe/refund-state.ts`):
   shows the period as refunded.
 - **Subscription not cancelled yet:** its status shows Unpaid. A new checkout
   and deleting the workspace or account are refused until it is cancelled, in
-  Stripe or by the customer under Manage on the billing page.
+  Stripe or by the customer with Cancel subscription on the billing page.
 - **The customer pays again** (a renewal or a plan change): the plan comes
   back.
 - **Refund cancelled or failed:** the plan comes back too. For a failed one,

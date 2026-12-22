@@ -60,9 +60,10 @@ const periodsOf = async (invoice: Stripe.Invoice) => {
  * The refund that ended the subscription's paid period, or null while the
  * period is paid for. Counted are the paid invoices of the current period,
  * or, while none of it is paid (a renewal's draft), of the last paid one.
- * The period is refunded when its first invoice, the plan's own, is fully
- * refunded, and so is everything paid after that refund: a payment made
- * later (a plan change) buys the period back, one made earlier does not.
+ * The period is refunded when the first invoice it was paid with, usually
+ * the plan's own, is fully refunded, and so is everything paid after that
+ * refund: a payment made later (a plan change) buys the period back, one
+ * made earlier does not.
  */
 export const findEndingRefund = async (
   subscriptionId: string,
@@ -91,25 +92,28 @@ export const findEndingRefund = async (
     ? current
     : paid.filter(({ endsAt }) => endsAt === paid[0]?.endsAt);
 
-  const main = covering.at(-1);
+  const charged = covering.filter(({ invoice }) => invoice.amount_paid > 0);
+  const first = covering.at(-1);
+  const main = charged.at(-1);
   // Nothing paid with money (a trial, a full coupon): nothing to refund.
-  if (!main || main.invoice.amount_paid <= 0) return null;
+  if (!first || !main) return null;
   const { total, refundedAt } = await sumRefunds(main.invoice.id);
   if (total < main.invoice.amount_paid) return null;
 
   const invoiceIds = [main.invoice.id];
   let endedAt = refundedAt;
-  for (const { invoice } of covering.slice(0, -1)) {
+  for (const { invoice } of charged.slice(0, -1)) {
     const paidAt = invoice.status_transitions.paid_at ?? 0;
-    if (invoice.amount_paid <= 0 || paidAt <= refundedAt) continue;
+    if (paidAt <= refundedAt) continue;
     const later = await sumRefunds(invoice.id);
     if (later.total < invoice.amount_paid) return null;
     invoiceIds.push(invoice.id);
     endedAt = Math.max(endedAt, later.refundedAt);
   }
 
+  // The first invoice's: a plan change bills only the rest of the period.
   const start =
-    main.periods.find(({ end }) => end === main.endsAt)?.start ?? endedAt;
+    first.periods.find(({ end }) => end === first.endsAt)?.start ?? endedAt;
   return {
     invoiceIds,
     periodStartsAt: toDate(start),
@@ -125,10 +129,10 @@ export const lockCustomer = (tx: BillingTx, customerId: string) =>
     .where(eq(customer.id, customerId))
     .for("no key update");
 
-/** When the subscription's row was last written (ms), 0 without one. */
-export const lastWrittenAt = async (reader: Reader, externalId: string) => {
+/** The subscription's stored row; its `updatedAt` tells concurrent writes. */
+export const findStoredRow = async (reader: Reader, externalId: string) => {
   const [row] = await reader
-    .select({ updatedAt: subscription.updatedAt })
+    .select()
     .from(subscription)
     .where(
       and(
@@ -136,7 +140,7 @@ export const lastWrittenAt = async (reader: Reader, externalId: string) => {
         eq(subscription.externalId, externalId),
       ),
     );
-  return row?.updatedAt.getTime() ?? 0;
+  return row;
 };
 
 /** Whether any Stripe payment of this workspace or user was refunded. */

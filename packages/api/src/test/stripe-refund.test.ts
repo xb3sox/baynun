@@ -67,6 +67,7 @@ const { stub, list } = vi.hoisted(() => ({
     failNextAudit: false,
     refunds: [] as StubRefund[],
     sessions: [] as object[],
+    portals: [] as object[],
   },
   /** Like the SDK's lists: one page when awaited, all when iterated. */
   list: <T>(data: T[], { limit = 10 }: { limit?: number } = {}) =>
@@ -161,6 +162,14 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
       list: () => Promise.resolve({ data: [{ id: "price_test_starter" }] }),
     },
     customers: { retrieve: (id: string) => Promise.resolve({ id }) },
+    billingPortal: {
+      sessions: {
+        create: (params: object) => {
+          stub.portals.push(params);
+          return Promise.resolve({ url: "https://portal.test" });
+        },
+      },
+    },
     checkout: {
       sessions: {
         list: () => list([]),
@@ -351,6 +360,10 @@ const audits = (ws: Workspace) =>
     );
 const attempts = (ws: Workspace) =>
   db.select().from(paymentAttempt).where(eq(paymentAttempt.referenceId, ws.id));
+const rows = async (ws: Workspace) => {
+  const { customers } = await resolveWorkspaceEntitlements(ws.id);
+  return customers.flatMap((c) => c.subscriptions);
+};
 const ledger = (ws: Workspace) =>
   db
     .select()
@@ -803,6 +816,86 @@ describe("Stripe refunds in billing status (#980)", () => {
     await sync(ws);
     expect(await mayBill()).toBe(true);
     expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("a zero-amount first invoice does not hide a refunded upgrade", async () => {
+    const { ws, start } = await subscribed({ amount: 0, payments: 0 });
+    const lineStart = now() - DAY;
+    const upgrade = bill(ws, { start, lineStart, amount: 5_000 });
+    await sync(ws);
+    await refund(upgrade.payment, 2_000);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    await refund(upgrade.payment, 3_000);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+    const [row] = await rows(ws);
+    // The plan's period, not the upgrade's part of it.
+    expect(row!.periodStartsAt).toEqual(new Date(start * 1000));
+  });
+
+  it("twelve simultaneous events for one change all succeed", async () => {
+    const { ws, invoice } = await subscribed();
+    stub.subscriptions.get(ws.subId)!.status = "past_due";
+    await Promise.all(Array.from({ length: 12 }, () => sync(ws)));
+    expect(await rows(ws)).toMatchObject([{ status: "past_due" }]);
+
+    const event = addRefund(invoice.payment);
+    await Promise.all(
+      Array.from({ length: 12 }, () => deliver("refund.updated", event)),
+    );
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+    expect(await ledger(ws)).toHaveLength(1);
+  });
+
+  it("reads Stripe again when only another refund was recorded meanwhile", async () => {
+    const { ws, invoice } = await subscribed();
+    const first = addRefund(invoice.payment, 1_000);
+    stub.afterInvoiceList = async () => {
+      await refund(invoice.payment, 2_000);
+    };
+    await deliver("refund.created", first);
+    expect(await attempts(ws)).toMatchObject([{ refundedAmount: 3_000 }]);
+  });
+
+  it("opens the portal's cancel page for an unpaid subscription", async () => {
+    const { ws, invoice } = await subscribed();
+    await refund(invoice.payment);
+    const [row] = await rows(ws);
+    const open = async (referenceId: string, cancelSubscriptionId?: string) => {
+      await web.getBillingPortal({
+        user: { id: "u", email: "owner@example.com" },
+        redirectUrl: "https://app.test/billing",
+        referenceId,
+        cancelSubscriptionId,
+      });
+      return stub.portals.at(-1);
+    };
+    const plain = {
+      customer: ws.customerId,
+      return_url: "https://app.test/billing",
+    };
+    stub.subscriptions.get(ws.subId)!.status = "past_due";
+    expect(await open(ws.id, row!.id)).toEqual({
+      ...plain,
+      flow_data: {
+        type: "subscription_cancel",
+        subscription_cancel: { subscription: ws.subId },
+        after_completion: {
+          type: "redirect",
+          redirect: { return_url: "https://app.test/billing" },
+        },
+      },
+    });
+    // Without the wish to cancel, the portal is where the customer can pay.
+    expect(await open(ws.id)).toEqual(plain);
+    // Another workspace's subscription is never opened.
+    const other = await createWorkspace();
+    expect(await open(other.id, row!.id)).toEqual({
+      ...plain,
+      customer: other.customerId,
+    });
+    // Already set to cancel: nothing to cancel.
+    stub.subscriptions.get(ws.subId)!.cancel_at_period_end = true;
+    expect(await open(ws.id, row!.id)).toEqual(plain);
   });
 
   it("shows refunded although an older cancelled subscription ends later", async () => {

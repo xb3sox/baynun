@@ -15,14 +15,15 @@ import { toSubscriptionStatus } from "./mappers/to-billing-status";
 import { toVariantId } from "./price";
 import {
   findEndingRefund,
+  findStoredRow,
   hasRefunds,
-  lastWrittenAt,
   linkEndingRefunds,
   lockCustomer,
 } from "./refund-state";
 import { stripe } from "./sdk";
 
 import type { BillingTx } from "../types";
+import type { SelectSubscription } from "@workspace/db/schema";
 import type { Stripe } from "stripe";
 
 const getSubscription = async (subscriptionId: string) => {
@@ -76,8 +77,11 @@ export interface SyncedPeriod {
   endedByInvoiceIds: string[];
 }
 
-/** Writes one refunded payment, in the transaction of the sync. */
-type RefundWriter = (tx: BillingTx, period: SyncedPeriod) => Promise<void>;
+/** One refunded payment as read from Stripe, for the sync's transaction. */
+interface RefundRecord {
+  isRecorded: (tx: BillingTx) => Promise<boolean>;
+  write: (tx: BillingTx, period: SyncedPeriod) => Promise<void>;
+}
 
 const MAX_SYNC_ATTEMPTS = 5;
 
@@ -89,6 +93,26 @@ const willRenew = (subscription: Stripe.Subscription, periodEndsAt: Date) =>
   (!subscription.cancel_at ||
     dayjs.unix(subscription.cancel_at).toDate() > periodEndsAt);
 
+const toTime = (date?: Date | null) => date?.getTime() ?? 0;
+
+type SyncedValues = Pick<
+  SelectSubscription,
+  | "status"
+  | "variantId"
+  | "periodStartsAt"
+  | "periodEndsAt"
+  | "trialStartsAt"
+  | "trialEndsAt"
+>;
+
+const hasSameValues = (a: SyncedValues, b: SyncedValues) =>
+  a.status === b.status &&
+  a.variantId === b.variantId &&
+  toTime(a.periodStartsAt) === toTime(b.periodStartsAt) &&
+  toTime(a.periodEndsAt) === toTime(b.periodEndsAt) &&
+  toTime(a.trialStartsAt) === toTime(b.trialStartsAt) &&
+  toTime(a.trialEndsAt) === toTime(b.trialEndsAt);
+
 /**
  * Copies a subscription from Stripe. When a refund ended its paid period
  * (#980), the row ends at the refund: `unpaid` while Stripe would still
@@ -96,7 +120,9 @@ const willRenew = (subscription: Stripe.Subscription, periodEndsAt: Date) =>
  *
  * Stripe is read before the row lock, so another event may write in between
  * and this read may be the older one. A row written since then means: read
- * again. Every write is thus based on a read made after the previous write.
+ * again, unless this read found the same: simultaneous events would keep
+ * sending each other back. Every change is thus based on a read made after
+ * the previous write.
  */
 export const subscriptionStatusChangeHandler = async ({
   id,
@@ -106,7 +132,7 @@ export const subscriptionStatusChangeHandler = async ({
   id: string;
   customerId: string;
   /** Reads a refunded payment from Stripe, to record it with the sync. */
-  readRefund?: () => Promise<RefundWriter>;
+  readRefund?: () => Promise<RefundRecord>;
 }) => {
   const customer = await getCustomerByExternalId(customerId);
 
@@ -117,7 +143,7 @@ export const subscriptionStatusChangeHandler = async ({
   }
 
   for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt++) {
-    const writtenAt = await lastWrittenAt(db, id);
+    const writtenAt = toTime((await findStoredRow(db, id))?.updatedAt);
     const subscription = await getSubscription(id);
 
     const variantId = toVariantId(subscription.items.data[0]?.price);
@@ -130,9 +156,9 @@ export const subscriptionStatusChangeHandler = async ({
 
     const periodStartsAt = getPeriodStartsAt(subscription);
     const periodEndsAt = getPeriodEndsAt(subscription);
-    const writeRefund = await readRefund?.();
+    const refund = await readRefund?.();
     const ended =
-      writeRefund || (await hasRefunds(db, customer.referenceId))
+      refund || (await hasRefunds(db, customer.referenceId))
         ? await findEndingRefund(id, periodStartsAt)
         : null;
     const status = !ended
@@ -141,39 +167,51 @@ export const subscriptionStatusChangeHandler = async ({
         ? SubscriptionStatus.UNPAID
         : SubscriptionStatus.CANCELED;
 
-    const isWritten = await db.transaction(async (tx) => {
+    const isSynced = await db.transaction(async (tx) => {
       await lockCustomer(tx, customer.id);
-      if ((await lastWrittenAt(tx, id)) !== writtenAt) return false;
+      const stored = await findStoredRow(tx, id);
+      const values = {
+        status,
+        variantId,
+        periodStartsAt: ended?.periodStartsAt ?? periodStartsAt,
+        periodEndsAt: ended?.periodEndsAt ?? periodEndsAt,
+        trialStartsAt: subscription.trial_start
+          ? dayjs.unix(subscription.trial_start).toDate()
+          : null,
+        trialEndsAt: subscription.trial_end
+          ? dayjs.unix(subscription.trial_end).toDate()
+          : null,
+      };
+      const storedAt = toTime(stored?.updatedAt);
+      if (storedAt !== writtenAt) {
+        const isSame =
+          !!stored &&
+          hasSameValues(stored, values) &&
+          (!refund || (await refund.isRecorded(tx)));
+        if (!isSame) return false;
+      }
 
       const [row] = await upsertSubscription(
         {
+          ...values,
           customerId: customer.id,
           externalId: id,
-          status,
           store: BillingProvider.STRIPE,
-          variantId,
-          periodStartsAt: ended?.periodStartsAt ?? periodStartsAt,
-          periodEndsAt: ended?.periodEndsAt ?? periodEndsAt,
-          trialStartsAt: subscription.trial_start
-            ? dayjs.unix(subscription.trial_start).toDate()
-            : null,
-          trialEndsAt: subscription.trial_end
-            ? dayjs.unix(subscription.trial_end).toDate()
-            : null,
-          // Always moves on: concurrent syncs tell a write by it.
-          updatedAt: new Date(Math.max(Date.now(), writtenAt + 1)),
+          // Moves on even when no value changed: a concurrent sync with an
+          // older read must see that this one came after it.
+          updatedAt: new Date(Math.max(Date.now(), storedAt + 1)),
         },
         tx,
       );
       if (!row) throw new Error(`subscription ${id} write failed`);
 
       const endedByInvoiceIds = ended?.invoiceIds ?? [];
-      await writeRefund?.(tx, { variantId, endedByInvoiceIds });
+      await refund?.write(tx, { variantId, endedByInvoiceIds });
       await linkEndingRefunds(tx, row.id, endedByInvoiceIds);
       return true;
     });
 
-    if (isWritten) {
+    if (isSynced) {
       logger.info(
         `✅ Subscription ${id} status changed for customer ${customer.id} to ${status}`,
       );
