@@ -170,6 +170,8 @@ const MIN_TAB_STOPS = 3;
 export const findKeyboardIssues = async (page: Page) => {
   const issues: string[] = [];
   let last = "the page start";
+  const isFirefox =
+    page.context().browser()?.browserType().name() === "firefox";
   // `load` fires before React finishes hydrating streamed dashboards: a Tab
   // pressed while client components swap in (a Modal trigger turning from
   // Drawer into Dialog, say) can drop focus to <body>. Start once the DOM
@@ -219,7 +221,7 @@ export const findKeyboardIssues = async (page: Page) => {
 
   for (let stop = 0; stop < MAX_TAB_STOPS; stop++) {
     await page.keyboard.press("Tab");
-    const result = await page.evaluate((index) => {
+    const result = await page.evaluate(async (index) => {
       const element = document.activeElement;
       if (!element || element === document.body)
         return { end: true, on: element ? "body" : "nothing" };
@@ -247,7 +249,26 @@ export const findKeyboardIssues = async (page: Page) => {
           element.setAttribute("data-e2e-tab-stop", String(index));
           return { end: false };
         }
-        return { end: true, stuck: at === index - 1, looped: at > 0, name };
+        // Firefox without a toolbar keeps focus on the last stop when there is
+        // nothing left to Tab to: the page's end, unless a later control was
+        // never reached.
+        const unreached = [
+          ...document.querySelectorAll<HTMLElement>(
+            "a[href],button,input,select,textarea,summary,iframe,[tabindex]",
+          ),
+        ].some(
+          (node) =>
+            node.tabIndex >= 0 &&
+            !node.matches(":disabled,[data-e2e-tab-stop]") &&
+            !node.closest("[inert]") &&
+            node.checkVisibility({ visibilityProperty: true }) &&
+            !!(
+              element.compareDocumentPosition(node) &
+              Node.DOCUMENT_POSITION_FOLLOWING
+            ),
+        );
+        const stuck = at === index - 1;
+        return { end: true, stuck, looped: at > 0, unreached, name };
       }
       element.setAttribute("data-e2e-tab-stop", String(index));
 
@@ -283,14 +304,22 @@ export const findKeyboardIssues = async (page: Page) => {
             (shadow !== "none" && shadow !== blurred[i]?.shadow),
         );
 
-      const box = element.getBoundingClientRect();
-      const onScreen =
-        box.width > 0 &&
-        box.height > 0 &&
-        box.bottom > 0 &&
-        box.right > 0 &&
-        box.top < window.innerHeight &&
-        box.left < window.innerWidth;
+      const isOnScreen = () => {
+        const box = element.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.height > 0 &&
+          box.bottom > 0 &&
+          box.right > 0 &&
+          box.top < window.innerHeight &&
+          box.left < window.innerWidth
+        );
+      };
+      // Safari scrolls the focused element into view a moment after Tab.
+      const deadline = performance.now() + 1000;
+      while (!isOnScreen() && performance.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      const onScreen = isOnScreen();
       return {
         end: false,
         name,
@@ -305,8 +334,10 @@ export const findKeyboardIssues = async (page: Page) => {
         issues.push(
           `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
         );
-      if (result.stuck) issues.push(`stuck on ${result.name}`);
-      else if (result.looped)
+      if (result.stuck) {
+        if (!isFirefox || result.unreached)
+          issues.push(`stuck on ${result.name}`);
+      } else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
       return issues;
     }
