@@ -133,6 +133,7 @@ vi.mock("../../../billing/web/src/providers/stripe/refund-state", () => ({
   lockCustomer: () => Promise.resolve([]),
   findStoredRow: () => Promise.resolve(undefined),
   hasRefunds: () => Promise.resolve(false),
+  hasSameLinks: () => Promise.resolve(true),
   linkEndingRefunds: () => Promise.resolve(),
   isEndedByRefund: () => Promise.resolve(false),
 }));

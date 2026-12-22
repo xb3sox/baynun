@@ -17,6 +17,7 @@ import {
   findEndingRefund,
   findStoredRow,
   hasRefunds,
+  hasSameLinks,
   linkEndingRefunds,
   lockCustomer,
 } from "./refund-state";
@@ -182,11 +183,13 @@ export const subscriptionStatusChangeHandler = async ({
           ? dayjs.unix(subscription.trial_end).toDate()
           : null,
       };
+      const endedByInvoiceIds = ended?.invoiceIds ?? [];
       const storedAt = toTime(stored?.updatedAt);
       if (storedAt !== writtenAt) {
         const isSame =
           !!stored &&
           hasSameValues(stored, values) &&
+          (await hasSameLinks(tx, stored.id, endedByInvoiceIds)) &&
           (!refund || (await refund.isRecorded(tx)));
         if (!isSame) return false;
       }
@@ -205,7 +208,6 @@ export const subscriptionStatusChangeHandler = async ({
       );
       if (!row) throw new Error(`subscription ${id} write failed`);
 
-      const endedByInvoiceIds = ended?.invoiceIds ?? [];
       await refund?.write(tx, { variantId, endedByInvoiceIds });
       await linkEndingRefunds(tx, row.id, endedByInvoiceIds);
       return true;

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, notInArray } from "@workspace/db";
+import { and, eq, gt, inArray, isNull, notInArray, or } from "@workspace/db";
 import { customer, paymentAttempt, subscription } from "@workspace/db/schema";
 
 import { BillingProvider } from "../types";
@@ -60,7 +60,7 @@ const periodsOf = async (invoice: Stripe.Invoice) => {
  * The refund that ended the subscription's paid period, or null while the
  * period is paid for. Counted are the paid invoices of the current period,
  * or, while none of it is paid (a renewal's draft), of the last paid one.
- * The period is refunded when the first invoice it was paid with, usually
+ * The period is refunded when the first invoice that charged for it, usually
  * the plan's own, is fully refunded, and so is everything paid after that
  * refund: a payment made later (a plan change) buys the period back, one
  * made earlier does not.
@@ -92,11 +92,12 @@ export const findEndingRefund = async (
     ? current
     : paid.filter(({ endsAt }) => endsAt === paid[0]?.endsAt);
 
-  const charged = covering.filter(({ invoice }) => invoice.amount_paid > 0);
+  const charged = covering.filter(({ invoice }) => invoice.total > 0);
   const first = covering.at(-1);
   const main = charged.at(-1);
-  // Nothing paid with money (a trial, a full coupon): nothing to refund.
-  if (!first || !main) return null;
+  // Nothing charged (a trial, a full coupon), or the plan was paid from the
+  // customer's credit: no refund can end it.
+  if (!first || !main || main.invoice.amount_paid <= 0) return null;
   const { total, refundedAt } = await sumRefunds(main.invoice.id);
   if (total < main.invoice.amount_paid) return null;
 
@@ -104,7 +105,7 @@ export const findEndingRefund = async (
   let endedAt = refundedAt;
   for (const { invoice } of charged.slice(0, -1)) {
     const paidAt = invoice.status_transitions.paid_at ?? 0;
-    if (paidAt <= refundedAt) continue;
+    if (invoice.amount_paid <= 0 || paidAt <= refundedAt) continue;
     const later = await sumRefunds(invoice.id);
     if (later.total < invoice.amount_paid) return null;
     invoiceIds.push(invoice.id);
@@ -157,6 +158,34 @@ export const hasRefunds = async (reader: Reader, referenceId: string) => {
     )
     .limit(1);
   return rows.length > 0;
+};
+
+/** Whether `linkEndingRefunds` would change nothing. */
+export const hasSameLinks = async (
+  reader: Reader,
+  subscriptionId: string,
+  invoiceIds: string[],
+) => {
+  const rows = await reader
+    .select({ id: paymentAttempt.id })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.provider, BillingProvider.STRIPE),
+        or(
+          and(
+            eq(paymentAttempt.subscriptionId, subscriptionId),
+            notInArray(paymentAttempt.providerInvoiceId, invoiceIds),
+          ),
+          and(
+            isNull(paymentAttempt.subscriptionId),
+            inArray(paymentAttempt.providerInvoiceId, invoiceIds),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return rows.length === 0;
 };
 
 /** Links the refunded invoices that ended the period; none clears it. */

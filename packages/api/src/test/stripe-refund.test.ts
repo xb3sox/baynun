@@ -26,6 +26,7 @@ interface StubInvoice {
   customer: string;
   currency: string;
   status: string;
+  total: number;
   amount_paid: number;
   status_transitions: { paid_at: number | null };
   parent: { subscription_details: { subscription: string } } | null;
@@ -64,6 +65,8 @@ const { stub, list } = vi.hoisted(() => ({
     payments: new Map<string, { invoice: string; status: string }>(),
     /** Runs once, after the next invoice list was read. */
     afterInvoiceList: null as (() => Promise<void>) | null,
+    /** Runs once, after the next refund list was read. */
+    afterRefundList: null as (() => Promise<void>) | null,
     failNextAudit: false,
     refunds: [] as StubRefund[],
     sessions: [] as object[],
@@ -150,13 +153,14 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
         ),
     },
     refunds: {
-      list: (params: { payment_intent: string; limit?: number }) =>
-        list(
-          stub.refunds.filter(
-            (r) => r.payment_intent === params.payment_intent,
-          ),
-          params,
-        ),
+      list: async function* (params: { payment_intent: string }) {
+        yield* stub.refunds.filter(
+          (r) => r.payment_intent === params.payment_intent,
+        );
+        const next = stub.afterRefundList;
+        stub.afterRefundList = null;
+        await next?.();
+      },
     },
     prices: {
       list: () => Promise.resolve({ data: [{ id: "price_test_starter" }] }),
@@ -260,6 +264,7 @@ const bill = (
     lineStart = start,
     paidAt = lineStart,
     amount = PRICE,
+    total = amount,
     payments = 1,
     subId = ws.subId,
   }: {
@@ -268,6 +273,8 @@ const bill = (
     /** Null: the invoice is still a draft. */
     paidAt?: number | null;
     amount?: number;
+    /** More than `amount`: the rest was paid from the customer's credit. */
+    total?: number;
     payments?: number;
     subId?: string;
   },
@@ -280,6 +287,7 @@ const bill = (
     customer: ws.customerId,
     currency: "usd",
     status: paidAt === null ? "draft" : "paid",
+    total,
     amount_paid: paidAt === null ? 0 : amount,
     status_transitions: { paid_at: paidAt },
     parent: { subscription_details: { subscription: subId } },
@@ -373,7 +381,7 @@ const ledger = (ws: Workspace) =>
 
 /** A workspace on a paid plan, in a period that began five days ago. */
 const subscribed = async (
-  options: { payments?: number; amount?: number } = {},
+  options: { payments?: number; amount?: number; total?: number } = {},
 ) => {
   const ws = await createWorkspace();
   const start = now() - 5 * DAY;
@@ -830,6 +838,33 @@ describe("Stripe refunds in billing status (#980)", () => {
     const [row] = await rows(ws);
     // The plan's period, not the upgrade's part of it.
     expect(row!.periodStartsAt).toEqual(new Date(start * 1000));
+  });
+
+  it("an upgrade's refund does not end a period paid from credit", async () => {
+    const { ws, start } = await subscribed({
+      amount: 0,
+      total: PRICE,
+      payments: 0,
+    });
+    const lineStart = now() - DAY;
+    const upgrade = bill(ws, { start, lineStart, amount: 5_000 });
+    await sync(ws);
+    await refund(upgrade.payment, 5_000);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+  });
+
+  it("an older read does not unlink the refund of a period that is over", async () => {
+    const ws = await createWorkspace();
+    const invoice = bill(ws, { start: now() - 40 * DAY });
+    stub.subscriptions.get(ws.subId)!.status = "canceled";
+    await sync(ws, "customer.subscription.deleted");
+    await refund(invoice.payment, 1_000);
+    // The sync reads the partial refund; the rest is refunded meanwhile.
+    stub.afterRefundList = async () => {
+      await refund(invoice.payment, PRICE - 1_000);
+    };
+    await sync(ws);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
   });
 
   it("twelve simultaneous events for one change all succeed", async () => {
