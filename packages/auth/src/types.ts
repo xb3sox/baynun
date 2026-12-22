@@ -113,6 +113,9 @@ const ERROR_MESSAGES = {
   YOU_ARE_NOT_ALLOWED_TO_SET_USERS_PASSWORD:
     "admin:error.cannotSetUsersPassword",
   YOU_ARE_NOT_ALLOWED_TO_SET_USERS_EMAIL: "admin:error.cannotSetUsersEmail",
+  YOU_ARE_NOT_ALLOWED_TO_SET_USERS_PHONE_NUMBER:
+    "admin:error.cannotUpdateUsers",
+  USER_ID_CANNOT_BE_UPDATED: "admin:error.cannotUpdateUsers",
   PASSWORD_CANNOT_BE_UPDATED_VIA_UPDATE_USER:
     "admin:error.cannotUpdateUsersPassword",
   BANNED_USER: "auth:error.user.banned",
@@ -162,6 +165,7 @@ const ERROR_MESSAGES = {
     "organization:error.team.cannotRemoveMember",
   YOU_ARE_NOT_ALLOWED_TO_ACCESS_THIS_ORGANIZATION:
     "organization:error.cannotAccess",
+  YOU_ARE_NOT_ALLOWED_TO_LIST_INVITATIONS: "organization:error.cannotAccess",
   YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_TEAM:
     "organization:error.team.cannotCreateNew",
   TEAM_ALREADY_EXISTS: "organization:error.team.alreadyExists",
@@ -221,6 +225,7 @@ const ERROR_MESSAGES = {
   FAILED_TO_VERIFY_REGISTRATION: "auth:error.passkey.verificationFailed",
   PASSKEY_NOT_FOUND: "auth:error.passkey.notFound",
   FAILED_TO_UPDATE_PASSKEY: "auth:error.passkey.updateFailed",
+  ORIGIN_NOT_CONFIGURED: "auth:error.passkey.verificationFailed",
   ANONYMOUS_USERS_CANNOT_SIGN_IN_AGAIN_ANONYMOUSLY:
     "auth:error.anonymous.cannotSignInAgain",
   OTP_NOT_ENABLED: "auth:error.otp.notEnabled",
