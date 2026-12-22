@@ -33,6 +33,10 @@ const routes = pathsConfig.dashboard.organization("baynun-demo");
 const baseURL = `http://localhost:${config.PORT}`;
 const policy = "سياسة التوصيل";
 const sentence = "يستغرق التوصيل إلى جدة من يومين إلى ثلاثة أيام عمل.";
+// Use a daytime browser time zone for overnight captures. Keep the real clock.
+const utcHour = new Date().getUTCHours();
+const timezoneId =
+  utcHour < 5 ? "Asia/Tokyo" : utcHour < 15 ? "Asia/Riyadh" : "America/Phoenix";
 const size =
   config.VIDEO_LAYOUT === "wide"
     ? { width: 1440, height: 810 }
@@ -57,6 +61,7 @@ try {
     baseURL,
     storageState,
     locale: "ar-SA",
+    timezoneId,
     colorScheme: "light",
     viewport: size,
     recordVideo: { dir, size },
@@ -70,84 +75,104 @@ try {
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    await hold(800);
   };
 
   try {
     await open(routes.agents.new);
-    await page.getByLabel(t("agents.nameLabel")).fill("مساعد العطور");
+    const name = page.getByLabel(t("agents.nameLabel"));
+    await name.waitFor();
+    await hold(900);
+    await name.fill("مساعد العطور");
     await page
       .getByRole("radio", { name: t("agents.create.language.ar") })
       .check();
-    await hold(1600);
+    await name.blur();
+    await name.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await hold(1900);
     await button("agents.create.start.submit").click();
     await page.waitForURL(/[?&]step=knowledge\b/);
+    const textTab = t("agents.create.knowledge.textTab");
+    await page.getByRole("tab", { name: textTab }).click();
     const id = z
       .string()
       .min(1)
       .parse(new URL(page.url()).searchParams.get("agent"));
-    await hold(1200);
-
-    await open(`${routes.agents.knowledge(id)}?add=text`);
-    const sheet = page.getByRole("dialog", {
-      name: t("agents.sources.sheet.title"),
-    });
-    const panel = sheet.getByRole("tabpanel");
+    const panel = page.getByRole("tabpanel", { name: textTab });
     await panel.getByLabel(t("agents.sources.text.nameLabel")).fill(policy);
-    await panel
-      .getByLabel(t("agents.sources.text.contentLabel"))
-      .fill(sentence);
-    await hold(1800);
-    await panel
-      .getByRole("button", { name: t("agents.sources.text.submit") })
-      .click();
-    await expect(sheet).toBeHidden({ timeout: 180_000 });
+    const content = panel.getByLabel(t("agents.sources.text.contentLabel"));
+    await content.fill(sentence);
+    await content.blur();
+    await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await hold(2400);
+    await button("agents.sources.text.submit").click();
+    await expect(content).toHaveValue("", { timeout: 180_000 });
+    await open(routes.agents.knowledge(id));
     const source = page.getByRole("listitem").filter({ hasText: policy });
     await expect(
       source.getByText(t("agents.sources.status.ready"), { exact: true }),
-    ).toBeVisible();
-    await source.scrollIntoViewIfNeeded();
-    await hold(2000);
+    ).toBeVisible({ timeout: 180_000 });
+    // The list re-renders when the source turns ready, so retry the scroll.
+    await expect(async () => {
+      await source.scrollIntoViewIfNeeded({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await hold(1400);
 
     await open(routes.agents.detail(id));
     const composer = page.getByRole("textbox", {
       name: t("agents.messageLabel"),
     });
-    await fillWhenHydrated(
-      page,
-      composer,
-      "كم يستغرق التوصيل إلى جدة؟",
-      button("agents.sendMessage"),
-    );
-    await hold(1600);
-    await composer.press("Enter");
+    const send = button("agents.sendMessage");
+    const group = page
+      .locator('[data-slot="input-group"]')
+      .filter({ has: composer });
+    await group.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(group).toBeInViewport({ ratio: 1 });
+    await fillWhenHydrated(page, composer, "كم يستغرق التوصيل إلى جدة؟", send);
+    await composer.blur();
+    await hold(1800);
+    await send.click();
     const citation = page
       .getByRole("button", { name: /\[1\]/ })
       .filter({ hasText: policy });
     await citation.waitFor({ timeout: 30_000 });
-    await expect(
-      page
-        .locator('[data-slot="message-scroller-item"]')
-        .filter({ has: citation }),
-    ).toContainText(sentence);
-    await hold(3200);
+    const answer = page
+      .locator('[data-slot="message-scroller-item"]')
+      .filter({ has: citation });
+    await expect(answer).toContainText(sentence);
+    await expect(answer).not.toContainText("Based on the available sources:");
+    await expect(citation).toBeInViewport();
+    await expect(group).toBeInViewport({ ratio: 1 });
+    await hold(config.VIDEO_LAYOUT === "wide" ? 4600 : 3500);
     await citation.click();
     const quote = page.locator("blockquote:visible");
     await expect(quote).toHaveText(sentence);
     await quote.scrollIntoViewIfNeeded();
-    await hold(4000);
+    await expect(quote).toBeInViewport({ ratio: 1 });
+    await hold(config.VIDEO_LAYOUT === "wide" ? 900 : 3100);
 
     // The playground is private. Switch to the demo store's waiting visitor.
     await open(routes.inbox.conversation("demo_conv_c07"));
-    await expect(page.getByText(/العود المعتق سوبر نفد/).first()).toBeVisible();
-    await hold(2200);
+    const thread = page.getByRole("log", { name: t("inbox.thread.label") });
+    const visitorAnswer = thread.getByText(/العود المعتق سوبر نفد/);
+    await visitorAnswer.scrollIntoViewIfNeeded();
+    await expect(visitorAnswer).toBeInViewport();
+    await hold(2400);
     await button("inbox.actions.takeover").click();
-    await expect(page.getByText(t("inbox.actionDone.takeover"))).toBeVisible();
+    const toast = page
+      .locator('[data-slot="toast"]')
+      .filter({ hasText: t("inbox.actionDone.takeover") });
+    await toast.locator('[data-slot="toast-close"]').click();
+    await expect(toast).toBeHidden();
     const reply = "أهلًا، سأتحقق من موعد وصول العود وأرد عليك اليوم.";
-    await page.getByLabel(t("inbox.composer.replyLabel")).fill(reply);
+    const replyField = page.getByLabel(t("inbox.composer.replyLabel"));
+    await replyField.fill(reply);
+    await replyField.blur();
     await hold(1600);
     await button("inbox.composer.send").click();
-    await expect(page.getByText(reply, { exact: true }).first()).toBeVisible();
+    const sent = thread.getByText(reply, { exact: true });
+    await sent.scrollIntoViewIfNeeded();
+    await expect(sent).toBeInViewport();
     await hold(3200);
   } finally {
     await context.close();

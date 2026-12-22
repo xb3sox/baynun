@@ -4,13 +4,13 @@ Capture plan only. Record a fresh take of the baynun dashboard in Arabic RTL, di
 
 ## Storyboard
 
-| Wide loop | Portrait 15 s | Portrait 30 s | Action and edit                                                                                                                                                                                                            |
-| --------- | ------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0–4 s     | 0–3 s         | 0–5 s         | Open on the baynun wordmark and new agent form. Show «مساعد العطور», Arabic selected, then submit.                                                                                                                         |
-| 4–8 s     | 3–6 s         | 5–10 s        | Cut to Add sources → Paste text. Show «سياسة التوصيل» and «يستغرق التوصيل إلى جدة من يومين إلى ثلاثة أيام عمل.» Submit, then cut past indexing to the same title marked «جاهز».                                            |
-| 8–11 s    | 6–8.5 s       | 10–14 s       | Ask «كم يستغرق التوصيل إلى جدة؟» in the playground.                                                                                                                                                                        |
-| 11–15 s   | 8.5–11 s      | 14–22 s       | Hold the answer and [1] together for the poster. Keep the offline provider’s English lead-in. Select [1] «سياسة التوصيل» and hold the full Arabic sentence in the side panel (already selected on desktop) or phone sheet. |
-| 15–20 s   | 11–15 s       | 22–30 s       | Cut to a different customer in the inbox asking about sold-out oud. Show the waiting state, takeover and staff reply. Cut back on the same dashboard header.                                                               |
+| Wide loop | Portrait 15 s | Portrait 30 s | Action and edit                                                                                                                                                              |
+| --------- | ------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–4 s     | 0–3 s         | 0–5 s         | Open on the baynun wordmark and new agent form. Show «مساعد العطور», Arabic selected, then submit.                                                                           |
+| 4–8 s     | 3–6 s         | 5–10 s        | Cut directly to «لصق نص» in step 2. Hold «سياسة التوصيل» and «يستغرق التوصيل إلى جدة من يومين إلى ثلاثة أيام عمل.» Cut past indexing to the same title marked «جاهز».        |
+| 8–11 s    | 6–8.5 s       | 10–14 s       | Ask «كم يستغرق التوصيل إلى جدة؟» in the playground.                                                                                                                          |
+| 11–15 s   | 8.5–11 s      | 14–22 s       | Hold the Arabic answer and [1] together for the poster. Show the matching passage alongside it on desktop. On portrait, select [1] «سياسة التوصيل» to open the source sheet. |
+| 15–20 s   | 11–15 s       | 22–30 s       | Cut to a different customer in the inbox asking about sold-out oud. Show the waiting state, takeover and staff reply. Cut back on the same dashboard header.                 |
 
 ## Capture
 
@@ -37,10 +37,17 @@ pnpm with-env pnpm --filter @workspace/db db:seed:demo
 pnpm --filter web exec playwright install chromium
 ```
 
-2. In terminal B, start the web app.
+After seeding, apply the fictional names to the disposable database only. With the default local ports and credentials, run the following from the repo root. Check for two `UPDATE 1` results. The script targets the default owner email.
 
 ```powershell
-pnpm with-env pnpm --filter web dev --hostname localhost --port $env:PORT
+$env:PGCLIENTENCODING = "UTF8"
+psql -h localhost -p 54329 -U baynun -d baynun -v ON_ERROR_STOP=1 -f apps/web/scripts/product-video-names.sql
+```
+
+2. In terminal B, use the rebuilt production app.
+
+```powershell
+pnpm with-env pnpm --filter web start --hostname localhost --port $env:PORT
 ```
 
 3. In terminal C, start the worker that indexes the pasted policy.
@@ -52,12 +59,14 @@ pnpm with-env pnpm --filter @workspace/worker dev
 4. Once both are ready, return to terminal A. Confirm the owner can access `baynun-demo` and `demo_conv_c07` is waiting. Record once. This creates an agent, adds the policy and sends a real inbox reply. Re-seeding alone does not reset takeover state. Login stays off camera. The recorder prints the raw WebM path under `apps/web/.playwright/product-video/`.
 
 ```powershell
+$env:VIDEO_LAYOUT = "wide"
 pnpm with-env pnpm --filter @workspace/db exec tsx --tsconfig ../../apps/web/tsconfig.json ../../apps/web/scripts/record-product-video.ts
 ```
 
 ## Finish
 
-- For portrait, reframe the wide take shot by shot around the active control, keeping the RTL text intact. Alternatively use `VIDEO_LAYOUT=portrait` on a fresh disposable seed for a 432 × 768 take. Check the citation panel and inbox controls at phone width.
+- For portrait, restore a clean seeded snapshot with the names applied, or prepare a fresh database and repeat the name updates. Run the same command with `$env:VIDEO_LAYOUT = "portrait"`. At 432 × 768 the recorder opens the agent and thread directly, bypassing collapsed navigation. Check the source sheet, takeover and sent reply.
+- The recorder uses a daytime browser time zone without changing the clock. Trim the default website tab, toast transitions and loading frames. Keep the inbox cut distinct from the private test.
 - Trim loading frames and browser or development overlays. Review every frame for personal details, keys and outdated branding. Exclude the contact panel and account details. Verify the quote matches the pasted policy and the staff reply appears.
 - Export muted 20 s VP9 WebM and H.264 MP4 (yuv420p, fast start) plus a WebP poster to `apps/web/public/media/product-demo.*`. Start at 960 × 540, 20 fps and 145 kb/s two-pass video. Check each file stays under 400,000 bytes and the loop reads clearly at landing-page size.
 - Burn [15 s captions](./product-video-15.ar.srt) and [30 s captions](./product-video-30.ar.srt) into separate 9:16 MP4 cuts using FFmpeg's subtitles filter with libass and an Arabic font. Keep the bottom 15% clear. Check Arabic joining, reading order and line breaks against the footage. Verify lengths, frame dimensions and absence of audio with ffprobe.

@@ -1402,8 +1402,14 @@ export function createDeterministicModelGateway(): IModelGateway {
       const targetText = (answerMatch?.[1] ?? excerpt).trim();
       const snippet =
         targetText.split(/(?<=[.!?])\s+/)[0] ?? targetText.slice(0, 220);
+      const question =
+        [...parsed.messages].reverse().find((m) => m.role === "user")
+          ?.content ?? "";
+      const lead = /^\P{L}*\p{Script=Arabic}/u.test(question)
+        ? ""
+        : "Based on the available sources: ";
       const answerText = snippet
-        ? `Based on the available sources: ${snippet} [1]`
+        ? `${lead}${snippet} [1]`
         : "I could not verify that from the available sources.";
 
       const promptTokens = Math.ceil(
