@@ -23,6 +23,7 @@ const config = z
       .transform(Number)
       .pipe(z.int().min(1).max(65535)),
     VIDEO_LAYOUT: z.enum(["wide", "portrait"]).default("wide"),
+    VIDEO_THEME: z.enum(["light", "dark"]).default("light"),
     SEED_EMAIL: z.email().default("me@baynun.test"),
     SEED_PASSWORD: z.string().min(1),
   })
@@ -67,7 +68,7 @@ try {
     storageState,
     locale: "ar-SA",
     timezoneId,
-    colorScheme: "light",
+    colorScheme: config.VIDEO_THEME,
     viewport: size,
     recordVideo: {
       dir,

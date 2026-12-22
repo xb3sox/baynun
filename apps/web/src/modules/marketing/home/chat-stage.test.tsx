@@ -90,6 +90,37 @@ describe("ChatStage", () => {
     expect(stage().dataset.motion).toBe("force");
   });
 
+  it("stops the hero loop when the product video plays", () => {
+    render(4000);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    const video = document.createElement("video");
+    video.id = "product-demo";
+    container.append(video);
+    act(() => {
+      video.dispatchEvent(new Event("play"));
+    });
+    expect(stage().hasAttribute("data-live")).toBe(false);
+    expect(button("Play")).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(countStarts(setAttribute)).toBe(1);
+  });
+
+  it("pauses the product video when a chosen preset replays", () => {
+    render(4000);
+    act(() => button(TEXT.ask).click());
+    const video = document.createElement("video");
+    video.id = "product-demo";
+    Object.defineProperty(video, "paused", { value: false });
+    const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
+    container.append(video);
+    act(() => button("Replay").click());
+    expect(pause).toHaveBeenCalledOnce();
+  });
+
   it("loops the timeline until paused", () => {
     render(4000);
     act(() => {

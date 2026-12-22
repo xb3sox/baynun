@@ -109,7 +109,7 @@ export const hostedChatFrameAncestors = (domains: readonly string[]) => {
  * checks they never overlap or leave a gap).
  */
 export const FRAME_DENY_SOURCE =
-  "/:path((?!api/)(?:(?:api|static|_next).*|.*[.](?:js|css|map|json|txt|xml|webmanifest|ico|png|jpe?g|gif|svg|webp|avif|woff2?)$))";
+  "/:path((?!api/)(?:(?:api|static|_next).*|.*[.](?:js|css|map|json|txt|xml|webmanifest|ico|png|jpe?g|gif|svg|webp|avif|mp4|webm|woff2?)$))";
 
 const GOOGLE_GSI = "https://accounts.google.com/gsi/";
 /** Google Picker's frame (Drive knowledge, issue #822). */
