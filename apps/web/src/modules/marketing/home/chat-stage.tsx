@@ -168,6 +168,11 @@ export function ChatStage({
     } else element.removeAttribute("data-live");
   };
 
+  const handleReplay = () => {
+    pauseProductVideo();
+    replay(ref.current);
+  };
+
   const hasPause = Boolean(loop && !preset && pauseLabel && playLabel);
   const label = hasPause ? (isPaused ? playLabel : pauseLabel) : replayLabel;
   const ControlIcon = !hasPause
@@ -182,7 +187,7 @@ export function ChatStage({
       {label ? (
         <button
           type="button"
-          onClick={hasPause ? togglePause : () => replay(ref.current)}
+          onClick={hasPause ? togglePause : handleReplay}
           className={cn(
             "text-muted-foreground hover:text-foreground hover:bg-background/70 focus-visible:outline-ring absolute z-10 inline-flex size-9 items-center justify-center rounded-full transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid pointer-coarse:size-11",
             "motion-reduce:hidden group-data-[motion=force]/stage:motion-reduce:inline-flex",

@@ -90,6 +90,28 @@ const cases = [
   },
 ] as const;
 
+/** Control: whether this browser plays the clip on a page without our code. */
+const canPlayBareVideo = async (page: Page) => {
+  const bare = await page.context().newPage();
+  await bare.route("**/bare-video", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<video src="/media/product-demo.mp4" muted playsinline></video>',
+    }),
+  );
+  await bare.goto(new URL("/bare-video", page.url()).href);
+  const isPlaying = await bare.locator("video").evaluate(async (node) => {
+    const video = node as HTMLVideoElement;
+    void video.play().catch(() => {});
+    const deadline = performance.now() + 5000;
+    while (video.currentTime === 0 && performance.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    return video.currentTime > 0;
+  });
+  await bare.close();
+  return isPlaying;
+};
+
 for (const {
   locale,
   dir,
@@ -121,6 +143,7 @@ for (const {
 
   test(`/${locale} reduced motion keeps the poster until keyboard playback`, async ({
     page,
+    browserName,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const requests: string[] = [];
@@ -141,10 +164,20 @@ for (const {
     await expect(control).toBeFocused();
     expect(requests).toEqual([]);
     await page.keyboard.press("Enter");
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(0);
-    expect(requests.length).toBeGreaterThan(0);
+    await expect(video).toHaveJSProperty("paused", false);
+    if (await canPlayBareVideo(page)) {
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeGreaterThan(0);
+      expect(requests.length).toBeGreaterThan(0);
+    } else {
+      // Only Playwright's WebKit may lack a media backend.
+      expect(browserName).toBe("webkit");
+      test.info().annotations.push({
+        type: "no media backend",
+        description: "This browser cannot play the clip on an empty page.",
+      });
+    }
     await expect(video).toHaveJSProperty("muted", true);
     await expect(video).toHaveJSProperty("loop", true);
     await expect(page.getByRole("button", { name: pause })).toBeFocused();

@@ -109,6 +109,18 @@ describe("ChatStage", () => {
     expect(countStarts(setAttribute)).toBe(1);
   });
 
+  it("pauses the product video when a chosen preset replays", () => {
+    render(4000);
+    act(() => button(TEXT.ask).click());
+    const video = document.createElement("video");
+    video.id = "product-demo";
+    Object.defineProperty(video, "paused", { value: false });
+    const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
+    container.append(video);
+    act(() => button("Replay").click());
+    expect(pause).toHaveBeenCalledOnce();
+  });
+
   it("loops the timeline until paused", () => {
     render(4000);
     act(() => {
