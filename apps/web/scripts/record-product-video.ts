@@ -1,29 +1,27 @@
 import { chromium, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
 import { setTimeout as hold } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { localized } from "../e2e/constants";
+import { fillWhenHydrated } from "../e2e/helpers/hydration";
 import { translator } from "../e2e/helpers/translations";
 import { LoginPage } from "../e2e/pages/login.page";
 import { pathsConfig } from "../src/config/paths";
 
 // Capture raw takes only. Login and storage state never go to disk.
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-for (const path of ["../../../.env", "../.env.local"]) {
-  if (!existsSync(here(path)))
-    throw new Error("Missing local environment files");
-}
 
 const config = z
   .object({
     AI_CHAT_PROVIDER: z.literal("offline"),
     AI_EMBEDDING_PROVIDER: z.literal("offline"),
-    VIDEO_SITE: z.url({ protocol: /^https$/ }).refine((value) => {
-      const url = new URL(value);
-      return !url.username && !url.password && !url.search && !url.hash;
-    }),
+    PORT: z
+      .string()
+      .regex(/^\d{1,5}$/)
+      .default("3000")
+      .transform(Number)
+      .pipe(z.int().min(1).max(65535)),
     VIDEO_LAYOUT: z.enum(["wide", "portrait"]).default("wide"),
     SEED_EMAIL: z.email().default("me@baynun.test"),
     SEED_PASSWORD: z.string().min(1),
@@ -32,7 +30,9 @@ const config = z
 
 const t = translator("ar");
 const routes = pathsConfig.dashboard.organization("baynun-demo");
-const baseURL = "http://localhost:3000";
+const baseURL = `http://localhost:${config.PORT}`;
+const policy = "سياسة التوصيل";
+const sentence = "يستغرق التوصيل إلى جدة من يومين إلى ثلاثة أيام عمل.";
 const size =
   config.VIDEO_LAYOUT === "wide"
     ? { width: 1440, height: 810 }
@@ -88,31 +88,53 @@ try {
       .parse(new URL(page.url()).searchParams.get("agent"));
     await hold(1200);
 
-    await open(`${routes.agents.knowledge(id)}?add=website`);
-    await page
-      .getByLabel(t("agents.sources.website.label"))
-      .fill(config.VIDEO_SITE);
-    await hold(1800);
-    await button("agents.sources.website.submit").click();
-    await button("agents.sources.website.another").waitFor({
-      timeout: 180_000,
+    await open(`${routes.agents.knowledge(id)}?add=text`);
+    const sheet = page.getByRole("dialog", {
+      name: t("agents.sources.sheet.title"),
     });
+    const panel = sheet.getByRole("tabpanel");
+    await panel.getByLabel(t("agents.sources.text.nameLabel")).fill(policy);
+    await panel
+      .getByLabel(t("agents.sources.text.contentLabel"))
+      .fill(sentence);
+    await hold(1800);
+    await panel
+      .getByRole("button", { name: t("agents.sources.text.submit") })
+      .click();
+    await expect(sheet).toBeHidden({ timeout: 180_000 });
+    const source = page.getByRole("listitem").filter({ hasText: policy });
+    await expect(
+      source.getByText(t("agents.sources.status.ready"), { exact: true }),
+    ).toBeVisible();
+    await source.scrollIntoViewIfNeeded();
     await hold(2000);
 
     await open(routes.agents.detail(id));
     const composer = page.getByRole("textbox", {
       name: t("agents.messageLabel"),
     });
-    await composer.fill("كم يستغرق التوصيل إلى جدة؟");
+    await fillWhenHydrated(
+      page,
+      composer,
+      "كم يستغرق التوصيل إلى جدة؟",
+      button("agents.sendMessage"),
+    );
     await hold(1600);
     await composer.press("Enter");
-    const citation = page.getByRole("button", { name: /\[1\]/ }).first();
+    const citation = page
+      .getByRole("button", { name: /\[1\]/ })
+      .filter({ hasText: policy });
     await citation.waitFor({ timeout: 30_000 });
+    await expect(
+      page
+        .locator('[data-slot="message-scroller-item"]')
+        .filter({ has: citation }),
+    ).toContainText(sentence);
     await hold(3200);
     await citation.click();
-    await expect(page.locator("blockquote:visible").first()).toContainText(
-      "جدة",
-    );
+    const quote = page.locator("blockquote:visible");
+    await expect(quote).toHaveText(sentence);
+    await quote.scrollIntoViewIfNeeded();
     await hold(4000);
 
     // The playground is private. Switch to the demo store's waiting visitor.
