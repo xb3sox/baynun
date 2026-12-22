@@ -115,6 +115,85 @@ const canPlayBareVideo = async (page: Page, demo: string) => {
   return isPlaying;
 };
 
+// TEMPORARY probe (#967): removed before merge.
+for (const mode of [
+  "click",
+  "enter",
+  "click reduced",
+  "click theme",
+  "click control",
+  "tab enter",
+  "tab enter reduced",
+  "tab enter theme",
+  "tab enter control",
+  "tab enter reduced theme control",
+  "click reduced theme control",
+  "tab enter reduced theme control scroll",
+]) {
+  test(`video probe ${mode}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "webkit", "WebKit only");
+    const has = (word: string) => mode.split(" ").includes(word);
+    if (has("theme")) await pinTheme(page, "light");
+    if (has("reduced"))
+      await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+    await page.goto(localized(pathsConfig.index, "en"));
+    const video = page.locator("#product-demo");
+    await expect(video).toHaveAttribute("poster", /demo/);
+    if (has("control")) await canPlayBareVideo(page, "/media/product-demo");
+    await video.evaluate((node) => {
+      const log: string[] = [];
+      Object.assign(window, { probeLog: log });
+      const start = performance.now();
+      for (const name of [
+        "play",
+        "playing",
+        "pause",
+        "waiting",
+        "stalled",
+        "suspend",
+        "loadeddata",
+        "canplay",
+        "error",
+        "emptied",
+        "abort",
+        "seeking",
+        "ended",
+      ])
+        node.addEventListener(name, () =>
+          log.push(`${name}@${Math.round(performance.now() - start)}`),
+        );
+    });
+    const play = page.getByRole("button", { name: "Play video" });
+    if (has("tab")) {
+      await video.scrollIntoViewIfNeeded();
+      await page.locator("[data-preset]").last().focus();
+      await page.keyboard.press("Tab");
+    } else if (has("enter")) await play.focus();
+    if (has("click")) await play.click();
+    else await page.keyboard.press("Enter");
+    const sample = () =>
+      video.evaluate((node) => {
+        const v = node as HTMLVideoElement;
+        const box = v.getBoundingClientRect();
+        return {
+          t: v.currentTime,
+          paused: v.paused,
+          ready: v.readyState,
+          net: v.networkState,
+          top: Math.round(box.top),
+          bottom: Math.round(box.bottom),
+          height: innerHeight,
+          log: (window as unknown as { probeLog: string[] }).probeLog.join(" "),
+        };
+      });
+    await page.waitForTimeout(4000);
+    const first = await sample();
+    if (has("scroll")) await video.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(3000);
+    console.log(`PROBE ${mode} ${JSON.stringify([first, await sample()])}`);
+  });
+}
+
 test("system theme changes reset the demo to the matching poster", async ({
   page,
 }) => {
