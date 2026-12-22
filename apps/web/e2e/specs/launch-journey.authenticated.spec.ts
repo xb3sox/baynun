@@ -354,10 +354,13 @@ for (const locale of ["ar", "en"] as const) {
       await review.getByRole("button", { name: t("agents.publish") }).click();
       expect((await published).ok()).toBe(true);
       await expect(page.getByText(t("agents.releasePublished"))).toBeVisible();
-      // The header shows the agent's status in the page's language (#241).
-      await expect(
-        page.getByText(t("agents.agentStatus.active"), { exact: true }),
-      ).toBeVisible();
+      await expect(review).toBeHidden();
+      // The review summary can also say "Live". Verify the agent badge (#241).
+      const status = page.locator(
+        '[data-slot="page-header"] [data-slot="badge"]',
+      );
+      await expect(status).toBeVisible();
+      await expect(status).toHaveText(t("agents.agentStatus.active"));
 
       await page.goto(localized(routes.agents.releases(agentId), locale));
       await expect(
@@ -507,8 +510,12 @@ for (const locale of ["ar", "en"] as const) {
       await actions
         .getByRole("button", { name: t("inbox.actions.takeover") })
         .click();
+      // The activity log can repeat the toast text during the same update.
       await expect(
-        page.getByText(t("inbox.actionDone.takeover")),
+        page.getByRole("heading", {
+          name: t("inbox.actionDone.takeover"),
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(
         chat.getByRole("status").filter({ hasText: w.handoff }),
@@ -556,7 +563,12 @@ for (const locale of ["ar", "en"] as const) {
       await actions
         .getByRole("button", { name: t("inbox.actions.resolve") })
         .click();
-      await expect(page.getByText(t("inbox.actionDone.resolve"))).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          name: t("inbox.actionDone.resolve"),
+          exact: true,
+        }),
+      ).toBeVisible();
 
       const csat = chat.getByRole("group", { name: w.csatAsk });
       await expect(csat).toBeVisible({ timeout: 45_000 });
