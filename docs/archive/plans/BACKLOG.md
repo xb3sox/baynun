@@ -1,10 +1,12 @@
 # Baynun — Phase 2–4 & Cross-Cutting Backlog
 
+> **Archived 2026-12-22 (#976).** Proposed phase 2–4 backlog. Replaced by the GitHub Project board (priority and status).
+
 Purpose: proposed phase 2–4 backlog (the board is the live list). Last reviewed: 2026-12-15.
 
-**Status:** PROPOSED (planning only). Phase 1 specs live in [PHASE_1_PLAN.md](../archive/plans/PHASE_1_PLAN.md) (`P1-01`…`P1-13`).
+**Status:** PROPOSED (planning only). Phase 1 specs live in [PHASE_1_PLAN.md](./PHASE_1_PLAN.md) (`P1-01`…`P1-13`).
 **Format per issue:** `ID | Title | Labels | Milestone | Depends | Scope | Acceptance (measurable) | Approval`.
-Every issue also inherits [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) and [QUALITY_GATES.md](../QUALITY_GATES.md). Unless stated: tenant-scoped, audit-logged for privileged ops, negative-authorization test required.
+Every issue also inherits [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) and [QUALITY_GATES.md](../../QUALITY_GATES.md). Unless stated: tenant-scoped, audit-logged for privileged ops, negative-authorization test required.
 
 ## Milestones & Labels
 
@@ -42,18 +44,18 @@ Every issue also inherits [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) and 
 
 ## Phase 3 — Staging Hardening (`M3`)
 
-| ID    | Title                                                                                                                             | Depends | Scope                                                           | Acceptance                                                      | Approval               |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
-| P3-01 | Docling parsing service                                                                                                           | P2-06   | `docling-serve` container behind `IDocumentParser`              | Table fixtures extract with page refs; resource limits enforced | Human (new service)    |
-| P3-02 | Ragas benchmark reports in CI                                                                                                     | P1-12   | Scheduled eval, markdown report, trend                          | Report generated; regression fails CI                           | Routine                |
-| P3-03 | Tamper-evident audit log                                                                                                          | P1-01   | Hash-chained `audit_event`, privileged ops                      | Chain verification detects edited row                           | Routine                |
-| P3-04 | Rate limiting & abuse controls                                                                                                    | P2-07   | Per-IP/session/workspace, spend caps                            | 429 + `Retry-After`; cap halts spend in test                    | Routine                |
-| P3-05 | Langfuse self-hosted + OTEL collector                                                                                             | P1-10   | Containers, retention, PII redaction verified                   | 0 unmasked PII in exported spans                                | Human (infra)          |
-| P3-06 | Backup/restore drill (Postgres/pgvector + S3; Qdrant deferred, [ADR-004](../decisions/ADR-004-vector-retrieval-hybrid-search.md)) | P2-06   | Postgres (incl. embeddings) + S3 snapshots; documented RPO/RTO  | Restore drill passes with 0 orphan/missing vectors              | Human (infra)          |
-| P3-07 | Staging deployment & CI promotion                                                                                                 | P3-05   | Reproducible staging, smoke tests, rollback                     | Fresh deploy + rollback executed from runbook                   | **Human (deployment)** |
-| P3-08 | Retention cron & tenant purge                                                                                                     | P3-06   | Per-workspace retention; purge across all stores                | Post-purge orphan check = 0 in all stores                       | **Human (privacy)**    |
-| P3-09 | Load & failure testing                                                                                                            | P3-07   | SSE stress, provider outage, queue backlog                      | Gates in QUALITY_GATES hold at target load                      | Routine                |
-| P3-10 | Accessibility & security audit pass                                                                                               | P3-07   | Axe + manual keyboard/screen-reader; dependency/container scans | 0 critical findings open                                        | Human (sign-off)       |
+| ID    | Title                                                                                                                                | Depends | Scope                                                           | Acceptance                                                      | Approval               |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------ | ------- | --------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------- |
+| P3-01 | Docling parsing service                                                                                                              | P2-06   | `docling-serve` container behind `IDocumentParser`              | Table fixtures extract with page refs; resource limits enforced | Human (new service)    |
+| P3-02 | Ragas benchmark reports in CI                                                                                                        | P1-12   | Scheduled eval, markdown report, trend                          | Report generated; regression fails CI                           | Routine                |
+| P3-03 | Tamper-evident audit log                                                                                                             | P1-01   | Hash-chained `audit_event`, privileged ops                      | Chain verification detects edited row                           | Routine                |
+| P3-04 | Rate limiting & abuse controls                                                                                                       | P2-07   | Per-IP/session/workspace, spend caps                            | 429 + `Retry-After`; cap halts spend in test                    | Routine                |
+| P3-05 | Langfuse self-hosted + OTEL collector                                                                                                | P1-10   | Containers, retention, PII redaction verified                   | 0 unmasked PII in exported spans                                | Human (infra)          |
+| P3-06 | Backup/restore drill (Postgres/pgvector + S3; Qdrant deferred, [ADR-004](../../decisions/ADR-004-vector-retrieval-hybrid-search.md)) | P2-06   | Postgres (incl. embeddings) + S3 snapshots; documented RPO/RTO  | Restore drill passes with 0 orphan/missing vectors              | Human (infra)          |
+| P3-07 | Staging deployment & CI promotion                                                                                                    | P3-05   | Reproducible staging, smoke tests, rollback                     | Fresh deploy + rollback executed from runbook                   | **Human (deployment)** |
+| P3-08 | Retention cron & tenant purge                                                                                                        | P3-06   | Per-workspace retention; purge across all stores                | Post-purge orphan check = 0 in all stores                       | **Human (privacy)**    |
+| P3-09 | Load & failure testing                                                                                                               | P3-07   | SSE stress, provider outage, queue backlog                      | Gates in QUALITY_GATES hold at target load                      | Routine                |
+| P3-10 | Accessibility & security audit pass                                                                                                  | P3-07   | Axe + manual keyboard/screen-reader; dependency/container scans | 0 critical findings open                                        | Human (sign-off)       |
 
 ## Phase 4 — Enterprise (`M4`)
 

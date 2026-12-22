@@ -383,7 +383,7 @@ flag in `claims.ts` before posting; it wins over this table.
 Not in the registry, and not stated until #121 approves them: where data is
 stored, how model providers use data, Saudi-dialect support, uptime or
 reply-speed promises, and every "Do not use" row in
-[LANDING_PAGE_AND_MARKETING.md](./LANDING_PAGE_AND_MARKETING.md) §6.
+[MARKETING_HONESTY.md](./MARKETING_HONESTY.md#do-not-use).
 
 Words: the "Do not say" column in §3 and the banned buzzwords in §7.5 apply
 to every post, caption, hashtag and voice-over. No superlatives we cannot

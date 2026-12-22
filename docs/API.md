@@ -1,163 +1,109 @@
-# Baynun — REST API & Streaming Specification
+# Baynun — API
 
-Purpose: REST and streaming API. Last reviewed: 2026-12-15.
+Purpose: API surface, auth, conventions and streaming. Last reviewed: 2026-12-22.
 
-**Version:** 1.0.0-draft  
-**Date:** 2026-11-05  
-**Framework:** Hono 4.13.7 mounted at `/api`  
-**Status:** Approved for Phase 0 Review
+One Hono app serves everything under `/api`. The routers are the source of truth: start at `packages/api/src/index.ts`.
 
----
+| You need                     | Look at                                                                            |
+| :--------------------------- | :--------------------------------------------------------------------------------- |
+| The public API for customers | [`api/public-v1.yaml`](./api/public-v1.yaml), served at `GET /api/v1/openapi.json` |
+| A workspace route            | `packages/api/src/modules/organization/router.ts`, then the module's router        |
+| Types in the web app         | The Hono client, typed from `AppRouter`                                            |
 
-## 1. Authentication & Tenant Resolution
-
-Baynun exposes two categories of endpoints:
-
-1. **Authenticated Management API (`/api/agents/*`, `/api/knowledge/*`, `/api/conversations/*`):**
-   - Requires session cookie or `Authorization: Bearer <agent_api_key>`.
-   - Middleware `enforceAuth` verifies user identity.
-   - Middleware `enforceOrganization` validates active workspace membership.
-2. **Public Widget API (`/api/widget/*`):**
-   - Unauthenticated / visitor session endpoint.
-   - Requires valid `Origin` header matching the agent's `allowed_domains`.
-   - Optional `X-Visitor-Signature` header for identified visitors.
+Only `/api/v1` is a public contract. Everything else is internal and may change with the web app.
 
 ---
 
-## 2. API Endpoints Specification
+## 1. Route families and auth
 
-### 2.1 Agent Lifecycle (`/api/agents`)
+The main families; `packages/api/src/index.ts` has every mount (also avatars, help center, demo, waitlist and OAuth callbacks).
 
-#### `GET /api/agents`
+| Family                                                | Auth                                                                                  |
+| :---------------------------------------------------- | :------------------------------------------------------------------------------------ |
+| `/api/organizations/:id/*` (most workspace resources) | Session cookie, membership and role                                                   |
+| `/api/user/*`                                         | Session                                                                               |
+| `/api/billing/*`                                      | Session; a workspace is named by `referenceId`, and its billing permission is checked |
+| `/api/ai/*`                                           | Session; uses the session's active organization, and checks membership                |
+| `/api/admin/*`                                        | Platform admin session                                                                |
+| `/api/auth/*`                                         | Better Auth                                                                           |
+| `/api/widget/*` (widget and hosted chat)              | None to start; allowed origin, then a visitor token                                   |
+| `/api/v1/*`                                           | `Authorization: Bearer` workspace API key with scopes; `openapi.json` is open         |
+| `/api/v1/mcp`                                         | The same key; it must have scopes                                                     |
+| Webhooks (billing, helpdesk, channels, stores)        | Signature or secret token of the sender                                               |
+| `/api/health`, `/api/ready`                           | None                                                                                  |
+| `/api/status`                                         | Platform admin session (open in local development)                                    |
 
-List the agents in the active workspace, newest first, one page at a time.
+Agents, and everything under an agent, are workspace resources: `/api/organizations/:id/agents/:agentId/` holds `sources`, `chat`, `tools`, `evals`, `releases`, `versions` and `domains`.
 
-- **Headers:** `Cookie: session=...`
-- **Query:** `limit` (1–100, default 100: one page holds any plan's agent quota), `cursor` (the previous page's `nextCursor`).
-- **Response:** `200 OK`
-  ```json
-  {
-    "agents": [
-      {
-        "id": "agt_01h...",
-        "name": "Customer Support Agent",
-        "slug": "support-agent",
-        "status": "active",
-        "currentReleaseId": "rel_01h...",
-        "createdAt": "2026-11-05T20:00:00Z"
-      }
-    ],
-    "nextCursor": null
-  }
-  ```
+### Workspace routes (`/api/organizations/:id/*`)
 
-#### `POST /api/agents`
+1. `enforceAuth`: signed in, else 401. The router also applies the workspace's two-factor policy.
+2. `enforceMembership` or `enforceOrganizationPermission`: checks the `:id` in the path, else 403. The active organization in the session is not trusted here.
+3. The handler filters every query by that id. A child id from another workspace is refused or not found.
 
-Create a new agent draft in the workspace.
+API keys do not work on these routes. Roles: `packages/auth/src/rbac/roles.ts`. Publishing an agent, managing its tools and creating API keys are **owner only**.
 
-- **Request Body (Zod validated):**
-  ```json
-  {
-    "name": "Billing Assistant",
-    "slug": "billing-assistant",
-    "description": "Answers billing and invoice questions"
-  }
-  ```
-- **Response:** `201 Created`
+A new workspace route needs a row in the tenancy matrix ([`TESTING.md`](../TESTING.md) section 3).
 
-#### `POST /api/agents/:id/releases`
+### Widget routes
 
-Publish an immutable release for the agent.
-
-- **Permission Required:** `agent:publish` (Admin or Owner role)
-- **Request Body:**
-  ```json
-  {
-    "systemPrompt": "You are a helpful billing assistant...",
-    "modelProvider": "openai",
-    "modelName": "gpt-4o",
-    "temperature": 0.2,
-    "refusalPhrase": "I could not verify that from the available sources.",
-    "changelog": "Added 2026 refund guidelines"
-  }
-  ```
-- **Response:** `201 Created`
+- The `Origin` (on reads, `Referer` also counts) must be the app itself or one of the agent's allowed domains, else 403 `widget.origin_not_allowed`. The two public lookups by slug have no origin check. CORS is open on purpose: this check, not CORS, is the gate.
+- The first reply returns `X-Conversation-Id` and `X-Visitor-Token`. Send the token back to continue or read that conversation.
+- A website can identify its signed-in user with a signed id; see `packages/api/src/modules/widget/router.ts`.
 
 ---
 
-### 2.2 Knowledge Ingestion (`/api/knowledge`)
+## 2. Conventions
 
-#### `POST /api/knowledge/sources/upload-url`
-
-Generate a presigned S3 URL for direct document upload.
-
-- **Request Body:**
-  ```json
-  {
-    "agentId": "agt_01h...",
-    "filename": "annual-report.pdf",
-    "contentType": "application/pdf",
-    "sizeBytes": 4194304
-  }
-  ```
-- **Response:** `200 OK`
-  ```json
-  {
-    "sourceId": "src_01h...",
-    "uploadUrl": "https://s3.us-east-1.amazonaws.com/bucket/...?X-Amz-Signature=..."
-  }
-  ```
-
-#### `POST /api/knowledge/sources/:id/process`
-
-Trigger asynchronous parsing, chunking, and indexing.
-
-- **Response:** `202 Accepted`
-  ```json
-  {
-    "jobId": "job_01h...",
-    "status": "queued"
-  }
-  ```
+- **Validation:** Zod through `validate`. A bad body or query answers 422.
+- **Errors:** JSON with `code`, `message`, `status` and `path`. Branch on `code`; `message` may be in English even for Arabic users.
+- **Rate limits:** 429 with `Retry-After` and `X-RateLimit-*` headers.
+- **Body size:** capped before parsing, 413 above it (`packages/api/src/modules/abuse/body-limit.ts`).
+- **Paging:** `limit` and `cursor` in, `nextCursor` out; `null` means the last page.
+- **Slow work:** answers 202 with a `jobId`; read it at `sources/jobs/:jobId` under the agent.
+- **CSRF:** cookie routes check the origin. Only routes with their own proof (signature, visitor token, API key) are exempt; the list is in `packages/api/src/index.ts`.
 
 ---
 
-### 2.3 Grounded Chat & Streaming (`/api/chat` & `/api/widget/chat`)
+## 3. Uploading knowledge
 
-#### `POST /api/widget/chat`
+Under `/api/organizations/:id/agents/:agentId/sources`:
 
-Stream grounded agent response to the public widget or hosted chat.
+1. `POST /upload-url` returns a signed URL and a `sourceId`.
+2. `PUT` the file to that URL. It goes straight to storage.
+3. `POST /:sourceId/process` queues it (202). Calling it again joins the run already queued.
 
-- **Headers:**
-  - `Origin: https://clientdomain.com`
-  - `Content-Type: application/json`
-- **Request Body:**
-  ```json
-  {
-    "agentId": "agt_01h...",
-    "conversationId": "cnv_01h...",
-    "visitorId": "vis_01h...",
-    "messages": [{ "role": "user", "content": "How do I reset my password?" }]
-  }
-  ```
-- **Response:** `200 OK` (`text/event-stream; charset=utf-8`)
-  - Server-Sent Events (SSE) compliant stream emitting delta tokens and source citations:
-  ```
-  data: {"type": "citation", "citation": {"id": "1", "source": "Auth-Guide.pdf", "page": 4}}
-  data: {"type": "text-delta", "text": "To reset "}
-  data: {"type": "text-delta", "text": "your password [1]..."}
-  data: {"type": "finish", "finishReason": "stop"}
-  ```
+Pasted text (`POST /inline`) and websites (`POST /crawl`) are queued in one call. `POST /:sourceId/resync` reads a source again.
 
 ---
 
-### 2.4 Human Escalation & Webhooks (`/api/escalation/webhooks/chatwoot`)
+## 4. Chat streaming
 
-#### `POST /api/escalation/webhooks/chatwoot`
+`POST /api/widget/:agentId/chat/stream` answers with server-sent events in the AI SDK UI message format.
 
-Receive incoming agent responses from Chatwoot.
+- Only the newest user message is used. History comes from the database.
+- Errors after the stream starts arrive as an `error` event, not an HTTP status.
+- `X-Refusal` marks a reply refused before the model ran. A refusal written by the model has no such header.
 
-- **Headers:** `X-Chatwoot-Signature: sha256=...`
-- **Event Handled:** `message_created` (when `message_type == 'outgoing'`)
-- **Action:** Syncs human agent's text into the active customer conversation.
-- **Response:** `200 OK`
+`POST /api/v1/messages` runs the same engine and returns one JSON answer, without streaming. The dashboard playground uses the agent's `chat` routes.
+
+---
+
+## 5. Public API and MCP
+
+- Every key is limited per minute; rejected keys are limited per IP address.
+- `messages`, `openapi.json` and removing a hook are always on. The other v1 routes exist only when `ZAPIER_ENABLED=true`; otherwise they answer 404.
+- `packages/api/src/test/api-key-auth.test.ts` checks that every operation served with the Zapier flag off is in the YAML. Nothing checks the flag-gated routes or extra YAML entries, so change both by hand.
+- The MCP server takes one JSON-RPC message per request and offers only the tools the key's scopes allow.
+
+---
+
+## 6. Webhooks
+
+**Received**
+
+- Billing: `/api/billing/webhook/<provider>`, for the selected provider only ([`OPERATIONS.md`](./OPERATIONS.md) section 4).
+- Chatwoot: `/api/escalation/webhooks/chatwoot`. `X-Chatwoot-Signature` (HMAC) and a timestamp window are checked, and repeats are dropped. A teammate's public reply is added to the conversation; private notes are not.
+- Others live with their module in `packages/api/src/modules/`. Verify the sender before reading the body, and make repeats harmless.
+
+**Sent** to customers' endpoints: signed, retried with backoff, then dead-lettered. The format is described in [`api/public-v1.yaml`](./api/public-v1.yaml).

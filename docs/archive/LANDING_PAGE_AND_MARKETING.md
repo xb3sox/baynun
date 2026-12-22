@@ -1,5 +1,7 @@
 # Baynun — Landing Page, Design & Marketing Architecture
 
+> **Archived 2026-12-22 (#976).** Early landing page and positioning proposal. Replaced by [BRAND.md](../BRAND.md), [GO_TO_MARKET.md](../GO_TO_MARKET.md) and [MARKETING_HONESTY.md](../MARKETING_HONESTY.md).
+
 Purpose: early landing page and positioning proposal (prices live in GO_TO_MARKET.md). Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0  
@@ -84,8 +86,8 @@ Instead of a static mockup image, the hero embeds a functional, client-side demo
 
 ## 4. Visual Design Language & Marketing Tokens
 
-Extends `@workspace/ui-web`. Tokens, faces and surfaces are defined only in [`DESIGN.md`](./DESIGN.md)
-and [`BRAND.md`](./BRAND.md): paper and ink, the indigo-ink accent, the glow
+Extends `@workspace/ui-web`. Tokens, faces and surfaces are defined only in [`DESIGN.md`](../DESIGN.md)
+and [`BRAND.md`](../BRAND.md): paper and ink, the indigo-ink accent, the glow
 inside the night band, Albert Sans display headings over Plex Sans Arabic and
 Commissioner, and the indigo and saffron colour stages behind product scenes. This
 document does not restate them, so the two cannot drift apart.
@@ -94,13 +96,13 @@ document does not restate them, so the two cannot drift apart.
 
 ## 5. Pricing Page & Plan Tier Strategy
 
-Plans and prices are kept in one place: [GO_TO_MARKET.md §2](./GO_TO_MARKET.md#2-pricing) (owner decision #350; SAR and USD at launch, #839). The code source is `packages/billing/shared/src/config/index.ts`. The 2026-11-05 USD tier table that stood here is superseded.
+Plans and prices are kept in one place: [GO_TO_MARKET.md §2](../GO_TO_MARKET.md#2-pricing) (owner decision #350; SAR and USD at launch, #839). The code source is `packages/billing/shared/src/config/index.ts`. The 2026-11-05 USD tier table that stood here is superseded.
 
 ---
 
 ## 6. Trust, Security & Compliance Marketing
 
-B2B buyers reject generative AI unless safety is verifiable. The marketing site has a **Trust & Security** section (landing `security` block in `packages/i18n/src/translations/{en,ar}/marketing.json`); a full page is #120 and claim approval is #121. Use **only** claims marked verified below; each points to [`SECURITY.md`](../SECURITY.md).
+B2B buyers reject generative AI unless safety is verifiable. The marketing site has a **Trust & Security** section (landing `security` block in `packages/i18n/src/translations/{en,ar}/marketing.json`); a full page is #120 and claim approval is #121. Use **only** claims marked verified below; each points to [`SECURITY.md`](../../SECURITY.md).
 
 | Claim                                                                          | Status     | Evidence                                                                                                       |
 | :----------------------------------------------------------------------------- | :--------- | :------------------------------------------------------------------------------------------------------------- |
