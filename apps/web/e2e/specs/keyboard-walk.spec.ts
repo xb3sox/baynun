@@ -9,8 +9,8 @@ import { findKeyboardIssues } from "../helpers/a11y";
  */
 const buttons = [1, 2, 3, 4, 5].map((n) => `<button>b${n}</button>`);
 const ring = "<style>:focus{outline:3px solid red}</style>";
-const onTab = (body: string) =>
-  `<script>document.querySelectorAll("button")[3].addEventListener("keydown",(e)=>{if(e.key==="Tab"){e.preventDefault();${body}}})</script>`;
+const onTab = (body: string, at = 3) =>
+  `<script>document.querySelectorAll("button")[${at}].addEventListener("keydown",(e)=>{if(e.key==="Tab"){e.preventDefault();${body}}})</script>`;
 
 const CASES = [
   { name: "a good page", html: "", issue: null },
@@ -40,6 +40,18 @@ const CASES = [
     issue: 'off screen: button "b3"',
   },
 ];
+
+// Firefox keeps focus on the last control at the page's end anyway, so a trap
+// there looks the same.
+test("keyboard walk: a trap on the last control", async ({
+  page,
+  browserName,
+}) => {
+  await page.setContent(ring + buttons.join("") + onTab("", 4));
+  expect(await findKeyboardIssues(page)).toEqual(
+    browserName === "firefox" ? [] : ['stuck on button "b5"'],
+  );
+});
 
 for (const { name, html, issue } of CASES) {
   test(`keyboard walk: ${name}`, async ({ page }) => {

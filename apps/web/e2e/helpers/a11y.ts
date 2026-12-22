@@ -170,6 +170,8 @@ const MIN_TAB_STOPS = 3;
 export const findKeyboardIssues = async (page: Page) => {
   const issues: string[] = [];
   let last = "the page start";
+  const isFirefox =
+    page.context().browser()?.browserType().name() === "firefox";
   // `load` fires before React finishes hydrating streamed dashboards: a Tab
   // pressed while client components swap in (a Modal trigger turning from
   // Drawer into Dialog, say) can drop focus to <body>. Start once the DOM
@@ -333,7 +335,8 @@ export const findKeyboardIssues = async (page: Page) => {
           `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
         );
       if (result.stuck) {
-        if (result.unreached) issues.push(`stuck on ${result.name}`);
+        if (!isFirefox || result.unreached)
+          issues.push(`stuck on ${result.name}`);
       } else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
       return issues;
