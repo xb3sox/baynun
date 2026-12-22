@@ -111,7 +111,7 @@ export function PlaygroundView({
   const [fixIndex, setFixIndex] = useState<number | null>(null);
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
-  const storageKey = `wasil:playground:${orgId}:${agentId}`;
+  const storageKey = `baynun:playground:${orgId}:${agentId}`;
   const behaviourQuery = useQuery({
     ...agentBehaviourQuery(orgId, agentId),
     enabled: withPanel && !suggestionsProp && !!orgId,

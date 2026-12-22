@@ -228,7 +228,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
 
   it("stores only a hash and shows the key once", async () => {
     const created = await createKey();
-    expect(created.secret).toMatch(/^wasil_[A-Za-z0-9_-]{40,}$/);
+    expect(created.secret).toMatch(/^baynun_[A-Za-z0-9_-]{40,}$/);
     expect(created.secret.startsWith(created.key.prefix)).toBe(true);
 
     const [row] = await db
@@ -312,7 +312,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
     const body = { publicId: agentA, message: "hi" };
     expect(await statusOf(sendMessage(null, body))).toBe(401);
     expect(await statusOf(sendMessage("not-a-key", body))).toBe(401);
-    expect(await statusOf(sendMessage(`wasil_${"x".repeat(43)}`, body))).toBe(
+    expect(await statusOf(sendMessage(`baynun_${"x".repeat(43)}`, body))).toBe(
       401,
     );
   });
@@ -488,7 +488,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
           sendMessage(secret, { publicId: agentA, message: "hi", x: 1 }, ip),
         ),
       ).toBe(422);
-      expect(await statusOf(sendMessage("wasil_wrong", body, ip))).toBe(429);
+      expect(await statusOf(sendMessage("baynun_wrong", body, ip))).toBe(429);
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
     } finally {

@@ -101,7 +101,7 @@ describe("lifecycle email templates", () => {
 
       expect(html).toContain(`alt="${BRAND.name}"`);
       expect(`${subject}\n${html}\n${text}`).not.toMatch(
-        /\bWasil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u,
+        /\b[W]asil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u,
       );
     });
 

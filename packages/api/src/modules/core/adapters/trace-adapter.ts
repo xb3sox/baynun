@@ -70,9 +70,9 @@ export function createTraceProvider(): ITraceProvider {
         durationMs: scrubbed.durationMs,
         errorMessage: scrubbed.errorMessage,
         attributes: {
-          "wasil.trace_id": scrubbed.traceId,
-          "wasil.workspace_id": scrubbed.workspaceId,
-          "wasil.agent_id": scrubbed.agentId ?? "",
+          "baynun.trace_id": scrubbed.traceId,
+          "baynun.workspace_id": scrubbed.workspaceId,
+          "baynun.agent_id": scrubbed.agentId ?? "",
           "gen_ai.request.model": scrubbed.model ?? "",
           "gen_ai.usage.input_tokens": scrubbed.tokenCount?.prompt ?? 0,
           "gen_ai.usage.output_tokens": scrubbed.tokenCount?.completion ?? 0,

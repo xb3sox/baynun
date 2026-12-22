@@ -289,7 +289,7 @@ export const auth = betterAuth({
     },
   },
   advanced: {
-    cookiePrefix: "wasil",
+    cookiePrefix: "baynun",
     // Only the API-resolved client IP is trusted (see CLIENT_IP_HEADER).
     ipAddress: {
       ipAddressHeaders: [CLIENT_IP_HEADER],

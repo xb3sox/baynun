@@ -63,13 +63,13 @@ describe("API-key requests and the global per-IP limit", () => {
           headers: authorization ? { authorization } : {},
         })
       ).json();
-    expect(await check("/api/v1/agents", "Bearer wasil_abc")).toBe(true);
-    expect(await check("/api/v1/mcp", "Bearer wasil_abc")).toBe(true);
+    expect(await check("/api/v1/agents", "Bearer baynun_abc")).toBe(true);
+    expect(await check("/api/v1/mcp", "Bearer baynun_abc")).toBe(true);
     // No key, another scheme, or outside the public API: the normal limit.
     expect(await check("/api/v1/agents")).toBe(false);
     expect(await check("/api/v1/agents", "Bearer sk_abc")).toBe(false);
-    expect(await check("/api/ping", "Bearer wasil_abc")).toBe(false);
-    expect(await check("/api/v1x/agents", "Bearer wasil_abc")).toBe(false);
+    expect(await check("/api/ping", "Bearer baynun_abc")).toBe(false);
+    expect(await check("/api/v1x/agents", "Bearer baynun_abc")).toBe(false);
   });
 
   it("gives key-carrying calls from a shared address their own bucket", async () => {
@@ -79,7 +79,7 @@ describe("API-key requests and the global per-IP limit", () => {
         method,
         headers: {
           "x-forwarded-for": ZAPIER_IP,
-          ...(key ? { authorization: "Bearer wasil_abc" } : {}),
+          ...(key ? { authorization: "Bearer baynun_abc" } : {}),
         },
       });
 

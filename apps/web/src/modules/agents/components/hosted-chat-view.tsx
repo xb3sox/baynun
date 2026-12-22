@@ -112,9 +112,9 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   const { t, i18n } = useTranslation("dashboard");
   // Server notices (a timed-out turn) follow this page's language.
   const locale = i18n.language;
-  const storageKey = `wasil:hosted:${agent.id}`;
-  const tokenStorageKey = `wasil:hosted:tok:${agent.id}`;
-  const visitorStorageKey = `wasil:hosted:vis:${agent.id}`;
+  const storageKey = `baynun:hosted:${agent.id}`;
+  const tokenStorageKey = `baynun:hosted:tok:${agent.id}`;
+  const visitorStorageKey = `baynun:hosted:vis:${agent.id}`;
 
   const [input, setInput] = useState("");
   const [visitorEmail, setVisitorEmail] = useState("");

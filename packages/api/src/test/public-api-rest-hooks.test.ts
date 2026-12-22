@@ -248,7 +248,7 @@ describe("REST hooks and business webhook events (issue #495)", () => {
       const unknownBody = await unknown.text();
       expect(unknown.status).toBe(404);
       for (const [method, path, body] of routes) {
-        for (const key of [fullKey, "wasil_not_a_key"]) {
+        for (const key of [fullKey, "baynun_not_a_key"]) {
           const res = await v1(key, method, path, body);
           expect([method, path, res.status, await res.text()]).toEqual([
             method,

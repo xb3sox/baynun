@@ -136,7 +136,7 @@ export function toLang(value?: string | null): Lang | null {
 }
 
 export interface LangSources {
-  /** `data-lang` on the script tag, or `WasilWidgetConfig.lang`. */
+  /** `data-lang` on the script tag, or `BaynunWidgetConfig.lang`. */
   configured?: string | null;
   /** `<html lang>` of the host page. */
   hostLang?: string | null;

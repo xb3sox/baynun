@@ -576,7 +576,7 @@ describe("@workspace/worker Background Ingestion Worker", () => {
         http: {
           resolveDns: async () => [{ address: "93.184.216.34", family: 4 }],
           requestImpl: async (input) => {
-            delivered.push(input.headers["X-Wasil-Event-Id"] ?? "");
+            delivered.push(input.headers["X-Baynun-Event-Id"] ?? "");
             return { status: 204, headers: {}, bodyBuffer: Buffer.from("") };
           },
         },
