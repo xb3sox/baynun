@@ -1,6 +1,8 @@
 # Deploy runbook (web + worker)
 
-Purpose: build, migrate, start, check and roll back a release. Last reviewed: 2026-12-15.
+Purpose: build, migrate, start, check and roll back a release. Last reviewed: 2026-12-22.
+
+> **Hosting for now is Supabase + Vercel** (owner, 2026-12-20): use [supabase-vercel.md](supabase-vercel.md). The Google Cloud setup on this page is the earlier plan and has not been applied.
 
 ADR-011 runs Baynun as two containers: a web container (Next.js + Hono API) and a worker container, with Postgres and **pgvector 0.8.0 or later** and S3-compatible storage. The owner chose **Google Cloud me-central2 (Dammam)** for staging and production (#134, #135): the infrastructure is in [`infra/gcp/`](../../infra/gcp/README.md), staging deploys on every push to `main` (see [Google Cloud staging (me-central2)](#google-cloud-staging-me-central2)) and **production deploys only through `CD / Deploy production`** (`.github/workflows/deploy-production.yml`, manual, owner approval; see [Production](#production-on-gcp)). The old `CI / Publish / Web` Vercel workflow is removed. That setup **has not been applied to a real project yet**. The rest of this page is the host-agnostic procedure (a single Docker host), which the GCP pipeline follows step by step. What has been run: both images build in CI (`CI / Docker images`, `.github/workflows/docker-images.yml`), and the same images were started locally against the local Postgres and S3 (see [Local dry run](#local-dry-run)).
 

@@ -17,7 +17,7 @@ import { Container, SectionTitle } from "./primitives";
  * - domains: the widget refuses origins off the agent's allow-list
  *   (api widget router, `widget.origin_not_allowed`);
  * - WhatsApp: "coming soon" until `whatsappLive`.
- * No compliance badges or "compliant" wording (LANDING_PAGE_AND_MARKETING.md);
+ * No compliance badges or "compliant" wording (docs/MARKETING_HONESTY.md);
  * the PDPL note follows the `pdplReviewed` claim (docs/MARKETING_HONESTY.md).
  */
 export const SaudiReady = async () => {

@@ -16,7 +16,20 @@ flag, so flipping it changes all three together.
   `apps/web/src/config/claims.test.ts` fails if any marketing string that can
   render while a flag is off matches that flag's wording, in Arabic or English.
 - No compliance badges, certifications or "compliant" wording without the
-  evidence below (see also `LANDING_PAGE_AND_MARKETING.md`, section 6).
+  evidence below. Until then say only "Designed with privacy controls".
+
+## Do not use
+
+These have no flag and are never stated until the reason below is resolved
+and the owner approves the claim (#121):
+
+| Claim                                      | Why not                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| PII masking or scrubbing                   | Not built (#23)                                                  |
+| Ingestion scanning for poisoned documents  | Not built (#23)                                                  |
+| Dedicated vector partition per customer    | Not built; vectors share one pgvector index with a tenant filter |
+| How model providers use data               | Unverified until provider DPAs are reviewed (#136)               |
+| GDPR, PDPL or SOC 2 badges, or "compliant" | Needs legal review (#118) and, for SOC 2, a completed audit      |
 
 ## Claims and evidence
 

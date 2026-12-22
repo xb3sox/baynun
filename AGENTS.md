@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Purpose: rules and workflow for AI agents in this repo. Last reviewed: 2026-12-21.
+Purpose: rules and workflow for AI agents in this repo. Last reviewed: 2026-12-22.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -100,11 +100,12 @@ Keep the tracker small and scannable. Templates: `.github/ISSUE_TEMPLATE/` (Task
 apps/
   web/         Next.js App Router (src/app/[locale]/{(marketing),auth,dashboard,admin})
   worker/      Background job runner (@workspace/worker)
+  zapier/      Zapier integration
 
 packages/
-  api/         @workspace/api       Hono modules (admin,ai,auth,billing,organization,storage)
+  api/         @workspace/api       Hono API, one folder per feature in src/modules/
   auth/        @workspace/auth      Better Auth server + clients (src/client/web.ts)
-  billing/     @workspace/billing   Shared + web (Stripe,LemonSqueezy,Polar,Moyasar)
+  billing/     @workspace/billing   Shared + web providers; src/providers/selected.ts picks one
   flags/       @workspace/flags     OpenFeature helpers + flags-web
   cms/         @workspace/cms       MDX content (blog, legal)
   db/          @workspace/db        Drizzle schema, migrations, scripts
@@ -116,7 +117,8 @@ packages/
   monitoring/  @workspace/monitoring[-web]
   ui/          @workspace/ui[-web]
 
-tooling/       oxfmt, oxlint, typescript, vitest, github, scripts
+infra/gcp/     Terraform for Google Cloud
+tooling/       oxfmt, oxlint, typescript, vitest, github, scripts, zap
 ```
 
 ## Commands
@@ -129,6 +131,9 @@ tooling/       oxfmt, oxlint, typescript, vitest, github, scripts
 | Lint/Format        | `pnpm lint` / `pnpm format`                                |
 | Fix lint/format    | `pnpm lint:fix` / `pnpm format:fix`                        |
 | Test               | `pnpm test`                                                |
+| Typecheck          | `pnpm typecheck`                                           |
+| E2E                | `pnpm test:e2e`                                            |
+| Dependency audit   | `pnpm audit:deps`                                          |
 | Clean              | `pnpm clean`                                               |
 | Services           | `pnpm services:setup` / `services:start` / `services:stop` |
 | DB migrate         | `pnpm with-env pnpm -F @workspace/db db:migrate`           |
@@ -137,7 +142,28 @@ tooling/       oxfmt, oxlint, typescript, vitest, github, scripts
 
 Environment: copy the committed templates (the real files are gitignored): `cp .env.example .env` and `cp apps/web/.env.example apps/web/.env.local` (PowerShell: `Copy-Item`). Docker Compose reads the root `.env` too.
 
-Local stack (`docker-compose.yml`, project `baynun`): Postgres+pgvector (`POSTGRES_PORT`, default 54329), RustFS S3 (`S3_PORT` 19000, console `S3_CONSOLE_PORT` 19001, bucket `baynun-local` created by the one-shot `s3-init`), Mailpit (SMTP `MAILPIT_SMTP_PORT` 11025, inbox `MAILPIT_WEB_PORT` 18025). Defaults avoid 5432/1025/8025/9000; see README "Getting started". `pnpm services:setup` = start (waits for health, creates bucket) + migrate + seed. Do not run `docker compose down` while others use the shared DB container.
+Local stack: Postgres + pgvector, RustFS (S3) and Mailpit from `docker-compose.yml`. Setup, ports and seeded logins: README "Getting started". `pnpm services:setup` = start + migrate + seed. Do not run `docker compose down` while others use the shared DB container.
+
+## Security rules
+
+- **Tenancy:** check membership and permission on the server (`enforceMembership`, `enforceOrganizationPermission` in `packages/api/src/middleware.ts`), and filter every tenant query by its workspace or organization id. Never trust an id from the client. Add a test that another workspace is refused.
+- **Outbound requests** to a URL a user or tenant can set go through `safeHttpRequest` (`packages/api/src/modules/core/safe-http.ts`), never plain `fetch`.
+- **Secrets:** never read, print or commit `.env*` files or keys. Nothing secret in client or widget code.
+- **Production:** no deploys, production data changes or paid provider calls without the owner.
+
+## Architecture boundaries
+
+- Reuse what exists: Better Auth, `@workspace/billing`, `@workspace/storage`, `@workspace/ui-web`. No second system for the same job.
+- Vendor model SDKs are imported only in `packages/api/src/modules/ai/provider.ts`. Parsing, embeddings, vector search, escalation and tracing sit behind the interfaces in `packages/api/src/modules/core/contracts/`.
+- Applied migrations, stored identifiers and crypto constants never change; add a new migration.
+- A decision that is hard to reverse gets an ADR in `docs/decisions/` and a line in `docs/DECISIONS.md`.
+
+## Done means
+
+- Every Done-when item is met, with output from a run after the last change.
+- A mocked test does not prove a live integration: say which one ran.
+- No deleted tests, lowered thresholds or blanket lint suppressions to get green.
+- Docs change in the same PR as the code they describe. One home per fact: link, don't copy. New docs get a row in `docs/README.md`.
 
 ## Code conventions
 
