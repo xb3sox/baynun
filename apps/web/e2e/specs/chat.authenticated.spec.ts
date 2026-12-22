@@ -161,12 +161,18 @@ const visitorJourney = async (
       name: t("agents.hostedMessageLabel"),
     });
     await unfinished.fill("مسودة خاصة");
+    // In landscape the first prompt must be within the visible portion of
+    // the scroll area, even with an unfinished message in the composer.
+    await quick.setViewportSize({ width: 667, height: 375 });
+    const prompt = quick.getByRole("button", {
+      name: t("agents.hostedSuggestedHelp"),
+    });
+    await expect(prompt).toBeInViewport({ ratio: 0.99 });
+    await expect(unfinished).toBeInViewport({ ratio: 0.99 });
     const quickResponse = quick.waitForResponse((res) =>
       res.url().endsWith("/chat/stream"),
     );
-    await quick
-      .getByRole("button", { name: t("agents.hostedSuggestedHelp") })
-      .click();
+    await prompt.click();
     const promptResponse = await quickResponse;
     expect(promptResponse.request().postData()).not.toContain("مسودة خاصة");
     await promptResponse.finished();

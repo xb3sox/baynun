@@ -821,15 +821,15 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             {/* Show the server-rendered greeting immediately. The transcript
                 waits for its scroll position and only mounts when needed. */}
             {messagesToDisplay.length === 0 && !isLoading && !isRestoring ? (
-              <div className="flex min-h-36 flex-1 flex-col overflow-y-auto">
+              <div className="flex min-h-36 flex-1 flex-col overflow-y-auto [@media(max-height:32rem)]:min-h-28">
                 <div
                   data-slot="hosted-empty"
-                  className="mx-auto my-auto flex w-full max-w-xl flex-col items-center gap-5 px-1 py-4"
+                  className="mx-auto my-auto flex w-full max-w-xl flex-col items-center gap-5 px-1 py-4 [@media(max-height:32rem)]:gap-2 [@media(max-height:32rem)]:py-2"
                 >
                   <div className="flex flex-col items-center gap-3 text-center">
                     <span
                       aria-hidden
-                      className="bg-primary text-primary-foreground relative mb-1 flex h-10 w-12 items-center justify-center rounded-2xl rounded-es-sm shadow-sm"
+                      className="bg-primary text-primary-foreground relative mb-1 flex h-10 w-12 items-center justify-center rounded-2xl rounded-es-sm shadow-sm [@media(max-height:32rem)]:hidden"
                     >
                       <Icons.Ellipsis className="size-6" />
                       <span className="border-background bg-primary/20 absolute -end-2 -top-2 size-4 rounded-full border-2" />
