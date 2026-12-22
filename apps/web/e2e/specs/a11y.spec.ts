@@ -158,11 +158,23 @@ test.describe("mobile (375px)", () => {
       await page.goto(localized("/", locale));
       const trigger = page.locator("header [data-slot='sheet-trigger']");
       await expect(trigger).toBeVisible();
+      const signIn = page.locator('header a[href$="/auth/login"]');
+      await expect(signIn).toBeVisible();
       await trigger.focus();
       await page.keyboard.press("Enter");
 
       const sheet = page.getByRole("dialog");
       await expect(sheet).toBeVisible();
+      await expect(signIn).toBeHidden();
+      await expect(sheet.locator('a[href$="/auth/login"]')).toBeVisible();
+      const navigation = sheet.getByRole("navigation");
+      await expect(navigation).toHaveAccessibleName(/.+/);
+      await expect(sheet).toHaveAccessibleName(/.+/);
+      const links = navigation.getByRole("link");
+      await expect(links).toHaveCount(3);
+      for (const link of await links.all()) {
+        expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
       // Inside the open sheet and not one of the trap's focus guards.
       const isFocusInSheet = () =>
         page.evaluate(() => {
@@ -193,6 +205,7 @@ test.describe("mobile (375px)", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
       await expect(trigger).toBeFocused();
+      await expect(signIn).toBeVisible();
     });
   }
 });

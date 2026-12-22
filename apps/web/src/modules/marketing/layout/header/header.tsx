@@ -38,14 +38,16 @@ export const Header = ({
 
         <Navigation links={links} />
 
-        <div className="flex items-center justify-center lg:gap-2">
+        <div className="group/actions flex items-center justify-center lg:gap-2">
           <ThemeControls />
           {initialSession?.session ? null : (
             <TurboLink
               href={pathsConfig.auth.login}
               className={buttonVariants({
                 variant: "ghost",
-                className: "hidden lg:inline-flex",
+                // The open sheet has its own sign-in action in the focus trap.
+                className:
+                  "group-has-[[data-slot=sheet-trigger][aria-expanded=true]]/actions:invisible",
               })}
             >
               {t("marketing:nav.signIn")}

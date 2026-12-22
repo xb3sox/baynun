@@ -3,8 +3,6 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -62,6 +60,7 @@ import {
 } from "../lib/pre-chat";
 import { ChatReplyAnnouncer, lastReply } from "./chat-reply-announcer";
 import { FollowUpChips } from "./follow-up-chips";
+import { HostedMessage } from "./hosted-message";
 import { HostedPreChatForm } from "./hosted-pre-chat-form";
 import { InteractiveChoices } from "./interactive-choices";
 
@@ -79,11 +78,6 @@ import type {
 } from "../lib/pre-chat";
 import type { UIMessage } from "ai";
 import type { KeyboardEvent } from "react";
-
-// Don't download the Markdown renderer until a conversation has a message.
-const ChatMessage = lazy(async () => ({
-  default: (await import("./chat-message")).ChatMessage,
-}));
 
 // Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
 const MAX_MESSAGE_CHARS = 4000;
@@ -890,30 +884,11 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                     {t("agents.hostedTeamMember")}
                                   </span>
                                 ) : null}
-                                <Suspense
-                                  fallback={
-                                    <p
-                                      dir="auto"
-                                      className="text-sm wrap-anywhere whitespace-pre-wrap"
-                                    >
-                                      {text}
-                                    </p>
-                                  }
-                                >
-                                  <ChatMessage
-                                    text={text}
-                                    align={isUser ? "end" : "start"}
-                                    variant={
-                                      isUser
-                                        ? "muted"
-                                        : isHuman
-                                          ? "outline"
-                                          : "ai"
-                                    }
-                                    markdown={!isUser}
-                                    streaming={!isUser}
-                                  />
-                                </Suspense>
+                                <HostedMessage
+                                  text={text}
+                                  isUser={isUser}
+                                  isHuman={isHuman}
+                                />
                                 {!isUser && msgSources.length > 0 && (
                                   <div className="mt-1 flex flex-wrap gap-1.5">
                                     {msgSources.map((src) => {
