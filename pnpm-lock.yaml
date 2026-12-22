@@ -257,12 +257,12 @@ overrides:
   glob@>=13 <14.0.6: 14.0.9
   minimatch@>=10 <11.0.10: 11.0.10
   streamdown>mermaid@11: 12.4.1
+  semver@>=6 <6.3.2: 6.3.2
+  semver@>=7 <7.8.6: 7.8.6
   css-what@>=6 <8.1.0: 8.1.0
   vite@>=8.2.0 <8.2.6: 8.2.6
   parse5@>=7 <8.1.1: 8.1.1
   hast-util-raw@>=9 <9.2.2: 9.2.2
-  semver@>=6 <6.3.2: 6.3.2
-  semver@>=7 <7.8.6: 7.8.6
 
 importers:
 
