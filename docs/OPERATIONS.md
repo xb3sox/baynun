@@ -1,73 +1,58 @@
-# Baynun — Operational Runbooks & Observability Guide
+# Baynun — Operations
 
-Purpose: telemetry, settings, invoices, cost and margin alerts. Last reviewed: 2026-12-15.
+Purpose: telemetry, settings, invoices, cost and margin alerts. Last reviewed: 2026-12-22.
 
-**Version:** 1.0.0-draft  
-**Date:** 2026-11-05  
-**Status:** Approved for Phase 0 Review
+During an incident, start with the [incident response runbook](runbooks/incident-response.md). Customer questions: [support playbook](runbooks/support-playbook.md).
 
 ---
 
 ## 1. Observability Stack & Telemetry
 
-Baynun integrates telemetry into the `@workspace/monitoring` and `@workspace/shared/logger` pipelines:
+| Signal    | Where it goes                                                                                   | Turn it on                                                  |
+| :-------- | :---------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| Logs      | stdout and stderr                                                                               | Always; `LOG_FORMAT=json` writes one JSON object per line   |
+| AI traces | Any OTLP/HTTP collector, sent in batches, plus a log line per span                              | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` |
+| Errors    | PostHog, from web, API and worker                                                               | `NEXT_PUBLIC_POSTHOG_KEY`                                   |
+| Health    | `GET /api/health` (process), `GET /api/ready` (database)                                        | Always                                                      |
+| Alerts    | On Google Cloud: uptime, 5xx, database, worker errors and heartbeat (`infra/gcp/monitoring.tf`) | Applied with Terraform                                      |
 
-```
-[Application Events] ──► Pino Structured JSON Logs ──► stdout / CloudWatch / Datadog
-[AI Span Traces]     ──► OpenTelemetry Collector   ──► Langfuse / Sentry Tracing
-[Operational Metrics]──► Prometheus / StatsD      ──► Grafana Dashboard
-```
+Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
-### Key Operational Metrics & OpenTelemetry Instrumentation
-
-All AI interactions and vector retrieval operations emit OpenTelemetry (OTEL) standard spans:
-
-| Span Name            | Target Component             | Tracked Attributes & Metrics                                                                                                                   | Target SLA / Threshold             |
-| :------------------- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
-| `vector.retrieve`    | pgvector + FTS Hybrid Search | `db.system: pgvector`, `retrieval.duration_ms`, `matches.count`, `scores.max_dense`, `scores.max_rrf`                                          | < 150ms (p95)                      |
-| `model.generate`     | Vercel AI SDK Gateway        | `gen_ai.system`, `gen_ai.request.model`, `latency.ttft_ms`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cost_usd` | TTFT < 800ms (p95), Total < 3500ms |
-| `guardrail.evaluate` | Grounding & Refusal Guard    | `guardrail.grounded`, `guardrail.refusal_reason`, `guardrail.threshold_evaluated`                                                              | Refusal rate: 5–15% baseline       |
-| `tool.mcp.execute`   | Controlled MCP Tool Adapter  | `mcp.tool_name`, `mcp.duration_ms`, `mcp.status`, `mcp.permission_verified`                                                                    | < 1,000ms                          |
-| `error.record`       | Exception Handler            | `error.type`, `error.message`, `http.status_code`, `workspace_id`                                                                              | Error rate < 0.1%                  |
-
-### OpenTelemetry Collector & Langfuse Export Configuration
-
-- Telemetry is batched and asynchronously exported via OTLP/gRPC to Langfuse and monitoring backends without introducing latency on client SSE streams.
-- Client-side redaction middleware strips credit card numbers, email addresses, and phone numbers before exporting trace spans.
-- Token costs are dynamically computed at the span conclusion using the pricing matrix in `@workspace/billing`.
+- **Spans, attributes and masking:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 6. Scores, timings and cost are in the log line, not on the exported span.
+- **Latency, error and cost targets:** [`QUALITY_GATES.md`](QUALITY_GATES.md) section 3.3.
+- **Cost per call:** computed from `packages/api/src/modules/ai/pricing.ts` and `AI_MODEL_PRICES` (section 4), stored in `ai_cost_event`.
 
 ---
 
 ## 2. Operational Runbooks
 
-### Runbook 1: Ingestion Job Failures / Dead Letter Processing
+### Runbook 1: A knowledge source failed or is stuck
 
-- **Symptom:** Source status stuck in `failed` or `indexing` for > 15 minutes.
-- **Triage Steps:**
-  1. Inspect `ingestion_job` record in database for `error_message` and `attempts`.
-  2. If error is `DoclingTimeout` or `MemoryLimitExceeded`: Check source file page count and file size in S3.
-  3. If corrupt PDF/file signature: Notify workspace admin with actionable validation failure notice.
-  4. To replay job safely:
-     ```sql
-     UPDATE ingestion_job SET status = 'queued', attempts = 0 WHERE id = 'job_...';
-     ```
+Transient failures are retried with backoff. A job whose worker died is requeued by the reaper after about 15 minutes. Act when a source stays `failed`, or `indexing` for longer than that.
 
-### Runbook 2: Upstream AI Model Outage / 503 Provider Degraded
+1. Check that the worker is running. Without it, jobs stay `queued`.
+2. Read `status`, `attempts` and `error_message` of the source's latest `ingestion_job`. The raw error is only there and in the logs; customers see a safe reason (`packages/api/src/modules/knowledge/failure-reason.ts`).
+3. **Problem with the file** (unsupported type, bad PDF signature, too large, too many rows, parsing timed out, no text): retrying won't help. Tell the workspace what to fix.
+4. **Temporary problem** (storage, provider, network): re-sync the source from the dashboard. Pasted text and Q&A must be entered again, because their text is not kept once the job ends.
 
-- **Symptom:** Spike in chat generation timeouts or HTTP 502/503 errors from Model Gateway.
-- **Triage Steps:**
-  1. Model Gateway automatically catches 5xx errors from OpenAI.
-  2. Failover logic shifts execution to secondary model provider (e.g. Anthropic `claude-3-5-haiku` or Google Gemini).
-  3. If all providers degraded, system falls back to immediate polite human escalation:
-     _"Our automated assistant is temporarily experiencing delays. Connecting you with our team now."_
+Don't requeue by editing `ingestion_job` in SQL: the source's status is not reset, a finished job has lost its payload, and a source may have only one active job.
 
-### Runbook 3: Abuse & Distributed Rate Limit Triggering
+### Runbook 2: AI provider outage
 
-- **Symptom:** Single IP or malicious session flooding `/api/widget/chat`.
-- **Triage Steps:**
-  1. Automated rate limiter triggers HTTP 429 (`Too Many Requests`) with `Retry-After: 60`.
-  2. If flood persists, edge firewall drops requests at the CDN layer.
-  3. Operator can temporarily pause the affected agent from the Agent Studio dashboard (`status = 'paused'`).
+1. Check the provider's status page, then the logs for failed `model.generate` spans.
+2. If an agent uses another model, the platform's chat model answers when that model fails to start. **If the platform model itself is down, there is no automatic fallback**: replies end with an error, and conversations are not handed to a person automatically.
+3. To move every agent, set `AI_CHAT_MODEL` to a model of another provider, for example `anthropic:<model>`, and redeploy web and worker. That provider's key must be set and the model must have a price (section 4). It overrides each agent's own choice. Try it on staging first.
+4. Embeddings do not move with it. If the embedding provider is down, knowledge search and indexing fail until it is back.
+5. For a long outage, post a status update and ask teams to answer from the inbox.
+
+### Runbook 3: Abuse or a flood of requests
+
+1. The limiter answers 429 with `Retry-After`. Limits apply per IP address, visitor session and workspace.
+2. If one address looks like everyone, check `TRUSTED_PROXY_PROVIDER` (section 4): a wrong value puts all visitors behind one address.
+3. Ask the workspace owner to tighten its limits or spend cap. Only the owner can change them (`packages/api/src/modules/abuse/router.ts`).
+4. Still flooding: pause the agent in the dashboard. Its public chat stops until it is active again.
+
+There is no firewall rule in this repo that drops traffic before the app. Add one at the host or CDN if you need it.
 
 ## 3. Tax invoices (ZATCA phase 1 format)
 
@@ -79,8 +64,9 @@ All AI interactions and vector retrieval operations emit OpenTelemetry (OTEL) st
 > details before invoices are issued to real customers.
 
 **Off by default.** Invoicing runs only when the platform seller profile is
-complete. While it is off, payments work as before and nothing is generated.
-A live payment key needs it: the production check refuses `sk_live_`/`rk_live_`
+complete **and Moyasar is the selected billing provider**; with Stripe it never
+runs. While it is off, payments work as before and nothing is generated.
+A live Moyasar key needs it: the production check refuses `sk_live_`/`rk_live_`
 while a required variable below is missing or invalid (section 4).
 The super-admin home page (`/admin`) shows whether invoicing is on and which
 variables are missing; the API and worker also log one warning line.
@@ -139,7 +125,7 @@ How it works:
 
 **Live billing guard.** `packages/api/src/modules/billing/zatca/readiness.ts`
 lists the ZATCA flows live billing needs and whether each is built; the
-production check refuses a live payment key (`sk_live_`/`rk_live_`) while a
+production check refuses a live Moyasar key (`sk_live_`/`rk_live_`) while a
 required one is a stub, or while the seller profile is incomplete so invoicing
 is off (section 4). Required and built: simplified invoices and credit notes.
 Phase 2 is not required: the owner moved it post-launch (#144, 2026-12-06).
@@ -158,25 +144,31 @@ Production (`NODE_ENV=production`) validates its configuration at **build** (`ne
 
 The two templates (`.env.example`, `apps/web/.env.example`) document every variable the code reads. Their values are local-development fixtures: the sample `BETTER_AUTH_SECRET` strings in them are public and rejected in production, and `<your-...>` placeholders and the local docker stack's sample credentials (`baynun_local_dev`) are rejected.
 
-| Group         | Required settings                                                                                                                                                                                                                                                                                                                                                       | Rules                                                                                                                                                                                                             |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core          | `DATABASE_URL` (postgres), `BETTER_AUTH_SECRET`, `URL`; web app only: `NEXT_PUBLIC_URL`, `NEXT_PUBLIC_PRODUCT_NAME`, `CONTACT_EMAIL`                                                                                                                                                                                                                                    | URLs must be `https` and not localhost (also `BETTER_AUTH_URL` when set); auth secret 32+ chars and not a template sample                                                                                         |
-| Proxy         | `TRUSTED_PROXY_PROVIDER`                                                                                                                                                                                                                                                                                                                                                | one of `none`, `cloudflare`, `vercel`, `forwarded`, `gcp-lb` (`gcp-lb` only with Cloud Run ingress `internal-and-cloud-load-balancing`)                                                                           |
-| Secrets vault | `SECRETS_ENCRYPTION_KEY`                                                                                                                                                                                                                                                                                                                                                | 32+ chars, generated per environment (`openssl rand -hex 32`)                                                                                                                                                     |
-| Storage       | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (`S3_REGION` optional)                                                                                                                                                                                                                                                                           |                                                                                                                                                                                                                   |
-| Email         | `EMAIL_FROM`, `NODEMAILER_HOST`, `NODEMAILER_PORT`, `NODEMAILER_USER`, `NODEMAILER_PASSWORD`                                                                                                                                                                                                                                                                            | email verification and password reset depend on it                                                                                                                                                                |
-| AI            | `AI_CHAT_PROVIDER` and `AI_EMBEDDING_PROVIDER` (`openai` or `offline`), or just `OPENAI_API_KEY`                                                                                                                                                                                                                                                                        | production must declare a provider; `offline` is allowed only when set on purpose; `openai` needs `OPENAI_API_KEY`; a live `AI_CHAT_MODEL` / `AI_UTILITY_MODEL` needs a price (built in, or in `AI_MODEL_PRICES`) |
-| Billing       | The selected provider's keys only. The build selects **Moyasar** (`packages/billing/web/src/providers/selected.ts`, with `providers/index.ts` and `providers/env.ts`): `MOYASAR_SECRET_KEY` (`sk_test_`/`sk_live_`), `MOYASAR_WEBHOOK_SECRET` (16+ chars); `MOYASAR_PUBLISHABLE_KEY` optional (`pk_test_`/`pk_live_`). `STRIPE_*` is not read while Moyasar is selected | the guard reads the selection from the import-pure constant, so another provider's keys never stand in; with Stripe selected it requires `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` instead                     |
-| Must be off   | `WHATSAPP_SIMULATOR_ENABLED`, `META_SIMULATOR_ENABLED`, `AUTH_RATE_LIMIT_MULTIPLIER`, `IP_RATE_LIMIT_MULTIPLIER`                                                                                                                                                                                                                                                        | simulator unset or false; multipliers unset or `1`                                                                                                                                                                |
-| Allowed       | `CSP_REPORT_ONLY`, `AUTH_ANONYMOUS` and the other optional settings in the templates                                                                                                                                                                                                                                                                                    |                                                                                                                                                                                                                   |
+| Group         | Required settings                                                                                                                                                                                                              | Rules                                                                                                                                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core          | `DATABASE_URL` (postgres), `BETTER_AUTH_SECRET`, `URL`; web app only: `NEXT_PUBLIC_URL`, `NEXT_PUBLIC_PRODUCT_NAME`, `CONTACT_EMAIL`                                                                                           | URLs must be `https` and not localhost (also `BETTER_AUTH_URL` when set); auth secret 32+ chars and not a template sample                                                                                                                           |
+| Proxy         | `TRUSTED_PROXY_PROVIDER`                                                                                                                                                                                                       | one of `none`, `cloudflare`, `vercel`, `forwarded`, `gcp-lb` (`gcp-lb` only with Cloud Run ingress `internal-and-cloud-load-balancing`)                                                                                                             |
+| Secrets vault | `SECRETS_ENCRYPTION_KEY`                                                                                                                                                                                                       | 32+ chars, generated per environment (`openssl rand -hex 32`)                                                                                                                                                                                       |
+| Storage       | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (`S3_REGION` optional)                                                                                                                                  |                                                                                                                                                                                                                                                     |
+| Email         | `EMAIL_FROM`, `NODEMAILER_HOST`, `NODEMAILER_PORT`, `NODEMAILER_USER`, `NODEMAILER_PASSWORD`                                                                                                                                   | email verification and password reset depend on it                                                                                                                                                                                                  |
+| AI            | `AI_CHAT_PROVIDER` and `AI_EMBEDDING_PROVIDER` (`openai` or `offline`), or just `OPENAI_API_KEY`                                                                                                                               | production must declare a provider; `offline` is allowed only when set on purpose; `openai` needs `OPENAI_API_KEY`; a live `AI_CHAT_MODEL` / `AI_UTILITY_MODEL` needs a price (built in, or in `AI_MODEL_PRICES`)                                   |
+| Billing       | The selected provider's keys only. The build selects **Stripe** (`packages/billing/web/src/providers/selected.ts`): `STRIPE_SECRET_KEY` (`sk_test_`/`sk_live_`, or a restricted `rk_` key), `STRIPE_WEBHOOK_SECRET` (`whsec_`) | the guard reads the selection from that constant, so another provider's keys never stand in; with Moyasar selected it requires `MOYASAR_SECRET_KEY` and `MOYASAR_WEBHOOK_SECRET` (16+ chars) instead, and checks `MOYASAR_PUBLISHABLE_KEY` when set |
+| Must be off   | `WHATSAPP_SIMULATOR_ENABLED`, `META_SIMULATOR_ENABLED`, `AUTH_RATE_LIMIT_MULTIPLIER`, `IP_RATE_LIMIT_MULTIPLIER`                                                                                                               | simulator unset or false; multipliers unset or `1`                                                                                                                                                                                                  |
+| Allowed       | `CSP_REPORT_ONLY`, `AUTH_ANONYMOUS` and the other optional settings in the templates                                                                                                                                           |                                                                                                                                                                                                                                                     |
 
 **Model prices** (`AI_MODEL_PRICES`, optional): usage is metered in USD from a built-in price table (`packages/api/src/modules/ai/pricing.ts`). A model outside it, typically on an OpenAI-compatible endpoint, needs an operator price, or its turns would be recorded at cost 0 and the spend cap would never trip. Format: comma-separated `model=input/output`, USD per 1M tokens, for example `AI_MODEL_PRICES=qwen3:8b=0.05/0.2,my-model=1/2`. An operator price wins over the built-in one. Production refuses to start when the live chat or utility model has no price, and a per-agent stored model without a price is replaced by the platform model.
 
 **Chat turn deadline**: a turn whose model sends nothing for 45 s (before the first token or between two), or that streams for more than 3 min in total, is ended as errored: the usage is estimated and metered once, the visitor sees a translated "took too long" message (on WhatsApp it is sent as a message), and nothing is stored as the reply. The bounds are constants in `packages/api/src/modules/chat/model-gateway.ts` (`TURN_IDLE_TIMEOUT_MS`, `TURN_TOTAL_TIMEOUT_MS`).
 
-Optional integrations (Chatwoot, OpenTelemetry, Sentry, analytics, OAuth providers) are validated by their own presets only when set.
+Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth providers) are validated by their own presets only when set.
 
-**Billing provider (Moyasar)** (until #846 merges; launch billing is Stripe via Brngt LLC, #839): the billing webhook is served at `/api/billing/webhook/<provider>`, so with Moyasar selected it is `<URL>/api/billing/webhook/moyasar` (there is no Stripe webhook route). Register it on the Moyasar dashboard with the `MOYASAR_WEBHOOK_SECRET` value as the secret token and the `payment_paid`, `payment_failed`, `payment_refunded` and `payment_voided` events. Set the Moyasar keys on the web app **and** the worker: the worker runs payment reconciliation only while Moyasar is selected and `MOYASAR_SECRET_KEY` is set. Test keys (`sk_test_`) run the same code against Moyasar's test environment. A live secret key (`sk_live_`) is refused while a ZATCA flow required for launch is still a stub or the ZATCA seller profile is incomplete (section 3); the web build checks this too, so pass the `ZATCA_SELLER_*` build args (`docs/runbooks/deploy.md`). Seat sync and usage metering are no-ops with Moyasar (flat plans only).
+**Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
+
+- **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
+- **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
+- **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.
+
+**Moyasar (after launch, when selected again)**: the webhook is `<URL>/api/billing/webhook/moyasar`. Register it on the Moyasar dashboard with the `MOYASAR_WEBHOOK_SECRET` value as the secret token and the `payment_paid`, `payment_failed`, `payment_refunded` and `payment_voided` events. Set the Moyasar keys on the web app **and** the worker: the worker reconciles payments only while Moyasar is selected and `MOYASAR_SECRET_KEY` is set. Test keys (`sk_test_`) run the same code against Moyasar's test environment. A live secret key (`sk_live_`) is refused while a ZATCA flow required for launch is still a stub or the ZATCA seller profile is incomplete (section 3); the web build checks this too, so pass the `ZATCA_SELLER_*` build args (`docs/runbooks/deploy.md`). Seat sync and usage metering are no-ops with Moyasar (flat plans only).
 
 **Running a production build on a developer machine or in CI** (the E2E job does this against `http://localhost:3000`): set `ALLOW_LOCAL_PRODUCTION=true`. It relaxes only the https/non-localhost URL rule and the rate-limit-multiplier rule, and only while `URL` itself is a localhost URL, so it has no effect on a public deployment. CI and the E2E harness (`apps/web/playwright.config.ts`, `.github/workflows/tests.yml`) supply explicit, public, non-secret test values for the secrets the templates intentionally do not ship; those values are accepted only for such a local run.
 
@@ -184,7 +176,7 @@ Optional integrations (Chatwoot, OpenTelemetry, Sentry, analytics, OAuth provide
 
 ## 5. Database lock and idle-transaction timeouts
 
-Every pool made by `createDatabase` in `packages/db/src/server.ts` (the shared `db` used by the web app and the worker, and every dedicated pool) starts each connection with two Postgres settings, sent as startup parameters:
+Every pool made by `createDatabase` in `packages/db/src/server.ts` (the shared `db` used by the web app and the worker, and every dedicated pool) starts each connection with two Postgres settings, sent as startup parameters (except behind a transaction pooler, see below):
 
 | Setting                               | Default | Constant                            | Effect                                                                                                                                                                            |
 | ------------------------------------- | ------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -195,7 +187,7 @@ Every pool made by `createDatabase` in `packages/db/src/server.ts` (the shared `
 - **Network calls inside a transaction** must stay well under 60 s per gap (Moyasar calls time out at 10 s, Chatwoot at 5 s). Do not await a model call inside a transaction.
 - **Not covered**: `drizzle-kit migrate` (connects through `drizzle.config.ts`) and the E2E helpers that call `postgres()` directly keep the server defaults. `db:seed` and the auth seed run through the pool and finish well inside both bounds; `db:reset` now fails after 10 s if another session holds a table lock, instead of waiting.
 - **A `55P03` or `25P03` in the logs** means a transaction held a lock or sat open too long: find the holder in `pg_stat_activity` / `pg_locks` and fix the code path rather than raising the default.
-- **Connection poolers**: the settings are startup parameters, like the rate-limit pool's existing `statement_timeout`. Point `DATABASE_URL` straight at Postgres. PgBouncer (any pool mode) rejects unknown startup parameters at connect unless they are listed in `ignore_startup_parameters`, and then drops them; behind such a pooler, set the same defaults on the server instead (`ALTER ROLE <app_role> SET lock_timeout = '10s'; ALTER ROLE <app_role> SET idle_in_transaction_session_timeout = '60s';`).
+- **Connection poolers**: startup parameters don't survive a transaction pooler. When `DATABASE_URL` is one (port 6543, or `pgbouncer=true`; `packages/db/src/url.ts`), none are sent, and `createDatabase` refuses a pool that asks for its own. Set the same defaults on the database role instead (`ALTER ROLE <app_role> SET lock_timeout = '10s'; ALTER ROLE <app_role> SET idle_in_transaction_session_timeout = '60s';`) and give `DATABASE_URL_UNPOOLED` a session or direct URL, used by the clients that need a session. Setup: [Supabase runbook](runbooks/supabase-vercel.md). Any other PgBouncer rejects unknown startup parameters unless they are in `ignore_startup_parameters`, and then drops them: set the role defaults there too.
 
 ## 6. AI cost, margin and provider spend caps
 
@@ -228,7 +220,7 @@ Each alert is claimed in `ai_margin_alert` (unique per month, kind and workspace
 
 1. **AI provider (hard stop)**: set a monthly budget or usage limit on the provider account itself (OpenAI: organization or project budget in the platform dashboard, with an email alert). Set it above `AI_MONTHLY_SPEND_CAP_USD` (for example 1.5 times) so the in-app alert arrives first; when the provider limit is hit every AI call fails and turns end as errored.
 2. **Platform cap (alert)**: `AI_MONTHLY_SPEND_CAP_USD`, above. It alerts; it does not stop AI.
-3. **Per workspace (hard stop)**: each workspace's monthly AI spend cap (`workspace_abuse_config.monthly_spend_cap_usd`, else the plan default: Free $5, Premium $100, Enterprise $1,000 in `packages/billing/shared/src/config/entitlements.ts`). Reaching it pauses AI replies for that workspace until the next month or until the cap is raised.
+3. **Per workspace (hard stop)**: each workspace's monthly AI spend cap (`workspace_abuse_config.monthly_spend_cap_usd`, else the plan default, `defaultMonthlySpendCapUsd` in `packages/billing/shared/src/config/entitlements.ts`). Reaching it pauses AI replies for that workspace until the next month or until the cap is raised.
 4. **WhatsApp (Meta)**: template fees are billed by Meta to the WhatsApp Business Account's payment method; set a spending limit there. The report's WhatsApp column is an estimate to reconcile against Meta's invoice, not the invoice.
 
 ## 7. Customer health score
