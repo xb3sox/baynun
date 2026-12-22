@@ -5,10 +5,7 @@ import { HttpException } from "@workspace/shared/utils";
 import { checkoutStatusChangeHandler } from "../checkout";
 import { env } from "../env";
 import { trueUpFoundingInvoice } from "../founding";
-import {
-  refundStatusChangeHandler,
-  resumeRefundedSubscription,
-} from "../refund";
+import { invoicePaidHandler, refundStatusChangeHandler } from "../refund";
 import { subscriptionStatusChangeHandler } from "../subscription";
 import { STRIPE_SIGNATURE_HEADER } from "./constants";
 import { constructEvent } from "./event";
@@ -81,12 +78,14 @@ export const webhookHandler = async (
     // A paid founding invoice reaching past the 24-month window (#942).
     case "invoice.paid":
       await trueUpFoundingInvoice(event.data.object);
-      await resumeRefundedSubscription(event.data.object);
+      await invoicePaidHandler(event.data.object);
       break;
 
-    // `created` covers card refunds; `updated` one that was pending (#980).
+    // `created` covers card refunds, `updated` one that was pending, `failed`
+    // one that failed or was cancelled, even after it succeeded (#980).
     case "refund.created":
     case "refund.updated":
+    case "refund.failed":
       await refundStatusChangeHandler(
         event.data.object,
         callbacks?.onPaymentEvent,

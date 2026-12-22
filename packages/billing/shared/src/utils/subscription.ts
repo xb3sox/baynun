@@ -74,3 +74,14 @@ export const isSubscriptionActive = <
   }
   return true;
 };
+
+/**
+ * Whether the provider may still charge for the subscription, so its
+ * workspace or account must not be deleted yet: it is active, or `unpaid`.
+ * A refunded Stripe subscription that was not cancelled is `unpaid` (#980).
+ */
+export const canSubscriptionStillBill = (
+  subscription: Parameters<typeof isSubscriptionActive>[0],
+) =>
+  isSubscriptionActive(subscription) ||
+  subscription.status === SubscriptionStatus.UNPAID;

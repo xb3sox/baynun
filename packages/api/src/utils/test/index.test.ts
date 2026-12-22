@@ -42,6 +42,22 @@ describe("isAPIError", () => {
 });
 
 describe("handle", () => {
+  it("keeps the API error, with its code, as the cause", async () => {
+    const body = {
+      code: "billing:error.refundedSubscriptionRenews",
+      message: "Refused",
+      timestamp: "now",
+      path: "/api/billing/checkout",
+    };
+    const mockFn = vi
+      .fn<MockRequest>()
+      .mockResolvedValue({ ok: false, json: () => Promise.resolve(body) });
+    await expect(handle(mockFn)({})).rejects.toMatchObject({
+      message: "Refused",
+      cause: body,
+    });
+  });
+
   it("should return data on success", async () => {
     const mockFn = vi.fn<MockRequest>().mockResolvedValue({
       ok: true,

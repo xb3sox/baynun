@@ -341,6 +341,32 @@ async function seedLosing(workspaceId: string) {
     periodEndsAt: new Date(`${YEAR}-05-16T00:00:00.000Z`),
     createdAt: new Date(`${YEAR}-03-16T00:00:00.000Z`),
   });
+  // Bought in February; March's payment was refunded on the 6th (#980).
+  const [refunded] = await db
+    .insert(subscription)
+    .values({
+      customerId: stripeCustomer!.id,
+      externalId: `sub-refunded-${RUN_ID}`,
+      variantId: MONTHLY.id,
+      status: "canceled",
+      store: "stripe",
+      periodStartsAt: new Date(`${YEAR}-03-01T00:00:00.000Z`),
+      periodEndsAt: new Date(`${YEAR}-03-06T00:00:00.000Z`),
+      createdAt: new Date(`${YEAR}-02-01T00:00:00.000Z`),
+    })
+    .returning({ id: subscription.id });
+  await db.insert(paymentAttempt).values({
+    provider: "stripe",
+    referenceId: workspaceId,
+    variantId: MONTHLY.id,
+    amount: MONTHLY.cost,
+    refundedAmount: MONTHLY.cost,
+    currency: "SAR",
+    interval: "month",
+    status: "refunded",
+    subscriptionId: refunded!.id,
+    paidAt: at("03-01"),
+  });
 }
 
 beforeAll(async () => {

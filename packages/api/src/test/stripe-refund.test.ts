@@ -8,6 +8,7 @@
 import { createHmac } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
+import { canSubscriptionStillBill } from "@workspace/billing";
 import { and, eq, inArray } from "@workspace/db";
 import {
   auditEvent,
@@ -21,13 +22,17 @@ import { db } from "@workspace/db/server";
 
 interface StubInvoice {
   id: string;
+  created: number;
   customer: string;
   currency: string;
   status: string;
   amount_paid: number;
   status_transitions: { paid_at: number | null };
-  parent: object | null;
-  lines: { data: { period: { start: number; end: number } }[] };
+  parent: { subscription_details: { subscription: string } } | null;
+  lines: {
+    has_more: boolean;
+    data: { period: { start: number; end: number } }[];
+  };
 }
 
 interface StubSubscription {
@@ -55,16 +60,23 @@ const { stub, list } = vi.hoisted(() => ({
   stub: {
     subscriptions: new Map<string, StubSubscription>(),
     invoices: new Map<string, StubInvoice>(),
-    /** Paid invoice payments: payment intent id -> invoice id. */
-    payments: new Map<string, string>(),
+    /** Invoice payments, by payment intent. */
+    payments: new Map<string, { invoice: string; status: string }>(),
+    /** Runs once, after the next invoice list was read. */
+    afterInvoiceList: null as (() => Promise<void>) | null,
+    failNextAudit: false,
     refunds: [] as StubRefund[],
     sessions: [] as object[],
   },
-  /** Like the SDK's lists: awaitable and auto-paginating. */
-  list: <T>(data: T[]) =>
-    Object.assign(Promise.resolve({ data, has_more: false }), {
-      [Symbol.asyncIterator]: () => data.values(),
-    }),
+  /** Like the SDK's lists: one page when awaited, all when iterated. */
+  list: <T>(data: T[], { limit = 10 }: { limit?: number } = {}) =>
+    Object.assign(
+      Promise.resolve({
+        data: data.slice(0, limit),
+        has_more: data.length > limit,
+      }),
+      { [Symbol.asyncIterator]: () => data.values() },
+    ),
 }));
 
 vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
@@ -87,29 +99,63 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
     invoices: {
       retrieve: (id: string) => Promise.resolve(stub.invoices.get(id)),
       listLineItems: (id: string) => list(stub.invoices.get(id)!.lines.data),
+      /** Newest first; the read is over before `afterInvoiceList` runs. */
+      list: async (params: {
+        subscription: string;
+        status?: string;
+        limit?: number;
+      }) => {
+        const page = await list(
+          [...stub.invoices.values()]
+            .filter(
+              (invoice) =>
+                invoice.parent?.subscription_details.subscription ===
+                  params.subscription &&
+                (!params.status || invoice.status === params.status),
+            )
+            .map((invoice) => structuredClone(invoice))
+            .reverse()
+            .sort((a, b) => b.created - a.created),
+          params,
+        );
+        const next = stub.afterInvoiceList;
+        stub.afterInvoiceList = null;
+        await next?.();
+        return page;
+      },
     },
     invoicePayments: {
       list: (params: {
         invoice?: string;
         payment?: { payment_intent: string };
+        status?: string;
+        limit?: number;
       }) =>
         list(
           [...stub.payments]
-            .filter(([pi, invoice]) =>
-              params.payment
-                ? pi === params.payment.payment_intent
-                : invoice === params.invoice,
+            .filter(
+              ([pi, { invoice, status }]) =>
+                (params.payment
+                  ? pi === params.payment.payment_intent
+                  : invoice === params.invoice) &&
+                (!params.status || status === params.status),
             )
-            .map(([pi, invoice]) => ({
+            .map(([pi, { invoice, status }]) => ({
               invoice,
-              status: "paid",
+              status,
               payment: { type: "payment_intent", payment_intent: pi },
             })),
+          params,
         ),
     },
     refunds: {
-      list: ({ payment_intent }: { payment_intent: string }) =>
-        list(stub.refunds.filter((r) => r.payment_intent === payment_intent)),
+      list: (params: { payment_intent: string; limit?: number }) =>
+        list(
+          stub.refunds.filter(
+            (r) => r.payment_intent === params.payment_intent,
+          ),
+          params,
+        ),
     },
     prices: {
       list: () => Promise.resolve({ data: [{ id: "price_test_starter" }] }),
@@ -128,6 +174,22 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
   return { stripe: () => fake };
 });
 
+/** The audit write is the last step of a refund's transaction. */
+vi.mock("../modules/billing/audit", async (orig) => {
+  const actual = await orig<{
+    auditPaymentEvent: (...args: unknown[]) => Promise<void>;
+  }>();
+  return {
+    ...actual,
+    auditPaymentEvent: async (...args: unknown[]) => {
+      await actual.auditPaymentEvent(...args);
+      if (!stub.failNextAudit) return;
+      stub.failNextAudit = false;
+      throw new Error("database went away");
+    },
+  };
+});
+
 const { appRouter } = await import("../index");
 const { resolveBillingStatus, resolveWorkspaceEntitlements } =
   await import("../modules/billing/entitlements");
@@ -141,7 +203,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const orgIds: string[] = [];
 let n = 0;
 
-const deliver = async (type: string, object: object) => {
+const deliver = async (type: string, object: object, status = 200) => {
   const payload = JSON.stringify({
     id: `evt_${crypto.randomUUID()}`,
     object: "event",
@@ -163,7 +225,7 @@ const deliver = async (type: string, object: object) => {
       body: payload,
     },
   );
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(status);
 };
 
 /** A workspace with a Stripe customer; nothing bought yet. */
@@ -205,13 +267,14 @@ const bill = (
   const end = start + 30 * DAY;
   stub.invoices.set(id, {
     id,
+    created: lineStart,
     customer: ws.customerId,
     currency: "usd",
     status: paidAt === null ? "draft" : "paid",
     amount_paid: paidAt === null ? 0 : amount,
     status_transitions: { paid_at: paidAt },
-    parent: { subscription_details: { subscription: subId, metadata: {} } },
-    lines: { data: [{ period: { start: lineStart, end } }] },
+    parent: { subscription_details: { subscription: subId } },
+    lines: { has_more: false, data: [{ period: { start: lineStart, end } }] },
   });
   stub.subscriptions.set(subId, {
     id: subId,
@@ -233,7 +296,9 @@ const bill = (
     },
   });
   const intents = Array.from({ length: payments }, () => `pi_${++n}_${RUN_ID}`);
-  for (const intent of intents) stub.payments.set(intent, id);
+  for (const intent of intents) {
+    stub.payments.set(intent, { invoice: id, status: "paid" });
+  }
   return { id, payment: intents[0]!, intents };
 };
 
@@ -565,11 +630,16 @@ describe("Stripe refunds in billing status (#980)", () => {
         redirect: { success: "https://s.test", cancel: "https://c.test" },
       });
     const before = stub.sessions.length;
-    await expect(buy()).rejects.toMatchObject({ status: 409 });
+    await expect(buy()).rejects.toMatchObject({
+      status: 409,
+      code: "billing:error.refundedSubscriptionRenews",
+    });
     expect(stub.sessions).toHaveLength(before);
 
     // Cancelled in Stripe (here at the period's end): it never bills again.
     stub.subscriptions.get(ws.subId)!.cancel_at = start + 30 * DAY;
+    await sync(ws);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
     expect(await buy()).toEqual({ url: "https://x.test" });
 
     const again = { ...ws, subId: `${ws.subId}_again` };
@@ -580,5 +650,170 @@ describe("Stripe refunds in billing status (#980)", () => {
     stub.subscriptions.get(ws.subId)!.status = "canceled";
     await sync(ws, "customer.subscription.deleted");
     expect(await billing(ws)).toMatchObject(ACTIVE);
+  });
+
+  it("a refund taken back gives the plan back, and a new one ends it again", async () => {
+    const { ws, invoice } = await subscribed();
+    const first = await refund(invoice.payment);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+
+    first.status = "canceled";
+    await deliver("refund.failed", first);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    expect(await attempts(ws)).toMatchObject([
+      { status: "paid", refundedAmount: 0, subscriptionId: null },
+    ]);
+    expect(await audits(ws)).toHaveLength(1);
+
+    // The same total as before, but money returned anew.
+    await refund(invoice.payment);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+    expect(await audits(ws)).toHaveLength(2);
+  });
+
+  it("last month's refund does not end a period that was bought back", async () => {
+    const ws = await createWorkspace();
+    const start = now() - 5 * DAY;
+    const old = bill(ws, { start: start - 30 * DAY });
+    const current = bill(ws, { start });
+    await sync(ws, "customer.subscription.created");
+    await refund(current.payment, PRICE, { created: now() - 2 * DAY });
+    const change = bill(ws, { start, lineStart: now() - DAY, amount: 5_000 });
+    await deliver("invoice.paid", stub.invoices.get(change.id)!);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    await refund(old.payment);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+  });
+
+  it("refunding a second plan change keeps the first, still paid one", async () => {
+    const { ws, start, invoice } = await subscribed();
+    await refund(invoice.payment, PRICE, { created: now() - 3 * DAY });
+    const change = bill(ws, {
+      start,
+      lineStart: now() - 2 * DAY,
+      amount: 5_000,
+    });
+    await deliver("invoice.paid", stub.invoices.get(change.id)!);
+    const second = bill(ws, { start, lineStart: now() - DAY, amount: 6_000 });
+    await deliver("invoice.paid", stub.invoices.get(second.id)!);
+    await refund(second.payment, 6_000);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    await refund(change.payment, 5_000);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("a plan change paid before the refund does not keep the plan", async () => {
+    const { ws, start, invoice } = await subscribed();
+    bill(ws, { start, lineStart: now() - 2 * DAY, amount: 5_000 });
+    await sync(ws);
+    await refund(invoice.payment);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("a refund event that comes after a new payment ends nothing", async () => {
+    const { ws, start, invoice } = await subscribed();
+    const event = addRefund(invoice.payment, PRICE, {
+      created: now() - 2 * DAY,
+    });
+    const change = bill(ws, { start, lineStart: now() - DAY, amount: 5_000 });
+    await deliver("invoice.paid", stub.invoices.get(change.id)!);
+    await deliver("refund.created", event);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    expect(await attempts(ws)).toMatchObject([{ status: "refunded" }]);
+  });
+
+  it("a refund event that comes while the renewal is a draft still ends the plan", async () => {
+    const { ws, invoice } = await subscribed();
+    const event = addRefund(invoice.payment, PRICE, {
+      created: now() - 2 * DAY,
+    });
+    bill(ws, { start: now() - 60, paidAt: null });
+    await sync(ws);
+    await deliver("refund.created", event);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("a paid renewal counts behind a newer unpaid invoice", async () => {
+    const { ws, invoice } = await subscribed();
+    await refund(invoice.payment, PRICE, { created: now() - 2 * DAY });
+    const start = now() - DAY;
+    const renewal = bill(ws, { start });
+    bill(ws, { start, lineStart: now() - 60, paidAt: null });
+    await deliver("invoice.paid", stub.invoices.get(renewal.id)!);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+  });
+
+  it("finds the plan's line behind more than ten others", async () => {
+    const { ws, invoice } = await subscribed();
+    const stored = stub.invoices.get(invoice.id)!;
+    const line = stored.lines.data[0]!;
+    const listed = Array.from({ length: 11 }, () => ({
+      period: { start: line.period.start - DAY, end: line.period.start },
+    }));
+    // The invoice embeds ten lines; `listLineItems` has the rest.
+    stub.invoices.set(invoice.id, {
+      ...stored,
+      lines: { has_more: true, data: [...listed, line] },
+    });
+    await refund(invoice.payment);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("reads Stripe again when a payment lands between its read and its write", async () => {
+    const { ws, start, invoice } = await subscribed();
+    stub.afterInvoiceList = async () => {
+      const change = bill(ws, { start, lineStart: now(), amount: 5_000 });
+      await deliver("invoice.paid", stub.invoices.get(change.id)!);
+    };
+    await refund(invoice.payment, PRICE, { created: now() - DAY });
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    expect(await audits(ws)).toHaveLength(1);
+  });
+
+  it("a failure rolls everything back, and Stripe's retry succeeds", async () => {
+    const { ws, invoice } = await subscribed();
+    const event = addRefund(invoice.payment);
+    stub.failNextAudit = true;
+    await deliver("refund.created", event, 500);
+    expect(await billing(ws)).toMatchObject(ACTIVE);
+    expect(await attempts(ws)).toHaveLength(0);
+    expect(await ledger(ws)).toHaveLength(0);
+    expect(await audits(ws)).toHaveLength(0);
+
+    await deliver("refund.created", event);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+    expect(await audits(ws)).toHaveLength(1);
+  });
+
+  it("blocks deleting the workspace until the subscription is cancelled", async () => {
+    const { ws, invoice } = await subscribed();
+    await refund(invoice.payment);
+    const mayBill = async () => {
+      const { customers } = await resolveWorkspaceEntitlements(ws.id);
+      return customers
+        .flatMap((c) => c.subscriptions)
+        .some(canSubscriptionStillBill);
+    };
+    expect(await mayBill()).toBe(true);
+    stub.subscriptions.get(ws.subId)!.cancel_at_period_end = true;
+    await sync(ws);
+    expect(await mayBill()).toBe(false);
+    // The customer changes their mind in the portal.
+    stub.subscriptions.get(ws.subId)!.cancel_at_period_end = false;
+    await sync(ws);
+    expect(await mayBill()).toBe(true);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("shows refunded although an older cancelled subscription ends later", async () => {
+    const ws = await createWorkspace();
+    const older = { ...ws, subId: `${ws.subId}_older` };
+    bill(older, { start: now() - 10 * DAY });
+    stub.subscriptions.get(older.subId)!.status = "canceled";
+    await sync(older, "customer.subscription.deleted");
+    const invoice = bill(ws, { start: now() - DAY });
+    await sync(ws, "customer.subscription.created");
+    await refund(invoice.payment);
+    expect(await billing(ws)).toMatchObject(REFUNDED);
   });
 });

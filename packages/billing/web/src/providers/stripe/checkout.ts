@@ -2,6 +2,7 @@ import {
   BillingConfigVariant,
   BillingModel,
   BillingType,
+  SubscriptionStatus,
   findVariantById,
   isSubscriptionActive,
 } from "@workspace/billing";
@@ -77,21 +78,6 @@ const expireOpenSubscriptionCheckouts = async (customerId: string) => {
       await stripe().checkout.sessions.expire(session.id);
     }
   }
-};
-
-/**
- * A refund ended the period here (#980) but the subscription is not cancelled
- * in Stripe: it will bill again, like a live one.
- */
-const willRenewAfterRefund = async (externalId: string) => {
-  if (!(await isEndedByRefund(db, externalId))) return false;
-  const live = await stripe().subscriptions.retrieve(externalId);
-  return (
-    live.status !== "canceled" &&
-    live.status !== "incomplete_expired" &&
-    !live.cancel_at_period_end &&
-    !live.cancel_at
-  );
 };
 
 const getCheckoutSession = async (sessionId: string) => {
@@ -202,13 +188,19 @@ export const checkout = async ({
     // period would bill twice (#839). Plan changes go through the portal.
     if (variant.model === BillingModel.RECURRING && customer) {
       const subscriptions = await getSubscriptionsByCustomerId(customer.id);
+      if (subscriptions.some((s) => isSubscriptionActive(s))) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "billing:error.subscriptionAlreadyActive",
+        });
+      }
+      // Refunded, but Stripe would still renew it (#980).
       for (const s of subscriptions) {
         if (
-          isSubscriptionActive(s) ||
-          (await willRenewAfterRefund(s.externalId))
+          s.status === SubscriptionStatus.UNPAID &&
+          (await isEndedByRefund(db, s.id))
         ) {
           throw new HttpException(HttpStatusCode.CONFLICT, {
-            code: "billing:error.subscriptionAlreadyActive",
+            code: "billing:error.refundedSubscriptionRenews",
           });
         }
       }

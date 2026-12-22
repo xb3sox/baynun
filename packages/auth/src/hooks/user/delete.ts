@@ -1,4 +1,4 @@
-import { isSubscriptionActive } from "@workspace/billing";
+import { canSubscriptionStillBill } from "@workspace/billing";
 import { getCustomersWithPurchasesByReferenceId } from "@workspace/billing/server";
 import { eq } from "@workspace/db";
 import { member } from "@workspace/db/schema";
@@ -30,7 +30,7 @@ export const deleteUser = {
 
     const customers = await getCustomersWithPurchasesByReferenceId(user.id);
     const activeSubscriptions = customers.flatMap((customer) =>
-      customer.subscriptions.filter(isSubscriptionActive),
+      customer.subscriptions.filter(canSubscriptionStillBill),
     );
 
     if (activeSubscriptions.length > 0) {
