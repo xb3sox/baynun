@@ -1,4 +1,8 @@
 {
+  "breadcrumbLabel": "مسار التنقل",
+  "resetFilters": "إعادة تعيين عوامل التصفية",
+  "viewColumns": "عرض الأعمدة",
+  "closeNotification": "إغلاق الإشعار",
   "docs": {
     "label": "مركز المساعدة",
     "title": "كيف نساعدك؟",

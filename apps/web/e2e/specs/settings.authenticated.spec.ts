@@ -48,6 +48,10 @@ test("settings sections share one sub-nav, and old URLs redirect", async ({
     const dialog = page.getByRole("dialog");
     const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
     await expect(confirm).toBeDisabled();
+    // A short viewport must keep the dialog inside the screen and allow
+    // scrolling to both the confirmation field and the final action.
+    await page.setViewportSize({ width: 960, height: 300 });
+    await expect(dialog).toBeInViewport({ ratio: 0.99 });
     const input = dialog.getByRole("textbox");
     await input.fill("not the name");
     await expect(confirm).toBeDisabled();

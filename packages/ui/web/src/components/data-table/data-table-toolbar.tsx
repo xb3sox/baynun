@@ -70,7 +70,7 @@ export function DataTableToolbar<TData extends RowData>({
         ))}
         {isFiltered && (
           <Button
-            aria-label="Reset filters"
+            aria-label={t("resetFilters")}
             variant="ghost"
             size="sm"
             onClick={onReset}

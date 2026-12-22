@@ -29,10 +29,14 @@ export function DataTablePagination<TData extends RowData>({
 }: DataTablePaginationProps<TData>) {
   const { t } = useTranslation("common");
 
+  const pageCount = table.getPageCount();
+  const { pageIndex } = table.state.pagination;
+  // Keep the size selector and a way back from a now-empty later page.
+  const showNavigation = pageCount > 1 || pageCount < 0 || pageIndex > 0;
   return (
     <div
       className={cn(
-        "flex w-full flex-col-reverse items-center justify-between gap-4 overflow-auto p-1 sm:flex-row sm:gap-8",
+        "flex w-full flex-col-reverse items-center justify-between gap-4 overflow-auto p-1 sm:flex-row sm:flex-wrap sm:gap-8",
         className,
       )}
       {...props}
@@ -58,7 +62,7 @@ export function DataTablePagination<TData extends RowData>({
           >
             <SelectTrigger
               aria-label={t("rowsPerPage")}
-              className="h-8 w-[4.5rem] [&[data-size]]:h-8"
+              className="min-h-11 w-[4.5rem] sm:min-h-8 sm:[&[data-size]]:h-8"
             >
               <SelectValue placeholder={table.state.pagination.pageSize} />
             </SelectTrigger>
@@ -71,54 +75,61 @@ export function DataTablePagination<TData extends RowData>({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center justify-center text-sm font-medium">
-          {t("pageOf", {
-            page: table.state.pagination.pageIndex + 1,
-            total: table.getPageCount() || 1,
-          })}
-        </div>
-        <div className="flex items-center space-x-2">
-          <Button
-            aria-label={t("first")}
-            variant="outline"
-            size="icon"
-            className="hidden size-8 lg:flex"
-            onClick={() => table.setPageIndex(0)}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <Icons.ChevronsLeft className="size-4 rtl:-scale-x-100" />
-          </Button>
-          <Button
-            aria-label={t("previous")}
-            variant="outline"
-            size="icon"
-            className="size-8"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <Icons.ChevronLeft className="size-4 rtl:-scale-x-100" />
-          </Button>
-          <Button
-            aria-label={t("next")}
-            variant="outline"
-            size="icon"
-            className="size-8"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            <Icons.ChevronRight className="size-4 rtl:-scale-x-100" />
-          </Button>
-          <Button
-            aria-label={t("last")}
-            variant="outline"
-            size="icon"
-            className="hidden size-8 lg:flex"
-            onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-            disabled={!table.getCanNextPage()}
-          >
-            <Icons.ChevronsRight className="size-4 rtl:-scale-x-100" />
-          </Button>
-        </div>
+        {showNavigation && (
+          <>
+            <div
+              role="status"
+              className="flex items-center justify-center text-sm font-medium"
+            >
+              {t("pageOf", {
+                page: pageIndex + 1,
+                total: pageCount < 0 ? "…" : Math.max(1, pageCount),
+              })}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                aria-label={t("first")}
+                variant="outline"
+                size="icon"
+                className="hidden size-8 lg:flex"
+                onClick={() => table.setPageIndex(0)}
+                disabled={!table.getCanPreviousPage()}
+              >
+                <Icons.ChevronsLeft className="size-4 rtl:-scale-x-100" />
+              </Button>
+              <Button
+                aria-label={t("previous")}
+                variant="outline"
+                size="icon"
+                className="size-11 sm:size-8"
+                onClick={() => table.previousPage()}
+                disabled={!table.getCanPreviousPage()}
+              >
+                <Icons.ChevronLeft className="size-4 rtl:-scale-x-100" />
+              </Button>
+              <Button
+                aria-label={t("next")}
+                variant="outline"
+                size="icon"
+                className="size-11 sm:size-8"
+                onClick={() => table.nextPage()}
+                disabled={!table.getCanNextPage()}
+              >
+                <Icons.ChevronRight className="size-4 rtl:-scale-x-100" />
+              </Button>
+              <Button
+                aria-label={t("last")}
+                variant="outline"
+                size="icon"
+                className="hidden size-8 lg:flex"
+                onClick={() => table.setPageIndex(pageCount - 1)}
+                disabled={pageCount < 1 || !table.getCanNextPage()}
+              >
+                <Icons.ChevronsRight className="size-4 rtl:-scale-x-100" />
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

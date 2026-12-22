@@ -203,3 +203,32 @@ test("Arabic sign-in methods fit a narrow screen and support keyboard selection"
   await expect(methods.last()).toHaveAttribute("aria-selected", "true");
   await expect(password).toHaveAttribute("aria-selected", "false");
 });
+
+for (const [locale, show, hide] of [
+  ["ar", "إظهار كلمة المرور", "إخفاء كلمة المرور"],
+  ["en", "Show password", "Hide password"],
+] as const) {
+  test(`${locale}: clearing a visible password masks the next entry`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.goto(localized(pathsConfig.auth.login, locale));
+    const input = page.locator("#password-login-password");
+    const toggle = page.getByRole("button", { name: show, exact: true });
+    await fillPasswordWhenHydrated(page, input, "sample", show);
+    await expect(toggle).toHaveAttribute(
+      "aria-controls",
+      "password-login-password",
+    );
+    await toggle.press("Enter");
+    await expect(input).toHaveAttribute("type", "text");
+    await expect(
+      page.getByRole("button", { name: hide, exact: true }),
+    ).toBeVisible();
+    await input.clear();
+    await expect(toggle).toBeDisabled();
+    await input.fill("different");
+    await expect(input).toHaveAttribute("type", "password");
+    await expect(toggle).toBeEnabled();
+  });
+}

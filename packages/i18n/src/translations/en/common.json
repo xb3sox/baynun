@@ -1,4 +1,8 @@
 {
+  "breadcrumbLabel": "Breadcrumb",
+  "resetFilters": "Reset filters",
+  "viewColumns": "View columns",
+  "closeNotification": "Close notification",
   "docs": {
     "label": "Help centre",
     "title": "How can we help?",

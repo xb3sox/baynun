@@ -53,9 +53,10 @@ export const ComparisonPage = async ({
   kind,
   locale,
 }: ComparisonPageProps) => {
-  const [{ t }, session] = await Promise.all([
+  const [{ t }, session, { t: common }] = await Promise.all([
     getTranslation({ ns: "marketing", locale }),
     getSession(),
+    getTranslation({ ns: "common", locale }),
   ]);
   const text = (value: LocalizedText) => localize(value, locale);
   const name = comparison.competitor.name;
@@ -93,7 +94,7 @@ export const ComparisonPage = async ({
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(jsonLd) }}
       />
       <SectionHeader>
-        <Breadcrumb>
+        <Breadcrumb aria-label={common("breadcrumbLabel")}>
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink render={<TurboLink href={pathsConfig.index} />}>

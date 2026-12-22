@@ -46,13 +46,10 @@ export function DataTableViewOptions<TData extends RowData>({
       <PopoverTrigger
         render={
           <Button
-            aria-label="Toggle columns"
-            role="combobox"
+            aria-label={t("viewColumns")}
             variant="outline"
             size="sm"
             className="ms-auto hidden gap-1.5 lg:flex"
-            aria-controls="data-table-view-options-popover"
-            aria-expanded="false"
           >
             <Icons.Settings2 className="size-4" />
             {t("view")}
