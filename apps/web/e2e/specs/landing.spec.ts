@@ -59,6 +59,9 @@ const cases = [
   {
     locale: "ar",
     dir: "rtl",
+    videoTitle: "من سياسة التوصيل إلى إجابة الوكيل",
+    play: "شغّل الفيديو",
+    pause: "أوقف الفيديو مؤقتًا",
     h1: "عملاؤك يسألون، وبَيْنُون يجيب بالعربية",
     cta: "أنشئ وكيلك",
     faq: "هل يعمل على واتساب؟",
@@ -72,6 +75,9 @@ const cases = [
   {
     locale: "en",
     dir: "ltr",
+    videoTitle: "From a delivery policy to an agent’s answer",
+    play: "Play video",
+    pause: "Pause video",
     h1: "Customers ask. Baynun answers in Arabic.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
@@ -87,6 +93,9 @@ const cases = [
 for (const {
   locale,
   dir,
+  videoTitle,
+  play,
+  pause,
   h1,
   cta,
   faq,
@@ -108,6 +117,40 @@ for (const {
     await page.waitForLoadState("networkidle");
     expect(health.documentLoads()).toBe(1);
     expect(health.errors).toEqual([]);
+  });
+
+  test(`/${locale} reduced motion keeps the poster until keyboard playback`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (/\/media\/product-demo\.(webm|mp4)$/.test(request.url())) {
+        requests.push(request.url());
+      }
+    });
+    await page.goto(localized(pathsConfig.index, locale));
+    const video = page.locator("video");
+    await video.scrollIntoViewIfNeeded();
+    await expect(video).toHaveAccessibleName(videoTitle);
+    await expect(video).toHaveAttribute("poster", "/media/product-demo.webp");
+    await expect(video).toHaveJSProperty("paused", true);
+    const control = page.getByRole("button", { name: play, exact: true });
+    await page.locator("[data-preset]").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    expect(requests).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0);
+    expect(requests.length).toBeGreaterThan(0);
+    await expect(video).toHaveJSProperty("muted", true);
+    await expect(video).toHaveJSProperty("loop", true);
+    await expect(page.getByRole("button", { name: pause })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(video).toHaveJSProperty("paused", true);
+    await expect(control).toBeFocused();
   });
 
   // #299: WebKit has no scroll anchoring, so a web font that swaps in after
@@ -186,6 +229,15 @@ for (const {
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toHaveCount(1);
       await expect(heading).toHaveText(h1);
+
+      // The hero owns the ambient loop, even without reduced motion.
+      await expect(page.locator("#product-demo")).toHaveJSProperty(
+        "paused",
+        true,
+      );
+      await expect(
+        page.locator("#product-demo[src], #product-demo source"),
+      ).toHaveCount(0);
 
       const hero = page.getByRole("region", { name: h1 });
       const primary = hero.getByRole("link", { name: cta, exact: true });

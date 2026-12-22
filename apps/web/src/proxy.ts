@@ -119,6 +119,6 @@ export const config = {
   // Static files by extension are skipped (FRAME_DENY_SOURCE covers them);
   // any other dotted path can still render a page, so it gets the CSP.
   matcher:
-    "/((?!api|static|_next|.*[.](?:js|css|map|json|txt|xml|webmanifest|ico|png|jpe?g|gif|svg|webp|avif|woff2?)$).*)",
+    "/((?!api|static|_next|.*[.](?:js|css|map|json|txt|xml|webmanifest|ico|png|jpe?g|gif|svg|webp|avif|mp4|webm|woff2?)$).*)",
   unstable_allowDynamic: ["**/node_modules/lodash*/**/*.js"],
 };

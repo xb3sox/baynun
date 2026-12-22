@@ -99,6 +99,23 @@ export function ChatStage({
     return () => window.clearInterval(timer);
   }, [isStarted, isLooping, loop]);
 
+  // Media play events don't bubble. Stop even a pending idle start.
+  useEffect(() => {
+    if (!loop) return;
+    const pauseForVideo = (event: Event) => {
+      if (
+        !(event.target instanceof HTMLVideoElement) ||
+        event.target.id !== "product-demo"
+      )
+        return;
+      isPausedRef.current = true;
+      setIsPaused(true);
+      ref.current?.removeAttribute("data-live");
+    };
+    document.addEventListener("play", pauseForVideo, true);
+    return () => document.removeEventListener("play", pauseForVideo, true);
+  }, [loop]);
+
   // Preset buttons are server-rendered in the scene; one listener serves all.
   useEffect(() => {
     const element = ref.current;
@@ -127,6 +144,7 @@ export function ChatStage({
       if (isClearing) element.style.removeProperty("--shift");
       else
         element.style.setProperty("--shift", `${button.dataset.shift ?? 0}ms`);
+      pauseProductVideo();
       isPausedRef.current = false;
       setPreset(isClearing ? undefined : key);
       setIsPaused(false);
@@ -144,6 +162,7 @@ export function ChatStage({
     isPausedRef.current = !isPaused;
     setIsPaused(!isPaused);
     if (isPaused) {
+      pauseProductVideo();
       replay(element);
       if (element.hasAttribute("data-live")) setIsStarted(true);
     } else element.removeAttribute("data-live");
@@ -178,6 +197,11 @@ export function ChatStage({
     </div>
   );
 }
+
+const pauseProductVideo = () => {
+  const video = document.getElementById("product-demo");
+  if (video instanceof HTMLVideoElement && !video.paused) video.pause();
+};
 
 /**
  * Dev-only review flag (#278): `?motion=force` plays the timeline even under

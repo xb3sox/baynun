@@ -264,6 +264,12 @@
         "support": "Support"
       }
     },
+    "video": {
+      "title": "From a delivery policy to an agent’s answer",
+      "body": "Watch an agent cite the delivery policy, then see a teammate reply to another customer. The interface is shown in Arabic.",
+      "play": "Play video",
+      "pause": "Pause video"
+    },
     "features": {
       "title": "Train it once. It answers, hands over and keeps your leads.",
       "body": "One agent, from your website link to a lead your team follows up. Each tab shows the screen you would use.",

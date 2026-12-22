@@ -90,6 +90,25 @@ describe("ChatStage", () => {
     expect(stage().dataset.motion).toBe("force");
   });
 
+  it("stops the hero loop when the product video plays", () => {
+    render(4000);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    const video = document.createElement("video");
+    video.id = "product-demo";
+    container.append(video);
+    act(() => {
+      video.dispatchEvent(new Event("play"));
+    });
+    expect(stage().hasAttribute("data-live")).toBe(false);
+    expect(button("Play")).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(countStarts(setAttribute)).toBe(1);
+  });
+
   it("loops the timeline until paused", () => {
     render(4000);
     act(() => {

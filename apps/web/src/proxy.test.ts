@@ -275,6 +275,9 @@ describe("proxy", () => {
       "/_next/static/chunk.js",
       "/widget.js",
       "/missing.png",
+      // The landing video (#967).
+      "/media/product-demo.mp4",
+      "/media/product-demo.webm",
       "/robots.txt",
       "/ar/blog/post.svg",
     ];
