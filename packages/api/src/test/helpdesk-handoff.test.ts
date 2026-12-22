@@ -1051,11 +1051,13 @@ describe("Issue #524: helpdesk handoffs", () => {
 
       const raw = helpdeskFixtureText("freshdesk-webhook-reply");
       await json(
-        postWebhook(freshdesk.id, raw, { "x-wasil-webhook-secret": "wrong" }),
+        postWebhook(freshdesk.id, raw, { "x-baynun-webhook-secret": "wrong" }),
         401,
       );
       await json(
-        postWebhook(freshdesk.id, raw, { "x-wasil-webhook-secret": FD_SECRET }),
+        postWebhook(freshdesk.id, raw, {
+          "x-baynun-webhook-secret": FD_SECRET,
+        }),
         200,
       );
       expect(await humanMessages(conv.id)).toEqual([
@@ -1065,7 +1067,9 @@ describe("Issue #524: helpdesk handoffs", () => {
       // Freshdesk retries the same rendered body: deduplicated. The same
       // canned text sent again later (a new modified_on) is a new reply.
       const retry = await json<{ deduplicated: number }>(
-        postWebhook(freshdesk.id, raw, { "x-wasil-webhook-secret": FD_SECRET }),
+        postWebhook(freshdesk.id, raw, {
+          "x-baynun-webhook-secret": FD_SECRET,
+        }),
         200,
       );
       expect(retry.data.deduplicated).toBe(1);
@@ -1073,7 +1077,7 @@ describe("Issue #524: helpdesk handoffs", () => {
       expect(again).not.toBe(raw);
       await json(
         postWebhook(freshdesk.id, again, {
-          "x-wasil-webhook-secret": FD_SECRET,
+          "x-baynun-webhook-secret": FD_SECRET,
         }),
         200,
       );

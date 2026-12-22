@@ -92,7 +92,7 @@ describe("proxy", () => {
     );
     const cookie = res.headers.get("set-cookie") ?? "";
 
-    expect(cookie).toContain("wasil_attribution=");
+    expect(cookie).toContain("baynun_attribution=");
     // URL-encoded once by Next; the auth cookie parser decodes it once.
     expect(decodeURIComponent(cookie)).toContain(
       '{"partnerCode":"agency1","utmSource":"instagram","utmCampaign":"launch"}',
@@ -101,16 +101,16 @@ describe("proxy", () => {
 
     const later = await proxy(
       new NextRequest("http://localhost/en?utm_source=x", {
-        headers: { cookie: "wasil_attribution=first" },
+        headers: { cookie: "baynun_attribution=first" },
       }),
     );
     expect(later.headers.get("set-cookie") ?? "").not.toContain(
-      "wasil_attribution=",
+      "baynun_attribution=",
     );
 
     const plain = await proxy(new NextRequest("http://localhost/en"));
     expect(plain.headers.get("set-cookie") ?? "").not.toContain(
-      "wasil_attribution=",
+      "baynun_attribution=",
     );
   });
 

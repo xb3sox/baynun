@@ -4,7 +4,7 @@ export const HELPDESK_PROVIDERS = ["zendesk", "hubspot", "freshdesk"] as const;
 export type HelpdeskProvider = (typeof HELPDESK_PROVIDERS)[number];
 
 /** Header a Freshdesk automation rule sends the shared secret in. */
-export const FRESHDESK_SECRET_HEADER = "X-Wasil-Webhook-Secret";
+export const FRESHDESK_SECRET_HEADER = "X-Baynun-Webhook-Secret";
 
 /** The JSON bodies of the two Freshdesk automation rules. */
 export const FRESHDESK_RULE_BODIES = {

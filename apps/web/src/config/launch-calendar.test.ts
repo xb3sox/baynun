@@ -67,18 +67,18 @@ const LAUNCH = "2027-01-26";
  */
 const PRODUCT_NAMES: readonly string[] = ["{{BRAND}}"];
 
-/** "Wasil", or "واصل" with an attached و/ب/ل (not تواصل or مواصلة). */
-const NAMES_WASIL = /\bWasil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u;
+/** The old working name, Latin or "واصل" with an attached و/ب/ل (not تواصل or مواصلة). */
+const OLD_NAME = /\b[W]asil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u;
 
 /**
  * What breaks the naming rule in `text`: a `{{…}}` placeholder that is not one
- * of `names`, and the working name Wasil before it is decided.
+ * of `names`, and the old working name.
  */
 const nameIssues = (text: string, names: readonly string[]) => [
   ...(text.match(/\{\{[^}]*\}\}/g) ?? []).filter(
     (placeholder) => !names.includes(placeholder),
   ),
-  ...(!names.includes("Wasil") && NAMES_WASIL.test(text) ? ["Wasil"] : []),
+  ...(OLD_NAME.test(text) ? ["old name"] : []),
 ];
 
 /** §3 "Do not say", §7.5 banned buzzwords and the §8.3 superlatives. */

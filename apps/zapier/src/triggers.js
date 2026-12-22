@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { apiUrl, flattenEvent } from "./client.js";
 
 /** Baynun signs every delivery (`packages/api/src/modules/webhooks/outbox.ts`). */
-const SIGNATURE_HEADER = "x-wasil-signature";
+const SIGNATURE_HEADER = "x-baynun-signature";
 
 /** A signature older (or newer) than this is a replay: dropped. */
 export const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
@@ -28,7 +28,7 @@ async function firstDeliveries(z, bundle, items) {
   const hookId = bundle.subscribeData?.id ?? "";
   const fresh = [];
   for (const item of items) {
-    const key = `wasil:delivery:${hookId}:${String(item.id)}`;
+    const key = `baynun:delivery:${hookId}:${String(item.id)}`;
     if (await z.cache.get(key)) continue;
     await z.cache.set(key, true, DELIVERY_DEDUPE_TTL_SECONDS);
     fresh.push(item);
@@ -37,8 +37,8 @@ async function firstDeliveries(z, bundle, items) {
 }
 
 /**
- * The `X-Wasil-Signature` header of a hook request, whichever way Zapier
- * names it (`Http-X-Wasil-Signature` in `rawRequest`).
+ * The `X-Baynun-Signature` header of a hook request, whichever way Zapier
+ * names it (`Http-X-Baynun-Signature` in `rawRequest`).
  * @param {Record<string, string> | undefined} headers
  * @returns {string | undefined}
  */

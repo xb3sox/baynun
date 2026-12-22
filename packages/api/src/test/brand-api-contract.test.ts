@@ -13,11 +13,11 @@ import {
 } from "../modules/webhooks/outbox";
 
 /**
- * The rename to Baynun (#826) reaches code-only strings, but the names
- * integrators already verify and route on stay as they are.
+ * The rename to Baynun (#826, #945) reaches code-only strings, including the
+ * names integrators verify and route on.
  */
 describe("brand in code-only strings (#826)", () => {
-  it("keeps the webhook headers and API key prefix as an API contract", () => {
+  it("names the webhook headers and API key prefix after Baynun", () => {
     expect([
       WEBHOOK_SIGNATURE_HEADER,
       WEBHOOK_EVENT_ID_HEADER,
@@ -25,18 +25,18 @@ describe("brand in code-only strings (#826)", () => {
       FRESHDESK_SECRET_HEADER,
       API_KEY_PREFIX,
     ]).toEqual([
-      "X-Wasil-Signature",
-      "X-Wasil-Event-Id",
-      "X-Wasil-Event-Type",
-      "x-wasil-webhook-secret",
-      "wasil_",
+      "X-Baynun-Signature",
+      "X-Baynun-Event-Id",
+      "X-Baynun-Event-Type",
+      "x-baynun-webhook-secret",
+      "baynun_",
     ]);
   });
 
   it("names the product Baynun in the assistant prompt and demo workspace", () => {
     const prompt = buildAssistantSystemPrompt("en", new Date(0));
     expect(prompt).toContain(`workspace assistant of ${BRAND.name}`);
-    expect(prompt).not.toMatch(/\bWasil\b/);
+    expect(prompt).not.toMatch(/\b[W]asil\b/);
     expect(DEMO_WORKSPACE_NAME).toBe(`${BRAND.name} demo bots`);
   });
 });

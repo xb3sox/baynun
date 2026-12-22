@@ -29,8 +29,6 @@ Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWO
 
 Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@baynun.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
 
-The seeded workspace was renamed from `wasil-demo` (IDs `seed_*_wasil`) to `baynun-demo` (`seed_*_baynun`). A database seeded before the rename must be reset (the seed stops with a message saying so): `docker compose down -v` (deletes the local data volumes; not while others share the DB container), then `pnpm services:setup` and the demo seed above.
-
 Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the CMS content once first with `pnpm -F @workspace/cms build`, or pages fail with `Can't resolve '../../.content-collections/generated'`.
 
 The commands are identical in Git Bash, PowerShell, macOS and Linux. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
@@ -59,11 +57,11 @@ Defaults avoid the common 5432 / 1025 / 8025 / 9000 so they do not collide with 
 | Mailpit SMTP            | `11025`           | `MAILPIT_SMTP_PORT` | `NODEMAILER_PORT`             |
 | Mailpit inbox (web/API) | `18025`           | `MAILPIT_WEB_PORT`  | `MAILPIT_URL` for e2e, if set |
 
-Local credentials are throwaway dev values from the templates (database and user `wasil`, kept from the old name so existing `.env` files still work; S3 bucket `baynun-local`). The Mailpit inbox is at http://localhost:18025.
+Local credentials are throwaway dev values from the templates (database and user `baynun`, password `baynun_local_dev`; S3 bucket `baynun-local`). The Mailpit inbox is at http://localhost:18025.
 
-### Coming from the old `wasil` stack
+### Coming from a pre-launch checkout
 
-The compose project and bucket were renamed from `wasil` / `wasil-local` to `baynun` / `baynun-local` (#945). The old `wasil` containers hold the same host ports, so stop them first (`docker compose -p wasil stop`), then run `pnpm services:setup`: the `baynun` project starts on new, empty volumes and seeds again. Set `S3_BUCKET=baynun-local` in your `.env` (or keep `wasil-local`: `s3-init` creates whichever bucket `S3_BUCKET` names). The database user, password and name stay `wasil`, so `DATABASE_URL` does not change. The old `wasil_postgres_data` and `wasil_s3_data` volumes are left as they were; delete them with `docker volume rm` once you no longer need them.
+The last old-brand ids became `baynun` before launch (#945): database user, password and name, seed ids, SQL settings and encryption labels. A local database from before that change cannot be reused: copy the new templates over your `.env` files, stop the old containers if they still hold the ports (`docker ps`, then `docker stop`), and run `pnpm services:setup` on fresh volumes. Delete the old volumes with `docker volume rm` once you no longer need them.
 
 ### Coming from the old `turbostarter` stack
 

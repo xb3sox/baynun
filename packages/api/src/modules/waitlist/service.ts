@@ -25,8 +25,8 @@ import type { FirstTouch } from "@workspace/auth";
  * token is stored. Unsubscribing deletes the entry.
  */
 
-const KEY_SALT = "wasil-waitlist-token";
-const KEY_INFO = "wasil-waitlist-v1";
+const KEY_SALT = "baynun-waitlist-token";
+const KEY_INFO = "baynun-waitlist-v1";
 
 /** A repeat signup resends the confirmation at most this often. */
 export const WAITLIST_CONFIRM_COOLDOWN_MS = 60 * 60 * 1000;

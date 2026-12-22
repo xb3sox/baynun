@@ -49,7 +49,7 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-export const WORKSPACE_EXPORT_FORMAT = "wasil-workspace-export-v1";
+export const WORKSPACE_EXPORT_FORMAT = "baynun-workspace-export-v1";
 
 /** Row caps per section (newest rows first). */
 export const WORKSPACE_EXPORT_LIMITS = {

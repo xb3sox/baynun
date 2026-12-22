@@ -553,9 +553,9 @@ export const SIGNED_WEBHOOK_IP_LIMIT_PER_MINUTE = 6000;
  */
 export const API_KEY_IP_LIMIT_PER_MINUTE = 3000;
 
-const API_KEY_PREFIX_PATTERN = /^Bearer\s+wasil_/i;
+const API_KEY_PREFIX_PATTERN = /^Bearer\s+baynun_/i;
 
-/** `/api/v1/*` (incl. the MCP server) with a `Bearer wasil_…` key. */
+/** `/api/v1/*` (incl. the MCP server) with a `Bearer baynun_…` key. */
 export function isApiKeyRequest(c: Context): boolean {
   return (
     c.req.path.startsWith("/api/v1/") &&

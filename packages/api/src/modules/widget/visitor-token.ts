@@ -14,8 +14,8 @@ import { env } from "../../env";
  * are new (#47); existing crypto ids (vault KEY_INFO/KEY_SALT, audit prefix)
  * are left unchanged (#28). Changing them invalidates every issued token.
  */
-const VISITOR_KEY_SALT = "wasil-visitor-token";
-const VISITOR_KEY_INFO = "wasil-visitor-v1";
+const VISITOR_KEY_SALT = "baynun-visitor-token";
+const VISITOR_KEY_INFO = "baynun-visitor-v1";
 const TOKEN_VERSION = "v1";
 
 /** Default lifetime; every chat turn re-issues, so active sessions slide. */

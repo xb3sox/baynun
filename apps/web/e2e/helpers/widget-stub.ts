@@ -41,7 +41,7 @@ export async function stubSiteAndApi(
     route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html lang="en"><body>
-<script>window.WasilWidgetConfig = { identity: { userId: "user-a", signature: "aa" } };</script>
+<script>window.BaynunWidgetConfig = { identity: { userId: "user-a", signature: "aa" } };</script>
 <script src="${API}/widget.js" data-agent-id="ag" data-host="${API}" data-lang="en"></script>
 </body></html>`,
     }),
@@ -111,7 +111,7 @@ export const sendMessage = async (page: Page, text: string) => {
 
 export const switchToB = (page: Page) =>
   page.evaluate(() => {
-    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
-      .WasilWidgetConfig;
+    const config = (window as { BaynunWidgetConfig?: { identity?: unknown } })
+      .BaynunWidgetConfig;
     if (config) config.identity = { userId: "user-b", signature: "bb" };
   });
