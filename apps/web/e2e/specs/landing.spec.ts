@@ -96,10 +96,12 @@ const canPlayBareVideo = async (page: Page) => {
   await bare.route("**/bare-video", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: '<video src="/media/product-demo.mp4" muted playsinline></video>',
+      body: '<video src="/media/product-demo.mp4" preload="none" muted playsinline></video>',
     }),
   );
-  await bare.goto(new URL("/bare-video", page.url()).href);
+  await bare.goto(new URL("/bare-video", page.url()).href, {
+    waitUntil: "domcontentloaded",
+  });
   const isPlaying = await bare.locator("video").evaluate(async (node) => {
     const video = node as HTMLVideoElement;
     void video.play().catch(() => {});
