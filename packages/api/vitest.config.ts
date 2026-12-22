@@ -18,6 +18,9 @@ export default mergeConfig(
         STRIPE_WEBHOOK_SECRET: "whsec_ci_not_a_real_secret",
         // WhatsApp connect is a beta flag (#849); the suites test it on.
         NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT: "true",
+        // Empty turns PostHog off: no error report lands in a test's fake fetch
+        // (#969).
+        NEXT_PUBLIC_POSTHOG_KEY: "",
       },
       coverage: {
         // Vitest 4 only reports files a test loads; list every source file so
