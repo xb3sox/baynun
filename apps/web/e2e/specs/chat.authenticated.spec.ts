@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-import { installConsentBannerHandler } from "../helpers/consent";
 import { watchPageHealth } from "../helpers/page-health";
 import { translator } from "../helpers/translations";
 import { DashboardPage } from "../pages/dashboard.page";
@@ -82,7 +81,6 @@ const visitorJourney = async (
   try {
     const visitor = await context.newPage();
     const health = watchPageHealth(visitor);
-    await installConsentBannerHandler(visitor);
     const startupRequests: string[] = [];
     visitor.on("request", (request) => {
       const { pathname } = new URL(request.url());
@@ -93,6 +91,11 @@ const visitorJourney = async (
         startupRequests.push(pathname);
     });
     await visitor.goto(path);
+    // Choose once in this fresh browser context. A background banner
+    // handler can steal focus from the composer or race the next tab.
+    const consent = visitor.getByTestId("consent-banner-root");
+    await consent.getByRole("button", { name: /رفض/ }).click();
+    await expect(consent).toBeHidden();
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(
@@ -110,7 +113,7 @@ const visitorJourney = async (
     await composer.fill(QUESTION);
     const send = visitor.getByRole("button", { name: t("agents.sendMessage") });
     await expect(send).toBeEnabled();
-    // Move focus with the keyboard after the consent handler has run.
+    // Move focus with the keyboard, as a visitor navigating back from Send.
     await send.press("Shift+Tab");
     await expect(composer).toBeFocused();
     // The group's outline is the single focus indicator for the composer.
@@ -155,7 +158,6 @@ const visitorJourney = async (
     expect(health.documentLoads()).toBe(1);
     // A quick question is independent of the visitor's unfinished draft.
     const quick = await context.newPage();
-    await installConsentBannerHandler(quick);
     await quick.goto(path);
     const unfinished = quick.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
@@ -182,7 +184,6 @@ const visitorJourney = async (
 
     // A new visitor can request a person before asking the AI a question.
     const first = await context.newPage();
-    await installConsentBannerHandler(first);
     await first.goto(path);
     const draft = first.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),

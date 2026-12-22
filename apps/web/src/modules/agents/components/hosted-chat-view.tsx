@@ -829,7 +829,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   <div className="flex flex-col items-center gap-3 text-center">
                     <span
                       aria-hidden
-                      className="bg-primary text-primary-foreground relative mb-1 flex h-10 w-12 items-center justify-center rounded-2xl rounded-es-sm shadow-sm [@media(max-height:32rem)]:hidden"
+                      className="bg-primary text-primary-foreground relative mb-1 flex h-10 w-12 items-center justify-center rounded-xl rounded-es-none shadow-sm [@media(max-height:32rem)]:hidden"
                     >
                       <Icons.Ellipsis className="size-6" />
                       <span className="border-background bg-primary/20 absolute -end-2 -top-2 size-4 rounded-full border-2" />
@@ -1100,7 +1100,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
               </div>
             ) : null}
 
-            <InputGroup className="bg-card rounded-2xl p-1 shadow-sm">
+            <InputGroup className="bg-card rounded-xl p-1 shadow-sm">
               <InputGroupTextarea
                 ref={composerRef}
                 rows={1}
@@ -1121,7 +1121,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   aria-label={t("agents.sendMessage")}
                   variant="default"
                   size="icon-sm"
-                  className="size-11 rounded-xl"
+                  className="size-11 rounded-lg"
                   disabled={
                     !input.trim() || isLoading || isEscalating || isOverLimit
                   }
