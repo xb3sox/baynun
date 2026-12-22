@@ -37,9 +37,10 @@ import type {
 export const DEFAULT_RETRIEVAL_LIMIT = 5;
 export const DEFAULT_CALIBRATED_THRESHOLD = 0.25;
 /**
- * How long a question's embedding may take before the search goes on without
- * it (#982). Below RETRIEVAL_PART_TIMEOUT_MS, so a reworded question still
- * has time for its text search, and inside the 1.5 s first-token budget.
+ * How long a question's embedding may take, retry included, before the search
+ * goes on without it (#982). Below RETRIEVAL_PART_TIMEOUT_MS, so a reworded
+ * question still has time for its text search. A turn that waits this long
+ * will usually miss the 1.5 s first-token target.
  */
 export const QUERY_EMBEDDING_TIMEOUT_MS = 1200;
 

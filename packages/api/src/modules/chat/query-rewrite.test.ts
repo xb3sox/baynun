@@ -246,14 +246,13 @@ describe("mergeRetrievals", () => {
     expect(merged.maxDenseScore).toBe(0.7);
   });
 
-  it("keeps the mark of a search made without embeddings (#982)", () => {
+  it("is degraded only when the original search was (#982)", () => {
     const healthy = output([result("a", 0.5)]);
     const degraded = { ...output([]), degraded: "timeout" as const };
-    expect(mergeRetrievals([healthy, degraded], 5).degraded).toBe("timeout");
-    expect(mergeRetrievals([degraded, healthy], 5).degraded).toBe("timeout");
-    expect(mergeRetrievals([healthy, healthy], 5)).not.toHaveProperty(
+    expect(mergeRetrievals([healthy, degraded], 5)).not.toHaveProperty(
       "degraded",
     );
+    expect(mergeRetrievals([degraded, healthy], 5).degraded).toBe("timeout");
   });
 
   it("returns a single retrieval unchanged", () => {

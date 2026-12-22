@@ -47,8 +47,23 @@ const QUESTION = "What is the refund window for annual plans?";
 const ANSWER =
   "Annual plans qualify for a full refund within a 30-day window after purchase.";
 
-type Behaviour = "ok" | "hang" | "hang_body" | "wrong_size" | number;
-const provider = { behaviour: "ok" as Behaviour, calls: 0 };
+type Behaviour =
+  | "ok"
+  | "hang"
+  | "hang_body"
+  | "cut_body"
+  | "html"
+  | "empty"
+  | "wrong_size"
+  | number;
+const provider = {
+  behaviour: "ok" as Behaviour,
+  calls: 0,
+  /** Behaves this way on the first call only, then `behaviour`. */
+  first: undefined as Behaviour | undefined,
+  headers: {} as Record<string, string>,
+  delayMs: 0,
+};
 
 const runId = generateId();
 const ids = {
@@ -122,16 +137,35 @@ async function seed(
 beforeAll(async () => {
   server = createServer((_req, res) => {
     provider.calls += 1;
-    const { behaviour } = provider;
+    const behaviour =
+      provider.calls === 1
+        ? (provider.first ?? provider.behaviour)
+        : provider.behaviour;
     if (behaviour === "hang") return;
+    if (behaviour === "cut_body") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write('{"data":');
+      setTimeout(() => res.destroy(), 20);
+      return;
+    }
+    if (behaviour === "html" || behaviour === "empty") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(behaviour === "html" ? "<html>Unavailable</html>" : "");
+      return;
+    }
     if (behaviour === "hang_body") {
       res.writeHead(200, { "content-type": "application/json" });
       res.write('{"data":');
       return;
     }
     if (typeof behaviour === "number") {
-      res.writeHead(behaviour, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: { message: `echo: ${QUESTION}` } }));
+      setTimeout(() => {
+        res.writeHead(behaviour, {
+          "content-type": "application/json",
+          ...provider.headers,
+        });
+        res.end(JSON.stringify({ error: { message: `echo: ${QUESTION}` } }));
+      }, provider.delayMs);
       return;
     }
     res.writeHead(200, { "content-type": "application/json" });
@@ -193,6 +227,9 @@ afterAll(async () => {
 beforeEach(() => {
   provider.behaviour = "ok";
   provider.calls = 0;
+  provider.first = undefined;
+  provider.headers = {};
+  provider.delayMs = 0;
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -206,19 +243,68 @@ describe("retrieval while embeddings are down (#982)", () => {
     [429, "rate_limit"],
     [408, "timeout"],
   ] as const)(
-    "answers from full-text search on HTTP %s, in one attempt",
+    "answers from full-text search on HTTP %s, after one quick retry",
     async (status, reason) => {
       provider.behaviour = status;
       const result = await search();
       expect(result.chunks.map((c) => c.content)).toEqual([ANSWER]);
       expect(result.degraded).toBe(reason);
-      expect(provider.calls).toBe(1);
+      expect(provider.calls).toBe(2);
       expect(
         createGroundingRefusalGuard().evaluate({
           query: QUESTION,
           chunks: result.chunks,
         }).shouldRefuse,
       ).toBe(false);
+    },
+  );
+
+  it.each([
+    [503, {}],
+    [429, { "retry-after-ms": "200" }],
+  ] as const)(
+    "rides out one brief HTTP %s: no fallback, billed once",
+    async (status, headers) => {
+      const before = (await costEvents()).length;
+      provider.first = status;
+      provider.headers = headers;
+      const result = await search();
+      expect(result.degraded).toBeUndefined();
+      expect(result.maxDenseScore).toBeCloseTo(1);
+      expect(provider.calls).toBe(2);
+      expect(await costEvents()).toHaveLength(before + 1);
+    },
+  );
+
+  it.each([
+    ["the provider asks for a longer wait", { "retry-after": "5" }, 0],
+    ["the failure itself was slow", {}, 700],
+  ] as const)("falls back at once when %s", async (_case, headers, delayMs) => {
+    provider.behaviour = 429;
+    provider.headers = headers;
+    provider.delayMs = delayMs;
+    const started = Date.now();
+    expect((await search()).degraded).toBe("rate_limit");
+    expect(provider.calls).toBe(1);
+    expect(Date.now() - started).toBeLessThan(delayMs + 400);
+  });
+
+  it("keeps one deadline over both attempts", async () => {
+    provider.first = 503;
+    provider.behaviour = "hang";
+    const started = Date.now();
+    expect((await search()).degraded).toBe("timeout");
+    expect(provider.calls).toBe(2);
+    expect(Date.now() - started).toBeLessThan(QUERY_EMBEDDING_TIMEOUT_MS + 500);
+  });
+
+  it.each(["cut_body", "html", "empty"] as const)(
+    "treats a broken success response as an outage (%s)",
+    async (behaviour) => {
+      provider.behaviour = behaviour;
+      const result = await search();
+      expect(result.degraded).toBe("unavailable");
+      expect(result.chunks.map((c) => c.content)).toEqual([ANSWER]);
     },
   );
 
@@ -263,6 +349,9 @@ describe("retrieval while embeddings are down (#982)", () => {
       "Do you refund a flight?",
       "refund",
       "refund refunds",
+      // Only the topic is left once question words are dropped.
+      "How much is the annual plan?",
+      "What is a full refund?",
       "what is it?",
       "؟",
     ]) {
@@ -290,6 +379,28 @@ describe("retrieval while embeddings are down (#982)", () => {
       search({ workspaceId: ids.otherOrg, agentId: ids.otherAgent, query });
     expect((await inOther("flower delivery in Riyadh")).chunks).toEqual([]);
     expect((await inOther("Riyadh delivery days")).chunks).toHaveLength(1);
+  });
+
+  it("reads whole words, and no contraction as a word", async () => {
+    provider.behaviour = 503;
+    const [lead, cut] = ["Refund rules for annual ", "planetary"];
+    // `cut` crosses the end of the first 300-character passage as "plan".
+    await seed(
+      ids.otherOrg,
+      ids.otherAgent,
+      `${lead}${"x ".repeat(136)}${cut} ${"filler ".repeat(100)}plan`,
+    );
+    expect((lead + "x ".repeat(136)).length).toBe(296);
+    const cutWord = await search({
+      workspaceId: ids.otherOrg,
+      agentId: ids.otherAgent,
+      query: "refund rules annual plan",
+    });
+    expect(cutWord.chunks).toEqual([]);
+    const contraction = await search({
+      query: "Doesn't an annual plan qualify for a full refund?",
+    });
+    expect(contraction.chunks).toHaveLength(1);
   });
 
   it("claims no similarity, and only just clears the caller's bar", async () => {

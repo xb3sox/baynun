@@ -8,7 +8,8 @@ export const generateEmbeddingInputSchema = z.object({
   model: z.string().min(1).optional(),
   dimensions: z.number().int().positive().optional(),
   /**
-   * One attempt within this time, for a caller that has a fallback (#982).
+   * Give up after this time, for a caller that has a fallback (#982); one
+   * quick retry fits inside it.
    * Unset: the provider's own timeout and retries.
    */
   timeoutMs: z.number().int().positive().optional(),

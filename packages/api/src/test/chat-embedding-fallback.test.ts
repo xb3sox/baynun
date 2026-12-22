@@ -14,15 +14,17 @@ import {
   vi,
 } from "vitest";
 
-import { asc, eq } from "@workspace/db";
+import { and, asc, eq } from "@workspace/db";
 import {
   agent,
   message,
   messageSource,
   organization,
+  unresolvedInquiry,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import { DEFAULT_REFUSAL_PHRASE } from "../modules/chat/refusal-guard";
 import { executeGroundedChatTurn } from "../modules/chat/service";
 import { EmbeddingProviderError } from "../modules/core/contracts";
 import { ingestInlineKnowledgeSource } from "../modules/knowledge/indexer";
@@ -34,6 +36,7 @@ const fake = vi.hoisted(() => ({
   embeddingError: null as Error | null,
   embeddingCalls: 0,
   modelCalls: 0,
+  reply: "",
 }));
 
 vi.mock("../modules/knowledge/embeddings", async (importOriginal) => {
@@ -75,7 +78,7 @@ vi.mock("../modules/ai/provider", async (importOriginal) => {
                 controller.enqueue({
                   type: "text-delta",
                   id: "t",
-                  delta: "You have a 30-day window [1].",
+                  delta: fake.reply,
                 });
                 controller.enqueue({ type: "text-end", id: "t" });
                 controller.enqueue({
@@ -167,6 +170,7 @@ describe("a chat turn while embeddings are down (#982)", () => {
     fake.embeddingError = null;
     fake.embeddingCalls = 0;
     fake.modelCalls = 0;
+    fake.reply = "You have a 30-day window [1].";
   });
 
   async function turn(content: string) {
@@ -226,6 +230,51 @@ describe("a chat turn while embeddings are down (#982)", () => {
       degraded: "unavailable",
     });
   });
+
+  it.each([
+    ["no source is strong enough", "Do annual plans include Disney passes?"],
+    ["the model refuses", "Do annual plans qualify for a full refund?"],
+  ])(
+    "leaves a resolved knowledge gap alone when %s",
+    async (_case, question) => {
+      const gap = () =>
+        db
+          .select()
+          .from(unresolvedInquiry)
+          .where(
+            and(
+              eq(unresolvedInquiry.agentId, agentId),
+              eq(unresolvedInquiry.sampleQuestion, question),
+            ),
+          );
+      fake.reply = DEFAULT_REFUSAL_PHRASE;
+      await turn(question);
+      expect(await gap()).toMatchObject([
+        { status: "open", occurrenceCount: 1 },
+      ]);
+      await db
+        .update(unresolvedInquiry)
+        .set({ status: "resolved" })
+        .where(eq(unresolvedInquiry.agentId, agentId));
+
+      fake.embeddingError = outage();
+      const { reply } = await turn(question);
+      expect(reply.isRefusal).toBe(true);
+      expect(reply.metadata).toMatchObject({ degraded: "unavailable" });
+      expect(await gap()).toMatchObject([
+        { status: "resolved", occurrenceCount: 1 },
+      ]);
+
+      // With embeddings back the same refusal is a real gap again.
+      fake.embeddingError = null;
+      const normal = await turn(question);
+      expect(normal.reply.isRefusal).toBe(true);
+      expect(normal.reply.metadata).not.toHaveProperty("degraded");
+      expect(await gap()).toMatchObject([
+        { status: "open", occurrenceCount: 2 },
+      ]);
+    },
+  );
 
   it("does not wait for the provider again to build a clarifying question", async () => {
     await turn("What are the prices?");

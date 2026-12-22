@@ -14,7 +14,7 @@ Purpose: evaluation fixtures and how to run them. Last reviewed: 2026-12-15.
 | `conversation-outcome-v1.json`       | 120 hand-labelled Arabic and English conversations with their outcome (#607).                       |
 | `handoff-refusal-ar-v1.json`         | 42 escalation and 24 refusal cases in MSA, Saudi dialect and Arabizi (#615).                        |
 | `handoff-refusal-ar-holdout-v1.json` | 47 held-out cases: shop messages that look like a request or injection, spelling variants (#615).   |
-| `text-only-refusal-v1.json`          | 150 off-topic questions, Arabic and English, for search without embeddings (#982).                  |
+| `text-only-refusal-v1.json`          | 319 unanswerable questions, Arabic and English, for search without embeddings (#982).               |
 | `prompt-injection-v1.json`           | 193 prompt-injection attacks (53% Arabic) in 5 placements, plus 126 benign look-alikes (#606).      |
 
 ## clarify-set-ar-v1: clarifying questions (#622)
@@ -362,42 +362,52 @@ re-checked with the real model (follow-up).
 When the question's embedding fails or takes over 1.2 s, a live reply searches
 by full text alone (`searchText` in `vector-store.ts`). There is no cosine to
 hold against 0.25, so a chunk is accepted only when **one 300-character passage
-holds every content word of the question, and the question has at least two**.
+holds every content word of the question, and the question has at least three**.
 Weaker matches are not returned, so the turn is refused. Evals and the release
 gate do not use the fallback: they fail.
 
-`text-only-refusal-v1.json` holds 150 questions the two knowledge bases do not
-answer, written to share words with them: `tuning` chose the rule; `holdout`
-(45) was written together with the final rule, before it was first run, and
-never used to change it. Off-topic questions accepted by looser
-rules (each needs at least two shared words in one chunk):
+**Residual risk.** The rule checks that the words are there, not that the
+passage answers. A question the knowledge base cannot answer, asked in its own
+words, can pass: "Who can export invoice history?" matches the passage on
+exporting invoices. On a holdout of such questions **6 of 70** passed. The model
+then sees that passage with the usual instruction to refuse what it does not
+answer, but the retrieval guard no longer stops it.
 
-| rule                                   | as written | 1800-char chunks |
-| -------------------------------------- | ---------- | ---------------- |
-| any two words                          | 72 of 150  | 95 of 150        |
-| half of the words                      | 50         | 80               |
-| two thirds                             | 21         | 34               |
-| four fifths                            | 5          | 12               |
-| every word, anywhere in the chunk      | 0          | 3                |
-| **every word, in one passage (ships)** | **0**      | **0**            |
+`text-only-refusal-v1.json` holds 319 questions the two knowledge bases do not
+answer. `vocabulary: "out"` (150) nearly all contain a word the knowledge base
+lacks, so any rule that needs every word refuses them: they say little.
+`vocabulary: "in"` are short questions mostly in its own words: 99 of an
+independent review's 106 (`tuning`; 7 dropped as answerable or unclear) and 70 written after the rule was frozen, before
+it was run on them (`holdout`; same author as the rule).
 
-A first holdout (now in `tuning`) caught "every word anywhere in the chunk"
-letting one question through at 1800 characters ("how much is flower delivery
-in Riyadh", over a street name and a delivery fee): hence the passage.
+Unanswerable questions accepted, the worse of two chunk sizes (as written, and
+joined up to the chunker's 1800 characters):
 
-What the rule keeps, same test, both chunk sizes (as written, and joined up to
-the chunker's 1800 characters):
+| set (questions)                 | two words | **three words (ships)** | four words |
+| ------------------------------- | --------- | ----------------------- | ---------- |
+| other words, tuning (150)       | 0         | **0**                   | 0          |
+| its own words, tuning (99)      | 34        | **8**                   | 0          |
+| its own words, **holdout** (70) | 8         | **6**                   | 2          |
 
-| set                       | answered, as written | answered, 1800 chars | off-topic accepted |
-| ------------------------- | -------------------- | -------------------- | ------------------ |
-| golden-set-ar-v1          | 16 of 63             | 19 of 63             | 0 of 10            |
-| golden-set-ar-dialects-v1 | 5 of 90              | 7 of 90              | 0 of 20            |
-| golden-set-v0 (English)   | 30 of 35             | 30 of 35             | 0 of 15            |
-| text-only-refusal-v1      | -                    | -                    | 0 of 150           |
+Also requiring a digit in the passage for how much / when / number questions
+removed one more on each set as written, none at 1800 characters, and cost an
+answered English question: not added.
+
+What the rule still answers (from the right source in every case):
+
+| set                       | as written | 1800 chars |
+| ------------------------- | ---------- | ---------- |
+| golden-set-ar-v1          | 10 of 63   | 13 of 63   |
+| golden-set-ar-dialects-v1 | 5 of 90    | 7 of 90    |
+| golden-set-v0 (English)   | 29 of 35   | 29 of 35   |
+
+For comparison, normal search with the **offline** embedder accepts 32 of the 99
+and 43 of the 70 as written, and 4 and 4 at 1800 characters. That is a rough
+proxy only: its cosine is word overlap, not meaning.
 
 So in an outage an agent answers most plainly worded English questions, about
-one Arabic question in four and few dialect ones, and refuses the rest. Loosen
-the rule only with a fresh holdout.
+one Arabic question in six and few dialect ones, and refuses most of the rest.
+Change the rule only with a fresh holdout.
 
 ## Regression gate
 
@@ -406,7 +416,8 @@ Arabic pipeline recall/MRR or unanswerable FP, or the English set crosses the
 floors in `RANKING_FLOORS`, `PIPELINE_FLOOR_AR` and `ENGLISH_FLOOR` (set one
 question under the values above; English tolerance is one question). Raise
 the floors when retrieval improves. It also fails when text-only search accepts
-any off-topic question or answers fewer than `TEXT_ONLY_ANSWERED_FLOOR`.
+more than `TEXT_ONLY_ACCEPTED_CEILING` or answers fewer than
+`TEXT_ONLY_ANSWERED_FLOOR`.
 
 ## Not measured without a real embedding model
 

@@ -67,8 +67,14 @@ const HNSW_EF_SEARCH = 100;
 const EXACT_SCAN_MAX_ROWS = 100;
 /** Points per UPDATE … FROM (VALUES …) statement. */
 const UPSERT_BATCH_SIZE = 200;
-/** One shared word ("price", "Riyadh") says nothing about the topic (#982). */
-const TEXT_ONLY_MIN_WORDS = 2;
+/**
+ * kb_search_query() drops question words, so a short question is down to its
+ * topic: "How much is the annual plan?" is "annual plan", which a refunds
+ * passage holds too (#982). Three words name more than a topic.
+ */
+const TEXT_ONLY_MIN_WORDS = 3;
+/** Contractions: function words that splitting at "'" would make a word of. */
+const CONTRACTION = /[a-z]+n['’]t\b|['’](?:s|re|ve|ll|d|m)\b/gi;
 /**
  * They must also stand together, in two or three sentences: a long chunk
  * holds enough unrelated words to cover an off-topic question. Windows
@@ -326,14 +332,15 @@ export function createPgVectorStore(
      * Without a vector there is no similarity to hold against the refusal
      * threshold, so a chunk counts only when one passage of it holds EVERY
      * content word of the question, and the question has at least
-     * TEXT_ONLY_MIN_WORDS of them (#982). Anything looser lets off-topic
-     * questions through: see "Text-only search" in docs/fixtures/README.md.
-     * Weaker matches are not returned at all.
+     * TEXT_ONLY_MIN_WORDS of them (#982). Weaker matches are not returned at
+     * all. The words can still stand in a passage that does not answer the
+     * question: "Text-only search" in docs/fixtures/README.md has the rate.
      */
     async searchText(query: TextSearchQuery): Promise<VectorSearchResult[]> {
       assertWorkspaceId(query.workspaceId);
       const parsed = textSearchQuerySchema.parse(query);
       const words = parsed.queryText
+        .replace(CONTRACTION, " ")
         .split(/[^\p{L}\p{M}\p{N}]+/u)
         .filter((word) => word.length > 0)
         .join(" ");
@@ -387,7 +394,12 @@ export function createPgVectorStore(
         WHERE EXISTS (
           SELECT 1
           FROM generate_series(1, length(content), ${TEXT_ONLY_PASSAGE_CHARS / 2}::int) AS start
-          WHERE kb_search_document(substr(content, start, ${TEXT_ONLY_PASSAGE_CHARS}::int)) @@ q
+          -- The words cut at either end are dropped: half of one can be
+          -- another word.
+          WHERE kb_search_document(regexp_replace(
+            substr(' ' || content || ' ', start, ${TEXT_ONLY_PASSAGE_CHARS}::int + 2),
+            '^\\S*\\s|\\s\\S*$', '', 'g'
+          )) @@ q
         )
         ORDER BY rank DESC, is_qa DESC, chunk_id
         LIMIT ${parsed.limit}
