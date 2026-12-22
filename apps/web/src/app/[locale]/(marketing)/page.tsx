@@ -14,6 +14,7 @@ import { Features } from "~/modules/marketing/home/features";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
 import { Deferred } from "~/modules/marketing/home/primitives";
+import { ProductVideo } from "~/modules/marketing/home/product-video";
 import { SaudiReady } from "~/modules/marketing/home/saudi-ready";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import { Waitlist } from "~/modules/marketing/waitlist/section";
@@ -62,10 +63,9 @@ const JsonLd = async () => {
 
 /**
  * The landing (#271, #281): hero (#278, the page's one ambient animation),
- * feature tabs (#279, the "how it works" target), Saudi-ready (night band),
+ * product video (#967, on request), feature tabs (#279), Saudi-ready (night band),
  * FAQ and the final call to action. The waitlist form (#582) stays above the
  * FAQ: it is a form, not a section of the story.
- * The product video section (#280) is not here yet: its clip is being redone.
  * No prices on the page; the pricing page owns them (#70).
  *
  * Every block below the hero is `Deferred`. Its placeholder heights (phone,
@@ -78,6 +78,9 @@ export default function HomePage() {
       <JsonLd />
       <Hero />
       <HashScroll />
+      <Deferred className="[contain-intrinsic-size:auto_32rem] sm:[contain-intrinsic-size:auto_44rem] lg:[contain-intrinsic-size:auto_53rem]">
+        <ProductVideo />
+      </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_71rem] sm:[contain-intrinsic-size:auto_74rem] lg:[contain-intrinsic-size:auto_62rem]">
         <Features />
       </Deferred>

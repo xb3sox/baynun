@@ -20,6 +20,7 @@ import {
 import {
   calculateEmbeddingCostUsd,
   calculateModelCostUsd,
+  createDeterministicModelGateway,
   isMeteredEmbedding,
   isPricedModel,
 } from "../modules/chat/model-gateway";
@@ -742,6 +743,39 @@ describe("startup and production behaviour", () => {
       code: "knowledge.unsupported_embedding_model",
     });
   });
+
+  it.each([
+    [
+      "كم يستغرق التوصيل؟",
+      "يستغرق التوصيل يومين.",
+      "يستغرق التوصيل يومين. [1]",
+    ],
+    [
+      "How long does delivery take?",
+      "Two days.",
+      "Based on the available sources: Two days. [1]",
+    ],
+  ])(
+    "answers the latest offline question with a citation: %s",
+    async (question, source, expected) => {
+      const stream = await createDeterministicModelGateway().streamText({
+        workspaceId: WORKSPACE_ID,
+        agentId: "agt_x",
+        model: "gpt-4o-mini",
+        temperature: 0.2,
+        maxTokens: 100,
+        systemInstructions: `<source index="1">\n${source}\n</source>`,
+        messages: [
+          { role: "user", content: "مرحبا" },
+          { role: "assistant", content: "أهلاً" },
+          { role: "user", content: question },
+        ],
+      });
+      let text = "";
+      for await (const delta of stream.textStream) text += delta;
+      expect(text).toBe(expected);
+    },
+  );
 
   it("keeps the deterministic gateway in development without a key", async () => {
     const gateway = await loadWithEnv<

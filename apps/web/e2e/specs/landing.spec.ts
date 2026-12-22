@@ -3,9 +3,20 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
+import { pinTheme } from "../helpers/a11y";
 import { watchPageHealth } from "../helpers/page-health";
 
 import type { Page, Route } from "@playwright/test";
+
+// Playwright's Linux WebKit crashes in its graphics code while the landing
+// page animates, and took about 1 in 15 of these tests with it. With reduced
+// motion none of 560 failed, though it still crashes unseen (#971). Chrome
+// and Firefox still run with motion.
+test.use({
+  contextOptions: async ({ browserName }, use) => {
+    await use(browserName === "webkit" ? { reducedMotion: "reduce" } : {});
+  },
+});
 
 /** The section is in view and not hidden under the sticky header. */
 const expectClearOfHeader = async (target: Page, id: string) => {
@@ -59,6 +70,9 @@ const cases = [
   {
     locale: "ar",
     dir: "rtl",
+    videoTitle: "من سياسة التوصيل إلى إجابة الوكيل",
+    play: "شغّل الفيديو",
+    pause: "أوقف الفيديو مؤقتًا",
     h1: "عملاؤك يسألون، وبَيْنُون يجيب بالعربية",
     cta: "أنشئ وكيلك",
     faq: "هل يعمل على واتساب؟",
@@ -72,6 +86,9 @@ const cases = [
   {
     locale: "en",
     dir: "ltr",
+    videoTitle: "From a delivery policy to an agent’s answer",
+    play: "Play video",
+    pause: "Pause video",
     h1: "Customers ask. Baynun answers in Arabic.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
@@ -84,9 +101,58 @@ const cases = [
   },
 ] as const;
 
+/** Control: whether this browser plays the clip on a page without our code. */
+const canPlayBareVideo = async (page: Page, demo: string) => {
+  const bare = await page.context().newPage();
+  await bare.route("**/bare-video", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<video preload="none" muted playsinline><source src="${demo}.mp4" /><source src="${demo}.webm" /></video>`,
+    }),
+  );
+  await bare.goto(new URL("/bare-video", page.url()).href, {
+    waitUntil: "domcontentloaded",
+  });
+  const isPlaying = await bare.locator("video").evaluate(async (node) => {
+    const video = node as HTMLVideoElement;
+    void video.play().catch(() => {});
+    const deadline = performance.now() + 5000;
+    while (video.currentTime === 0 && performance.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    return video.currentTime > 0;
+  });
+  await bare.close();
+  return isPlaying;
+};
+
+test("system theme changes reset the demo to the matching poster", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "system"));
+  await page.goto(localized(pathsConfig.index, "en"));
+  // After the load: Playwright's Firefox drops the emulation on navigation.
+  await page.emulateMedia({ colorScheme: "dark" });
+  const video = page.locator("#product-demo");
+  await expect(video).toHaveAttribute(
+    "poster",
+    "/media/product-demo-dark.webp",
+  );
+  const play = page.getByRole("button", { name: "Play video", exact: true });
+  await play.click();
+  await expect(video).toHaveAttribute("src", /product-demo-dark\.(mp4|webm)$/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(video).toHaveAttribute("poster", "/media/product-demo.webp");
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(video).not.toHaveAttribute("src");
+  await expect(play).toBeVisible();
+});
+
 for (const {
   locale,
   dir,
+  videoTitle,
+  play,
+  pause,
   h1,
   cta,
   faq,
@@ -108,6 +174,70 @@ for (const {
     await page.waitForLoadState("networkidle");
     expect(health.documentLoads()).toBe(1);
     expect(health.errors).toEqual([]);
+  });
+
+  test(`/${locale} reduced motion keeps the poster until keyboard playback`, async ({
+    page,
+    browserName,
+  }) => {
+    // Exercise both saved overrides against the opposite system preference.
+    const theme = locale === "ar" ? "dark" : "light";
+    const demo =
+      theme === "dark" ? "/media/product-demo-dark" : "/media/product-demo";
+    await pinTheme(page, theme);
+    await page.emulateMedia({
+      reducedMotion: "reduce",
+      colorScheme: theme === "dark" ? "light" : "dark",
+    });
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/media/product-demo")) {
+        requests.push(path);
+      }
+    });
+    await page.goto(localized(pathsConfig.index, locale));
+    const video = page.locator("video");
+    // The themed video replaces the empty server one on hydration.
+    await expect(video).toHaveAttribute("poster", `${demo}.webp`);
+    await video.scrollIntoViewIfNeeded();
+    await expect(video).toHaveAccessibleName(videoTitle);
+    await expect(video).toHaveJSProperty("paused", true);
+    const control = page.getByRole("button", { name: play, exact: true });
+    await page.locator("[data-preset]").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await expect.poll(() => requests).toEqual([`${demo}.webp`]);
+    await expect(video).not.toHaveAttribute("src");
+    await page.keyboard.press("Enter");
+    await expect(video).toHaveAttribute(
+      "src",
+      new RegExp(`^${demo}\\.(mp4|webm)$`),
+    );
+    await expect(video).toHaveJSProperty("paused", false);
+    if (await canPlayBareVideo(page, demo)) {
+      // WebKit holds a clip at 0 while it is wholly off screen.
+      await video.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeGreaterThan(0);
+      expect(requests.slice(1).length).toBeGreaterThan(0);
+      for (const path of requests.slice(1))
+        expect([`${demo}.webm`, `${demo}.mp4`]).toContain(path);
+    } else {
+      // Only Playwright's WebKit may lack a media backend.
+      expect(browserName).toBe("webkit");
+      test.info().annotations.push({
+        type: "no media backend",
+        description: "This browser cannot play the clip on an empty page.",
+      });
+    }
+    await expect(video).toHaveJSProperty("muted", true);
+    await expect(video).toHaveJSProperty("loop", true);
+    await expect(page.getByRole("button", { name: pause })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(video).toHaveJSProperty("paused", true);
+    await expect(control).toBeFocused();
   });
 
   // #299: WebKit has no scroll anchoring, so a web font that swaps in after
@@ -187,6 +317,15 @@ for (const {
       await expect(heading).toHaveCount(1);
       await expect(heading).toHaveText(h1);
 
+      // The hero owns the ambient loop, even without reduced motion.
+      await expect(page.locator("#product-demo")).toHaveJSProperty(
+        "paused",
+        true,
+      );
+      await expect(
+        page.locator("#product-demo[src], #product-demo source"),
+      ).toHaveCount(0);
+
       const hero = page.getByRole("region", { name: h1 });
       const primary = hero.getByRole("link", { name: cta, exact: true });
       await expect(primary).toHaveAttribute(
@@ -256,7 +395,15 @@ for (const {
     test("the server-rendered FAQ links its answer to the privacy policy", async ({
       page,
     }) => {
-      await page.getByRole("button", { name: privacyFaq }).click();
+      const question = page.getByRole("button", { name: privacyFaq });
+      // A click before React hydrates the question is lost (WebKit, #971).
+      await expect(async () => {
+        if ((await question.getAttribute("aria-expanded")) !== "true")
+          await question.click();
+        await expect(question).toHaveAttribute("aria-expanded", "true", {
+          timeout: 1000,
+        });
+      }).toPass({ timeout: 20_000 });
       await expect(
         page.locator("#faq").getByRole("link", { name: privacyLink }),
       ).toHaveAttribute(

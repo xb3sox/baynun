@@ -270,6 +270,12 @@
         "support": "Support"
       }
     },
+    "video": {
+      "title": "From a delivery policy to an agent’s answer",
+      "body": "Watch an agent cite the delivery policy, then see a teammate reply to another customer. The interface is shown in Arabic.",
+      "play": "Play video",
+      "pause": "Pause video"
+    },
     "features": {
       "title": "From your website to your first chat",
       "body": "Add your sources, test the answers and see how your team takes over.",
