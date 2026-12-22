@@ -110,6 +110,14 @@ const visitorJourney = async (
     await composer.fill(QUESTION);
     const send = visitor.getByRole("button", { name: t("agents.sendMessage") });
     await expect(send).toBeEnabled();
+    // Move focus with the keyboard after the consent handler has run.
+    await send.press("Shift+Tab");
+    await expect(composer).toBeFocused();
+    // The group's outline is the single focus indicator for the composer.
+    await expect(composer).toHaveCSS("outline-style", "none");
+    await expect(
+      visitor.getByRole("group").filter({ has: composer }),
+    ).toHaveCSS("outline-style", "solid");
     expect(startupRequests).toEqual([]);
     await composer.dispatchEvent("keydown", {
       key: "Enter",
@@ -145,6 +153,27 @@ const visitorJourney = async (
     }
 
     expect(health.documentLoads()).toBe(1);
+    // A quick question is independent of the visitor's unfinished draft.
+    const quick = await context.newPage();
+    await installConsentBannerHandler(quick);
+    await quick.goto(path);
+    const unfinished = quick.getByRole("textbox", {
+      name: t("agents.hostedMessageLabel"),
+    });
+    await unfinished.fill("مسودة خاصة");
+    const quickResponse = quick.waitForResponse((res) =>
+      res.url().endsWith("/chat/stream"),
+    );
+    await quick
+      .getByRole("button", { name: t("agents.hostedSuggestedHelp") })
+      .click();
+    const promptResponse = await quickResponse;
+    expect(promptResponse.request().postData()).not.toContain("مسودة خاصة");
+    await promptResponse.finished();
+    await expect(unfinished).toHaveValue("مسودة خاصة");
+    await expect(unfinished).toBeFocused();
+    await quick.close();
+
     // A new visitor can request a person before asking the AI a question.
     const first = await context.newPage();
     await installConsentBannerHandler(first);

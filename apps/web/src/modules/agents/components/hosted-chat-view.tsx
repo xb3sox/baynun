@@ -539,14 +539,19 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       ? followUps.suggestions
       : [];
 
-  const submit = (text: string) => {
+  const submit = (text: string, source: "composer" | "suggestion") => {
     const value = text.trim();
     // Keep an over-limit draft editable instead of sending it.
     if (!value || isLoading || isEscalating || value.length > MAX_MESSAGE_CHARS)
       return;
+    // Buttons disappear or become disabled during a turn. Return focus
+    // without scrolling the transcript, and clear only what was sent.
+    composerRef.current?.focus({ preventScroll: true });
     void sendMessage({ text: value });
-    setInput("");
+    if (source === "composer") setInput("");
   };
+  const sendDraft = () => submit(input, "composer");
+  const pickSuggestion = (text: string) => submit(text, "suggestion");
 
   const handleEscalate = async () => {
     if (isEscalating || isLoading || handling !== "ai") return;
@@ -663,7 +668,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      submit(input);
+      sendDraft();
     }
   };
 
@@ -792,7 +797,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void regenerate()}
+                onClick={() => {
+                  composerRef.current?.focus({ preventScroll: true });
+                  void regenerate();
+                }}
               >
                 {t("agents.retry")}
               </Button>
@@ -838,7 +846,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                         variant="outline"
                         data-slot="prompt-chip"
                         className="group h-auto min-h-12 w-full max-w-md justify-between gap-3 rounded-xl px-4 py-3 text-start whitespace-normal"
-                        onClick={() => submit(promptText)}
+                        onClick={() => pickSuggestion(promptText)}
                       >
                         <span dir="auto" className="min-w-0 wrap-anywhere">
                           {promptText}
@@ -961,7 +969,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                           viewLabel={t("agents.hostedChoiceView")}
                           buttons={quickReplies.buttons}
                           interactive={quickReplies.interactive}
-                          onPick={submit}
+                          onPick={pickSuggestion}
                         />
                       ) : null}
                     </MessageScrollerContent>
@@ -974,13 +982,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             <FollowUpChips
               label={t("agents.hostedFollowUps")}
               suggestions={followUpList}
-              onPick={(text) => {
-                if (isLoading) return;
-                // The chips go away with the turn: keep focus on the
-                // composer, and keep any draft in it.
-                composerRef.current?.focus();
-                void sendMessage({ text });
-              }}
+              onPick={pickSuggestion}
             />
 
             {handling === "resolved" && conversationId ? (
@@ -1123,7 +1125,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   disabled={
                     !input.trim() || isLoading || isEscalating || isOverLimit
                   }
-                  onClick={() => submit(input)}
+                  onClick={sendDraft}
                 >
                   <Icons.SendHorizontal
                     aria-hidden
