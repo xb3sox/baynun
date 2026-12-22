@@ -173,7 +173,10 @@ test.describe("mobile (375px)", () => {
       const links = navigation.getByRole("link");
       await expect(links).toHaveCount(3);
       for (const link of await links.all()) {
-        expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        // The sheet can be visible before the link reaches its full height.
+        await expect
+          .poll(async () => (await link.boundingBox())?.height ?? 0)
+          .toBeGreaterThanOrEqual(44);
       }
       // Inside the open sheet and not one of the trap's focus guards.
       const isFocusInSheet = () =>
