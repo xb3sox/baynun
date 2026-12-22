@@ -149,13 +149,18 @@ export default async function AdminPage() {
           ) : (
             <>
               <p>{t("home.invoicing.description")}</p>
-              <ul className="list-disc ps-5">
-                {invoicing.problems.map((name) => (
-                  <li key={name}>
-                    <code dir="ltr">{name}</code>
-                  </li>
-                ))}
-              </ul>
+              <details>
+                <summary className="cursor-pointer py-3 font-medium underline underline-offset-4">
+                  {t("home.invoicing.details")}
+                </summary>
+                <ul className="list-disc ps-5 wrap-anywhere">
+                  {invoicing.problems.map((name) => (
+                    <li key={name}>
+                      <code dir="ltr">{name}</code>
+                    </li>
+                  ))}
+                </ul>
+              </details>
               <p>{t("home.invoicing.reviewNote")}</p>
             </>
           )}

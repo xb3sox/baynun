@@ -110,6 +110,17 @@ export function ZidCard({ organizationId }: { organizationId: string }) {
 
   const items = agents.map((agent) => ({ value: agent.id, label: agent.name }));
 
+  if (query.isSuccess && !query.data.configured) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-3">
+        <h3 className="text-sm font-medium">{t("integrations.zid.title")}</h3>
+        <span className="text-muted-foreground text-sm">
+          {t("integrations.zid.unconfigured")}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <SettingsCard>
       <SettingsCardHeader>
@@ -139,10 +150,6 @@ export function ZidCard({ organizationId }: { organizationId: string }) {
               {t("channels.retry")}
             </Button>
           </div>
-        ) : !query.data.configured ? (
-          <p className="text-muted-foreground text-sm">
-            {t("integrations.zid.unconfigured")}
-          </p>
         ) : !connected ? (
           <div>
             <Button

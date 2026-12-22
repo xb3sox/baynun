@@ -43,6 +43,7 @@
     "rss": "RSS feed"
   },
   "blog": {
+    "guides": "Explore Baynun guides",
     "label": "Blog",
     "title": "News and updates about the platform",
     "description": "Product news and updates from the Baynun team.",
@@ -77,7 +78,7 @@
     },
     "hero": {
       "eyebrow": "AI customer service, Arabic first",
-      "title": "Customers ask. Baynun answers in Arabic.",
+      "title": "Your answers, their language.",
       "primaryCta": "Create your agent",
       "secondaryCta": "See how it works",
       "trust": {
@@ -86,7 +87,7 @@
         "languages": "Arabic and English",
         "noCode": "No coding"
       },
-      "lede": "Your agent answers from your website and shows the source. Your team can step in at any time.",
+      "lede": "Baynun’s AI answers in Arabic and English from your store’s content. Customers see the source. Your team can step in anytime.",
       "example": "Sample store conversation"
     },
     "demo": {
@@ -434,7 +435,7 @@
     "description": "Articles and answers from {{name}}.",
     "heading": "How can we help?",
     "searchLabel": "Search the help center",
-    "searchPlaceholder": "Search articles and questions",
+    "searchPlaceholder": "Search help",
     "searchSubmit": "Search",
     "results": "Results for “{{query}}”",
     "noResults": "Nothing matched your search. Try other words.",

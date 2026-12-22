@@ -10,8 +10,9 @@
       "customers": "The number of customers for your SaaS."
     },
     "invoicing": {
+      "details": "Missing seller settings",
       "title": "Tax invoicing is off",
-      "description": "The seller profile is incomplete, so no tax invoices are generated. Payments still work. Set these environment variables (see docs/OPERATIONS.md) and restart:",
+      "description": "Payments still work. Complete the seller details and restart the service to issue tax invoices.",
       "enabledTitle": "Tax invoicing is on",
       "enabledDescription": "A tax invoice (ZATCA phase 1 format) is generated for each confirmed payment. Have an accountant or ZATCA review the invoices before real use.",
       "reviewNote": "An accountant or ZATCA review is required before real use."

@@ -93,6 +93,14 @@ export default async function BlogPage({
           <p role="status" className="text-muted-foreground">
             {t("blog.empty")}
           </p>
+          {!tag && (
+            <TurboLink
+              className="text-primary inline-flex min-h-11 items-center underline underline-offset-4"
+              href={pathsConfig.marketing.docs.index}
+            >
+              {t("blog.guides")}
+            </TurboLink>
+          )}
           {tag && (
             <TurboLink
               href={pathsConfig.marketing.blog.index}
