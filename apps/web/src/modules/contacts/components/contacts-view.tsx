@@ -6,9 +6,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Card } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
@@ -90,6 +91,8 @@ function Contacts({
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const contactError = useContactError();
+  const filterId = useId();
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<FilterDraft>(EMPTY_DRAFT);
   const [segmentId, setSegmentId] = useState<string | undefined>();
   const [dialog, setDialog] = useState<
@@ -109,6 +112,8 @@ function Contacts({
     () => ({ segmentId, filter }),
     [segmentId, filter],
   );
+  // Search and segment stay visible. Count only applied rules in the disclosure.
+  const ruleCount = Object.keys(filter).filter((key) => key !== "q").length;
   const hasFilters =
     Boolean(segmentId) || !isEmptyFilter(toContactFilter(draft));
 
@@ -255,10 +260,33 @@ function Contacts({
             </Button>
           ) : null}
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={expanded}
+          aria-controls={filterId}
+          className="min-h-11 sm:hidden"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {t("contacts.filters.label")}
+          {ruleCount > 0 && (
+            <span className="bg-primary text-primary-foreground min-w-5 rounded-full px-1 text-xs leading-5 tabular-nums">
+              {ruleCount}
+            </span>
+          )}
+          <Icons.ChevronDown
+            aria-hidden
+            className={cn("ms-auto", expanded && "rotate-180")}
+          />
+        </Button>
         <div
+          id={filterId}
           role="group"
           aria-label={t("contacts.filters.label")}
-          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+          className={cn(
+            "flex-col gap-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end",
+            expanded ? "flex" : "hidden",
+          )}
         >
           <FilterSelect
             id="contacts-channel"
