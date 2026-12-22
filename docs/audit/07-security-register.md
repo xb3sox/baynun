@@ -11,10 +11,10 @@ This is the register that step 2 of the [security findings process](../runbooks/
 | Severity | Open | Closed or accepted |
 | -------- | ---- | ------------------ |
 | P0       | 0    | 2                  |
-| P1       | 1    | 16                 |
+| P1       | 0    | 17                 |
 | P2       | 3    | 10                 |
 
-- **Open P1:** #459 (inbound email webhook can be used as a mail relay), labelled `release-blocker` and `security`; fix in #470. #460 (XLSX) is closed by #469 and #474 (CSV) by #484.
+- **Open P1:** none. #459 (inbound email webhook can be used as a mail relay) is closed by #470, #460 (XLSX) is closed by #469 and #474 (CSV) by #484.
 - **Not run yet:** the staging scan (Strix or equivalent). It needs staging (#134, blocked on the hosting decision #135). Add its findings here when it runs.
 - **Dependencies:** `pnpm audit:deps` on `db4004b` exits 0: 0 high or critical, 38 low or moderate. #490 (closes #461) clears the 16 on `hono`, `@hono/node-server` and `nodemailer`, leaving 22 low or moderate. #537 clears the in-major ones: `pnpm audit --prod` now lists 5 low or moderate, and plain `pnpm audit` adds 7 dev-only (6 `toml` highs, 1 `uuid` moderate); every one left needs a major bump (section 5). #541 clears those: `pnpm audit --prod` lists none, and plain `pnpm audit` lists only 3 dev-only `css-what` moderates (section 5). #731 clears those: plain `pnpm audit` lists none.
 
