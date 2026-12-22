@@ -683,7 +683,7 @@ function ConversationsCard({
               <li key={row.id}>
                 <Link
                   href={hrefFor(row.id)}
-                  className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2"
+                  className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
                 >
                   <ChannelIcon channel={row.channel} />
                   <span className="min-w-0 flex-1 truncate">
@@ -736,7 +736,7 @@ function LeadsCard({
             <li key={row.id}>
               <Link
                 href={hrefFor(row.id)}
-                className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2"
+                className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
               >
                 <span dir="auto" className="min-w-0 flex-1 truncate">
                   {row.interest || contactLabel(row, t("contacts.guest"))}
@@ -777,7 +777,7 @@ function AppointmentsCard({
             <li key={row.id}>
               <Link
                 href={href}
-                className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2"
+                className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
               >
                 <Icons.Calendar aria-hidden className="size-4 shrink-0" />
                 <span dir="auto" className="min-w-0 flex-1 truncate">

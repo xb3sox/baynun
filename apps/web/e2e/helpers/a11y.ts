@@ -155,6 +155,170 @@ const findLowContrastControls = (page: Page) =>
     return failures;
   });
 
+/** More stops than any page has: reaching it means focus never left a loop. */
+const MAX_TAB_STOPS = 250;
+/** Fewer stops than any real page has (skip link, logo, nav). */
+const MIN_TAB_STOPS = 3;
+
+/**
+ * Keyboard pass (#946, WCAG 2.1.2, 2.4.3, 2.4.7): Tabs through the whole page
+ * from the top and lists every stop that shows no focus indicator (a solid
+ * outline of 2 px or more, or an outline or shadow that appears on focus on
+ * the element or a near ancestor), sits off screen, or holds focus. Fails
+ * with "trap" when focus never leaves the page or loops early.
+ */
+export const findKeyboardIssues = async (page: Page) => {
+  const issues: string[] = [];
+  let last = "the page start";
+  // `load` fires before React finishes hydrating streamed dashboards: a Tab
+  // pressed while client components swap in (a Modal trigger turning from
+  // Drawer into Dialog, say) can drop focus to <body>. Start once the DOM
+  // has been quiet for a moment.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let timer = setTimeout(done, 500);
+        const cap = setTimeout(done, 10_000);
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(done, 500);
+        });
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+        });
+        function done() {
+          observer.disconnect();
+          clearTimeout(timer);
+          clearTimeout(cap);
+          resolve();
+        }
+      }),
+  );
+  await page.evaluate(() => {
+    // blur() keeps Chrome's sequential focus starting point where focus
+    // was (an autofocused composer, say), so the first Tab would start
+    // mid-page. Focusing an untabbable anchor at the top of <body> moves
+    // that starting point to the page's start.
+    const anchor = document.createElement("span");
+    anchor.tabIndex = -1;
+    document.body.prepend(anchor);
+    anchor.focus({ preventScroll: true });
+    // Smooth scrolling would leave a stop mid-scroll when it is measured.
+    document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo(0, 0);
+    // Rings that fade in (`transition-all`) would read as missing when
+    // measured right after Tab. Transitions only: some UI waits for an
+    // `animationend` before it becomes focusable. A constructed sheet is
+    // not subject to CSP.
+    const still = new CSSStyleSheet();
+    still.replaceSync("*,*::before,*::after{transition:none!important}");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+  });
+
+  for (let stop = 0; stop < MAX_TAB_STOPS; stop++) {
+    await page.keyboard.press("Tab");
+    const result = await page.evaluate((index) => {
+      const element = document.activeElement;
+      if (!element || element === document.body)
+        return { end: true, on: element ? "body" : "nothing" };
+      // Focus is inside an embedded frame (widget preview): its own document.
+      if (element.tagName === "IFRAME") return { end: false };
+      const seen = element.getAttribute("data-e2e-tab-stop");
+      const name = `${element.tagName.toLowerCase()} "${(
+        element.getAttribute("aria-label") ??
+        (element as HTMLElement).innerText ??
+        ""
+      )
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 30)}"`;
+      // Back on a stop already seen: the walk wrapped. Back at the first
+      // stop is the page's natural end; anywhere else, focus looped early.
+      if (seen !== null) {
+        const at = Number(seen);
+        // Date and time inputs take one Tab per segment (hour, minute,
+        // AM/PM) while staying the active element: not a trap.
+        const segmented =
+          element instanceof HTMLInputElement &&
+          /^(date|time|datetime-local|month|week)$/.test(element.type);
+        if (segmented && at === index - 1) {
+          element.setAttribute("data-e2e-tab-stop", String(index));
+          return { end: false };
+        }
+        return { end: true, stuck: at === index - 1, looped: at > 0, name };
+      }
+      element.setAttribute("data-e2e-tab-stop", String(index));
+
+      const chain: Element[] = [];
+      for (
+        let node: Element | null = element;
+        node && chain.length < 4;
+        node = node.parentElement
+      ) {
+        chain.push(node);
+      }
+      // A solid outline of 2 px or more, or a box-shadow ring.
+      const look = () =>
+        chain.map((node) => {
+          const style = getComputedStyle(node);
+          const outline =
+            style.outlineStyle !== "none" &&
+            style.outlineStyle !== "auto" &&
+            parseFloat(style.outlineWidth) >= 2
+              ? `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`
+              : "";
+          return { outline, shadow: style.boxShadow };
+        });
+      const focused = look();
+      (element as HTMLElement).blur();
+      const blurred = look();
+      (element as HTMLElement).focus();
+      const visible =
+        !!focused[0]?.outline ||
+        focused.some(
+          ({ outline, shadow }, i) =>
+            (!!outline && outline !== blurred[i]?.outline) ||
+            (shadow !== "none" && shadow !== blurred[i]?.shadow),
+        );
+
+      const box = element.getBoundingClientRect();
+      const onScreen =
+        box.width > 0 &&
+        box.height > 0 &&
+        box.bottom > 0 &&
+        box.right > 0 &&
+        box.top < window.innerHeight &&
+        box.left < window.innerWidth;
+      return {
+        end: false,
+        name,
+        visible,
+        onScreen,
+      };
+    }, stop);
+
+    if (result.end) {
+      // Focus never reached the page (or barely): the walk proved nothing.
+      if (stop < MIN_TAB_STOPS)
+        issues.push(
+          `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
+        );
+      if (result.stuck) issues.push(`stuck on ${result.name}`);
+      else if (result.looped)
+        issues.push(`trap: focus looped back to ${result.name}`);
+      return issues;
+    }
+    if (result.visible === false)
+      issues.push(`no focus indicator: ${result.name}`);
+    if (result.onScreen === false) issues.push(`off screen: ${result.name}`);
+    if (result.name) last = result.name;
+  }
+  issues.push(`trap: focus still on the page after ${MAX_TAB_STOPS} stops`);
+  return issues;
+};
+
 /**
  * Visible Latin words on the page, outside code, inputs, `<bdi>`, `dir="ltr"`,
  * `translate="no"` and Unicode isolates (user data, emails, numbers).

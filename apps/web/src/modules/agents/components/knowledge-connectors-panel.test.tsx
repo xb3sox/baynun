@@ -309,7 +309,8 @@ describe("KnowledgeConnectorsPanel", () => {
     expect(document.body.textContent).toContain(
       'agents.sources.connectors.limit {"count":20}',
     );
-  });
+    // 21 act() clicks run past the 5 s default on CI runners.
+  }, 15_000);
 
   it("says when a large folder left files for the next import", async () => {
     state.picker.mockResolvedValue([

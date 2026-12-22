@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 import { localized } from "../constants";
-import { checkRoute, openRoute, pinTheme } from "../helpers/a11y";
+import {
+  checkRoute,
+  findKeyboardIssues,
+  openRoute,
+  pinTheme,
+} from "../helpers/a11y";
 import {
   checkReducedMotion,
   checkReflow,
@@ -55,6 +60,25 @@ for (const { locale, dir } of MATRIX_LOCALES) {
       });
     }
   }
+}
+
+// Keyboard pass (#946): Tab through every public page, both languages.
+for (const { locale } of MATRIX_LOCALES) {
+  test(`${locale} public routes: every Tab stop shows focus, no trap`, async ({
+    page,
+  }) => {
+    test.setTimeout(publicRoutes.length * 60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const route of publicRoutes) {
+      await test.step(route.name, async () => {
+        const label = `${locale}-${route.name}`;
+        await openRoute(page, route, locale, label);
+        expect
+          .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
+          .toEqual([]);
+      });
+    }
+  });
 }
 
 const HERO_CTA = { ar: "أنشئ وكيلك", en: "Create your agent" } as const;

@@ -60,7 +60,7 @@ export function ConversationRow({
         className={cn(
           // Mirsal rows (#271): inset tiles on the list, no hairline between
           // them; the open conversation is the one indigo-tinted tile.
-          "group/row hover:bg-muted focus-visible:outline-ring mx-2 flex h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+          "group/row hover:bg-muted focus-visible:outline-ring mx-2 flex h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
           selected && "bg-accent hover:bg-accent",
         )}
       >

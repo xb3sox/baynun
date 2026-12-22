@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { checkRoute, openRoute, pinTheme } from "../helpers/a11y";
+import {
+  checkRoute,
+  findKeyboardIssues,
+  openRoute,
+  pinTheme,
+} from "../helpers/a11y";
 import { seedContactConversation } from "../helpers/database";
 import {
   checkReducedMotion,
@@ -91,6 +96,28 @@ for (const { locale } of MATRIX_LOCALES) {
       });
     });
   }
+}
+
+// Keyboard pass (#946): Tab through every dashboard page, both languages.
+for (const { locale } of MATRIX_LOCALES) {
+  test(`${locale} dashboard routes: every Tab stop shows focus, no trap`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await withWorkspace(page, "keyboard", async (workspace) => {
+      const routes = await seedRoutes(page, workspace);
+      test.setTimeout(routes.length * 60_000);
+      for (const route of routes) {
+        await test.step(route.name, async () => {
+          const label = `${locale}-${route.name}`;
+          await openRoute(page, route, locale, label);
+          expect
+            .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
+            .toEqual([]);
+        });
+      }
+    });
+  });
 }
 
 /**

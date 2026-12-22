@@ -20,7 +20,13 @@ export default function GlobalNotFound() {
   return (
     <BaseLayout locale={appConfig.locale}>
       <Providers locale={appConfig.locale}>
-        <NotFound locale={appConfig.locale} />
+        <main
+          id="main"
+          tabIndex={-1}
+          className="flex w-full flex-1 flex-col outline-none"
+        >
+          <NotFound locale={appConfig.locale} />
+        </main>
       </Providers>
     </BaseLayout>
   );

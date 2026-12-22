@@ -191,15 +191,18 @@ function Toaster({
   children,
   toastManager = toast,
   portal,
+  viewport,
   ...props
 }: ToastPrimitive.Provider.Props & {
   portal?: ToastPrimitive.Portal.Props;
+  /** Viewport props, e.g. a localized `aria-label` for its region. */
+  viewport?: ToastPrimitive.Viewport.Props;
 }) {
   return (
     <ToastProvider toastManager={toastManager} {...props}>
       {children}
       <ToastPortal {...portal}>
-        <ToastViewport>
+        <ToastViewport {...viewport}>
           <ToastList />
         </ToastViewport>
       </ToastPortal>
