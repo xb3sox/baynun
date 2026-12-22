@@ -39,8 +39,8 @@ export const WIN_BACK_BATCH_SIZE = 50;
 /** The opt-out topic the unsubscribe link writes. */
 export const WIN_BACK_TOPIC = "win_back";
 
-const KEY_SALT = "wasil-billing-email-token";
-const KEY_INFO = "wasil-billing-email-v1";
+const KEY_SALT = "baynun-billing-email-token";
+const KEY_INFO = "baynun-billing-email-v1";
 /** Members who manage billing, as for the other billing emails. */
 const BILLING_ROLES = ["owner", "admin"];
 

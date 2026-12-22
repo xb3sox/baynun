@@ -1891,7 +1891,7 @@
       "rotateError": "Couldn't rotate the secret. Try again.",
       "restricted": "Only workspace owners and admins can see or rotate the secret.",
       "guideTitle": "Sign your logged-in users",
-      "guideBody": "Keep the secret on your server. Sign each user's ID there, then pass the ID and signature to the widget. A missing or wrong signature means the visitor chats anonymously. On login or logout, reload the page or call window.WasilWidget.reset().",
+      "guideBody": "Keep the secret on your server. Sign each user's ID there, then pass the ID and signature to the widget. A missing or wrong signature means the visitor chats anonymously. On login or logout, reload the page or call window.BaynunWidget.reset().",
       "guideLabel": "Signing example",
       "copyGuide": "Copy signing example"
     }

@@ -74,7 +74,7 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 export const MAILBOX_OAUTH_STATE_TTL_SECONDS = STATE_TTL_MS / 1000;
 
 // Frozen HKDF label: changing it invalidates in-flight sign-ins only.
-const STATE_KEY_INFO = "wasil-mailbox-oauth-state-v1";
+const STATE_KEY_INFO = "baynun-mailbox-oauth-state-v1";
 
 let enabledTestOverride: boolean | null = null;
 let configTestOverride: MailboxOAuthConfig | null | undefined;

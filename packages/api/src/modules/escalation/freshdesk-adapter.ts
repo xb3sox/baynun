@@ -37,12 +37,12 @@ export interface FreshdeskConfig {
   apiKey: string;
   /**
    * Freshdesk automation webhooks are not signed: the rule sends this shared
-   * secret in the `X-Wasil-Webhook-Secret` header instead.
+   * secret in the `X-Baynun-Webhook-Secret` header instead.
    */
   webhookSecret?: string;
 }
 
-export const FRESHDESK_SECRET_HEADER = "x-wasil-webhook-secret";
+export const FRESHDESK_SECRET_HEADER = "x-baynun-webhook-secret";
 
 const VENDOR = "Freshdesk";
 // Freshdesk enums: status 2 = Open, priority 1 = Low, source 7 = Chat.
@@ -165,7 +165,7 @@ export function createFreshdeskEscalationAdapter(
         status: STATUS_OPEN,
         priority: PRIORITY_LOW,
         source: SOURCE_CHAT,
-        tags: ["wasil_handoff"],
+        tags: ["baynun_handoff"],
         ...requester,
       });
       // The ticket exists already: a file Freshdesk refuses is logged, not

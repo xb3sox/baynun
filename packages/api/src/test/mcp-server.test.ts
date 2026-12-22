@@ -195,7 +195,7 @@ describe("MCP server (issue #591)", () => {
 
   it("refuses requests without a valid key", async () => {
     expect((await mcp(null, "tools/list")).status).toBe(401);
-    expect((await mcp(`wasil_${"x".repeat(43)}`, "tools/list")).status).toBe(
+    expect((await mcp(`baynun_${"x".repeat(43)}`, "tools/list")).status).toBe(
       401,
     );
   });

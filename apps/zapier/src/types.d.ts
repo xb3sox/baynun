@@ -42,7 +42,7 @@ export interface Bundle {
   cleanedRequest?: unknown;
   /**
    * REST hooks: the request as received. Zapier prefixes header names with
-   * `Http-` (`Http-X-Wasil-Signature`); `content` is the raw body.
+   * `Http-` (`Http-X-Baynun-Signature`); `content` is the raw body.
    */
   rawRequest?: { headers?: Record<string, string>; content?: string };
 }

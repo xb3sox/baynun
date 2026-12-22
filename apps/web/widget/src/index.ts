@@ -109,10 +109,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 declare global {
   interface Window {
-    WasilWidgetConfig?: EmbedConfig;
-    __wasilWidget?: boolean;
+    BaynunWidgetConfig?: EmbedConfig;
+    __baynunWidget?: boolean;
     /** Public API (#514): `reset()` on login or logout of the site's user. */
-    WasilWidget?: { reset: () => void };
+    BaynunWidget?: { reset: () => void };
   }
 }
 
@@ -155,17 +155,17 @@ const isSmall = () => window.matchMedia("(max-width: 480px)").matches;
 const script = document.currentScript as HTMLScriptElement | null;
 
 function boot() {
-  if (window.__wasilWidget) return;
-  const embed = window.WasilWidgetConfig ?? {};
+  if (window.__baynunWidget) return;
+  const embed = window.BaynunWidgetConfig ?? {};
   const attr = (name: string) =>
     script?.getAttribute(`data-${name}`) ?? undefined;
   const configuredId = attr("agent-id") ?? embed.agentId;
   if (!configuredId) return;
   const agentId: string = configuredId;
-  window.__wasilWidget = true;
+  window.__baynunWidget = true;
   // Set once the panel logic exists; before that there is nothing to drop.
   let resetVisitor: (() => void) | null = null;
-  window.WasilWidget = {
+  window.BaynunWidget = {
     reset: () => resetVisitor?.(),
   };
 
@@ -183,9 +183,9 @@ function boot() {
   const api = `${host}/api/widget/${encodeURIComponent(agentId)}`;
   // Read live: the site may log in, out or switch users without a reload.
   const identity = trackIdentity(() => ({
-    userId: attr("user-id") ?? window.WasilWidgetConfig?.identity?.userId,
+    userId: attr("user-id") ?? window.BaynunWidgetConfig?.identity?.userId,
     signature:
-      attr("user-signature") ?? window.WasilWidgetConfig?.identity?.signature,
+      attr("user-signature") ?? window.BaynunWidgetConfig?.identity?.signature,
   }));
 
   const start = () => {
@@ -262,8 +262,8 @@ function boot() {
     let callId = "";
 
     // ── Shell: host element, shadow root, launcher ──
-    document.getElementById("wasil-widget-root")?.remove();
-    const hostEl = h("div", "", { id: "wasil-widget-root" });
+    document.getElementById("baynun-widget-root")?.remove();
+    const hostEl = h("div", "", { id: "baynun-widget-root" });
     // Open root: assistive tech and automated tests can reach inside; isolation
     // comes from the shadow boundary itself, not from hiding the tree.
     const shadow = hostEl.attachShadow({ mode: "open" });

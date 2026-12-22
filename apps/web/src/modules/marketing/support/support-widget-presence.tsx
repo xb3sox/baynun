@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 
 /** The element widget.js mounts its launcher in (apps/web/widget/src/index.ts). */
-const WIDGET_ROOT_ID = "wasil-widget-root";
+const WIDGET_ROOT_ID = "baynun-widget-root";
 /** Set by widget.js once it boots; later copies of the script then do nothing. */
-const BOOT_FLAG = "__wasilWidget";
+const BOOT_FLAG = "__baynunWidget";
 /** The script support-widget.tsx renders. */
 const WIDGET_SRC = "/widget.js";
 

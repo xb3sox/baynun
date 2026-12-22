@@ -10,8 +10,8 @@
  *   event is retried after a crash, nor on the events its own or other
  *   rules' actions cause (no second canned reply for one change).
  * - Loop guard: before a rule's actions the transaction sets
- *   `wasil.automation_chain` to the event's chain plus the rule, and
- *   `wasil.automation_root` to the event's root; events its actions cause
+ *   `baynun.automation_chain` to the event's chain plus the rule, and
+ *   `baynun.automation_root` to the event's root; events its actions cause
  *   carry both, and a rule never runs on an event whose chain names it.
  *   Chains are also capped in length.
  * - A finished event is deleted; the run log keeps what each rule did.
@@ -213,7 +213,7 @@ async function runRule(
     // Events this rule's actions cause name it (and the chain so far) and
     // the root change.
     await tx.execute(
-      sql`select set_config('wasil.automation_chain', ${[...event.ruleChain, ruleId].join(",")}, true), set_config('wasil.automation_root', ${rootEventId}, true)`,
+      sql`select set_config('baynun.automation_chain', ${[...event.ruleChain, ruleId].join(",")}, true), set_config('baynun.automation_root', ${rootEventId}, true)`,
     );
     // The conversation row first, like every inbox writer (then the audit
     // lock), so rule actions and staff actions serialise without deadlock.

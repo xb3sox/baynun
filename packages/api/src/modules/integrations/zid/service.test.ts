@@ -277,8 +277,8 @@ describe("Zid store API", () => {
       event: "product.update",
       target_url:
         "https://app.example/api/integrations/zid/webhook?event=product.update&store=3",
-      original_id: "wasil-product.update",
-      username: "wasil",
+      original_id: "baynun-product.update",
+      username: "baynun",
       password: WEBHOOK_SECRET,
     });
   });
@@ -415,7 +415,7 @@ describe("Zid webhook authorization", () => {
       ),
     ).toBe(true);
     expect(zidWebhookAuthorization(WEBHOOK_SECRET)).toBe(
-      `Basic ${Buffer.from(`wasil:${WEBHOOK_SECRET}`).toString("base64")}`,
+      `Basic ${Buffer.from(`baynun:${WEBHOOK_SECRET}`).toString("base64")}`,
     );
   });
 

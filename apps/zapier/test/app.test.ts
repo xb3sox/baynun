@@ -53,7 +53,9 @@ function signedBundle(payload: unknown, secret = "whsec_fixture"): Bundle {
   return bundle({
     subscribeData: { id: "hook_fixture", secret },
     rawRequest: {
-      headers: { "Http-X-Wasil-Signature": signDelivery(now, secret, content) },
+      headers: {
+        "Http-X-Baynun-Signature": signDelivery(now, secret, content),
+      },
       content,
     },
     cleanedRequest: payload,
@@ -191,7 +193,7 @@ describe("Baynun Zapier app (issue #495)", () => {
 
     // Zapier passes headers with an `Http-` prefix.
     await expect(
-      deliver({ "Http-X-Wasil-Signature": signDelivery(now, secret, body) }),
+      deliver({ "Http-X-Baynun-Signature": signDelivery(now, secret, body) }),
     ).resolves.toEqual([
       expect.objectContaining({ id: "evt_signed", leadId: "lead_1" }),
     ]);
@@ -200,20 +202,20 @@ describe("Baynun Zapier app (issue #495)", () => {
     const refused = [
       deliver({}),
       deliver({
-        "Http-X-Wasil-Signature": signDelivery(now, "whsec_other", body),
+        "Http-X-Baynun-Signature": signDelivery(now, "whsec_other", body),
       }),
       deliver(
-        { "Http-X-Wasil-Signature": signDelivery(now, secret, body) },
+        { "Http-X-Baynun-Signature": signDelivery(now, secret, body) },
         forged,
       ),
       deliver({
-        "Http-X-Wasil-Signature": signDelivery(
+        "Http-X-Baynun-Signature": signDelivery(
           now - SIGNATURE_TOLERANCE_SECONDS - 60,
           secret,
           body,
         ),
       }),
-      deliver({ "Http-X-Wasil-Signature": "t=abc,v1=nothex" }),
+      deliver({ "Http-X-Baynun-Signature": "t=abc,v1=nothex" }),
     ];
     for (const result of refused) await expect(result).resolves.toEqual([]);
 

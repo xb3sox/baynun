@@ -123,7 +123,7 @@ describe("keyed hash chain", () => {
     };
     const unkeyed = createHash("sha256")
       .update(
-        `wasil-audit-v1:${JSON.stringify({
+        `baynun-audit-v1:${JSON.stringify({
           ...forged,
           createdAt: forged.createdAt.toISOString(),
         })}`,
@@ -164,7 +164,7 @@ describe("append-only trigger", () => {
       appendOnlyError(
         db.transaction(async (tx) => {
           await tx.execute(
-            sql`SELECT set_config('wasil.audit_purge', 'on', true)`,
+            sql`SELECT set_config('baynun.audit_purge', 'on', true)`,
           );
           await fn(tx);
         }),

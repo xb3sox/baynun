@@ -75,8 +75,8 @@ function escapeHtml(text: string): string {
  * key with neither the auth layer, visitor tokens nor the Chatwoot webhook.
  * Changing the labels invalidates every unsubscribe link already emailed.
  */
-const UNSUBSCRIBE_KEY_SALT = "wasil-unsubscribe-token";
-const UNSUBSCRIBE_KEY_INFO = "wasil-unsubscribe-v1";
+const UNSUBSCRIBE_KEY_SALT = "baynun-unsubscribe-token";
+const UNSUBSCRIBE_KEY_INFO = "baynun-unsubscribe-v1";
 
 let unsubscribeKey: Buffer | null = null;
 

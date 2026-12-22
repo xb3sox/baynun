@@ -4,7 +4,7 @@
  * sharing a browser keep their own state.
  */
 export const changelogSeenKey = (userId: string) =>
-  `wasil:changelog-seen:${userId}`;
+  `baynun:changelog-seen:${userId}`;
 
 /** True when the newest entry is newer than the user's last visit. */
 export const hasUnreadChangelog = (
