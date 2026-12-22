@@ -91,6 +91,26 @@ export const InvoiceDocument = ({
   const issueDate = riyadhDate(invoice.issuedAt);
   const supplyDate = riyadhDate(invoice.suppliedAt);
   const { seller } = invoice;
+  const charges = (line: TaxInvoiceDetailResponse["lines"][number]) =>
+    [
+      { key: "quantity", value: <Ltr>{line.quantity}</Ltr> },
+      {
+        key: "unitPrice",
+        value: <Money halalas={line.unitPrice} labels={labels} />,
+      },
+      {
+        key: "vatRate",
+        value: <Ltr>{formatRate(line.vatRateBasisPoints)}</Ltr>,
+      },
+      {
+        key: "vatAmount",
+        value: <Money halalas={line.vatAmount} labels={labels} />,
+      },
+      {
+        key: "lineTotal",
+        value: <Money halalas={line.lineTotal} labels={labels} />,
+      },
+    ] as const;
 
   return (
     <article
@@ -224,8 +244,38 @@ export const InvoiceDocument = ({
         </section>
       </div>
 
+      {/* Keep each charge beside its label on phones. Print retains the full table. */}
+      <ul className="divide-y rounded-lg border px-3 md:hidden print:hidden">
+        {lines.map((line) => (
+          <li key={line.id} className="py-4 text-sm wrap-anywhere">
+            <p className="font-semibold" dir="auto">
+              {line.descriptionAr}
+            </p>
+            {line.descriptionEn && (
+              <p className="text-muted-foreground text-xs">
+                <bdi lang="en" dir="ltr">
+                  {line.descriptionEn}
+                </bdi>
+              </p>
+            )}
+            <dl className="mt-4 flex flex-col gap-3">
+              {charges(line).map(({ key, value }) => (
+                <div
+                  key={key}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 last:border-t last:pt-3 last:font-semibold"
+                >
+                  <dt>
+                    <Label k={key} labels={labels} />
+                  </dt>
+                  <dd className="tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
       <div
-        className="overflow-x-auto print:overflow-visible"
+        className="hidden overflow-x-auto md:block print:block print:overflow-visible"
         role="region"
         aria-labelledby="invoice-title"
       >
@@ -268,21 +318,11 @@ export const InvoiceDocument = ({
                     </span>
                   )}
                 </td>
-                <td className="px-2 py-2 text-end">
-                  <Ltr>{line.quantity}</Ltr>
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Money halalas={line.unitPrice} labels={labels} />
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Ltr>{formatRate(line.vatRateBasisPoints)}</Ltr>
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Money halalas={line.vatAmount} labels={labels} />
-                </td>
-                <td className="py-2 ps-2 text-end">
-                  <Money halalas={line.lineTotal} labels={labels} />
-                </td>
+                {charges(line).map(({ key, value }) => (
+                  <td key={key} className="px-2 py-2 text-end last:pe-0">
+                    {value}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
