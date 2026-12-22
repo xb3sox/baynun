@@ -1,5 +1,7 @@
 # Competitor naming review (#124)
 
+> Written before the rename: «واصل» here is the former name. Use «بَيْنُون» (Baynun) in any copy taken from this page.
+
 Purpose: rules for naming competitors in public copy. Last reviewed: 2026-12-15.
 
 **Status:** DRAFT for the owner and counsel. An agent made this first pass. It
