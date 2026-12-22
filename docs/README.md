@@ -1,6 +1,6 @@
 # Docs index
 
-Purpose: every doc in the repo in one table, so the owner and agents find the one current answer fast. Last reviewed: 2026-12-15.
+Purpose: every doc in the repo in one table, so the owner and agents find the one current answer fast. Last reviewed: 2026-12-22.
 
 - **Status:** `current` = true today, kept up to date · `reference` = background or a point-in-time review, read with care · `archived` = historical, in [`archive/`](./archive/), with a banner naming what replaced it.
 - **Owner:** `Owner` = the product owner decides and approves · `Eng` = kept true by whoever changes the code (agents included).
@@ -9,18 +9,15 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 
 ## Product
 
-| File                                          | Purpose                                                          | Owner | Status    |
-| --------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
-| [PRD.md](../PRD.md)                           | Product requirements: users, scope, success metrics              | Owner | current   |
-| [ROADMAP.md](../ROADMAP.md)                   | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
-| [DECISIONS.md](./DECISIONS.md)                | Dated log of owner decisions and ADRs                            | Owner | current   |
-| [FEATURE_MATRIX.md](./FEATURE_MATRIX.md)      | What the base provides vs what Baynun builds, by phase           | Eng   | reference |
-| [JOURNEYS.md](./JOURNEYS.md)                  | Core user journeys as sequence diagrams                          | Owner | reference |
-| [UX_SPEC.md](./UX_SPEC.md)                    | Screen inventory and UX rules                                    | Owner | reference |
-| [DESIGN.md](./DESIGN.md)                      | Design system: tokens, type, motion, components                  | Eng   | current   |
-| [BRAND.md](./BRAND.md)                        | Name, voice, terms and copy rules                                | Owner | current   |
-| [i18n glossary](../packages/i18n/GLOSSARY.md) | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
-| [plans/BACKLOG.md](./plans/BACKLOG.md)        | Proposed phase 2–4 backlog (the board is the live list)          | Owner | reference |
+| File                                                 | Purpose                                                          | Owner | Status    |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
+| [PRD.md](../PRD.md)                                  | Product requirements: users, scope, success metrics              | Owner | current   |
+| [ROADMAP.md](../ROADMAP.md)                          | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
+| [DECISIONS.md](./DECISIONS.md)                       | Dated log of owner decisions and ADRs                            | Owner | current   |
+| [DESIGN.md](./DESIGN.md)                             | Design system: tokens, type, motion, components                  | Eng   | current   |
+| [BRAND.md](./BRAND.md)                               | Name, voice, terms and copy rules                                | Owner | current   |
+| [i18n glossary](../packages/i18n/GLOSSARY.md)        | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
+| [design/product-video.md](./design/product-video.md) | Product video storyboard and recording rules                     | Owner | current   |
 
 ## Engineering
 
@@ -35,13 +32,10 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [SECURITY.md](../SECURITY.md)                                                                       | Security policy, reporting and controls                     | Eng   | current   |
 | [TESTING.md](../TESTING.md)                                                                         | Test layers and evaluation strategy                         | Eng   | current   |
 | [QUALITY_GATES.md](./QUALITY_GATES.md)                                                              | CI gates and measured baselines                             | Eng   | current   |
-| [DEFINITION_OF_DONE.md](./DEFINITION_OF_DONE.md)                                                    | What "done" means for an issue                              | Eng   | current   |
-| [VERIFICATION.md](./VERIFICATION.md)                                                                | Evidence rules for claiming work is done                    | Eng   | current   |
-| [GITHUB_GOVERNANCE.md](./GITHUB_GOVERNANCE.md)                                                      | Branch protection, CI/CD and supply-chain security          | Eng   | current   |
 | [API.md](./API.md) · [api/public-v1.yaml](./api/public-v1.yaml)                                     | REST and streaming API; public v1 OpenAPI spec              | Eng   | current   |
 | [CONTRACTS.md](./CONTRACTS.md)                                                                      | Adapter interfaces the product owns                         | Eng   | current   |
 | [DEPENDENCY_AND_LICENSE_REVIEW.md](./DEPENDENCY_AND_LICENSE_REVIEW.md)                              | Stack choices and license checks                            | Eng   | reference |
-| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-021, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
+| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-022, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
 | [fixtures/README.md](./fixtures/README.md)                                                          | Evaluation fixtures and how to run them                     | Eng   | current   |
 | [apps/web/widget/README.md](../apps/web/widget/README.md)                                           | Embeddable chat widget: install and identity                | Eng   | current   |
 | [apps/zapier/README.md](../apps/zapier/README.md)                                                   | Zapier integration                                          | Eng   | current   |
@@ -54,7 +48,6 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [runbooks/go-live.md](./runbooks/go-live.md)                                             | Launch gate: every check, who does it, evidence       | Owner | current |
 | [runbooks/deploy.md](./runbooks/deploy.md)                                               | Build, migrate, start, check and roll back a release  | Eng   | current |
 | [runbooks/supabase-vercel.md](./runbooks/supabase-vercel.md)                             | Supabase + Vercel hosting setup (#135)                | Owner | current |
-| [DEPLOYMENT.md](./DEPLOYMENT.md)                                                         | Pointer to the deploy runbook                         | Eng   | current |
 | [infra/gcp/README.md](../infra/gcp/README.md)                                            | Terraform for Google Cloud me-central2                | Eng   | current |
 | [OPERATIONS.md](./OPERATIONS.md)                                                         | Telemetry, settings, invoices, cost and margin alerts | Eng   | current |
 | [BACKUP_AND_RESTORE.md](./BACKUP_AND_RESTORE.md)                                         | Backups and restore drills                            | Eng   | current |
@@ -72,7 +65,6 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | File                                                                             | Purpose                                                 | Owner | Status    |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------- | ----- | --------- |
 | [GO_TO_MARKET.md](./GO_TO_MARKET.md)                                             | ICP, pricing, launch dates and plan (keeps these facts) | Owner | current   |
-| [LANDING_PAGE_AND_MARKETING.md](./LANDING_PAGE_AND_MARKETING.md)                 | Early landing page and positioning proposal             | Owner | reference |
 | [MARKETING_HONESTY.md](./MARKETING_HONESTY.md)                                   | Claims registry: what marketing may say                 | Owner | current   |
 | [marketing/claims-verification.md](./marketing/claims-verification.md)           | Every public claim checked against the code             | Owner | current   |
 | [marketing/launch-calendar.md](./marketing/launch-calendar.md)                   | Launch social posts, day by day                         | Owner | current   |
@@ -82,6 +74,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [sales/one-pager.md](./sales/one-pager.md)                                       | AR/EN one-pager for prospects                           | Owner | current   |
 | [sales/demo-call.md](./sales/demo-call.md)                                       | 15-minute demo call script                              | Owner | current   |
 | [sales/design-partner-kit.md](./sales/design-partner-kit.md)                     | Design-partner messages, offer and onboarding (#840)    | Owner | current   |
+| [plans/voice-minute-cost.md](./plans/voice-minute-cost.md)                       | Voice minute cost and plan limits proposal (#903)       | Owner | reference |
 
 ## Legal & privacy
 
@@ -95,10 +88,15 @@ Legal page texts live in `packages/cms` (not listed here).
 
 ## Archived
 
-| File                                                                                  | Purpose                                        | Replaced by                                        |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| [archive/AUDIT.md](./archive/AUDIT.md) and [archive/audit/](./archive/audit/) (01–06) | Pre-launch audit, 2026-11-29                   | GitHub issues, the security register, DECISIONS.md |
-| [archive/reports/](./archive/reports/)                                                | Project-start gap analysis and repo assessment | GitHub issues and the board                        |
-| [archive/plans/PHASE_1_PLAN.md](./archive/plans/PHASE_1_PLAN.md)                      | Phase 1 build plan                             | The board and ROADMAP.md                           |
-| [archive/design/audit-2026-12.md](./archive/design/audit-2026-12.md)                  | Design review and three directions, 2026-12-11 | DESIGN.md and BRAND.md                             |
-| [archive/i18n/GLOSSARY.md](./archive/i18n/GLOSSARY.md)                                | Older copy of the UI glossary                  | packages/i18n/GLOSSARY.md                          |
+| File                                                                                                                                                                                   | Purpose                                        | Replaced by                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
+| [archive/AUDIT.md](./archive/AUDIT.md) and [archive/audit/](./archive/audit/) (01–06)                                                                                                  | Pre-launch audit, 2026-11-29                   | GitHub issues, the security register, DECISIONS.md |
+| [archive/reports/](./archive/reports/)                                                                                                                                                 | Project-start gap analysis and repo assessment | GitHub issues and the board                        |
+| [archive/plans/PHASE_1_PLAN.md](./archive/plans/PHASE_1_PLAN.md)                                                                                                                       | Phase 1 build plan                             | The board and ROADMAP.md                           |
+| [archive/design/audit-2026-12.md](./archive/design/audit-2026-12.md)                                                                                                                   | Design review and three directions, 2026-12-11 | DESIGN.md and BRAND.md                             |
+| [archive/i18n/GLOSSARY.md](./archive/i18n/GLOSSARY.md)                                                                                                                                 | Older copy of the UI glossary                  | packages/i18n/GLOSSARY.md                          |
+| [archive/DEFINITION_OF_DONE.md](./archive/DEFINITION_OF_DONE.md), [archive/VERIFICATION.md](./archive/VERIFICATION.md), [archive/GITHUB_GOVERNANCE.md](./archive/GITHUB_GOVERNANCE.md) | Early done, evidence and merge rules           | AGENTS.md, QUALITY_GATES.md, SECURITY.md           |
+| [archive/FEATURE_MATRIX.md](./archive/FEATURE_MATRIX.md), [archive/JOURNEYS.md](./archive/JOURNEYS.md), [archive/UX_SPEC.md](./archive/UX_SPEC.md)                                     | Phase 0/1 scope, journeys and screens          | PRD.md, DESIGN.md and the board                    |
+| [archive/LANDING_PAGE_AND_MARKETING.md](./archive/LANDING_PAGE_AND_MARKETING.md)                                                                                                       | Early landing page and positioning proposal    | BRAND.md, GO_TO_MARKET.md, MARKETING_HONESTY.md    |
+| [archive/plans/BACKLOG.md](./archive/plans/BACKLOG.md), old issue template                                                                                                             | Proposed phase 2–4 backlog                     | The GitHub Project board                           |
+| [archive/DEPLOYMENT.md](./archive/DEPLOYMENT.md)                                                                                                                                       | Deployment pointer page                        | runbooks/deploy.md and runbooks/supabase-vercel.md |

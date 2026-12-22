@@ -1,5 +1,7 @@
 # Baynun — GitHub Governance & CI/CD Security
 
+> **Archived 2026-12-22 (#976).** Early draft of merge and CI rules. Replaced by [AGENTS.md](../../AGENTS.md) (workflow and merging), [QUALITY_GATES.md](../QUALITY_GATES.md) (CI gates) and [SECURITY.md](../../SECURITY.md) (supply chain and CI).
+
 Purpose: branch protection, CI/CD and supply-chain security. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  

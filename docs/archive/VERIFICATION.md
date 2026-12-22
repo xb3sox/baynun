@@ -1,5 +1,7 @@
 # Baynun — Verification & Evidence Protocol
 
+> **Archived 2026-12-22 (#976).** Early draft of the evidence rules. Replaced by [AGENTS.md](../../AGENTS.md) (workflow, evidence and retries), [QUALITY_GATES.md](../QUALITY_GATES.md) (gates) and [SECURITY.md](../../SECURITY.md).
+
 Purpose: evidence rules for claiming work is done. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  
