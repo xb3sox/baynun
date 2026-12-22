@@ -115,53 +115,6 @@ const canPlayBareVideo = async (page: Page, demo: string) => {
   return isPlaying;
 };
 
-// TEMPORARY probe (#967): removed before merge.
-for (const how of ["src", "source"])
-  for (const preload of ["none", "auto"])
-    test(`video probe bare ${how} ${preload}`, async ({
-      page,
-      browserName,
-    }) => {
-      test.skip(browserName !== "webkit", "WebKit only");
-      await page.route("**/bare-video", (route) =>
-        route.fulfill({
-          contentType: "text/html",
-          body: '<video muted playsinline preload="none"></video>',
-        }),
-      );
-      await page.goto("/bare-video", { waitUntil: "domcontentloaded" });
-      const time = await page.evaluate(
-        async ([how, preload]) => {
-          const video = document.querySelector("video");
-          if (!video) return "no video";
-          video.preload = preload === "auto" ? "auto" : "none";
-          if (how === "src") video.src = "/media/product-demo.mp4";
-          else {
-            const source = document.createElement("source");
-            source.src = "/media/product-demo.mp4";
-            video.append(source);
-          }
-          void video.play().catch(() => {});
-          await new Promise((resolve) => setTimeout(resolve, 4000));
-          return video.currentTime;
-        },
-        [how, preload],
-      );
-      console.log(`PROBE bare ${how} ${preload}: ${time}`);
-    });
-for (const steal of [false, true])
-  test(`video probe ours steal=${steal}`, async ({ page, browserName }) => {
-    test.skip(browserName !== "webkit", "WebKit only");
-    await page.goto(localized(pathsConfig.index, "en"));
-    const video = page.locator("#product-demo");
-    await expect(video).toHaveAttribute("poster", /demo/);
-    await page.getByRole("button", { name: "Play video" }).click();
-    if (steal) await canPlayBareVideo(page, "/media/product-demo");
-    await page.waitForTimeout(4000);
-    const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime);
-    console.log(`PROBE ours steal=${steal}: ${time}`);
-  });
-
 test("system theme changes reset the demo to the matching poster", async ({
   page,
 }) => {
@@ -237,6 +190,8 @@ for (const {
     const video = page.locator("video");
     // The themed video replaces the empty server one on hydration.
     await expect(video).toHaveAttribute("poster", `${demo}.webp`);
+    // Before Play: a page opened while the clip loads stalls ours in WebKit.
+    const canPlay = await canPlayBareVideo(page, demo);
     await video.scrollIntoViewIfNeeded();
     await expect(video).toHaveAccessibleName(videoTitle);
     await expect(video).toHaveJSProperty("paused", true);
@@ -252,7 +207,7 @@ for (const {
       new RegExp(`^${demo}\\.(mp4|webm)$`),
     );
     await expect(video).toHaveJSProperty("paused", false);
-    if (await canPlayBareVideo(page, demo)) {
+    if (canPlay) {
       await expect
         .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
         .toBeGreaterThan(0);

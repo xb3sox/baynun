@@ -50,12 +50,11 @@ export function VideoPlayer({
       return;
     }
 
-    // preload is a hint. Withhold the clip until an explicit Play.
+    // preload is a hint. Withhold the clip until an explicit Play. Set `src`:
+    // under preload="none", WebKit ignores <source> elements added later (#967).
     if (!video.src) {
       const source = SOURCES.find(({ type }) => video.canPlayType(type));
       if (!source) return;
-      // WebKit stays idle if a clip arrives under preload="none" (#967).
-      video.preload = "auto";
       video.src = `${demo}.${source.extension}`;
     }
     void video.play().catch(() => {
