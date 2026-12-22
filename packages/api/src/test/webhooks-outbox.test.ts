@@ -363,8 +363,8 @@ describe("outbound webhooks (issue #75)", () => {
     expect(sent).toHaveLength(3);
     for (const request of sent) {
       expect(request.url).toBe(`https://hooks.example.com/${RUN_ID}`);
-      expect(request.headers["X-Wasil-Event-Id"]).toBe(eventId);
-      expect(request.headers["X-Wasil-Event-Type"]).toBe("webhook.test");
+      expect(request.headers["X-Baynun-Event-Id"]).toBe(eventId);
+      expect(request.headers["X-Baynun-Event-Type"]).toBe("webhook.test");
       expect(request.body).toBe(sent[0]!.body);
       expect(JSON.parse(request.body ?? "{}")).toMatchObject({
         id: eventId,
@@ -375,7 +375,7 @@ describe("outbound webhooks (issue #75)", () => {
         verifyWebhookSignature(
           secret,
           request.body ?? "",
-          request.headers["X-Wasil-Signature"] ?? "",
+          request.headers["X-Baynun-Signature"] ?? "",
         ),
       ).toBe(true);
     }

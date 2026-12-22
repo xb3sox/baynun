@@ -18,4 +18,4 @@ The owner found the shipped brand B redesign poor (2026-12-16) and approved a ne
 ## Consequences
 
 - Emails read the theme tokens and follow. Done in #875: the OG image code and script, the widget stylesheet, the default widget colour (`#2B2788`) and the saffron stage (now the warning-tint family; the manifest already reads `BRAND_COLORS`). Still open: the logo (#874).
-- `border` and `input` hairlines are below 3:1 against the page, as in the approved design; focus uses the solid `--ring`.
+- `border` hairlines are below 3:1 against the page, as in the approved design (decorative only). `input`, the edge of every control, meets 3:1 on every surface in both themes (#946). Focus uses the solid `--ring`.

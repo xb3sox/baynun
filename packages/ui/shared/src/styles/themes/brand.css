@@ -88,7 +88,7 @@
   --ai: oklch(0.278 0.084 280.4);
   --ai-foreground: oklch(0.868 0.068 285.8);
   --border: oklch(0.287 0.011 285.7);
-  --input: oklch(0.54 0.014 285.7);
+  --input: oklch(0.58 0.014 285.7);
   --ring: var(--glow);
   --brand-highlight: var(--brand-highlight-night);
   background-color: var(--background);
@@ -128,7 +128,7 @@
   --ai: oklch(0.944 0.015 290.3);
   --ai-foreground: oklch(0.349 0.155 276.5);
   --border: oklch(0.899 0.013 82.4);
-  --input: oklch(0.62 0.016 82.8);
+  --input: oklch(0.6 0.016 82.8);
   --ring: oklch(0.349 0.155 276.5);
   --brand-highlight: oklch(0.349 0.155 276.5);
   background-color: var(--card);

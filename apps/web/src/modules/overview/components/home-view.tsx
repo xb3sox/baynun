@@ -788,7 +788,7 @@ function NeedsYouSection({
           <li key={item.key}>
             <TurboLink
               href={item.href}
-              className="hover:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="hover:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
             >
               {item.time && (
                 <time

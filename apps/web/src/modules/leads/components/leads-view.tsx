@@ -292,7 +292,7 @@ function LeadsTable({ rows, hrefFor, selectedId, agentName }: RowsProps) {
                         href={hrefFor(lead.id)}
                         scroll={false}
                         dir="auto"
-                        className="focus-visible:outline-ring block min-h-6 w-fit max-w-full min-w-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                        className="focus-visible:outline-ring block min-h-6 w-fit max-w-full min-w-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
                       >
                         {label}
                       </Link>
@@ -367,7 +367,7 @@ function LeadsCards({ rows, hrefFor, selectedId, agentName }: RowsProps) {
                 scroll={false}
                 data-lead-id={lead.id}
                 aria-current={selected ? "true" : undefined}
-                className="hover:bg-muted focus-visible:outline-ring aria-[current=true]:bg-accent flex min-w-0 items-start gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="hover:bg-muted focus-visible:outline-ring aria-[current=true]:bg-accent flex min-w-0 items-start gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
               >
                 <LeadInitial name={label} selected={selected} />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">

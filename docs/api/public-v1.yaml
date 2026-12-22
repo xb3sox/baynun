@@ -23,8 +23,8 @@ info:
     receive `POST` requests with a JSON body `{ id, type, createdAt,
     workspaceId, data }`. The body (and its `id`) never changes across
     retries; use `id` to deduplicate. Each request carries
-    `X-Wasil-Event-Id`, `X-Wasil-Event-Type` and
-    `X-Wasil-Signature: t=<unix seconds>,v1=<hex>` where `v1` is
+    `X-Baynun-Event-Id`, `X-Baynun-Event-Type` and
+    `X-Baynun-Signature: t=<unix seconds>,v1=<hex>` where `v1` is
     HMAC-SHA256 of `<t>.<raw body>` with the endpoint's signing secret.
     Answer 2xx to acknowledge; anything else is retried with exponential
     backoff and dead-lettered after 8 attempts.
@@ -326,7 +326,7 @@ components:
       type: http
       scheme: bearer
       description: |
-        `Authorization: Bearer wasil_…`. Keys are created in Settings →
+        `Authorization: Bearer baynun_…`. Keys are created in Settings →
         Integrations, shown once, stored as a SHA-256 hash, scoped to one
         workspace and revocable. A missing, malformed or revoked key is 401;
         a scope miss is 403.

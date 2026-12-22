@@ -222,7 +222,7 @@ async function findReplyMessageId(
 
 /**
  * Public API v1 (issue #75), under `/api/v1`. Authenticated with a workspace
- * API key (`Authorization: Bearer wasil_…`), not a session or cookies.
+ * API key (`Authorization: Bearer baynun_…`), not a session or cookies.
  * Contract: `GET /api/v1/openapi.json` (mirrors docs/api/public-v1.yaml).
  */
 export const publicV1Router = new Hono()

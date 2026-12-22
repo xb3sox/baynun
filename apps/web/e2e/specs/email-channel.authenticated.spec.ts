@@ -72,7 +72,7 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
       headers: {
         origin,
         "content-type": "application/json",
-        "x-wasil-signature": `t=${signedAt},v1=${signature}`,
+        "x-baynun-signature": `t=${signedAt},v1=${signature}`,
       },
     });
     expect(inbound.status(), await inbound.text()).toBe(200);

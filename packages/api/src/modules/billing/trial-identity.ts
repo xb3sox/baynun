@@ -31,8 +31,8 @@ export interface TrialIdentity {
   id: string;
 }
 
-const KEY_SALT = "wasil-trial-identity";
-const KEY_INFO = "wasil-trial-identity-v1";
+const KEY_SALT = "baynun-trial-identity";
+const KEY_INFO = "baynun-trial-identity-v1";
 
 let identityKey: Buffer | null = null;
 

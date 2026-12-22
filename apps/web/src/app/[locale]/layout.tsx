@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { config, isLocaleSupported } from "@workspace/i18n";
 
-import { getLocale } from "~/lib/i18n";
+import { getLocale, getTranslation } from "~/lib/i18n";
 import { DEFAULT_VIEWPORT, generateDefaultMetadata } from "~/lib/metadata";
 import { Providers } from "~/lib/providers/providers";
 import { BaseLayout } from "~/modules/common/layout/base";
@@ -27,13 +27,14 @@ export default async function LocaleLayout({
   if (!isLocaleSupported(locale)) {
     return notFound();
   }
+  const { t } = await getTranslation({ locale });
 
   return (
     <BaseLayout locale={locale}>
       <Providers locale={locale}>
         <OfflineBanner />
         {children}
-        <Toaster />
+        <Toaster viewport={{ "aria-label": t("common:notifications") }} />
       </Providers>
     </BaseLayout>
   );

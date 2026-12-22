@@ -10,8 +10,8 @@ import type { PlanEntitlements } from "@workspace/billing";
  * shared system workspace with no members; claiming moves an agent out.
  * Light module (no database), so billing and the worker can import it.
  */
-export const DEMO_WORKSPACE_ID = "wasil_demo";
-export const DEMO_WORKSPACE_SLUG = "wasil-demo-bots";
+export const DEMO_WORKSPACE_ID = "baynun_demo";
+export const DEMO_WORKSPACE_SLUG = "baynun-demo-bots";
 export const DEMO_WORKSPACE_NAME = `${BRAND.name} demo bots`;
 
 export const isDemoWorkspace = (workspaceId: string) =>

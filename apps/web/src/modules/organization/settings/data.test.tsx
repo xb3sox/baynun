@@ -180,7 +180,7 @@ describe("DataPrivacySettings", () => {
     await render("owner", {
       ...retentionIs(null),
       [`POST ${PRIVACY}/export`]: () =>
-        new Response('{"format":"wasil-workspace-export-v1"}', {
+        new Response('{"format":"baynun-workspace-export-v1"}', {
           headers: {
             "content-type": "application/json",
             "content-disposition":

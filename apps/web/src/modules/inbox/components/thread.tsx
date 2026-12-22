@@ -427,7 +427,7 @@ export function Thread({
             el.scrollHeight - el.scrollTop - el.clientHeight <
             STICK_TO_BOTTOM_PX;
         }}
-        className="focus-visible:outline-ring relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="focus-visible:outline-ring relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
       >
         {messagesQuery.isError ? (
           <Notice

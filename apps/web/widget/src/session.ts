@@ -11,11 +11,9 @@ export type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Key prefixes are versioned ids, not branding (audit BASE-20): renaming them
-// would orphan every stored visitor session.
-const sessionKey = (agentId: string) => `wasil_session_${agentId}`;
-const legacyConvKey = (agentId: string) => `wasil_conv_${agentId}`;
-const legacyTokenKey = (agentId: string) => `wasil_tok_${agentId}`;
-const visitorKey = (agentId: string) => `wasil_vis_${agentId}`;
+// orphans every stored visitor session (done once for Baynun, #945).
+const sessionKey = (agentId: string) => `baynun_session_${agentId}`;
+const visitorKey = (agentId: string) => `baynun_vis_${agentId}`;
 
 const isText = (value: unknown, max = 512): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
@@ -36,8 +34,6 @@ export function getStore(): KeyValueStore | null {
 export function clearSession(store: KeyValueStore | null, agentId: string) {
   try {
     store?.removeItem(sessionKey(agentId));
-    store?.removeItem(legacyConvKey(agentId));
-    store?.removeItem(legacyTokenKey(agentId));
   } catch {
     // Storage became unavailable: nothing to clear.
   }
@@ -61,7 +57,7 @@ export function writeSession(
   return saved;
 }
 
-/** Reads the stored session; expired or malformed entries are cleared. Migrates the pre-v2 two-key format. */
+/** Reads the stored session; expired or malformed entries are cleared. */
 export function readSession(
   store: KeyValueStore | null,
   agentId: string,
@@ -70,13 +66,7 @@ export function readSession(
   if (!store) return null;
   try {
     const raw = store.getItem(sessionKey(agentId));
-    if (raw === null) {
-      const conversationId = store.getItem(legacyConvKey(agentId));
-      const token = store.getItem(legacyTokenKey(agentId));
-      if (!conversationId || !token) return null;
-      clearSession(store, agentId);
-      return writeSession(store, agentId, { conversationId, token }, now);
-    }
+    if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     if (
       parsed !== null &&

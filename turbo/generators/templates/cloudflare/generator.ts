@@ -87,7 +87,7 @@ export function createCloudflareGenerator(plop: PlopTypes.NodePlopAPI): void {
         message: "Local Postgres URL for Hyperdrive preview/dev:",
         default:
           rootEnv.DATABASE_URL ??
-          "postgresql://wasil:wasil_local_dev@localhost:54329/wasil",
+          "postgresql://baynun:baynun_local_dev@localhost:54329/baynun",
       },
       {
         type: "input",

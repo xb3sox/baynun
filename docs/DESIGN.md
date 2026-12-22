@@ -50,7 +50,7 @@ are gone. Users still choose light, dark or system.
 | `ai`                                     | #ECEBF6 (0.944 0.015 290.3)                              | #222150 (0.278 0.084 280.4)                       | Indigo tint for AI-authored bubbles                     |
 | `ai-foreground`                          | #2B2788 (0.349 0.155 276.5)                              | #CFCEFF (0.868 0.068 285.8)                       |                                                         |
 | `border`                                 | #E2DDD4 (0.899 0.013 82.4)                               | #2A2A30 (0.287 0.011 285.7)                       | Hairlines                                               |
-| `input`                                  | #8B857C (0.62 0.016 82.8)                                | #6E6E77 (0.54 0.014 285.7)                        | Control boundaries (3:1)                                |
+| `input`                                  | #858076 (0.6 0.016 82.8)                                 | #797983 (0.58 0.014 285.7)                        | Control boundaries (3:1)                                |
 | `ring`                                   | #2B2788 (0.349 0.155 276.5)                              | #A3A2FF (0.75 0.133 283.2)                        | Focus outline (solid)                                   |
 | `success/warning/destructive-foreground` | #F7F5F0                                                  | #0F2219 / #2B1F08 / #3D1512                       | Text on status fills                                    |
 | `chart-1..5`                             | primary, success, warning, destructive, muted-foreground | same roles                                        | Series                                                  |
@@ -97,7 +97,7 @@ Light:
 | sidebar-accent-foreground on sidebar-accent          | #141416 / #EAE6DD | 14.77:1                             |
 | ring on background / card (non-text)                 | #2B2788           | 11.02 / 11.02:1                     |
 | chart-1..5 on card (non-text)                        |                   | 11.02 / 6.68 / 5.42 / 5.93 / 6.39:1 |
-| input on background / muted (non-text)               | #8B857C           | 3.36 / 3.16:1                       |
+| input on background / muted / secondary (non-text)   | #858076           | 3.60 / 3.39 / 3.15:1                |
 | border on background (decorative, below 3:1)         | #E2DDD4           | 1.24:1                              |
 
 Dark:
@@ -125,12 +125,15 @@ Dark:
 | sidebar-accent-foreground on sidebar-accent          | #F7F5F0 / #242429 | 14.18:1                             |
 | ring on background / card (non-text)                 | #A3A2FF           | 8.03 / 7.42:1                       |
 | chart-1..5 on card (non-text)                        |                   | 7.42 / 8.84 / 8.95 / 10.00 / 7.26:1 |
-| input on background / card (non-text)                | #6E6E77           | 3.64 / 3.36:1                       |
+| input on background / card / secondary (non-text)    | #797983           | 4.27 / 3.94 / 3.13:1                |
 | border on background (decorative, below 3:1)         | #2A2A30           | 1.29:1                              |
 
 Every text pair, focus ring, chart mark and control boundary passes.
 `input` draws the edge of fields, checkboxes, radios, selects and switch
-tracks, so it meets WCAG 1.4.11 (3:1) in both themes (#271). `border` stays a
+tracks, so it meets WCAG 1.4.11 (3:1) against every surface a control sits on
+(background, card, popover, muted, secondary, accent, sidebar, sidebar-accent)
+in both themes (#271, #946); `theme-contrast.test.ts` in `packages/ui/web`
+enforces it. `border` stays a
 hairline below 3:1: it only separates cards and sections, which 1.4.11 does
 not cover. Never draw a control's only boundary with `border`. Translucent tints (`bg-primary/10` and the like)
 are not in this table; check them with axe when a screen uses them.

@@ -5,7 +5,7 @@
  * that workspace sees it. A delivery is accepted only when the deployment's
  * inbound provider signed it, with a key no workspace admin holds:
  *
- * - a signing relay (any provider, JSON or form body): `X-Wasil-Signature:
+ * - a signing relay (any provider, JSON or form body): `X-Baynun-Signature:
  *   t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>." + raw body>` with
  *   `EMAIL_INBOUND_SIGNING_SECRET` (the format of Baynun's outbound webhooks);
  * - SendGrid Inbound Parse with a signature security policy: ECDSA P-256 over
@@ -22,7 +22,7 @@ import {
   verify,
 } from "node:crypto";
 
-export const INBOUND_SIGNATURE_HEADER = "x-wasil-signature";
+export const INBOUND_SIGNATURE_HEADER = "x-baynun-signature";
 export const SENDGRID_SIGNATURE_HEADER =
   "x-twilio-email-event-webhook-signature";
 export const SENDGRID_TIMESTAMP_HEADER =
@@ -57,7 +57,7 @@ function relayDigest(
     .digest();
 }
 
-/** The `X-Wasil-Signature` value a relay sends with `body`. */
+/** The `X-Baynun-Signature` value a relay sends with `body`. */
 export function signInboundDelivery(
   secret: string,
   body: Uint8Array | string,

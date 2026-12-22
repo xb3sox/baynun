@@ -16,7 +16,7 @@ TypeScript source for `apps/web/public/widget.js`, the script customers embed.
 | `data-theme`         | `light`, `dark`, `auto` | `auto` (follows `prefers-color-scheme`)                   |
 | `data-host`          | API origin              | the script's own origin                                   |
 
-`window.WasilWidgetConfig = { agentId, host, lang, theme }` works too (the
+`window.BaynunWidgetConfig = { agentId, host, lang, theme }` works too (the
 attributes win). The agent's `branding` from `/api/widget/:id/config` sets the
 launcher side (`bottom-left` = inline start, so it mirrors in RTL), the brand
 colour (text colour is picked for contrast) and the "Powered by" line.
@@ -24,15 +24,15 @@ colour (text colour is picked for contrast) and the "Powered by" line.
 **Logged-in users (#514):** sign the user id on your server with the
 workspace's identity secret (Deploy tab → Identity verification):
 `hex(HMAC-SHA256(secret, userId))`. Pass it as
-`WasilWidgetConfig.identity = { userId, signature }` (or `data-user-id` /
+`BaynunWidgetConfig.identity = { userId, signature }` (or `data-user-id` /
 `data-user-signature`). Every conversation request then carries
 `X-Widget-User-Id` (percent-encoded, so any Unicode id works) and
 `X-Widget-User-Signature`. A missing or bad signature chats anonymously. A
 conversation verified as one user answers 409 `widget.identity_mismatch` to
 anyone else, and the widget then starts a new conversation.
 
-**On login and logout, reload the page, or update `WasilWidgetConfig.identity`
-(delete it on logout) and call `window.WasilWidget.reset()`.** That drops the
+**On login and logout, reload the page, or update `BaynunWidgetConfig.identity`
+(delete it on logout) and call `window.BaynunWidget.reset()`.** That drops the
 previous user's conversation, call, draft and pre-chat answers at once.
 Switching users on a single-page site without one of these steps is not
 supported. The widget does re-read the identity before each request as a
@@ -68,7 +68,7 @@ differs from the source, so always commit both.
   `rel="noopener noreferrer" target="_blank"`. Every block has `dir="auto"` and
   bubbles use `unicode-bidi: isolate` for mixed Arabic/English/numbers.
 - **Session:** conversation id and visitor token in `localStorage`
-  (`wasil_session_<agentId>`), dropped after 30 idle days or when the server
+  (`baynun_session_<agentId>`), dropped after 30 idle days or when the server
   answers 401/404. Staff replies arrive by polling the messages endpoint only
   while the panel is open and visible (5 s, backing off to 30 s; 10 s while
   a teammate is asked for or answering). The banner follows the

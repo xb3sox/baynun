@@ -8,7 +8,7 @@ import { config } from "../config";
 
 /**
  * The product is Baynun · بَيْنُون (#658): the translations name it as
- * `BRAND` does, and the old name Wasil is gone from every value.
+ * `BRAND` does, and the old name is gone from every value.
  */
 
 type Tree = { [key: string]: string | Tree };
@@ -23,9 +23,9 @@ const values = (tree: Tree): string[] =>
     typeof value === "string" ? [value] : values(value),
   );
 
-/** "Wasil", or "واصل" with an attached و/ب/ل (not تواصل or the verb «واصل التجربة»). */
+/** The old name, Latin or "واصل" with an attached و/ب/ل (not تواصل or the verb «واصل التجربة»). */
 const OLD_NAME =
-  /\bWasil\b|wasil\.ai|(?<!\p{L})[وبل]?واصل(?!\p{L})(?! التجربة)/u;
+  /\b[W]asil\b|[w]asil\.ai|(?<!\p{L})[وبل]?واصل(?!\p{L})(?! التجربة)/u;
 
 const NAMES = { ar: BRAND.nameAr, en: BRAND.name } as const;
 
@@ -37,7 +37,7 @@ describe("brand name in translations (#658)", () => {
     );
   });
 
-  it.each(config.locales)("no longer says Wasil in %s", (locale) => {
+  it.each(config.locales)("no longer says the old name in %s", (locale) => {
     const left = config.namespaces.flatMap((namespace) =>
       values(read(locale, namespace)).filter((value) => OLD_NAME.test(value)),
     );
