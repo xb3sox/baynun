@@ -3,11 +3,7 @@ import duration from "dayjs/plugin/duration";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 
-import {
-  CollectionType,
-  getContentItemBySlug,
-  getContentItems,
-} from "@workspace/cms";
+import { CollectionType, getContentItemBySlug } from "@workspace/cms";
 import { formatDate } from "@workspace/i18n";
 import { badgeVariants } from "@workspace/ui-web/badge";
 
@@ -42,7 +38,6 @@ export default async function Page({
   params: Promise<{ slug: string; locale: string }>;
 }) {
   const { slug, locale } = await params;
-  const { tag } = await searchParams;
   const item = getContentItemBySlug({
     collection: CollectionType.BLOG,
     slug,
@@ -53,6 +48,8 @@ export default async function Page({
     return notFound();
   }
 
+  // The return link depends on the request, even when no posts were built.
+  const { tag } = await searchParams;
   const { t } = await getTranslation({ ns: "marketing", locale });
   const base = appConfig.url.replace(/\/+$/, "");
   const url = (path: string) => toAbsoluteUrl(seoOptions, locale, path);
@@ -139,14 +136,6 @@ export default async function Page({
       </TurboLink>
     </Section>
   );
-}
-
-export function generateStaticParams() {
-  return getContentItems({ collection: CollectionType.BLOG })
-    .items.filter((post) => !isContentHidden(CollectionType.BLOG, post.slug))
-    .map((post) => ({
-      slug: post.slug,
-    }));
 }
 
 export async function generateMetadata({
