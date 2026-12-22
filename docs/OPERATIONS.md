@@ -165,7 +165,8 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
 
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
 
-- **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
+- **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `refund.created`, `refund.updated` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
+- **Refunds:** a full refund of the current period's payment ends the plan and shows `refunded`; a partial refund is only recorded. Each writes a `billing.payment.refunded` audit row for organization workspaces. Baynun never cancels the Stripe subscription: cancel it in Stripe too, or it bills again at renewal and the plan comes back.
 - **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
 - **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.
 
