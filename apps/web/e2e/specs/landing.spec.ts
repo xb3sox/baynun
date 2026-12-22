@@ -115,6 +115,103 @@ const canPlayBareVideo = async (page: Page, demo: string) => {
   return isPlaying;
 };
 
+// TEMPORARY probe (#967): removed before merge.
+for (const mode of [
+  "ours-click",
+  "ours-enter",
+  "ours-click-reduced",
+  "ours-fresh-video",
+  "ours-hidden-tab",
+  "bare-static",
+  "bare-dynamic",
+  "bare-webm",
+]) {
+  test(`video probe ${mode}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "webkit", "WebKit only");
+    const logs: string[] = [];
+    page.on("console", (message) => logs.push(message.text().slice(0, 200)));
+    if (mode === "ours-click-reduced")
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    const mp4 = "/media/product-demo.mp4";
+    const webm = "/media/product-demo.webm";
+    const bodies: Record<string, string> = {
+      "bare-static": `<video id="product-demo" muted playsinline preload="none"><source src="${mp4}"><source src="${webm}"></video>`,
+      "bare-dynamic": `<video id="product-demo" muted playsinline preload="none"></video>`,
+      "bare-webm": `<video id="product-demo" muted playsinline preload="none" src="${webm}"></video>`,
+    };
+    const body = bodies[mode];
+    let selector = "#product-demo";
+    let csp: string | null = null;
+    if (body) {
+      await page.route("**/bare-video", (route) =>
+        route.fulfill({ contentType: "text/html", body }),
+      );
+      await page.goto("/bare-video", { waitUntil: "domcontentloaded" });
+      await page.evaluate(
+        (sources) => {
+          const video = document.querySelector("video");
+          if (!video) return;
+          if (!video.currentSrc && !video.src && !video.children.length)
+            for (const src of sources) {
+              const source = document.createElement("source");
+              source.src = src;
+              video.append(source);
+            }
+          void video.play().catch((error) => console.log(`play ${error}`));
+        },
+        [mp4, webm],
+      );
+    } else {
+      const response = await page.goto(localized(pathsConfig.index, "en"));
+      const headers = response?.headers() ?? {};
+      csp =
+        headers["content-security-policy"] ??
+        headers["content-security-policy-report-only"] ??
+        null;
+      await expect(page.locator(selector)).toHaveAttribute("poster", /demo/);
+      const play = page.getByRole("button", { name: "Play video" });
+      if (mode === "ours-fresh-video") {
+        selector = "#fresh";
+        await page.evaluate((src) => {
+          const video = document.createElement("video");
+          video.id = "fresh";
+          video.muted = true;
+          video.playsInline = true;
+          video.src = src;
+          document.querySelector("main")?.prepend(video);
+          void video.play().catch((error) => console.log(`play ${error}`));
+        }, mp4);
+      } else if (mode === "ours-enter") {
+        await play.focus();
+        await page.keyboard.press("Enter");
+      } else await play.click();
+      if (mode === "ours-hidden-tab") await page.context().newPage();
+    }
+    const samples: unknown[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(1500);
+      samples.push(
+        await page.locator(selector).evaluate((node) => {
+          const v = node as HTMLVideoElement;
+          return [
+            v.currentTime,
+            v.paused,
+            v.muted,
+            v.readyState,
+            v.networkState,
+            v.error?.message,
+            v.currentSrc.split("/").pop(),
+            document.visibilityState,
+          ];
+        }),
+      );
+    }
+    console.log(
+      `PROBE ${mode} ${JSON.stringify({ samples, logs, media: csp?.match(/(media|default)-src[^;]*/g) })}`,
+    );
+  });
+}
+
 test("system theme changes reset the demo to the matching poster", async ({
   page,
 }) => {
