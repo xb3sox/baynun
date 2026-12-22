@@ -25,7 +25,11 @@ it("drops the playing clip on a theme change and waits for Play again", async ()
     const video = container.querySelector("video")!;
     const button = container.querySelector("button")!;
     expect(video.poster).toMatch(/product-demo-dark\.webp$/);
-    expect(video.childElementCount).toBe(0);
+    expect(video.hasAttribute("src")).toBe(false);
+    // No H.264 here: the player skips to the WebM.
+    vi.spyOn(video, "canPlayType").mockImplementation((type) =>
+      type.startsWith("video/webm") ? "probably" : "",
+    );
     vi.spyOn(video, "play").mockImplementation(async () => {
       video.dispatchEvent(new Event("play"));
     });
@@ -33,17 +37,14 @@ it("drops the playing clip on a theme change and waits for Play again", async ()
     vi.spyOn(video, "paused", "get").mockReturnValue(false);
     const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
     expect(button.textContent).toContain("Pause");
-    expect(Array.from(video.children, (s) => s.getAttribute("src"))).toEqual([
-      "/media/product-demo-dark.mp4",
-      "/media/product-demo-dark.webm",
-    ]);
+    expect(video.getAttribute("src")).toBe("/media/product-demo-dark.webm");
     await act(async () => {
       classes.replace("dark", "light");
     });
     expect(pause).toHaveBeenCalledOnce();
     const light = container.querySelector("video")!;
     expect(light.poster).toMatch(/product-demo\.webp$/);
-    expect(light.childElementCount).toBe(0);
+    expect(light.hasAttribute("src")).toBe(false);
     expect(button.textContent).toContain("Play");
   } finally {
     classes.remove("dark", "light");
