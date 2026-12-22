@@ -126,11 +126,13 @@ MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them 
 
 ## 8. Supply chain and CI
 
-| Control                            | Status  | Evidence                                                                                  |
-| :--------------------------------- | :------ | :---------------------------------------------------------------------------------------- |
-| Frozen lockfile                    | In code | `pnpm install --frozen-lockfile` in CI (`tooling/github/setup`)                           |
-| Advisory gate on every PR          | In code | `pnpm audit:deps` in `.github/workflows/tests.yml` (`tooling/scripts/src/audit-gate.mjs`) |
-| Weekly advisory scan               | In code | `pnpm audit --prod` in `.github/workflows/advisories.yml`                                 |
-| Dependency updates                 | In code | Renovate (`.github/renovate.json`); Dependabot is not used                                |
-| Lint and typecheck on every PR     | In code | `pnpm lint`, `pnpm typecheck` in `.github/workflows/tests.yml`                            |
-| Container image vulnerability scan | Planned | Not in CI. #142                                                                           |
+| Control                            | Status  | Evidence                                                                                                                           |
+| :--------------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------------------------- |
+| Frozen lockfile                    | In code | `pnpm install --frozen-lockfile` in CI (`tooling/github/setup`)                                                                    |
+| Advisory gate on every PR          | In code | `pnpm audit:deps` in `.github/workflows/tests.yml` (`tooling/scripts/src/audit-gate.mjs`)                                          |
+| Weekly advisory scan               | In code | `pnpm audit --prod` in `.github/workflows/advisories.yml`                                                                          |
+| Dependency updates                 | In code | Renovate (`.github/renovate.json`); Dependabot is not used                                                                         |
+| Lint and typecheck on every PR     | In code | `pnpm lint`, `pnpm typecheck` in `.github/workflows/tests.yml`                                                                     |
+| Container image vulnerability scan | Planned | Not in CI. #142                                                                                                                    |
+| Least-privilege workflow token     | Partial | Most workflows set `permissions:`; `tests.yml`, `e2e-web.yml`, `docker-images.yml` and `publish-db.yml` use the repository default |
+| Actions pinned to a commit SHA     | Partial | Some workflows (production deploy, agent, staging scans) are pinned; tests, E2E, staging deploy and image builds use version tags  |

@@ -20,8 +20,8 @@ flag, so flipping it changes all three together.
 
 ## Do not use
 
-These have no flag and are never stated until the reason below is resolved
-and the owner approves the claim (#121):
+Never state these until the reason below is resolved and the owner approves
+the claim (#121). Only PDPL wording has a flag (`pdplReviewed`):
 
 | Claim                                      | Why not                                                          |
 | ------------------------------------------ | ---------------------------------------------------------------- |

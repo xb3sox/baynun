@@ -35,7 +35,7 @@ git fetch origin && git fetch upstream
 git switch -c chore/upstream-<version> origin/main
 git merge upstream/main                      # resolve conflicts, then commit
 pnpm install
-pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm audit:deps
+pnpm format && pnpm lint && pnpm with-env pnpm typecheck && pnpm with-env pnpm test && pnpm audit:deps
 git merge-base --is-ancestor upstream/main HEAD && echo "upstream merged"
 git push -u origin chore/upstream-<version>
 ```

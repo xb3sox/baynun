@@ -105,7 +105,7 @@ apps/
 packages/
   api/         @workspace/api       Hono API, one folder per feature in src/modules/
   auth/        @workspace/auth      Better Auth server + clients (src/client/web.ts)
-  billing/     @workspace/billing   Shared + web providers; src/providers/selected.ts picks one
+  billing/     @workspace/billing   Shared + web providers; web/src/providers/selected.ts picks one
   flags/       @workspace/flags     OpenFeature helpers + flags-web
   cms/         @workspace/cms       MDX content (blog, legal)
   db/          @workspace/db        Drizzle schema, migrations, scripts
@@ -130,8 +130,8 @@ tooling/       oxfmt, oxlint, typescript, vitest, github, scripts, zap
 | Build              | `pnpm build` / `pnpm --filter <app> build`                 |
 | Lint/Format        | `pnpm lint` / `pnpm format`                                |
 | Fix lint/format    | `pnpm lint:fix` / `pnpm format:fix`                        |
-| Test               | `pnpm test`                                                |
-| Typecheck          | `pnpm typecheck`                                           |
+| Test               | `pnpm with-env pnpm test`                                  |
+| Typecheck          | `pnpm with-env pnpm typecheck`                             |
 | E2E                | `pnpm test:e2e`                                            |
 | Dependency audit   | `pnpm audit:deps`                                          |
 | Clean              | `pnpm clean`                                               |
@@ -148,7 +148,7 @@ Local stack: Postgres + pgvector, RustFS (S3) and Mailpit from `docker-compose.y
 
 - **Tenancy:** check membership and permission on the server (`enforceMembership`, `enforceOrganizationPermission` in `packages/api/src/middleware.ts`), and filter every tenant query by its workspace or organization id. Never trust an id from the client. Add a test that another workspace is refused.
 - **Outbound requests** to a URL a user or tenant can set go through `safeHttpRequest` (`packages/api/src/modules/core/safe-http.ts`), never plain `fetch`.
-- **Secrets:** never read, print or commit `.env*` files or keys. Nothing secret in client or widget code.
+- **Secrets:** never read, print or commit real env files (`.env`, `.env.local`, `.env.production*`) or keys. The committed `.env.example` templates hold placeholders only: update them when you add a setting. Nothing secret in client or widget code.
 - **Production:** no deploys, production data changes or paid provider calls without the owner.
 
 ## Architecture boundaries

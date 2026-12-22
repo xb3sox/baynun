@@ -40,7 +40,7 @@ pnpm dev
 
 The commands are identical in Git Bash, PowerShell, macOS and Linux, apart from the copy step above. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
 
-The build uses Stripe for billing, and paid checkout is off. The app requires `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; if startup reports them missing, set test-mode values in the root `.env`. Never put live keys in a local file.
+Billing uses Stripe, and paid checkout is off. Never put live keys in a local file.
 
 ### Sign in
 
@@ -91,8 +91,8 @@ Local credentials are throwaway dev values (database and user `baynun`, password
 | Build                    | `pnpm build`                                      |
 | Lint                     | `pnpm lint` (fix: `pnpm lint:fix`)                |
 | Format check             | `pnpm format` (fix: `pnpm format:fix`)            |
-| Type check               | `pnpm typecheck`                                  |
-| Unit and integration     | `pnpm test`                                       |
+| Type check               | `pnpm with-env pnpm typecheck`                    |
+| Unit and integration     | `pnpm with-env pnpm test` (services running)      |
 | End-to-end               | `pnpm test:e2e`                                   |
 | Dependency advisory gate | `pnpm audit:deps`                                 |
 | Generate a migration     | `pnpm with-env pnpm -F @workspace/db db:generate` |
