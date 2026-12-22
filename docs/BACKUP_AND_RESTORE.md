@@ -10,10 +10,10 @@ Purpose: backups and restore drills. Last reviewed: 2026-12-15.
 
 ## 1. Objectives (targets)
 
-| Objective                      | Target   | Status                                                                     |
-| :----------------------------- | :------- | :------------------------------------------------------------------------- |
-| Recovery Point Objective (RPO) | < 1 hour | Cloud SQL point-in-time recovery (section 3.1); not drilled yet (G5, #142) |
-| Recovery Time Objective (RTO)  | < 30 min | Planned: a timed restore drill is go-live gate G5 (#142)                   |
+| Objective                      | Target   | Status                                                                                                                                                                                                      |
+| :----------------------------- | :------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recovery Point Objective (RPO) | < 1 hour | Supabase point-in-time recovery, once the project is on a [paid plan](runbooks/supabase-vercel.md#7-free-plan-limits) (before launch); on Google Cloud, Cloud SQL (section 3.1). Not drilled yet (G5, #142) |
+| Recovery Time Objective (RTO)  | < 30 min | Planned: a timed restore drill is go-live gate G5 (#142)                                                                                                                                                    |
 
 ---
 
