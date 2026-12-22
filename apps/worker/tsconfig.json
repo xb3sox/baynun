@@ -3,8 +3,12 @@
   "compilerOptions": {
     "noEmit": true,
     "lib": ["dom", "dom.iterable", "ES2022"],
-    "jsx": "preserve"
+    "jsx": "react-jsx"
   },
-  "include": ["*.ts", "src/**/*"],
+  "include": [
+    "*.ts",
+    "src/**/*",
+    "../../packages/email/src/templates/**/*.tsx"
+  ],
   "exclude": ["node_modules"]
 }
