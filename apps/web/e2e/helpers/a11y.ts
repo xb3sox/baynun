@@ -169,6 +169,33 @@ const MIN_TAB_STOPS = 3;
  */
 export const findKeyboardIssues = async (page: Page) => {
   const issues: string[] = [];
+  let last = "the page start";
+  // `load` fires before React finishes hydrating streamed dashboards: a Tab
+  // pressed while client components swap in (a Modal trigger turning from
+  // Drawer into Dialog, say) can drop focus to <body>. Start once the DOM
+  // has been quiet for a moment.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let timer = setTimeout(done, 500);
+        const cap = setTimeout(done, 10_000);
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(done, 500);
+        });
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+        });
+        function done() {
+          observer.disconnect();
+          clearTimeout(timer);
+          clearTimeout(cap);
+          resolve();
+        }
+      }),
+  );
   await page.evaluate(() => {
     // blur() keeps Chrome's sequential focus starting point where focus
     // was (an autofocused composer, say), so the first Tab would start
@@ -194,7 +221,8 @@ export const findKeyboardIssues = async (page: Page) => {
     await page.keyboard.press("Tab");
     const result = await page.evaluate((index) => {
       const element = document.activeElement;
-      if (!element || element === document.body) return { end: true };
+      if (!element || element === document.body)
+        return { end: true, on: element ? "body" : "nothing" };
       // Focus is inside an embedded frame (widget preview): its own document.
       if (element.tagName === "IFRAME") return { end: false };
       const seen = element.getAttribute("data-e2e-tab-stop");
@@ -274,7 +302,9 @@ export const findKeyboardIssues = async (page: Page) => {
     if (result.end) {
       // Focus never reached the page (or barely): the walk proved nothing.
       if (stop < MIN_TAB_STOPS)
-        issues.push(`only ${stop} Tab stops before focus left the page`);
+        issues.push(
+          `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
+        );
       if (result.stuck) issues.push(`stuck on ${result.name}`);
       else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
@@ -283,6 +313,7 @@ export const findKeyboardIssues = async (page: Page) => {
     if (result.visible === false)
       issues.push(`no focus indicator: ${result.name}`);
     if (result.onScreen === false) issues.push(`off screen: ${result.name}`);
+    if (result.name) last = result.name;
   }
   issues.push(`trap: focus still on the page after ${MAX_TAB_STOPS} stops`);
   return issues;
