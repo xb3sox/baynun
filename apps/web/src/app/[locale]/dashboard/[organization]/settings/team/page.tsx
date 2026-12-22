@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { toMemberRole } from "@workspace/auth";
 import {
   Tabs,
   TabsContent,
@@ -7,7 +8,12 @@ import {
   TabsTrigger,
 } from "@workspace/ui-web/tabs";
 
-import { getOrganization } from "~/lib/auth/server";
+import { authClient } from "~/lib/auth/client";
+import {
+  getMemberByUserId,
+  getOrganization,
+  getSession,
+} from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
@@ -34,6 +40,16 @@ export default async function MembersPage({
   }
 
   const { t } = await getTranslation({ ns: ["organization", "common"] });
+  const session = await getSession();
+  const member = await getMemberByUserId({
+    organizationId: activeOrganization.id,
+    userId: session?.user?.id ?? "",
+  });
+  // The API refuses the list to anyone who cannot invite.
+  const canInvite = authClient.organization.checkRolePermission({
+    permissions: { invitation: ["create"] },
+    role: toMemberRole(member?.role),
+  });
 
   return (
     <>
@@ -46,18 +62,22 @@ export default async function MembersPage({
       <Tabs defaultValue="members" className="w-full [contain:inline-size]">
         <TabsList>
           <TabsTrigger value="members">{t("members.title")}</TabsTrigger>
-          <TabsTrigger value="invitations">
-            {t("invitations.title")}
-          </TabsTrigger>
+          {canInvite && (
+            <TabsTrigger value="invitations">
+              {t("invitations.title")}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="teams">{t("teams.title")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="members">
           <MembersDataTable organizationId={activeOrganization.id} />
         </TabsContent>
-        <TabsContent value="invitations">
-          <InvitationsDataTable organizationId={activeOrganization.id} />
-        </TabsContent>
+        {canInvite && (
+          <TabsContent value="invitations">
+            <InvitationsDataTable organizationId={activeOrganization.id} />
+          </TabsContent>
+        )}
         <TabsContent value="teams">
           <TeamsPanel organizationId={activeOrganization.id} />
         </TabsContent>
