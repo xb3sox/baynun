@@ -1,5 +1,3 @@
-import { eq } from "drizzle-orm";
-
 import { logger } from "@workspace/shared/logger";
 
 import {
@@ -18,19 +16,6 @@ async function main() {
   const seedAgentId = "seed_agent_support_baynun";
   const seedVersionId = "seed_agent_version_1_baynun";
   const seedReleaseId = "seed_agent_release_1_baynun";
-
-  // Seeded before the Baynun rename (#271): the old rows hold the seed
-  // owner's email, so the new ones cannot be added next to them.
-  const [legacy] = await db
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, "seed_org_wasil"))
-    .limit(1);
-  if (legacy) {
-    throw new Error(
-      "This database was seeded before the rename to baynun-demo. Reset it: docker compose down -v, then pnpm services:setup (see README).",
-    );
-  }
 
   await db
     .insert(user)

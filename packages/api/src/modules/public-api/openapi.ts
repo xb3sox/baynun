@@ -19,7 +19,7 @@ export const PUBLIC_V1_OPENAPI = {
     title: `${BRAND.name} AI — Public API v1`,
     version: "1.1.0",
     description:
-      "REST chat for integrators: the widget's engine, non-streaming, one fresh conversation per call. Outbound webhooks are POSTed as `{ id, type, createdAt, workspaceId, data }` with `X-Wasil-Event-Id`, `X-Wasil-Event-Type` and `X-Wasil-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of '<t>.<raw body>'>`. The body and its id never change across retries; non-2xx answers are retried with exponential backoff and dead-lettered after 8 attempts.",
+      "REST chat for integrators: the widget's engine, non-streaming, one fresh conversation per call. Outbound webhooks are POSTed as `{ id, type, createdAt, workspaceId, data }` with `X-Baynun-Event-Id`, `X-Baynun-Event-Type` and `X-Baynun-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of '<t>.<raw body>'>`. The body and its id never change across retries; non-2xx answers are retried with exponential backoff and dead-lettered after 8 attempts.",
   },
   servers: [{ url: BRAND.appUrl }, { url: "http://localhost:3000" }],
   tags: [
@@ -254,7 +254,7 @@ export const PUBLIC_V1_OPENAPI = {
         type: "http",
         scheme: "bearer",
         description:
-          "`Authorization: Bearer wasil_…`. Keys are shown once, stored as a SHA-256 hash, scoped to one workspace and revocable.",
+          "`Authorization: Bearer baynun_…`. Keys are shown once, stored as a SHA-256 hash, scoped to one workspace and revocable.",
       },
     },
     schemas: {

@@ -206,7 +206,7 @@ export function createZendeskEscalationAdapter(
               ...(files.uploaded.length > 0 ? { uploads: files.uploaded } : {}),
             },
             external_id: parsed.conversationId,
-            tags: ["wasil_handoff"],
+            tags: ["baynun_handoff"],
             ...requester,
           },
         },

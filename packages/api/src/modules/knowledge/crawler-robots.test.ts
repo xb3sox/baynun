@@ -19,12 +19,6 @@ describe("parseRobotsTxtRules", () => {
     ]);
   });
 
-  it("still honours sections written for the old BaynunBot name", () => {
-    expect(parseRobotsTxtRules(robots("BaynunBot")).disallow).toEqual([
-      "/private",
-    ]);
-  });
-
   it("falls back to the wildcard section for other bots", () => {
     expect(parseRobotsTxtRules(robots("OtherBot")).disallow).toEqual(["/all"]);
   });

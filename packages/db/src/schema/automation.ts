@@ -35,8 +35,8 @@ import type * as z from "zod";
  * `conversation`, `message` (visitor messages) and `conversation_label`, so
  * every channel and code path feeds the same queue. A trigger writes an
  * `automation_event` only while the workspace has an enabled rule for that
- * event. The worker sets `wasil.automation_chain` (the rules whose actions
- * are running) and `wasil.automation_root` (the change that started them)
+ * event. The worker sets `baynun.automation_chain` (the rules whose actions
+ * are running) and `baynun.automation_root` (the change that started them)
  * before a rule's actions, and the trigger copies them into `rule_chain` and
  * `root_event_id`: a rule runs at most once per original change, so neither
  * its own changes nor other rules' changes run it again.

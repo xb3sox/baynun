@@ -1094,7 +1094,10 @@ describe("hardening (PR #643 review)", () => {
 
   it("reserves the demo workspace and its slug in the migration", () => {
     const sql = readFileSync(
-      new URL("../../../db/migrations/0092_demo_bot.sql", import.meta.url),
+      new URL(
+        "../../../db/migrations/0114_baynun_identifiers.sql",
+        import.meta.url,
+      ),
       "utf8",
     );
     expect(sql).toMatch(

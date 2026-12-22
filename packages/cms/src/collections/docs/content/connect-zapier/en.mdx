@@ -23,7 +23,7 @@ faq:
    - **Send messages** (`messages:send`) to message an agent.
    - **Manage webhooks (Zapier triggers)** (`webhooks:manage`) for instant triggers.
    - **Add knowledge** (`knowledge:write`) to add text to an agent.
-3. Copy the key. It starts with `wasil_` and is shown only once.
+3. Copy the key. It starts with `baynun_` and is shown only once.
 
 ## Zapier
 
@@ -42,13 +42,13 @@ Turning the Zap on subscribes it to Baynun; turning it off unsubscribes it.
 
 ## Make and n8n
 
-Both work with the same API. Use an HTTP module (Make) or HTTP Request node (n8n) with the header `Authorization: Bearer wasil_…`.
+Both work with the same API. Use an HTTP module (Make) or HTTP Request node (n8n) with the header `Authorization: Bearer baynun_…`.
 
 - **Instant triggers:** create a "Custom webhook" (Make) or "Webhook" node (n8n), copy its HTTPS URL, then either add it in **Settings → Integrations → Webhooks**, or call `POST /api/v1/hooks` with `{ "url": "<your URL>", "events": ["lead.created"] }`.
 - **Send a message:** `POST /api/v1/messages` with `{ "publicId": "<agent id>", "message": "…" }`.
 - **Add knowledge:** `POST /api/v1/knowledge/text` with `{ "agentId": "<agent id>", "name": "…", "text": "…" }`.
 - **List agents:** `GET /api/v1/agents`.
 
-Every event arrives as `{ id, type, createdAt, workspaceId, data }`. Use `id` to ignore repeats. To check that a request really came from Baynun, verify the `X-Wasil-Signature` header with the signing secret shown when the webhook was created.
+Every event arrives as `{ id, type, createdAt, workspaceId, data }`. Use `id` to ignore repeats. To check that a request really came from Baynun, verify the `X-Baynun-Signature` header with the signing secret shown when the webhook was created.
 
 The full contract is at `/api/v1/openapi.json`.

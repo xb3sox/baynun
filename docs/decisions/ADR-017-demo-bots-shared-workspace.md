@@ -10,7 +10,7 @@ A visitor (or our sales team) pastes a store URL and gets a working Arabic demo 
 
 ## Decision
 
-- Unclaimed demo agents live in one system workspace (`organization.id = 'wasil_demo'`, slug `wasil-demo-bots`, no members), reserved by migration 0092 (its slug cannot be taken by a signup) and re-created on first use if missing. The existing ingestion queue, worker crawl, retrieval, public widget chat and hosted chat page serve it unchanged.
+- Unclaimed demo agents live in one system workspace (`organization.id = 'baynun_demo'`, slug `baynun-demo-bots`, no members), reserved by migration 0092 (renamed by 0114, #945) (its slug cannot be taken by a signup) and re-created on first use if missing. The existing ingestion queue, worker crawl, retrieval, public widget chat and hosted chat page serve it unchanged.
 - The demo workspace gets fixed limits instead of a plan (`DEMO_WORKSPACE_ENTITLEMENTS`): 3,000 messages and a $30 AI spend cap a month across all demos (the cost ceiling of anonymous use), 10 crawled pages, no tools or web lookups.
 - Each demo is a `demo_bot` row: share-link token (chat only), the hash of a separate claim secret, an optional invited email (sales), agent, store URL, 14-day expiry and funnel times (created, first chat, claimed). The row outlives the agent, so the funnel (#352) keeps counting.
 - Abuse limits: the public form is limited per client IP (an IPv6 client per /64), per registrable store domain (demos created in the last day) and in total; demo chat turns per bot, per client IP and in total; the URL passes the crawler's SSRF guard before anything is stored.
@@ -20,5 +20,5 @@ A visitor (or our sales team) pastes a store URL and gets a working Arabic demo 
 ## Consequences
 
 - One `organization` row exists that is not a customer: the launch funnel and the health score skip it; the admin organizations list shows it.
-- If a customer workspace already holds the slug `wasil-demo-bots`, demo creation answers 503 until it is renamed.
+- If a customer workspace already holds the slug `baynun-demo-bots`, demo creation answers 503 until it is renamed.
 - Demo chats count against one shared monthly cap: heavy sales use can exhaust it for everyone until the next month (raise `DEMO_WORKSPACE_ENTITLEMENTS`).

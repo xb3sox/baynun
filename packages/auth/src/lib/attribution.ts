@@ -22,7 +22,7 @@ export const HEARD_FROM_OPTIONS = [
 export type HeardFrom = (typeof HEARD_FROM_OPTIONS)[number];
 
 /** First-party cookie holding the first visit's partner code and UTM values. */
-export const ATTRIBUTION_COOKIE = "wasil_attribution";
+export const ATTRIBUTION_COOKIE = "baynun_attribution";
 export const ATTRIBUTION_COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
 
 /** Query parameters read on the first visit. */

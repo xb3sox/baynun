@@ -26,7 +26,7 @@ measured against.
   email. 5 exports per workspace per hour. Audited as
   `workspace.data_exported` (row counts and truncated section names only, no
   row content).
-- One JSON file (`wasil-workspace-export-v1`), read in one repeatable-read
+- One JSON file (`baynun-workspace-export-v1`), read in one repeatable-read
   snapshot, served `no-store` as a download.
 - Every section lists its columns (allowlist), so a new column is never
   exported by accident. Sections (cap, newest first): workspace, members

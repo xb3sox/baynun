@@ -29,8 +29,8 @@ test("a user switch without a reload drops the old user's conversation and pre-c
   });
 
   await page.evaluate(() => {
-    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
-      .WasilWidgetConfig;
+    const config = (window as { BaynunWidgetConfig?: { identity?: unknown } })
+      .BaynunWidgetConfig;
     if (config) config.identity = { userId: "user-b", signature: "bb" };
   });
 
@@ -119,8 +119,8 @@ test("a history read still in flight at a user switch is dropped", async ({
   await expect.poll(() => pollStarted, { timeout: 15_000 }).toBe(true);
 
   await page.evaluate(() => {
-    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
-      .WasilWidgetConfig;
+    const config = (window as { BaynunWidgetConfig?: { identity?: unknown } })
+      .BaynunWidgetConfig;
     if (config) config.identity = { userId: "user-b", signature: "bb" };
   });
   await sendMessage(page, "hello from B");
@@ -150,8 +150,8 @@ test("a failed message's retry does not survive a user switch", async ({
   await expect(retry).toBeVisible();
 
   await page.evaluate(() => {
-    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
-      .WasilWidgetConfig;
+    const config = (window as { BaynunWidgetConfig?: { identity?: unknown } })
+      .BaynunWidgetConfig;
     if (config) config.identity = { userId: "user-b", signature: "bb" };
   });
   // B clicks the retry A left behind: nothing of A's goes out as B.
@@ -192,8 +192,8 @@ test("a reply still streaming at a user switch leaves nothing of A's behind", as
   await expect.poll(() => streams.length).toBe(1);
 
   await page.evaluate(() => {
-    const config = (window as { WasilWidgetConfig?: { identity?: unknown } })
-      .WasilWidgetConfig;
+    const config = (window as { BaynunWidgetConfig?: { identity?: unknown } })
+      .BaynunWidgetConfig;
     if (config) config.identity = { userId: "user-b", signature: "bb" };
   });
   release?.();
@@ -232,7 +232,7 @@ test("a turn waiting on the restored history is dropped at a user switch", async
   let historyRequested = false;
   await page.addInitScript(() => {
     localStorage.setItem(
-      "wasil_session_ag",
+      "baynun_session_ag",
       JSON.stringify({
         conversationId: "conv-1",
         token: "token-1",
@@ -261,7 +261,7 @@ test("a turn waiting on the restored history is dropped at a user switch", async
   await expect(page.getByText("A pending")).toHaveCount(0);
 });
 
-test("WasilWidget.reset() on logout clears the previous user at once", async ({
+test("BaynunWidget.reset() on logout clears the previous user at once", async ({
   page,
 }) => {
   const streams = await stubSiteAndApi(page, { preChat: false });
@@ -279,11 +279,11 @@ test("WasilWidget.reset() on logout clears the previous user at once", async ({
   // The documented logout step: drop the identity, then reset the widget.
   await page.evaluate(() => {
     const win = window as {
-      WasilWidgetConfig?: { identity?: unknown };
-      WasilWidget?: { reset: () => void };
+      BaynunWidgetConfig?: { identity?: unknown };
+      BaynunWidget?: { reset: () => void };
     };
-    if (win.WasilWidgetConfig) delete win.WasilWidgetConfig.identity;
-    win.WasilWidget?.reset();
+    if (win.BaynunWidgetConfig) delete win.BaynunWidgetConfig.identity;
+    win.BaynunWidget?.reset();
   });
   await expect(page.getByText("hello from A")).toHaveCount(0);
 
@@ -292,7 +292,7 @@ test("WasilWidget.reset() on logout clears the previous user at once", async ({
   expect(streams[1]).toMatchObject({ user: null, conversationId: null });
 });
 
-test("WasilWidget.reset() during a stalled reply frees the widget for the next user", async ({
+test("BaynunWidget.reset() during a stalled reply frees the widget for the next user", async ({
   page,
 }) => {
   const streams = await stubSiteAndApi(page, {
@@ -311,13 +311,13 @@ test("WasilWidget.reset() during a stalled reply frees the widget for the next u
 
   await page.evaluate(() => {
     const win = window as {
-      WasilWidgetConfig?: { identity?: unknown };
-      WasilWidget?: { reset: () => void };
+      BaynunWidgetConfig?: { identity?: unknown };
+      BaynunWidget?: { reset: () => void };
     };
-    if (win.WasilWidgetConfig) {
-      win.WasilWidgetConfig.identity = { userId: "user-b", signature: "bb" };
+    if (win.BaynunWidgetConfig) {
+      win.BaynunWidgetConfig.identity = { userId: "user-b", signature: "bb" };
     }
-    win.WasilWidget?.reset();
+    win.BaynunWidget?.reset();
   });
   await sendMessage(page, "hello from B");
   await expect.poll(() => streams.length).toBe(2);
@@ -325,7 +325,7 @@ test("WasilWidget.reset() during a stalled reply frees the widget for the next u
   await expect(page.getByText("hello from A")).toHaveCount(0);
 });
 
-test("WasilWidget.reset() during a pending rating leaves B no retry of A's rating", async ({
+test("BaynunWidget.reset() during a pending rating leaves B no retry of A's rating", async ({
   page,
 }) => {
   let release: (() => void) | undefined;
@@ -335,7 +335,7 @@ test("WasilWidget.reset() during a pending rating leaves B no retry of A's ratin
   let ratings = 0;
   await page.addInitScript(() => {
     localStorage.setItem(
-      "wasil_session_ag",
+      "baynun_session_ag",
       JSON.stringify({
         conversationId: "conv-1",
         token: "token-1",
@@ -370,13 +370,13 @@ test("WasilWidget.reset() during a pending rating leaves B no retry of A's ratin
 
   await page.evaluate(() => {
     const win = window as {
-      WasilWidgetConfig?: { identity?: unknown };
-      WasilWidget?: { reset: () => void };
+      BaynunWidgetConfig?: { identity?: unknown };
+      BaynunWidget?: { reset: () => void };
     };
-    if (win.WasilWidgetConfig) {
-      win.WasilWidgetConfig.identity = { userId: "user-b", signature: "bb" };
+    if (win.BaynunWidgetConfig) {
+      win.BaynunWidgetConfig.identity = { userId: "user-b", signature: "bb" };
     }
-    win.WasilWidget?.reset();
+    win.BaynunWidget?.reset();
   });
   release?.();
   await page.waitForTimeout(500);
@@ -384,13 +384,13 @@ test("WasilWidget.reset() during a pending rating leaves B no retry of A's ratin
   expect(ratings).toBe(1);
 });
 
-test("WasilWidget.reset() during a stalled rating lets the next user rate", async ({
+test("BaynunWidget.reset() during a stalled rating lets the next user rate", async ({
   page,
 }) => {
   let ratings = 0;
   await page.addInitScript(() => {
     localStorage.setItem(
-      "wasil_session_ag",
+      "baynun_session_ag",
       JSON.stringify({
         conversationId: "conv-1",
         token: "token-1",
@@ -426,13 +426,13 @@ test("WasilWidget.reset() during a stalled rating lets the next user rate", asyn
 
   await page.evaluate(() => {
     const win = window as {
-      WasilWidgetConfig?: { identity?: unknown };
-      WasilWidget?: { reset: () => void };
+      BaynunWidgetConfig?: { identity?: unknown };
+      BaynunWidget?: { reset: () => void };
     };
-    if (win.WasilWidgetConfig) {
-      win.WasilWidgetConfig.identity = { userId: "user-b", signature: "bb" };
+    if (win.BaynunWidgetConfig) {
+      win.BaynunWidgetConfig.identity = { userId: "user-b", signature: "bb" };
     }
-    win.WasilWidget?.reset();
+    win.BaynunWidget?.reset();
   });
   // B's own conversation, resolved too.
   await sendMessage(page, "hello from B");

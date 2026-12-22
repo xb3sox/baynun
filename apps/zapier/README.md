@@ -6,7 +6,7 @@ Zapier app on the public API v1 (issue #495). No custom code for customers.
 
 | Kind    | Key                       | Baynun API                                      |
 | ------- | ------------------------- | ----------------------------------------------- |
-| Auth    | API key (`wasil_…`)       | `GET /api/v1/me` (connection label = workspace) |
+| Auth    | API key (`baynun_…`)      | `GET /api/v1/me` (connection label = workspace) |
 | Trigger | `new_conversation`        | REST hook on `conversation.created`             |
 | Trigger | `new_lead`                | REST hook on `lead.created`                     |
 | Trigger | `conversation_handed_off` | REST hook on `conversation.handed_off`          |

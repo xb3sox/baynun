@@ -17,8 +17,8 @@ const CRAWL_TIMEOUT_MS = 10_000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const BOT_NAME = `${BRAND.name}Bot`;
 const USER_AGENT = `${BOT_NAME}/1.0 (+${BRAND.url})`;
-/** robots.txt sections this crawler obeys: its name, and the pre-#658 one. */
-const ROBOTS_AGENTS = new Set([BOT_NAME.toLowerCase(), "wasilbot"]);
+/** robots.txt sections this crawler obeys: its own name. */
+const ROBOTS_AGENTS = new Set([BOT_NAME.toLowerCase()]);
 
 export interface CrawledPage {
   url: string;

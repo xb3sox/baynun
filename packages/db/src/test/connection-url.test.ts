@@ -7,7 +7,7 @@ const SUPABASE_POOLER =
   "postgresql://postgres.ref:pw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres";
 const SUPABASE_SESSION =
   "postgresql://postgres.ref:pw@aws-0-eu-central-1.pooler.supabase.com:5432/postgres";
-const LOCAL = "postgresql://wasil:wasil_local_dev@localhost:54329/wasil";
+const LOCAL = "postgresql://baynun:baynun_local_dev@localhost:54329/baynun";
 
 /** Issue #135: Supabase transaction pooler (Supavisor, port 6543). */
 describe("isTransactionPooler", () => {
