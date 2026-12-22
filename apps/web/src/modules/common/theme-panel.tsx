@@ -33,13 +33,20 @@ export const ThemePanel = ({
   render: React.ReactElement;
 }) => {
   const isDesktop = useBreakpoint("md");
+  const { t } = useTranslation("common");
+  const label = t("theme.customization.label");
+  const content = <Customizer onClose={() => onOpenChange(false)} />;
 
   if (isDesktop) {
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={render} />
-        <PopoverContent align="end" className="w-88 rounded-lg p-6">
-          <Customizer />
+        <PopoverContent
+          aria-label={label}
+          align="end"
+          className="max-h-[85dvh] w-88 overflow-y-auto rounded-lg p-5"
+        >
+          {content}
         </PopoverContent>
       </Popover>
     );
@@ -48,16 +55,17 @@ export const ThemePanel = ({
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerTrigger render={render} />
-      <DrawerContent className="p-6 pt-0">
-        <div className="space-y-4 pt-4">
-          <Customizer />
-        </div>
+      <DrawerContent
+        aria-label={label}
+        className="p-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="space-y-4 pt-4">{content}</div>
       </DrawerContent>
     </Drawer>
   );
 };
 
-const Customizer = () => {
+const Customizer = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation("common");
   const { config, setConfig } = useThemeConfig();
   const { setTheme: setMode, theme: mode } = useTheme();
@@ -69,26 +77,27 @@ const Customizer = () => {
 
   return (
     <>
-      <div className="flex items-start">
-        <div className="space-y-1 pe-2">
-          <div className="text-base leading-none font-semibold tracking-tight">
-            {t("theme.customization.title")}
-          </div>
-          <div className="text-muted-foreground text-xs">
-            {t("theme.customization.description")}
-          </div>
-        </div>
-
+      <div className="flex items-center gap-1">
+        <h2 className="me-auto text-base font-semibold">
+          {t("theme.customization.label")}
+        </h2>
         <Button
           variant="ghost"
-          size="icon"
-          className="ms-auto"
+          size="icon-lg"
           onClick={() => {
             onChange(appConfig.theme);
           }}
         >
-          <Icons.Undo2 className="size-4" />
+          <Icons.Undo2 aria-hidden className="size-4" />
           <span className="sr-only">{t("reset")}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          onClick={onClose}
+          aria-label={t("close")}
+        >
+          <Icons.X aria-hidden className="size-4" />
         </Button>
       </div>
       <ThemeCustomizer

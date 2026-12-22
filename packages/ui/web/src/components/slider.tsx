@@ -11,8 +11,14 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  thumbProps,
   ...props
-}: SliderPrimitive.Root.Props) {
+}: SliderPrimitive.Root.Props & {
+  thumbProps?: Pick<
+    SliderPrimitive.Thumb.Props,
+    "aria-label" | "aria-valuetext"
+  >;
+}) {
   const _values = React.useMemo(
     () =>
       Array.isArray(value)
@@ -51,6 +57,7 @@ function Slider({
         </SliderPrimitive.Track>
         {Array.from({ length: _values.length }, (_, index) => (
           <SliderPrimitive.Thumb
+            {...thumbProps}
             data-slot="slider-thumb"
             key={index}
             className="border-primary ring-ring/50 focus-visible:outline-ring bg-background block size-4 shrink-0 cursor-grab rounded-full border shadow-sm transition-[color,box-shadow] select-none hover:ring-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid disabled:pointer-events-none disabled:opacity-50"

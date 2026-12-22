@@ -265,6 +265,13 @@ html:root[data-theme] {
   outline-offset: 2px;
 }
 
+/* Base UI has made this banner inert while a dialog owns focus. Its high
+   stacking order must not obscure the active dialog. The pending choice
+   reappears as soon as the dialog closes. */
+[data-testid="consent-banner-root"][data-base-ui-inert] {
+  visibility: hidden;
+}
+
 /* Auth pages (#92): keep the first-visit consent card off the sign-in form. */
 @media (width >= 64rem) {
   /* The form is the inline-start column: while the card is shown, put it at

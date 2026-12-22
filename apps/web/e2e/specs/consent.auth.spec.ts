@@ -142,3 +142,50 @@ for (const locale of ["ar", "en"] as const) {
     expect(health.errors).toEqual([]);
   });
 }
+
+for (const sample of [
+  {
+    locale: "ar",
+    width: 320,
+    title: "تخصيص المظهر",
+    dark: "داكن",
+    close: "إغلاق",
+    radius: "استدارة الزوايا",
+  },
+  {
+    locale: "en",
+    width: 1280,
+    title: "Customize theme",
+    dark: "Dark",
+    close: "Close",
+    radius: "Radius",
+  },
+] as const) {
+  test(`${sample.locale} appearance is usable with a consent decision still pending`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 820 });
+    await page.goto(localized(pathsConfig.marketing.pricing, sample.locale));
+    const banner = page.getByTestId("consent-banner-root");
+    await expect(banner).toBeVisible();
+
+    const trigger = page.getByRole("button", { name: sample.title });
+    await trigger.press("Enter");
+    const panel = page.getByRole("dialog", { name: sample.title });
+    await expect(panel).toBeVisible();
+    await expect(banner).toBeHidden();
+    await expect(
+      panel.getByRole("slider", { name: sample.radius }),
+    ).toHaveAttribute("aria-valuetext", /.+/);
+
+    const dark = panel.getByRole("button", { name: sample.dark, exact: true });
+    await dark.click();
+    await expect(dark).toHaveAttribute("aria-pressed", "true");
+    await panel
+      .getByRole("button", { name: sample.close, exact: true })
+      .click();
+    await expect(panel).toBeHidden();
+    await expect(banner).toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+}
