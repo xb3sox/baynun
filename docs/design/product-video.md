@@ -1,6 +1,6 @@
-# Baynun product video · #280
+# Baynun product video · #280 and #967
 
-Capture plan only. Record a fresh take of the baynun dashboard in Arabic RTL, direction F, light mode. Use the real local UI throughout, with no previous footage, simulated UI or audio.
+Record the Arabic RTL dashboard in direction F. The website uses separate light and dark takes of the real app. Keep each frame a single crop, with no compositing, recolouring or audio. Social cuts stay light.
 
 ## Storyboard
 
@@ -60,15 +60,20 @@ pnpm with-env pnpm --filter @workspace/worker dev
 
 ```powershell
 $env:VIDEO_LAYOUT = "wide"
+$env:VIDEO_THEME = "light"
 pnpm with-env pnpm --filter @workspace/db exec tsx --tsconfig ../../apps/web/tsconfig.json ../../apps/web/scripts/record-product-video.ts
 ```
 
 ## Finish
 
+- For the dark website take, restore the same clean seeded snapshot with fictional names before recording again. Keep `VIDEO_LAYOUT=wide` and set `$env:VIDEO_THEME = "dark"` in terminal A. Reset it to `"light"` before portrait capture.
+- In `apps/web/scripts/edit-product-video.ts`, update the corresponding take path and select frames on the normalized 20 fps timeline. Match the shared shot lengths and crops. End the dark submit shot before the spinner. Check the waiting question and reply before the inbox scrolls. Use the same opening frame at both ends.
+- Run `node apps/web/scripts/edit-product-video.ts loop-dark` for dark only or `node apps/web/scripts/edit-product-video.ts loop` for light only. Review `apps/web/.playwright/product-video/review/final-loop-dark.png` alongside `final-loop.png` and inspect the shorter cuts separately.
+- The player follows the theme class on `html`, including system changes. It reserves the frame before hydration, requests only the matching poster and adds sources on Play. A theme change stops playback and returns to the new poster.
 - For portrait, restore a clean seeded snapshot with the names applied, or prepare a fresh database and repeat the name updates. Run the same command with `$env:VIDEO_LAYOUT = "portrait"`. The new take is 1080 × 1920 at 25 fps. It opens the agent and thread directly and scrolls to the customer's question.
 - Rebuild each social cut independently with `node apps/web/scripts/edit-product-video.ts 15` or `node apps/web/scripts/edit-product-video.ts 30`. Both keep the native pixel width. Use one contiguous crop per frame. Hold the enabled «أنشئ الوكيل» button and cut before the spinner.
 - Show the source sheet at 9–11 s and 18–22 s respectively. Keep the customer question under the preceding caption. Start the takeover caption on the staff status at 12.5 s and 26 s respectively, then show the filled composer and sent reply. The internal note is synthetic.
 - The recorder uses a daytime browser time zone without changing the clock. Trim the default website tab, toast transitions and loading frames. Keep the inbox cut distinct from the private test.
 - Trim loading frames and browser or development overlays. Review every frame for personal details, keys and outdated branding. Exclude the contact panel and account details. Verify the quote matches the pasted policy and the staff reply appears.
-- Export muted 20 s VP9 WebM and H.264 MP4 (yuv420p, fast start) plus a WebP poster to `apps/web/public/media/product-demo.*`. Start at 960 × 540, 20 fps and 145 kb/s two-pass video. Check each file stays under 400,000 bytes and the loop reads clearly at landing-page size.
+- Export silent 20 s VP9 WebM and H.264 MP4 (yuv420p, fast start) at 960 × 540 and 20 fps, plus a WebP poster at 13 s. Use `apps/web/public/media/product-demo.*` and `product-demo-dark.*`. Pad dark shots with the page colour (#141416). Check each file stays under 400,000 bytes and the loop reads clearly at landing-page size.
 - Burn [15 s captions](./product-video-15.ar.srt) and [30 s captions](./product-video-30.ar.srt) into separate 9:16 MP4 cuts using FFmpeg's subtitles filter with libass and an Arabic font. Keep the bottom 15% clear. Check Arabic joining, reading order and line breaks against the footage. Verify lengths, frame dimensions and absence of audio with ffprobe.

@@ -1,5 +1,5 @@
-// From the repo root: node apps/web/scripts/edit-product-video.ts [15|30|loop]
-// Requires the two local takes, FFmpeg with libass, and Tahoma.
+// From the repo root: node apps/web/scripts/edit-product-video.ts [15|30|loop|loop-dark]
+// Requires the corresponding local take and FFmpeg. Social cuts need libass and Tahoma.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -8,8 +8,8 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const raw = "apps/web/.playwright/product-video";
 const review = `${raw}/review`;
 const media = "apps/web/public/media";
-const demo = `${media}/product-demo`;
 const wide = `${raw}/wide/1797903757602/page@3f665e05d876baf24a5f2e4a7943477b.webm`;
+const darkWide = `${raw}/wide/1797917333167/page@835d7e368493ae7d97bb4861fac428f6.webm`;
 const portrait = `${raw}/portrait/1797905310669/page@13b289a191704c4f0a2eebf206741ce8.webm`;
 const fps = 20;
 
@@ -29,14 +29,14 @@ interface Shot {
   crop: string;
 }
 
-function timeline(shots: Shot[], vertical = false) {
+function timeline(shots: Shot[], vertical = false, padding = "0xf6f3eb") {
   const labels = shots.map((_, i) => `[s${i}]`);
   const clips = shots.map(({ first, last = first, seconds, crop }, i) => {
     const hold = Math.round(seconds * fps) - (last - first + 1);
     if (hold < 0) throw new Error(`Shot ${i} exceeds its slot`);
     const fit = vertical
       ? "pad=1080:1370:0:(oh-ih)/2:0xf6f3eb,pad=1080:1920:0:0:0x17164a"
-      : "scale=960:540:force_original_aspect_ratio=decrease:flags=lanczos,pad=960:540:(ow-iw)/2:(oh-ih)/2:0xf6f3eb";
+      : `scale=960:540:force_original_aspect_ratio=decrease:flags=lanczos,pad=960:540:(ow-iw)/2:(oh-ih)/2:${padding}`;
     const source = `[0:v]fps=${fps},trim=start_frame=${first}:end_frame=${last + 1},setpts=PTS-STARTPTS,crop=${crop}`;
     return `${source},${fit},setsar=1,tpad=start_mode=clone:start=${hold}${labels[i]}`;
   });
@@ -47,21 +47,33 @@ function timeline(shots: Shot[], vertical = false) {
   ].join(";");
 }
 
-const opening = { first: 24, crop: "1440:810:0:0" };
-const loop = timeline([
-  { ...opening, seconds: 0.7 },
-  { first: 60, last: 82, seconds: 3.3, crop: "800:450:192:348" },
-  { first: 105, seconds: 2.8, crop: "800:450:192:276" },
-  { first: 235, seconds: 1.2, crop: "800:450:370:294" },
-  { first: 285, seconds: 2.5, crop: "800:478:372:332" },
-  { first: 300, seconds: 0.5, crop: "1168:656:8:128" },
-  { first: 340, seconds: 1.6, crop: "608:342:560:246" },
-  { first: 340, seconds: 2.4, crop: "1168:656:8:128" },
-  { first: 470, seconds: 1.9, crop: "784:442:8:64" },
-  { first: 530, seconds: 0.9, crop: "784:420:8:64" },
-  { first: 600, seconds: 2, crop: "784:422:8:334" },
-  { ...opening, seconds: 0.2 },
-]);
+function websiteLoop(dark: boolean) {
+  const opening = { first: 24, crop: "1440:810:0:0" };
+  const submit = dark ? 107 : 82;
+  return timeline(
+    [
+      { ...opening, seconds: 0.7 },
+      {
+        first: submit - 22,
+        last: submit,
+        seconds: 3.3,
+        crop: "800:450:192:348",
+      },
+      { first: dark ? 148 : 105, seconds: 2.8, crop: "800:450:192:276" },
+      { first: dark ? 225 : 235, seconds: 1.2, crop: "800:450:370:294" },
+      { first: dark ? 270 : 285, seconds: 2.5, crop: "800:478:372:332" },
+      { first: dark ? 282 : 300, seconds: 0.5, crop: "1168:656:8:128" },
+      { first: 340, seconds: 1.6, crop: "608:342:560:246" },
+      { first: 340, seconds: 2.4, crop: "1168:656:8:128" },
+      { first: dark ? 430 : 470, seconds: 1.9, crop: "784:442:8:64" },
+      { first: dark ? 515 : 530, seconds: 0.9, crop: "784:420:8:64" },
+      { first: 600, seconds: 2, crop: "784:422:8:334" },
+      { ...opening, seconds: 0.2 },
+    ],
+    false,
+    dark ? "0x141416" : undefined,
+  );
+}
 
 function social(length: 15 | 30) {
   const short = length === 15;
@@ -140,19 +152,21 @@ const h264 = [
 ];
 for (const dir of [review, media])
   mkdirSync(`${root}/${dir}`, { recursive: true });
-function website() {
+function website(dark = false) {
+  const demo = `${media}/product-demo${dark ? "-dark" : ""}`;
+  const loop = websiteLoop(dark);
   for (const ext of ["mp4", "webm"]) {
     const codec =
       ext === "mp4" ? h264 : ["-an", "-c:v", "libvpx-vp9", "-cpu-used", "2"];
     const output = `${demo}.${ext}`;
     ffmpeg(
       "-i",
-      wide,
+      dark ? darkWide : wide,
       "-filter_complex",
       loop,
       ...codec,
       "-crf",
-      ext === "mp4" ? "18" : "22",
+      ext === "mp4" ? (dark ? "19" : "18") : "22",
       "-b:v",
       "0",
       output,
@@ -169,7 +183,7 @@ function website() {
     "94",
     `${demo}.webp`,
   );
-  sheet(`${demo}.mp4`, "loop", "480:270", "4x5", 1);
+  sheet(`${demo}.mp4`, dark ? "loop-dark" : "loop", "480:270", "4x5", 1);
   for (const ext of ["mp4", "webm", "webp"]) {
     if (statSync(`${root}/${demo}.${ext}`).size >= 400_000)
       throw new Error(`${ext} over budget`);
@@ -178,5 +192,6 @@ function website() {
 
 const target = process.argv[2];
 if (target === undefined || target === "loop") website();
+if (target === "loop-dark") website(true);
 if (target === undefined || target === "15") social(15);
 if (target === undefined || target === "30") social(30);

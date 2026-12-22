@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
+import { pinTheme } from "../helpers/a11y";
 import { watchPageHealth } from "../helpers/page-health";
 
 import type { Page, Route } from "@playwright/test";
@@ -114,6 +115,28 @@ const canPlayBareVideo = async (page: Page) => {
   return isPlaying;
 };
 
+test("system theme changes reset the demo to the matching poster", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "system"));
+  await page.goto(localized(pathsConfig.index, "en"));
+  // After the load: Playwright's Firefox drops the emulation on navigation.
+  await page.emulateMedia({ colorScheme: "dark" });
+  const video = page.locator("#product-demo");
+  await expect(video).toHaveAttribute(
+    "poster",
+    "/media/product-demo-dark.webp",
+  );
+  const play = page.getByRole("button", { name: "Play video", exact: true });
+  await play.click();
+  await expect(video.locator("source")).toHaveCount(2);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(video).toHaveAttribute("poster", "/media/product-demo.webp");
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(video.locator("source")).toHaveCount(0);
+  await expect(play).toBeVisible();
+});
+
 for (const {
   locale,
   dir,
@@ -147,31 +170,52 @@ for (const {
     page,
     browserName,
   }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Exercise both saved overrides against the opposite system preference.
+    const theme = locale === "ar" ? "dark" : "light";
+    const demo =
+      theme === "dark" ? "/media/product-demo-dark" : "/media/product-demo";
+    await pinTheme(page, theme);
+    await page.emulateMedia({
+      reducedMotion: "reduce",
+      colorScheme: theme === "dark" ? "light" : "dark",
+    });
     const requests: string[] = [];
     page.on("request", (request) => {
-      if (/\/media\/product-demo\.(webm|mp4)$/.test(request.url())) {
-        requests.push(request.url());
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/media/product-demo")) {
+        requests.push(path);
       }
     });
     await page.goto(localized(pathsConfig.index, locale));
     const video = page.locator("video");
+    // The themed video replaces the empty server one on hydration.
+    await expect(video).toHaveAttribute("poster", `${demo}.webp`);
     await video.scrollIntoViewIfNeeded();
     await expect(video).toHaveAccessibleName(videoTitle);
-    await expect(video).toHaveAttribute("poster", "/media/product-demo.webp");
     await expect(video).toHaveJSProperty("paused", true);
     const control = page.getByRole("button", { name: play, exact: true });
     await page.locator("[data-preset]").last().focus();
     await page.keyboard.press("Tab");
     await expect(control).toBeFocused();
-    expect(requests).toEqual([]);
+    await expect.poll(() => requests).toEqual([`${demo}.webp`]);
+    await expect(video.locator("source")).toHaveCount(0);
     await page.keyboard.press("Enter");
+    await expect(video.locator("source").first()).toHaveAttribute(
+      "src",
+      `${demo}.webm`,
+    );
+    await expect(video.locator("source").last()).toHaveAttribute(
+      "src",
+      `${demo}.mp4`,
+    );
     await expect(video).toHaveJSProperty("paused", false);
     if (await canPlayBareVideo(page)) {
       await expect
         .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
         .toBeGreaterThan(0);
-      expect(requests.length).toBeGreaterThan(0);
+      expect(requests.slice(1).length).toBeGreaterThan(0);
+      for (const path of requests.slice(1))
+        expect([`${demo}.webm`, `${demo}.mp4`]).toContain(path);
     } else {
       // Only Playwright's WebKit may lack a media backend.
       expect(browserName).toBe("webkit");
