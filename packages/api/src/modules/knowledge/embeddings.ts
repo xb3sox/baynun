@@ -1,4 +1,4 @@
-import { embedMany } from "ai";
+import { APICallError, embedMany, RetryError } from "ai";
 import { createHash } from "node:crypto";
 
 import {
@@ -16,6 +16,7 @@ import {
 import { estimateTokens } from "./chunker";
 
 import type {
+  EmbeddingOutage,
   GenerateEmbeddingInput,
   GenerateEmbeddingOutput,
   IEmbeddingProvider,
@@ -30,10 +31,32 @@ export type OpenAIEmbedManyFn = (options: {
   values: string[];
   providerOptions?: { openai: { dimensions: number } };
   abortSignal?: AbortSignal;
+  maxRetries?: number;
 }) => Promise<{
   embeddings: number[][];
   usage?: { tokens?: number };
 }>;
+
+/**
+ * The outage behind a failed embedding call (#982), or undefined for one a
+ * fallback must not hide: rejected credentials, a bad request or model, a
+ * wrong vector size, an abort by the caller or our own bug.
+ */
+function embeddingOutage(error: unknown): EmbeddingOutage | undefined {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  if (cause instanceof Error && cause.name === "TimeoutError") {
+    return { reason: "timeout" };
+  }
+  if (!APICallError.isInstance(cause)) return undefined;
+  const { statusCode } = cause;
+  // No response at all: the SDK marks a failed connection as retryable.
+  if (statusCode === undefined) {
+    return cause.isRetryable ? { reason: "unavailable" } : undefined;
+  }
+  if (statusCode === 408) return { reason: "timeout", statusCode };
+  if (statusCode === 429) return { reason: "rate_limit", statusCode };
+  return statusCode >= 500 ? { reason: "unavailable", statusCode } : undefined;
+}
 
 export function createOpenAIEmbeddingProvider(
   modelName = aiConfig.embeddingModel,
@@ -69,7 +92,11 @@ export function createOpenAIEmbeddingProvider(
           ...(includeDimensionsOption
             ? { providerOptions: { openai: { dimensions: targetDimensions } } }
             : {}),
-          abortSignal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+          abortSignal: AbortSignal.timeout(
+            parsed.timeoutMs ?? EMBED_TIMEOUT_MS,
+          ),
+          // The SDK waits 2 s before its first retry: past such a deadline.
+          ...(parsed.timeoutMs === undefined ? {} : { maxRetries: 0 }),
         });
 
         for (const vec of result.embeddings) {
@@ -92,6 +119,7 @@ export function createOpenAIEmbeddingProvider(
       } catch (error) {
         throw new EmbeddingProviderError(
           error instanceof Error ? error.message : "Embedding request failed",
+          embeddingOutage(error),
         );
       }
     },

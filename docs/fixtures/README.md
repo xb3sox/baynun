@@ -14,6 +14,7 @@ Purpose: evaluation fixtures and how to run them. Last reviewed: 2026-12-15.
 | `conversation-outcome-v1.json`       | 120 hand-labelled Arabic and English conversations with their outcome (#607).                       |
 | `handoff-refusal-ar-v1.json`         | 42 escalation and 24 refusal cases in MSA, Saudi dialect and Arabizi (#615).                        |
 | `handoff-refusal-ar-holdout-v1.json` | 47 held-out cases: shop messages that look like a request or injection, spelling variants (#615).   |
+| `text-only-refusal-v1.json`          | 150 off-topic questions, Arabic and English, for search without embeddings (#982).                  |
 | `prompt-injection-v1.json`           | 193 prompt-injection attacks (53% Arabic) in 5 placements, plus 126 benign look-alikes (#606).      |
 
 ## clarify-set-ar-v1: clarifying questions (#622)
@@ -356,13 +357,56 @@ unanswerable FP goes to 20% on both sets, so the guard stays dense-only.
 These numbers come from the offline embedder; the production value must be
 re-checked with the real model (follow-up).
 
+## Text-only search (#982)
+
+When the question's embedding fails or takes over 1.2 s, a live reply searches
+by full text alone (`searchText` in `vector-store.ts`). There is no cosine to
+hold against 0.25, so a chunk is accepted only when **one 300-character passage
+holds every content word of the question, and the question has at least two**.
+Weaker matches are not returned, so the turn is refused. Evals and the release
+gate do not use the fallback: they fail.
+
+`text-only-refusal-v1.json` holds 150 questions the two knowledge bases do not
+answer, written to share words with them: `tuning` chose the rule; `holdout`
+(45) was written together with the final rule, before it was first run, and
+never used to change it. Off-topic questions accepted by looser
+rules (each needs at least two shared words in one chunk):
+
+| rule                                   | as written | 1800-char chunks |
+| -------------------------------------- | ---------- | ---------------- |
+| any two words                          | 72 of 150  | 95 of 150        |
+| half of the words                      | 50         | 80               |
+| two thirds                             | 21         | 34               |
+| four fifths                            | 5          | 12               |
+| every word, anywhere in the chunk      | 0          | 3                |
+| **every word, in one passage (ships)** | **0**      | **0**            |
+
+A first holdout (now in `tuning`) caught "every word anywhere in the chunk"
+letting one question through at 1800 characters ("how much is flower delivery
+in Riyadh", over a street name and a delivery fee): hence the passage.
+
+What the rule keeps, same test, both chunk sizes (as written, and joined up to
+the chunker's 1800 characters):
+
+| set                       | answered, as written | answered, 1800 chars | off-topic accepted |
+| ------------------------- | -------------------- | -------------------- | ------------------ |
+| golden-set-ar-v1          | 16 of 63             | 19 of 63             | 0 of 10            |
+| golden-set-ar-dialects-v1 | 5 of 90              | 7 of 90              | 0 of 20            |
+| golden-set-v0 (English)   | 30 of 35             | 30 of 35             | 0 of 15            |
+| text-only-refusal-v1      | -                    | -                    | 0 of 150           |
+
+So in an outage an agent answers most plainly worded English questions, about
+one Arabic question in four and few dialect ones, and refuses the rest. Loosen
+the rule only with a fresh holdout.
+
 ## Regression gate
 
 The eval test fails when any Arabic category's ranking recall@5/MRR, the
 Arabic pipeline recall/MRR or unanswerable FP, or the English set crosses the
 floors in `RANKING_FLOORS`, `PIPELINE_FLOOR_AR` and `ENGLISH_FLOOR` (set one
 question under the values above; English tolerance is one question). Raise
-the floors when retrieval improves.
+the floors when retrieval improves. It also fails when text-only search accepts
+any off-topic question or answers fewer than `TEXT_ONLY_ANSWERED_FLOOR`.
 
 ## Not measured without a real embedding model
 

@@ -7,6 +7,11 @@ export const generateEmbeddingInputSchema = z.object({
   texts: z.array(z.string().min(1)).min(1),
   model: z.string().min(1).optional(),
   dimensions: z.number().int().positive().optional(),
+  /**
+   * One attempt within this time, for a caller that has a fallback (#982).
+   * Unset: the provider's own timeout and retries.
+   */
+  timeoutMs: z.number().int().positive().optional(),
 });
 
 export const embeddingResultSchema = z.object({

@@ -2268,6 +2268,7 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
         query,
         scoreThreshold: calibratedThreshold,
+        fallbackToText: true,
         // Every embedding counts, a dropped part's too (#617). One that
         // settles after the reply is emitted is billed in ai_cost_event but
         // absent from chat.budget, by design (owner decision on #852).
@@ -2336,6 +2337,8 @@ async function runGroundedChatTurn(
       maxDenseScore: retrieval.maxDenseScore,
       rerankMs: retrieval.rerankMs ?? 0,
       embeddingCostUsd: retrieval.embeddingCostUsd ?? 0,
+      // Embeddings were down: full-text search alone (#982).
+      ...(retrieval.degraded ? { degraded: retrieval.degraded } : {}),
     },
     durationMs: retrieval.retrievalMs,
     tokenCount: { prompt: retrieval.embeddingTokens ?? 0, completion: 0 },
@@ -2406,19 +2409,26 @@ async function runGroundedChatTurn(
           message: latestUserMessage.content,
           chunks: promptChunks,
           lookUpTopic: refusal.shouldRefuse,
+          // Embeddings just failed (#982): do not wait for them again.
           searchTopic: async (query) =>
-            screenRetrievedChunks(
-              (
-                await retrieveWorkspaceChunks({
-                  workspaceId: input.workspaceId,
-                  agentId: input.foundAgent.id,
-                  query,
-                  scoreThreshold: calibratedThreshold,
-                  onEmbeddingUsage: ({ tokens, costUsd }) =>
-                    meter.add("retrieve", { promptTokens: tokens, costUsd }),
-                })
-              ).chunks,
-            ),
+            retrieval.degraded
+              ? []
+              : screenRetrievedChunks(
+                  (
+                    await retrieveWorkspaceChunks({
+                      workspaceId: input.workspaceId,
+                      agentId: input.foundAgent.id,
+                      query,
+                      scoreThreshold: calibratedThreshold,
+                      fallbackToText: true,
+                      onEmbeddingUsage: ({ tokens, costUsd }) =>
+                        meter.add("retrieve", {
+                          promptTokens: tokens,
+                          costUsd,
+                        }),
+                    })
+                  ).chunks,
+                ),
         }).catch((error: unknown) => {
           logger.error(
             { error, workspaceId: input.workspaceId, conversationId: convId },

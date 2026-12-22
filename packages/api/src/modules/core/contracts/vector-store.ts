@@ -31,6 +31,17 @@ export const vectorSearchQuerySchema = z.object({
   scoreThreshold: z.number().min(0).max(1),
 });
 
+/** Full-text search alone, when the question has no vector (#982). */
+export const textSearchQuerySchema = vectorSearchQuerySchema
+  .pick({
+    workspaceId: true,
+    agentId: true,
+    sourceIds: true,
+    limit: true,
+    scoreThreshold: true,
+  })
+  .extend({ queryText: z.string() });
+
 export const vectorSearchResultSchema = z.object({
   chunkId: z.string().min(1),
   score: z.number(),
@@ -46,11 +57,14 @@ export const vectorSearchResultSchema = z.object({
 
 export type VectorPoint = z.infer<typeof vectorPointSchema>;
 export type VectorSearchQuery = z.infer<typeof vectorSearchQuerySchema>;
+export type TextSearchQuery = z.infer<typeof textSearchQuerySchema>;
 export type VectorSearchResult = z.infer<typeof vectorSearchResultSchema>;
 
 export interface IVectorStore {
   upsert(workspaceId: string, points: VectorPoint[]): Promise<void>;
   search(query: VectorSearchQuery): Promise<VectorSearchResult[]>;
+  /** Only chunks strong enough to ground an answer without a vector (#982). */
+  searchText(query: TextSearchQuery): Promise<VectorSearchResult[]>;
   deleteBySource(workspaceId: string, sourceId: string): Promise<void>;
   deleteByWorkspace(workspaceId: string): Promise<void>;
 }

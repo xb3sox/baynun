@@ -497,8 +497,10 @@ export function mergeRetrievals(
   for (let rank = 0; rank < depth && chunks.length < cap; rank += 1) {
     for (const out of parts) add(out.chunks[rank]);
   }
+  const degraded = outputs.find((o) => o.degraded)?.degraded;
   return {
     chunks,
+    ...(degraded ? { degraded } : {}),
     retrievalMs: Math.max(0, ...outputs.map((o) => o.retrievalMs)),
     maxDenseScore: Math.max(0, ...outputs.map((o) => o.maxDenseScore)),
     // Searches run in parallel: the slowest rerank, every embedding (#617).
