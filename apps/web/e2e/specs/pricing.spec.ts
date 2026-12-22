@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
+import { installConsentBannerHandler } from "../helpers/consent";
 import { CURRENCY_AMOUNT } from "../helpers/currency";
 import { watchPageHealth } from "../helpers/page-health";
 
@@ -93,4 +94,44 @@ test("pricing.json and llms.txt publish prices while online payment is closed", 
   expect(llms).toContain("Prices in SAR before 15% VAT");
   expect(llms).toContain("Online payment isn't open yet");
   expect(llms).not.toMatch(/pay online/i);
+});
+
+test("switching currency and language keeps the selected annual prices", async ({
+  page,
+  context,
+}) => {
+  const health = watchPageHealth(page);
+  await installConsentBannerHandler(page);
+  await page.goto(localized(pathsConfig.index, "ar"));
+  const header = page.getByRole("banner");
+  await header.getByRole("link", { name: "الأسعار" }).click();
+  await expect(page).toHaveURL(/\/ar\/pricing$/);
+
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /سنوي/ }).click();
+  await expect(page).toHaveURL(/period=year/);
+  await main.locator('a[href*="currency=usd"]').click();
+  await expect(main.getByRole("button", { name: /سنوي/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page).toHaveURL(/currency=usd/);
+
+  const language = header.getByRole("link", { name: "English" });
+  await language.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/en\/pricing\?/);
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+    "Simple pricing in US dollars",
+  );
+  await expect(main.getByRole("button", { name: /Yearly/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    (await context.cookies()).find(({ name }) => name === "locale")?.value,
+  ).toBe("en");
+  await expect(page.locator('footer a[href^="/api/status"]')).toHaveCount(0);
+  expect(health.errors).toEqual([]);
 });
