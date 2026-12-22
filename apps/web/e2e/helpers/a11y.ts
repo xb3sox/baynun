@@ -170,7 +170,14 @@ const MIN_TAB_STOPS = 3;
 export const findKeyboardIssues = async (page: Page) => {
   const issues: string[] = [];
   await page.evaluate(() => {
-    (document.activeElement as HTMLElement | null)?.blur();
+    // blur() keeps Chrome's sequential focus starting point where focus
+    // was (an autofocused composer, say), so the first Tab would start
+    // mid-page. Focusing an untabbable anchor at the top of <body> moves
+    // that starting point to the page's start.
+    const anchor = document.createElement("span");
+    anchor.tabIndex = -1;
+    document.body.prepend(anchor);
+    anchor.focus({ preventScroll: true });
     // Smooth scrolling would leave a stop mid-scroll when it is measured.
     document.documentElement.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
