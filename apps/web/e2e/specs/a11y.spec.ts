@@ -171,7 +171,8 @@ test.describe("mobile (375px)", () => {
       await expect(navigation).toHaveAccessibleName(/.+/);
       await expect(sheet).toHaveAccessibleName(/.+/);
       const links = navigation.getByRole("link");
-      await expect(links).toHaveCount(3);
+      await expect(links).toHaveCount(4);
+      await expect(navigation.locator('a[href$="/pricing"]')).toBeVisible();
       for (const link of await links.all()) {
         // The sheet can be visible before the link reaches its full height.
         await expect

@@ -1,10 +1,17 @@
 "use client";
 
-import { useTranslation } from "@workspace/i18n";
+import { useParams, usePathname } from "next/navigation";
+
+import {
+  getPathname,
+  Locale,
+  LocaleLabel,
+  useTranslation,
+} from "@workspace/i18n";
 import { buttonVariants } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
-import { ThemeControls } from "~/modules/common/theme";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { Logo } from "~/modules/common/wordmark";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
@@ -16,6 +23,7 @@ import type { Session } from "~/lib/auth/client";
 
 const links = [
   { label: "marketing:nav.how", href: `${pathsConfig.index}#how-it-works` },
+  { label: "marketing:nav.pricing", href: pathsConfig.marketing.pricing },
   { label: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
   { label: "marketing:contact.label", href: pathsConfig.marketing.contact },
 ] as const;
@@ -28,7 +36,7 @@ export const Header = ({
   const { t } = useTranslation(["common", "marketing"]);
   return (
     <header className="bg-background/80 sticky inset-0 top-(--banner-height,0px) z-40 w-full py-3 backdrop-blur-sm">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 max-[22rem]:px-2 sm:px-6 lg:px-8">
         <TurboLink
           href={pathsConfig.index}
           className="flex min-h-10 shrink-0 items-center"
@@ -39,7 +47,7 @@ export const Header = ({
         <Navigation links={links} />
 
         <div className="group/actions flex items-center justify-center lg:gap-2">
-          <ThemeControls />
+          <LanguageLink />
           {initialSession?.session ? null : (
             <TurboLink
               href={pathsConfig.auth.login}
@@ -47,7 +55,7 @@ export const Header = ({
                 variant: "ghost",
                 // The open sheet has its own sign-in action in the focus trap.
                 className:
-                  "group-has-[[data-slot=sheet-trigger][aria-expanded=true]]/actions:invisible",
+                  "max-sm:px-2 group-has-[[data-slot=sheet-trigger][aria-expanded=true]]/actions:invisible",
               })}
             >
               {t("marketing:nav.signIn")}
@@ -62,4 +70,35 @@ export const Header = ({
       </div>
     </header>
   );
+};
+
+const LanguageLink = () => {
+  const { locale } = useParams<{ locale: Locale }>();
+  const path = usePathname();
+  const target = locale === Locale.AR ? Locale.EN : Locale.AR;
+
+  return (
+    <a
+      href={getPathname({ locale: target, path })}
+      hrefLang={target}
+      lang={target}
+      dir="auto"
+      onClick={keepLocation}
+      onAuxClick={keepLocation}
+      className={buttonVariants({
+        variant: "ghost",
+        className: "h-11 max-sm:px-2 sm:px-3",
+      })}
+    >
+      <Icons.Globe2 aria-hidden className="hidden size-4 sm:block" />
+      {LocaleLabel[target]}
+    </a>
+  );
+};
+
+// A normal navigation lets the proxy set the language cookie on arrival.
+// Read the live URL at activation: hash-only links don't rerender the header.
+const keepLocation = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  event.currentTarget.search = window.location.search;
+  event.currentTarget.hash = window.location.hash;
 };

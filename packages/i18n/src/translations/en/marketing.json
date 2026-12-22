@@ -61,12 +61,9 @@
     "back": "Back to articles",
     "clear": "Clear filter"
   },
-  "status": {
-    "operational": "Service reachable (database check)",
-    "degraded": "Service status unconfirmed (database check)"
-  },
   "skipToContent": "Skip to content",
   "nav": {
+    "pricing": "Pricing",
     "how": "How it works",
     "faq": "FAQ",
     "signIn": "Sign in",
@@ -146,10 +143,10 @@
     "pricing": {
       "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
-      "body": "Start free without a card. For a paid plan, choose monthly or annual billing and contact us to activate it.",
+      "body": "Start free without a card. Contact us to activate a paid plan.",
       "bodyLive": "Start free without a card. Choose a plan and pay online from your dashboard when you’re ready.",
       "titleUsd": "Simple pricing in US dollars",
-      "bodyUsd": "Start free with no card. Paid plans are in USD, monthly or yearly; talk to us to start one today.",
+      "bodyUsd": "Start free without a card. Contact us to activate a paid plan.",
       "cta": "Talk to us",
       "perMonth": "/ month",
       "vatNote": "Prices exclude {{rate}}% VAT, which is added at checkout.",

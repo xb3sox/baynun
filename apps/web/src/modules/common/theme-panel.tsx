@@ -21,7 +21,7 @@ import type { ThemeConfig, ThemeMode } from "@workspace/ui";
 
 /**
  * The theme panel (popover on desktop, drawer below md). Loaded on demand by
- * `ThemeControls`, so the marketing header ships only its trigger button.
+ * `ThemeControls`, so the marketing footer ships only its trigger button.
  */
 export const ThemePanel = ({
   open,

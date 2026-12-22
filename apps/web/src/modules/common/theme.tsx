@@ -19,13 +19,9 @@ const loadPanel = () => import("./theme-panel");
 const Trigger = (props: React.ComponentProps<typeof Button>) => {
   const { t } = useTranslation("common");
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={t("theme.customization.label")}
-      {...props}
-    >
-      <Icons.PaintBucket className="text-primary size-5" />
+    <Button variant="outline" className="min-h-11" {...props}>
+      <Icons.PaintBucket aria-hidden className="text-primary size-4" />
+      {t("theme.customization.label")}
     </Button>
   );
 };

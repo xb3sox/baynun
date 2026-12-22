@@ -105,7 +105,7 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
   return (
     <section
       aria-labelledby="pricing-title"
-      className="py-16 sm:py-24 lg:py-32"
+      className="pt-10 pb-16 sm:pt-16 sm:pb-24"
     >
       <script
         type="application/ld+json"
@@ -124,18 +124,19 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
           </p>
         </div>
 
-        {IS_PRICING_PUBLISHED && (
-          <CurrencySwitch
-            current={currency}
-            label={t("landing.pricing.currency.label")}
-            names={{
-              [Currency.SAR]: t("landing.pricing.currency.sar"),
-              [Currency.USD]: t("landing.pricing.currency.usd"),
-            }}
-          />
-        )}
-
         <BillingPeriodSwitch
+          currency={
+            IS_PRICING_PUBLISHED
+              ? {
+                  current: currency,
+                  label: t("landing.pricing.currency.label"),
+                  names: {
+                    [Currency.SAR]: t("landing.pricing.currency.sar"),
+                    [Currency.USD]: t("landing.pricing.currency.usd"),
+                  },
+                }
+              : undefined
+          }
           label={t("landing.pricing.period.label")}
           monthly={t("landing.pricing.period.monthly")}
           yearly={t("landing.pricing.period.yearly", {
@@ -146,7 +147,11 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
             {plans.map((plan) => (
               <li
                 key={plan.id}
-                className="bg-card data-[featured=true]:border-primary flex flex-col gap-5 rounded-2xl border p-6"
+                className={cn(
+                  "bg-card data-[featured=true]:border-primary flex flex-col gap-5 rounded-2xl border p-6 md:grid md:grid-rows-subgrid",
+                  // Align prices and features even when a description wraps.
+                  IS_PRICING_PUBLISHED ? "md:row-span-5" : "md:row-span-4",
+                )}
                 data-featured={plan.badge ? "true" : "false"}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -482,34 +487,6 @@ const PriceLines = ({ price, per, amount, t }: PriceLinesProps) => (
  */
 const isFoundingPriceShown = () =>
   isFoundingOfferOpen() && !claims.paymentsLive;
-
-interface CurrencySwitchProps {
-  readonly current: Currency;
-  readonly label: string;
-  readonly names: Readonly<Record<Currency, string>>;
-}
-
-/**
- * Manual currency choice (#902): plain links to `?currency=`, so it works
- * without JavaScript and the server renders the chosen prices.
- */
-const CurrencySwitch = ({ current, label, names }: CurrencySwitchProps) => (
-  <nav
-    aria-label={label}
-    className="bg-muted mx-auto mt-6 flex w-fit gap-1 rounded-full p-1"
-  >
-    {Object.values(Currency).map((currency) => (
-      <a
-        key={currency}
-        href={`?currency=${currency}`}
-        aria-current={currency === current ? "true" : undefined}
-        className="text-muted-foreground aria-[current]:bg-background aria-[current]:text-foreground focus-visible:ring-ring rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none aria-[current]:shadow-sm"
-      >
-        {names[currency]}
-      </a>
-    ))}
-  </nav>
-);
 
 /** `WEBSITE_WIDGET` → `websiteWidget`, the billing.json `feature.*` key. */
 const toFeatureKey = (feature: string) =>
