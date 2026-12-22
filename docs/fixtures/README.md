@@ -367,39 +367,52 @@ Weaker matches are not returned, so the turn is refused. Evals and the release
 gate do not use the fallback: they fail.
 
 **Residual risk.** The rule checks that the words are there, not that the
-passage answers. A question the knowledge base cannot answer, asked in its own
-words, can pass: "Who can export invoice history?" matches the passage on
-exporting invoices. On a holdout of such questions **6 of 70** passed. The model
-then sees that passage with the usual instruction to refuse what it does not
-answer, but the retrieval guard no longer stops it.
+passage answers. "Who can export invoice history?" matches the passage on
+exporting invoices, which does not say who. It wrongly accepts **roughly 1 in 10
+to 1 in 4 short questions asked in the knowledge base's own words** that it
+cannot answer: 6 of 70 in our holdout, 13 of 51 in a second independent review
+(12 of 51 on chunks as written). The model then sees that passage with the
+usual instruction to refuse what it does not answer, but the retrieval guard no
+longer stops it.
+
+The two sets differ because most holdout questions contain a word the knowledge
+base lacks, which any every-word rule refuses. Only 22 of the 70 use its words
+alone, against 45 of the 62 the review started from. Of those 22, 6 passed: also
+about 1 in 4. Expect the higher rate for questions wholly in its own words. Both
+sets are small and deliberately hard, so neither is a production rate.
 
 `text-only-refusal-v1.json` holds 319 questions the two knowledge bases do not
 answer. `vocabulary: "out"` (150) nearly all contain a word the knowledge base
 lacks, so any rule that needs every word refuses them: they say little.
 `vocabulary: "in"` are short questions mostly in its own words: 99 of an
-independent review's 106 (`tuning`; 7 dropped as answerable or unclear) and 70 written after the rule was frozen, before
-it was run on them (`holdout`; same author as the rule).
+independent review's 106 (`tuning`; 7 dropped as answerable or unclear) and 70
+written after the rule was frozen, before it was run on them (`holdout`; same
+author as the rule). The second review's 51 are not in the file: which of its 62
+questions it kept is not recorded. All 13 it saw accepted have exactly three
+content words.
 
 Unanswerable questions accepted, the worse of two chunk sizes (as written, and
 joined up to the chunker's 1800 characters):
 
-| set (questions)                 | two words | **three words (ships)** | four words |
-| ------------------------------- | --------- | ----------------------- | ---------- |
-| other words, tuning (150)       | 0         | **0**                   | 0          |
-| its own words, tuning (99)      | 34        | **8**                   | 0          |
-| its own words, **holdout** (70) | 8         | **6**                   | 2          |
+| set (questions)                       | two words    | **three words (ships)** | four words |
+| ------------------------------------- | ------------ | ----------------------- | ---------- |
+| other words, tuning (150)             | 0            | **0**                   | 0          |
+| its own words, tuning (99)            | 34           | **8**                   | 0          |
+| its own words, **holdout** (70)       | 8            | **6**                   | 2          |
+| its own words, **second review** (51) | not measured | **13**                  | 0          |
 
 Also requiring a digit in the passage for how much / when / number questions
 removed one more on each set as written, none at 1800 characters, and cost an
 answered English question: not added.
 
-What the rule still answers (from the right source in every case):
+What the rule still answers, as written / at 1800 characters (from the right
+source in every case):
 
-| set                       | as written | 1800 chars |
-| ------------------------- | ---------- | ---------- |
-| golden-set-ar-v1          | 10 of 63   | 13 of 63   |
-| golden-set-ar-dialects-v1 | 5 of 90    | 7 of 90    |
-| golden-set-v0 (English)   | 29 of 35   | 29 of 35   |
+| set                            | **three words (ships)** | four words |
+| ------------------------------ | ----------------------- | ---------- |
+| golden-set-ar-v1 (63)          | **10 / 13**             | 4 / 5      |
+| golden-set-ar-dialects-v1 (90) | **5 / 7**               | 3 / 5      |
+| golden-set-v0, English (35)    | **29 / 29**             | 23 / 23    |
 
 For comparison, normal search with the **offline** embedder accepts 32 of the 99
 and 43 of the 70 as written, and 4 and 4 at 1800 characters. That is a rough

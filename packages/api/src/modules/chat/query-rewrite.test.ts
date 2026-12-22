@@ -255,6 +255,24 @@ describe("mergeRetrievals", () => {
     expect(mergeRetrievals([degraded, healthy], 5).degraded).toBe("timeout");
   });
 
+  it("is part degraded when any search was (#982)", () => {
+    const healthy = output([result("a", 0.5)]);
+    const degraded = { ...output([]), degraded: "timeout" as const };
+    for (const searches of [
+      [degraded],
+      [degraded, healthy],
+      [healthy, degraded],
+      [healthy, healthy, degraded],
+    ]) {
+      expect(mergeRetrievals(searches, 5)).toMatchObject({
+        partDegraded: "timeout",
+      });
+    }
+    expect(mergeRetrievals([healthy, healthy], 5)).not.toHaveProperty(
+      "partDegraded",
+    );
+  });
+
   it("returns a single retrieval unchanged", () => {
     const only = output([result("a", 0.5)], 9);
     expect(mergeRetrievals([only], 5)).toEqual(only);

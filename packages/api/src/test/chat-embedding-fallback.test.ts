@@ -34,6 +34,9 @@ import type { TraceSpanInput } from "../modules/core/contracts";
 const spans = vi.hoisted(() => [] as TraceSpanInput[]);
 const fake = vi.hoisted(() => ({
   embeddingError: null as Error | null,
+  /** The first message's reworded question; `rewordedDown` fails only it. */
+  reworded: "",
+  rewordedDown: false,
   embeddingCalls: 0,
   modelCalls: 0,
   reply: "",
@@ -52,8 +55,12 @@ vi.mock("../modules/knowledge/embeddings", async (importOriginal) => {
           input: Parameters<typeof offline.generateEmbeddings>[0],
         ) => {
           fake.embeddingCalls += 1;
-          return fake.embeddingError
-            ? Promise.reject(fake.embeddingError)
+          const error =
+            fake.rewordedDown && input.texts.includes(fake.reworded)
+              ? outage()
+              : fake.embeddingError;
+          return error
+            ? Promise.reject(error)
             : offline.generateEmbeddings(input);
         },
       };
@@ -69,6 +76,21 @@ vi.mock("../modules/ai/provider", async (importOriginal) => {
     isChatLive: () => true,
     resolveLanguageModel: () =>
       new MockLanguageModelV4({
+        // The query rewrite.
+        doGenerate: async () => ({
+          content: [{ type: "text", text: fake.reworded }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage: {
+            inputTokens: {
+              total: 1,
+              noCache: 1,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: { total: 1, text: 1, reasoning: undefined },
+          },
+          warnings: [],
+        }),
         doStream: async () => {
           fake.modelCalls += 1;
           return {
@@ -168,6 +190,8 @@ describe("a chat turn while embeddings are down (#982)", () => {
   beforeEach(() => {
     spans.length = 0;
     fake.embeddingError = null;
+    fake.reworded = "";
+    fake.rewordedDown = false;
     fake.embeddingCalls = 0;
     fake.modelCalls = 0;
     fake.reply = "You have a 30-day window [1].";
@@ -231,37 +255,40 @@ describe("a chat turn while embeddings are down (#982)", () => {
     });
   });
 
+  const gap = (question: string) =>
+    db
+      .select()
+      .from(unresolvedInquiry)
+      .where(
+        and(
+          eq(unresolvedInquiry.agentId, agentId),
+          eq(unresolvedInquiry.sampleQuestion, question),
+        ),
+      );
+  const resolveGaps = () =>
+    db
+      .update(unresolvedInquiry)
+      .set({ status: "resolved" })
+      .where(eq(unresolvedInquiry.agentId, agentId));
+
   it.each([
     ["no source is strong enough", "Do annual plans include Disney passes?"],
     ["the model refuses", "Do annual plans qualify for a full refund?"],
   ])(
     "leaves a resolved knowledge gap alone when %s",
     async (_case, question) => {
-      const gap = () =>
-        db
-          .select()
-          .from(unresolvedInquiry)
-          .where(
-            and(
-              eq(unresolvedInquiry.agentId, agentId),
-              eq(unresolvedInquiry.sampleQuestion, question),
-            ),
-          );
       fake.reply = DEFAULT_REFUSAL_PHRASE;
       await turn(question);
-      expect(await gap()).toMatchObject([
+      expect(await gap(question)).toMatchObject([
         { status: "open", occurrenceCount: 1 },
       ]);
-      await db
-        .update(unresolvedInquiry)
-        .set({ status: "resolved" })
-        .where(eq(unresolvedInquiry.agentId, agentId));
+      await resolveGaps();
 
       fake.embeddingError = outage();
       const { reply } = await turn(question);
       expect(reply.isRefusal).toBe(true);
       expect(reply.metadata).toMatchObject({ degraded: "unavailable" });
-      expect(await gap()).toMatchObject([
+      expect(await gap(question)).toMatchObject([
         { status: "resolved", occurrenceCount: 1 },
       ]);
 
@@ -270,11 +297,66 @@ describe("a chat turn while embeddings are down (#982)", () => {
       const normal = await turn(question);
       expect(normal.reply.isRefusal).toBe(true);
       expect(normal.reply.metadata).not.toHaveProperty("degraded");
-      expect(await gap()).toMatchObject([
+      expect(await gap(question)).toMatchObject([
         { status: "open", occurrenceCount: 2 },
       ]);
     },
   );
+
+  describe("when only the reworded question loses its embedding", () => {
+    it.each([
+      [
+        "no source is strong enough",
+        "moneyyyyy baaaack yearlyyyyy pleeeease",
+        "What is the refund window for yearly plans?",
+        0,
+      ],
+      [
+        "the model refuses",
+        "moneyyyyy baaaack annuaaaal pleeeease",
+        "What is the refund window for annual plans?",
+        1,
+      ],
+    ])(
+      "leaves a resolved knowledge gap alone and marks the refusal: %s",
+      async (_case, question, reworded, modelCalls) => {
+        fake.reworded = reworded;
+        fake.reply = DEFAULT_REFUSAL_PHRASE;
+        const normal = await turn(question);
+        expect(normal.reply.metadata).not.toHaveProperty("degraded");
+        expect(await gap(question)).toMatchObject([
+          { status: "open", occurrenceCount: 1 },
+        ]);
+        await resolveGaps();
+
+        spans.length = 0;
+        fake.modelCalls = 0;
+        fake.rewordedDown = true;
+        const { reply, retrieved } = await turn(question);
+        expect(reply.isRefusal).toBe(true);
+        expect(fake.modelCalls).toBe(modelCalls);
+        expect(await gap(question)).toMatchObject([
+          { status: "resolved", occurrenceCount: 1 },
+        ]);
+        expect(reply.metadata).toMatchObject({ degraded: "unavailable" });
+        expect(retrieved).toMatchObject({ degraded: "unavailable" });
+      },
+    );
+
+    it("marks an answer", async () => {
+      fake.reworded = "What is the refund window for annual plans?";
+      fake.rewordedDown = true;
+      const { reply, retrieved } = await turn(
+        "moneyyyyy baaaack annuaaaal pleeeease",
+      );
+      expect(reply.isRefusal).toBe(false);
+      expect(reply.metadata).toMatchObject({ degraded: "unavailable" });
+      expect(retrieved).toMatchObject({
+        matchesCount: 1,
+        degraded: "unavailable",
+      });
+    });
+  });
 
   it("does not wait for the provider again to build a clarifying question", async () => {
     await turn("What are the prices?");

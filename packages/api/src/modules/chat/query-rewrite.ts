@@ -480,7 +480,10 @@ export function mergeRetrievals(
 ): RetrievalOutput {
   const [original, ...parts] = outputs;
   if (!original) return { chunks: [], retrievalMs: 0, maxDenseScore: 0 };
-  if (parts.length === 0) return original;
+  const partDegraded = outputs.find((o) => o.degraded)?.degraded;
+  if (parts.length === 0) {
+    return partDegraded ? { ...original, partDegraded } : original;
+  }
   const cap = Math.max(
     limit,
     Math.min(limit + parts.length, MAX_MERGED_SOURCES),
@@ -499,9 +502,10 @@ export function mergeRetrievals(
   }
   return {
     chunks,
-    // A reworded part is optional (it may also be dropped): only the original
-    // search says whether the turn went without embeddings (#982).
+    // The original search alone says whether to try embeddings again this
+    // turn; any search without them marks the reply (#982).
     ...(original.degraded ? { degraded: original.degraded } : {}),
+    ...(partDegraded ? { partDegraded } : {}),
     retrievalMs: Math.max(0, ...outputs.map((o) => o.retrievalMs)),
     maxDenseScore: Math.max(0, ...outputs.map((o) => o.maxDenseScore)),
     // Searches run in parallel: the slowest rerank, every embedding (#617).

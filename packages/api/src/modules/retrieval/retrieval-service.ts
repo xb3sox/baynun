@@ -144,6 +144,12 @@ export interface RetrievalOutput {
    * found `chunks` (#982): a passage of each holds the question's every word.
    */
   degraded?: EmbeddingOutage["reason"];
+  /**
+   * Set by mergeRetrievals when any of a turn's searches was `degraded`, the
+   * original or a reworded part: `chunks` may lack a source, or hold one
+   * found by text alone (#982).
+   */
+  partDegraded?: EmbeddingOutage["reason"];
 }
 
 export async function retrieveWorkspaceChunks(

@@ -2338,8 +2338,8 @@ async function runGroundedChatTurn(
       maxDenseScore: retrieval.maxDenseScore,
       rerankMs: retrieval.rerankMs ?? 0,
       embeddingCostUsd: retrieval.embeddingCostUsd ?? 0,
-      // Embeddings were down: full-text search alone (#982).
-      ...(retrieval.degraded ? { degraded: retrieval.degraded } : {}),
+      // A search went without embeddings: full text alone (#982).
+      ...degradedMetadata(retrieval),
     },
     durationMs: retrieval.retrievalMs,
     tokenCount: { prompt: retrieval.embeddingTokens ?? 0, completion: 0 },
@@ -2507,7 +2507,7 @@ async function runGroundedChatTurn(
     if (stored === null) return lostTurn();
     // Without embeddings a refusal is no knowledge gap, and recording it
     // would reopen one the owner has resolved (#982).
-    if (refusal.reason === "no_grounded_chunks" && !retrieval.degraded) {
+    if (refusal.reason === "no_grounded_chunks" && !retrieval.partDegraded) {
       await recordUnresolvedInquiry({
         workspaceId: input.workspaceId,
         agentId: input.foundAgent.id,
@@ -2978,7 +2978,7 @@ async function runGroundedChatTurn(
           const normalizedText = visibleText;
           // The phrase, or its translation for the customer (issue #916).
           const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
-          if (isModelRefusal && !retrieval.degraded) {
+          if (isModelRefusal && !retrieval.partDegraded) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
               agentId: input.foundAgent.id,

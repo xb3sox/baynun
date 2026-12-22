@@ -3,15 +3,15 @@ import { message } from "@workspace/db/schema";
 
 import type { RetrievalOutput } from "../retrieval/retrieval-service";
 
-/** Why a reply's sources were found without embeddings, on its message. */
+/** Why any of a reply's searches went without embeddings, on its message. */
 export const DEGRADED_METADATA_KEY = "degraded";
 
-/** `message.metadata` for a reply searched without embeddings (#982). */
+/** The mark, for `message.metadata` and the retrieval span (#982). */
 export function degradedMetadata(
-  retrieval: Pick<RetrievalOutput, "degraded">,
+  retrieval: Pick<RetrievalOutput, "partDegraded">,
 ): Record<string, string> {
-  return retrieval.degraded
-    ? { [DEGRADED_METADATA_KEY]: retrieval.degraded }
+  return retrieval.partDegraded
+    ? { [DEGRADED_METADATA_KEY]: retrieval.partDegraded }
     : {};
 }
 
