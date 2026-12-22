@@ -160,7 +160,7 @@
     "title": "Delete workspace",
     "description": "Deletes this workspace with its agents, knowledge, conversations and members. This can't be undone.",
     "cta": "Delete workspace",
-    "disclaimer": "Delete this workspace?\n\nIts agents, knowledge, conversations and members will be deleted. This can't be undone.",
+    "disclaimer": "This permanently deletes all agents, knowledge sources, conversations and team memberships.",
     "success": "Workspace deleted.",
     "blocker": {
       "missingPermission": "Only the workspace owner can delete it.",
