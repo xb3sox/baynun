@@ -5,6 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
+// MP4 first: WebKit accepted the WebM but never played it (#967). The codecs
+// let a browser without H.264 skip straight to the WebM.
+const SOURCES = [
+  { extension: "mp4", type: 'video/mp4; codecs="avc1.64001F"' },
+  { extension: "webm", type: 'video/webm; codecs="vp9"' },
+] as const;
+
 export function VideoPlayer({
   playLabel,
   pauseLabel,
@@ -46,10 +53,10 @@ export function VideoPlayer({
 
     // preload is a hint. Withhold both sources until an explicit Play.
     if (!video.hasChildNodes()) {
-      for (const format of ["webm", "mp4"]) {
+      for (const { extension, type } of SOURCES) {
         const source = document.createElement("source");
-        source.type = `video/${format}`;
-        source.src = `${demo}.${format}`;
+        source.type = type;
+        source.src = `${demo}.${extension}`;
         video.append(source);
       }
     }

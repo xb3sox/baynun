@@ -92,12 +92,12 @@ const cases = [
 ] as const;
 
 /** Control: whether this browser plays the clip on a page without our code. */
-const canPlayBareVideo = async (page: Page) => {
+const canPlayBareVideo = async (page: Page, demo: string) => {
   const bare = await page.context().newPage();
   await bare.route("**/bare-video", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: '<video src="/media/product-demo.mp4" preload="none" muted playsinline></video>',
+      body: `<video preload="none" muted playsinline><source src="${demo}.mp4" /><source src="${demo}.webm" /></video>`,
     }),
   );
   await bare.goto(new URL("/bare-video", page.url()).href, {
@@ -202,14 +202,14 @@ for (const {
     await page.keyboard.press("Enter");
     await expect(video.locator("source").first()).toHaveAttribute(
       "src",
-      `${demo}.webm`,
+      `${demo}.mp4`,
     );
     await expect(video.locator("source").last()).toHaveAttribute(
       "src",
-      `${demo}.mp4`,
+      `${demo}.webm`,
     );
     await expect(video).toHaveJSProperty("paused", false);
-    if (await canPlayBareVideo(page)) {
+    if (await canPlayBareVideo(page, demo)) {
       await expect
         .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
         .toBeGreaterThan(0);

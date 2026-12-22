@@ -34,8 +34,8 @@ it("drops the playing clip on a theme change and waits for Play again", async ()
     const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
     expect(button.textContent).toContain("Pause");
     expect(Array.from(video.children, (s) => s.getAttribute("src"))).toEqual([
-      "/media/product-demo-dark.webm",
       "/media/product-demo-dark.mp4",
+      "/media/product-demo-dark.webm",
     ]);
     await act(async () => {
       classes.replace("dark", "light");
