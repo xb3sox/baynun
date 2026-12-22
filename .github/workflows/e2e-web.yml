@@ -38,7 +38,9 @@ jobs:
     # Pinned: visual baselines (#357) depend on the image's fonts; keep in
     # step with `visual-baselines.yml`.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Room for a slow Ubuntu mirror: installing browser packages has taken
+    # 24 min, on top of up to 27 min for the slowest shard (#974).
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # WebKit runs the single-worker suite about twice as slowly as
