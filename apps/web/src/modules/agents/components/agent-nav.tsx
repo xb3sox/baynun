@@ -308,7 +308,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
       }
     >
       <nav aria-label={t("agents.navLabel")} className="grid min-w-0 gap-2">
-        <div className="bg-muted grid grid-cols-4 gap-1 rounded-xl p-1">
+        <div className="bg-muted flex grid-cols-4 flex-wrap gap-1 rounded-xl p-1 min-[390px]:grid">
           {groups.map(({ label, main, sections: children }) => (
             <Link
               key={main}
@@ -316,7 +316,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
               aria-current={
                 children.includes(selected) ? "location" : undefined
               }
-              className="text-muted-foreground hover:text-foreground aria-[current]:text-primary aria-[current]:bg-background flex min-h-11 items-center justify-center rounded-lg px-1 text-center text-sm font-medium wrap-anywhere aria-[current]:shadow-xs"
+              className="text-muted-foreground hover:text-foreground aria-[current]:text-primary aria-[current]:bg-background flex min-h-11 flex-auto items-center justify-center rounded-lg px-1 text-center text-sm font-medium wrap-anywhere aria-[current]:shadow-xs"
             >
               {label}
             </Link>
