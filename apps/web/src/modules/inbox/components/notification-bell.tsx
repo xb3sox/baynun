@@ -239,7 +239,7 @@ function NotificationRow({
     </>
   );
   const rowClass =
-    "hover:bg-accent/60 focus-visible:outline-ring flex min-h-14 min-w-0 flex-1 items-start gap-2 px-3 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2";
+    "hover:bg-accent/60 focus-visible:outline-ring flex min-h-14 min-w-0 flex-1 items-start gap-2 px-3 py-2.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2";
 
   return (
     <div className="flex items-start">
