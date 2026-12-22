@@ -1,11 +1,20 @@
-import { AppSegmentProviders } from "~/lib/providers/app-segment";
+import { ScopedTranslations } from "@workspace/i18n";
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+import { getLocale } from "~/lib/i18n";
+import { hostedTranslations } from "~/lib/providers/hosted-translations";
+
+export default async function Layout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const locale = await getLocale();
+  const resources = await hostedTranslations(locale);
   return (
-    <AppSegmentProviders>
+    <ScopedTranslations locale={locale} resources={resources}>
       <div className="contents" data-consent-placement="chat">
         {children}
       </div>
-    </AppSegmentProviders>
+    </ScopedTranslations>
   );
 }

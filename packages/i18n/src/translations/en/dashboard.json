@@ -417,14 +417,14 @@
     "hostedCsatError": "Your rating was not saved. Try again.",
     "hostedGreeting": "How can I help?",
     "hostedAiChip": "AI agent",
-    "hostedSuggestedHelp": "What can you help me with?",
+    "hostedSuggestedHelp": "What services are available?",
     "hostedSuggestedContact": "I would like to speak to a human.",
     "hostedEmpty": "Ask a question to get started.",
     "hostedQuickReplies": "Quick replies",
     "hostedFollowUps": "Suggested replies",
     "hostedChoiceView": "View details",
     "hostedMessageLabel": "Support message",
-    "hostedMessagePlaceholder": "Write a message...",
+    "hostedMessagePlaceholder": "Write a message…",
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
     "analyticsTitle": "Response times and cost",
     "resolutionRate": "Resolution Rate",
@@ -1934,7 +1934,10 @@
       "testingDraft": "Testing draft {{number}}"
     },
     "searchList": "Search by agent name or slug",
-    "noMatches": "No matching agents. Try another name."
+    "noMatches": "No matching agents. Try another name.",
+    "hostedCloseCitation": "Close source",
+    "hostedTranscript": "Conversation messages",
+    "hostedSendError": "The reply was interrupted. Try again."
   },
   "inbox": {
     "title": "Inbox",

@@ -83,6 +83,15 @@ const visitorJourney = async (
     const visitor = await context.newPage();
     const health = watchPageHealth(visitor);
     await installConsentBannerHandler(visitor);
+    const startupRequests: string[] = [];
+    visitor.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (
+        pathname === "/api/auth/get-session" ||
+        pathname.startsWith("/api/widget/by-workspace/")
+      )
+        startupRequests.push(pathname);
+    });
     await visitor.goto(path);
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
@@ -96,7 +105,18 @@ const visitorJourney = async (
     const composer = visitor.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
+    // The public page receives the agent once from the server. It never
+    // needs a signed-in user's session or a second bootstrap request.
     await composer.fill(QUESTION);
+    const send = visitor.getByRole("button", { name: t("agents.sendMessage") });
+    await expect(send).toBeEnabled();
+    expect(startupRequests).toEqual([]);
+    await composer.dispatchEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+    });
+    await expect(composer).toHaveValue(QUESTION);
+    expect((await send.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     const streamed = visitor.waitForResponse((res) =>
       res.url().endsWith("/chat/stream"),
     );

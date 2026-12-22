@@ -1,10 +1,11 @@
 import * as z from "zod";
 
 import { isHexColor, textOn } from "../../../../widget/src/color";
+import { publicPreChatFormSchema } from "./pre-chat";
 
 import type { CSSProperties } from "react";
 
-/** What the hosted chat page reads on the server: name and language only. */
+/** Minimal fields for the page title, language and share image. */
 export const hostedAgentPublicSchema = z.object({
   agent: z.object({
     name: z.string(),
@@ -15,8 +16,27 @@ export const hostedAgentPublicSchema = z.object({
   }),
 });
 
+/** Allow-list the public fields before crossing the server/client boundary. */
+export const hostedConversationSchema = z.object({
+  agent: hostedAgentPublicSchema.shape.agent.extend({
+    id: z.string(),
+    slug: z.string(),
+    description: z.string().nullish(),
+    branding: z
+      .object({
+        language: z.string().optional(),
+        primaryColor: z.string().optional(),
+        avatarUrl: z.string().optional(),
+        showPoweredBy: z.boolean().optional(),
+      })
+      .nullish(),
+    suggestedPrompts: z.array(z.string()).optional(),
+    preChatForm: publicPreChatFormSchema,
+  }),
+});
+
 export type HostedAgentPublic = z.infer<
-  typeof hostedAgentPublicSchema
+  typeof hostedConversationSchema
 >["agent"];
 
 /**

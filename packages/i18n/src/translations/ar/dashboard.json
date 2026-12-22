@@ -417,14 +417,14 @@
     "hostedCsatError": "لم يُحفظ تقييمك. حاول مرة أخرى.",
     "hostedGreeting": "بماذا أساعدك؟",
     "hostedAiChip": "وكيل ذكي",
-    "hostedSuggestedHelp": "بماذا يمكنك مساعدتي؟",
+    "hostedSuggestedHelp": "ما الخدمات المتاحة؟",
     "hostedSuggestedContact": "أريد التحدث مع موظف.",
     "hostedEmpty": "اطرح سؤالًا للبدء.",
     "hostedQuickReplies": "ردود سريعة",
     "hostedFollowUps": "ردود مقترحة",
     "hostedChoiceView": "عرض التفاصيل",
     "hostedMessageLabel": "رسالة الدعم",
-    "hostedMessagePlaceholder": "اكتب رسالتك...",
+    "hostedMessagePlaceholder": "اكتب رسالتك…",
     "hostedMessageTooLong": "الرسالة طويلة جدًا. الحد الأقصى {{max}} حرف.",
     "analyticsTitle": "زمن الاستجابة والتكلفة",
     "resolutionRate": "معدل الحل",
@@ -1950,7 +1950,10 @@
       "testingDraft": "تختبر المسودة {{number}}"
     },
     "searchList": "ابحث باسم الوكيل أو معرّفه",
-    "noMatches": "لم نجد وكيلًا مطابقًا. جرّب اسمًا آخر."
+    "noMatches": "لم نجد وكيلًا مطابقًا. جرّب اسمًا آخر.",
+    "hostedCloseCitation": "إغلاق المصدر",
+    "hostedTranscript": "رسائل المحادثة",
+    "hostedSendError": "تعذّر إكمال الرد. حاول مرة أخرى."
   },
   "inbox": {
     "title": "صندوق الوارد",
