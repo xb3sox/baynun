@@ -44,7 +44,12 @@ const size =
 const dir = here(
   `../.playwright/product-video/${config.VIDEO_LAYOUT}/${Date.now()}/`,
 );
-const browser = await chromium.launch();
+// Portrait is captured at 1080 x 1920: the browser-wide scale keeps the phone
+// layout, while a context-level scale would leave the video at CSS pixels.
+const scale = config.VIDEO_LAYOUT === "portrait" ? 2.5 : 1;
+const browser = await chromium.launch({
+  args: [`--force-device-scale-factor=${scale}`],
+});
 try {
   const login = await browser.newPage({ baseURL });
   const form = new LoginPage(login);
@@ -64,7 +69,10 @@ try {
     timezoneId,
     colorScheme: "light",
     viewport: size,
-    recordVideo: { dir, size },
+    recordVideo: {
+      dir,
+      size: { width: size.width * scale, height: size.height * scale },
+    },
   });
   const page = await context.newPage();
   const button = (key: string) =>
@@ -90,7 +98,11 @@ try {
     await name.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(name).toBeInViewport({ ratio: 1 });
     await hold(1900);
-    await button("agents.create.start.submit").click();
+    const create = button("agents.create.start.submit");
+    await create.scrollIntoViewIfNeeded();
+    await expect(create).toBeEnabled();
+    await hold(1400);
+    await create.click();
     await page.waitForURL(/[?&]step=knowledge\b/);
     const textTab = t("agents.create.knowledge.textTab");
     await page.getByRole("tab", { name: textTab }).click();
@@ -155,7 +167,18 @@ try {
     await open(routes.inbox.conversation("demo_conv_c07"));
     const thread = page.getByRole("log", { name: t("inbox.thread.label") });
     const visitorAnswer = thread.getByText(/العود المعتق سوبر نفد/);
-    await visitorAnswer.scrollIntoViewIfNeeded();
+    const visitorQuestion = thread.getByText(/عود معتق سوبر، هو متوفر/);
+    // The thread jumps to its newest message after loading, so scroll until the
+    // question stays in view.
+    await expect(async () => {
+      await visitorQuestion.evaluate((el) => {
+        // Leave room for the sender label and bubble under the thread header.
+        el.style.scrollMarginTop = "64px";
+        el.scrollIntoView({ block: "start" });
+      });
+      await hold(400);
+      await expect(visitorQuestion).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await expect(visitorAnswer).toBeInViewport();
     await hold(2400);
     await button("inbox.actions.takeover").click();

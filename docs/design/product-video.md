@@ -8,9 +8,9 @@ Capture plan only. Record a fresh take of the baynun dashboard in Arabic RTL, di
 | --------- | ------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0–4 s     | 0–3 s         | 0–5 s         | Open on the baynun wordmark and new agent form. Show «مساعد العطور», Arabic selected, then submit.                                                                           |
 | 4–8 s     | 3–6 s         | 5–10 s        | Cut directly to «لصق نص» in step 2. Hold «سياسة التوصيل» and «يستغرق التوصيل إلى جدة من يومين إلى ثلاثة أيام عمل.» Cut past indexing to the same title marked «جاهز».        |
-| 8–11 s    | 6–8.5 s       | 10–14 s       | Ask «كم يستغرق التوصيل إلى جدة؟» in the playground.                                                                                                                          |
-| 11–15 s   | 8.5–11 s      | 14–22 s       | Hold the Arabic answer and [1] together for the poster. Show the matching passage alongside it on desktop. On portrait, select [1] «سياسة التوصيل» to open the source sheet. |
-| 15–20 s   | 11–15 s       | 22–30 s       | Cut to a different customer in the inbox asking about sold-out oud. Show the waiting state, takeover and staff reply. Cut back on the same dashboard header.                 |
+| 8–11 s    | 6–7.5 s       | 10–14 s       | Ask «كم يستغرق التوصيل إلى جدة؟» in the playground.                                                                                                                          |
+| 11–15 s   | 7.5–11 s      | 14–22 s       | Hold the Arabic answer and [1] together for the poster. Show the matching passage alongside it on desktop. On portrait, select [1] «سياسة التوصيل» to open the source sheet. |
+| 15–20 s   | 11–15 s       | 22–30 s       | Cut to a different customer in the inbox asking about sold-out oud. Show the waiting state, takeover and staff reply. Only the wide loop returns to the dashboard header.    |
 
 ## Capture
 
@@ -65,7 +65,9 @@ pnpm with-env pnpm --filter @workspace/db exec tsx --tsconfig ../../apps/web/tsc
 
 ## Finish
 
-- For portrait, restore a clean seeded snapshot with the names applied, or prepare a fresh database and repeat the name updates. Run the same command with `$env:VIDEO_LAYOUT = "portrait"`. At 432 × 768 the recorder opens the agent and thread directly, bypassing collapsed navigation. Check the source sheet, takeover and sent reply.
+- For portrait, restore a clean seeded snapshot with the names applied, or prepare a fresh database and repeat the name updates. Run the same command with `$env:VIDEO_LAYOUT = "portrait"`. The new take is 1080 × 1920 at 25 fps. It opens the agent and thread directly and scrolls to the customer's question.
+- Rebuild each social cut independently with `node apps/web/scripts/edit-product-video.ts 15` or `node apps/web/scripts/edit-product-video.ts 30`. Both keep the native pixel width. Use one contiguous crop per frame. Hold the enabled «أنشئ الوكيل» button and cut before the spinner.
+- Show the source sheet at 9–11 s and 18–22 s respectively. Keep the customer question under the preceding caption. Start the takeover caption on the staff status at 12.5 s and 26 s respectively, then show the filled composer and sent reply. The internal note is synthetic.
 - The recorder uses a daytime browser time zone without changing the clock. Trim the default website tab, toast transitions and loading frames. Keep the inbox cut distinct from the private test.
 - Trim loading frames and browser or development overlays. Review every frame for personal details, keys and outdated branding. Exclude the contact panel and account details. Verify the quote matches the pasted policy and the staff reply appears.
 - Export muted 20 s VP9 WebM and H.264 MP4 (yuv420p, fast start) plus a WebP poster to `apps/web/public/media/product-demo.*`. Start at 960 × 540, 20 fps and 145 kb/s two-pass video. Check each file stays under 400,000 bytes and the loop reads clearly at landing-page size.
