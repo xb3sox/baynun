@@ -4,6 +4,7 @@ import {
   getCustomerByExternalId,
   upsertSubscription,
 } from "@workspace/billing/server";
+import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -11,12 +12,15 @@ import { HttpException } from "@workspace/shared/utils";
 import { BillingProvider } from "../types";
 import { toSubscriptionStatus } from "./mappers/to-billing-status";
 import { toVariantId } from "./price";
+import { lockCustomer, staysRefunded } from "./refund-state";
 import { stripe } from "./sdk";
 
 import type { Stripe } from "stripe";
 
 const getSubscription = async (subscriptionId: string) => {
-  return stripe().subscriptions.retrieve(subscriptionId);
+  return stripe().subscriptions.retrieve(subscriptionId, {
+    expand: ["latest_invoice"],
+  });
 };
 
 const getPeriodStartsAt = (subscription: Stripe.Subscription) => {
@@ -96,17 +100,32 @@ export const subscriptionStatusChangeHandler = async ({
     ? dayjs.unix(subscription.trial_end).toDate()
     : null;
 
-  await upsertSubscription({
-    customerId: customer.id,
-    externalId: id,
-    status,
-    store: BillingProvider.STRIPE,
-    variantId,
-    periodStartsAt,
-    periodEndsAt,
-    trialStartsAt,
-    trialEndsAt,
+  const isWritten = await db.transaction(async (tx) => {
+    await lockCustomer(tx, customer.id);
+    // Stripe keeps a refunded subscription `active`: the refund stands (#980).
+    if (await staysRefunded(tx, subscription, periodStartsAt)) return false;
+    await upsertSubscription(
+      {
+        customerId: customer.id,
+        externalId: id,
+        status,
+        store: BillingProvider.STRIPE,
+        variantId,
+        periodStartsAt,
+        periodEndsAt,
+        trialStartsAt,
+        trialEndsAt,
+      },
+      tx,
+    );
+    return true;
   });
+  if (!isWritten) {
+    logger.info(
+      `Subscription ${id} is ${subscription.status} in Stripe but refunded; kept ended`,
+    );
+    return;
+  }
 
   logger.info(
     `✅ Subscription ${id} status changed for customer ${customer.id} to ${subscription.status}`,

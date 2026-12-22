@@ -128,6 +128,13 @@ vi.mock("@workspace/billing/server", () => ({
   upsertSubscription: () => Promise.resolve(),
 }));
 
+// No refund here (#980 has its own suite, on the real database).
+vi.mock("../../../billing/web/src/providers/stripe/refund-state", () => ({
+  lockCustomer: () => Promise.resolve([]),
+  staysRefunded: () => Promise.resolve(false),
+  isEndedByRefund: () => Promise.resolve(false),
+}));
+
 vi.mock("@workspace/db/server", () => {
   const tx = {
     update: () => ({

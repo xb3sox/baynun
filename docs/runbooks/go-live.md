@@ -205,7 +205,7 @@ Both: percentage discount `50` % off; duration multiple months (`repeating`), `2
 
 No promotion code is needed: the app attaches the coupon only to checkouts of stores holding a Founding-50 seat (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`). Keep its terms equal to `FOUNDING_OFFER`.
 
-The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides the subscription and `checkout.session.completed` events: `checkout.session.async_payment_succeeded` (delayed payments start the seat) and `invoice.paid`. On a paid founding invoice whose period ends after the seat's 24 months (a monthly → yearly switch late in the window, or a yearly renewal crossing it), the app bills back the discount on the time past month 24 on a new invoice and removes the coupon, so no time after month 24 stays discounted.
+The Stripe webhook endpoint (`/api/billing/webhook/stripe`) must send, besides the subscription and `checkout.session.completed` events: `checkout.session.async_payment_succeeded` (delayed payments start the seat), `invoice.paid`, and `refund.created` and `refund.updated` (a refund shows in billing status, #980). On a paid founding invoice whose period ends after the seat's 24 months (a monthly → yearly switch late in the window, or a yearly renewal crossing it), the app bills back the discount on the time past month 24 on a new invoice and removes the coupon, so no time after month 24 stays discounted.
 
 ### G15 Stripe test-mode run
 
