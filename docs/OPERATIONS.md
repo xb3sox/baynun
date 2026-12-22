@@ -18,7 +18,7 @@ During an incident, start with the [incident response runbook](runbooks/incident
 
 Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
-- **Spans, attributes and masking:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 6. Scores, timings and cost are in the log line, not on the exported span.
+- **Spans, attributes and masking:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 6. Scores, per-step timings and cost are in the log line, not on the exported span.
 - **Latency, error and cost targets:** [`QUALITY_GATES.md`](QUALITY_GATES.md) section 3.3.
 - **Cost per call:** computed from `packages/api/src/modules/ai/pricing.ts` and `AI_MODEL_PRICES` (section 4), stored in `ai_cost_event`.
 
@@ -28,21 +28,22 @@ Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is n
 
 ### Runbook 1: A knowledge source failed or is stuck
 
-Transient failures are retried with backoff. A job whose worker died is requeued by the reaper after about 15 minutes. Act when a source stays `failed`, or `indexing` for longer than that.
+Transient failures are retried with backoff. A job whose worker died is requeued by the reaper after about 15 minutes. Act when a source stays `failed`, its latest job is `failed` (a failed refresh leaves the source `ready`), or it stays `indexing`. One attempt may run up to 30 minutes: if the job's `heartbeat_at` is recent, it is still running.
 
 1. Check that the worker is running. Without it, jobs stay `queued`.
 2. Read `status`, `attempts` and `error_message` of the source's latest `ingestion_job`. The raw error is only there and in the logs; customers see a safe reason (`packages/api/src/modules/knowledge/failure-reason.ts`).
 3. **Problem with the file** (unsupported type, bad PDF signature, too large, too many rows, parsing timed out, no text): retrying won't help. Tell the workspace what to fix.
-4. **Temporary problem** (storage, provider, network): re-sync the source from the dashboard. Pasted text and Q&A must be entered again, because their text is not kept once the job ends.
+4. **Temporary problem** (storage, provider, network): re-sync the source from the dashboard. Pasted text and Q&A can't be re-synced and must be entered again. Pasted text can be copied from `data_source.article_body`; Q&A text is not kept.
+5. **Limit reached** (workspace storage quota or monthly AI spend): retrying won't help until space is freed or the limit is raised.
 
 Don't requeue by editing `ingestion_job` in SQL: the source's status is not reset, a finished job has lost its payload, and a source may have only one active job.
 
 ### Runbook 2: AI provider outage
 
-1. Check the provider's status page, then the logs for failed `model.generate` spans.
+1. Check the provider's status page, then the logs for failed `model.generate` spans and for embedding or retrieval errors. When embeddings are down, a turn fails before any `model.generate` span.
 2. If an agent uses another model, the platform's chat model answers when that model fails to start. **If the platform model itself is down, there is no automatic fallback**: replies end with an error, and conversations are not handed to a person automatically.
-3. To move every agent, set `AI_CHAT_MODEL` to a model of another provider, for example `anthropic:<model>`, and redeploy web and worker. That provider's key must be set and the model must have a price (section 4). It overrides each agent's own choice. Try it on staging first.
-4. Embeddings do not move with it. If the embedding provider is down, knowledge search and indexing fail until it is back.
+3. **Only if embeddings still work:** to move every agent, set `AI_CHAT_MODEL` to a model of another provider, for example `anthropic:<model>`, and redeploy web and worker. That provider's key must be set and the model must have a price (section 4). It overrides each agent's own choice. If `AI_UTILITY_MODEL` is set, change it too. Try it on staging first.
+4. Embeddings do not move with it, and almost every reply needs one. If the embedding provider is down, replies and indexing fail whatever the chat model is, and there is no switch for it (#982). Go to step 5.
 5. For a long outage, post a status update and ask teams to answer from the inbox.
 
 ### Runbook 3: Abuse or a flood of requests

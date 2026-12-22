@@ -77,7 +77,7 @@ One file per domain in `packages/db/src/schema/`:
 
 - `audit_event` is append-only (database trigger) and hash-chained per workspace. Only the retention purge in `packages/api/src/modules/audit/service.ts` deletes rows.
 - `tax_invoice` and `tax_credit_note` are append-only. Details: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) section 3.
-- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable model call writes to it.
+- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable language or embedding model call writes to it; web voice speech is metered in call minutes instead.
 
 **Other**
 
@@ -91,7 +91,7 @@ One file per domain in `packages/db/src/schema/`:
 - **Ids:** `text`, from `generateId`. They have no type prefix.
 - **Names:** camelCase in TypeScript, snake_case in the database (Drizzle `casing`).
 - **Closed value sets:** `pgEnum`.
-- **Timestamps:** stored in UTC without a zone.
+- **Timestamps:** UTC. Most columns have no zone; some (audit, invoices, appointments, channels, integrations) use `withTimezone`, so check the column.
 - **Credentials:** API keys are stored as hashes; workspace secrets are encrypted (`packages/api/src/modules/tools/secrets-vault.ts`).
 - **People:** author columns use `onDelete: "set null"`, so deleting a user keeps the record.
 

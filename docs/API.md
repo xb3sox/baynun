@@ -16,9 +16,12 @@ Only `/api/v1` is a public contract. Everything else is internal and may change 
 
 ## 1. Route families and auth
 
+The main families; `packages/api/src/index.ts` has every mount (also avatars, help center, demo, waitlist and OAuth callbacks).
+
 | Family                                                | Auth                                                                                  |
 | :---------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | `/api/organizations/:id/*` (most workspace resources) | Session cookie, membership and role                                                   |
+| `/api/user/*`                                         | Session                                                                               |
 | `/api/billing/*`                                      | Session; a workspace is named by `referenceId`, and its billing permission is checked |
 | `/api/ai/*`                                           | Session; uses the session's active organization, and checks membership                |
 | `/api/admin/*`                                        | Platform admin session                                                                |
@@ -44,7 +47,7 @@ A new workspace route needs a row in the tenancy matrix ([`TESTING.md`](../TESTI
 
 ### Widget routes
 
-- The `Origin` (on reads, `Referer` also counts) must be the app itself or one of the agent's allowed domains, else 403 `widget.origin_not_allowed`. CORS is open on purpose: this check, not CORS, is the gate.
+- The `Origin` (on reads, `Referer` also counts) must be the app itself or one of the agent's allowed domains, else 403 `widget.origin_not_allowed`. The two public lookups by slug have no origin check. CORS is open on purpose: this check, not CORS, is the gate.
 - The first reply returns `X-Conversation-Id` and `X-Visitor-Token`. Send the token back to continue or read that conversation.
 - A website can identify its signed-in user with a signed id; see `packages/api/src/modules/widget/router.ts`.
 
@@ -53,7 +56,7 @@ A new workspace route needs a row in the tenancy matrix ([`TESTING.md`](../TESTI
 ## 2. Conventions
 
 - **Validation:** Zod through `validate`. A bad body or query answers 422.
-- **Errors:** JSON with `code`, `message`, `status` and `path`. Branch on `code`; `message` is translated.
+- **Errors:** JSON with `code`, `message`, `status` and `path`. Branch on `code`; `message` may be in English even for Arabic users.
 - **Rate limits:** 429 with `Retry-After` and `X-RateLimit-*` headers.
 - **Body size:** capped before parsing, 413 above it (`packages/api/src/modules/abuse/body-limit.ts`).
 - **Paging:** `limit` and `cursor` in, `nextCursor` out; `null` means the last page.
@@ -80,7 +83,7 @@ Pasted text (`POST /inline`) and websites (`POST /crawl`) are queued in one call
 
 - Only the newest user message is used. History comes from the database.
 - Errors after the stream starts arrive as an `error` event, not an HTTP status.
-- `X-Refusal` marks a refused reply.
+- `X-Refusal` marks a reply refused before the model ran. A refusal written by the model has no such header.
 
 `POST /api/v1/messages` runs the same engine and returns one JSON answer, without streaming. The dashboard playground uses the agent's `chat` routes.
 
@@ -90,7 +93,7 @@ Pasted text (`POST /inline`) and websites (`POST /crawl`) are queued in one call
 
 - Every key is limited per minute; rejected keys are limited per IP address.
 - `messages`, `openapi.json` and removing a hook are always on. The other v1 routes exist only when `ZAPIER_ENABLED=true`; otherwise they answer 404.
-- `packages/api/src/test/api-key-auth.test.ts` checks that the YAML and the served document list the same operations. Change both together.
+- `packages/api/src/test/api-key-auth.test.ts` checks that every operation served with the Zapier flag off is in the YAML. Nothing checks the flag-gated routes or extra YAML entries, so change both by hand.
 - The MCP server takes one JSON-RPC message per request and offers only the tools the key's scopes allow.
 
 ---
