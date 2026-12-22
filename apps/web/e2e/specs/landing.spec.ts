@@ -8,6 +8,16 @@ import { watchPageHealth } from "../helpers/page-health";
 
 import type { Page, Route } from "@playwright/test";
 
+// Playwright's Linux WebKit crashes in its graphics code while the landing
+// page animates, and took about 1 in 15 of these tests with it. With reduced
+// motion none of 560 failed, though it still crashes unseen (#971). Chrome
+// and Firefox still run with motion.
+test.use({
+  contextOptions: async ({ browserName }, use) => {
+    await use(browserName === "webkit" ? { reducedMotion: "reduce" } : {});
+  },
+});
+
 /** The section is in view and not hidden under the sticky header. */
 const expectClearOfHeader = async (target: Page, id: string) => {
   const section = target.locator(`#${id}`);
@@ -385,7 +395,15 @@ for (const {
     test("the server-rendered FAQ links its answer to the privacy policy", async ({
       page,
     }) => {
-      await page.getByRole("button", { name: privacyFaq }).click();
+      const question = page.getByRole("button", { name: privacyFaq });
+      // A click before React hydrates the question is lost (WebKit, #971).
+      await expect(async () => {
+        if ((await question.getAttribute("aria-expanded")) !== "true")
+          await question.click();
+        await expect(question).toHaveAttribute("aria-expanded", "true", {
+          timeout: 1000,
+        });
+      }).toPass({ timeout: 20_000 });
       await expect(
         page.locator("#faq").getByRole("link", { name: privacyLink }),
       ).toHaveAttribute(
