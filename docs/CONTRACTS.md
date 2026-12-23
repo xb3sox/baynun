@@ -131,10 +131,10 @@ export interface IEmbeddingProvider {
 ```
 
 - **Lexical Search Note:** The lexical leg uses PostgreSQL full-text search (`document_chunk.fts`, `tsvector`), so no sparse vectors are generated. Sparse BM25 vectors would only be needed for a dedicated store such as Qdrant, which is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
-- **Timeouts & Retries:** Timeout 10s; retry max 3 with exponential jitter. With `timeoutMs` (a live reply's question, #982): that deadline, with one quick retry inside it.
+- **Timeouts & Retries:** 10 s in total, with the AI SDK's default of 2 retries inside it. With `timeoutMs` (a live reply's question, #982): that deadline, with one quick retry inside it.
 - **Outage:** `EmbeddingProviderError.outage` is set for a timeout, a rate limit, a 5xx, a broken success response or no connection, and only then may a live reply fall back to `IVectorStore.searchText`, which returns a chunk only when one passage of it holds every content word of the question, and there are at least four.
-- **Error Taxonomy:** `EmbeddingRateLimitError`, `EmbeddingContextLengthExceededError`, `EmbeddingProviderError`.
-- **Replacement Procedure:** Swap `OpenAIEmbeddingAdapter` for `OllamaEmbeddingAdapter` or `CohereEmbeddingAdapter` via configuration.
+- **Error Taxonomy:** Every failure of the call is an `EmbeddingProviderError`; `outage.reason` is `timeout`, `rate_limit` or `unavailable`, and unset for anything else (a rejected key, a bad request, a wrong vector size).
+- **Replacement Procedure:** Implement `IEmbeddingProvider` and return it from `createDefaultEmbeddingProvider` (`packages/api/src/modules/knowledge/embeddings.ts`), then re-index: vectors from two models cannot be compared. An OpenAI-compatible server needs configuration only.
 
 ---
 
