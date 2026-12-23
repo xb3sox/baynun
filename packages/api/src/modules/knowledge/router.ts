@@ -25,7 +25,7 @@ import {
 } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
-import { getDeleteUrl, getUploadUrl } from "@workspace/storage/server";
+import { getUploadUrl } from "@workspace/storage/server";
 
 import {
   enforceAuth,
@@ -43,6 +43,11 @@ import {
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
 import { assertAgentInWorkspace } from "../chat/service";
+import {
+  agentSourcesPrefix,
+  pathsWithin,
+  purgeStoredObjects,
+} from "../privacy/storage";
 import { hasChunkContextMark, isChunkContextEnabled } from "./chunker";
 import { canonicalizeUrl, resolveCrawlSeed } from "./crawler";
 import { assertEmbeddingMigrationTarget } from "./embedding-migration";
@@ -1698,6 +1703,16 @@ export const knowledgeRouter = new Hono()
         });
       }
 
+      // The file first (#997): its row is the only record of it, so a storage
+      // failure keeps the source for a retry.
+      await purgeStoredObjects({
+        prefixes: [],
+        paths: pathsWithin(
+          [source.storagePath],
+          [agentSourcesPrefix(workspaceId, agentId)],
+        ),
+      });
+
       // Chunks (vectors) and the source go together or not at all: a failed
       // delete never leaves a listed source with no chunks, or orphan chunks.
       await db.transaction(async (tx) => {
@@ -1718,22 +1733,6 @@ export const knowledgeRouter = new Hono()
             ),
           );
       });
-
-      // The stored file goes once the rows are gone (best effort).
-      if (source.storagePath) {
-        try {
-          const { url } = await getDeleteUrl({ path: source.storagePath });
-          await fetch(url, {
-            method: "DELETE",
-            signal: AbortSignal.timeout(5000),
-          });
-        } catch (error) {
-          logger.warn(
-            { error, sourceId: source.id },
-            "S3 cleanup failed during source deletion",
-          );
-        }
-      }
 
       return c.json({ deleted: true, sourceId: source.id });
     },

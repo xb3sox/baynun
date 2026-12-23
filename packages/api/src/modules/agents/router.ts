@@ -25,6 +25,7 @@ import {
   label,
   lead,
   message,
+  messageAttachment,
   messageFeedback,
   organization,
   unresolvedInquiry,
@@ -93,6 +94,12 @@ import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
 import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
+import {
+  agentSourcesPrefix,
+  pathsWithin,
+  purgeStoredObjects,
+  sweepStoredObjects,
+} from "../privacy/storage";
 import { retrieveWorkspaceChunks } from "../retrieval/retrieval-service";
 import { toolsRouter } from "../tools/router";
 import { isOriginAllowlisted } from "../widget/allowed-origin";
@@ -1476,7 +1483,54 @@ export const agentsRouter = new Hono()
       const agentId = c.req.param("agentId") ?? "";
       const userId = c.var.user.id;
 
-      const deleted = await db.transaction(async (tx) => {
+      const [existing] = await db
+        .select({ id: agent.id })
+        .from(agent)
+        .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))
+        .limit(1);
+      if (!existing) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.not_found",
+          message: "Agent not found",
+        });
+      }
+
+      // Files first, as in a workspace erase (#997): the rows are the only
+      // record of them, so a storage failure keeps the agent for a retry.
+      const sourcesPrefix = agentSourcesPrefix(workspaceId, agentId);
+      // Chat files and call recordings.
+      const attachmentPaths = async (conn: Pick<typeof db, "select">) => {
+        const rows = await conn
+          .select({ path: messageAttachment.storagePath })
+          .from(messageAttachment)
+          .where(
+            and(
+              eq(messageAttachment.workspaceId, workspaceId),
+              eq(messageAttachment.agentId, agentId),
+            ),
+          );
+        return pathsWithin(
+          rows.map((row) => row.path),
+          [`workspaces/${workspaceId}/conversations/`],
+        );
+      };
+      const purged = new Set(await attachmentPaths(db));
+      await purgeStoredObjects({
+        prefixes: [sourcesPrefix],
+        paths: [...purged],
+      });
+
+      const { deleted, latePaths } = await db.transaction(async (tx) => {
+        // Holds back new attachments (their foreign key needs this row), so
+        // the ones saved during the purge are all known here.
+        await tx
+          .select({ id: agent.id })
+          .from(agent)
+          .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))
+          .for("update");
+        const late = (await attachmentPaths(tx)).filter(
+          (path) => !purged.has(path),
+        );
         const [removed] = await tx
           .delete(agent)
           .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))
@@ -1502,8 +1556,15 @@ export const agentsRouter = new Hono()
           tx,
         );
 
-        return removed;
+        return { deleted: removed, latePaths: late };
       });
+
+      // Uploads that raced the delete.
+      await sweepStoredObjects(
+        [sourcesPrefix],
+        { workspaceId, agentId },
+        latePaths,
+      );
 
       return c.json({ deleted: true, agentId: deleted.id });
     },

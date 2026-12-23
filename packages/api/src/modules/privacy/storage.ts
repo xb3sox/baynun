@@ -21,6 +21,12 @@ export const workspaceStoragePrefixes = (workspaceId: string): string[] => [
   `${AVATAR_PATH_PREFIX}/${workspaceId}/`,
 ];
 
+/** The folder of one agent's knowledge uploads. */
+export const agentSourcesPrefix = (
+  workspaceId: string,
+  agentId: string,
+): string => `${workspaceId}/sources/${agentId}/`;
+
 /** The folder of one conversation's attachments. */
 export const conversationStoragePrefix = (
   workspaceId: string,
@@ -82,15 +88,16 @@ export async function purgeStoredObjects(input: {
 
 /**
  * After the rows are gone: deletes what an upload racing the erase may have
- * added under `prefixes`. Best effort, logged; the rows decided the outcome.
+ * added under `prefixes`, or left at `paths`. Best effort, logged; the rows decided the outcome.
  */
 export async function sweepStoredObjects(
   prefixes: string[],
   context: Record<string, unknown>,
+  paths: string[] = [],
 ): Promise<void> {
-  if (prefixes.length === 0) return;
+  if (prefixes.length === 0 && paths.length === 0) return;
   try {
-    await purgeStoredObjects({ prefixes });
+    await purgeStoredObjects({ prefixes, paths });
   } catch (error) {
     logger.warn(
       {
