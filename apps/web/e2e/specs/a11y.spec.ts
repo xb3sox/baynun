@@ -4,6 +4,7 @@ import { localized } from "../constants";
 import {
   checkRoute,
   findKeyboardIssues,
+  ROUTE_WALK_TIMEOUT,
   openRoute,
   pinTheme,
 } from "../helpers/a11y";
@@ -69,16 +70,20 @@ for (const { locale } of MATRIX_LOCALES) {
     test(`${locale} ${name}px public routes: every Tab stop shows focus, no trap`, async ({
       page,
     }) => {
-      test.setTimeout(publicRoutes.length * 60_000);
+      test.setTimeout(publicRoutes.length * ROUTE_WALK_TIMEOUT);
       await page.setViewportSize({ width, height });
       for (const route of publicRoutes) {
-        await test.step(route.name, async () => {
-          const label = `${locale}-${name}-${route.name}`;
-          await openRoute(page, route, locale, label);
-          expect
-            .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
-            .toEqual([]);
-        });
+        await test.step(
+          route.name,
+          async () => {
+            const label = `${locale}-${name}-${route.name}`;
+            await openRoute(page, route, locale, label);
+            expect
+              .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
+              .toEqual([]);
+          },
+          { timeout: ROUTE_WALK_TIMEOUT },
+        );
       }
     });
   }

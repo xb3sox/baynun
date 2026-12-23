@@ -163,6 +163,11 @@ const findLowContrastControls = (page: Page) =>
 const MAX_TAB_STOPS = 250;
 /** Fewer stops than any real page has (skip link, logo, nav). */
 const MIN_TAB_STOPS = 3;
+/**
+ * Limit for one route's keyboard walk (a few seconds normally). WebKit's page
+ * sometimes hangs: fail that route, not after the whole test's budget.
+ */
+export const ROUTE_WALK_TIMEOUT = 60_000;
 
 /**
  * Keyboard pass (#946, WCAG 2.1.2, 2.4.3, 2.4.7): Tabs through the whole page
