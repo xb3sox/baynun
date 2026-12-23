@@ -37,7 +37,7 @@ const { SECRET, SELLER_VAT } = vi.hoisted(() => {
   const secret = "whsec_test_moyasar_0123456789";
   process.env.MOYASAR_SECRET_KEY = "sk_test_simulated";
   process.env.MOYASAR_WEBHOOK_SECRET = secret;
-  process.env.ZATCA_SELLER_NAME_AR = "شركة واصل للتقنية";
+  process.env.ZATCA_SELLER_NAME_AR = "شركة بينون للتقنية";
   process.env.ZATCA_SELLER_NAME_EN = "Baynun Technology Co.";
   process.env.ZATCA_SELLER_VAT_NUMBER = vat;
   process.env.ZATCA_SELLER_ADDRESS_LINE_1 = "طريق الملك فهد، حي العليا";
@@ -397,7 +397,7 @@ describe("tax invoice issuance", () => {
       vatRateBasisPoints: 1500,
       buyerName: "Org a",
       seller: {
-        legalNameAr: "شركة واصل للتقنية",
+        legalNameAr: "شركة بينون للتقنية",
         legalNameEn: "Baynun Technology Co.",
         vatNumber: SELLER_VAT,
         crNumber: null,
@@ -410,7 +410,7 @@ describe("tax invoice issuance", () => {
     expect(invoice!.issuedAt.getUTCMilliseconds()).toBe(0);
 
     expect(decodeTlvBase64(invoice!.qrBase64)).toEqual([
-      { tag: 1, value: "شركة واصل للتقنية" },
+      { tag: 1, value: "شركة بينون للتقنية" },
       { tag: 2, value: SELLER_VAT },
       { tag: 3, value: qrTimestamp(invoice!.issuedAt) },
       { tag: 4, value: "99.00" },
@@ -780,7 +780,7 @@ describe("credit notes", () => {
       invoice!.issuedAt.getTime(),
     );
     expect(decodeTlvBase64(note!.qrBase64)).toEqual([
-      { tag: 1, value: "شركة واصل للتقنية" },
+      { tag: 1, value: "شركة بينون للتقنية" },
       { tag: 2, value: SELLER_VAT },
       { tag: 3, value: qrTimestamp(note!.issuedAt) },
       { tag: 4, value: "99.00" },

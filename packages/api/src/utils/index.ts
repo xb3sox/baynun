@@ -81,6 +81,8 @@ export const handle = <
           isAPIError(data)
             ? data.message
             : "Something went wrong. Please try again later.",
+          // The error body: callers can tell errors apart by its `code`.
+          { cause: data },
         );
       }
       return null as HandleReturn<TResponse, E, S>;

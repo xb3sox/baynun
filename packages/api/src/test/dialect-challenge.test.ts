@@ -413,7 +413,7 @@ describe("redactContactDetails", () => {
     ["a link with no scheme", "see shop.example.sa/p/1 ok", "see ••• ok"],
     ["a bare domain", "visit baynun.com today", "visit ••• today"],
     ["a handle", "dm @some_user.name please", "dm ••• please"],
-    ["an Arabic handle", "تابعني @متجر_واصل", "تابعني •••"],
+    ["an Arabic handle", "تابعني @متجر_النخيل", "تابعني •••"],
   ])("hides %s", (_, input, output) => {
     expect(redactContactDetails(input)).toBe(output);
   });

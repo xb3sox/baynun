@@ -8,6 +8,37 @@ import type { ITraceProvider, TraceSpanInput } from "../contracts";
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PHONE_RE =
   /(?<!\d)(?:\+\d{1,3}[\s.-]?|\d{1,3}[\s.-])?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/g;
+/** One digit, or any: Western, Arabic-Indic and Extended Arabic-Indic. */
+const digits = (from: number, to = from) =>
+  `[${from}-${to}\\u066${from}-\\u066${to}\\u06F${from}-\\u06F${to}]`;
+const DIGIT = digits(0, 9);
+/** What people type between digits, hidden direction marks included. */
+const GAP = "[ \\u00A0.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E]{0,3}";
+const more = (count: string) => `(?:${GAP}${DIGIT}){${count}}`;
+const PLUS_OR_00 = `(?:\\+|${digits(0)}{2})`;
+const phoneRe = (...forms: string[]) =>
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${forms.join("|")})(?![\\p{L}\\p{N}])`,
+    "gu",
+  );
+/**
+ * Saudi and Gulf phone numbers in any grouping (#993). Their lengths are
+ * known, so what follows a number (another one, a price) is left to be read
+ * on its own. A dash right after `05` or `01x` is a date, not a phone.
+ */
+const GULF_PHONE_RE = phoneRe(
+  `${PLUS_OR_00}?${digits(9)}${digits(6)}{2}(?:${GAP}${digits(0)})?${GAP}(?:${digits(5)}|${digits(1)})${more("8")}`,
+  `${digits(0)}(?:${digits(5)} ?${DIGIT}|${digits(1)}${digits(1, 7)})${more("7")}`,
+  `${PLUS_OR_00}${digits(9)}${digits(7)}${digits(1)}${more("8,9")}`,
+  `${PLUS_OR_00}${digits(9)}(?:${digits(6)}[58\\u0665\\u0668\\u06F5\\u06F8]|${digits(7)}${digits(3, 4)})${more("8")}`,
+);
+/**
+ * Any other number after `+`; `+3.14159` is a decimal. Applied last: its
+ * length is open, so it could take the start of a number that follows.
+ */
+const INTERNATIONAL_PHONE_RE = phoneRe(
+  `\\+(?!${DIGIT}\\.${DIGIT}{5})${digits(1, 9)}${more("7,14")}`,
+);
 const CARD_RE =
   /\b(?:\d{4}[ -]){3}\d{1,7}\b|\b(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12})\b/g;
 const SECRET_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]+)\b/gi;
@@ -17,7 +48,9 @@ export function scrubPii(text: string): string {
     .replace(SECRET_RE, "[REDACTED_TOKEN]")
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
     .replace(CARD_RE, "[REDACTED_CARD]")
-    .replace(PHONE_RE, "[REDACTED_PHONE]");
+    .replace(GULF_PHONE_RE, "[REDACTED_PHONE]")
+    .replace(PHONE_RE, "[REDACTED_PHONE]")
+    .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]");
 }
 
 function scrubValue(value: unknown): unknown {
