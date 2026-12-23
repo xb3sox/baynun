@@ -252,8 +252,8 @@ const withVisitorRoutes = async (
       }),
     );
   } finally {
-    await removeDemoBot(demoToken);
     await page.context().addCookies(cookies);
+    await removeDemoBot(demoToken);
   }
 };
 

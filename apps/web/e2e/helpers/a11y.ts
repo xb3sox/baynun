@@ -408,6 +408,13 @@ export const openRoute = async (
       .soft(page.locator(route.ready).first(), `${label}: content`)
       .toBeVisible({ timeout: 15_000 });
   }
+  // Client tables load behind skeletons: check the page, not its loading state.
+  await expect
+    .soft(
+      page.locator("[data-slot=skeleton]").filter({ visible: true }),
+      `${label}: still loading`,
+    )
+    .toHaveCount(0, { timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
 };
 

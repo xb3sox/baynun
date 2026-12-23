@@ -82,6 +82,9 @@ const INBOX_MESSAGE = "Hello, what are your opening hours?";
 /** The hosted chat composer, rendered once the agent has loaded. */
 const CHAT_READY = "main textarea";
 
+/** The admin shell: absent on the error page. */
+const ADMIN_READY = "#main";
+
 /** A section of an admin detail page: absent on its not-found state. */
 const ADMIN_DETAIL_READY = "#account-section-0";
 
@@ -253,5 +256,5 @@ export const adminRoutes = ({
     { name: "admin-health", path: admin.health.index },
     { name: "admin-cancellations", path: admin.cancellations.index },
     { name: "admin-challenge", path: admin.challenge.index },
-  ]);
+  ]).map((route) => ({ ready: ADMIN_READY, ...route }));
 };
