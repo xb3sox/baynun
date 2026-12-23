@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { seedContactConversation } from "../helpers/database";
+import { seedContactConversation, seededContactId } from "../helpers/database";
 import {
   chromeOnly,
   expectScreen,
@@ -61,6 +61,7 @@ for (const locale of VISUAL_LOCALES) {
             const screens = dashboardRoutes({
               ...workspace,
               conversationId,
+              contactId: seededContactId(conversationId),
             }).filter((route) => KEY_SCREENS.has(route.name));
             // A renamed route must fail here, not silently drop its screen.
             expect(screens.map((route) => route.name).sort()).toEqual(

@@ -57,6 +57,13 @@ const ARABIC_LATIN_ALLOWED = [
   "Authenticator",
   "Okta",
   "Verify",
+  // The changelog: its feed, and the Telegram bot that issues tokens.
+  "RSS",
+  "BotFather",
+  // Webhook and HTTP action settings.
+  "HTTP",
+  "HTTPS",
+  "POST",
 ];
 
 interface RouteCheck {
@@ -493,5 +500,5 @@ export const checkRoute = async (
 
   // Token drift (#357): no colour, radius or font size beyond the baseline.
   // Last: it settles running animations, which changes the page.
-  await tokens?.check(page, route, label);
+  if (!route.skipTokens) await tokens?.check(page, route, label);
 };

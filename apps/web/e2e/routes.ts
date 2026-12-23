@@ -32,6 +32,11 @@ export interface MatrixRoute {
   path: string;
   /** Selector to wait for when the page renders its content client-side. */
   ready?: string;
+  /**
+   * Not in the token drift baselines (#357): recording a route there needs
+   * the owner's approval. Every other check runs.
+   */
+  skipTokens?: true;
 }
 
 const cmsCollectionsDir = path.resolve(
@@ -75,6 +80,9 @@ const INBOX_MESSAGE = "Hello, what are your opening hours?";
 /** The hosted chat composer, rendered once the agent has loaded. */
 const CHAT_READY = "main textarea";
 
+const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
+  routes.map((route) => ({ ...route, skipTokens: true }));
+
 /** Signed-out pages: marketing, docs, blog, legal and auth. */
 export const publicRoutes: readonly MatrixRoute[] = [
   { name: "home", path: pathsConfig.index },
@@ -93,6 +101,16 @@ export const publicRoutes: readonly MatrixRoute[] = [
   { name: "forgot-password", path: pathsConfig.auth.forgotPassword },
   { name: "update-password", path: pathsConfig.auth.updatePassword },
   { name: "auth-error", path: pathsConfig.auth.error },
+  ...withoutTokens([
+    { name: "security", path: pathsConfig.marketing.security },
+    { name: "changelog", path: pathsConfig.marketing.changelog.index },
+    { name: "challenge", path: pathsConfig.marketing.challenge },
+    { name: "demo", path: pathsConfig.marketing.demo.index },
+    // Opened without a token: the invalid-link state.
+    { name: "waitlist-confirm", path: "/waitlist/confirm" },
+    { name: "waitlist-unsubscribe", path: "/waitlist/unsubscribe" },
+    { name: "email-unsubscribe", path: "/email/unsubscribe" },
+  ]),
 ];
 
 /**
@@ -106,8 +124,10 @@ export const dashboardRoutes = ({
   slug,
   routes,
   conversationId,
+  contactId,
 }: Pick<E2eWorkspace, "agentId" | "agentSlug" | "slug" | "routes"> & {
   conversationId: string;
+  contactId: string;
 }): readonly MatrixRoute[] => [
   { name: "user-home", path: pathsConfig.dashboard.user.index },
   { name: "user-settings", path: pathsConfig.dashboard.user.settings.index },
@@ -154,4 +174,14 @@ export const dashboardRoutes = ({
     path: `/chat/${slug}/${agentSlug}`,
     ready: CHAT_READY,
   },
+  ...withoutTokens([
+    { name: "analytics-team", path: routes.analyticsTeam },
+    { name: "agent-flows", path: routes.agents.flows(agentId) },
+    { name: "agent-actions", path: routes.agents.actions(agentId) },
+    { name: "agent-evals", path: routes.agents.evals(agentId) },
+    { name: "contact", path: routes.contacts.contact(contactId) },
+    { name: "missions", path: routes.missions },
+    { name: "settings-automation", path: routes.settings.automation },
+    { name: "settings-integrations", path: routes.settings.integrations },
+  ]),
 ];

@@ -6,7 +6,7 @@ import {
   openRoute,
   pinTheme,
 } from "../helpers/a11y";
-import { seedContactConversation } from "../helpers/database";
+import { seedContactConversation, seededContactId } from "../helpers/database";
 import {
   checkReducedMotion,
   checkReflow,
@@ -143,5 +143,9 @@ const seedRoutes = async (page: Page, workspace: E2eWorkspace) => {
     phone: "+966500000000",
     email: "sara@baynun.test",
   });
-  return dashboardRoutes({ ...workspace, conversationId });
+  return dashboardRoutes({
+    ...workspace,
+    conversationId,
+    contactId: seededContactId(conversationId),
+  });
 };
