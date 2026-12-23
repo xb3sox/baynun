@@ -135,6 +135,7 @@ html:not(:lang(ar)) {
   }
 }
 
+/* The blurs end at blur(0), not none: none froze Linux WebKit in tests (#1010). */
 @keyframes word-rise {
   from {
     transform: translateY(var(--rise));
@@ -142,7 +143,7 @@ html:not(:lang(ar)) {
   }
   to {
     transform: none;
-    filter: none;
+    filter: blur(0);
   }
 }
 
@@ -193,7 +194,7 @@ html:not(:lang(ar)) {
   }
   to {
     opacity: 1;
-    filter: none;
+    filter: blur(0);
   }
 }
 
