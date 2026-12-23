@@ -22,7 +22,18 @@ test("a new user signs up, verifies their email and reaches the dashboard", asyn
     `E2e-${Date.now()}-pass!`,
   );
   await page.locator("#register-email").fill(email);
-  await page.locator("#register-form button[type='submit']").click();
+  // Feeds the signup sources report in the admin funnel.
+  await page.locator("#register-heard-from").click();
+  await page.getByRole("option", { name: "Other", exact: true }).click();
+  await page.locator("#register-heard-from-other").fill("A podcast");
+  const [signUp] = await Promise.all([
+    page.waitForRequest("**/api/auth/sign-up/email"),
+    page.locator("#register-form button[type='submit']").click(),
+  ]);
+  expect(signUp.postDataJSON()).toMatchObject({
+    heardFrom: "other",
+    heardFromOther: "A podcast",
+  });
 
   await expect(
     page.getByText("Now verify your email to continue", { exact: false }),

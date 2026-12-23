@@ -1044,21 +1044,19 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
             {canEscalate ? (
               <div className="flex flex-wrap items-center gap-2">
-                {conversationId && (
-                  <Input
-                    type="email"
-                    name="email"
-                    autoComplete="email"
-                    // LTR only once typed: an empty field keeps the page
-                    // direction so a localized placeholder renders correctly.
-                    dir={visitorEmail ? "ltr" : undefined}
-                    aria-label={t("agents.hostedEmailLabel")}
-                    placeholder={t("agents.hostedEmailPlaceholder")}
-                    className="h-11 min-w-0 flex-1 basis-48 text-base sm:max-w-64 sm:text-sm"
-                    value={visitorEmail}
-                    onChange={(e) => setVisitorEmail(e.target.value)}
-                  />
-                )}
+                <Input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  // LTR only once typed: an empty field keeps the page
+                  // direction so a localized placeholder renders correctly.
+                  dir={visitorEmail ? "ltr" : undefined}
+                  aria-label={t("agents.hostedEmailLabel")}
+                  placeholder={t("agents.hostedEmailPlaceholder")}
+                  className="h-11 min-w-0 flex-1 basis-48 text-base sm:max-w-64 sm:text-sm"
+                  value={visitorEmail}
+                  onChange={(e) => setVisitorEmail(e.target.value)}
+                />
                 <Button
                   type="button"
                   variant="outline"

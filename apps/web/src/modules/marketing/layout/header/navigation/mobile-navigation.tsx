@@ -38,7 +38,7 @@ export const MobileNavigation = ({
       <SheetContent
         side="top"
         showCloseButton={false}
-        className="z-30 rounded-b-md px-[1.7rem] pb-6 data-[side=top]:top-14 sm:px-8"
+        className="z-30 max-h-[calc(100dvh-3.5rem)] rounded-b-md px-[1.7rem] pb-6 data-[side=top]:top-14 sm:px-8"
         overlay={{ className: "top-14 z-30" }}
       >
         <SheetTitle className="sr-only">{t("a11y.mainNav")}</SheetTitle>

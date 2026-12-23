@@ -5,14 +5,26 @@ import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { memo } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
-import { generateName, registerSchema } from "@workspace/auth";
+import {
+  generateName,
+  HEARD_FROM_OPTIONS,
+  HEARD_FROM_OTHER_MAX_LENGTH,
+  registerSchema,
+} from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input, PasswordInput } from "@workspace/ui-web/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
 import { Spinner } from "@workspace/ui-web/spinner";
 
 import { pathsConfig } from "~/config/paths";
@@ -39,6 +51,12 @@ export const RegisterForm = memo<RegisterFormProps>(
     });
 
     const signUp = useMutation(auth.mutations.signUp.email);
+
+    const heardFrom = useWatch({ control: form.control, name: "heardFrom" });
+    const heardFromItems = HEARD_FROM_OPTIONS.map((value) => ({
+      value,
+      label: t(`auth:register.heardFrom.options.${value}`),
+    }));
 
     return (
       <AnimatePresence mode="wait">
@@ -145,6 +163,80 @@ export const RegisterForm = memo<RegisterFormProps>(
                 </Field>
               )}
             />
+
+            <Controller
+              name="heardFrom"
+              control={form.control}
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel htmlFor="register-heard-from">
+                    {t("auth:register.heardFrom.label")}
+                  </FieldLabel>
+                  <Select
+                    items={heardFromItems}
+                    value={field.value ?? null}
+                    onValueChange={(value) => {
+                      field.onChange(value ?? undefined);
+                      if (value !== "other") {
+                        form.setValue("heardFromOther", undefined);
+                      }
+                    }}
+                    disabled={form.formState.isSubmitting}
+                  >
+                    <SelectTrigger
+                      id="register-heard-from"
+                      className="w-full"
+                      onBlur={field.onBlur}
+                    >
+                      <SelectValue
+                        placeholder={t("auth:register.heardFrom.placeholder")}
+                      />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      {heardFromItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            />
+
+            {heardFrom === "other" && (
+              <Controller
+                name="heardFromOther"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor="register-heard-from-other">
+                      {t("auth:register.heardFrom.otherLabel")}
+                    </FieldLabel>
+                    <Input
+                      {...field}
+                      value={field.value ?? ""}
+                      id="register-heard-from-other"
+                      maxLength={HEARD_FROM_OTHER_MAX_LENGTH}
+                      autoComplete="off"
+                      aria-invalid={fieldState.invalid}
+                      aria-describedby={
+                        fieldState.invalid
+                          ? "register-heard-from-other-error"
+                          : undefined
+                      }
+                      disabled={form.formState.isSubmitting}
+                    />
+                    {fieldState.invalid && (
+                      <FieldError
+                        id="register-heard-from-other-error"
+                        errors={[fieldState.error]}
+                      />
+                    )}
+                  </Field>
+                )}
+              />
+            )}
 
             <Button
               type="submit"

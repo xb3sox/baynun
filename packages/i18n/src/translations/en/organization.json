@@ -608,8 +608,8 @@
     }
   },
   "roleSummary": {
-    "member": "Can view agents and knowledge sources.",
-    "admin": "Manages knowledge and edits agents. Only owners can publish.",
+    "member": "Answers customer chats, manages contacts and leads, and can view agents and knowledge sources.",
+    "admin": "Does everything a member can, manages knowledge and members, and edits agents. Only owners can publish.",
     "owner": "Can publish and delete agents and manage billing and API keys."
   }
 }

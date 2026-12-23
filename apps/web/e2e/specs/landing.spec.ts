@@ -474,6 +474,17 @@ for (const {
       await fresh.close();
     });
 
+    test("every phone menu action can be reached on a short screen", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 667, height: 260 });
+      await page.locator("header button[aria-expanded]").last().click();
+      const menu = page.getByRole("dialog");
+      const last = menu.locator("a").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+    });
+
     test("publishes a self canonical and hreflang alternates", async ({
       page,
     }) => {

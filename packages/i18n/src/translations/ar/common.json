@@ -327,7 +327,12 @@
     "tooManyRequests": "أرسلت عدة رسائل متتالية. انتظر قليلًا ثم حاول مجددًا.",
     "rateLimited": {
       "title": "طلبات كثيرة جدًا",
-      "retryIn": "حاول بعد {{seconds}} ثانية.",
+      "retryIn_zero": "حاول الآن.",
+      "retryIn_one": "حاول بعد ثانية واحدة.",
+      "retryIn_two": "حاول بعد ثانيتين.",
+      "retryIn_few": "حاول بعد {{count}} ثوانٍ.",
+      "retryIn_many": "حاول بعد {{count}} ثانية.",
+      "retryIn_other": "حاول بعد {{count}} ثانية.",
       "ready": "يمكنك إعادة المحاولة الآن."
     },
     "notFound": "لم نجد هذه الصفحة",

@@ -311,7 +311,8 @@
     "tooManyRequests": "You’ve sent several messages in a row. Wait a moment and try again.",
     "rateLimited": {
       "title": "Too many requests",
-      "retryIn": "Try again in {{seconds}} seconds.",
+      "retryIn_one": "Try again in {{count}} second.",
+      "retryIn_other": "Try again in {{count}} seconds.",
       "ready": "You can retry now."
     },
     "notFound": "Page not found",

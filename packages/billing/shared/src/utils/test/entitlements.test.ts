@@ -24,6 +24,8 @@ describe("Billing Plan Entitlements", () => {
     const enterprise = PLAN_ENTITLEMENTS[BillingPlan.GROWTH];
 
     expect(free.maxAgents).toBe(3);
+    expect(free.maxSourcesPerAgent).toBe(20);
+    expect(free.maxStorageBytes).toBe(25 * 1024 * 1024);
     expect(free.maxMonthlyMessages).toBe(100);
     expect(free.allowTools).toBe(false);
     expect(free.allowScheduledResync).toBe(false);

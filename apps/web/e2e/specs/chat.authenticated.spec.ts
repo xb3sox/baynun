@@ -189,6 +189,10 @@ const visitorJourney = async (
       name: t("agents.hostedMessageLabel"),
     });
     await draft.fill("مسودة خاصة");
+    // The email goes with the request: the field leaves once a person is asked.
+    await first
+      .getByRole("textbox", { name: t("agents.hostedEmailLabel") })
+      .fill("visitor@example.com");
     const [streamedRequest, escalation] = await Promise.all([
       first.waitForResponse((res) => res.url().endsWith("/chat/stream"), {
         timeout: 40000,
@@ -201,6 +205,9 @@ const visitorJourney = async (
         .click({ timeout: 12000 }),
     ]);
     expect(escalation.ok()).toBe(true);
+    expect(escalation.request().postDataJSON()).toMatchObject({
+      visitorEmail: "visitor@example.com",
+    });
     expect(streamedRequest.ok()).toBe(true);
     expect(streamedRequest.request().postData()).not.toContain("مسودة خاصة");
     // The button must not generate an AI answer before the team notice.
