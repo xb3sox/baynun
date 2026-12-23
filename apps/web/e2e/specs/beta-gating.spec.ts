@@ -22,6 +22,8 @@ test.describe("competitor pages flag off (default)", () => {
 
   for (const { locale } of MATRIX_LOCALES) {
     for (const route of publicRoutes) {
+      // The home page a second time, for its form.
+      if (route.lazySection === "load") continue;
       test(`/${locale}${route.path} names no competitor`, async ({ page }) => {
         const response = await page.goto(localized(route.path, locale));
         expect(response?.ok()).toBe(true);

@@ -37,6 +37,13 @@ export interface MatrixRoute {
    * the owner's approval. Every other check runs.
    */
   skipTokens?: true;
+  /**
+   * A section that holds skeletons until scrolled near (the home waitlist
+   * form): leave it as a visitor first sees the page, or load it first.
+   */
+  lazySection?: "leave" | "load";
+  /** For a page with hardly any controls (a not-found state). */
+  minTabStops?: number;
 }
 
 const cmsCollectionsDir = path.resolve(
@@ -80,12 +87,18 @@ const INBOX_MESSAGE = "Hello, what are your opening hours?";
 /** The hosted chat composer, rendered once the agent has loaded. */
 const CHAT_READY = "main textarea";
 
+/** The admin shell: absent on the error page. */
+const ADMIN_READY = "#main";
+
+/** A section of an admin detail page: absent on its not-found state. */
+const ADMIN_DETAIL_READY = "#account-section-0";
+
 const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
   routes.map((route) => ({ ...route, skipTokens: true }));
 
 /** Signed-out pages: marketing, docs, blog, legal and auth. */
 export const publicRoutes: readonly MatrixRoute[] = [
-  { name: "home", path: pathsConfig.index },
+  { name: "home", path: pathsConfig.index, lazySection: "leave" },
   { name: "pricing", path: pathsConfig.marketing.pricing },
   { name: "contact", path: pathsConfig.marketing.contact },
   { name: "blog", path: pathsConfig.marketing.blog.index },
@@ -102,6 +115,7 @@ export const publicRoutes: readonly MatrixRoute[] = [
   { name: "update-password", path: pathsConfig.auth.updatePassword },
   { name: "auth-error", path: pathsConfig.auth.error },
   ...withoutTokens([
+    { name: "home-form", path: pathsConfig.index, lazySection: "load" },
     { name: "security", path: pathsConfig.marketing.security },
     { name: "changelog", path: pathsConfig.marketing.changelog.index },
     { name: "challenge", path: pathsConfig.marketing.challenge },
@@ -183,5 +197,70 @@ export const dashboardRoutes = ({
     { name: "missions", path: routes.missions },
     { name: "settings-automation", path: routes.settings.automation },
     { name: "settings-integrations", path: routes.settings.integrations },
+    // Not-found only: Stripe sends its own invoices, so the selected provider
+    // never renders this page's document (#839).
+    {
+      name: "invoice-not-found",
+      path: pathsConfig.invoice(slug, "e2e-missing-invoice"),
+      minTabStops: 2,
+    },
   ]),
 ];
+
+/** Pages a visitor without a session opens: a help center and demo links. */
+export const visitorRoutes = ({
+  slug,
+  articleSlug,
+  demoToken,
+}: {
+  slug: string;
+  articleSlug: string;
+  demoToken: string;
+}): readonly MatrixRoute[] =>
+  withoutTokens([
+    { name: "help-center", path: `/help/${slug}`, ready: "#help-all" },
+    {
+      name: "help-article",
+      path: `/help/${slug}/${articleSlug}`,
+      ready: "main article h1",
+    },
+    { name: "demo-link", path: `/demo/${demoToken}`, ready: CHAT_READY },
+    {
+      name: "demo-link-not-found",
+      path: "/demo/e2e-missing-token",
+      minTabStops: 1,
+    },
+  ]);
+
+/** The admin pages, with one user and one organization for the detail pages. */
+export const adminRoutes = ({
+  userId,
+  organizationId,
+}: {
+  userId: string;
+  organizationId: string;
+}): readonly MatrixRoute[] => {
+  const { admin } = pathsConfig;
+  return withoutTokens([
+    { name: "admin-home", path: admin.index },
+    { name: "admin-users", path: admin.users.index },
+    {
+      name: "admin-user",
+      path: admin.users.user(userId),
+      ready: ADMIN_DETAIL_READY,
+    },
+    { name: "admin-organizations", path: admin.organizations.index },
+    {
+      name: "admin-organization",
+      path: admin.organizations.organization(organizationId),
+      ready: ADMIN_DETAIL_READY,
+    },
+    { name: "admin-customers", path: admin.customers.index },
+    { name: "admin-margins", path: admin.margins.index },
+    { name: "admin-waitlist", path: admin.waitlist.index },
+    { name: "admin-demo", path: admin.demo.index },
+    { name: "admin-health", path: admin.health.index },
+    { name: "admin-cancellations", path: admin.cancellations.index },
+    { name: "admin-challenge", path: admin.challenge.index },
+  ]).map((route) => ({ ready: ADMIN_READY, ...route }));
+};

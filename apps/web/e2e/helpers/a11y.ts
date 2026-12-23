@@ -176,7 +176,10 @@ export const ROUTE_WALK_TIMEOUT = 60_000;
  * the element or a near ancestor), sits off screen, or holds focus. Fails
  * with "trap" when focus never leaves the page or loops early.
  */
-export const findKeyboardIssues = async (page: Page) => {
+export const findKeyboardIssues = async (
+  page: Page,
+  minStops = MIN_TAB_STOPS,
+) => {
   const issues: string[] = [];
   let last = "the page start";
   const isFirefox =
@@ -339,12 +342,13 @@ export const findKeyboardIssues = async (page: Page) => {
 
     if (result.end) {
       // Focus never reached the page (or barely): the walk proved nothing.
-      if (stop < MIN_TAB_STOPS)
+      if (stop < minStops)
         issues.push(
           `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
         );
       if (result.stuck) {
-        if (!isFirefox || result.unreached)
+        // A page with one stop wraps straight back to it (`minStops` 1).
+        if (result.unreached || (!isFirefox && stop > 1))
           issues.push(`stuck on ${result.name}`);
       } else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
@@ -403,6 +407,37 @@ export const openRoute = async (
     await expect
       .soft(page.locator(route.ready).first(), `${label}: content`)
       .toBeVisible({ timeout: 15_000 });
+  }
+  // Client tables load behind skeletons: check the page, not its loading state.
+  const skeletons = page
+    .locator("[data-slot=skeleton]")
+    .filter({ visible: true });
+  if (route.lazySection === "load") {
+    // Again until it loads: sections above it grow as they come into view.
+    // Not scrollIntoViewIfNeeded: it left the page where it was in WebKit.
+    await expect
+      .configure({ soft: true })
+      .poll(
+        async () => {
+          await page.evaluate(() =>
+            document
+              .querySelector("[data-slot=skeleton]")
+              ?.scrollIntoView({ block: "center", behavior: "instant" }),
+          );
+          return skeletons.count();
+        },
+        { message: `${label}: section still loading`, timeout: 15_000 },
+      )
+      .toBe(0);
+    // The error page has no skeletons either.
+    await expect
+      .soft(page.locator("#waitlist form"), `${label}: waitlist form`)
+      .toBeVisible();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  } else if (!route.lazySection) {
+    await expect
+      .soft(skeletons, `${label}: still loading`)
+      .toHaveCount(0, { timeout: 15_000 });
   }
   await page.evaluate(() => document.fonts.ready);
 };
