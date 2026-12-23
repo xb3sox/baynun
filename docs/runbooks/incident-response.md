@@ -90,8 +90,10 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    ```
 
    Needs Vercel CLI 64 or later (`vercel --version`); older versions use other
-   options. If the last line of the saved file says `"hasMore": true`, save the
-   rest with `--next <cursor>`. The dashboard shows the same under project →
+   options. If the last line of the saved file says `"hasMore": true`, add the
+   rest with only these options (`>>` keeps what is already saved):
+   `vercel logs runtime --next <pagination.next> --limit 10000 --json >> incident-<date>-web.jsonl`.
+   The dashboard shows the same under project →
    **Logs** and **Deployments**.
 
 4. **Worker** (WhatsApp outbox, ingestion, billing reconciliation): open its
@@ -337,3 +339,6 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    gcloud run services update-traffic baynun-$ENV-web --region $REGION --to-revisions <previous-revision>=100
    gcloud run worker-pools deploy baynun-$ENV-worker --region $REGION --image <previous worker image>
    ```
+
+   For a bad migration or data corruption, restore with a Cloud SQL
+   point-in-time clone (same link).
