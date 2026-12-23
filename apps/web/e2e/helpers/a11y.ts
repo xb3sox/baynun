@@ -57,6 +57,13 @@ const ARABIC_LATIN_ALLOWED = [
   "Authenticator",
   "Okta",
   "Verify",
+  // The changelog: its feed, and the Telegram bot that issues tokens.
+  "RSS",
+  "BotFather",
+  // Webhook and HTTP action settings.
+  "HTTP",
+  "HTTPS",
+  "POST",
 ];
 
 interface RouteCheck {

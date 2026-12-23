@@ -4,11 +4,42 @@ import * as React from "react";
 
 import { cn } from "@workspace/ui";
 
+/**
+ * A table wider than its container takes focus, so the arrow keys can scroll
+ * it (WCAG 2.1.1), and is named by its caption. One that fits is no Tab stop.
+ */
+function useScrollableRegion() {
+  const [region, setRegion] = React.useState<{ label?: string } | null>(null);
+  const ref = React.useCallback((container: HTMLDivElement | null) => {
+    const table = container?.querySelector("table");
+    if (!container || !table || typeof ResizeObserver === "undefined") return;
+    // Also runs once when observing starts.
+    const observer = new ResizeObserver(() => {
+      const isWider = container.scrollWidth > container.clientWidth;
+      const label = table.caption?.textContent.trim() || undefined;
+      setRegion((current) => {
+        if (!isWider) return null;
+        return current?.label === label && current ? current : { label };
+      });
+    });
+    observer.observe(container);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, region };
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const { ref, region } = useScrollableRegion();
   return (
     <div
+      ref={ref}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      {...(region && {
+        tabIndex: 0,
+        ...(region.label && { role: "region", "aria-label": region.label }),
+      })}
+      className="focus-visible:outline-ring relative w-full overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
     >
       <table
         data-slot="table"
