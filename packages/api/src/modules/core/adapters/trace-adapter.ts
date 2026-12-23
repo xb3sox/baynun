@@ -5,7 +5,8 @@ import { assertWorkspaceId, traceSpanInputSchema } from "../contracts";
 
 import type { ITraceProvider, TraceSpanInput } from "../contracts";
 
-const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+/** The name part is capped: an open length is quadratic on long text. */
+const EMAIL_RE = /[a-zA-Z0-9._%+-]{1,256}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PHONE_RE =
   /(?<!\d)(?:\+\d{1,3}[\s.-]?|\d{1,3}[\s.-])?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/g;
 /** One digit, or any: Western, Arabic-Indic and Extended Arabic-Indic. */
@@ -13,7 +14,8 @@ const digits = (from: number, to = from) =>
   `[${from}-${to}\\u066${from}-\\u066${to}\\u06F${from}-\\u06F${to}]`;
 const DIGIT = digits(0, 9);
 /** What people type between digits, hidden direction marks included. */
-const GAP = "[ \\u00A0.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E]{0,3}";
+const GAP_CHARS = " \\u00A0.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E";
+const GAP = `[${GAP_CHARS}]{0,3}`;
 const more = (count: string) => `(?:${GAP}${DIGIT}){${count}}`;
 const PLUS_OR_00 = `(?:\\+|${digits(0)}{2})`;
 const phoneRe = (...forms: string[]) =>
@@ -40,14 +42,22 @@ const INTERNATIONAL_PHONE_RE = phoneRe(
   `\\+(?!${DIGIT}\\.${DIGIT}{5})${digits(1, 9)}${more("7,14")}`,
 );
 const CARD_RE =
-  /\b(?:\d{4}[ -]){3}\d{1,7}\b|\b(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12})\b/g;
+  /\b(?:\d{4}[ -]){3}\d{1,7}\b|\b3[47]\d{2}[ -]\d{6}[ -]\d{5}\b|\b(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12})\b/g;
+/**
+ * Numbers with only separators between them. One that holds a card is masked
+ * whole: with a phone or a year beside it, which groups are the card's is a
+ * guess, and a wrong one leaves digits visible (#999).
+ */
+const NUMBER_RUN_RE = new RegExp(`\\d+(?:[+${GAP_CHARS}]{1,4}\\d+)*`, "g");
 const SECRET_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]+)\b/gi;
 
 export function scrubPii(text: string): string {
   return text
     .replace(SECRET_RE, "[REDACTED_TOKEN]")
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
-    .replace(CARD_RE, "[REDACTED_CARD]")
+    .replace(NUMBER_RUN_RE, (run) =>
+      run.search(CARD_RE) === -1 ? run : "[REDACTED_CARD]",
+    )
     .replace(GULF_PHONE_RE, "[REDACTED_PHONE]")
     .replace(PHONE_RE, "[REDACTED_PHONE]")
     .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]");
