@@ -37,6 +37,8 @@ export interface MatrixRoute {
    * the owner's approval. Every other check runs.
    */
   skipTokens?: true;
+  /** Holds a skeleton until it is scrolled near (the home waitlist form). */
+  loadsOnScroll?: true;
   /** For a page with hardly any controls (a not-found state). */
   minTabStops?: number;
 }
@@ -93,7 +95,7 @@ const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
 
 /** Signed-out pages: marketing, docs, blog, legal and auth. */
 export const publicRoutes: readonly MatrixRoute[] = [
-  { name: "home", path: pathsConfig.index },
+  { name: "home", path: pathsConfig.index, loadsOnScroll: true },
   { name: "pricing", path: pathsConfig.marketing.pricing },
   { name: "contact", path: pathsConfig.marketing.contact },
   { name: "blog", path: pathsConfig.marketing.blog.index },

@@ -409,12 +409,14 @@ export const openRoute = async (
       .toBeVisible({ timeout: 15_000 });
   }
   // Client tables load behind skeletons: check the page, not its loading state.
+  const skeletons = page
+    .locator("[data-slot=skeleton]")
+    .filter({ visible: true });
+  if (route.loadsOnScroll) await skeletons.first().scrollIntoViewIfNeeded();
   await expect
-    .soft(
-      page.locator("[data-slot=skeleton]").filter({ visible: true }),
-      `${label}: still loading`,
-    )
+    .soft(skeletons, `${label}: still loading`)
     .toHaveCount(0, { timeout: 15_000 });
+  if (route.loadsOnScroll) await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => document.fonts.ready);
 };
 
