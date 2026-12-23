@@ -114,7 +114,7 @@ describe("encodeTlv / decodeTlv", () => {
   it("handles Arabic (multi-byte UTF-8) seller names by byte length", () => {
     const fields: ZatcaQrFields = {
       ...VALID,
-      sellerName: "شركة واصل للذكاء الاصطناعي",
+      sellerName: "شركة بينون للذكاء الاصطناعي",
     };
     const bytes = encodeTlv(fields);
     const byteLen = new TextEncoder().encode(fields.sellerName).length;

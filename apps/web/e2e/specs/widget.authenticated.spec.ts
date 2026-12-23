@@ -32,7 +32,7 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
     const created = await page.request.post(
       `/api/organizations/${orgId}/agents`,
       {
-        data: { name: "مساعد واصل", slug: `widget-${runId}` },
+        data: { name: "مساعد بينون", slug: `widget-${runId}` },
         headers: { origin },
       },
     );
@@ -82,7 +82,7 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
     await expect(launcher).toHaveCSS("background-color", "rgb(43, 39, 136)");
     await launcher.click();
 
-    const dialog = page.getByRole("dialog", { name: "مساعد واصل" });
+    const dialog = page.getByRole("dialog", { name: "مساعد بينون" });
     await expect(dialog).toBeVisible();
     await expect(page.locator("#baynun-widget-root .w")).toHaveAttribute(
       "dir",
