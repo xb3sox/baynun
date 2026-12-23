@@ -1,6 +1,6 @@
 # Baynun — Security Policy & Controls
 
-Purpose: security policy, reporting and controls. Last reviewed: 2026-12-15.
+Purpose: security policy, reporting and controls. Last reviewed: 2026-12-23.
 
 **Version:** 1.1.0  
 **Date:** 2026-12-05  
@@ -28,13 +28,13 @@ Report security concerns privately to **security@baynun.com**, or through a GitH
 [Postgres + pgvector, S3]  ── Tenant filter inside the ranking SQL; S3 keys prefixed by workspace
 ```
 
-| Invariant                        | Status  | Evidence                                                                                                                                                                                                                                                                                          |
-| :------------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Client workspace ids are checked | In code | The workspace id comes from the URL and is checked against the session's membership and role (`enforceMembership`, `enforceOrganizationPermission` in `packages/api/src/middleware.ts`). Foreign ids return 404 (`packages/api/src/test/security-isolation.test.ts`). Full per-router matrix: #49 |
-| Tenant-filtered vector search    | In code | pgvector search filters `workspace_id` + `agent_id` inside the ranking SQL (`packages/api/src/modules/knowledge/vector-store.ts`, `packages/api/src/test/hybrid-tenant-recall.test.ts`)                                                                                                           |
-| Storage keys scoped              | In code | `${workspaceId}/sources/…` (`knowledge/router.ts`), `workspaces/${workspaceId}/…` (`chat/attachments.ts`)                                                                                                                                                                                         |
-| Secrets encrypted at rest        | In code | Tool secrets and WhatsApp tokens are AES-256-GCM encrypted with a key derived from `SECRETS_ENCRYPTION_KEY` (falls back to `BETTER_AUTH_SECRET` outside production) and never returned to the client (`packages/api/src/modules/tools/secrets-vault.ts`)                                          |
-| Migrations reviewed by a human   | Process | DB/migration PRs carry the `human` label and are merged by the owner (`AGENTS.md`, step 8)                                                                                                                                                                                                        |
+| Invariant                        | Status  | Evidence                                                                                                                                                                                                                                                                                                                                                                       |
+| :------------------------------- | :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Client workspace ids are checked | In code | The workspace id comes from the URL and is checked against the session's membership and role (`enforceMembership`, `enforceOrganizationPermission` in `packages/api/src/middleware.ts`). Foreign ids return 404 (`packages/api/src/test/security-isolation.test.ts`). Per-route matrix for organization, billing and AI routes: `packages/api/src/test/tenancy-matrix.test.ts` |
+| Tenant-filtered vector search    | In code | pgvector search filters `workspace_id` + `agent_id` inside the ranking SQL (`packages/api/src/modules/knowledge/vector-store.ts`, `packages/api/src/test/hybrid-tenant-recall.test.ts`)                                                                                                                                                                                        |
+| Storage keys scoped              | In code | `${workspaceId}/sources/…` (`knowledge/router.ts`), `workspaces/${workspaceId}/…` (`chat/attachments.ts`)                                                                                                                                                                                                                                                                      |
+| Secrets encrypted at rest        | In code | Tool secrets and WhatsApp tokens are AES-256-GCM encrypted with a key derived from `SECRETS_ENCRYPTION_KEY` (falls back to `BETTER_AUTH_SECRET` outside production) and never returned to the client (`packages/api/src/modules/tools/secrets-vault.ts`)                                                                                                                       |
+| Migrations reviewed by a human   | Process | DB/migration PRs carry the `human` label and are merged by the owner (`AGENTS.md`, step 8)                                                                                                                                                                                                                                                                                     |
 
 Module paths are under `packages/api/src/modules/`.
 
@@ -71,16 +71,17 @@ Module paths are under `packages/api/src/modules/`.
 
 ## 4. Tools and MCP
 
-MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them over JSON-RPC and does not host them (no container sandbox).
+MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them with the official MCP client over streamable HTTP and does not host them (no container sandbox). The chat model can call an agent's enabled HTTP actions and MCP tools, also for anonymous visitors. Tools do not receive the verified user id.
 
-| Control                                 | Status  | Evidence                                                                                           |
-| :-------------------------------------- | :------ | :------------------------------------------------------------------------------------------------- |
-| Owner-only tool management and approval | In code | `agent:tools` on every route in `packages/api/src/modules/tools/router.ts`                         |
-| Argument validation                     | In code | Zod schema built per tool (`tools/schema-builder.ts`, `tools/executor.ts`)                         |
-| Approval gate for state-changing tools  | In code | `mutation` / `requiresApproval` tools create a `pending_approval` invocation (`tools/executor.ts`) |
-| SSRF-safe outbound calls                | In code | `core/safe-http.ts` (see `THREAT_MODEL.md` §3.1)                                                   |
-| Secrets redacted from tool output       | In code | `redactSecretValues*` in `tools/secrets-vault.ts`                                                  |
-| Tools called by the chat model          | Planned | #45                                                                                                |
+| Control                                 | Status  | Evidence                                                                                                                                                                                                                               |
+| :-------------------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner-only tool management and approval | In code | `agent:tools` on every change and approval route in `packages/api/src/modules/tools/router.ts`; any member can read an agent's tools, web search settings and call history                                                             |
+| Argument validation                     | In code | Zod schema built per tool (`tools/schema-builder.ts`, `tools/executor.ts`)                                                                                                                                                             |
+| Approval gate for state-changing tools  | In code | `mutation` / `requiresApproval` tools create a `pending_approval` invocation (`tools/executor.ts`). Other `read` tools run without approval; for MCP tools `read` comes from the server's own `readOnlyHint` (`tools/mcp-registry.ts`) |
+| SSRF-safe outbound calls                | In code | `core/safe-http.ts` (see `THREAT_MODEL.md` §3.1)                                                                                                                                                                                       |
+| Secrets redacted from tool output       | In code | `redactSecretValues*` in `tools/secrets-vault.ts`                                                                                                                                                                                      |
+| Tools called by the chat model          | In code | Enabled tools only, at most 5 HTTP-action and MCP calls a turn; web lookups have their own cap of 3 (`chat/action-tools.ts`, `chat/web-tools.ts`)                                                                                      |
+| Unrequested calls denied                | Partial | After untrusted content enters the turn, a call with a text or number value the visitor did not write is denied (`chat/tool-call-policy.ts`). Booleans, listed enum values and calls with no values pass                               |
 
 ---
 
@@ -102,15 +103,15 @@ MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them 
 
 ## 6. Public widget, hosted chat and abuse controls
 
-| Control                                                | Status  | Evidence                                                                                                                                                                       |
-| :----------------------------------------------------- | :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origin allowlist                                       | In code | `assertWidgetOriginAllowed` checks `Origin` (or `Referer`) against the agent's domain list (`widget/router.ts`)                                                                |
-| Signed, expiring visitor tokens                        | In code | HMAC-SHA256 with an HKDF key from `BETTER_AUTH_SECRET`, bound to workspace/agent/conversation, 30-day sliding TTL (`widget/visitor-token.ts`, #47)                             |
-| Identified-user verification (HMAC of visitor + email) | Planned | Not implemented. #23                                                                                                                                                           |
-| Server-side history only                               | In code | Client-supplied history is ignored (`security-isolation.test.ts`, BASE-02)                                                                                                     |
-| Rate limits                                            | In code | Global 300/min per IP (fails open); public chat 120/min per IP and 20/min per session, configurable per workspace (fails closed) (`abuse/rate-limiter.ts`, `abuse/service.ts`) |
-| Token limits                                           | In code | Public prompt budget 4,096 tokens (`chat/prompt-budget.ts`); completion cap = agent `maxTokens`, default 1,000 (`chat/service.ts`)                                             |
-| Spend cap                                              | In code | Monthly per-workspace AI spend cap checked before model calls (`abuse/service.ts`)                                                                                             |
+| Control                                        | Status  | Evidence                                                                                                                                                                                                                                                                                                                         |
+| :--------------------------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origin allowlist                               | In code | `assertWidgetOriginAllowed` checks `Origin` (or `Referer`) against the agent's domain list (`widget/router.ts`)                                                                                                                                                                                                                  |
+| Signed, expiring visitor tokens                | In code | HMAC-SHA256 with an HKDF key from `BETTER_AUTH_SECRET`, bound to workspace/agent/conversation, 30-day sliding TTL (`widget/visitor-token.ts`, #47)                                                                                                                                                                               |
+| Identified-user verification (HMAC of user id) | In code | Optional. The site signs its user id with a workspace secret; checked in constant time (`widget/identity.ts`). A missing or bad signature is treated as anonymous, not rejected. A conversation linked to a verified user needs the same identity. The signature has no expiry: it stays valid until an admin rotates the secret |
+| Server-side history only                       | In code | Client-supplied history is ignored (`security-isolation.test.ts`, BASE-02)                                                                                                                                                                                                                                                       |
+| Rate limits                                    | In code | Global 300/min per IP (fails open); public chat 120/min per IP and 20/min per session, configurable per workspace (fails closed) (`abuse/rate-limiter.ts`, `abuse/service.ts`)                                                                                                                                                   |
+| Token limits                                   | In code | Public prompt budget 4,096 tokens (`chat/prompt-budget.ts`); completion cap = agent `maxTokens`, default 1,000 (`chat/service.ts`)                                                                                                                                                                                               |
+| Spend cap                                      | In code | Monthly per-workspace AI spend cap checked before model calls (`abuse/service.ts`)                                                                                                                                                                                                                                               |
 
 ---
 
@@ -126,11 +127,13 @@ MCP servers are remote HTTP endpoints configured by an owner; Baynun calls them 
 
 ## 8. Supply chain and CI
 
-| Control                            | Status  | Evidence                                                                                  |
-| :--------------------------------- | :------ | :---------------------------------------------------------------------------------------- |
-| Frozen lockfile                    | In code | `pnpm install --frozen-lockfile` in CI (`tooling/github/setup`)                           |
-| Advisory gate on every PR          | In code | `pnpm audit:deps` in `.github/workflows/tests.yml` (`tooling/scripts/src/audit-gate.mjs`) |
-| Weekly advisory scan               | In code | `pnpm audit --prod` in `.github/workflows/advisories.yml`                                 |
-| Dependency updates                 | In code | Renovate (`.github/renovate.json`); Dependabot is not used                                |
-| Lint and typecheck on every PR     | In code | `pnpm lint`, `pnpm typecheck` in `.github/workflows/tests.yml`                            |
-| Container image vulnerability scan | Planned | Not in CI. #142                                                                           |
+| Control                            | Status  | Evidence                                                                                                                           |
+| :--------------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------------------------- |
+| Frozen lockfile                    | In code | `pnpm install --frozen-lockfile` in CI (`tooling/github/setup`)                                                                    |
+| Advisory gate on every PR          | In code | `pnpm audit:deps` in `.github/workflows/tests.yml` (`tooling/scripts/src/audit-gate.mjs`)                                          |
+| Weekly advisory scan               | In code | `pnpm audit --prod` in `.github/workflows/advisories.yml`                                                                          |
+| Dependency updates                 | In code | Renovate (`.github/renovate.json`); Dependabot is not used                                                                         |
+| Lint and typecheck on every PR     | In code | `pnpm lint`, `pnpm typecheck` in `.github/workflows/tests.yml`                                                                     |
+| Container image vulnerability scan | Planned | Not in CI. #142                                                                                                                    |
+| Least-privilege workflow token     | Partial | Most workflows set `permissions:`; `tests.yml`, `e2e-web.yml`, `docker-images.yml` and `publish-db.yml` use the repository default |
+| Actions pinned to a commit SHA     | Partial | Some workflows (production deploy, agent, staging scans) are pinned; tests, E2E, staging deploy and image builds use version tags  |

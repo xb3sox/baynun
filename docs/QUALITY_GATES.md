@@ -1,6 +1,6 @@
 # Baynun — Quality Gates & Verification Standards
 
-Purpose: CI gates and measured baselines. Last reviewed: 2026-12-15.
+Purpose: CI gates and measured baselines. Last reviewed: 2026-12-23.
 
 **Version:** 1.1.0  
 **Date:** 2026-12-05  
@@ -22,16 +22,16 @@ Every PR runs these gates in `.github/workflows/tests.yml`; a PR merges only whe
 
 ## 2. Gate Definitions & Commands
 
-| Gate               | Command                                                                      | Standard                                                                          | Status / evidence                                                   |
-| :----------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| 0. Advisories      | `pnpm audit:deps`                                                            | No new advisory above the gate's threshold (`tooling/scripts/src/audit-gate.mjs`) | In CI (`tests.yml`); weekly `pnpm audit --prod` in `advisories.yml` |
-| 1. Format          | `pnpm format` (`oxfmt --check`)                                              | Zero formatting deviations                                                        | In CI                                                               |
-| 2. Lint            | `pnpm lint` (`turbo build --filter=./packages/* && oxlint`), `pnpm lint:rtl` | Zero errors; no physical-direction classes                                        | In CI                                                               |
-| 3. Typecheck       | `pnpm typecheck` (`turbo run typecheck`)                                     | Zero TypeScript errors in every package                                           | In CI                                                               |
-| 4. Tests           | `pnpm test` (`turbo run test`, Vitest, real pgvector + S3 services)          | All unit and integration tests pass                                               | In CI                                                               |
-| 5. Build           | `pnpm turbo build --filter=web`                                              | Web app builds; widget current; client JS within `perf-budgets.json` (§3.6)       | In CI                                                               |
-| E2E                | Playwright (`.github/workflows/e2e-web.yml`)                                 | Browser journeys pass                                                             | In CI                                                               |
-| Coverage threshold | —                                                                            | —                                                                                 | Planned: none configured (#49)                                      |
+| Gate               | Command                                                                      | Standard                                                                          | Status / evidence                                                                       |
+| :----------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| 0. Advisories      | `pnpm audit:deps`                                                            | No new advisory above the gate's threshold (`tooling/scripts/src/audit-gate.mjs`) | In CI (`tests.yml`); weekly `pnpm audit --prod` in `advisories.yml`                     |
+| 1. Format          | `pnpm format` (`oxfmt --check`)                                              | Zero formatting deviations                                                        | In CI                                                                                   |
+| 2. Lint            | `pnpm lint` (`turbo build --filter=./packages/* && oxlint`), `pnpm lint:rtl` | Zero errors; no physical-direction classes                                        | In CI                                                                                   |
+| 3. Typecheck       | `pnpm typecheck` (`turbo run typecheck`)                                     | Zero TypeScript errors in every package                                           | In CI                                                                                   |
+| 4. Tests           | `pnpm test` (`turbo run test`, Vitest, real pgvector + S3 services)          | All unit and integration tests pass                                               | In CI                                                                                   |
+| 5. Build           | `pnpm turbo build --filter=web`                                              | Web app builds; widget current; client JS within `perf-budgets.json` (§3.6)       | In CI                                                                                   |
+| E2E                | Playwright (`.github/workflows/e2e-web.yml`)                                 | Browser journeys pass                                                             | In CI                                                                                   |
+| Coverage threshold | `pnpm test`                                                                  | `packages/api`: lines, statements and functions ≥ 80%, branches ≥ 70%             | In CI for `packages/api` only (`packages/api/vitest.config.ts`); no threshold elsewhere |
 
 ---
 
@@ -39,25 +39,25 @@ Every PR runs these gates in `.github/workflows/tests.yml`; a PR merges only whe
 
 ### 3.1 Security & tenancy
 
-| Gate                         | Status  | Evidence / gap                                                                                                                                                                         |
-| :--------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cross-tenant isolation tests | Partial | `packages/api/src/test/security-isolation.test.ts`, `hybrid-tenant-recall.test.ts`. Per-router matrix: #49                                                                             |
-| Canary-token leak test       | Partial | One probe in `packages/api/src/modules/core/test/security-adversarial.test.ts`. The "0 leaks in 1,000 probes" target is planned: #49                                                   |
-| Prompt-injection resistance  | Partial | Deny-list refusal + golden-set out-of-domain probes (`security-adversarial.test.ts`). Bypassable (audit BASE-28); stronger detection planned: #23                                      |
-| Poisoned-document ingestion  | Planned | No ingestion scanning. #23                                                                                                                                                             |
-| SSRF / egress                | In code | Private, loopback, link-local, metadata and reserved ranges blocked, socket-level IP pinning (`packages/api/src/modules/core/safe-http.ts`; SSRF case in `security-isolation.test.ts`) |
-| Retrieved chunks delimited   | In code | `<context>` block in `packages/api/src/modules/chat/prompt-builder.ts`                                                                                                                 |
+| Gate                         | Status  | Evidence / gap                                                                                                                                                                           |
+| :--------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cross-tenant isolation tests | In CI   | Per-route matrix for `/api/organizations/:id`, billing and `/api/ai` (`packages/api/src/test/tenancy-matrix.test.ts`); also `security-isolation.test.ts`, `hybrid-tenant-recall.test.ts` |
+| Canary-token leak test       | Partial | One probe in `packages/api/src/modules/core/test/security-adversarial.test.ts`. The "0 leaks in 1,000 probes" target is planned: #49                                                     |
+| Prompt-injection resistance  | Partial | Deny-list refusal + golden-set out-of-domain probes (`security-adversarial.test.ts`). Bypassable (audit BASE-28); stronger detection planned: #23                                        |
+| Poisoned-document ingestion  | Planned | No ingestion scanning. #23                                                                                                                                                               |
+| SSRF / egress                | In code | Private, loopback, link-local, metadata and reserved ranges blocked, socket-level IP pinning (`packages/api/src/modules/core/safe-http.ts`; SSRF case in `security-isolation.test.ts`)   |
+| Retrieved chunks delimited   | In code | `<context>` block in `packages/api/src/modules/chat/prompt-builder.ts`                                                                                                                   |
 
 ### 3.2 Citation & grounding
 
-| Gate                                                 | Status  | Evidence / gap                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| :--------------------------------------------------- | :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Refusal threshold                                    | In code | A turn is refused when no retrieved chunk reaches dense cosine **0.25** (`DEFAULT_CALIBRATED_THRESHOLD`, `packages/api/src/modules/retrieval/retrieval-service.ts`). Chosen on the Arabic set (`docs/fixtures/README.md`): 0.25 keeps unanswerable false positives at 0% (Arabic) / 7% (English v0) with the offline embedder; 0.65 would refuse every Arabic and most English answerable questions. Recalibrate with the production embedding model (#136). |
-| Release regression gate                              | Partial | Publishing a release fails below grounding 0.95 (`packages/api/src/modules/agents/router.ts`). The score comes from a lexical-overlap evaluator, not an LLM judge (`packages/api/src/modules/evaluations/ragas-evaluator.ts`); LLM judge planned: #23 (audit BASE-28)                                                                                                                                                                                        |
-| Nightly benchmark                                    | In CI   | `.github/workflows/ragas-benchmark.yml` (daily cron), trend in `docs/fixtures/ragas-benchmark-trend.json`                                                                                                                                                                                                                                                                                                                                                    |
-| Arabic retrieval gate                                | In CI   | `packages/api/src/test/arabic-retrieval-eval.test.ts` fails if recall@5 or MRR on `golden-set-ar-v1` drops below the floors in `docs/fixtures/README.md`, or if the English golden set regresses                                                                                                                                                                                                                                                             |
-| Citation validity (100%), 0 hallucinated citations   | Planned | Target only; not measured. #42                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Context-aware chunking (≥ 15% NDCG@10, p95 < 200 ms) | Planned | Target for any future chunking change; not measured                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Gate                                                             | Status         | Evidence / gap                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| :--------------------------------------------------------------- | :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Refusal threshold                                                | In code        | A turn is refused when no retrieved chunk reaches dense cosine **0.25** (`DEFAULT_CALIBRATED_THRESHOLD`, `packages/api/src/modules/retrieval/retrieval-service.ts`). Chosen on the Arabic set (`docs/fixtures/README.md`): 0.25 keeps unanswerable false positives at 0% (Arabic) / 7% (English v0) with the offline embedder; 0.65 would refuse every Arabic and most English answerable questions. Recalibrate with the production embedding model (#136). |
+| Release regression gate                                          | Partial        | Publishing a release fails below grounding 0.95 (`packages/api/src/modules/agents/router.ts`). The score comes from a lexical-overlap evaluator, not an LLM judge (`packages/api/src/modules/evaluations/ragas-evaluator.ts`); LLM judge planned: #23 (audit BASE-28)                                                                                                                                                                                        |
+| Nightly benchmark                                                | In CI          | `.github/workflows/ragas-benchmark.yml` (daily cron), trend in `docs/fixtures/ragas-benchmark-trend.json`                                                                                                                                                                                                                                                                                                                                                    |
+| Arabic retrieval gate                                            | In CI          | `packages/api/src/test/arabic-retrieval-eval.test.ts` fails if recall@5 or MRR on `golden-set-ar-v1` drops below the floors in `docs/fixtures/README.md`, or if the English golden set regresses                                                                                                                                                                                                                                                             |
+| Citation validity (100%), 0 hallucinated citations               | Planned        | Target only; not measured. #42                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Chunk context: title and heading embedded with each chunk (#623) | Off by default | `KNOWLEDGE_CHUNK_CONTEXT=true` turns it on. Bar to keep it on: dialect-set grounding up at least 3 points overall and no slice down more than 2 (`packages/api/src/modules/evaluations/chunk-context-eval.ts`)                                                                                                                                                                                                                                               |
 
 ### 3.3 Latency, reliability and cost targets
 
@@ -88,6 +88,7 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 | Query rewrite (follow-up)     | 1,200 ms  | The contextual query (searched meanwhile) |
 | Retrieval of a reworded part  | 1,500 ms  | That part is dropped                      |
 | Rerank                        | 1,500 ms  | Vector-score order                        |
+| Query embedding (#982)        | 3,000 ms  | Full-text search alone (one quick retry)  |
 | Cascade (cheap model)         | 15,000 ms | The strong model answers                  |
 | Reply checks                  | none      | Deterministic, no network call            |
 
@@ -100,13 +101,13 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 
 ### 3.4 Limits enforced in code
 
-| Limit                | Value                                                    | Evidence                                         |
-| :------------------- | :------------------------------------------------------- | :----------------------------------------------- |
-| Public prompt budget | 4,096 tokens                                             | `packages/api/src/modules/chat/prompt-budget.ts` |
-| Completion cap       | Agent `maxTokens`, default 1,000                         | `packages/api/src/modules/chat/service.ts`       |
-| Workspace AI spend   | Monthly cap per workspace                                | `packages/api/src/modules/abuse/service.ts`      |
-| Traces               | OpenTelemetry spans, batched OTLP export when configured | `packages/api/src/lib/otel.ts`                   |
-| PII in traces        | Planned: no PII masking of spans yet. #23                |                                                  |
+| Limit                | Value                                                                                                                                       | Evidence                                                  |
+| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------- |
+| Public prompt budget | 4,096 tokens                                                                                                                                | `packages/api/src/modules/chat/prompt-budget.ts`          |
+| Completion cap       | Agent `maxTokens`, default 1,000                                                                                                            | `packages/api/src/modules/chat/service.ts`                |
+| Workspace AI spend   | Monthly cap per workspace                                                                                                                   | `packages/api/src/modules/abuse/service.ts`               |
+| Traces               | OpenTelemetry spans, batched OTLP export when configured                                                                                    | `packages/api/src/lib/otel.ts`                            |
+| PII in traces        | Partial: emails, card numbers, some phone formats, `sk-` keys and `Bearer` tokens are replaced by regex; names and other PII are not masked | `packages/api/src/modules/core/adapters/trace-adapter.ts` |
 
 ### 3.5 UX gates (#357)
 
@@ -196,7 +197,6 @@ the largest shift per page.
 To protect delivery velocity, security, and simplicity, the following capabilities are explicitly deferred:
 
 - **Agentic RAG, GraphRAG & A2A:** Deferred until empirical benchmark suites demonstrate necessity.
-- **Visual State-Machine Workflows / Canvas Designer:** Deferred to Phase 4 (ADR-010).
-- **Social & Messaging Channels (WhatsApp, Messenger, Telegram):** Deferred to Phase 3.
-- **Outbound Campaigns & Proactive Triggers:** Deferred to Phase 4.
-- **Voice, Speech-to-Text & Telephony (Twilio / WebRTC):** Unscheduled (post-Phase 4).
+- **Proactive Triggers:** Deferred to Phase 4.
+
+The repo has code for messaging channels (WhatsApp, Telegram, Messenger, Instagram), voice, outbound campaigns and a flow canvas. WhatsApp writes are behind `NEXT_PUBLIC_FLAG_WHATSAPP_CONNECT`, off by default. This section does not say which of them are live for customers.

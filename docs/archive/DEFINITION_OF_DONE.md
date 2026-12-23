@@ -1,5 +1,7 @@
 # Baynun — Definition of Done (DoD)
 
+> **Archived 2026-12-22 (#976).** Early draft of the done criteria. Replaced by [AGENTS.md](../../AGENTS.md) (workflow and done criteria), [QUALITY_GATES.md](../QUALITY_GATES.md) (gates) and [SECURITY.md](../../SECURITY.md).
+
 Purpose: what "done" means for an issue. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  

@@ -1,6 +1,6 @@
 # Baynun — Privacy, Data Classification & Retention Policy
 
-Purpose: data classes, retention and deletion policy. Last reviewed: 2026-12-15.
+Purpose: data classes, retention and deletion policy. Last reviewed: 2026-12-23.
 
 **Version:** 1.0.0-draft  
 **Date:** 2026-11-05  
@@ -44,13 +44,13 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 
 ## 1. Data Classification Scheme
 
-| Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                       |
-| :----------------- | :------------------------------------------------------- | :------------------------- | :-------------------------- | :-------------------------------------- |
-| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public            | Standard AES-256            | Indefinite                              |
-| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL                 | AWS KMS / AES-256           | Lifetime of tenant                      |
-| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / PostgreSQL (pgvector) | AES-256 / SSE-S3            | Tenant configurable (default: 365 days) |
-| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot      | Field-level / DB Encryption | 90 days default                         |
-| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL                 | Sealed Vault / AES-256-GCM  | Active duration                         |
+| Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                                                         |
+| :----------------- | :------------------------------------------------------- | :------------------------- | :-------------------------- | :------------------------------------------------------------------------ |
+| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public            | Standard AES-256            | Indefinite                                                                |
+| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL                 | AWS KMS / AES-256           | Lifetime of tenant                                                        |
+| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / PostgreSQL (pgvector) | AES-256 / SSE-S3            | Until the workspace deletes them                                          |
+| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot      | Field-level / DB Encryption | Kept until deleted; an owner can set conversations to 90, 180 or 365 days |
+| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL                 | Sealed Vault / AES-256-GCM  | Active duration                                                           |
 
 ---
 
@@ -72,15 +72,15 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 When a tenant or visitor requests account or data deletion:
 
 1. **Transactional Data:** Cascade delete triggered via `DELETE FROM organization WHERE id = :workspace_id`.
-2. **Storage Files:** S3 prefix `${workspace_id}/` deleted via batch S3 delete API.
+2. **Storage Files:** Deleted before the rows, under three prefixes: `${workspace_id}/sources/`, `workspaces/${workspace_id}/` and `avatars/${workspace_id}/` (`packages/api/src/modules/privacy/storage.ts`). On Google Cloud, deleted files stay recoverable as old versions for about 30 days (`infra/gcp/main.tf`). **Kept:** billing and tax records, audit exports (`audit-exports/${workspace_id}/`, no automatic expiry) and, when an owner deletes the workspace, its audit rows, which can hold IP addresses.
 3. **Vector Embeddings:** Stored in PostgreSQL (`document_chunk.embedding`, pgvector), so step 1's cascade deletes them in the same transaction. A dedicated vector store (Qdrant) is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
-4. **Chatwoot Mirror:** External contacts and conversations associated with the workspace purged via Chatwoot API.
-5. **Confirmation:** Cryptographic deletion receipt issued recording timestamp and purged record counts.
+4. **Chatwoot Mirror:** Not purged by Baynun: delete the contacts and conversations in Chatwoot.
+5. **Confirmation:** A `workspace.erased` or `contact.erased` audit event records the deletion. There is no signed receipt.
 
 ### 3.2 Right to Data Portability / Export
 
-- Workspace administrators can request an asynchronous export (`POST /api/workspaces/:id/export`).
-- Generates an encrypted ZIP package containing all raw sources, agent configurations, and JSON-formatted chat histories delivered via a 24-hour expiring presigned S3 link.
+- Workspace owners can download an export (`POST /api/organizations/:id/privacy/export`), up to 5 per hour per workspace.
+- It is one JSON file returned in the response: agents, knowledge source metadata, contacts, conversations and other workspace records. It has no uploaded files, storage keys or secrets, and each section is capped and marked when truncated, for example 1,000 conversations and 10,000 messages (`WORKSPACE_EXPORT_LIMITS` in `packages/api/src/modules/privacy/export.ts`).
 
 ---
 
@@ -88,7 +88,8 @@ When a tenant or visitor requests account or data deletion:
 
 - **Zero Data Training Policy:** Enterprise model provider agreements (OpenAI, Anthropic, Google Cloud Vertex) configured with explicit zero-data-retention and zero-model-training guarantees.
 - **Subprocessor Directory:**
-  - AI Providers: OpenAI / Anthropic / Google Cloud
-  - Storage: AWS S3 / Cloudflare R2
-  - Helpdesk: Chatwoot (Self-hosted or Cloud)
-  - Payment Gateways: Stripe / Polar / Lemon Squeezy
+  - AI Providers: OpenAI / Anthropic / Google (Gemini) / self-hosted model server
+  - Storage: S3-compatible object storage
+  - Helpdesk (when connected): Chatwoot / Zendesk / HubSpot / Freshdesk
+  - Payment Gateway: Stripe
+  - Full list with locations: the public sub-processors page (`packages/cms/src/collections/legal/content/sub-processors/`)

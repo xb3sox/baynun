@@ -13,13 +13,19 @@ const DELETE_CONCURRENCY = 8;
  * knowledge uploads (`knowledge/router.ts`), chat attachments
  * (`chat/attachments.ts`) and the workspace logo (`lib/avatar.ts`).
  * `audit-exports/<id>/` is deliberately absent: the audit record outlives the
- * workspace and has its own retention purge.
+ * workspace. Nothing deletes those exports yet.
  */
 export const workspaceStoragePrefixes = (workspaceId: string): string[] => [
   `${workspaceId}/sources/`,
   `workspaces/${workspaceId}/`,
   `${AVATAR_PATH_PREFIX}/${workspaceId}/`,
 ];
+
+/** The folder of one agent's knowledge uploads. */
+export const agentSourcesPrefix = (
+  workspaceId: string,
+  agentId: string,
+): string => `${workspaceId}/sources/${agentId}/`;
 
 /** The folder of one conversation's attachments. */
 export const conversationStoragePrefix = (
@@ -82,15 +88,16 @@ export async function purgeStoredObjects(input: {
 
 /**
  * After the rows are gone: deletes what an upload racing the erase may have
- * added under `prefixes`. Best effort, logged; the rows decided the outcome.
+ * added under `prefixes`, or left at `paths`. Best effort, logged; the rows decided the outcome.
  */
 export async function sweepStoredObjects(
   prefixes: string[],
   context: Record<string, unknown>,
+  paths: string[] = [],
 ): Promise<void> {
-  if (prefixes.length === 0) return;
+  if (prefixes.length === 0 && paths.length === 0) return;
   try {
-    await purgeStoredObjects({ prefixes });
+    await purgeStoredObjects({ prefixes, paths });
   } catch (error) {
     logger.warn(
       {

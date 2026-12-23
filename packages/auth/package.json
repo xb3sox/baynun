@@ -17,17 +17,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.10",
-    "@better-auth/drizzle-adapter": "1.7.10",
-    "@better-auth/i18n": "1.7.10",
-    "@better-auth/passkey": "1.7.10",
+    "@better-auth/core": "1.7.16",
+    "@better-auth/drizzle-adapter": "1.7.16",
+    "@better-auth/i18n": "1.7.16",
+    "@better-auth/passkey": "1.7.16",
     "@workspace/billing": "workspace:*",
     "@workspace/billing-web": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/email": "workspace:*",
     "@workspace/i18n": "workspace:*",
     "@workspace/shared": "workspace:*",
-    "better-auth": "1.7.10",
+    "better-auth": "1.7.16",
     "envin": "catalog:",
     "zod": "catalog:"
   },

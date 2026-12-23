@@ -25,8 +25,8 @@ export const SELECTED_BILLING_PROVIDER =
 
 export interface BillingCapabilities {
   /**
-   * ZATCA tax invoices and credit notes: issued from the provider's payment
-   * events, which only Moyasar emits. Stripe (#839) sends its own invoices
+   * ZATCA tax invoices and credit notes: issued from the provider's confirmed
+   * payments, which only Moyasar emits. Stripe (#839) sends its own invoices
    * and receipts.
    */
   readonly taxInvoices: boolean;

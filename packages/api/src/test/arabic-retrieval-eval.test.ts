@@ -14,6 +14,7 @@ import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
 
 import { createGroundingRefusalGuard } from "../modules/chat/refusal-guard";
+import { EmbeddingProviderError } from "../modules/core/contracts";
 import { GOLDEN_HANDBOOK_SECTIONS } from "../modules/evaluations/golden-handbook";
 import { estimateTokens } from "../modules/knowledge/chunker";
 import { createDeterministicEmbeddingProvider } from "../modules/knowledge/embeddings";
@@ -53,6 +54,24 @@ const englishSetSchema = z.object({
     z.object({
       id: z.string(),
       type: z.enum(["answerable", "out_of_domain"]),
+      question: z.string(),
+    }),
+  ),
+});
+
+const dialectSetSchema = arabicSetSchema.shape.cases.element
+  .omit({ category: true })
+  .extend({ dialect: z.string() })
+  .array();
+
+const textOnlySetSchema = z.object({
+  cases: z.array(
+    z.object({
+      id: z.string(),
+      knowledgeBase: z.enum(["ar", "en"]),
+      split: z.enum(["tuning", "holdout", "second-review"]),
+      vocabulary: z.enum(["in", "out"]),
+      kind: z.enum(["unrelated", "near"]),
       question: z.string(),
     }),
   ),
@@ -114,7 +133,35 @@ const PIPELINE_FLOOR_AR = {
 // after; the tolerance is one question.
 const ENGLISH_FLOOR = { recall: 0.97, mrr: 0.97, maxFalsePositive: 0.14 };
 
+/**
+ * Text-only search, with the embedding provider down (#982): the measured
+ * values, the worse of the two chunk sizes. Questions the knowledge base
+ * cannot answer are NOT all refused: a short one in its own words can match
+ * a passage that does not answer it. The ceilings only stop that growing.
+ */
+const TEXT_ONLY_ANSWERED_FLOOR: Record<string, number> = {
+  "golden-set-ar-v1": 4,
+  "golden-set-ar-dialects-v1": 3,
+  "golden-set-v0": 23,
+};
+/** Questions accepted that should be refused; 0 for a set not listed. */
+const TEXT_ONLY_ACCEPTED_CEILING: Record<string, number> = {
+  "ar holdout, its own words": 2,
+  // The public chat rate limit, which its passage may well answer.
+  "en second review, some answerable": 1,
+};
+/** The chunker's target size: a real chunk holds several fixture chunks. */
+const PRODUCTION_CHUNK_CHARS = 1800;
+
 const embedder = createDeterministicEmbeddingProvider();
+/** Every query embedding fails, as in a provider outage. */
+const downEmbedder: typeof embedder = {
+  ...embedder,
+  generateEmbeddings: () =>
+    Promise.reject(
+      new EmbeddingProviderError("down", { reason: "unavailable" }),
+    ),
+};
 const createdOrgIds: string[] = [];
 
 async function seedKnowledgeBase(
@@ -174,6 +221,86 @@ async function seedKnowledgeBase(
   });
   await db.insert(documentChunk).values(rows);
   return { orgId, agentId, dbIdToFixtureId };
+}
+
+interface FixtureChunk {
+  id: string;
+  heading: string;
+  content: string;
+}
+
+/** Neighbouring chunks joined up to `maxChars`; ids joined with "+". */
+function joinChunks(chunks: FixtureChunk[], maxChars: number): FixtureChunk[] {
+  const joined: FixtureChunk[] = [];
+  for (const chunk of chunks) {
+    const last = joined.at(-1);
+    if (last && last.content.length + chunk.content.length <= maxChars) {
+      last.id += `+${chunk.id}`;
+      last.content += `\n\n${chunk.content}`;
+    } else {
+      joined.push({ ...chunk });
+    }
+  }
+  return joined;
+}
+
+interface TextOnlyResult {
+  answerable: number;
+  answered: number;
+  /** Accepted, but no accepted chunk holds the answer. */
+  wrongSource: string[];
+  offTopic: number;
+  /** Off-topic questions not refused. */
+  leaked: string[];
+}
+
+/** The production search and refusal guard with the embedding failing. */
+async function evaluateTextOnly(
+  kb: Awaited<ReturnType<typeof seedKnowledgeBase>>,
+  cases: Array<Pick<EvalCase, "id" | "question" | "expected">>,
+  queryEmbedder = downEmbedder,
+): Promise<TextOnlyResult> {
+  const result: TextOnlyResult = {
+    answerable: 0,
+    answered: 0,
+    wrongSource: [],
+    offTopic: 0,
+    leaked: [],
+  };
+  for (const tc of cases) {
+    const { chunks, degraded } = await retrieveWorkspaceChunks(
+      {
+        workspaceId: kb.orgId,
+        agentId: kb.agentId,
+        query: tc.question,
+        fallbackToText: true,
+      },
+      { embedder: queryEmbedder },
+    );
+    expect(degraded).toBe(
+      queryEmbedder === downEmbedder ? "unavailable" : undefined,
+    );
+    const { shouldRefuse } = createGroundingRefusalGuard().evaluate({
+      query: tc.question,
+      chunks,
+      minDenseScore: DEFAULT_CALIBRATED_THRESHOLD,
+    });
+    const found = new Set(
+      chunks.flatMap(
+        (c) => kb.dbIdToFixtureId.get(c.chunkId)?.split("+") ?? [],
+      ),
+    );
+    if (tc.expected.length === 0) {
+      result.offTopic += 1;
+      if (!shouldRefuse) result.leaked.push(tc.id);
+      continue;
+    }
+    result.answerable += 1;
+    if (shouldRefuse) continue;
+    if (tc.expected.some((id) => found.has(id))) result.answered += 1;
+    else result.wrongSource.push(tc.id);
+  }
+  return result;
 }
 
 interface CaseResult {
@@ -343,6 +470,98 @@ describe("Arabic retrieval evaluation (golden-set-ar-v1)", () => {
       arabic.cases.length,
     );
   });
+
+  it("text-only search stays within its measured refusal limits (#982)", async () => {
+    const readFixture = (name: string): unknown =>
+      JSON.parse(readFileSync(resolve(FIXTURE_DIR, name), "utf8"));
+    const dialects = z
+      .object({ cases: dialectSetSchema })
+      .parse(readFixture("golden-set-ar-dialects-v1.json"));
+    const offTopic = textOnlySetSchema.parse(
+      readFixture("text-only-refusal-v1.json"),
+    );
+    const split = (
+      kb: "ar" | "en",
+      name: "tuning" | "holdout" | "second-review",
+      vocabulary: "in" | "out",
+    ) =>
+      offTopic.cases
+        .filter(
+          (c) =>
+            c.knowledgeBase === kb &&
+            c.split === name &&
+            c.vocabulary === vocabulary,
+        )
+        .map((c) => ({ ...c, expected: [] }));
+    const handbook = GOLDEN_HANDBOOK_SECTIONS.map((s) => ({ ...s }));
+    const sizes = [
+      { size: "fixture chunks", ar: arabicKb, en: englishKb },
+      {
+        size: `${PRODUCTION_CHUNK_CHARS}-char chunks`,
+        ar: await seedKnowledgeBase(
+          "arlong",
+          joinChunks(arabic.chunks, PRODUCTION_CHUNK_CHARS),
+        ),
+        en: await seedKnowledgeBase(
+          "enlong",
+          joinChunks(handbook, PRODUCTION_CHUNK_CHARS),
+        ),
+      },
+    ];
+
+    const rows = [
+      "| chunks | set | answered | wrong source | unanswerable accepted | normal search: answered | normal search: unanswerable accepted | accepted ids |",
+      "|---|---|---|---|---|---|---|---|",
+    ];
+    const failures: string[] = [];
+    for (const { size, ar, en } of sizes) {
+      const sets = [
+        ["golden-set-ar-v1", ar, arabic.cases],
+        ["golden-set-ar-dialects-v1", ar, dialects.cases],
+        ["golden-set-v0", en, englishCases],
+        ["ar tuning, other words", ar, split("ar", "tuning", "out")],
+        ["en tuning, other words", en, split("en", "tuning", "out")],
+        ["ar tuning, its own words", ar, split("ar", "tuning", "in")],
+        ["en tuning, its own words", en, split("en", "tuning", "in")],
+        ["ar holdout, its own words", ar, split("ar", "holdout", "in")],
+        ["en holdout, its own words", en, split("en", "holdout", "in")],
+        [
+          "ar second review, some answerable",
+          ar,
+          split("ar", "second-review", "in"),
+        ],
+        [
+          "en second review, some answerable",
+          en,
+          split("en", "second-review", "in"),
+        ],
+      ] as const;
+      for (const [name, kb, cases] of sets) {
+        const r = await evaluateTextOnly(kb, cases);
+        const normal = await evaluateTextOnly(kb, cases, embedder);
+        rows.push(
+          `| ${size} | ${name} | ${r.answerable > 0 ? `${r.answered} of ${r.answerable}` : "-"} | ${r.wrongSource.length} | ${r.leaked.length} of ${r.offTopic} | ${normal.answerable > 0 ? `${normal.answered} of ${normal.answerable}` : "-"} | ${normal.leaked.length} of ${normal.offTopic} | ${r.leaked.join(", ")} |`,
+        );
+        if (
+          r.leaked.length > (TEXT_ONLY_ACCEPTED_CEILING[name] ?? 0) ||
+          r.wrongSource.length > 0
+        ) {
+          failures.push(
+            `${size}, ${name}: ${[...r.leaked, ...r.wrongSource].join(", ")}`,
+          );
+        }
+        if (r.answered < (TEXT_ONLY_ANSWERED_FLOOR[name] ?? 0)) {
+          failures.push(`${size}, ${name}: answered only ${r.answered}`);
+        }
+      }
+    }
+    mkdirSync(REPORT_DIR, { recursive: true });
+    writeFileSync(
+      resolve(REPORT_DIR, "text-only-eval.md"),
+      `${rows.join("\n")}\n`,
+    );
+    expect(failures).toEqual([]);
+  }, 180_000);
 
   it("reports recall, MRR and refusal metrics per category", async () => {
     const T = DEFAULT_CALIBRATED_THRESHOLD;

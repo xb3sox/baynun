@@ -1,6 +1,6 @@
 # Supabase + Vercel hosting (#135)
 
-Production for now: **Supabase free** (project `baynun`, Frankfurt `eu-central-1`) + **Vercel Hobby**. Not KSA-hosted; a Saudi-hosted option comes later for clients that need data residency.
+For now: **Supabase free** (project `baynun`, Frankfurt `eu-central-1`) + **Vercel Hobby**. Supabase free is for testing only; [upgrade it before launch](#7-free-plan-limits). Not KSA-hosted; a Saudi-hosted option comes later for clients that need data residency.
 
 The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Frankfurt database is not detected or reported as KSA hosting anywhere in code.
 
@@ -72,4 +72,11 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 
 - **Free projects pause after 7 days with no activity.** A paused project refuses connections until restored from the dashboard. A running worker keeps it active; otherwise restore it by hand or upgrade before launch.
 - 500 MB database, limited pooler connections: keep Vercel and worker pool sizes small.
-- No point-in-time recovery on free; take your own `pg_dump` backups.
+- No automatic backups or point-in-time recovery (PITR) on free; take your own `pg_dump` backups.
+
+**Before launch** ([#135](https://github.com/xb3sox/baynun/issues/135#issuecomment-7958494434)): upgrade to Pro and turn on the PITR add-on.
+
+- Cost, checked 2026-12-22: about $130 a month ([Supabase's example](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery#one-project): Pro $25, Small compute $15, 7-day PITR $100, less a $10 credit). The Spend Cap does not cover PITR. Check the price again before buying.
+- PITR loses at most about 2 minutes of data, which meets the 1-hour RPO. It replaces the daily backups.
+- Paid projects never pause.
+- Prove it with a timed restore: go-live gate [G5](go-live.md#g5-postgres-backup--timed-restore-drill).

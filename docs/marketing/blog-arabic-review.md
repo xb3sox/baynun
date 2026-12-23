@@ -1,5 +1,7 @@
 # Launch blog posts: Arabic review checklist (#126)
 
+> Written before the rename: «واصل» here is the former name. Use «بَيْنُون» (Baynun) in any copy taken from this page.
+
 **Status:** for a native Saudi Arabic speaker to check before the 6 launch posts
 leave `status: draft`. This is an agent's first pass, not the native review.
 

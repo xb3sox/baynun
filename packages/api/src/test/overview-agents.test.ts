@@ -170,6 +170,15 @@ describe("overview per-agent stats", () => {
         createdAt: recent,
       },
       {
+        // Refused while embeddings were down: not a knowledge gap (#982).
+        conversationId: hosted.id,
+        senderType: "agent",
+        content: "I do not know",
+        isRefusal: true,
+        metadata: { degraded: "timeout" },
+        createdAt: recent,
+      },
+      {
         // A stored quota notice is not an AI reply.
         conversationId: widget.id,
         senderType: "agent",
@@ -186,7 +195,7 @@ describe("overview per-agent stats", () => {
     const busy = body.agents.find((s) => s.agentId === agentId);
     expect(busy).toMatchObject({
       conversations: 2,
-      aiReplies: 2,
+      aiReplies: 3,
       unanswered: 1,
     });
     expect(busy?.lastConversationAt).not.toBeNull();

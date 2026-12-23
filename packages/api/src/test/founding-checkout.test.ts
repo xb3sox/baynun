@@ -2,6 +2,7 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
@@ -40,6 +41,52 @@ vi.mock("@workspace/billing", async (importOriginal) => ({
 }));
 
 // Moyasar stays re-selectable after the Saudi CR (#839): pin it here.
+/** Stripe for the seat release (#984): one subscription's paid invoices. */
+const { stripeStub, list } = vi.hoisted(() => ({
+  stripeStub: {
+    invoices: [] as { id: string; total: number; amount_paid: number }[],
+    /** Refunded amount, by invoice. */
+    refunds: new Map<string, number>(),
+    /** Every subscription of the customer. */
+    subscriptions: [] as { id: string; status: string; metadata: object }[],
+  },
+  list: <T>(data: T[]) =>
+    Object.assign(Promise.resolve({ data }), {
+      [Symbol.asyncIterator]: () => data.values(),
+    }),
+}));
+vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
+  const fake = {
+    checkout: {
+      sessions: {
+        list: ({ subscription: id }: { subscription: string }) =>
+          list([{ id: `cs_${id}` }]),
+      },
+    },
+    subscriptions: {
+      list: () => list(stripeStub.subscriptions),
+      retrieve: (id: string) =>
+        Promise.resolve(stripeStub.subscriptions.find((s) => s.id === id)),
+    },
+    invoices: { list: () => list(stripeStub.invoices) },
+    invoicePayments: {
+      list: ({ invoice }: { invoice: string }) =>
+        list([{ payment: { payment_intent: invoice } }]),
+    },
+    refunds: {
+      list: ({ payment_intent: id }: { payment_intent: string }) =>
+        list([
+          {
+            status: "succeeded",
+            amount: stripeStub.refunds.get(id) ?? 0,
+            created: 1,
+          },
+        ]),
+    },
+  };
+  return { stripe: () => fake };
+});
+
 vi.mock("@workspace/billing-web/server", () =>
   import("./pin-moyasar").then((m) => m.moyasarServer()),
 );
@@ -79,6 +126,15 @@ const STARTER_YEAR = variantOf("starter", "year");
 const GROWTH_MONTH = variantOf("growth", "month");
 const listCharge = (v: { cost: number }) => addVat(v.cost);
 const foundingCharge = (v: { cost: number }) => addVat(foundingPrice(v.cost));
+
+const stripeFounding = await vi.importActual<{
+  reserveStripeFounding: (
+    referenceId: string,
+    variantId: string,
+    interval: "month",
+  ) => Promise<{ planId: string } | null>;
+  releaseRefundedStripeSeat: (subscription: object) => Promise<void>;
+}>("../../../billing/web/src/providers/stripe/founding");
 
 /**
  * A workspace; by default with one proven store identity of its own (a
@@ -649,5 +705,137 @@ describe("Founding-50 at checkout (#689)", () => {
         constraint_name: "founding_seat_workspaceId_unique",
       }),
     });
+  });
+});
+
+describe("Founding-50 seat after a Stripe refund (#984)", () => {
+  beforeEach(async () => {
+    await db.delete(foundingSeat);
+  });
+
+  /** A store whose Stripe checkout started its seat, and two paid months. */
+  const seated = async (label: string) => {
+    const org = await createOrg(label);
+    const sub = `sub_${label}_${RUN_ID}`;
+    const now = new Date();
+    expect(
+      await stripeFounding.reserveStripeFounding(
+        org,
+        "starter-month-usd",
+        "month",
+      ),
+    ).not.toBeNull();
+    await db
+      .update(foundingSeat)
+      .set({
+        attemptId: `cs_${sub}`,
+        startsAt: now,
+        endsAt: new Date(now.getTime() + 1000),
+      })
+      .where(eq(foundingSeat.workspaceId, org));
+    stripeStub.refunds.clear();
+    stripeStub.subscriptions = [];
+    stripeStub.invoices = [
+      { id: "in_2", total: 4950, amount_paid: 4950 },
+      { id: "in_1", total: 4950, amount_paid: 4950 },
+    ];
+    const release = (status: string, metadata: object = { founding: "x" }) =>
+      stripeFounding.releaseRefundedStripeSeat({
+        id: sub,
+        customer: "cus",
+        status,
+        metadata,
+      });
+    return { org, sub, release };
+  };
+  const refundAll = () => {
+    for (const { id, amount_paid } of stripeStub.invoices) {
+      stripeStub.refunds.set(id, amount_paid);
+    }
+  };
+
+  it("frees the seat once cancelled and fully refunded; the store gets the offer again", async () => {
+    const { org, release } = await seated("st-free");
+    const other = await seated("st-other");
+    refundAll();
+    await release("canceled");
+    expect(await seatOf(org)).toBeNull();
+    expect(await seatOf(other.org)).not.toBeNull();
+    await release("canceled"); // redelivered
+    expect(
+      await stripeFounding.reserveStripeFounding(
+        org,
+        "starter-month-usd",
+        "month",
+      ),
+    ).toMatchObject({ planId: "starter" });
+    // A late event of the old subscription leaves the new reservation alone.
+    await release("canceled");
+    expect(await seatOf(org)).not.toBeNull();
+  });
+
+  it("keeps the seat while the subscription can still renew", async () => {
+    const { org, release } = await seated("st-live");
+    refundAll();
+    await release("active"); // also `cancel_at_period_end`: can be undone
+    await release("past_due");
+    expect(await seatOf(org)).not.toBeNull();
+  });
+
+  it("keeps the seat when any payment was kept, or was made from credit", async () => {
+    const { org, release } = await seated("st-kept");
+    stripeStub.refunds.set("in_2", 4950);
+    await release("canceled");
+    stripeStub.refunds.set("in_1", 4949);
+    await release("canceled");
+    refundAll();
+    stripeStub.invoices[1]!.amount_paid = 0;
+    await release("canceled");
+    stripeStub.invoices[1]!.amount_paid = 3000; // the rest was credit
+    stripeStub.refunds.set("in_1", 3000);
+    await release("canceled");
+    expect(await seatOf(org)).not.toBeNull();
+  });
+
+  it("a store that paid twice keeps its seat for the subscription it kept", async () => {
+    const { org, sub, release } = await seated("st-twice");
+    refundAll();
+    const metadata = { founding: "x" };
+    const kept = { id: `${sub}_b`, status: "active", metadata };
+    stripeStub.subscriptions = [
+      { id: sub, status: "canceled", metadata },
+      kept,
+    ];
+    await release("canceled");
+    expect(await seatOf(org)).toMatchObject({ attemptId: `cs_${kept.id}` });
+    // The kept one is refunded and cancelled too: now the seat is free.
+    kept.status = "canceled";
+    await stripeFounding.releaseRefundedStripeSeat({
+      ...kept,
+      customer: "cus",
+    });
+    expect(await seatOf(org)).toBeNull();
+  });
+
+  it("another subscription that never held the offer does not keep the seat", async () => {
+    const { org, sub, release } = await seated("st-others");
+    refundAll();
+    stripeStub.subscriptions = [
+      { id: `${sub}_list`, status: "active", metadata: {} },
+      {
+        id: `${sub}_unpaid`,
+        status: "incomplete_expired",
+        metadata: { founding: "x" },
+      },
+    ];
+    await release("canceled");
+    expect(await seatOf(org)).toBeNull();
+  });
+
+  it("a list-price subscription frees nothing", async () => {
+    const { org, release } = await seated("st-list");
+    refundAll();
+    await release("canceled", {});
+    expect(await seatOf(org)).not.toBeNull();
   });
 });

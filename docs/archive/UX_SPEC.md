@@ -1,5 +1,7 @@
 # Baynun — UX/UI Specification & Screen Inventory
 
+> **Archived 2026-12-22 (#976).** Phase 0/1 planning of screens and UX rules. Replaced by [PRD.md](../../PRD.md), [DESIGN.md](../DESIGN.md) and the GitHub Project board (priority and status).
+
 Purpose: screen inventory and UX rules. Last reviewed: 2026-12-15.
 
 **Status:** Approved for Phase 1 (2026-11-17)  

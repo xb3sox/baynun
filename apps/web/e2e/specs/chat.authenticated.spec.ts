@@ -44,7 +44,7 @@ for (const { name, viewport } of VIEWPORTS) {
       const created = await page.request.post(
         `/api/organizations/${orgId}/agents`,
         {
-          data: { name: "مساعد واصل", slug: agentSlug },
+          data: { name: "مساعد بينون", slug: agentSlug },
           headers: { origin },
         },
       );
@@ -99,7 +99,7 @@ const visitorJourney = async (
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(
-      visitor.getByRole("heading", { name: "مساعد واصل" }),
+      visitor.getByRole("heading", { name: "مساعد بينون" }),
     ).toBeVisible();
     await expect(
       visitor.getByRole("heading", { name: t("agents.hostedGreeting") }),

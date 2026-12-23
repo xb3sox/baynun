@@ -141,6 +141,14 @@ describe("Issue #105: analytics per agent and CSV export", () => {
         content: "sorry",
         isRefusal: true,
       },
+      {
+        // Refused while embeddings were down: not a knowledge gap (#982).
+        conversationId: convA!.id,
+        senderType: "agent",
+        content: "sorry",
+        isRefusal: true,
+        metadata: { degraded: "timeout" },
+      },
     ]);
     await db.insert(lead).values({
       workspaceId: orgA,
@@ -175,7 +183,7 @@ describe("Issue #105: analytics per agent and CSV export", () => {
       handedOff: 0,
       leads: 0,
       appointments: 0,
-      aiReplies: 2,
+      aiReplies: 3,
       unanswered: 1,
       // Seeded replies carry no model metadata (issue #102).
       aiModelReplies: 0,
@@ -193,6 +201,15 @@ describe("Issue #105: analytics per agent and CSV export", () => {
     });
     expect(support.csat).toEqual({ up: 0, down: 1 });
   }, 30_000);
+
+  it("leaves refusals during an outage out of the agent's count", async () => {
+    const res = await call(
+      owner,
+      `/api/organizations/${orgA}/agents/${agentA}/analytics`,
+    );
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).toContain('"refusalCount":1,');
+  });
 
   it("accepts an agent filter over HTTP, only for the workspace's agents", async () => {
     const ok = await call(

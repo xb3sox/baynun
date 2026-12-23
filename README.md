@@ -1,10 +1,23 @@
 # Baynun
 
-Purpose: getting started: install, local services, seed logins. Last reviewed: 2026-12-15.
+Purpose: overview and getting started: install, local services, seed logins. Last reviewed: 2026-12-22.
 
-Arabic-first customer AI operations platform (monorepo: Next.js web app, API, DB, worker).
+Baynun is an Arabic-first customer AI operations platform. Businesses build AI agents grounded in their own knowledge, put them in front of customers, and have their team take over conversations when needed.
 
-All docs, with purpose, owner and status: [docs/README.md](./docs/README.md). Product and architecture docs: [PRD.md](./PRD.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTRIBUTING.md](./CONTRIBUTING.md), [TESTING.md](./TESTING.md). Agent guide: [AGENTS.md](./AGENTS.md).
+## Core capabilities
+
+- **Agents:** configure, test in a playground, and publish versioned releases.
+- **Knowledge:** files, URLs, text and Q&A pairs, with hybrid search, cited sources and refusal when nothing relevant is found.
+- **Channels:** embeddable website widget, hosted chat page, email and Telegram. WhatsApp is in the code but not launched.
+- **Inbox:** live conversations, human takeover and escalation to Chatwoot.
+- **Actions:** HTTP and MCP tools the agent can call, with approval for actions that change data.
+- **Operations:** contacts, leads, appointments, analytics and agent evaluations.
+- **Workspaces:** Arabic and English UI, member, admin and owner roles, two-factor sign-in and an audit log.
+- **Developer access:** scoped workspace API keys, a REST endpoint for sending messages to an agent, and an MCP server.
+
+Online payment is not open yet.
+
+The repository is a monorepo: Next.js web app (`apps/web`), background worker (`apps/worker`) and shared packages (`packages/*`).
 
 ## Getting started
 
@@ -25,17 +38,20 @@ pnpm services:setup
 pnpm dev
 ```
 
-Sign in with a seeded login (password `Pa$$w0rd`, from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@baynun.test`): `me+org-owner@baynun.test` owns a workspace, `me+user@baynun.test` has none.
+The commands are identical in Git Bash, PowerShell, macOS and Linux, apart from the copy step above. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
 
-Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@baynun.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It is idempotent and refuses to run in production.
+Billing uses Stripe, and paid checkout is off. Never put live keys in a local file.
 
-Running the web app without Turbo (`pnpm with-env pnpm -F web dev`): build the CMS content once first with `pnpm -F @workspace/cms build`, or pages fail with `Can't resolve '../../.content-collections/generated'`.
+### Sign in
 
-The commands are identical in Git Bash, PowerShell, macOS and Linux. Docker Compose reads the root `.env`, so one file configures both the containers and the app.
+Seeded logins use the password `Pa$$w0rd` (from `SEED_EMAIL`/`SEED_PASSWORD`, default `me@baynun.test`):
 
-Launch billing is **Stripe**, sold by **Brngt LLC** (US) (#839; the code switch is #846, not merged yet). Moyasar, mada and ZATCA move to after launch (#72, #73). Until #846 merges the build selects Moyasar. The `.env.example` default `BILLING_PROVIDER="sandbox"` runs the in-app billing sandbox instead, so local dev needs no Moyasar keys. To test against Moyasar, remove that line and fill `MOYASAR_SECRET_KEY` (the `sk_test_...` key of a Moyasar test account) and `MOYASAR_WEBHOOK_SECRET` (any value of 16+ characters) in the root `.env`. Never put live keys in a local file. Deployments refuse the sandbox.
+- `me+org-owner@baynun.test` owns a workspace.
+- `me+user@baynun.test` has none.
 
-### What `pnpm services:*` does
+Optional, dev only: `pnpm with-env pnpm -F @workspace/db db:seed:demo` fills the seeded workspace with an Arabic demo business (agents, conversations, leads, appointments, analytics data) for screenshots and videos, and adds `me+org-owner@baynun.test` to it (workspace "Baynun Demo Workspace", `/ar/dashboard/baynun-demo`). Run it after `pnpm services:setup`. It refuses to run in production.
+
+### Services
 
 | Script                 | Effect                                                                                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -57,56 +73,36 @@ Defaults avoid the common 5432 / 1025 / 8025 / 9000 so they do not collide with 
 | Mailpit SMTP            | `11025`           | `MAILPIT_SMTP_PORT` | `NODEMAILER_PORT`             |
 | Mailpit inbox (web/API) | `18025`           | `MAILPIT_WEB_PORT`  | `MAILPIT_URL` for e2e, if set |
 
-Local credentials are throwaway dev values from the templates (database and user `baynun`, password `baynun_local_dev`; S3 bucket `baynun-local`). The Mailpit inbox is at http://localhost:18025.
-
-### Coming from a pre-launch checkout
-
-The last old-brand ids became `baynun` before launch (#945): database user, password and name, seed ids, SQL settings and encryption labels. A local database from before that change cannot be reused: copy the new templates over your `.env` files, stop the old containers if they still hold the ports (`docker ps`, then `docker stop`), and run `pnpm services:setup` on fresh volumes. Delete the old volumes with `docker volume rm` once you no longer need them.
-
-### Coming from the old `turbostarter` stack
-
-The compose project is now `baynun`, so containers and volumes are named `baynun-*` / `baynun_*`. Volumes of an older checkout (`turbostarter_postgres_data`, `turbostarter_s3_data`) are not reused: the new stack starts empty. Dev data is disposable (`pnpm services:setup` migrates and seeds again); to keep a database, dump it from the old container before stopping it and restore it into the new one.
+Local credentials are throwaway dev values (database and user `baynun`, password `baynun_local_dev`; S3 bucket `baynun-local`). The Mailpit inbox is at http://localhost:18025.
 
 ### Troubleshooting
 
-- A port is already allocated: set another one in `.env`, re-run `pnpm services:start`, and update the matching URL.
-- Env not loaded in a script: prefix it with `pnpm with-env`.
-- Re-create the bucket or re-apply its CORS policy: `docker compose run --rm s3-init`.
+- **Port already allocated:** set another one in `.env`, re-run `pnpm services:start`, and update the matching URL.
+- **Env not loaded in a script:** prefix it with `pnpm with-env`.
+- **`Can't resolve '../../.content-collections/generated'`:** when running the web app without Turbo (`pnpm with-env pnpm -F web dev`), build the CMS content once first with `pnpm -F @workspace/cms build`.
+- **Bucket or CORS policy missing:** `docker compose run --rm s3-init`.
+- **Older checkout:** see [Coming from an older checkout](./CONTRIBUTING.md#coming-from-an-older-checkout).
 
-## Updating from TurboStarter
+## Development
 
-Baynun is built on [TurboStarter Core](https://github.com/turbostarter/core) and shares its git history. That repo is private: you need a TurboStarter licence with GitHub access to it. Bring upstream changes in with `git merge`, never `git rebase`. A merge keeps the shared history, so the next update only brings the new upstream commits. A rebase rewrites Baynun's history, and every later update conflicts again.
+| Task                     | Command                                           |
+| ------------------------ | ------------------------------------------------- |
+| Run all apps             | `pnpm dev`                                        |
+| Build                    | `pnpm build`                                      |
+| Lint                     | `pnpm lint` (fix: `pnpm lint:fix`)                |
+| Format check             | `pnpm format` (fix: `pnpm format:fix`)            |
+| Type check               | `pnpm with-env pnpm typecheck`                    |
+| Unit and integration     | `pnpm with-env pnpm test` (services running)      |
+| End-to-end               | `pnpm test:e2e`                                   |
+| Dependency advisory gate | `pnpm audit:deps`                                 |
+| Generate a migration     | `pnpm with-env pnpm -F @workspace/db db:generate` |
+| Apply migrations         | `pnpm with-env pnpm -F @workspace/db db:migrate`  |
+| Browse the database      | `pnpm with-env pnpm -F @workspace/db db:studio`   |
 
-```bash
-# Once per clone
-git remote add upstream https://github.com/turbostarter/core.git
-git remote set-url --push upstream no-push   # never push to upstream
+## Documentation and support
 
-# Each update
-git fetch origin && git fetch upstream
-git switch -c chore/upstream-<version> origin/main
-git merge upstream/main                      # resolve conflicts, then commit
-pnpm install
-pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm audit:deps
-git merge-base --is-ancestor upstream/main HEAD && echo "upstream merged"
-git push -u origin chore/upstream-<version>
-```
-
-- Conflicts: keep Baynun's version of anything rebranded or rebuilt (brand strings, i18n, marketing, auth, billing, API modules) and take upstream's fixes and dependency bumps. Do not re-add what Baynun removed (mobile app, `es` locale).
-- Some upstream fixes were ported by hand before a merge, for example `idle_timeout` in `packages/db/src/server.ts` (`DB_IDLE_TIMEOUT_S`). Keep Baynun's version when they conflict.
-- Open the PR into `main` with the `human` label, and never auto-merge it. It must land as a merge commit: a squash merge drops upstream from the history, and the next update starts from the old base again.
-
-### Landing the upstream PR
-
-`main` normally blocks merge commits: the repo allows only squash merges, and `main`'s branch protection has "Require linear history" on, applies it to admins, and requires a PR. Pushing the merge commit straight to `main` is blocked too, so the owner lands it through the PR:
-
-1. Settings → General → Pull Requests: turn on "Allow merge commits".
-2. Settings → Branches → the `main` rule (or the ruleset, if `main` moves to one): turn off "Require linear history".
-3. Merge the PR with "Create a merge commit". Not "Squash and merge".
-4. Turn "Require linear history" back on and "Allow merge commits" back off.
-5. Check that upstream is now in `main`'s history. Run it in the clone you merged from, and do not fetch `upstream` first, so `upstream/main` is still the commit you merged. If this fails, the PR was squashed: the next update starts from the old base again.
-
-```bash
-git fetch origin
-git merge-base --is-ancestor upstream/main origin/main && echo "upstream is in main"
-```
+- [Documentation index](./docs/README.md)
+- [Contributing](./CONTRIBUTING.md) and the [agent guide](./AGENTS.md) (workflow, commands, conventions)
+- Bugs and tasks: GitHub Issues, using the Bug or Task template
+- Security vulnerabilities: report privately as described in [SECURITY.md](./SECURITY.md), not in a public issue
+- [License](./LICENSE.md)

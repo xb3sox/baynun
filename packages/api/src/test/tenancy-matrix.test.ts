@@ -144,7 +144,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /logo", "admin", 422],
   ["DELETE /logo", "admin", 422],
   ["GET /members", "member", 200],
-  ["GET /invitations", "member", 200],
+  ["GET /invitations", "admin", 200],
   ["GET /can-leave", "owner", 200],
   ["GET /two-factor-policy", "member", 200],
   ["PUT /two-factor-policy", "admin", 422],

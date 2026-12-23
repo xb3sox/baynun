@@ -8,16 +8,22 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { assertWorkspaceId, vectorSearchQuerySchema } from "../core/contracts";
+import {
+  assertWorkspaceId,
+  textSearchQuerySchema,
+  vectorSearchQuerySchema,
+} from "../core/contracts";
 
 import type {
   IVectorStore,
+  TextSearchQuery,
   VectorPoint,
   VectorSearchQuery,
   VectorSearchResult,
 } from "../core/contracts";
+import type { SQL } from "@workspace/db";
 
-const rawHybridRowSchema = z.object({
+const rawChunkRowSchema = z.object({
   chunk_id: z.string(),
   source_id: z.string(),
   source_name: z.string(),
@@ -25,9 +31,28 @@ const rawHybridRowSchema = z.object({
   page_number: z.number().nullable(),
   heading: z.string().nullable(),
   source_date: z.string().nullable().optional(),
+});
+
+const rawHybridRowSchema = rawChunkRowSchema.extend({
   dense_score: z.number(),
   rrf_score: z.number(),
 });
+
+function toSearchResult(
+  row: z.infer<typeof rawChunkRowSchema>,
+  score: number,
+): VectorSearchResult {
+  return {
+    chunkId: row.chunk_id,
+    score,
+    content: row.content,
+    pageNumber: row.page_number ?? undefined,
+    heading: row.heading ?? undefined,
+    sourceId: row.source_id,
+    sourceName: row.source_name,
+    ...(row.source_date ? { sourceDate: row.source_date } : {}),
+  };
+}
 
 export const DEFAULT_VECTOR_DIMENSIONS = EMBEDDING_VECTOR_DIMENSIONS;
 /** Floor for hnsw.ef_search; pgvector's default is 40. */
@@ -42,10 +67,44 @@ const HNSW_EF_SEARCH = 100;
 const EXACT_SCAN_MAX_ROWS = 100;
 /** Points per UPDATE … FROM (VALUES …) statement. */
 const UPSERT_BATCH_SIZE = 200;
+/**
+ * kb_search_query() drops question words, so a short question is down to its
+ * topic: "How much is the annual plan?" is "annual plan", which a refunds
+ * passage holds too (#982). With fewer than four words that stays
+ * common; the numbers are in "Text-only search", docs/fixtures/README.md.
+ */
+const TEXT_ONLY_MIN_WORDS = 4;
+/** Contractions: function words that splitting at "'" would make a word of. */
+const CONTRACTION = /[a-z]+n['’]t\b|['’](?:s|re|ve|ll|d|m)\b/gi;
+/**
+ * They must also stand together, in two or three sentences: a long chunk
+ * holds enough unrelated words to cover an off-topic question. Windows
+ * overlap by half, whatever the text's line breaks or punctuation.
+ */
+const TEXT_ONLY_PASSAGE_CHARS = 300;
+/** Chunks whose passages are checked, closest words first. */
+const TEXT_ONLY_CANDIDATES = 20;
 
 export interface WorkspaceVectorStore extends IVectorStore {
   deleteSourceRecord(workspaceId: string, sourceId: string): Promise<void>;
   deleteChunksByIds(workspaceId: string, chunkIds: string[]): Promise<void>;
+}
+
+/** The rows a search may read: one agent's ready sources in one workspace. */
+function tenantScope(
+  query: Pick<TextSearchQuery, "workspaceId" | "agentId" | "sourceIds">,
+): SQL {
+  const sourceFilter =
+    query.sourceIds && query.sourceIds.length > 0
+      ? sql`AND dc.source_id IN (${sql.join(
+          query.sourceIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`
+      : sql``;
+  return sql`dc.workspace_id = ${query.workspaceId}
+            AND dc.agent_id = ${query.agentId}
+            AND ds.status = 'ready'
+            ${sourceFilter}`;
 }
 
 export function createPgVectorStore(
@@ -99,14 +158,6 @@ export function createPgVectorStore(
       const candidateLimit = Math.max(parsed.limit * 4, 20);
       const trimmedText = parsed.queryText?.trim() ?? "";
 
-      const sourceFilter =
-        parsed.sourceIds && parsed.sourceIds.length > 0
-          ? sql`AND dc.source_id IN (${sql.join(
-              parsed.sourceIds.map((id) => sql`${id}`),
-              sql`, `,
-            )})`
-          : sql``;
-
       // Vectors from another embedding model live in another space: never
       // rank them against this query vector, in either leg.
       const modelFilter = parsed.embeddingModel
@@ -114,10 +165,7 @@ export function createPgVectorStore(
         : sql``;
 
       const tenantFilter = sql`
-            dc.workspace_id = ${parsed.workspaceId}
-            AND dc.agent_id = ${parsed.agentId}
-            AND ds.status = 'ready'
-            ${sourceFilter}
+            ${tenantScope(parsed)}
             ${modelFilter}`;
 
       // kb_search_query() (migration 0033) normalises the question exactly
@@ -276,16 +324,96 @@ export function createPgVectorStore(
       const rows = z.array(rawHybridRowSchema).parse(rawRows);
 
       return rows.map((row) => ({
-        chunkId: row.chunk_id,
-        score: row.rrf_score,
+        ...toSearchResult(row, row.rrf_score),
         denseScore: row.dense_score,
-        content: row.content,
-        pageNumber: row.page_number ?? undefined,
-        heading: row.heading ?? undefined,
-        sourceId: row.source_id,
-        sourceName: row.source_name,
-        ...(row.source_date ? { sourceDate: row.source_date } : {}),
       }));
+    },
+
+    /**
+     * Without a vector there is no similarity to hold against the refusal
+     * threshold, so a chunk counts only when one passage of it holds EVERY
+     * content word of the question, and the question has at least
+     * TEXT_ONLY_MIN_WORDS of them (#982). Weaker matches are not returned at
+     * all. The words can still stand in a passage that does not answer the
+     * question: "Text-only search" in docs/fixtures/README.md has the rate.
+     */
+    async searchText(query: TextSearchQuery): Promise<VectorSearchResult[]> {
+      assertWorkspaceId(query.workspaceId);
+      const parsed = textSearchQuerySchema.parse(query);
+      const words = parsed.queryText
+        .replace(CONTRACTION, " ")
+        .split(/[^\p{L}\p{M}\p{N}]+/u)
+        .filter((word) => word.length > 0)
+        .join(" ");
+      if (!words) return [];
+
+      // kb_search_query() of one word is its spelling, prefix and stem
+      // variants ORed, or NULL for a function word. Two forms of one word
+      // ("refund refunds") share their shortest variant and count once.
+      const rawRows = await db.execute(sql`
+        WITH question AS (
+          SELECT
+            string_agg(DISTINCT '(' || word_query::text || ')', ' & ')::tsquery AS q
+          FROM (
+            SELECT
+              kb_search_query(word) AS word_query,
+              (
+                SELECT lexeme
+                FROM unnest(tsvector_to_array(kb_search_document(word))) AS lexeme
+                ORDER BY length(lexeme), lexeme
+                LIMIT 1
+              ) AS word_key
+            FROM regexp_split_to_table(${words}, ' ') AS word
+          ) w
+          WHERE word_query IS NOT NULL
+          HAVING count(DISTINCT word_key) >= ${TEXT_ONLY_MIN_WORDS}
+        ),
+        candidates AS MATERIALIZED (
+          SELECT
+            dc.id AS chunk_id,
+            dc.source_id,
+            ds.name AS source_name,
+            dc.content,
+            dc.page_number,
+            dc.heading,
+            to_char(COALESCE(ds.last_synced_at, ds.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS source_date,
+            ds.type::text = 'qa' AS is_qa,
+            ts_rank_cd(dc.fts, question.q) AS rank,
+            question.q
+          FROM document_chunk dc
+          INNER JOIN data_source ds ON ds.id = dc.source_id
+          CROSS JOIN question
+          WHERE ${tenantScope(parsed)}
+            AND dc.fts @@ question.q
+          ORDER BY rank DESC, is_qa DESC, dc.id
+          LIMIT ${TEXT_ONLY_CANDIDATES}
+        )
+        SELECT
+          chunk_id, source_id, source_name, content, page_number, heading,
+          source_date
+        FROM candidates
+        WHERE EXISTS (
+          SELECT 1
+          FROM generate_series(1, length(content), ${TEXT_ONLY_PASSAGE_CHARS / 2}::int) AS start
+          -- The words cut at either end are dropped: half of one can be
+          -- another word.
+          WHERE kb_search_document(regexp_replace(
+            substr(' ' || content || ' ', start, ${TEXT_ONLY_PASSAGE_CHARS}::int + 2),
+            '^\\S*\\s|\\s\\S*$', '', 'g'
+          )) @@ q
+        )
+        ORDER BY rank DESC, is_qa DESC, chunk_id
+        LIMIT ${parsed.limit}
+      `);
+
+      // The score is exactly the caller's bar, never above it: the chunk is
+      // accepted, but a source later scaled down for redacted text
+      // (screenRetrievedChunks) falls below and is refused. No denseScore:
+      // nothing was compared.
+      return z
+        .array(rawChunkRowSchema)
+        .parse(rawRows)
+        .map((row) => toSearchResult(row, parsed.scoreThreshold));
     },
 
     async deleteBySource(workspaceId: string, sourceId: string): Promise<void> {

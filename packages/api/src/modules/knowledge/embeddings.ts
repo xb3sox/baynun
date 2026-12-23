@@ -1,5 +1,6 @@
-import { embedMany } from "ai";
+import { APICallError, embedMany, RetryError } from "ai";
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   aiConfig,
@@ -16,6 +17,7 @@ import {
 import { estimateTokens } from "./chunker";
 
 import type {
+  EmbeddingOutage,
   GenerateEmbeddingInput,
   GenerateEmbeddingOutput,
   IEmbeddingProvider,
@@ -24,16 +26,86 @@ import type { EmbeddingModel } from "ai";
 
 const DEFAULT_DIMENSIONS = STORED_EMBEDDING_DIMENSIONS;
 const EMBED_TIMEOUT_MS = 10_000;
+/** Wait before the one retry of a call with a deadline (#982). */
+const DEADLINE_RETRY_DELAY_MS = 150;
 
 export type OpenAIEmbedManyFn = (options: {
   model: EmbeddingModel;
   values: string[];
   providerOptions?: { openai: { dimensions: number } };
   abortSignal?: AbortSignal;
+  maxRetries?: number;
 }) => Promise<{
   embeddings: number[][];
   usage?: { tokens?: number };
 }>;
+
+/** The SDK's last failure behind `error`. */
+function rootCause(error: unknown): unknown {
+  return RetryError.isInstance(error) ? error.lastError : error;
+}
+
+/** The wait the provider asked for, in ms; undefined when it named none. */
+function retryAfterMs(error: unknown): number | undefined {
+  const cause = rootCause(error);
+  if (!APICallError.isInstance(cause)) return undefined;
+  const ms = Number.parseFloat(cause.responseHeaders?.["retry-after-ms"] ?? "");
+  if (!Number.isNaN(ms)) return ms;
+  const value = cause.responseHeaders?.["retry-after"];
+  if (!value) return undefined;
+  const seconds = Number(value);
+  const wait = Number.isNaN(seconds)
+    ? Date.parse(value) - Date.now()
+    : seconds * 1000;
+  return Number.isNaN(wait) ? undefined : wait;
+}
+
+/**
+ * One call with a deadline (#982), retried once when it failed fast: a brief
+ * 503 or 429 costs a moment, not the answer. The wait and the failure must
+ * leave half the deadline for the retry; a longer Retry-After, or a slow
+ * failure, is final. Both attempts share `deadlineMs`.
+ */
+async function withOneFastRetry<T>(
+  attempt: () => Promise<T>,
+  deadlineMs: number,
+): Promise<T> {
+  const started = Date.now();
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!embeddingOutage(error)) throw error;
+    const wait = Math.max(DEADLINE_RETRY_DELAY_MS, retryAfterMs(error) ?? 0);
+    if (Date.now() - started + wait > deadlineMs / 2) throw error;
+    await sleep(wait);
+    return attempt();
+  }
+}
+
+/**
+ * The outage behind a failed embedding call (#982), or undefined for one a
+ * fallback must not hide: rejected credentials, a bad request or model, a
+ * wrong vector size, an abort by the caller or our own bug.
+ */
+function embeddingOutage(error: unknown): EmbeddingOutage | undefined {
+  const cause = rootCause(error);
+  if (cause instanceof Error && cause.name === "TimeoutError") {
+    return { reason: "timeout" };
+  }
+  if (!APICallError.isInstance(cause)) return undefined;
+  const { statusCode } = cause;
+  // No response at all: the SDK marks a failed connection as retryable.
+  if (statusCode === undefined) {
+    return cause.isRetryable ? { reason: "unavailable" } : undefined;
+  }
+  if (statusCode === 408) return { reason: "timeout", statusCode };
+  if (statusCode === 429) return { reason: "rate_limit", statusCode };
+  // A success whose body was cut off, empty or not JSON is an outage too.
+  const isBrokenSuccess = statusCode >= 200 && statusCode < 300;
+  return statusCode >= 500 || isBrokenSuccess
+    ? { reason: "unavailable", statusCode }
+    : undefined;
+}
 
 export function createOpenAIEmbeddingProvider(
   modelName = aiConfig.embeddingModel,
@@ -63,14 +135,24 @@ export function createOpenAIEmbeddingProvider(
       const includeDimensionsOption = supportsDimensionsOption(model);
 
       try {
-        const result = await embedManyImpl({
-          model: resolveEmbeddingModel(model),
-          values: parsed.texts,
-          ...(includeDimensionsOption
-            ? { providerOptions: { openai: { dimensions: targetDimensions } } }
-            : {}),
-          abortSignal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
-        });
+        const { timeoutMs } = parsed;
+        const abortSignal = AbortSignal.timeout(timeoutMs ?? EMBED_TIMEOUT_MS);
+        const embed = () =>
+          embedManyImpl({
+            model: resolveEmbeddingModel(model),
+            values: parsed.texts,
+            ...(includeDimensionsOption
+              ? {
+                  providerOptions: { openai: { dimensions: targetDimensions } },
+                }
+              : {}),
+            abortSignal,
+            // The SDK waits 2 s before its first retry: past such a deadline.
+            ...(timeoutMs === undefined ? {} : { maxRetries: 0 }),
+          });
+        const result = await (timeoutMs === undefined
+          ? embed()
+          : withOneFastRetry(embed, timeoutMs));
 
         for (const vec of result.embeddings) {
           if (vec.length !== targetDimensions) {
@@ -92,6 +174,7 @@ export function createOpenAIEmbeddingProvider(
       } catch (error) {
         throw new EmbeddingProviderError(
           error instanceof Error ? error.message : "Embedding request failed",
+          embeddingOutage(error),
         );
       }
     },

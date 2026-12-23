@@ -1,5 +1,7 @@
 # Baynun — Feature Matrix & Scope Allocation
 
+> **Archived 2026-12-22 (#976).** Phase 0/1 planning of scope by phase. Replaced by [PRD.md](../../PRD.md), [DESIGN.md](../DESIGN.md) and the GitHub Project board (priority and status).
+
 Purpose: what the base provides vs what Baynun builds, by phase. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  

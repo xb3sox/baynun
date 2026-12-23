@@ -5,8 +5,11 @@ import { beforeDeleteOrganization } from "../delete";
 import { registerWorkspaceEraser, type WorkspaceEraser } from "../erase";
 
 vi.mock("../two-factor", () => ({ assertTwoFactorPolicy: async () => {} }));
+const purchases = vi.hoisted(() => ({
+  subscriptions: [] as { status: string; store: string }[],
+}));
 vi.mock("@workspace/billing/server", () => ({
-  getCustomersWithPurchasesByReferenceId: async () => [],
+  getCustomersWithPurchasesByReferenceId: async () => [purchases],
 }));
 
 const organization = {
@@ -52,6 +55,20 @@ describe("beforeDeleteOrganization erases the workspace (issue #76)", () => {
       actorUserId: user.id,
       headers: undefined,
     });
+  });
+
+  it("keeps a workspace whose refunded subscription still renews (#980)", async () => {
+    const eraser = vi.fn<WorkspaceEraser>(async () => {});
+    registerWorkspaceEraser(eraser);
+    purchases.subscriptions = [{ status: "unpaid", store: "stripe" }];
+    await expect(
+      beforeDeleteOrganization({ organization, user }, undefined),
+    ).rejects.toThrow("active subscriptions");
+    expect(eraser).not.toHaveBeenCalled();
+
+    purchases.subscriptions = [{ status: "canceled", store: "stripe" }];
+    await beforeDeleteOrganization({ organization, user }, undefined);
+    expect(eraser).toHaveBeenCalledOnce();
   });
 
   it("refuses the delete when the erase fails", async () => {

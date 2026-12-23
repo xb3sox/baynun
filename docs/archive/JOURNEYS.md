@@ -1,5 +1,7 @@
 # Baynun — Essential User Journeys & Interaction Specifications
 
+> **Archived 2026-12-22 (#976).** Phase 0/1 planning of user journeys. Replaced by [PRD.md](../../PRD.md), [DESIGN.md](../DESIGN.md) and the GitHub Project board (priority and status).
+
 Purpose: core user journeys as sequence diagrams. Last reviewed: 2026-12-15.
 
 **Version:** 1.0.0-draft  

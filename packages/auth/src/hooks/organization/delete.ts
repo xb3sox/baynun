@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 
-import { isSubscriptionActive } from "@workspace/billing";
+import { canSubscriptionStillBill } from "@workspace/billing";
 import { getCustomersWithPurchasesByReferenceId } from "@workspace/billing/server";
 import { logger } from "@workspace/shared/logger";
 
@@ -19,7 +19,7 @@ export const { beforeDeleteOrganization } = {
       organization.id,
     );
     const activeSubscriptions = customers.flatMap((customer) =>
-      customer.subscriptions.filter(isSubscriptionActive),
+      customer.subscriptions.filter(canSubscriptionStillBill),
     );
 
     if (activeSubscriptions.length > 0) {

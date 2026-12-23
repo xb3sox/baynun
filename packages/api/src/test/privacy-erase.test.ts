@@ -130,11 +130,14 @@ import {
   verifyAuditExport,
   verifyWorkspaceAuditChain,
 } from "../modules/audit/service";
+import { uploadConversationAttachment } from "../modules/chat/attachments";
 import { eraseWorkspace } from "../modules/privacy/service";
 
 const bucket = vi.hoisted(() => ({
   objects: new Set<string>(),
   failDeletes: false,
+  /** Runs once, at the next delete: something that races it. */
+  onDelete: null as (() => Promise<void>) | null,
   listedPrefixes: [] as string[],
 }));
 
@@ -152,6 +155,9 @@ vi.mock("@workspace/storage/server", async (importOriginal) => {
     },
     deleteObject: async ({ path }: { path: string }) => {
       if (bucket.failDeletes) throw new Error("storage unavailable");
+      const race = bucket.onDelete;
+      bucket.onDelete = null;
+      await race?.();
       bucket.objects.delete(actual.storageKeySchema.parse(path));
     },
     getUploadUrl: async ({ path }: { path: string }) => ({
@@ -1571,7 +1577,7 @@ async function seedWorkspace(
         sequenceNumber: 1,
         invoiceNumber: `INV-${tag}`,
         seller: {
-          legalNameAr: "واصل",
+          legalNameAr: "بينون",
           legalNameEn: "Baynun",
           vatNumber: `3${RUN_ID}${tag}`,
           crNumber: null,
@@ -1621,7 +1627,7 @@ async function seedWorkspace(
       creditNoteNumber: `INV-CN-${tag}`,
       reason: "refund",
       seller: {
-        legalNameAr: "واصل",
+        legalNameAr: "بينون",
         legalNameEn: "Baynun",
         vatNumber: `3${RUN_ID}${tag}`,
         crNumber: null,
@@ -2335,6 +2341,7 @@ let platformAdmin: Actor;
 let workspaceA = "";
 let workspaceB = "";
 let fixtureA: BaseFixture;
+let fixtureB: BaseFixture;
 let targetA: TargetFixture;
 let contactB = "";
 
@@ -2359,7 +2366,7 @@ beforeAll(async () => {
   });
 
   fixtureA = await seedWorkspace("a", workspaceA, owner.id);
-  const fixtureB = await seedWorkspace("b", workspaceB, ownerB.id);
+  fixtureB = await seedWorkspace("b", workspaceB, ownerB.id);
   targetA = await seedTargetContact(workspaceA, fixtureA, owner.id, {
     workspaceId: workspaceB,
     agentId: fixtureB.agentId,
@@ -2618,6 +2625,181 @@ describe("stored object keys", () => {
     expect(storagePathSchema.safeParse(storagePath).success).toBe(true);
     // The browser uploads it; the workspace erase below deletes it.
     bucket.objects.add(storagePath);
+  });
+});
+
+const VALID_PNG_BYTES = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+  "hex",
+);
+
+const agentRows = (agentId: string) =>
+  db.select({ id: agent.id }).from(agent).where(eq(agent.id, agentId));
+
+describe("agent and source delete (#997)", () => {
+  const agentPath = (agentId: string) =>
+    `/api/organizations/${workspaceA}/agents/${agentId}`;
+
+  /** An agent with an upload, a stray upload, a chat file and a recording. */
+  const seedAgentWithFiles = async () => {
+    const [row] = await db
+      .insert(agent)
+      .values({
+        workspaceId: workspaceA,
+        name: "Files",
+        slug: `files-${crypto.randomUUID().slice(0, 8)}`,
+      })
+      .returning({ id: agent.id });
+    const agentId = row!.id;
+    const [chat] = await db
+      .insert(conversation)
+      .values({ workspaceId: workspaceA, agentId, visitorId: "v-files" })
+      .returning({ id: conversation.id });
+    const conversationId = chat!.id;
+    const folder = `workspaces/${workspaceA}/conversations/${conversationId}`;
+    const sourcePath = `${workspaceA}/sources/${agentId}/src-a.pdf`;
+    const attachments = [
+      `${folder}/attachments/a.png`,
+      `${folder}/recordings/b.wav`,
+    ];
+    const [source] = await db
+      .insert(dataSource)
+      .values({
+        workspaceId: workspaceA,
+        agentId,
+        type: "file",
+        name: "a.pdf",
+        contentHash: "hash-files",
+        storagePath: sourcePath,
+      })
+      .returning({ id: dataSource.id });
+    // A row naming another tenant's file: never followed.
+    const foreignPath = `${workspaceB}/sources/${fixtureB.agentId}/src-guide.pdf`;
+    await db.insert(messageAttachment).values(
+      [...attachments, foreignPath].map((storagePath) => ({
+        workspaceId: workspaceA,
+        agentId,
+        conversationId,
+        filename: "file",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        sha256: "0".repeat(64),
+        storagePath,
+      })),
+    );
+    const files = [
+      sourcePath,
+      `${workspaceA}/sources/${agentId}/stray.pdf`,
+      ...attachments,
+    ];
+    for (const path of files) bucket.objects.add(path);
+    return { agentId, conversationId, sourceId: source!.id, sourcePath, files };
+  };
+  it("deletes the agent's uploads, chat files and recordings, and no other file", async () => {
+    const before = new Set(bucket.objects);
+    const { agentId } = await seedAgentWithFiles();
+
+    const res = await call(owner, "DELETE", agentPath(agentId));
+
+    expect(res.status).toBe(200);
+    expect(await agentRows(agentId)).toHaveLength(0);
+    expect(bucket.objects).toEqual(before);
+  });
+
+  it("keeps the agent when its files cannot be deleted, so it can be retried", async () => {
+    const { agentId, files } = await seedAgentWithFiles();
+    bucket.failDeletes = true;
+    try {
+      const res = await call(owner, "DELETE", agentPath(agentId));
+      expect(res.status).toBe(502);
+    } finally {
+      bucket.failDeletes = false;
+    }
+    expect(await agentRows(agentId)).toHaveLength(1);
+
+    expect((await call(owner, "DELETE", agentPath(agentId))).status).toBe(200);
+    expect(files.filter((path) => bucket.objects.has(path))).toEqual([]);
+  });
+
+  it("deletes a chat file uploaded while the agent is being deleted", async () => {
+    const before = new Set(bucket.objects);
+    const { agentId, conversationId } = await seedAgentWithFiles();
+    const latePath = `workspaces/${workspaceA}/conversations/${conversationId}/attachments/late.png`;
+    bucket.onDelete = async () => {
+      bucket.objects.add(latePath);
+      await db.insert(messageAttachment).values({
+        workspaceId: workspaceA,
+        agentId,
+        conversationId,
+        filename: "late.png",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        sha256: "0".repeat(64),
+        storagePath: latePath,
+      });
+    };
+
+    expect((await call(owner, "DELETE", agentPath(agentId))).status).toBe(200);
+    expect(bucket.objects).toEqual(before);
+  });
+
+  it("removes a chat file whose agent was deleted during its upload", async () => {
+    const { agentId, conversationId } = await seedAgentWithFiles();
+    let uploaded = "";
+    await expect(
+      uploadConversationAttachment(
+        {
+          workspaceId: workspaceA,
+          agentId,
+          conversationId,
+          conversationStatus: "active",
+          filename: "a.png",
+          buffer: VALID_PNG_BYTES,
+          visionEnabled: false,
+          actorType: "user",
+          actorId: owner.id,
+        },
+        {
+          uploadToStorage: async (path) => {
+            uploaded = path;
+            bucket.objects.add(path);
+            await call(owner, "DELETE", agentPath(agentId));
+          },
+        },
+      ),
+    ).rejects.toThrow("message_attachment");
+    expect(uploaded).not.toBe("");
+    expect(bucket.objects.has(uploaded)).toBe(false);
+  });
+
+  it("touches no file of another workspace's agent", async () => {
+    const before = new Set(bucket.objects);
+
+    const res = await call(owner, "DELETE", agentPath(fixtureB.agentId));
+
+    expect(res.status).toBe(404);
+    expect(bucket.objects).toEqual(before);
+  });
+
+  it("deletes a single source's file, and keeps the source when that fails", async () => {
+    const { agentId, sourceId, sourcePath } = await seedAgentWithFiles();
+    const path = `${agentPath(agentId)}/sources/${sourceId}`;
+    bucket.failDeletes = true;
+    try {
+      expect((await call(owner, "DELETE", path)).status).toBe(502);
+    } finally {
+      bucket.failDeletes = false;
+    }
+    expect(
+      await db
+        .select({ id: dataSource.id })
+        .from(dataSource)
+        .where(eq(dataSource.id, sourceId)),
+    ).toHaveLength(1);
+
+    expect((await call(owner, "DELETE", path)).status).toBe(200);
+    expect(bucket.objects.has(sourcePath)).toBe(false);
+    await call(owner, "DELETE", agentPath(agentId));
   });
 });
 

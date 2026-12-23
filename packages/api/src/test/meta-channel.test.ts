@@ -737,7 +737,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       expect(row).toMatchObject({
         workspaceId: orgA,
         agentId: agentA,
-        pageName: "مقهى واصل",
+        pageName: "مقهى النخيل",
         instagramAccountId: pageA.igId,
         instagramUsername: "baynun.cafe",
         status: "connected",
@@ -841,7 +841,7 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       expect(selection.pages).toEqual([
         expect.objectContaining({
           pageId: keep.id,
-          pageName: "مقهى واصل",
+          pageName: "مقهى النخيل",
           instagramUsername: "baynun.cafe",
           connected: false,
         }),

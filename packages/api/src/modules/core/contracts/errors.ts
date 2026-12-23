@@ -53,10 +53,20 @@ export class ParserTimeoutError extends DomainException {
   }
 }
 
+/** The embedding provider is down, slow or rate limiting, not misconfigured. */
+export interface EmbeddingOutage {
+  reason: "timeout" | "rate_limit" | "unavailable";
+  statusCode?: number;
+}
+
 export class EmbeddingProviderError extends DomainException {
-  constructor(message: string) {
+  /** Set only for an outage (#982); unset for configuration and our bugs. */
+  readonly outage?: EmbeddingOutage;
+
+  constructor(message: string, outage?: EmbeddingOutage) {
     super("embedding.provider_error", message);
     this.name = "EmbeddingProviderError";
+    this.outage = outage;
   }
 }
 

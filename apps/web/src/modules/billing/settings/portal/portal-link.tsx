@@ -26,6 +26,7 @@ export const PortalLink = ({
   store,
   redirectUrl,
   variantId,
+  cancelSubscriptionId,
   referenceId,
   referenceType,
   ...props
@@ -33,6 +34,8 @@ export const PortalLink = ({
   store?: string;
   redirectUrl?: string | URL;
   variantId?: string;
+  /** Stripe: opens the portal on this subscription's cancel page. */
+  cancelSubscriptionId?: string;
   referenceId: string;
   referenceType: BillingReference;
 }) => {
@@ -121,6 +124,7 @@ export const PortalLink = ({
           query: {
             referenceId,
             redirectUrl: url.toString(),
+            ...(cancelSubscriptionId && { cancelSubscriptionId }),
           },
         })
       }

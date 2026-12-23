@@ -207,7 +207,8 @@ async function seedHealthy(owner: Actor) {
  * Billing trouble that is over, or never the customer's: none of it is a
  * failed payment. A Moyasar period left `past_due` but superseded by a
  * later paid one; our own invoice-creation failure (no invoice); a failed
- * Stripe order bought since; a failure 40 days old, touched recently.
+ * Stripe order bought since; a failure 40 days old, touched recently; a
+ * refunded Stripe subscription not cancelled yet (`unpaid`, #980).
  */
 async function seedResolvedBilling(workspaceId: string) {
   const [moyasarCustomer] = await db
@@ -272,6 +273,32 @@ async function seedResolvedBilling(workspaceId: string) {
       provider: "stripe",
     })
     .returning({ id: customer.id });
+  const [refunded] = await db
+    .insert(subscription)
+    .values({
+      customerId: stripeCustomer!.id,
+      externalId: `sub-r-${RUN_ID}`,
+      variantId: "premium-monthly",
+      status: "unpaid",
+      store: "stripe",
+      periodStartsAt: at("06-01"),
+      periodEndsAt: at("06-10"),
+      createdAt: at("06-01"),
+    })
+    .returning({ id: subscription.id });
+  await db.insert(paymentAttempt).values({
+    provider: "stripe",
+    referenceId: workspaceId,
+    variantId: "premium-monthly",
+    amount: 10_000,
+    refundedAmount: 10_000,
+    currency: "USD",
+    status: "refunded",
+    subscriptionId: refunded!.id,
+    providerInvoiceId: `in-r-${RUN_ID}`,
+    paidAt: at("06-01"),
+    createdAt: at("06-10"),
+  });
   await db.insert(order).values([
     {
       customerId: stripeCustomer!.id,

@@ -70,6 +70,15 @@ const Usage = ({
   );
 };
 
+/**
+ * Stripe's portal may offer only payment for these, so they get a link to its
+ * cancel page. Manage stays the way to pay.
+ */
+const canOnlyCancelInFlow = ({ store, status }: Subscription) =>
+  store === "stripe" &&
+  (status === SubscriptionStatus.PAST_DUE ||
+    status === SubscriptionStatus.UNPAID);
+
 export const SubscriptionsListItem = ({
   subscription,
   referenceId,
@@ -140,6 +149,19 @@ export const SubscriptionsListItem = ({
         <span>{t("manage")}</span>
         <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
       </PortalLink>
+
+      {canOnlyCancelInFlow(subscription) && (
+        <PortalLink
+          store={subscription.store}
+          cancelSubscriptionId={subscription.id}
+          className="text-destructive w-full"
+          variant="ghost"
+          referenceId={referenceId}
+          referenceType={referenceType}
+        >
+          {t("settings.cancel.action")}
+        </PortalLink>
+      )}
 
       {isSubscriptionActive(subscription) && (
         <CancelSubscription
