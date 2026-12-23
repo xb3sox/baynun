@@ -148,11 +148,18 @@ test("correct the reset address without resending to the same inbox", async ({
   await page.goto(localized(pathsConfig.auth.forgotPassword, "en"));
   const email = page.locator("#forgot-password-email");
   const submit = page.locator("#forgot-password-form button[type=submit]");
-  await email.fill("first@example.com");
-  await submit.click();
-  await expect(
-    page.getByText("first@example.com", { exact: true }),
-  ).toBeVisible();
+  // WebKit hydrates later, and React then resets an email typed before that.
+  // Retry only until a request is sent, so the count below stays meaningful.
+  await expect(async () => {
+    if (requests === 0) {
+      await email.clear();
+      await email.fill("first@example.com");
+      await submit.click();
+    }
+    await expect(
+      page.getByText("first@example.com", { exact: true }),
+    ).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
   await page.getByRole("button", { name: "Edit email" }).click();
   await expect(email).toHaveValue("first@example.com");

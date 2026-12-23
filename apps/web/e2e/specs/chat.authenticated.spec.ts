@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { fillWhenHydrated } from "../helpers/hydration";
 import { watchPageHealth } from "../helpers/page-health";
 import { translator } from "../helpers/translations";
 import { DashboardPage } from "../pages/dashboard.page";
@@ -162,7 +163,14 @@ const visitorJourney = async (
     const unfinished = quick.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
-    await unfinished.fill("مسودة خاصة");
+    // Text typed before hydration (WebKit hydrates later) is reset by the
+    // next render: Send is enabled once React holds the draft.
+    await fillWhenHydrated(
+      quick,
+      unfinished,
+      "مسودة خاصة",
+      quick.getByRole("button", { name: t("agents.sendMessage") }),
+    );
     // In landscape the first prompt must be within the visible portion of
     // the scroll area, even with an unfinished message in the composer.
     await quick.setViewportSize({ width: 667, height: 375 });
@@ -188,7 +196,12 @@ const visitorJourney = async (
     const draft = first.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
-    await draft.fill("مسودة خاصة");
+    await fillWhenHydrated(
+      first,
+      draft,
+      "مسودة خاصة",
+      first.getByRole("button", { name: t("agents.sendMessage") }),
+    );
     // The email goes with the request: the field leaves once a person is asked.
     const email = first.getByRole("textbox", {
       name: t("agents.hostedEmailLabel"),
