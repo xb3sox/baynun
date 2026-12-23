@@ -59,6 +59,9 @@ for (const { name, width, height } of MATRIX_VIEWPORTS) {
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
         await expect(options).toHaveCount(0);
+        await expect(page.locator("#register-heard-from")).not.toHaveText(
+          t("register.heardFrom.placeholder"),
+        );
         await tabTo(page, page.locator("#register-form button[type='submit']"));
         await page.keyboard.press("Enter");
         await expect(

@@ -36,6 +36,13 @@ for (const { name, width, height } of MATRIX_VIEWPORTS) {
           { fromStart: true },
         );
         await page.keyboard.press("Enter");
+        // On a phone the thread replaces the list, so focus moves to its title.
+        const title = page.getByRole("heading", {
+          name: "Huda Customer",
+          level: 2,
+        });
+        await expect(title).toBeVisible();
+        if (width < 768) await expect(title).toBeFocused();
 
         // Not by role: the box is a combobox while saved replies are open.
         const reply = page.getByLabel(t("inbox.composer.replyLabel"), {
