@@ -493,5 +493,5 @@ export const checkRoute = async (
 
   // Token drift (#357): no colour, radius or font size beyond the baseline.
   // Last: it settles running animations, which changes the page.
-  await tokens?.check(page, route, label);
+  if (!route.skipTokens) await tokens?.check(page, route, label);
 };

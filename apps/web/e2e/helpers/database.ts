@@ -79,6 +79,10 @@ export const seedContactConversation = async ({
     return conversationId;
   });
 
+/** The contact `seedContactConversation` wrote with this conversation. */
+export const seededContactId = (conversationId: string) =>
+  conversationId.replace("e2e-conv-", "e2e-contact-");
+
 /** One workspace notification, as the API would have written it. */
 export const seedNotification = async ({
   workspaceId,
