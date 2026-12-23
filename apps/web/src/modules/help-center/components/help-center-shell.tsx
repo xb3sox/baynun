@@ -6,6 +6,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 
 import { getLocale, getTranslation } from "~/lib/i18n";
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { SkipLink } from "~/modules/common/skip-link";
 import { TurboLink } from "~/modules/common/turbo-link";
 
@@ -37,9 +38,10 @@ export async function HelpCenterShell({
             className="focus-visible:outline-ring flex items-center gap-2 self-start rounded-sm text-lg font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Icons.LifeBuoy aria-hidden className="size-5" />
-            <bdi dir="auto">
-              {t("helpCenter.title", { name: workspace.name })}
-            </bdi>
+            {/* Not `dir="auto"`: it reads the name's direction, isolated or not. */}
+            <span>
+              {t("helpCenter.title", { name: isolate(workspace.name) })}
+            </span>
           </TurboLink>
           <form
             role="search"
