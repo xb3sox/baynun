@@ -71,6 +71,8 @@ const { stub, list } = vi.hoisted(() => ({
     refunds: [] as StubRefund[],
     sessions: [] as object[],
     portals: [] as object[],
+    /** Subscriptions whose Founding-50 seat was asked back (#984). */
+    seatReleases: [] as { id: string; status: string }[],
   },
   /** Like the SDK's lists: one page when awaited, all when iterated. */
   list: <T>(data: T[], { limit = 10 }: { limit?: number } = {}) =>
@@ -186,6 +188,15 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
   };
   return { stripe: () => fake };
 });
+
+/** The seats table belongs to founding-checkout.test.ts, which empties it. */
+vi.mock("../../../billing/web/src/providers/stripe/founding", async (orig) => ({
+  ...(await orig<object>()),
+  releaseRefundedStripeSeat: ({ id, status }: StubSubscription) => {
+    stub.seatReleases.push({ id, status });
+    return Promise.resolve();
+  },
+}));
 
 /** The audit write is the last step of a refund's transaction. */
 vi.mock("../modules/billing/audit", async (orig) => {
@@ -548,6 +559,20 @@ describe("Stripe refunds in billing status (#980)", () => {
     await sync(ws, "customer.subscription.deleted");
     await refund(invoice.payment);
     expect(await billing(ws)).toMatchObject(REFUNDED);
+  });
+
+  it("offers the Founding-50 seat back on a refund, and again once cancelled (#984)", async () => {
+    const { ws, invoice } = await subscribed();
+    const releases = () =>
+      stub.seatReleases.filter(({ id }) => id === ws.subId);
+    expect(releases()).toEqual([]);
+    await refund(invoice.payment);
+    stub.subscriptions.get(ws.subId)!.status = "canceled";
+    await sync(ws, "customer.subscription.deleted");
+    expect(releases().map(({ status }) => status)).toEqual([
+      "active",
+      "canceled",
+    ]);
   });
 
   it("a discounted (Founding-50) payment is fully refunded at what was paid", async () => {

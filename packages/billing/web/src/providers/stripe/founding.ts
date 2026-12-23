@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 
 import { FOUNDING_OFFER } from "@workspace/billing";
 import { getCustomerByExternalId } from "@workspace/billing/server";
-import { and, eq, isNull } from "@workspace/db";
+import { and, eq, isNotNull, isNull } from "@workspace/db";
 import { foundingSeat } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
@@ -14,6 +14,7 @@ import {
   reserveFoundingCheckout,
   takeSeat,
 } from "../moyasar/founding";
+import { sumRefunds } from "./refund-state";
 import { stripe } from "./sdk";
 
 import type { Stripe } from "stripe";
@@ -130,6 +131,63 @@ export const startStripeFoundingSeat = async ({
     `[stripe] founding checkout ${sessionId} paid with no seat to take; coupon removed, renewals at list price`,
   );
   await stripe().subscriptions.deleteDiscount(subscriptionId);
+};
+
+/**
+ * Whether a subscription is over and every payment of it was returned. Only
+ * `canceled` counts: one set to cancel at its period's end can be resumed,
+ * still at the founding price. A payment made from credit was not returned.
+ */
+export const isCancelledAndRefunded = async (
+  subscription: Stripe.Subscription,
+) => {
+  if (subscription.status !== "canceled") return false;
+  let hasPaid = false;
+  for await (const invoice of stripe().invoices.list({
+    subscription: subscription.id,
+    status: "paid",
+    limit: 100,
+  })) {
+    if (invoice.total <= 0) continue;
+    if (invoice.amount_paid <= 0) return false;
+    if ((await sumRefunds(invoice.id)).total < invoice.amount_paid) {
+      return false;
+    }
+    hasPaid = true;
+  }
+  return hasPaid;
+};
+
+/**
+ * A founding store got all its money back and its subscription is over: it
+ * did not pay, so its seat goes back to the 50, as on Moyasar (#984). Found
+ * by the checkout that started it, so a newer seat of the store stays.
+ */
+export const releaseRefundedStripeSeat = async (
+  subscription: Stripe.Subscription,
+) => {
+  if (!subscription.metadata?.[FOUNDING_METADATA_KEY]) return;
+  if (!(await isCancelledAndRefunded(subscription))) return;
+  const { data } = await stripe().checkout.sessions.list({
+    subscription: subscription.id,
+    limit: 1,
+  });
+  const sessionId = data[0]?.id;
+  if (!sessionId) return;
+  const released = await db
+    .delete(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.attemptId, sessionId),
+        isNotNull(foundingSeat.startsAt),
+      ),
+    )
+    .returning({ seat: foundingSeat.seat });
+  for (const { seat } of released) {
+    logger.info(
+      `[stripe] founding seat ${seat} released: subscription ${subscription.id} cancelled and refunded`,
+    );
+  }
 };
 
 /**

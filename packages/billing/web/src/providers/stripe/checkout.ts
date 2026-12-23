@@ -22,6 +22,7 @@ import { createOrRetrieveCustomer } from "./customer";
 import {
   FOUNDING_METADATA_KEY,
   foundingCouponId,
+  isCancelledAndRefunded,
   reserveStripeFounding,
   startStripeFoundingSeat,
 } from "./founding";
@@ -102,10 +103,20 @@ const startFoundingIfPaid = async (
   if (!variantId || session.payment_status === "unpaid") return;
   const customer = await getCustomerByExternalId(customerId);
   if (!customer) return;
+  const subscriptionId = session.subscription as string | null;
+  // A late or repeated event must not take back a released seat (#984).
+  if (
+    subscriptionId &&
+    (await isCancelledAndRefunded(
+      await stripe().subscriptions.retrieve(subscriptionId),
+    ))
+  ) {
+    return;
+  }
   await startStripeFoundingSeat({
     referenceId: customer.referenceId,
     sessionId: session.id,
-    subscriptionId: session.subscription as string | null,
+    subscriptionId,
     variantId,
     paidAt: new Date(),
   });

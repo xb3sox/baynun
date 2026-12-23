@@ -11,6 +11,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
+import { releaseRefundedStripeSeat } from "./founding";
 import { toSubscriptionStatus } from "./mappers/to-billing-status";
 import { toVariantId } from "./price";
 import {
@@ -214,6 +215,7 @@ export const subscriptionStatusChangeHandler = async ({
     });
 
     if (isSynced) {
+      if (ended) await releaseRefundedStripeSeat(subscription);
       logger.info(
         `✅ Subscription ${id} status changed for customer ${customer.id} to ${status}`,
       );

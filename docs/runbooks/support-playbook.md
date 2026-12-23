@@ -298,6 +298,8 @@ webhooks; `packages/billing/web/src/providers/stripe/refund-state.ts`):
   Stripe or by the customer with Cancel subscription on the billing page.
 - **The customer pays again** (a renewal or a plan change): the plan comes
   back.
+- **Founding-50 store:** its seat is freed only when every payment is fully
+  refunded and the subscription is cancelled. Otherwise the seat stays used.
 - **Refund cancelled or failed:** the plan comes back too. For a failed one,
   return the money another way, then cancel the subscription.
 - **No credit note or top-up change:** neither exists on Stripe.
