@@ -125,7 +125,17 @@ vi.mock("@workspace/billing/server", () => ({
   getSubscriptionsByCustomerId: () => Promise.resolve([]),
   getOrganizationBillableSeatsCount: () => Promise.resolve(1),
   upsertOrder: () => Promise.resolve(),
-  upsertSubscription: () => Promise.resolve(),
+  upsertSubscription: () => Promise.resolve([{ id: "sub_row" }]),
+}));
+
+// No refund here (#980 has its own suite, on the real database).
+vi.mock("../../../billing/web/src/providers/stripe/refund-state", () => ({
+  lockCustomer: () => Promise.resolve([]),
+  findStoredRow: () => Promise.resolve(undefined),
+  hasRefunds: () => Promise.resolve(false),
+  hasSameLinks: () => Promise.resolve(true),
+  linkEndingRefunds: () => Promise.resolve(),
+  isEndedByRefund: () => Promise.resolve(false),
 }));
 
 vi.mock("@workspace/db/server", () => {

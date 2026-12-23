@@ -19,8 +19,11 @@ const subscriptionConflictUpdateSet = buildConflictUpdateColumns(
   subscriptionConflictUpdateColumns,
 );
 
-export const upsertSubscription = async (data: InsertSubscription) => {
-  return db
+export const upsertSubscription = async (
+  data: InsertSubscription,
+  executor: Pick<typeof db, "insert"> = db,
+) => {
+  return executor
     .insert(subscription)
     .values(data)
     .onConflictDoUpdate({

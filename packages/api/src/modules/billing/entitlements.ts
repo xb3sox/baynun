@@ -122,7 +122,12 @@ export async function resolveBillingStatus(
     return { status: "active", periodEndsAt: null };
   }
 
-  const last = latestEnd(subscriptions);
+  // The newest purchase, by start: a cancelled one keeps its unused end date.
+  const last = subscriptions.reduce<(typeof subscriptions)[number] | null>(
+    (latest, row) =>
+      !latest || row.periodStartsAt > latest.periodStartsAt ? row : latest,
+    null,
+  );
   if (!last) {
     // A refunded top-up pack (#412) is not a plan purchase.
     const refundedOrder = customers

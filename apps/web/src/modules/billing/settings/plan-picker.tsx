@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { isAPIError } from "@workspace/api/utils";
 import { Currency } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
@@ -29,6 +30,12 @@ import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { BillingPlan } from "@workspace/billing";
 import type { PricingPlan } from "~/modules/billing/pricing/plans";
+
+/** Refusals that tell the customer what to do; others stay general. */
+const REFUSAL_CODES: ReadonlySet<string> = new Set([
+  "billing:error.subscriptionAlreadyActive",
+  "billing:error.refundedSubscriptionRenews",
+]);
 
 interface PlanPickerProps {
   /** Plans in every currency offered; a switch shows when there are two. */
@@ -100,7 +107,16 @@ export const PlanPicker = ({
       }
       router.push(url);
     },
-    onError: () => toast.add({ title: t("error.checkout"), type: "error" }),
+    onError: ({ cause }) => {
+      const code = isAPIError(cause) ? cause.code : undefined;
+      toast.add({
+        title:
+          code && REFUSAL_CODES.has(code) && isKey(code, i18n, "billing")
+            ? t(code)
+            : t("error.checkout"),
+        type: "error",
+      });
+    },
   });
 
   const handleChoose = (variantId: string) => {

@@ -263,6 +263,14 @@ refund; the draft rules below are the default the owner applies.
 **Who refunds:** the owner, in the Stripe dashboard (launch billing, #839; Moyasar after launch). Baynun has no refund
 button. Ask for the invoice number, from the account owner's email.
 
+**Refund on Stripe, in two steps:**
+
+1. Refund the payment.
+2. After a full refund that ends the plan, cancel the subscription in Stripe
+   too. A refund alone may leave it running: it would charge the customer
+   again at the next renewal. Skip this step for a partial refund, or when
+   the customer keeps the plan.
+
 **Draft policy (default):**
 
 | Case                                                                                     | Decision                                   |
@@ -276,7 +284,25 @@ button. Ask for the invoice number, from the account owner's email.
 
 Reply within 5 business days. The bank can take up to 14 days to show it.
 
-**What Baynun does after a refund** (from the `payment_refunded` and
+**What Baynun does after a refund on Stripe** (from the `refund.*`
+webhooks; `packages/billing/web/src/providers/stripe/refund-state.ts`):
+
+- **Partial refund, or a payment of an older period:** recorded; the plan
+  stays active.
+- **Full refund of the current period's plan payment:** the plan ends at
+  once, even if an earlier plan-change payment was kept. The workspace
+  returns to the Free plan limits; nothing is deleted. The billing screen
+  shows the period as refunded.
+- **Subscription not cancelled yet:** its status shows Unpaid. A new checkout
+  and deleting the workspace or account are refused until it is cancelled, in
+  Stripe or by the customer with Cancel subscription on the billing page.
+- **The customer pays again** (a renewal or a plan change): the plan comes
+  back.
+- **Refund cancelled or failed:** the plan comes back too. For a failed one,
+  return the money another way, then cancel the subscription.
+- **No credit note or top-up change:** neither exists on Stripe.
+
+**What Baynun does after a refund on Moyasar** (from the `payment_refunded` and
 `payment_voided` webhooks, or the reconciliation job if a webhook is missed;
 `packages/billing/web/src/providers/moyasar/lifecycle.ts`):
 

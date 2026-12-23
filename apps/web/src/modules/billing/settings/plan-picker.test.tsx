@@ -10,7 +10,8 @@ import { getPricingPlans } from "~/modules/billing/pricing/plans";
 
 import { PlanPicker } from "./plan-picker";
 
-const { checkout, push } = vi.hoisted(() => ({
+const { checkout, push, toast } = vi.hoisted(() => ({
+  toast: vi.fn<(toast: { title: string; type: string }) => void>(),
   checkout: vi.fn<(data: unknown) => Promise<{ url: string }>>(() =>
     Promise.resolve({ url: "https://checkout.moyasar.com/invoices/inv_1" }),
   ),
@@ -29,6 +30,7 @@ vi.mock("~/modules/billing/lib/api", () => ({
     },
   },
 }));
+vi.mock("@workspace/ui-web/toast", () => ({ toast: { add: toast } }));
 vi.mock("@workspace/i18n", () => ({
   isKey: () => true,
   useTranslation: () => ({
@@ -90,6 +92,7 @@ const periodButton = (host: HTMLElement, key: string) =>
 afterEach(() => {
   checkout.mockClear();
   push.mockClear();
+  toast.mockClear();
 });
 
 describe("PlanPicker (#590)", () => {
@@ -183,6 +186,27 @@ describe("PlanPicker (#590)", () => {
       'settings.plans.upgradeDescription {"plan":"plan.starter.name"}',
     );
     expect(host.textContent).not.toContain("foundingPrice");
+    await act(async () => root.unmount());
+  });
+
+  it.each([
+    [
+      "billing:error.refundedSubscriptionRenews",
+      "billing:error.refundedSubscriptionRenews",
+    ],
+    ["billing:error.priceNotFound", "error.checkout"],
+  ])("explains a refused checkout: %s (#980)", async (code, title) => {
+    checkout.mockRejectedValueOnce(
+      new Error("refused", {
+        cause: { code, message: "refused", timestamp: "now", path: "/api" },
+      }),
+    );
+    const { host, root } = await render();
+    const choose = host.querySelector<HTMLButtonElement>(
+      "[data-testid='billing-plan'] button",
+    );
+    await act(async () => choose?.click());
+    expect(toast).toHaveBeenCalledWith({ title, type: "error" });
     await act(async () => root.unmount());
   });
 
