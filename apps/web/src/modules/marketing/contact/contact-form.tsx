@@ -52,6 +52,7 @@ export function ContactForm() {
     <Card className="w-full max-w-lg border-none bg-transparent shadow-none">
       <CardContent className="w-full p-0">
         <form
+          method="post"
           id="contact-form"
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"

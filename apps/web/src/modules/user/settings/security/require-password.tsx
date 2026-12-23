@@ -103,6 +103,7 @@ export const RequirePassword = memo<RequirePasswordProps>(
 
           <ModalBody>
             <form
+              method="post"
               id="require-password-form"
               onSubmit={onPromise(form.handleSubmit(onSubmit))}
               className="space-y-4"

@@ -46,6 +46,7 @@ const TotpForm = memo<FormProps>(
 
     return (
       <form
+        method="post"
         id="two-factor-totp-form"
         noValidate
         onSubmit={form.handleSubmit((data) => verifyTotp.mutateAsync(data))}

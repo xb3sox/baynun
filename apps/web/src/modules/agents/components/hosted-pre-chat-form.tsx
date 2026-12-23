@@ -64,7 +64,12 @@ export function HostedPreChatForm({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <form
+          method="post"
+          noValidate
+          onSubmit={submit}
+          className="flex flex-col gap-4"
+        >
           {fields.map(({ key, required }) => {
             const id = `hosted-prechat-${key}`;
             const errorId = `${id}-error`;

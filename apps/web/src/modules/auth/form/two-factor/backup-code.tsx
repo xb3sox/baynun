@@ -41,6 +41,7 @@ const BackupCodeForm = memo<FormProps>(
 
     return (
       <form
+        method="post"
         id="two-factor-backup-code-form"
         noValidate
         onSubmit={form.handleSubmit((data) =>

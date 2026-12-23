@@ -92,6 +92,7 @@ export const SetPasswordModal = ({
 
         <ModalBody>
           <form
+            method="post"
             id="admin-set-password-form"
             onSubmit={form.handleSubmit((data) =>
               setPassword.mutateAsync({

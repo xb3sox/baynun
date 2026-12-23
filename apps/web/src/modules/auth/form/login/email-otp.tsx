@@ -92,6 +92,7 @@ export const EmailOtpLoginForm = memo<EmailOtpLoginFormProps>(
       <AnimatePresence mode="wait" initial={false}>
         {step === STEP.REQUEST ? (
           <motion.form
+            method="post"
             key="request"
             id="email-otp-login-form"
             noValidate
@@ -146,6 +147,7 @@ export const EmailOtpLoginForm = memo<EmailOtpLoginFormProps>(
           </motion.form>
         ) : (
           <motion.form
+            method="post"
             key="verify"
             id="email-otp-verify-form"
             noValidate

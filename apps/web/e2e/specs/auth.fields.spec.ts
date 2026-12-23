@@ -232,3 +232,50 @@ for (const [locale, show, hide] of [
     await expect(toggle).toBeEnabled();
   });
 }
+
+// Submitted before hydration, a form without a method is a native GET: the
+// typed password or email would land in the address, history and logs.
+for (const [name, path, formId, email, password] of [
+  [
+    "sign-in",
+    pathsConfig.auth.login,
+    "#password-login-form",
+    "#password-login-email",
+    "#password-login-password",
+  ],
+  [
+    "sign-up",
+    pathsConfig.auth.register,
+    "#register-form",
+    "#register-email",
+    "#register-password",
+  ],
+  [
+    "reset request",
+    pathsConfig.auth.forgotPassword,
+    "#forgot-password-form",
+    "#forgot-password-email",
+    null,
+  ],
+] as const) {
+  test(`${name}: a submit before hydration keeps typed values out of the address`, async ({
+    page,
+  }) => {
+    // No app scripts: the page stays as the server sent it.
+    await page.route("**/_next/static/**/*.js*", (route) => route.abort());
+    await page.goto(localized(path, "en"));
+    const form = page.locator(formId);
+    await form.locator(email).fill("probe@example.com");
+    if (password) await form.locator(password).fill("probe-placeholder");
+    const submitted = page.waitForResponse((response) =>
+      response.request().isNavigationRequest(),
+    );
+    await form.locator("button[type='submit']").click();
+    const response = await submitted;
+    expect(response.request().method()).toBe("POST");
+    expect(response.url()).not.toContain("probe");
+    // The visitor gets the form again, not an error page.
+    expect(response.status()).toBeLessThan(400);
+    await expect(form).toBeVisible();
+  });
+}
