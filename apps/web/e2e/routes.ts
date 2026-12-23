@@ -82,6 +82,9 @@ const INBOX_MESSAGE = "Hello, what are your opening hours?";
 /** The hosted chat composer, rendered once the agent has loaded. */
 const CHAT_READY = "main textarea";
 
+/** A section of an admin detail page: absent on its not-found state. */
+const ADMIN_DETAIL_READY = "#account-section-0";
+
 const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
   routes.map((route) => ({ ...route, skipTokens: true }));
 
@@ -206,8 +209,12 @@ export const visitorRoutes = ({
   demoToken: string;
 }): readonly MatrixRoute[] =>
   withoutTokens([
-    { name: "help-center", path: `/help/${slug}` },
-    { name: "help-article", path: `/help/${slug}/${articleSlug}` },
+    { name: "help-center", path: `/help/${slug}`, ready: "#help-all" },
+    {
+      name: "help-article",
+      path: `/help/${slug}/${articleSlug}`,
+      ready: "main article h1",
+    },
     { name: "demo-link", path: `/demo/${demoToken}`, ready: CHAT_READY },
     {
       name: "demo-link-not-found",
@@ -228,11 +235,16 @@ export const adminRoutes = ({
   return withoutTokens([
     { name: "admin-home", path: admin.index },
     { name: "admin-users", path: admin.users.index },
-    { name: "admin-user", path: admin.users.user(userId) },
+    {
+      name: "admin-user",
+      path: admin.users.user(userId),
+      ready: ADMIN_DETAIL_READY,
+    },
     { name: "admin-organizations", path: admin.organizations.index },
     {
       name: "admin-organization",
       path: admin.organizations.organization(organizationId),
+      ready: ADMIN_DETAIL_READY,
     },
     { name: "admin-customers", path: admin.customers.index },
     { name: "admin-margins", path: admin.margins.index },

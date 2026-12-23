@@ -347,7 +347,8 @@ export const findKeyboardIssues = async (
           `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
         );
       if (result.stuck) {
-        if (!isFirefox || result.unreached)
+        // A page with one stop wraps straight back to it (`minStops` 1).
+        if (result.unreached || (!isFirefox && stop > 1))
           issues.push(`stuck on ${result.name}`);
       } else if (result.looped)
         issues.push(`trap: focus looped back to ${result.name}`);
