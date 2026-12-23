@@ -414,7 +414,7 @@ export const openRoute = async (
     .filter({ visible: true });
   if (route.lazySection === "load") {
     // Again until it loads: sections above it grow as they come into view.
-    // Instant: the page's smooth scrolling never moved in WebKit's tests.
+    // Not scrollIntoViewIfNeeded: it left the page where it was in WebKit.
     await expect
       .configure({ soft: true })
       .poll(
