@@ -36,7 +36,7 @@ export const PUBLIC_V1_OPENAPI = {
         tags: ["chat"],
         summary: "Send a message to an agent (non-streaming)",
         description:
-          "Requires an API key with the `messages:send` scope (a legacy key with an empty scope list has only this one). Rate-limited to 30 requests / 60s per client IP and per key, plus the workspace's own limits.",
+          "Requires an API key with the `messages:send` scope (a legacy key with an empty scope list has only this one). Rate-limited to 30 requests / 60s per key, plus the workspace's own limits.",
         requestBody: {
           required: true,
           content: {
