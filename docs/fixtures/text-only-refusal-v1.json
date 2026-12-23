@@ -1,0 +1,3054 @@
+{
+  "version": "text-only-refusal-v3",
+  "description": "Questions the knowledge bases of golden-set-ar-v1.json (`ar`) and the English golden handbook (`en`) do not answer, `second-review` partly excepted (issue #982), for text-only retrieval, used when the query embedding is unavailable. `vocabulary` `out`: most contain a word the knowledge base lacks, so refusing them is easy. `in`: short questions mostly in the knowledge base's own words, the hard case. `unrelated`: another business or topic. `near`: the same business, a fact it does not state. `tuning` cases chose the rule; `holdout` cases were written after it was frozen and before it was run on them. `second-review`: all 62 short questions of an independent reviewer's second set. The reviewer dropped 11 as answerable or borderline without recording which, so some are answerable; two repeat a `tuning` question.",
+  "cases": [
+    {
+      "id": "to-ar-t-out01",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم سعر تذكرة قطار الحرمين من جدة إلى مكة؟"
+    },
+    {
+      "id": "to-ar-t-out02",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "متى موعد مباراة الهلال والنصر يوم الجمعة؟"
+    },
+    {
+      "id": "to-ar-t-out03",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "وش رقم خدمة عملاء شركة الكهرباء في الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out04",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كيف أطبخ أرز بخاري في البيت؟"
+    },
+    {
+      "id": "to-ar-t-out05",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "أبي أحجز فندق في جدة على البحر"
+    },
+    {
+      "id": "to-ar-t-out06",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل عندكم سيارات مستعملة للبيع بالتقسيط؟"
+    },
+    {
+      "id": "to-ar-t-out07",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم سعر كيلو الذهب اليوم في الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out08",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كيف أفتح حساب بنكي عن طريق الموقع؟"
+    },
+    {
+      "id": "to-ar-t-out09",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "متى يبدأ التسجيل في الجامعة هذا العام؟"
+    },
+    {
+      "id": "to-ar-t-out10",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "وش أفضل دكتور عيون في الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out11",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل توصلون أثاث من ايكيا؟"
+    },
+    {
+      "id": "to-ar-t-out12",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم راتب طبيب الأسنان في المملكة؟"
+    },
+    {
+      "id": "to-ar-t-out13",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "أريد استخراج جواز سفر للأطفال، ما الرسوم؟"
+    },
+    {
+      "id": "to-ar-t-out14",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What time does the Riyadh metro open on Friday?"
+    },
+    {
+      "id": "to-ar-t-out15",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Who is the best dentist in Dubai?"
+    },
+    {
+      "id": "to-ar-t-out16",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Can you book me a flight to Jeddah?"
+    },
+    {
+      "id": "to-ar-t-out17",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I treat a fish tank with cloudy water?"
+    },
+    {
+      "id": "to-ar-t-out18",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل تقدمون زراعة الأسنان وكم سعر الزرعة؟"
+    },
+    {
+      "id": "to-ar-t-out19",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يغطي التأمين الطبي عمليات الليزر للعيون؟"
+    },
+    {
+      "id": "to-ar-t-out20",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم سعر خلع ضرس العقل في العيادة؟"
+    },
+    {
+      "id": "to-ar-t-out21",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل عندكم فرع للعيادة في الدمام؟"
+    },
+    {
+      "id": "to-ar-t-out22",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل العيادة تعطي إجازة مرضية؟"
+    },
+    {
+      "id": "to-ar-t-out23",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل تبيعون آلات القهوة وفلاتر؟"
+    },
+    {
+      "id": "to-ar-t-out24",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يمكن الدفع بالعملات الرقمية؟"
+    },
+    {
+      "id": "to-ar-t-out25",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل التوصيل إلى مصر متاح وكم الرسوم؟"
+    },
+    {
+      "id": "to-ar-t-out26",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل عندكم برجر لحم أو دجاج مشوي؟"
+    },
+    {
+      "id": "to-ar-t-out27",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يسمح المطعم بدخول الحيوانات الأليفة؟"
+    },
+    {
+      "id": "to-ar-t-out28",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم عدد موظفين المطعم؟"
+    },
+    {
+      "id": "to-ar-t-out29",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل عندكم شيشة في الجلسات الخارجية؟"
+    },
+    {
+      "id": "to-ar-t-out30",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "ابغى وظيفة نادل في المطعم، كيف أقدم؟"
+    },
+    {
+      "id": "to-ar-t-out31",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you sell gift cards for the coffee store?"
+    },
+    {
+      "id": "to-ar-t-out32",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the restaurant have live music on Friday?"
+    },
+    {
+      "id": "to-ar-t-out33",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you offer dental implants and how much do they cost?"
+    },
+    {
+      "id": "to-ar-t-out34",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is there a gym at the restaurant?"
+    },
+    {
+      "id": "to-en-t-out01",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I cancel my gym subscription before the end of the month?"
+    },
+    {
+      "id": "to-en-t-out02",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What payment methods does Amazon support?"
+    },
+    {
+      "id": "to-en-t-out03",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I reset the password on my home router?"
+    },
+    {
+      "id": "to-en-t-out04",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the maximum upload size on YouTube?"
+    },
+    {
+      "id": "to-en-t-out05",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How long does a visa application usually take?"
+    },
+    {
+      "id": "to-en-t-out06",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I delete my Facebook account?"
+    },
+    {
+      "id": "to-en-t-out07",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How many players are on a football team?"
+    },
+    {
+      "id": "to-en-t-out08",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Where can I view the monthly weather in Paris?"
+    },
+    {
+      "id": "to-en-t-out09",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I train a dog to answer questions?"
+    },
+    {
+      "id": "to-en-t-out10",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the speed limit on public roads?"
+    },
+    {
+      "id": "to-en-t-out11",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Can I transfer ownership of my car online?"
+    },
+    {
+      "id": "to-en-t-out12",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I export contacts from my iPhone?"
+    },
+    {
+      "id": "to-en-t-out13",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you offer a student discount on annual plans?"
+    },
+    {
+      "id": "to-en-t-out14",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the widget work on WordPress sites?"
+    },
+    {
+      "id": "to-en-t-out15",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is there an iOS app for the dashboard?"
+    },
+    {
+      "id": "to-en-t-out16",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can the agent make outbound phone calls?"
+    },
+    {
+      "id": "to-en-t-out17",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you have a data center in Germany?"
+    },
+    {
+      "id": "to-en-t-out18",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I import knowledge from Confluence?"
+    },
+    {
+      "id": "to-en-t-out19",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you offer on-premise installation?"
+    },
+    {
+      "id": "to-en-t-out20",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "What is the uptime guarantee in your SLA?"
+    },
+    {
+      "id": "to-en-t-out21",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I pay an invoice in Japanese yen?"
+    },
+    {
+      "id": "to-en-t-out22",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you support SAML single sign-on?"
+    },
+    {
+      "id": "to-en-t-out23",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "How do I create a coupon for my customers?"
+    },
+    {
+      "id": "to-en-t-out24",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the agent support voice messages?"
+    },
+    {
+      "id": "to-ar-t-out35",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم رسوم استخراج رخصة البناء من بلدية الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out36",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "متى تفتح مكتبة الملك فهد يوم الجمعة؟"
+    },
+    {
+      "id": "to-ar-t-out37",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل بنك الرياض مفتوح يوم السبت؟"
+    },
+    {
+      "id": "to-ar-t-out38",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "وش أفضل مدرسة أطفال في حي الياسمين؟"
+    },
+    {
+      "id": "to-ar-t-out39",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كيف أتتبع شحنة أمازون؟"
+    },
+    {
+      "id": "to-ar-t-out40",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم سعر البنزين اليوم في المملكة؟"
+    },
+    {
+      "id": "to-ar-t-out41",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "طريقة عمل القهوة التركية"
+    },
+    {
+      "id": "to-ar-t-out42",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "أبي رقم الطوارئ حق الهلال الأحمر"
+    },
+    {
+      "id": "to-ar-t-out43",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم عدد سكان مدينة جدة؟"
+    },
+    {
+      "id": "to-ar-t-out44",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "حجز موعد أبشر للجوازات"
+    },
+    {
+      "id": "to-ar-t-out45",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How much does a taxi from Riyadh to Jeddah cost?"
+    },
+    {
+      "id": "to-ar-t-out46",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Which gym in Jeddah has free parking?"
+    },
+    {
+      "id": "to-ar-t-out47",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the best coffee shop in London?"
+    },
+    {
+      "id": "to-ar-t-out48",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Can you help me write a wedding speech?"
+    },
+    {
+      "id": "to-ar-t-out49",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم سعر تقويم الأسنان الشفاف إنفزلاين؟"
+    },
+    {
+      "id": "to-ar-t-out50",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل تقبلون بطاقات تأمين السفر؟"
+    },
+    {
+      "id": "to-ar-t-out51",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل سمك السلمون المشوي متوفر وكم سعره؟"
+    },
+    {
+      "id": "to-ar-t-out52",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل التوصيل إلى المدينة المنورة خلال يوم واحد؟"
+    },
+    {
+      "id": "to-ar-t-out53",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم رسوم توصيل الورود داخل الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out54",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل عندكم قهوة كولومبية منزوعة الكافيين؟"
+    },
+    {
+      "id": "to-ar-t-out55",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يمكن حجز طاولة لحفلة زواج في الحديقة؟"
+    },
+    {
+      "id": "to-ar-t-out56",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "من هو طبيب الأسنان المشرف على العيادة؟"
+    },
+    {
+      "id": "to-ar-t-out57",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل عندكم جلسات تبييض منزلية؟"
+    },
+    {
+      "id": "to-ar-t-out58",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل خصم الطلاب متاح على الطلبات؟"
+    },
+    {
+      "id": "to-ar-t-out59",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the Family Platter include dessert?"
+    },
+    {
+      "id": "to-ar-t-out60",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you ship the Royal Majdool Box to Germany?"
+    },
+    {
+      "id": "to-ar-t-out61",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is the restaurant open for breakfast?"
+    },
+    {
+      "id": "to-en-t-out25",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I cancel my Netflix subscription before the renewal date?"
+    },
+    {
+      "id": "to-en-t-out26",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the refund window for annual Disney passes?"
+    },
+    {
+      "id": "to-en-t-out27",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I update my billing email address on Spotify?"
+    },
+    {
+      "id": "to-en-t-out28",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I enable two-factor authentication for my Instagram account?"
+    },
+    {
+      "id": "to-en-t-out29",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Which payment methods are supported by the Tokyo subway?"
+    },
+    {
+      "id": "to-en-t-out30",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I sign in to my bank?"
+    },
+    {
+      "id": "to-en-t-out31",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the message in this poem?"
+    },
+    {
+      "id": "to-en-t-out32",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I change the oil in my car?"
+    },
+    {
+      "id": "to-en-t-out33",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Who are the members of the band Queen?"
+    },
+    {
+      "id": "to-en-t-out34",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How long does it take to boil an egg?"
+    },
+    {
+      "id": "to-en-t-out35",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Which AI models can compose music by default?"
+    },
+    {
+      "id": "to-en-t-out36",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I export wine from France?"
+    },
+    {
+      "id": "to-en-t-out37",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I get a refund on the Starter plan after six months?"
+    },
+    {
+      "id": "to-en-t-out38",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I change the widget color to match my brand?"
+    },
+    {
+      "id": "to-en-t-out39",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "How many knowledge sources can the Starter plan hold?"
+    },
+    {
+      "id": "to-en-t-out40",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is there a limit on team seats for the Enterprise plan?"
+    },
+    {
+      "id": "to-en-t-out41",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Do you delete chat history after one year?"
+    },
+    {
+      "id": "to-en-t-out42",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can visitors upload images in the widget?"
+    },
+    {
+      "id": "to-en-t-out43",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the agent integrate with Salesforce?"
+    },
+    {
+      "id": "to-en-t-out44",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I schedule agent versions to publish later?"
+    },
+    {
+      "id": "to-ar-t-out62",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم سعر باقة الورد وتوصيلها في الرياض؟"
+    },
+    {
+      "id": "to-ar-t-out63",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل شركة الشحن توظف سائقين في جدة؟"
+    },
+    {
+      "id": "to-ar-t-out64",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "وش أفضل مطعم برجر في حي الروضة؟"
+    },
+    {
+      "id": "to-ar-t-out65",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "متى يفتح البنك في رمضان؟"
+    },
+    {
+      "id": "to-ar-t-out66",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم رسوم المدرسة للأطفال من عمر 3 سنوات؟"
+    },
+    {
+      "id": "to-ar-t-out67",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل بطاقة الائتمان مجانية في بنك المملكة؟"
+    },
+    {
+      "id": "to-ar-t-out68",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كيف أسوي قهوة عربية في البيت؟"
+    },
+    {
+      "id": "to-ar-t-out69",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "رقم شركة المياه لحالات الطوارئ"
+    },
+    {
+      "id": "to-ar-t-out70",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "هل الكورنيش مفتوح للعائلات اليوم؟"
+    },
+    {
+      "id": "to-ar-t-out71",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "كم مدة الرحلة من الرياض إلى دول الخليج؟"
+    },
+    {
+      "id": "to-ar-t-out72",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "أبي أبيع سيارتي، وين أحسن موقع؟"
+    },
+    {
+      "id": "to-ar-t-out73",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the best hospital in Riyadh?"
+    },
+    {
+      "id": "to-ar-t-out74",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I grill shrimp at home?"
+    },
+    {
+      "id": "to-ar-t-out75",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How much rice should I cook for 5 people?"
+    },
+    {
+      "id": "to-ar-t-out76",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل تقدمون خصم للمجموعات في المطعم؟"
+    },
+    {
+      "id": "to-ar-t-out77",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم سعر كيلو التمر السكري بالجملة؟"
+    },
+    {
+      "id": "to-ar-t-out78",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل الحشوة التجميلية لها ضمان؟"
+    },
+    {
+      "id": "to-ar-t-out79",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يمكن تقسيط علاج الأسنان على 12 شهر؟"
+    },
+    {
+      "id": "to-ar-t-out80",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل يوجد موقف سيارات تحت المبنى للموظفين؟"
+    },
+    {
+      "id": "to-ar-t-out81",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل التوصيل مجاني داخل جدة؟"
+    },
+    {
+      "id": "to-ar-t-out82",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "كم سعر شوربة العدس؟"
+    },
+    {
+      "id": "to-ar-t-out83",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل القهوة السعودية تساعد على النوم؟"
+    },
+    {
+      "id": "to-ar-t-out84",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "هل طبيبة الأطفال متواجدة يوم الجمعة؟"
+    },
+    {
+      "id": "to-ar-t-out85",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is the metal braces treatment painful?"
+    },
+    {
+      "id": "to-ar-t-out86",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does the Kids Meal come with a toy?"
+    },
+    {
+      "id": "to-ar-t-out87",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Is the Saffron Gold Blend decaf?"
+    },
+    {
+      "id": "to-en-t-out45",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I invite a friend to a birthday party by email?"
+    },
+    {
+      "id": "to-en-t-out46",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I transfer money to another bank account?"
+    },
+    {
+      "id": "to-en-t-out47",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What is the monthly limit for ATM withdrawals?"
+    },
+    {
+      "id": "to-en-t-out48",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I contact support for my Samsung phone?"
+    },
+    {
+      "id": "to-en-t-out49",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How long does document translation usually take?"
+    },
+    {
+      "id": "to-en-t-out50",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Can I sign a rental contract online?"
+    },
+    {
+      "id": "to-en-t-out51",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I delete an email from Outlook?"
+    },
+    {
+      "id": "to-en-t-out52",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "What are the default tyre pressures for a sedan?"
+    },
+    {
+      "id": "to-en-t-out53",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "How do I train for a marathon?"
+    },
+    {
+      "id": "to-en-t-out54",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "unrelated",
+      "question": "Where are glass bottles recycled?"
+    },
+    {
+      "id": "to-en-t-out55",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I pay for the annual plan with Bitcoin?"
+    },
+    {
+      "id": "to-en-t-out56",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "How do I get a refund to a different card?"
+    },
+    {
+      "id": "to-en-t-out57",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Who can delete a workspace?"
+    },
+    {
+      "id": "to-en-t-out58",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I upload a video file as a knowledge source?"
+    },
+    {
+      "id": "to-en-t-out59",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Does an Admin role have access to invoices?"
+    },
+    {
+      "id": "to-en-t-out60",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can the widget open in full screen?"
+    },
+    {
+      "id": "to-en-t-out61",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Are uploaded files scanned for viruses?"
+    },
+    {
+      "id": "to-en-t-out62",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "Can I export chat transcripts to Excel?"
+    },
+    {
+      "id": "to-en-t-out63",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "out",
+      "kind": "near",
+      "question": "How many domains can embed my widget?"
+    },
+    {
+      "id": "to-en-t-in01",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is American Express?"
+    },
+    {
+      "id": "to-en-t-in02",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is direct debit?"
+    },
+    {
+      "id": "to-en-t-in03",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What are AI models?"
+    },
+    {
+      "id": "to-en-t-in04",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I reset my email password?"
+    },
+    {
+      "id": "to-en-t-in05",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I sign in to my email?"
+    },
+    {
+      "id": "to-en-t-in06",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I send an email?"
+    },
+    {
+      "id": "to-en-t-in07",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is an HTML tag?"
+    },
+    {
+      "id": "to-en-t-in08",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I open a savings account?"
+    },
+    {
+      "id": "to-en-t-in09",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is the capital of France?"
+    },
+    {
+      "id": "to-en-t-in10",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I renew my passport?"
+    },
+    {
+      "id": "to-en-t-in11",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I write a resignation email?"
+    },
+    {
+      "id": "to-en-t-in12",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Which visa do I need for Japan?"
+    },
+    {
+      "id": "to-en-t-in13",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Who invented the telephone?"
+    },
+    {
+      "id": "to-en-t-in14",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I remove a virus from my laptop?"
+    },
+    {
+      "id": "to-en-t-in15",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is the best starter guitar?"
+    },
+    {
+      "id": "to-en-t-in16",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I cancel a flight?"
+    },
+    {
+      "id": "to-en-t-in17",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I share files with a friend?"
+    },
+    {
+      "id": "to-en-t-in18",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is a good workspace desk?"
+    },
+    {
+      "id": "to-en-t-in19",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I update my phone?"
+    },
+    {
+      "id": "to-en-t-in20",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What does HTTP mean?"
+    },
+    {
+      "id": "to-en-t-in21",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I convert a PDF to Word?"
+    },
+    {
+      "id": "to-en-t-in22",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How long is a football season?"
+    },
+    {
+      "id": "to-en-t-in23",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is the minimum wage?"
+    },
+    {
+      "id": "to-en-t-in24",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I get a credit card?"
+    },
+    {
+      "id": "to-en-t-in25",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Where is the nearest post office?"
+    },
+    {
+      "id": "to-en-t-in26",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is the annual plan?"
+    },
+    {
+      "id": "to-en-t-in27",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does the Starter plan cost?"
+    },
+    {
+      "id": "to-en-t-in28",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is the Starter plan?"
+    },
+    {
+      "id": "to-en-t-in29",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is your email address?"
+    },
+    {
+      "id": "to-en-t-in30",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is your billing address?"
+    },
+    {
+      "id": "to-en-t-in31",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the monthly message limit?"
+    },
+    {
+      "id": "to-en-t-in32",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who is the workspace owner?"
+    },
+    {
+      "id": "to-en-t-in33",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When is my renewal date?"
+    },
+    {
+      "id": "to-en-t-in34",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the monthly plan?"
+    },
+    {
+      "id": "to-en-t-in35",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Do you have a free trial?"
+    },
+    {
+      "id": "to-en-t-in36",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I get a refund on a monthly plan?"
+    },
+    {
+      "id": "to-en-t-in37",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Do you offer discounts for nonprofits?"
+    },
+    {
+      "id": "to-en-t-in38",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I talk to sales?"
+    },
+    {
+      "id": "to-en-t-in39",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What are your support hours?"
+    },
+    {
+      "id": "to-en-t-in40",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Is there a mobile app?"
+    },
+    {
+      "id": "to-en-t-in41",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many members can I invite?"
+    },
+    {
+      "id": "to-en-t-in42",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many agents can I have?"
+    },
+    {
+      "id": "to-en-t-in43",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Do you support Arabic?"
+    },
+    {
+      "id": "to-en-t-in44",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Is my data stored in Saudi Arabia?"
+    },
+    {
+      "id": "to-en-t-in45",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long is the verification link valid?"
+    },
+    {
+      "id": "to-en-t-in46",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I delete my workspace?"
+    },
+    {
+      "id": "to-en-t-in47",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I delete my account?"
+    },
+    {
+      "id": "to-en-t-in48",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Are you GDPR compliant?"
+    },
+    {
+      "id": "to-en-t-in49",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long are files stored?"
+    },
+    {
+      "id": "to-en-t-in50",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I change the agent's name?"
+    },
+    {
+      "id": "to-en-t-in51",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I use my own AI model?"
+    },
+    {
+      "id": "to-en-t-in52",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Does the widget work on mobile?"
+    },
+    {
+      "id": "to-en-t-in53",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I restore a deleted document?"
+    },
+    {
+      "id": "to-en-t-in54",
+      "knowledgeBase": "en",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the maximum number of files?"
+    },
+    {
+      "id": "to-ar-t-in01",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "متى شهر رمضان؟"
+    },
+    {
+      "id": "to-ar-t-in02",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "ما هي ضريبة القيمة المضافة؟"
+    },
+    {
+      "id": "to-ar-t-in03",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "ما هي شركات التأمين في المملكة؟"
+    },
+    {
+      "id": "to-ar-t-in04",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كم الساعة في الرياض؟"
+    },
+    {
+      "id": "to-ar-t-in05",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "وش عاصمة فرنسا؟"
+    },
+    {
+      "id": "to-ar-t-in06",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كيف أجدد رخصة القيادة؟"
+    },
+    {
+      "id": "to-ar-t-in07",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كم درجة الحرارة اليوم؟"
+    },
+    {
+      "id": "to-ar-t-in08",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "وين أقرب صيدلية؟"
+    },
+    {
+      "id": "to-ar-t-in09",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كيف أتعلم اللغة الإنجليزية؟"
+    },
+    {
+      "id": "to-ar-t-in10",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "متى تبدأ الإجازة الصيفية؟"
+    },
+    {
+      "id": "to-ar-t-in11",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "وش أفضل جوال في السوق؟"
+    },
+    {
+      "id": "to-ar-t-in12",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "من فاز بكأس العالم؟"
+    },
+    {
+      "id": "to-ar-t-in13",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كيف أخسر وزني؟"
+    },
+    {
+      "id": "to-ar-t-in14",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كم سعر الدولار اليوم؟"
+    },
+    {
+      "id": "to-ar-t-in15",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "أبي رقم سباك في جدة"
+    },
+    {
+      "id": "to-ar-t-in16",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كيف أصلح المكيف؟"
+    },
+    {
+      "id": "to-ar-t-in17",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "هل بكرة عطلة رسمية؟"
+    },
+    {
+      "id": "to-ar-t-in18",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "وين شارع الورود؟"
+    },
+    {
+      "id": "to-ar-t-in19",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Where is Al-Qassim?"
+    },
+    {
+      "id": "to-ar-t-in20",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is a dental clinic?"
+    },
+    {
+      "id": "to-ar-t-in21",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How do I learn to cook?"
+    },
+    {
+      "id": "to-ar-t-in22",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-t-in23",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من هي طبيبة الأسنان؟"
+    },
+    {
+      "id": "to-ar-t-in24",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عمر الطبيبة؟"
+    },
+    {
+      "id": "to-ar-t-in25",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رسوم إرجاع المنتج؟"
+    },
+    {
+      "id": "to-ar-t-in26",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى موعد العيادة؟"
+    },
+    {
+      "id": "to-ar-t-in27",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى موعد الشحنة؟"
+    },
+    {
+      "id": "to-ar-t-in28",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم التأمين الطبي؟"
+    },
+    {
+      "id": "to-ar-t-in29",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من هي شركة الشحن؟"
+    },
+    {
+      "id": "to-ar-t-in30",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش اسم شركة الشحن؟"
+    },
+    {
+      "id": "to-ar-t-in31",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تكلفة علاج الأسنان؟"
+    },
+    {
+      "id": "to-ar-t-in32",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل عندكم فرع في مكة؟"
+    },
+    {
+      "id": "to-ar-t-in33",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل التبييض يؤلم؟"
+    },
+    {
+      "id": "to-ar-t-in34",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة جلسة التنظيف؟"
+    },
+    {
+      "id": "to-ar-t-in35",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل تفتحون في العيد؟"
+    },
+    {
+      "id": "to-ar-t-in36",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر الفلورايد للأطفال؟"
+    },
+    {
+      "id": "to-ar-t-in37",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم باقات الهدايا للشركات؟"
+    },
+    {
+      "id": "to-ar-t-in38",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم خدمة البوفيه؟"
+    },
+    {
+      "id": "to-ar-t-in39",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل عندكم بطاقات هدايا؟"
+    },
+    {
+      "id": "to-ar-t-in40",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل المطعم حلال؟"
+    },
+    {
+      "id": "to-ar-t-in41",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش طبق اليوم؟"
+    },
+    {
+      "id": "to-ar-t-in42",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم حجز الطاولة؟"
+    },
+    {
+      "id": "to-ar-t-in43",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر الاستشارة عن بعد؟"
+    },
+    {
+      "id": "to-ar-t-in44",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل فيه خصم للطلاب؟"
+    },
+    {
+      "id": "to-ar-t-in45",
+      "knowledgeBase": "ar",
+      "split": "tuning",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much are the traditional metal braces?"
+    },
+    {
+      "id": "to-ar-h-in01",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر تقويم الأسنان للأطفال؟"
+    },
+    {
+      "id": "to-ar-h-in02",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم نسبة التحمل في التأمين الطبي؟"
+    },
+    {
+      "id": "to-ar-h-in03",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "متى صلاة الجمعة في الرياض؟"
+    },
+    {
+      "id": "to-ar-h-in04",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم فريق المبيعات؟"
+    },
+    {
+      "id": "to-ar-h-in05",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر خلطة الهيل الذهبية؟"
+    },
+    {
+      "id": "to-ar-h-in06",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر باقات الهدايا للشركات؟"
+    },
+    {
+      "id": "to-ar-h-in07",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عدد موظفي خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-h-in08",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش اسم طبيبة الأطفال؟"
+    },
+    {
+      "id": "to-ar-h-in09",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة جلسات الفلورايد؟"
+    },
+    {
+      "id": "to-ar-h-in10",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى يفتح قسم العائلات؟"
+    },
+    {
+      "id": "to-ar-h-in11",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش شركات التأمين اللي تقبلونها؟"
+    },
+    {
+      "id": "to-ar-h-in12",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "متى تفتح طوارئ المستشفى؟"
+    },
+    {
+      "id": "to-ar-h-in13",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة الشحن إلى دول الخليج؟"
+    },
+    {
+      "id": "to-ar-h-in14",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم وزن علبة الهدايا؟"
+    },
+    {
+      "id": "to-ar-h-in15",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر طباعة الشعار على العلب؟"
+    },
+    {
+      "id": "to-ar-h-in16",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر سمك السلمون المشوي؟"
+    },
+    {
+      "id": "to-ar-h-in17",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل شوربة السمك فيها زبدة؟"
+    },
+    {
+      "id": "to-ar-h-in18",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة تبييض الأسنان بالليزر؟"
+    },
+    {
+      "id": "to-ar-h-in19",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "هل تنظيف الأسنان يؤلم الأطفال؟"
+    },
+    {
+      "id": "to-ar-h-in20",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عمر طبيبة الأطفال المتخصصة؟"
+    },
+    {
+      "id": "to-ar-h-in21",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من مالك مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-h-in22",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من مؤسس متجر نخلة للتمور؟"
+    },
+    {
+      "id": "to-ar-h-in23",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عدد فروع عيادة ابتسامة الندى؟"
+    },
+    {
+      "id": "to-ar-h-in24",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "وش أسماء أحياء الرياض؟"
+    },
+    {
+      "id": "to-ar-h-in25",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تستغرق الحشوة التجميلية؟"
+    },
+    {
+      "id": "to-ar-h-in26",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "كيف أحفظ السمك المشوي؟"
+    },
+    {
+      "id": "to-ar-h-in27",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى افتتح مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-h-in28",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عدد طاولات الجلسات الخارجية؟"
+    },
+    {
+      "id": "to-ar-h-in29",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش كلمة سر واي فاي المطعم؟"
+    },
+    {
+      "id": "to-ar-h-in30",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم راتب فريق المبيعات؟"
+    },
+    {
+      "id": "to-ar-h-in31",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How big is the prayer room?"
+    },
+    {
+      "id": "to-ar-h-in32",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who owns Nada Smile Dental Clinic?"
+    },
+    {
+      "id": "to-ar-h-in33",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many calories are in the Family Platter?"
+    },
+    {
+      "id": "to-ar-h-in34",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long does ClearFit Aligners treatment take?"
+    },
+    {
+      "id": "to-ar-h-in35",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "How old is the Corniche road?"
+    },
+    {
+      "id": "to-ar-h-in36",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Where are Arabic coffee beans grown?"
+    },
+    {
+      "id": "to-ar-h-in37",
+      "knowledgeBase": "ar",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What time does the Kids Meal end?"
+    },
+    {
+      "id": "to-en-h-in01",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long does a full refund take?"
+    },
+    {
+      "id": "to-en-h-in02",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I request a refund for an annual plan?"
+    },
+    {
+      "id": "to-en-h-in03",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much do extra team seats cost?"
+    },
+    {
+      "id": "to-en-h-in04",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the price of an annual plan?"
+    },
+    {
+      "id": "to-en-h-in05",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many messages are in the monthly limit?"
+    },
+    {
+      "id": "to-en-h-in06",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Which SEPA direct debit countries are supported?"
+    },
+    {
+      "id": "to-en-h-in07",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Is there a fee for Visa payments?"
+    },
+    {
+      "id": "to-en-h-in08",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many admin members can a workspace have?"
+    },
+    {
+      "id": "to-en-h-in09",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who can export invoice history?"
+    },
+    {
+      "id": "to-en-h-in10",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many agent versions can I publish?"
+    },
+    {
+      "id": "to-en-h-in11",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long is chat history stored?"
+    },
+    {
+      "id": "to-en-h-in12",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the widget script size?"
+    },
+    {
+      "id": "to-en-h-in13",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many PDF files can I upload?"
+    },
+    {
+      "id": "to-en-h-in14",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does gpt-4o cost?"
+    },
+    {
+      "id": "to-en-h-in15",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Where is the authenticator app?"
+    },
+    {
+      "id": "to-en-h-in16",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long does an email invitation last?"
+    },
+    {
+      "id": "to-en-h-in17",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When does my billing cycle start?"
+    },
+    {
+      "id": "to-en-h-in18",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What does the polite quota notice say?"
+    },
+    {
+      "id": "to-en-h-in19",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I change the widget color?"
+    },
+    {
+      "id": "to-en-h-in20",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What are your support staff hours?"
+    },
+    {
+      "id": "to-en-h-in21",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Can I merge two workspaces?"
+    },
+    {
+      "id": "to-en-h-in22",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many knowledge sources can I add?"
+    },
+    {
+      "id": "to-en-h-in23",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the maximum image upload size?"
+    },
+    {
+      "id": "to-en-h-in24",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I delete chat history?"
+    },
+    {
+      "id": "to-en-h-in25",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the agent refusal message?"
+    },
+    {
+      "id": "to-en-h-in26",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long are uploaded files kept?"
+    },
+    {
+      "id": "to-en-h-in27",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Which countries accept American Express?"
+    },
+    {
+      "id": "to-en-h-in28",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I upload a video file?"
+    },
+    {
+      "id": "to-en-h-in29",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is two-factor authentication?"
+    },
+    {
+      "id": "to-en-h-in30",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "Where is my flight invoice?"
+    },
+    {
+      "id": "to-en-h-in31",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "unrelated",
+      "question": "What is a passkey?"
+    },
+    {
+      "id": "to-en-h-in32",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who are the team members?"
+    },
+    {
+      "id": "to-en-h-in33",
+      "knowledgeBase": "en",
+      "split": "holdout",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the public chat endpoint URL?"
+    },
+    {
+      "id": "to-en-r2-in01",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does an annual plan refund cost?"
+    },
+    {
+      "id": "to-en-r2-in02",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When does my subscription renewal happen?"
+    },
+    {
+      "id": "to-en-r2-in03",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who manages knowledge sources?"
+    },
+    {
+      "id": "to-en-r2-in04",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the maximum message size?"
+    },
+    {
+      "id": "to-en-r2-in05",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many team seats per organization?"
+    },
+    {
+      "id": "to-en-r2-in06",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the monthly message quota?"
+    },
+    {
+      "id": "to-en-r2-in07",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is a team seat?"
+    },
+    {
+      "id": "to-en-r2-in08",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much are extra team seats?"
+    },
+    {
+      "id": "to-en-r2-in09",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is your billing email address?"
+    },
+    {
+      "id": "to-en-r2-in10",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the support email address?"
+    },
+    {
+      "id": "to-en-r2-in11",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who is the organization owner?"
+    },
+    {
+      "id": "to-en-r2-in12",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many workspaces per account?"
+    },
+    {
+      "id": "to-en-r2-in13",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long does a password reset take?"
+    },
+    {
+      "id": "to-en-r2-in14",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my workspace slug?"
+    },
+    {
+      "id": "to-en-r2-in15",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my forgotten email password?"
+    },
+    {
+      "id": "to-en-r2-in16",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I reset my email password?"
+    },
+    {
+      "id": "to-en-r2-in17",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many free messages per month?"
+    },
+    {
+      "id": "to-en-r2-in18",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the public chat rate limit?"
+    },
+    {
+      "id": "to-en-r2-in19",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When was the new release published?"
+    },
+    {
+      "id": "to-en-r2-in20",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Which agent version is live?"
+    },
+    {
+      "id": "to-en-r2-in21",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is a prorated credit?"
+    },
+    {
+      "id": "to-en-r2-in22",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I download a PDF invoice?"
+    },
+    {
+      "id": "to-en-r2-in23",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my account password?"
+    },
+    {
+      "id": "to-en-r2-in24",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I verify my email link?"
+    },
+    {
+      "id": "to-en-r2-in25",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Where are the uploaded files stored?"
+    },
+    {
+      "id": "to-en-r2-in26",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does human support cost?"
+    },
+    {
+      "id": "to-en-r2-in27",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my American Express limit?"
+    },
+    {
+      "id": "to-en-r2-in28",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the HTML script tag?"
+    },
+    {
+      "id": "to-en-r2-in29",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who are the organization members?"
+    },
+    {
+      "id": "to-en-r2-in30",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many knowledge files can I upload?"
+    },
+    {
+      "id": "to-ar-r2-in01",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر كشف الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in02",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-r2-in03",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "ما هو رقم شركة الشحن؟"
+    },
+    {
+      "id": "to-ar-r2-in04",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر تأجيل الموعد؟"
+    },
+    {
+      "id": "to-ar-r2-in05",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى يفتح موقع العيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in06",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من هي طبيبة أسنان الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in07",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عمر طبيبة الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in08",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رسوم خدمة التوصيل للعيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in09",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم حجز الطاولات؟"
+    },
+    {
+      "id": "to-ar-r2-in10",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رقم مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-r2-in11",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وين مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-r2-in12",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش اسم موقع العيادة الإلكتروني؟"
+    },
+    {
+      "id": "to-ar-r2-in13",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تبييض الأسنان بالمنزل؟"
+    },
+    {
+      "id": "to-ar-r2-in14",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم بطاقات التأمين الطبي؟"
+    },
+    {
+      "id": "to-ar-r2-in15",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر القهوة العربية الشقراء؟"
+    },
+    {
+      "id": "to-ar-r2-in16",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم علبة هدايا للشركات؟"
+    },
+    {
+      "id": "to-ar-r2-in17",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رسوم إلغاء الطلب؟"
+    },
+    {
+      "id": "to-ar-r2-in18",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى شهر رمضان المبارك؟"
+    },
+    {
+      "id": "to-ar-r2-in19",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم ضريبة القيمة المضافة؟"
+    },
+    {
+      "id": "to-ar-r2-in20",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى موعد وصول الشحنة؟"
+    },
+    {
+      "id": "to-ar-r2-in21",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم ساعة عمل العيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in22",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من فريق المبيعات عندكم؟"
+    },
+    {
+      "id": "to-ar-r2-in23",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش بريد خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-r2-in24",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة شحن الطلب؟"
+    },
+    {
+      "id": "to-ar-r2-in25",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تكلفة جلسات الفلورايد؟"
+    },
+    {
+      "id": "to-ar-r2-in26",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى جلسات الفلورايد للأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in27",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر حجز الطاولة؟"
+    },
+    {
+      "id": "to-ar-r2-in28",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is the free consultation deposit?"
+    },
+    {
+      "id": "to-ar-r2-in29",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much are the metal braces?"
+    },
+    {
+      "id": "to-ar-r2-in30",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is valet parking?"
+    },
+    {
+      "id": "to-ar-r2-in31",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who is the orthodontic doctor?"
+    },
+    {
+      "id": "to-ar-r2-in32",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is grilled hamour with rice?"
+    }
+  ]
+}

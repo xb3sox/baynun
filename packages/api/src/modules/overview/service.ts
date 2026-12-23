@@ -39,6 +39,7 @@ import { db } from "@workspace/db/server";
 import { resolveTimeZone } from "@workspace/shared/utils";
 
 import { getMonthlyMessageQuota } from "../billing/entitlements";
+import { isKnowledgeRefusal } from "../chat/degraded";
 import { getSlaReport } from "../inbox/sla";
 import { zonedDay } from "./performance";
 
@@ -296,7 +297,7 @@ export async function getPeriodNumbers(
     db
       .select({
         total: sql<number>`count(*)::int`,
-        refused: sql<number>`(count(*) filter (where ${message.isRefusal}))::int`,
+        refused: sql<number>`(count(*) filter (where ${isKnowledgeRefusal}))::int`,
         // Completed model replies only (issue #102): they record their
         // credits and cost. Static notices (handoff, out-of-hours, refusal
         // texts) ran no model and count neither credits nor replies here.
@@ -875,7 +876,7 @@ export async function getAgentStats(workspaceId: string, days: number) {
       .select({
         agentId: conversation.agentId,
         aiReplies: sql<number>`count(*)::int`,
-        unanswered: sql<number>`(count(*) filter (where ${message.isRefusal}))::int`,
+        unanswered: sql<number>`(count(*) filter (where ${isKnowledgeRefusal}))::int`,
       })
       .from(message)
       .innerJoin(conversation, eq(conversation.id, message.conversationId))

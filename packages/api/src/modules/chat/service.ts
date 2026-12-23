@@ -112,6 +112,7 @@ import {
   weakTurnOverride,
 } from "./clarify";
 import { deterministicClarify } from "./clarify-options";
+import { degradedMetadata } from "./degraded";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
   isDirectiveTurn,
@@ -2268,6 +2269,7 @@ async function runGroundedChatTurn(
         agentId: input.foundAgent.id,
         query,
         scoreThreshold: calibratedThreshold,
+        fallbackToText: true,
         // Every embedding counts, a dropped part's too (#617). One that
         // settles after the reply is emitted is billed in ai_cost_event but
         // absent from chat.budget, by design (owner decision on #852).
@@ -2336,6 +2338,8 @@ async function runGroundedChatTurn(
       maxDenseScore: retrieval.maxDenseScore,
       rerankMs: retrieval.rerankMs ?? 0,
       embeddingCostUsd: retrieval.embeddingCostUsd ?? 0,
+      // A search went without embeddings: full text alone (#982).
+      ...degradedMetadata(retrieval),
     },
     durationMs: retrieval.retrievalMs,
     tokenCount: { prompt: retrieval.embeddingTokens ?? 0, completion: 0 },
@@ -2406,19 +2410,26 @@ async function runGroundedChatTurn(
           message: latestUserMessage.content,
           chunks: promptChunks,
           lookUpTopic: refusal.shouldRefuse,
+          // Embeddings just failed (#982): do not wait for them again.
           searchTopic: async (query) =>
-            screenRetrievedChunks(
-              (
-                await retrieveWorkspaceChunks({
-                  workspaceId: input.workspaceId,
-                  agentId: input.foundAgent.id,
-                  query,
-                  scoreThreshold: calibratedThreshold,
-                  onEmbeddingUsage: ({ tokens, costUsd }) =>
-                    meter.add("retrieve", { promptTokens: tokens, costUsd }),
-                })
-              ).chunks,
-            ),
+            retrieval.degraded
+              ? []
+              : screenRetrievedChunks(
+                  (
+                    await retrieveWorkspaceChunks({
+                      workspaceId: input.workspaceId,
+                      agentId: input.foundAgent.id,
+                      query,
+                      scoreThreshold: calibratedThreshold,
+                      fallbackToText: true,
+                      onEmbeddingUsage: ({ tokens, costUsd }) =>
+                        meter.add("retrieve", {
+                          promptTokens: tokens,
+                          costUsd,
+                        }),
+                    })
+                  ).chunks,
+                ),
         }).catch((error: unknown) => {
           logger.error(
             { error, workspaceId: input.workspaceId, conversationId: convId },
@@ -2436,7 +2447,11 @@ async function runGroundedChatTurn(
         .values({
           conversationId: convId,
           senderType: "agent",
-          metadata: { ...replyMetadata, [CLARIFY_METADATA_KEY]: true },
+          metadata: {
+            ...replyMetadata,
+            ...degradedMetadata(retrieval),
+            [CLARIFY_METADATA_KEY]: true,
+          },
           deliveryStatus: agentReplyDelivery,
           content: question,
           isRefusal: false,
@@ -2479,7 +2494,7 @@ async function runGroundedChatTurn(
         .values({
           conversationId: convId,
           senderType: "agent",
-          metadata: replyMetadata,
+          metadata: { ...replyMetadata, ...degradedMetadata(retrieval) },
           deliveryStatus: agentReplyDelivery,
           content: refusal.refusalText,
           isRefusal: true,
@@ -2490,7 +2505,9 @@ async function runGroundedChatTurn(
       return saved;
     });
     if (stored === null) return lostTurn();
-    if (refusal.reason === "no_grounded_chunks") {
+    // Without embeddings a refusal is no knowledge gap, and recording it
+    // would reopen one the owner has resolved (#982).
+    if (refusal.reason === "no_grounded_chunks" && !retrieval.partDegraded) {
       await recordUnresolvedInquiry({
         workspaceId: input.workspaceId,
         agentId: input.foundAgent.id,
@@ -2961,7 +2978,7 @@ async function runGroundedChatTurn(
           const normalizedText = visibleText;
           // The phrase, or its translation for the customer (issue #916).
           const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
-          if (isModelRefusal) {
+          if (isModelRefusal && !retrieval.partDegraded) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
               agentId: input.foundAgent.id,
@@ -3013,6 +3030,7 @@ async function runGroundedChatTurn(
                 // #102): credits are its multiplier, cost the spend event's.
                 metadata: {
                   ...replyMetadata,
+                  ...degradedMetadata(retrieval),
                   model: answeredModel,
                   creditMultiplier: creditMultiplier(answeredModel),
                   estimatedCostUsd,

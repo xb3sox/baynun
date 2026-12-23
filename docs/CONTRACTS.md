@@ -108,6 +108,7 @@ export interface GenerateEmbeddingInput {
   texts: string[];
   model?: string;
   dimensions?: number;
+  timeoutMs?: number;
 }
 
 export interface EmbeddingResult {
@@ -130,7 +131,8 @@ export interface IEmbeddingProvider {
 ```
 
 - **Lexical Search Note:** The lexical leg uses PostgreSQL full-text search (`document_chunk.fts`, `tsvector`), so no sparse vectors are generated. Sparse BM25 vectors would only be needed for a dedicated store such as Qdrant, which is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
-- **Timeouts & Retries:** Timeout 10s; retry max 3 with exponential jitter.
+- **Timeouts & Retries:** Timeout 10s; retry max 3 with exponential jitter. With `timeoutMs` (a live reply's question, #982): that deadline, with one quick retry inside it.
+- **Outage:** `EmbeddingProviderError.outage` is set for a timeout, a rate limit, a 5xx, a broken success response or no connection, and only then may a live reply fall back to `IVectorStore.searchText`, which returns a chunk only when one passage of it holds every content word of the question, and there are at least four.
 - **Error Taxonomy:** `EmbeddingRateLimitError`, `EmbeddingContextLengthExceededError`, `EmbeddingProviderError`.
 - **Replacement Procedure:** Swap `OpenAIEmbeddingAdapter` for `OllamaEmbeddingAdapter` or `CohereEmbeddingAdapter` via configuration.
 
@@ -186,6 +188,7 @@ export interface VectorSearchResult {
 export interface IVectorStore {
   upsert(workspaceId: string, points: VectorPoint[]): Promise<void>;
   search(query: VectorSearchQuery): Promise<VectorSearchResult[]>;
+  searchText(query: TextSearchQuery): Promise<VectorSearchResult[]>;
   deleteBySource(workspaceId: string, sourceId: string): Promise<void>;
   deleteByWorkspace(workspaceId: string): Promise<void>;
 }

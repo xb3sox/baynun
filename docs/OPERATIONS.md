@@ -40,11 +40,18 @@ Don't requeue by editing `ingestion_job` in SQL: the source's status is not rese
 
 ### Runbook 2: AI provider outage
 
-1. Check the provider's status page, then the logs for failed `model.generate` spans and for embedding or retrieval errors. When embeddings are down, a turn fails before any `model.generate` span.
+1. Check the provider's status page, then the logs for failed `model.generate` spans and for embedding or retrieval errors.
 2. If an agent uses another model, the platform's chat model answers when that model fails to start. **If the platform model itself is down, there is no automatic fallback**: replies end with an error, and conversations are not handed to a person automatically.
-3. **Only if embeddings still work:** to move every agent, set `AI_CHAT_MODEL` to a model of another provider, for example `anthropic:<model>`, and redeploy web and worker. That provider's key must be set and the model must have a price (section 4). It overrides each agent's own choice. If `AI_UTILITY_MODEL` is set, change it too. Try it on staging first.
-4. Embeddings do not move with it, and almost every reply needs one. If the embedding provider is down, replies and indexing fail whatever the chat model is, and there is no switch for it (#982). Go to step 5.
+3. To move every agent, set `AI_CHAT_MODEL` to a model of another provider, for example `anthropic:<model>`, and redeploy web and worker. That provider's key must be set and the model must have a price (section 4). It overrides each agent's own choice. If `AI_UTILITY_MODEL` is set, change it too. Try it on staging first.
+4. Embeddings do not move with it. If they are down, replies use full-text search alone (see below) and indexing fails until they are back.
 5. For a long outage, post a status update and ask teams to answer from the inbox.
+
+**Embeddings down**
+
+- **Symptom:** the log warning `Query embedding failed: searched by full text only`, or `degraded` on `vector.retrieve` spans. Expect more refusals, most of all in Arabic.
+- **What happens:** after at most 3 s (with one quick retry if the first call fails fast), replies use full-text search alone. The agent answers only when the question has at least four content words and one passage holds them all; otherwise it refuses. Short questions are therefore refused, and few Arabic ones are answered. A question in the knowledge base's own words can still match a passage that does not answer it, so spot-check replies in a long outage. These refusals are not recorded as knowledge gaps or counted as unanswered. Normal search returns with the first embedding that succeeds.
+- **Triage:** read `reason` and `statusCode` in the warning. `rate_limit` that does not clear: check OpenAI credits and limits. `unavailable` with no status: check network access and `AI_BASE_URL`. Replies failing without this warning: likely a bad key, model or request (400, 401, 403, 404), which does not fall back.
+- Ingestion, evals and the release gate do not fall back.
 
 ### Runbook 3: Abuse or a flood of requests
 

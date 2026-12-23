@@ -16,7 +16,7 @@ import {
   calculateEmbeddingCostUsd,
   isMeteredEmbedding,
 } from "../chat/model-gateway";
-import { assertWorkspaceId } from "../core/contracts";
+import { assertWorkspaceId, EmbeddingProviderError } from "../core/contracts";
 import { createDefaultEmbeddingProvider } from "../knowledge/embeddings";
 import { createPgVectorStore } from "../knowledge/vector-store";
 import { createDefaultReranker, liveRerankerMode } from "./default-reranker";
@@ -26,6 +26,8 @@ import { rerankCandidateCount, resolveRerankerMode } from "./rerankers";
 
 import type { AiConfig, EmbeddingOrigin } from "../ai/provider";
 import type {
+  EmbeddingOutage,
+  GenerateEmbeddingOutput,
   IEmbeddingProvider,
   IReranker,
   IVectorStore,
@@ -34,6 +36,13 @@ import type {
 
 export const DEFAULT_RETRIEVAL_LIMIT = 5;
 export const DEFAULT_CALIBRATED_THRESHOLD = 0.25;
+/**
+ * How long a question's embedding may take, retry included, before the search
+ * goes on without it (#982). Text-only search refuses most questions, so a
+ * slow embedding is worth waiting for, even past the 1.5 s first-token
+ * target: this is for a provider that is down, not one that is slow.
+ */
+export const QUERY_EMBEDDING_TIMEOUT_MS = 3000;
 
 /**
  * The model the query is embedded with: the offline model offline, else the
@@ -130,6 +139,17 @@ export interface RetrievalOutput {
   /** The query embedding's tokens and cost (#617). */
   embeddingTokens?: number;
   embeddingCostUsd?: number;
+  /**
+   * Set when the question could not be embedded and full-text search alone
+   * found `chunks` (#982): a passage of each holds the question's every word.
+   */
+  degraded?: EmbeddingOutage["reason"];
+  /**
+   * Set by mergeRetrievals when any of a turn's searches was `degraded`, the
+   * original or a reworded part: `chunks` may lack a source, or hold one
+   * found by text alone (#982).
+   */
+  partDegraded?: EmbeddingOutage["reason"];
 }
 
 export async function retrieveWorkspaceChunks(
@@ -146,6 +166,12 @@ export async function retrieveWorkspaceChunks(
      * search that fails or is dropped later still cost it (#617).
      */
     onEmbeddingUsage?: (usage: { tokens: number; costUsd: number }) => void;
+    /**
+     * Search by full text alone when the embedding provider is down or slow
+     * (#982). Only for live replies: without it the search fails, so an
+     * evaluation or release gate never scores a degraded search as normal.
+     */
+    fallbackToText?: boolean;
   },
   deps: {
     embedder?: IEmbeddingProvider;
@@ -252,12 +278,50 @@ export async function retrieveWorkspaceChunks(
     }
   }
 
-  const embedOutput = await embedder.generateEmbeddings({
-    workspaceId,
-    texts: [input.query],
-    ...(resolvedModel ? { model: resolvedModel } : {}),
-    dimensions: resolvedDimensions ?? embedder.getDimensions(),
-  });
+  const embeddingStarted = Date.now();
+  let embedOutput: GenerateEmbeddingOutput;
+  try {
+    embedOutput = await embedder.generateEmbeddings({
+      workspaceId,
+      texts: [input.query],
+      ...(resolvedModel ? { model: resolvedModel } : {}),
+      dimensions: resolvedDimensions ?? embedder.getDimensions(),
+      ...(input.fallbackToText
+        ? { timeoutMs: QUERY_EMBEDDING_TIMEOUT_MS }
+        : {}),
+    });
+  } catch (error) {
+    const outage =
+      error instanceof EmbeddingProviderError ? error.outage : undefined;
+    if (!input.fallbackToText || !outage) throw error;
+    const embeddingMs = Date.now() - embeddingStarted;
+    // Not reranked: every chunk already holds the whole question, and the
+    // reranker may be on the provider that just failed.
+    const found = await vectorStore.searchText({
+      workspaceId,
+      agentId: input.agentId,
+      queryText: input.query,
+      limit: candidateCount,
+      scoreThreshold,
+    });
+    // The provider's message may quote its input: only the status is logged.
+    logger.warn(
+      {
+        workspaceId,
+        agentId: input.agentId,
+        ...outage,
+        embeddingMs,
+        matches: found.length,
+      },
+      "Query embedding failed: searched by full text only",
+    );
+    return {
+      chunks: demoteOutdatedChunks(found, limit),
+      retrievalMs: Date.now() - start,
+      maxDenseScore: 0,
+      degraded: outage.reason,
+    };
+  }
 
   const embeddingCostUsd = calculateEmbeddingCostUsd(
     embedOutput.model,

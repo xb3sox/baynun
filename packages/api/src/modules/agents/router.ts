@@ -73,6 +73,7 @@ import {
   assertWorkspaceStorageQuota,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
+import { isKnowledgeRefusal } from "../chat/degraded";
 import { screenRetrievedChunks } from "../chat/injection-guard";
 import { createDefaultModelGateway } from "../chat/model-gateway";
 import { buildGroundedSystemPrompt } from "../chat/prompt-builder";
@@ -1909,7 +1910,7 @@ export const agentsRouter = new Hono()
           db
             .select({
               totalAgentMessages: sql<number>`COUNT(*)::int`,
-              refusalCount: sql<number>`COUNT(*) FILTER (WHERE ${message.isRefusal})::int`,
+              refusalCount: sql<number>`COUNT(*) FILTER (WHERE ${isKnowledgeRefusal})::int`,
               avgLatencyMs: sql<number>`COALESCE(ROUND(AVG(${message.latencyMs}) FILTER (WHERE ${message.latencyMs} IS NOT NULL))::int, 0)`,
               p95LatencyMs: sql<number>`COALESCE((PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY ${message.latencyMs}) FILTER (WHERE ${message.latencyMs} IS NOT NULL))::int, 0)`,
             })
