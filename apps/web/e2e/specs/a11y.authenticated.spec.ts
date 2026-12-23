@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   checkRoute,
   findKeyboardIssues,
+  ROUTE_WALK_TIMEOUT,
   openRoute,
   pinTheme,
 } from "../helpers/a11y";
@@ -108,15 +109,22 @@ for (const { locale } of MATRIX_LOCALES) {
       await page.setViewportSize({ width, height });
       await withWorkspace(page, "keyboard", async (workspace) => {
         const routes = await seedRoutes(page, workspace);
-        test.setTimeout(routes.length * 60_000);
+        test.setTimeout(routes.length * ROUTE_WALK_TIMEOUT);
         for (const route of routes) {
-          await test.step(route.name, async () => {
-            const label = `${locale}-${name}-${route.name}`;
-            await openRoute(page, route, locale, label);
-            expect
-              .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
-              .toEqual([]);
-          });
+          await test.step(
+            route.name,
+            async () => {
+              const label = `${locale}-${name}-${route.name}`;
+              await openRoute(page, route, locale, label);
+              expect
+                .soft(
+                  await findKeyboardIssues(page),
+                  `${label} (${page.url()})`,
+                )
+                .toEqual([]);
+            },
+            { timeout: ROUTE_WALK_TIMEOUT },
+          );
         }
       });
     });
