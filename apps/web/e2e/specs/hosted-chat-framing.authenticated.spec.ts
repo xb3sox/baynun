@@ -34,7 +34,7 @@ test("hosted chat renders in an iframe on an allowed origin only", async ({
   try {
     const created = await page.request.post(
       `/api/organizations/${orgId}/agents`,
-      { data: { name: "مساعد واصل", slug: agentSlug }, headers: { origin } },
+      { data: { name: "مساعد بينون", slug: agentSlug }, headers: { origin } },
     );
     expect(created.status()).toBe(201);
     const { agent } = (await created.json()) as { agent: { id: string } };
@@ -61,7 +61,7 @@ test("hosted chat renders in an iframe on an allowed origin only", async ({
     expect(policy.ancestors).not.toContain(otherOrigin);
     const chat = page.frameLocator("iframe");
     await expect(
-      chat.getByRole("heading", { name: "مساعد واصل" }),
+      chat.getByRole("heading", { name: "مساعد بينون" }),
     ).toBeVisible();
     await expect(chat.locator("html")).toHaveAttribute("dir", "rtl");
     expect(health.errors).toEqual([]);
@@ -77,7 +77,7 @@ test("hosted chat renders in an iframe on an allowed origin only", async ({
     );
     await expect(page.locator("body")).toHaveAttribute("data-loaded", "1");
     await expect(
-      page.frameLocator("iframe").getByRole("heading", { name: "مساعد واصل" }),
+      page.frameLocator("iframe").getByRole("heading", { name: "مساعد بينون" }),
     ).toHaveCount(0);
   } finally {
     for (const server of servers) server.close();

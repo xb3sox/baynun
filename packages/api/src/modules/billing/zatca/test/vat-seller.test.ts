@@ -108,7 +108,7 @@ describe("invoice number and QR timestamp", () => {
 
 describe("sellerProfileFrom", () => {
   const complete = {
-    ZATCA_SELLER_NAME_AR: "شركة واصل للتقنية",
+    ZATCA_SELLER_NAME_AR: "شركة بينون للتقنية",
     ZATCA_SELLER_VAT_NUMBER: "310123456700003",
     ZATCA_SELLER_ADDRESS_LINE_1: "8228 طريق الملك فهد، حي العليا",
     ZATCA_SELLER_CITY: "الرياض",

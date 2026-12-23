@@ -50,7 +50,7 @@ const GOOD: Record<string, string> = {
   STRIPE_SECRET_KEY: "sk_live_stripe_fake",
   STRIPE_WEBHOOK_SECRET: "whsec_fake",
   // A live Moyasar key needs a complete ZATCA seller profile (#144).
-  ZATCA_SELLER_NAME_AR: "شركة واصل للتقنية",
+  ZATCA_SELLER_NAME_AR: "شركة بينون للتقنية",
   ZATCA_SELLER_VAT_NUMBER: "310123456700003",
   ZATCA_SELLER_ADDRESS_LINE_1: "8228 طريق الملك فهد، حي العليا",
   ZATCA_SELLER_CITY: "الرياض",
