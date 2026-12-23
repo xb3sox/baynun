@@ -8,6 +8,18 @@ import type { ITraceProvider, TraceSpanInput } from "../contracts";
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PHONE_RE =
   /(?<!\d)(?:\+\d{1,3}[\s.-]?|\d{1,3}[\s.-])?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/g;
+/** Western, Arabic-Indic and Extended Arabic-Indic digits. */
+const DIGIT = "[0-9\\u0660-\\u0669\\u06F0-\\u06F9]";
+const NEXT_DIGIT = `[ \\u00A0.()-]{0,3}${DIGIT}`;
+/**
+ * Phone numbers in any grouping (#993): international ones after `+` or
+ * `00966`, a bare `966...`, and Saudi local ones (05..., 011... to 017...).
+ * Local ones need three digits together first, so dates do not match.
+ */
+const INTERNATIONAL_PHONE_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:\\+${DIGIT}(?:${NEXT_DIGIT}){7,14}|(?:00|\u0660\u0660)?(?:966|\u0669\u0666\u0666)(?:${NEXT_DIGIT}){9,10}|[0\u0660](?:[5\u0665]${DIGIT}|[1\u0661][1-7\u0661-\u0667])(?:${NEXT_DIGIT}){7})(?![\\p{L}\\p{N}])`,
+  "gu",
+);
 const CARD_RE =
   /\b(?:\d{4}[ -]){3}\d{1,7}\b|\b(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12})\b/g;
 const SECRET_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]+)\b/gi;
@@ -17,6 +29,7 @@ export function scrubPii(text: string): string {
     .replace(SECRET_RE, "[REDACTED_TOKEN]")
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
     .replace(CARD_RE, "[REDACTED_CARD]")
+    .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]")
     .replace(PHONE_RE, "[REDACTED_PHONE]");
 }
 
