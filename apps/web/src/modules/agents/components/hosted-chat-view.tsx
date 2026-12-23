@@ -542,6 +542,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     // Buttons disappear or become disabled during a turn. Return focus
     // without scrolling the transcript, and clear only what was sent.
     composerRef.current?.focus({ preventScroll: true });
+    setEscalateError(null);
     void sendMessage({ text: value });
     if (source === "composer") setInput("");
   };
@@ -1073,7 +1074,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   placeholder={t("agents.hostedEmailPlaceholder")}
                   className="h-11 min-w-0 flex-1 basis-48 text-base sm:max-w-64 sm:text-sm"
                   value={visitorEmail}
-                  onChange={(e) => setVisitorEmail(e.target.value)}
+                  onChange={(e) => {
+                    setVisitorEmail(e.target.value);
+                    setEscalateError(null);
+                  }}
                 />
                 <Button
                   type="button"

@@ -209,6 +209,9 @@ const visitorJourney = async (
     await expect(email).toBeFocused();
     expect(sent).toEqual([]);
     await email.fill("visitor@example.com");
+    await expect(
+      first.getByText(t("agents.preChat.errors.email.invalid")),
+    ).toBeHidden();
     const [streamedRequest, escalation] = await Promise.all([
       first.waitForResponse((res) => res.url().endsWith("/chat/stream"), {
         timeout: 40000,
