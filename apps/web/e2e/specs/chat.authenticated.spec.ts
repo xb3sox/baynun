@@ -190,9 +190,25 @@ const visitorJourney = async (
     });
     await draft.fill("مسودة خاصة");
     // The email goes with the request: the field leaves once a person is asked.
-    await first
-      .getByRole("textbox", { name: t("agents.hostedEmailLabel") })
-      .fill("visitor@example.com");
+    const email = first.getByRole("textbox", {
+      name: t("agents.hostedEmailLabel"),
+    });
+    const askForPerson = first.getByRole("button", {
+      name: t("agents.talkToHuman"),
+    });
+    // A mistyped email is caught before anything is sent or stored.
+    const sent: string[] = [];
+    first.on("request", (req) => {
+      if (req.url().endsWith("/chat/stream")) sent.push(req.url());
+    });
+    await email.fill("visitor@");
+    await askForPerson.click({ timeout: 12000 });
+    await expect(email).toHaveAccessibleDescription(
+      t("agents.preChat.errors.email.invalid"),
+    );
+    await expect(email).toBeFocused();
+    expect(sent).toEqual([]);
+    await email.fill("visitor@example.com");
     const [streamedRequest, escalation] = await Promise.all([
       first.waitForResponse((res) => res.url().endsWith("/chat/stream"), {
         timeout: 40000,
@@ -200,9 +216,7 @@ const visitorJourney = async (
       first.waitForResponse((res) => res.url().endsWith("/escalate"), {
         timeout: 40000,
       }),
-      first
-        .getByRole("button", { name: t("agents.talkToHuman") })
-        .click({ timeout: 12000 }),
+      askForPerson.click({ timeout: 12000 }),
     ]);
     expect(escalation.ok()).toBe(true);
     expect(escalation.request().postDataJSON()).toMatchObject({

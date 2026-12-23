@@ -478,8 +478,13 @@ for (const {
       page,
     }) => {
       await page.setViewportSize({ width: 667, height: 260 });
-      await page.locator("header button[aria-expanded]").last().click();
       const menu = page.getByRole("dialog");
+      // A click before React hydrates the button is lost (WebKit, #971).
+      await expect(async () => {
+        if (!(await menu.isVisible()))
+          await page.locator("header button[aria-expanded]").last().click();
+        await expect(menu).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 20_000 });
       const last = menu.locator("a").last();
       await last.scrollIntoViewIfNeeded();
       await expect(last).toBeInViewport({ ratio: 1 });

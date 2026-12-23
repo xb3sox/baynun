@@ -130,6 +130,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   } | null>(null);
   const [isEscalating, setIsEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState<string | null>(null);
+  const visitorEmailRef = useRef<HTMLInputElement>(null);
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   // A reply's choices under the newest reply (tap sends the label): a
   // flow's buttons, or the AI's buttons, list or cards (issue #510).
@@ -547,8 +548,19 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   const sendDraft = () => submit(input, "composer");
   const pickSuggestion = (text: string) => submit(text, "suggestion");
 
+  const emailError = t("agents.preChat.errors.email.invalid");
+  const isEmailRefused = escalateError === emailError;
+
   const handleEscalate = async () => {
     if (isEscalating || isLoading || handling !== "ai") return;
+    // Before the first turn: a refused email would leave a request for a
+    // person that the team is never told about.
+    const email = visitorEmail.trim();
+    if (email && !z.email().safeParse(email).success) {
+      setEscalateError(emailError);
+      visitorEmailRef.current?.focus();
+      return;
+    }
     setIsEscalating(true);
     setEscalateError(null);
     try {
@@ -580,7 +592,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             },
             body: JSON.stringify({
               reason: "user_request",
-              visitorEmail: visitorEmail.trim() || undefined,
+              visitorEmail: email || undefined,
             }),
           },
         ),
@@ -770,6 +782,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
         {escalateError && (
           <div
+            id="hosted-escalate-error"
             role="alert"
             className="border-destructive/50 bg-destructive/10 text-destructive rounded-lg border px-4 py-2 text-xs"
           >
@@ -1045,6 +1058,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             {canEscalate ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Input
+                  ref={visitorEmailRef}
                   type="email"
                   name="email"
                   autoComplete="email"
@@ -1052,6 +1066,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   // direction so a localized placeholder renders correctly.
                   dir={visitorEmail ? "ltr" : undefined}
                   aria-label={t("agents.hostedEmailLabel")}
+                  aria-invalid={isEmailRefused || undefined}
+                  aria-describedby={
+                    isEmailRefused ? "hosted-escalate-error" : undefined
+                  }
                   placeholder={t("agents.hostedEmailPlaceholder")}
                   className="h-11 min-w-0 flex-1 basis-48 text-base sm:max-w-64 sm:text-sm"
                   value={visitorEmail}
