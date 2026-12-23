@@ -246,7 +246,8 @@ Also set, in test and live mode (#980):
 - **Do (Owner):** publish SPF, DKIM and DMARC for the `EMAIL_FROM` domain at the mail provider and the DNS host. **Do (Agent):** `dig +short TXT <domain>` (SPF `v=spf1`), `dig +short TXT _dmarc.<domain>` (`v=DMARC1`), `dig +short TXT <selector>._domainkey.<domain>` (selector from the owner); send one Arabic and one English template from staging to a mail tester.
 - **Evidence:** the three `dig` outputs; the two mail-tester scores (9/10 or more).
 - **Repo covers:** exact records, `dig` checks, DMARC rollout and the mail-tester steps in [`email-dns.md`](email-dns.md); templates in `packages/email/src/templates/`, SMTP settings in [`deploy.md`](deploy.md) (Environment).
-- **Missing:** the mail provider and DKIM selector: **owner to confirm**.
+- **DNS, 2026-12-23:** published for Resend on `baynun.com`: DKIM at `resend._domainkey`, SPF on `send` (through its CNAME), DMARC `v=DMARC1; p=none;`.
+- **Missing:** a `rua=mailto:` address in the DMARC record (**owner**); without it no reports arrive, so the [DMARC rollout](email-dns.md#dmarc-rollout) cannot move past `p=none`. The two mail-tester scores, which need staging.
 
 ### G26 Incident response runbook
 

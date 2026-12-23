@@ -12,7 +12,7 @@ This is the register that step 2 of the [security findings process](../runbooks/
 | -------- | ---- | ------------------ |
 | P0       | 0    | 2                  |
 | P1       | 0    | 17                 |
-| P2       | 3    | 10                 |
+| P2       | 2    | 11                 |
 
 - **Open P1:** none. #459 (inbound email webhook can be used as a mail relay) is closed by #470, #460 (XLSX) is closed by #469 and #474 (CSV) by #484.
 - **Not run yet:** the staging scan (Strix or equivalent). It needs staging (#134, blocked on the hosting decision #135). Add its findings here when it runs.
@@ -77,7 +77,7 @@ Also closed and in scope: #410 (vault secrets bound to allowed hosts, admin-only
 | PR   | Item                                                                                                                   | Sev | Issue | Status                                                                                 |
 | ---- | ---------------------------------------------------------------------------------------------------------------------- | --- | ----- | -------------------------------------------------------------------------------------- |
 | #346 | Legacy unsubscribe links are still verified with the old key (webhook secret or `BETTER_AUTH_SECRET`) until 2027-02-03 | P2  | #409  | Open, time-boxed                                                                       |
-| #325 | Two concurrent retries of one visitor message both call the model (double spend)                                       | P2  | #399  | Open                                                                                   |
+| #325 | Two concurrent retries of one visitor message both call the model (double spend)                                       | P2  | #399  | **Closed** by #450: one generation per visitor message                                 |
 | #336 | Each public widget config load runs an uncached entitlement query                                                      | P2  | n/a   | Open: bounded by the global per-IP limit; G11 measures it (config is 30 of the 50 RPS) |
 | #159 | `Trans` reads the process-global i18n instance (cross-request locale only, no data)                                    | P2  | n/a   | Accepted: no data crosses requests                                                     |
 | #363 | No fallback to the old vault and audit key labels                                                                      | P2  | #28   | Accepted: nothing is deployed, so no stored data uses the old labels                   |
