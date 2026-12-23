@@ -25,6 +25,7 @@ import {
   label,
   lead,
   message,
+  messageAttachment,
   messageFeedback,
   organization,
   unresolvedInquiry,
@@ -92,6 +93,12 @@ import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
 import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
+import {
+  agentSourcesPrefix,
+  pathsWithin,
+  purgeStoredObjects,
+  sweepStoredObjects,
+} from "../privacy/storage";
 import { retrieveWorkspaceChunks } from "../retrieval/retrieval-service";
 import { toolsRouter } from "../tools/router";
 import { isOriginAllowlisted } from "../widget/allowed-origin";
@@ -1475,6 +1482,38 @@ export const agentsRouter = new Hono()
       const agentId = c.req.param("agentId") ?? "";
       const userId = c.var.user.id;
 
+      const [existing] = await db
+        .select({ id: agent.id })
+        .from(agent)
+        .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))
+        .limit(1);
+      if (!existing) {
+        throw new HttpException(HttpStatusCode.NOT_FOUND, {
+          code: "error.not_found",
+          message: "Agent not found",
+        });
+      }
+
+      // Files first, as in a workspace erase (#997): the rows are the only
+      // record of them, so a storage failure keeps the agent for a retry.
+      const sourcesPrefix = agentSourcesPrefix(workspaceId, agentId);
+      const attachments = await db
+        .select({ path: messageAttachment.storagePath })
+        .from(messageAttachment)
+        .where(
+          and(
+            eq(messageAttachment.workspaceId, workspaceId),
+            eq(messageAttachment.agentId, agentId),
+          ),
+        );
+      await purgeStoredObjects({
+        prefixes: [sourcesPrefix],
+        paths: pathsWithin(
+          attachments.map((row) => row.path),
+          [`workspaces/${workspaceId}/conversations/`],
+        ),
+      });
+
       const deleted = await db.transaction(async (tx) => {
         const [removed] = await tx
           .delete(agent)
@@ -1503,6 +1542,9 @@ export const agentsRouter = new Hono()
 
         return removed;
       });
+
+      // An upload that raced the delete.
+      await sweepStoredObjects([sourcesPrefix], { workspaceId, agentId });
 
       return c.json({ deleted: true, agentId: deleted.id });
     },

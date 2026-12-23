@@ -21,6 +21,12 @@ export const workspaceStoragePrefixes = (workspaceId: string): string[] => [
   `${AVATAR_PATH_PREFIX}/${workspaceId}/`,
 ];
 
+/** The folder of one agent's knowledge uploads. */
+export const agentSourcesPrefix = (
+  workspaceId: string,
+  agentId: string,
+): string => `${workspaceId}/sources/${agentId}/`;
+
 /** The folder of one conversation's attachments. */
 export const conversationStoragePrefix = (
   workspaceId: string,
