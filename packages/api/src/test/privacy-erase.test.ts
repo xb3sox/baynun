@@ -130,11 +130,14 @@ import {
   verifyAuditExport,
   verifyWorkspaceAuditChain,
 } from "../modules/audit/service";
+import { uploadConversationAttachment } from "../modules/chat/attachments";
 import { eraseWorkspace } from "../modules/privacy/service";
 
 const bucket = vi.hoisted(() => ({
   objects: new Set<string>(),
   failDeletes: false,
+  /** Runs once, at the next delete: something that races it. */
+  onDelete: null as (() => Promise<void>) | null,
   listedPrefixes: [] as string[],
 }));
 
@@ -152,6 +155,9 @@ vi.mock("@workspace/storage/server", async (importOriginal) => {
     },
     deleteObject: async ({ path }: { path: string }) => {
       if (bucket.failDeletes) throw new Error("storage unavailable");
+      const race = bucket.onDelete;
+      bucket.onDelete = null;
+      await race?.();
       bucket.objects.delete(actual.storageKeySchema.parse(path));
     },
     getUploadUrl: async ({ path }: { path: string }) => ({
@@ -2622,6 +2628,11 @@ describe("stored object keys", () => {
   });
 });
 
+const VALID_PNG_BYTES = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+  "hex",
+);
+
 const agentRows = (agentId: string) =>
   db.select({ id: agent.id }).from(agent).where(eq(agent.id, agentId));
 
@@ -2682,7 +2693,7 @@ describe("agent and source delete (#997)", () => {
       ...attachments,
     ];
     for (const path of files) bucket.objects.add(path);
-    return { agentId, sourceId: source!.id, sourcePath, files };
+    return { agentId, conversationId, sourceId: source!.id, sourcePath, files };
   };
   it("deletes the agent's uploads, chat files and recordings, and no other file", async () => {
     const before = new Set(bucket.objects);
@@ -2708,6 +2719,57 @@ describe("agent and source delete (#997)", () => {
 
     expect((await call(owner, "DELETE", agentPath(agentId))).status).toBe(200);
     expect(files.filter((path) => bucket.objects.has(path))).toEqual([]);
+  });
+
+  it("deletes a chat file uploaded while the agent is being deleted", async () => {
+    const before = new Set(bucket.objects);
+    const { agentId, conversationId } = await seedAgentWithFiles();
+    const latePath = `workspaces/${workspaceA}/conversations/${conversationId}/attachments/late.png`;
+    bucket.onDelete = async () => {
+      bucket.objects.add(latePath);
+      await db.insert(messageAttachment).values({
+        workspaceId: workspaceA,
+        agentId,
+        conversationId,
+        filename: "late.png",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        sha256: "0".repeat(64),
+        storagePath: latePath,
+      });
+    };
+
+    expect((await call(owner, "DELETE", agentPath(agentId))).status).toBe(200);
+    expect(bucket.objects).toEqual(before);
+  });
+
+  it("removes a chat file whose agent was deleted during its upload", async () => {
+    const { agentId, conversationId } = await seedAgentWithFiles();
+    let uploaded = "";
+    await expect(
+      uploadConversationAttachment(
+        {
+          workspaceId: workspaceA,
+          agentId,
+          conversationId,
+          conversationStatus: "active",
+          filename: "a.png",
+          buffer: VALID_PNG_BYTES,
+          visionEnabled: false,
+          actorType: "user",
+          actorId: owner.id,
+        },
+        {
+          uploadToStorage: async (path) => {
+            uploaded = path;
+            bucket.objects.add(path);
+            await call(owner, "DELETE", agentPath(agentId));
+          },
+        },
+      ),
+    ).rejects.toThrow("message_attachment");
+    expect(uploaded).not.toBe("");
+    expect(bucket.objects.has(uploaded)).toBe(false);
   });
 
   it("touches no file of another workspace's agent", async () => {

@@ -12,7 +12,11 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
-import { getSignedUrl, getUploadUrl } from "@workspace/storage/server";
+import {
+  deleteObject,
+  getSignedUrl,
+  getUploadUrl,
+} from "@workspace/storage/server";
 
 import { env } from "../../env";
 import { assertWorkspaceSpendCap } from "../abuse/service";
@@ -585,43 +589,49 @@ export async function uploadConversationAttachment(
     { generateVisionSummary: deps.generateVisionSummary },
   );
 
-  const created = await db.transaction(async (tx) => {
-    const [saved] = await tx
-      .insert(messageAttachment)
-      .values({
-        id: attachmentId,
-        workspaceId: input.workspaceId,
-        agentId: input.agentId,
-        conversationId: input.conversationId,
-        filename: validated.sanitizedFilename,
-        mimeType: validated.mimeType,
-        sizeBytes: validated.sizeBytes,
-        sha256: validated.sha256,
-        storagePath,
-        visionSummary,
-      })
-      .returning();
-
-    await recordAuditEvent(
-      {
-        workspaceId: input.workspaceId,
-        actorType: input.actorType,
-        actorId: input.actorId,
-        action: "conversation.attachment_uploaded",
-        resourceType: "message_attachment",
-        resourceId: attachmentId,
-        diff: {
+  const created = await db
+    .transaction(async (tx) => {
+      const [saved] = await tx
+        .insert(messageAttachment)
+        .values({
+          id: attachmentId,
+          workspaceId: input.workspaceId,
+          agentId: input.agentId,
           conversationId: input.conversationId,
+          filename: validated.sanitizedFilename,
           mimeType: validated.mimeType,
           sizeBytes: validated.sizeBytes,
-          visionEnabled: input.visionEnabled,
-        },
-      },
-      tx,
-    );
+          sha256: validated.sha256,
+          storagePath,
+          visionSummary,
+        })
+        .returning();
 
-    return saved;
-  });
+      await recordAuditEvent(
+        {
+          workspaceId: input.workspaceId,
+          actorType: input.actorType,
+          actorId: input.actorId,
+          action: "conversation.attachment_uploaded",
+          resourceType: "message_attachment",
+          resourceId: attachmentId,
+          diff: {
+            conversationId: input.conversationId,
+            mimeType: validated.mimeType,
+            sizeBytes: validated.sizeBytes,
+            visionEnabled: input.visionEnabled,
+          },
+        },
+        tx,
+      );
+
+      return saved;
+    })
+    .catch(async (error: unknown) => {
+      // The chat was deleted meanwhile (#997): leave no file behind.
+      await deleteObject({ path: storagePath }).catch(() => undefined);
+      throw error;
+    });
 
   let forwardedToChatwootAt = created?.forwardedToChatwootAt ?? null;
   if (input.conversationStatus === "escalated") {
