@@ -18,7 +18,7 @@ Baynun must also run on-premise (#496), so the engine has to be open source with
 
 ## Spike
 
-Branch [`spike/501-workflow-engine`](https://github.com/xb3sox/baynun/tree/spike/501-workflow-engine) (`tooling/workflow-spike`, not merged) implements the same flow twice behind one port:
+The spike (`tooling/workflow-spike` on branch `spike/501-workflow-engine`, last commit `3185b660`, never merged) implements the same flow twice behind one port:
 
 ```ts
 interface IWorkflowEngine {
