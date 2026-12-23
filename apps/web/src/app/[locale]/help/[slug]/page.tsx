@@ -75,7 +75,7 @@ export default async function HelpCenterPage({
       {center.results && query && (
         <section aria-labelledby="help-results" className="mb-10">
           <h2 id="help-results" className="mb-3 text-lg font-semibold">
-            {t("helpCenter.results", { query })}
+            {t("helpCenter.results", { query: isolate(query) })}
           </h2>
           {center.results.length > 0 ? (
             <HelpItemList

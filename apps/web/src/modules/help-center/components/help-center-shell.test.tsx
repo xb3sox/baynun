@@ -27,5 +27,5 @@ it("keeps the business name's direction apart from the title's", async () => {
       children: null,
     }),
   );
-  expect(html).toContain("\u2068متجر\u2069 Help Center");
+  expect(html).toContain("<span>\u2068متجر\u2069 Help Center</span>");
 });

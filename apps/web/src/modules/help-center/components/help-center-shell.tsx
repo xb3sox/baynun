@@ -38,9 +38,10 @@ export async function HelpCenterShell({
             className="focus-visible:outline-ring flex items-center gap-2 self-start rounded-sm text-lg font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Icons.LifeBuoy aria-hidden className="size-5" />
-            <bdi dir="auto">
+            {/* Not `dir="auto"`: it reads the name's direction, isolated or not. */}
+            <span>
               {t("helpCenter.title", { name: isolate(workspace.name) })}
-            </bdi>
+            </span>
           </TurboLink>
           <form
             role="search"
