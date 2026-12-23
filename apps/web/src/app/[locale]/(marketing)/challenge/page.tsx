@@ -1,6 +1,7 @@
 import { numberLocale } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
+import { Table } from "@workspace/ui-web/table";
 
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
@@ -104,8 +105,8 @@ export default async function ChallengePage() {
             >
               {t("challenge.byDialectTitle")}
             </h2>
-            <div className="overflow-x-auto rounded-2xl border">
-              <table className="w-full text-start text-sm">
+            <div className="overflow-hidden rounded-2xl border">
+              <Table className="text-start">
                 <caption className="sr-only">
                   {t("challenge.tableCaption")}
                 </caption>
@@ -139,7 +140,7 @@ export default async function ChallengePage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             <p className="text-muted-foreground text-sm text-pretty">
               {t("challenge.untaggedNote")}{" "}

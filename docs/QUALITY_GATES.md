@@ -135,7 +135,8 @@ Command (app running, or let Playwright start it):
 **Token drift baseline.** A value counts as on-token when a CSS custom
 property on the page resolves to it (in the current theme); square, pill and
 circle corners are ignored. Each route's off-token values today are the
-baseline, so only new ones fail. Recording adds to the files (a late-loading
+baseline, so only new ones fail. Routes marked `skipTokens` in
+`apps/web/e2e/routes.ts` have no baseline yet and are skipped. Recording adds to the files (a late-loading
 section is in one run and not the next), so record two or three times; delete
 a file to start it over. Refresh after an intended design change, in an
 owner-approved PR:

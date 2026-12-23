@@ -1,4 +1,5 @@
 import { Icons } from "@workspace/ui-web/icons";
+import { Table } from "@workspace/ui-web/table";
 
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
@@ -114,8 +115,11 @@ export default async function SecurityPage() {
           {t("security.subProcessors.description")}
         </p>
         {SUB_PROCESSORS.length ? (
-          <div className="overflow-x-auto rounded-2xl border">
-            <table className="w-full text-start text-sm">
+          <div className="overflow-hidden rounded-2xl border">
+            <Table className="text-start">
+              <caption className="sr-only">
+                {t("security.subProcessors.title")}
+              </caption>
               <thead className="bg-muted/50">
                 <tr>
                   <th scope="col" className="p-4 text-start font-semibold">
@@ -144,7 +148,7 @@ export default async function SecurityPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         ) : (
           <p className="text-muted-foreground flex items-start gap-2 rounded-2xl border p-6 text-sm text-pretty">

@@ -72,10 +72,7 @@ interface RouteCheck {
   theme: MatrixTheme;
   viewport: string;
   route: MatrixRoute;
-  /**
-   * Fail on Latin UI text in Arabic (#357). On for the public routes; the
-   * dashboard joins once its user data is isolated in `<bdi>`.
-   */
+  /** Fail on Latin UI text in Arabic (#357). */
   checkLatin?: boolean;
   /** Token drift baseline of this test (#357), from `tokenBaseline`. */
   tokens?: ReturnType<typeof tokenBaseline>;
