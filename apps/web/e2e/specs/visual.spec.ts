@@ -17,6 +17,10 @@ import { publicRoutes } from "../routes";
 // timeout before the *-actual.png artifact is uploaded.
 test.describe.configure({ retries: 0 });
 
+// Chrome sometimes froze here while recording video (#1018). A failure still
+// saves the expected, actual and diff images.
+test.use({ video: "off" });
+
 const KEY_SCREENS = new Set(["home", "pricing", "login"]);
 // Wait for the server-rendered legal details below the navigation.
 const MARKETING_READY = "footer dl";
