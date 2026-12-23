@@ -37,8 +37,11 @@ export interface MatrixRoute {
    * the owner's approval. Every other check runs.
    */
   skipTokens?: true;
-  /** Holds a skeleton until it is scrolled near (the home waitlist form). */
-  loadsOnScroll?: true;
+  /**
+   * A section that holds skeletons until scrolled near (the home waitlist
+   * form): leave it as a visitor first sees the page, or load it first.
+   */
+  lazySection?: "leave" | "load";
   /** For a page with hardly any controls (a not-found state). */
   minTabStops?: number;
 }
@@ -95,7 +98,7 @@ const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
 
 /** Signed-out pages: marketing, docs, blog, legal and auth. */
 export const publicRoutes: readonly MatrixRoute[] = [
-  { name: "home", path: pathsConfig.index, loadsOnScroll: true },
+  { name: "home", path: pathsConfig.index, lazySection: "leave" },
   { name: "pricing", path: pathsConfig.marketing.pricing },
   { name: "contact", path: pathsConfig.marketing.contact },
   { name: "blog", path: pathsConfig.marketing.blog.index },
@@ -112,6 +115,7 @@ export const publicRoutes: readonly MatrixRoute[] = [
   { name: "update-password", path: pathsConfig.auth.updatePassword },
   { name: "auth-error", path: pathsConfig.auth.error },
   ...withoutTokens([
+    { name: "home-form", path: pathsConfig.index, lazySection: "load" },
     { name: "security", path: pathsConfig.marketing.security },
     { name: "changelog", path: pathsConfig.marketing.changelog.index },
     { name: "challenge", path: pathsConfig.marketing.challenge },

@@ -412,11 +412,29 @@ export const openRoute = async (
   const skeletons = page
     .locator("[data-slot=skeleton]")
     .filter({ visible: true });
-  if (route.loadsOnScroll) await skeletons.first().scrollIntoViewIfNeeded();
-  await expect
-    .soft(skeletons, `${label}: still loading`)
-    .toHaveCount(0, { timeout: 15_000 });
-  if (route.loadsOnScroll) await page.evaluate(() => window.scrollTo(0, 0));
+  if (route.lazySection === "load") {
+    // Again until it loads: sections above it grow as they come into view.
+    // Instant: the page's smooth scrolling never moved in WebKit's tests.
+    await expect
+      .configure({ soft: true })
+      .poll(
+        async () => {
+          await page.evaluate(() =>
+            document
+              .querySelector("[data-slot=skeleton]")
+              ?.scrollIntoView({ block: "center", behavior: "instant" }),
+          );
+          return skeletons.count();
+        },
+        { message: `${label}: section still loading`, timeout: 15_000 },
+      )
+      .toBe(0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  } else if (!route.lazySection) {
+    await expect
+      .soft(skeletons, `${label}: still loading`)
+      .toHaveCount(0, { timeout: 15_000 });
+  }
   await page.evaluate(() => document.fonts.ready);
 };
 
