@@ -21,16 +21,29 @@ describe("cards and emails in traces (#999)", () => {
     `${CARD} 055 123 4567`,
     "3782 822463 10005",
     "3782-822463-10005",
+    "4111.1111.1111.1111",
+    "4111  1111  1111  1111",
+    "4111 - 1111 - 1111 - 1111",
+    "4111\u00A01111\u00A01111\u00A01111",
+    "4111\u202F1111\u202F1111\u202F1111",
+    "\u200E4111\u200E 1111 1111 1111\u200E",
+    "٤١١١ ١١١١ ١١١١ ١١١١",
+    "٤١١١١١١١١١١١١١١١",
+    "۴۱۱۱-۱۱۱۱-۱۱۱۱-۱۱۱۱",
+    "٣٧٨٢ ٨٢٢٤٦٣ ١٠٠٠٥",
+    "بطاقتي ٤١١١ 1111 ١١١١ 1111 شكرا",
   ])("leaves no digit of %s", (text) => {
-    expect(scrubPii(text)).not.toMatch(/\d/);
+    expect(scrubPii(text)).not.toMatch(/\p{Nd}/u);
   });
 
-  it.each(["room 4111, 2 guests", "2024 2025 2026", "378 822 10"])(
-    "leaves %s alone",
-    (text) => {
-      expect(scrubPii(text)).toBe(text);
-    },
-  );
+  it.each([
+    "room 4111, 2 guests",
+    "2024 2025 2026",
+    "378 822 10",
+    "٢٠٢٤ ٢٠٢٥ ٢٠٢٦",
+  ])("leaves %s alone", (text) => {
+    expect(scrubPii(text)).toBe(text);
+  });
 
   it.each([
     ["a@b.com_x@y.com", "[REDACTED_EMAIL][REDACTED_EMAIL]"],

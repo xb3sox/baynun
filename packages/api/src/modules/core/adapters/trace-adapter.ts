@@ -14,7 +14,8 @@ const digits = (from: number, to = from) =>
   `[${from}-${to}\\u066${from}-\\u066${to}\\u06F${from}-\\u06F${to}]`;
 const DIGIT = digits(0, 9);
 /** What people type between digits, hidden direction marks included. */
-const GAP_CHARS = " \\u00A0.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E";
+const GAP_CHARS =
+  " \\u00A0\\u202F.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E";
 const GAP = `[${GAP_CHARS}]{0,3}`;
 const more = (count: string) => `(?:${GAP}${DIGIT}){${count}}`;
 const PLUS_OR_00 = `(?:\\+|${digits(0)}{2})`;
@@ -48,7 +49,15 @@ const CARD_RE =
  * whole: with a phone or a year beside it, which groups are the card's is a
  * guess, and a wrong one leaves digits visible (#999).
  */
-const NUMBER_RUN_RE = new RegExp(`\\d+(?:[+${GAP_CHARS}]{1,4}\\d+)*`, "g");
+const NUMBER_RUN_RE = new RegExp(
+  `${DIGIT}+(?:[+${GAP_CHARS}]{1,4}${DIGIT}+)*`,
+  "g",
+);
+/** A run as `CARD_RE` reads it: Western digits, one space for any gap. */
+const plainRun = (run: string) =>
+  run
+    .replace(/\p{Nd}/gu, (digit) => String(digit.charCodeAt(0) & 0xf))
+    .replace(/\D+/g, " ");
 const SECRET_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]+)\b/gi;
 
 export function scrubPii(text: string): string {
@@ -56,7 +65,7 @@ export function scrubPii(text: string): string {
     .replace(SECRET_RE, "[REDACTED_TOKEN]")
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
     .replace(NUMBER_RUN_RE, (run) =>
-      run.search(CARD_RE) === -1 ? run : "[REDACTED_CARD]",
+      plainRun(run).search(CARD_RE) === -1 ? run : "[REDACTED_CARD]",
     )
     .replace(GULF_PHONE_RE, "[REDACTED_PHONE]")
     .replace(PHONE_RE, "[REDACTED_PHONE]")
