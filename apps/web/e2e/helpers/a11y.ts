@@ -429,6 +429,10 @@ export const openRoute = async (
         { message: `${label}: section still loading`, timeout: 15_000 },
       )
       .toBe(0);
+    // The error page has no skeletons either.
+    await expect
+      .soft(page.locator("#waitlist form"), `${label}: waitlist form`)
+      .toBeVisible();
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   } else if (!route.lazySection) {
     await expect
