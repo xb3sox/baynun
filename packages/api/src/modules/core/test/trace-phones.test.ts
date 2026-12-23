@@ -37,6 +37,8 @@ describe("phone numbers in traces (#993)", () => {
     ["+966 50 123 4567 055 987 6543", "[REDACTED_PHONE] [REDACTED_PHONE]"],
     ["+971 50 123 4567 050 123 4567", "[REDACTED_PHONE] [REDACTED_PHONE]"],
     ["+49 151 23456789 050 123 4567", "[REDACTED_PHONE] [REDACTED_PHONE]"],
+    ["+1 555 123 4567 555 987 6543", "[REDACTED_PHONE] [REDACTED_PHONE]"],
+    ["+15551234567 555 987 6543", "[REDACTED_PHONE] [REDACTED_PHONE]"],
     ["+966 50 123 4567 100 SAR", "[REDACTED_PHONE] 100 SAR"],
     ["+966501234567 2 items", "[REDACTED_PHONE] 2 items"],
   ])("masks only the numbers in %s", (text, masked) => {

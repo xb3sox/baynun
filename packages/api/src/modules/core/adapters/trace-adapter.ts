@@ -32,7 +32,10 @@ const GULF_PHONE_RE = phoneRe(
   `${PLUS_OR_00}${digits(9)}${digits(7)}${digits(1)}${more("8,9")}`,
   `${PLUS_OR_00}${digits(9)}(?:${digits(6)}[58\\u0665\\u0668\\u06F5\\u06F8]|${digits(7)}${digits(3, 4)})${more("8")}`,
 );
-/** Any other number after `+`; `+3.14159` is a decimal. */
+/**
+ * Any other number after `+`; `+3.14159` is a decimal. Applied last: its
+ * length is open, so it could take the start of a number that follows.
+ */
 const INTERNATIONAL_PHONE_RE = phoneRe(
   `\\+(?!${DIGIT}\\.${DIGIT}{5})${digits(1, 9)}${more("7,14")}`,
 );
@@ -46,8 +49,8 @@ export function scrubPii(text: string): string {
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
     .replace(CARD_RE, "[REDACTED_CARD]")
     .replace(GULF_PHONE_RE, "[REDACTED_PHONE]")
-    .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]")
-    .replace(PHONE_RE, "[REDACTED_PHONE]");
+    .replace(PHONE_RE, "[REDACTED_PHONE]")
+    .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]");
 }
 
 function scrubValue(value: unknown): unknown {
