@@ -14,6 +14,8 @@ test("mobile contacts keep active filters across collapse and resize", async ({
     const toggle = page.getByRole("button", { name: /^Filters/ });
     const channel = page.locator("#contacts-channel");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // While the page streams in, a second copy can exist for a moment.
+    await expect(channel).toHaveCount(1);
     await expect(channel).toBeHidden();
     await toggle.press("Enter");
     await channel.click();
