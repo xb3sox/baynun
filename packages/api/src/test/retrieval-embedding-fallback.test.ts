@@ -262,6 +262,7 @@ describe("retrieval while embeddings are down (#982)", () => {
   it.each([
     [503, {}],
     [429, { "retry-after-ms": "200" }],
+    [429, { "retry-after": "1" }],
   ] as const)(
     "rides out one brief HTTP %s: no fallback, billed once",
     async (status, headers) => {
@@ -278,7 +279,8 @@ describe("retrieval while embeddings are down (#982)", () => {
 
   it.each([
     ["the provider asks for a longer wait", { "retry-after": "5" }, 0],
-    ["the failure itself was slow", {}, 700],
+    // Past half the deadline: no time left for a retry.
+    ["the failure itself was slow", {}, QUERY_EMBEDDING_TIMEOUT_MS / 2 + 100],
   ] as const)("falls back at once when %s", async (_case, headers, delayMs) => {
     provider.behaviour = 429;
     provider.headers = headers;
