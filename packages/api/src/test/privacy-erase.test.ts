@@ -1571,7 +1571,7 @@ async function seedWorkspace(
         sequenceNumber: 1,
         invoiceNumber: `INV-${tag}`,
         seller: {
-          legalNameAr: "واصل",
+          legalNameAr: "بينون",
           legalNameEn: "Baynun",
           vatNumber: `3${RUN_ID}${tag}`,
           crNumber: null,
@@ -1621,7 +1621,7 @@ async function seedWorkspace(
       creditNoteNumber: `INV-CN-${tag}`,
       reason: "refund",
       seller: {
-        legalNameAr: "واصل",
+        legalNameAr: "بينون",
         legalNameEn: "Baynun",
         vatNumber: `3${RUN_ID}${tag}`,
         crNumber: null,

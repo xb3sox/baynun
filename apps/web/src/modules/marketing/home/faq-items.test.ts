@@ -46,7 +46,7 @@ describe("landing FAQ", () => {
     "Your data is hosted on servers in Saudi Arabia",
     "Data is stored locally in the Kingdom",
     "نمتثل لنظام حماية البيانات الشخصية",
-    "واصل متوافق مع النظام",
+    "بينون متوافق مع النظام",
     "بياناتك محفوظة داخل المملكة",
   ])("claims guard catches %j", (sentence) => {
     expect(CLAIMS.some((claim) => claim.test(sentence))).toBe(true);
