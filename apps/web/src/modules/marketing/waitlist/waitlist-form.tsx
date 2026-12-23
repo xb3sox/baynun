@@ -85,6 +85,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
 
   return (
     <form
+      method="post"
       id={ID}
       noValidate
       onSubmit={(event) => {

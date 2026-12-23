@@ -53,6 +53,7 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
 
     return (
       <form
+        method="post"
         id="password-login-form"
         noValidate
         onSubmit={onPromise(

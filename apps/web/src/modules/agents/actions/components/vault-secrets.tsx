@@ -245,6 +245,7 @@ function SecretRow({
 
       {isEditable && (
         <form
+          method="post"
           noValidate
           className="flex flex-col gap-1"
           onSubmit={(event) => {
@@ -342,6 +343,7 @@ function NewSecretForm({ orgId }: { orgId: string }) {
   return (
     <>
       <form
+        method="post"
         noValidate
         className="grid gap-3 sm:grid-cols-2 sm:items-start"
         onSubmit={(event) => {

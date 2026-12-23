@@ -112,6 +112,7 @@ export const ForgotPasswordForm = () => {
         </motion.div>
       ) : (
         <motion.form
+          method="post"
           id="forgot-password-form"
           noValidate
           onSubmit={onPromise(

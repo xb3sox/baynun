@@ -59,6 +59,7 @@ export const MagicLinkLoginForm = memo<MagicLinkLoginFormProps>(
           </motion.div>
         ) : (
           <form
+            method="post"
             id="magic-link-login-form"
             noValidate
             onSubmit={onPromise(

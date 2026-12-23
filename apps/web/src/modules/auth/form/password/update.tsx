@@ -42,6 +42,7 @@ export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
 
   return (
     <form
+      method="post"
       id="update-password-form"
       noValidate
       onSubmit={onPromise(
