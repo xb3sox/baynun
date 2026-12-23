@@ -77,11 +77,17 @@ test("the wizard skips knowledge, resumes after a reload, and Home tracks it", a
     await expect(heading("agents.create.knowledge.title")).toBeVisible();
     expect(agentInUrl()).toBe(agentId);
 
-    // ── Skip knowledge: on to the test step, and a reload stays there. ──
-    await page
-      .getByRole("button", { name: t("agents.create.knowledge.skip") })
-      .click();
-    await expect(page).toHaveURL(/[?&]step=preview\b/);
+    // ── Skip knowledge: on to the test step, and a reload stays there. A
+    // click before hydration is lost, so click again until the step changes. ──
+    const isPreview = () => /[?&]step=preview\b/.test(page.url());
+    await expect(async () => {
+      if (!isPreview()) {
+        await page
+          .getByRole("button", { name: t("agents.create.knowledge.skip") })
+          .click({ timeout: 2_000 });
+      }
+      await expect(page).toHaveURL(/[?&]step=preview\b/, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(heading("agents.create.preview.title")).toBeVisible();
     await page.reload();
     await expect(heading("agents.create.preview.title")).toBeVisible();
