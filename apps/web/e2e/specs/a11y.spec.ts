@@ -62,23 +62,26 @@ for (const { locale, dir } of MATRIX_LOCALES) {
   }
 }
 
-// Keyboard pass (#946): Tab through every public page, both languages.
+// Keyboard pass (#946): Tab through every public page, both languages and
+// widths (#142).
 for (const { locale } of MATRIX_LOCALES) {
-  test(`${locale} public routes: every Tab stop shows focus, no trap`, async ({
-    page,
-  }) => {
-    test.setTimeout(publicRoutes.length * 60_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    for (const route of publicRoutes) {
-      await test.step(route.name, async () => {
-        const label = `${locale}-${route.name}`;
-        await openRoute(page, route, locale, label);
-        expect
-          .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
-          .toEqual([]);
-      });
-    }
-  });
+  for (const { name, width, height } of MATRIX_VIEWPORTS) {
+    test(`${locale} ${name}px public routes: every Tab stop shows focus, no trap`, async ({
+      page,
+    }) => {
+      test.setTimeout(publicRoutes.length * 60_000);
+      await page.setViewportSize({ width, height });
+      for (const route of publicRoutes) {
+        await test.step(route.name, async () => {
+          const label = `${locale}-${name}-${route.name}`;
+          await openRoute(page, route, locale, label);
+          expect
+            .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
+            .toEqual([]);
+        });
+      }
+    });
+  }
 }
 
 const HERO_CTA = { ar: "أنشئ وكيلك", en: "Create your agent" } as const;

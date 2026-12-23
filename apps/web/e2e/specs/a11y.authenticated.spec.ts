@@ -98,26 +98,29 @@ for (const { locale } of MATRIX_LOCALES) {
   }
 }
 
-// Keyboard pass (#946): Tab through every dashboard page, both languages.
+// Keyboard pass (#946): Tab through every dashboard page, both languages and
+// widths (#142).
 for (const { locale } of MATRIX_LOCALES) {
-  test(`${locale} dashboard routes: every Tab stop shows focus, no trap`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await withWorkspace(page, "keyboard", async (workspace) => {
-      const routes = await seedRoutes(page, workspace);
-      test.setTimeout(routes.length * 60_000);
-      for (const route of routes) {
-        await test.step(route.name, async () => {
-          const label = `${locale}-${route.name}`;
-          await openRoute(page, route, locale, label);
-          expect
-            .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
-            .toEqual([]);
-        });
-      }
+  for (const { name, width, height } of MATRIX_VIEWPORTS) {
+    test(`${locale} ${name}px dashboard routes: every Tab stop shows focus, no trap`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await withWorkspace(page, "keyboard", async (workspace) => {
+        const routes = await seedRoutes(page, workspace);
+        test.setTimeout(routes.length * 60_000);
+        for (const route of routes) {
+          await test.step(route.name, async () => {
+            const label = `${locale}-${name}-${route.name}`;
+            await openRoute(page, route, locale, label);
+            expect
+              .soft(await findKeyboardIssues(page), `${label} (${page.url()})`)
+              .toEqual([]);
+          });
+        }
+      });
     });
-  });
+  }
 }
 
 /**
