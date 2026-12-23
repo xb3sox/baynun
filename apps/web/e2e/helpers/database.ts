@@ -223,3 +223,67 @@ export const seedHelpArticle = async (
       (id,workspace_id,agent_id,type,name,status,content_hash,total_chunks,article_body,public_slug,published_at,updated_at)
       values (${id},${workspaceId},${agentId},'text',${title},'ready',${id},1,${body},${slug},${published ? new Date() : null},now())`;
   });
+
+/** A store's own name, as Arabic pages show it (workspace names are Latin here). */
+export const renameWorkspace = async (workspaceId: string, name: string) =>
+  withSql(async (sql) => {
+    await sql`update organization set name = ${name} where id = ${workspaceId}`;
+  });
+
+/** The id of the workspace the auth seed creates. */
+export const seedOrganizationId = async () =>
+  withSql(async (sql) => {
+    const [row] = await sql<{ id: string }[]>`
+      select id from organization where slug = 'seed-organization'`;
+    if (!row) throw new Error("seed-organization is missing: run db:seed");
+    return row.id;
+  });
+
+/**
+ * A demo link (#580) whose store has been read, as `createDemoBot` writes it:
+ * an active agent in the shared demo workspace. That workspace is never
+ * deleted, so remove both rows with `removeDemoBot`.
+ */
+export const seedReadyDemoBot = async () =>
+  withSql(async (sql) => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const agentId = `e2e-demo-agent-${suffix}`;
+    const sourceId = `e2e-demo-source-${suffix}`;
+    const token = `e2e-demo-${crypto.randomUUID()}`;
+    const domain = `e2e-${suffix}.test`;
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into agent (id, workspace_id, name, slug, status, branding,
+          suggested_prompts, updated_at)
+        values (${agentId}, 'baynun_demo', 'متجر التجربة', ${`e2e-demo-${suffix}`},
+          'active', ${tx.json({ language: "ar" })},
+          ${tx.json(["ما مدة الشحن؟", "كيف أسترجع طلبي؟"])}, now())`;
+      await tx`
+        insert into agent_version (id, agent_id, version_number, system_prompt,
+          refusal_phrase)
+        values (${`e2e-demo-version-${suffix}`}, ${agentId}, 1, 'E2E',
+          'لا أعرف')`;
+      await tx`
+        insert into data_source (id, workspace_id, agent_id, type, name,
+          status, content_hash, updated_at)
+        values (${sourceId}, 'baynun_demo', ${agentId}, 'url', ${domain},
+          'ready', ${sourceId}, now())`;
+      // Only the claim secret is stored hashed; nothing here claims the demo.
+      await tx`
+        insert into demo_bot (id, token, claim_token_hash, agent_id, store_url,
+          domain, origin, locale, expires_at)
+        values (${`e2e-demo-bot-${suffix}`}, ${token}, ${"0".repeat(64)},
+          ${agentId}, ${`https://${domain}`}, ${domain}, 'sales', 'ar',
+          now() + interval '1 day')`;
+    });
+    return token;
+  });
+
+export const removeDemoBot = async (token: string) =>
+  withSql(async (sql) => {
+    await sql`
+      with removed as (
+        delete from demo_bot where token = ${token} returning agent_id
+      )
+      delete from agent where id in (select agent_id from removed)`;
+  });

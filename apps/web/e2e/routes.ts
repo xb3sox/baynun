@@ -37,6 +37,8 @@ export interface MatrixRoute {
    * the owner's approval. Every other check runs.
    */
   skipTokens?: true;
+  /** For a page with hardly any controls (a not-found state). */
+  minTabStops?: number;
 }
 
 const cmsCollectionsDir = path.resolve(
@@ -183,5 +185,61 @@ export const dashboardRoutes = ({
     { name: "missions", path: routes.missions },
     { name: "settings-automation", path: routes.settings.automation },
     { name: "settings-integrations", path: routes.settings.integrations },
+    // Not-found only: Stripe sends its own invoices, so the selected provider
+    // never renders this page's document (#839).
+    {
+      name: "invoice-not-found",
+      path: pathsConfig.invoice(slug, "e2e-missing-invoice"),
+      minTabStops: 2,
+    },
   ]),
 ];
+
+/** Pages a visitor without a session opens: a help center and demo links. */
+export const visitorRoutes = ({
+  slug,
+  articleSlug,
+  demoToken,
+}: {
+  slug: string;
+  articleSlug: string;
+  demoToken: string;
+}): readonly MatrixRoute[] =>
+  withoutTokens([
+    { name: "help-center", path: `/help/${slug}` },
+    { name: "help-article", path: `/help/${slug}/${articleSlug}` },
+    { name: "demo-link", path: `/demo/${demoToken}`, ready: CHAT_READY },
+    {
+      name: "demo-link-not-found",
+      path: "/demo/e2e-missing-token",
+      minTabStops: 1,
+    },
+  ]);
+
+/** The admin pages, with one user and one organization for the detail pages. */
+export const adminRoutes = ({
+  userId,
+  organizationId,
+}: {
+  userId: string;
+  organizationId: string;
+}): readonly MatrixRoute[] => {
+  const { admin } = pathsConfig;
+  return withoutTokens([
+    { name: "admin-home", path: admin.index },
+    { name: "admin-users", path: admin.users.index },
+    { name: "admin-user", path: admin.users.user(userId) },
+    { name: "admin-organizations", path: admin.organizations.index },
+    {
+      name: "admin-organization",
+      path: admin.organizations.organization(organizationId),
+    },
+    { name: "admin-customers", path: admin.customers.index },
+    { name: "admin-margins", path: admin.margins.index },
+    { name: "admin-waitlist", path: admin.waitlist.index },
+    { name: "admin-demo", path: admin.demo.index },
+    { name: "admin-health", path: admin.health.index },
+    { name: "admin-cancellations", path: admin.cancellations.index },
+    { name: "admin-challenge", path: admin.challenge.index },
+  ]);
+};

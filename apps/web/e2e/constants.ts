@@ -14,6 +14,12 @@ export const e2eUser = {
     process.env.E2E_USER_PASSWORD ?? process.env.SEED_PASSWORD ?? "Pa$$w0rd",
 };
 
+/** The seeded platform admin (`role: admin`), same seed and password. */
+export const e2eAdmin = {
+  email: `${localPart}+admin@${domain ?? "baynun.test"}`,
+  password: process.env.SEED_PASSWORD ?? "Pa$$w0rd",
+};
+
 /** A fresh address on the seed domain (Mailpit catches all mail in tests). */
 export const uniqueEmail = (label: string) =>
   `${localPart}+${label}-${Date.now().toString(36)}${Math.floor(
@@ -32,6 +38,11 @@ export const localized = (pathname: string, locale: string = E2E_LOCALE) =>
 export const authStatePath = path.resolve(
   __dirname,
   ".playwright/auth/user.json",
+);
+
+export const adminStatePath = path.resolve(
+  __dirname,
+  ".playwright/auth/admin.json",
 );
 
 // Default matches docker-compose.yml (MAILPIT_WEB_PORT=18025); set MAILPIT_URL for another port.

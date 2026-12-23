@@ -176,7 +176,10 @@ export const ROUTE_WALK_TIMEOUT = 60_000;
  * the element or a near ancestor), sits off screen, or holds focus. Fails
  * with "trap" when focus never leaves the page or loops early.
  */
-export const findKeyboardIssues = async (page: Page) => {
+export const findKeyboardIssues = async (
+  page: Page,
+  minStops = MIN_TAB_STOPS,
+) => {
   const issues: string[] = [];
   let last = "the page start";
   const isFirefox =
@@ -339,7 +342,7 @@ export const findKeyboardIssues = async (page: Page) => {
 
     if (result.end) {
       // Focus never reached the page (or barely): the walk proved nothing.
-      if (stop < MIN_TAB_STOPS)
+      if (stop < minStops)
         issues.push(
           `only ${stop} Tab stops: after ${last}, focus went to ${result.on ?? result.name}`,
         );
