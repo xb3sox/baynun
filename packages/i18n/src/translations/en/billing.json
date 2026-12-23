@@ -185,6 +185,7 @@
     "subscriptionNotActive": "This subscription is no longer active.",
     "alreadyCanceled": "This subscription is already canceled.",
     "subscriptionAlreadyActive": "This workspace already has an active subscription. Change your plan from the billing portal.",
+    "refundedSubscriptionRenews": "Your refunded subscription still renews. Choose Cancel subscription on the billing page, then choose a plan.",
     "downgradeNeedsPriceReason": "The cheaper plan is offered when price is the reason.",
     "downgradeUnavailable": "A cheaper plan is no longer available for this subscription."
   },

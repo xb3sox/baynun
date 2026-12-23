@@ -2,6 +2,7 @@ import {
   BillingConfigVariant,
   BillingModel,
   BillingType,
+  SubscriptionStatus,
   findVariantById,
   isSubscriptionActive,
 } from "@workspace/billing";
@@ -11,6 +12,7 @@ import {
   getSubscriptionsByCustomerId,
   upsertOrder,
 } from "@workspace/billing/server";
+import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -20,12 +22,14 @@ import { createOrRetrieveCustomer } from "./customer";
 import {
   FOUNDING_METADATA_KEY,
   foundingCouponId,
+  isCancelledAndRefunded,
   reserveStripeFounding,
   startStripeFoundingSeat,
 } from "./founding";
 import { toPaymentStatus } from "./mappers/to-billing-status";
 import { toCheckoutMode } from "./mappers/to-checkout-mode";
 import { getPriceIdByVariantId, toVariantId } from "./price";
+import { isEndedByRefund } from "./refund-state";
 import { stripe } from "./sdk";
 import {
   getPromotionCode,
@@ -99,10 +103,20 @@ const startFoundingIfPaid = async (
   if (!variantId || session.payment_status === "unpaid") return;
   const customer = await getCustomerByExternalId(customerId);
   if (!customer) return;
+  const subscriptionId = session.subscription as string | null;
+  // A late or repeated event must not take back a released seat (#984).
+  if (
+    subscriptionId &&
+    (await isCancelledAndRefunded(
+      await stripe().subscriptions.retrieve(subscriptionId),
+    ))
+  ) {
+    return;
+  }
   await startStripeFoundingSeat({
     referenceId: customer.referenceId,
     sessionId: session.id,
-    subscriptionId: session.subscription as string | null,
+    subscriptionId,
     variantId,
     paidAt: new Date(),
   });
@@ -189,6 +203,17 @@ export const checkout = async ({
         throw new HttpException(HttpStatusCode.CONFLICT, {
           code: "billing:error.subscriptionAlreadyActive",
         });
+      }
+      // Refunded, but Stripe would still renew it (#980).
+      for (const s of subscriptions) {
+        if (
+          s.status === SubscriptionStatus.UNPAID &&
+          (await isEndedByRefund(db, s.id))
+        ) {
+          throw new HttpException(HttpStatusCode.CONFLICT, {
+            code: "billing:error.refundedSubscriptionRenews",
+          });
+        }
       }
     }
 

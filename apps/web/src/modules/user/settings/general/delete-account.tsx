@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { isSubscriptionActive } from "@workspace/billing";
+import { canSubscriptionStillBill } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
@@ -51,7 +51,7 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
   const activeSubscriptions = useMemo(
     () =>
       summary.data?.flatMap((customer) =>
-        customer.subscriptions.filter(isSubscriptionActive),
+        customer.subscriptions.filter(canSubscriptionStillBill),
       ),
     [summary.data],
   );

@@ -2,6 +2,7 @@ import {
   upsertCustomer,
   updateCustomer,
   getCustomersByReferenceId,
+  getSubscriptionsByCustomerId,
 } from "@workspace/billing/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
@@ -83,20 +84,62 @@ export const createBillingPortalSession = async (
   }
 };
 
+/**
+ * The portal's cancel page for one of the customer's subscriptions, or
+ * nothing when it has ended or is already set to cancel. Elsewhere in the
+ * portal a past due or unpaid subscription can only be paid, not cancelled:
+ * https://docs.stripe.com/customer-management#limitations
+ */
+const getCancelFlow = async (
+  customerId: string,
+  subscriptionId: string,
+  redirectUrl: string,
+): Promise<Stripe.BillingPortal.SessionCreateParams.FlowData | undefined> => {
+  const row = (await getSubscriptionsByCustomerId(customerId)).find(
+    ({ id, store }) =>
+      id === subscriptionId && store === BillingProvider.STRIPE,
+  );
+  if (!row) return undefined;
+  const subscription = await stripe().subscriptions.retrieve(row.externalId);
+  if (
+    subscription.status === "canceled" ||
+    subscription.status === "incomplete_expired" ||
+    subscription.cancel_at_period_end ||
+    subscription.cancel_at
+  ) {
+    return undefined;
+  }
+  return {
+    type: "subscription_cancel",
+    subscription_cancel: { subscription: row.externalId },
+    after_completion: {
+      type: "redirect",
+      redirect: { return_url: redirectUrl },
+    },
+  };
+};
+
 export const getBillingPortal = async ({
   redirectUrl,
   referenceId,
+  cancelSubscriptionId,
   user,
 }: GetBillingPortalPayload & { user: BillingUser }) => {
   try {
-    const { stripeCustomer } = await createOrRetrieveCustomer({
+    const { customer, stripeCustomer } = await createOrRetrieveCustomer({
       referenceId,
       email: user.email,
     });
 
+    const flow =
+      customer && cancelSubscriptionId
+        ? await getCancelFlow(customer.id, cancelSubscriptionId, redirectUrl)
+        : undefined;
+
     const { url } = await createBillingPortalSession({
       customer: stripeCustomer.id,
       return_url: redirectUrl,
+      ...(flow && { flow_data: flow }),
     });
 
     return { url };

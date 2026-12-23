@@ -285,7 +285,8 @@ async function getOwnerLastSeen(executor: Executor, now: Date) {
  * - other stores' failed orders, unless the customer bought since;
  * - subscriptions now past due or unpaid, unless a later period of the same
  *   customer superseded them (Moyasar leaves a lapsed period `past_due`
- *   after the next one is paid: the renewal sweep's `superseded()` rule).
+ *   after the next one is paid: the renewal sweep's `superseded()` rule), and
+ *   unless a refund ended them (Stripe, #980: `unpaid` until cancelled).
  */
 async function getFailedPayments(executor: Executor, now: Date) {
   const since = new Date(
@@ -338,6 +339,12 @@ async function getFailedPayments(executor: Executor, now: Date) {
             and later.status in ('active', 'trialing', 'past_due')
             and later.period_ends_at > s.period_ends_at
             and later.created_at < ${utc(now)}
+        )
+        and not exists (
+          select 1 from payment_attempt refund
+          where refund.subscription_id = s.id
+            and refund.provider = 'stripe'
+            and refund.status = 'refunded'
         )
     ) failures
     group by failures.workspace_id

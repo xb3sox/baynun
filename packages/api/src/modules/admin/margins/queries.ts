@@ -234,7 +234,8 @@ async function getMoyasarOneTime(
  * from creation (or the trial's end) to the end of the current period.
  * Only `active` and `canceled` (paid to its end) count: a `past_due`,
  * `unpaid` or `paused` row's period is not known to be paid, so it is left
- * out (understating revenue alerts early rather than late).
+ * out (understating revenue alerts early rather than late). A period ended by
+ * a refund (#980) earns nothing; the periods before it still count.
  */
 async function getSubscriptionRates(
   executor: Executor,
@@ -250,13 +251,24 @@ async function getSubscriptionRates(
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
-      s.period_ends_at as "activeTo"
+      paid.until as "activeTo"
     from subscription s
     join customer cu on cu.id = s.customer_id
+    cross join lateral (
+      select exists (
+        select 1 from payment_attempt pa
+        where pa.subscription_id = s.id and pa.status = 'refunded'
+      ) as "refunded"
+    ) r
+    cross join lateral (
+      select case when r.refunded then s.period_starts_at
+        else s.period_ends_at end as "until"
+    ) paid
     where s.store <> ${MOYASAR}
-      and s.status in ('active', 'canceled')
+      and (r.refunded or s.status in ('active', 'canceled'))
+      and paid.until > greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at))
       and greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) < ${utc(end)}
-      and s.period_ends_at > ${utc(start)}
+      and paid.until > ${utc(start)}
   `);
   return rows.flatMap((row) => {
     const priced = pricedVariant(row.variantId);

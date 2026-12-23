@@ -16,6 +16,7 @@ const {
   deletedDiscounts,
   trueUps,
   invoiceMetadata,
+  refunded,
 } = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   reserve: vi.fn<
@@ -37,6 +38,8 @@ const {
   trueUps: [] as Record<string, unknown>[],
   // Metadata Stripe holds per invoice (what `invoices.retrieve` returns).
   invoiceMetadata: new Map<string, Record<string, string>>(),
+  // Subscriptions cancelled in Stripe, their one invoice refunded.
+  refunded: new Set<string>(),
 }));
 
 vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
@@ -66,7 +69,7 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
       retrieve: (id: string) =>
         Promise.resolve({
           id,
-          status: "active",
+          status: refunded.has(id) ? "canceled" : "active",
           default_payment_method: "pm_sub",
           items: {
             data: [
@@ -84,6 +87,9 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", () => {
       },
     },
     invoices: {
+      list: async function* () {
+        yield await Promise.resolve({ id: "in_1", total: 1, amount_paid: 1 });
+      },
       create: (params: Record<string, unknown>) => {
         trueUps.push({ invoice: params });
         return Promise.resolve({ id: "in_true_up" });
@@ -125,7 +131,18 @@ vi.mock("@workspace/billing/server", () => ({
   getSubscriptionsByCustomerId: () => Promise.resolve([]),
   getOrganizationBillableSeatsCount: () => Promise.resolve(1),
   upsertOrder: () => Promise.resolve(),
-  upsertSubscription: () => Promise.resolve(),
+  upsertSubscription: () => Promise.resolve([{ id: "sub_row" }]),
+}));
+
+// No refund here (#980 has its own suite, on the real database).
+vi.mock("../../../billing/web/src/providers/stripe/refund-state", () => ({
+  lockCustomer: () => Promise.resolve([]),
+  findStoredRow: () => Promise.resolve(undefined),
+  hasRefunds: () => Promise.resolve(false),
+  hasSameLinks: () => Promise.resolve(true),
+  linkEndingRefunds: () => Promise.resolve(),
+  isEndedByRefund: () => Promise.resolve(false),
+  sumRefunds: () => Promise.resolve({ total: 1, refundedAt: 1 }),
 }));
 
 vi.mock("@workspace/db/server", () => {
@@ -209,6 +226,7 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     deletedDiscounts.length = 0;
     trueUps.length = 0;
     invoiceMetadata.clear();
+    refunded.clear();
     ownSeat.mockReset().mockResolvedValue(null);
     takeSeat.mockReset().mockResolvedValue(null);
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -371,6 +389,14 @@ describe("Founding-50 at Stripe checkout (#942)", () => {
     await checkoutStatusChangeHandler(paid);
     expect(takeSeat).not.toHaveBeenCalled();
     expect(deletedDiscounts).toEqual([]);
+  });
+
+  it("a late checkout event of a refunded, cancelled subscription takes no seat (#984)", async () => {
+    refunded.add(paid.subscription);
+    takeSeat.mockResolvedValue({ seat: 7 });
+    await checkoutStatusChangeHandler(paid);
+    expect(seatUpdates).toEqual([]);
+    expect(takeSeat).not.toHaveBeenCalled();
   });
 
   describe("true-up past the 24-month window", () => {

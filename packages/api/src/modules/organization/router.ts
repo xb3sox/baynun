@@ -238,8 +238,12 @@ export const organizationRouter = new Hono()
   .get(
     "/:id/invitations",
     validate("query", getInvitationsInputSchema),
+    // Who may invite may see the invitations, as in better-auth's own list.
     (c, next) =>
-      enforceMembership({ organizationId: c.req.param("id") })(c, next),
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { invitation: ["create"] },
+      })(c, next),
     async (c) =>
       c.json(
         await getInvitations({
