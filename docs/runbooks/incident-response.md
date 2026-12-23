@@ -1,16 +1,16 @@
 # Incident response runbook
 
-Purpose: severity levels, triage and customer messages. Last reviewed: 2026-12-15.
+Purpose: severity levels, triage and customer messages. Last reviewed: 2026-12-24.
 
-**Issue:** #705 · **Go-live gate:** G26 ([go-live](go-live.md)) · **Last reviewed:** 2026-12-12
+**Issue:** #705 · **Go-live gate:** G26 ([go-live](go-live.md)) · **Last reviewed:** 2026-12-24
 
 What the on-call person does in the first hour of an incident: how bad it is,
 who does what, which commands to run, what to tell customers in Arabic and
 English, and what to do when personal data may be exposed.
 
-Nothing here has been run on a live host yet: commands use the GCP names from
-[`deploy.md`](deploy.md#google-cloud-staging-me-central2) and Terraform
-(`infra/gcp/`), where every resource is `baynun-<env>-…`. Replace `<…>`
+Nothing here has been run on a live host yet. Commands are for the current
+hosting, [Vercel and Supabase](supabase-vercel.md); the ones for the earlier
+Google Cloud plan are in [section 8](#8-commands-for-google-cloud). Replace `<…>`
 placeholders with real values; never paste secrets or customer personal data
 into the incident channel, a GitHub issue or a status page.
 
@@ -50,13 +50,13 @@ the incident channel at the start.
 Escalation path (names are kept by the owner in the private on-call document
 from G24, not in this repo):
 
-| Step | Who                               | When                                                                                                            |
-| ---- | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                                                |
-| 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                                               |
-| 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund                                   |
-| 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible                                   |
-| 5    | Vendors                           | Google Cloud support, Stripe (Moyasar after launch), Meta (WhatsApp), the AI provider: when the fault is theirs |
+| Step | Who                               | When                                                                                                                   |
+| ---- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                                                       |
+| 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                                                      |
+| 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund                                          |
+| 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible                                          |
+| 5    | Vendors                           | Vercel and Supabase support, Stripe (Moyasar after launch), Meta (WhatsApp), the AI provider: when the fault is theirs |
 
 ## 3. First-hour checklist
 
@@ -74,65 +74,67 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    ```
 
    `/api/health` green and `/api/ready` red means the database (step 5).
-   Both red means the web service or the load balancer (step 3).
+   Both red means the web service (step 3).
 
-3. **Web service, revisions and logs** (Cloud Run, me-central2):
-
-   ```bash
-   ENV=production   # or staging
-   REGION=me-central2
-   gcloud run services describe baynun-$ENV-web --region $REGION \
-     --format='yaml(status.conditions,status.traffic,status.latestReadyRevisionName)'
-   gcloud run revisions list --service baynun-$ENV-web --region $REGION --limit 5
-   gcloud logging read \
-     'resource.type="cloud_run_revision" AND resource.labels.service_name="baynun-'$ENV'-web" AND (severity>=ERROR OR textPayload:"error" OR textPayload:"Error")' \
-     --freshness=1h --limit 50 --format='value(timestamp,severity,textPayload)'
-   ```
-
-   Plain `console` lines may not carry a severity; if the filter returns
-   nothing, open Logs Explorer on the service. Did a deploy happen just
-   before the incident? Check the revision creation times, and for staging
-   the latest `CD / Deploy staging` run in GitHub Actions.
-
-4. **Worker pool** (WhatsApp outbox, ingestion, Moyasar reconciliation):
+3. **Web service: save the logs, then read them** (Vercel). Vercel Hobby
+   keeps runtime logs for **1 hour** only (Pro: 1 day), so save them before
+   anything else, to a private place: they can hold personal data.
 
    ```bash
-   gcloud run worker-pools describe baynun-$ENV-worker --region $REGION
-   gcloud logging read \
-     'resource.labels.worker_pool_name="baynun-'$ENV'-worker" AND (textPayload:"failed" OR textPayload:"crashed" OR textPayload:"unavailable" OR textPayload:"Unhandled")' \
-     --freshness=1h --limit 50 --format='value(timestamp,textPayload)'
+   PROJECT=<vercel project>
+   vercel logs runtime --project $PROJECT --environment production \
+     --since 1h --limit 10000 --json > incident-<date>-web.jsonl
+   vercel logs runtime --project $PROJECT --environment production --query 'level:error' --since 1h
+   vercel logs requests --project $PROJECT --environment production --query 'httpStatus >= 500' --since 1h
+   vercel list $PROJECT --environment production   # recent deployments: did one happen just before the incident?
    ```
 
-   If the filter returns nothing, open Logs Explorer and pick the worker
-   pool as the resource. The alert lines are listed in go-live [Worker](go-live.md#worker)
+   Needs Vercel CLI 64 or later (`vercel --version`); older versions use other
+   options. If the last line of the saved file says `"hasMore": true`, save the
+   rest with `--next <cursor>`. The dashboard shows the same under project →
+   **Logs** and **Deployments**.
+
+4. **Worker** (WhatsApp outbox, ingestion, billing reconciliation): open its
+   container logs on the host it runs on ([options](supabase-vercel.md#6-where-the-worker-runs))
+   and save them too. The alert lines are listed in go-live [Worker](go-live.md#worker)
    (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Baynun
 worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
-   stuck means the worker is not sweeping.
+   stuck means the worker is not sweeping, or not running.
 
-5. **Cloud SQL status:**
+5. **Database** (Supabase dashboard → project `baynun`):
+   - **Paused?** A free project stops after 7 days without activity and
+     refuses connections. Restore it from the dashboard.
+   - **Logs:** kept for **1 day** on the free plan (Pro: 7 days). Export what
+     covers the incident.
+   - **Connections:** in the SQL Editor. Many `idle in transaction` rows, or a
+     total near the limit, point to the pool:
 
-   ```bash
-   gcloud sql instances describe baynun-$ENV-db --format='value(state,settings.activationPolicy)'   # expect RUNNABLE ALWAYS
-   gcloud sql operations list --instance baynun-$ENV-db --limit 5    # maintenance, restart, failover?
-   ```
+     ```sql
+     select state, count(*) from pg_stat_activity group by state order by 2 desc;
+     ```
 
-   Check connections and CPU in the console (Cloud SQL → Monitoring). Google
-   Cloud's own incidents: `https://status.cloud.google.com` (me-central2).
+   - Supabase's own incidents: `https://status.supabase.com`. Vercel's:
+     `https://www.vercel-status.com`.
 
 6. **Mitigate first, diagnose later.** If a deploy is the likely cause, roll
-   back web traffic to the previous good revision and redeploy the previous
-   worker image ([`deploy.md` rollback](deploy.md#rollback-on-gcp)):
+   the web app back and run the previous worker image again:
 
    ```bash
-   gcloud run services update-traffic baynun-$ENV-web --region $REGION --to-revisions <previous-revision>=100
-   gcloud run worker-pools deploy baynun-$ENV-worker --region $REGION --image <previous worker image>
+   vercel rollback <previous production deployment URL>
+   vercel rollback status $PROJECT
    ```
+
+   - On Hobby you can only go back **one** production deployment.
+   - A rollback brings back that deployment's old environment variables. After
+     rotating a secret, deploy again instead of rolling back.
+   - New deployments don't go live after a rollback until you run
+     `vercel promote <deployment URL>` for the fixed one.
 
    Never run a destructive migration as a rollback. A bad migration or data
    corruption follows step 3 of the go-live [Rollback
-   plan](go-live.md#rollback-plan) (on GCP with a Cloud SQL point-in-time
-   clone, see [`deploy.md`](deploy.md#rollback-on-gcp)), and is a
-   SEV1 decided by the incident lead and the owner.
+   plan](go-live.md#rollback-plan), and is a SEV1 decided by the incident lead
+   and the owner. On the Supabase free plan there is no point-in-time recovery:
+   the last `pg_dump` is all there is ([limits](supabase-vercel.md#7-free-plan-limits)).
 
 7. **Vendor checks** when the fault looks outside Baynun: Stripe dashboard (Moyasar after launch)
    (webhook deliveries), Meta WhatsApp Manager (number quality, template
@@ -198,18 +200,18 @@ backup. Always SEV1.
 - **Who decides:** the incident lead raises it; the **product owner decides**
   whether it is a notifiable breach, with counsel. Engineers do not notify
   regulators or customers on their own.
-- **Contain first:** rotate the exposed secret (new Secret Manager version
-  and redeploy), revoke the exposed link or key, close the faulty route or
+- **Contain first:** rotate the exposed secret (new value in Vercel and on the
+  worker host, then deploy both again), revoke the exposed link or key, close the faulty route or
   roll back. Do not delete logs or data to "clean up".
-- **Evidence to keep** (stored in the me-central2 project, access limited to
-  the incident team):
+- **Evidence to keep** (in private storage, access limited to the incident
+  team):
   - the timeline with UTC times, including **when Baynun became aware**;
-  - Cloud Logging entries for the affected routes and time window (export to
-    a locked bucket in me-central2 before retention removes them);
+  - Vercel, worker and Supabase logs for the affected routes and time window,
+    saved at once: Vercel Hobby deletes its logs after 1 hour (section 3);
   - audit log rows for the affected workspaces (their keyed hashes need
-    `SECRETS_ENCRYPTION_KEY` to verify, go-live G7), Cloud SQL and GCS
-    access logs;
-  - the deployed revisions and commit SHAs at the time;
+    `SECRETS_ENCRYPTION_KEY` to verify, go-live G7), database and
+    file storage access logs;
+  - the deployments and commit SHAs at the time;
   - which workspaces, data categories and approximate number of people
     were affected, and how that was measured.
 - **Notify SDAIA within 72 hours** of becoming aware, as the Saudi Personal
@@ -276,3 +278,62 @@ deploy checks) did not stop it.
 
 Every action gets a GitHub issue linked in the table; the postmortem is done
 when the table has no action without an issue.
+
+## 8. Commands for Google Cloud
+
+Only if hosting moves to the earlier Google Cloud plan
+([`deploy.md`](deploy.md#google-cloud-staging-me-central2), Terraform in
+`infra/gcp/`, resources named `baynun-<env>-…`). They replace steps 3 to 6 of
+[section 3](#3-first-hour-checklist).
+
+1. **Web service, revisions and logs** (Cloud Run, me-central2):
+
+   ```bash
+   ENV=production   # or staging
+   REGION=me-central2
+   gcloud run services describe baynun-$ENV-web --region $REGION \
+     --format='yaml(status.conditions,status.traffic,status.latestReadyRevisionName)'
+   gcloud run revisions list --service baynun-$ENV-web --region $REGION --limit 5
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND resource.labels.service_name="baynun-'$ENV'-web" AND (severity>=ERROR OR textPayload:"error" OR textPayload:"Error")' \
+     --freshness=1h --limit 50 --format='value(timestamp,severity,textPayload)'
+   ```
+
+   Plain `console` lines may not carry a severity; if the filter returns
+   nothing, open Logs Explorer on the service. Did a deploy happen just
+   before the incident? Check the revision creation times, and for staging
+   the latest `CD / Deploy staging` run in GitHub Actions.
+
+2. **Worker pool** (WhatsApp outbox, ingestion, Moyasar reconciliation):
+
+   ```bash
+   gcloud run worker-pools describe baynun-$ENV-worker --region $REGION
+   gcloud logging read \
+     'resource.labels.worker_pool_name="baynun-'$ENV'-worker" AND (textPayload:"failed" OR textPayload:"crashed" OR textPayload:"unavailable" OR textPayload:"Unhandled")' \
+     --freshness=1h --limit 50 --format='value(timestamp,textPayload)'
+   ```
+
+   If the filter returns nothing, open Logs Explorer and pick the worker
+   pool as the resource. The alert lines are listed in go-live [Worker](go-live.md#worker)
+   (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Baynun
+worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
+   stuck means the worker is not sweeping.
+
+3. **Cloud SQL status:**
+
+   ```bash
+   gcloud sql instances describe baynun-$ENV-db --format='value(state,settings.activationPolicy)'   # expect RUNNABLE ALWAYS
+   gcloud sql operations list --instance baynun-$ENV-db --limit 5    # maintenance, restart, failover?
+   ```
+
+   Check connections and CPU in the console (Cloud SQL → Monitoring). Google
+   Cloud's own incidents: `https://status.cloud.google.com` (me-central2).
+
+4. **Roll back** when a deploy is the likely cause: send web
+   traffic to the previous good revision and redeploy the previous
+   worker image ([`deploy.md` rollback](deploy.md#rollback-on-gcp)):
+
+   ```bash
+   gcloud run services update-traffic baynun-$ENV-web --region $REGION --to-revisions <previous-revision>=100
+   gcloud run worker-pools deploy baynun-$ENV-worker --region $REGION --image <previous worker image>
+   ```
