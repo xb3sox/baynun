@@ -1,6 +1,6 @@
 # Baynun — Dependency, Technology & License Evaluation
 
-Purpose: stack choices and license checks. Last reviewed: 2026-12-15.
+Purpose: stack choices and license checks. Last reviewed: 2026-12-23.
 
 **Version:** 3.0.0-draft  
 **Date:** 2026-11-05  
@@ -55,14 +55,14 @@ Per Section 4 and Section 6 of the controlling prompt, a rigorous evaluation of 
 │ Vercel AI SDK (`ai`)  │ Apache-2.0   │ Full SaaS    │ None         │ In-Process Node  │ ACCEPT    │ Native TS,   │
 │                       │              │ Permitted    │ (Permissive) │ Library          │           │ streaming-1st│
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
-│ Qdrant                │ Apache-2.0   │ Full SaaS    │ None         │ Standalone Docker│ ACCEPT    │ Native hybrid│
-│                       │              │ Permitted    │ (Permissive) │ Container        │ (Primary) │ BM25 & RRF.  │
+│ Qdrant                │ Apache-2.0   │ Full SaaS    │ None         │ Standalone Docker│ DEFER     │ Not shipped; │
+│                       │              │ Permitted    │ (Permissive) │ Container        │           │ see ADR-004. │
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
 │ Chatwoot CE           │ MIT License  │ Full SaaS    │ None (Non-EE │ Standalone Rails │ ACCEPT    │ Mature desk, │
 │                       │ (Dual-Core)  │ Permitted    │ directory)   │ Container / Cloud│           │ REST & hooks.│
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
-│ Langfuse              │ MIT License  │ Full SaaS    │ None (Non-EE │ Standalone Docker│ ACCEPT    │ OpenTelemetry│
-│                       │ (Dual-Core)  │ Permitted    │ directory)   │ Container / Cloud│           │ AI tracing.  │
+│ Langfuse              │ MIT License  │ Full SaaS    │ None (Non-EE │ Standalone Docker│ NOT       │ OTLP export  │
+│                       │ (Dual-Core)  │ Permitted    │ directory)   │ Container / Cloud│ USED      │ ships.       │
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
 │ Ragas                 │ Apache-2.0   │ Full SaaS    │ None         │ Offline Python   │ ACCEPT    │ Standard RAG │
 │                       │              │ Permitted    │ (Permissive) │ Worker / CI      │           │ Triad metrics│
@@ -73,8 +73,8 @@ Per Section 4 and Section 6 of the controlling prompt, a rigorous evaluation of 
 │ unpdf                 │ MIT License  │ Full SaaS    │ None         │ In-Process TS    │ ACCEPT    │ Zero-infra   │
 │                       │              │ Permitted    │ (Permissive) │ Library          │ (Phase 1) │ PDF parser.  │
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
-│ pgvector              │ PostgreSQL   │ Full SaaS    │ None         │ PostgreSQL       │ DEFER     │ Secondary    │
-│                       │ License      │ Permitted    │ (Permissive) │ Extension        │           │ adapter.     │
+│ pgvector              │ PostgreSQL   │ Full SaaS    │ None         │ PostgreSQL       │ ACCEPT    │ Vector store │
+│                       │ License      │ Permitted    │ (Permissive) │ Extension        │ (Shipped) │ in Postgres. │
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
 │ LangGraph             │ MIT License  │ Full SaaS    │ None         │ Library          │ DEFER     │ Cyclic graphs│
 │                       │              │ Permitted    │ (Permissive) │                  │ (Phase 4) │ for visual UI│
@@ -94,8 +94,8 @@ Per Section 4 and Section 6 of the controlling prompt, a rigorous evaluation of 
 │ LibreDesk             │ AGPL-3.0     │ RESTRICTED   │ SEVERE       │ Web Service      │ REJECT    │ AGPL network-│
 │                       │ (Copyleft)   │ FOR SAAS     │ (Network)    │                  │           │ copyleft risk│
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
-│ LangWatch             │ Apache / EE  │ Full SaaS    │ None         │ Web Service      │ REJECT    │ Redundant to │
-│                       │              │ Permitted    │              │                  │           │ Langfuse.    │
+│ LangWatch             │ Apache / EE  │ Full SaaS    │ None         │ Web Service      │ REJECT    │ Not used.    │
+│                       │              │ Permitted    │              │                  │           │              │
 ├───────────────────────┼──────────────┼──────────────┼──────────────┼──────────────────┼───────────┼──────────────┤
 │ LiteLLM               │ MIT License  │ Full SaaS    │ None         │ Python Proxy     │ REJECT    │ Adds proxy   │
 │                       │              │ Permitted    │ (Permissive) │ Container        │ (Runtime) │ latency hop. │
@@ -113,8 +113,8 @@ Per Section 4 and Section 6 of the controlling prompt, a rigorous evaluation of 
 
 ### 3.2 pgvector vs Qdrant
 
-- **Analysis:** `pgvector` operates inside PostgreSQL with transactional ACID guarantees, but `postgres:18-alpine` in `docker-compose.yml` does not compile it out-of-the-box. More critically, pgvector lacks native sparse lexical BM25 vector fusion, requiring manual `tsvector` joins. Qdrant (Apache-2.0) provides native dense + sparse BM25 hybrid search, server-side Reciprocal Rank Fusion (RRF), hard unbypassable boolean payload pre-filtering on `{ workspace_id, agent_id }`, and snapshotting.
-- **Verdict:** **ACCEPT Qdrant as Primary**. **DEFER pgvector as Secondary Fallback Adapter** in `IVectorStore`.
+- **Analysis:** `pgvector` runs inside PostgreSQL, so vectors share transactions and tenant filters with the chunk text. The lexical leg uses PostgreSQL full-text search. Qdrant (Apache-2.0) offers native hybrid search but adds a second datastore.
+- **Verdict:** **ACCEPT pgvector** (shipped: `packages/api/src/modules/knowledge/vector-store.ts`, image `pgvector/pgvector`). **DEFER Qdrant** until scale requires it ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
 
 ### 3.3 PydanticAI vs LangGraph vs Vercel AI SDK Tool Calling
 
@@ -126,14 +126,14 @@ Per Section 4 and Section 6 of the controlling prompt, a rigorous evaluation of 
 - **Analysis:** LibreDesk is licensed under **GNU Affero General Public License v3.0 (AGPL-3.0)**. Under AGPL-3.0, running the software over a network can trigger copyleft obligations requiring the operator to disclose the complete source code of the interacting application. This presents an unacceptable legal risk for a commercial SaaS product. In contrast, Chatwoot Community Edition is licensed under the permissive **MIT License** (for all code outside the proprietary `enterprise/` directory). Chatwoot has over 20,000 GitHub stars, mature mobile apps, and official REST API/webhooks.
 - **Verdict:** **ACCEPT Chatwoot Community Edition (MIT)**. **REJECT LibreDesk** due to AGPL-3.0 network copyleft risks and immature ecosystem.
 
-### 3.5 Langfuse vs Opik
+### 3.5 Tracing: OpenTelemetry, Langfuse, Opik
 
-- **Analysis:** Opik (Comet ML) is Apache-2.0, with an emerging TypeScript SDK. Langfuse is open-core MIT (core platform and TypeScript SDK are MIT), with thousands of production deployments, first-class Next.js / OpenTelemetry support, native prompt versioning, visual span waterfalls, and token cost tracking.
-- **Verdict:** **ACCEPT Langfuse (MIT)** behind `ITraceProvider`. **DEFER Opik** as an alternative OpenTelemetry exporter.
+- **Analysis:** What ships is plain OpenTelemetry behind `ITraceProvider` (`packages/api/src/modules/core/adapters/trace-adapter.ts`, `packages/api/src/lib/otel.ts`): spans are logged, and sent over OTLP when configured. No Langfuse or Opik SDK is a dependency.
+- **Verdict:** **Shipped: OpenTelemetry.** Langfuse and Opik are not used.
 
 ### 3.6 Ragas vs LangWatch
 
-- **Analysis:** LangWatch is an observability and guardrail dashboard, directly duplicating Langfuse. Ragas (Apache-2.0) is the de facto benchmark standard for quantitative RAG Triad evaluations (Context Relevance, Groundedness, Answer Relevance).
+- **Analysis:** LangWatch is an observability and guardrail dashboard. Ragas (Apache-2.0) is the de facto benchmark standard for quantitative RAG Triad evaluations (Context Relevance, Groundedness, Answer Relevance).
 - **Verdict:** **ACCEPT Ragas (Apache-2.0)** for offline/CI evaluation suites behind `IEvaluationProvider`. **REJECT LangWatch**.
 
 ### 3.7 Docling and LiteLLM Suitability

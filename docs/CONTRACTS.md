@@ -1,17 +1,14 @@
 # Baynun — Product-Owned Adapter Contracts & Interfaces
 
-Purpose: adapter interfaces the product owns. Last reviewed: 2026-12-15.
+Purpose: adapter interfaces the product owns. Last reviewed: 2026-12-23.
 
-**Version:** 1.0.0-draft  
-**Date:** 2026-11-05  
-**Status:** Approved for Phase 0 Review  
 **Package Location:** `@workspace/api/src/modules/core/contracts/`
 
 ---
 
 ## 1. Architectural Guardrails for External Integrations
 
-To prevent vendor lock-in, maintain strict tenant isolation, and ensure high testability, core domain logic never depends directly on external vendor SDKs (OpenAI, pgvector, Docling, Chatwoot, Langfuse). Every external system interacts through a product-owned TypeScript interface.
+To prevent vendor lock-in, maintain strict tenant isolation, and ensure high testability, core domain logic never depends directly on external vendor SDKs (OpenAI, pgvector, unpdf, Chatwoot, OpenTelemetry). Every external system interacts through a product-owned TypeScript interface.
 
 ### Invariants for All Contracts
 
@@ -23,6 +20,8 @@ To prevent vendor lock-in, maintain strict tenant isolation, and ensure high tes
 ---
 
 ## 2. The 8 Core Adapter Contracts
+
+The code in the contracts folder is the source of truth; the blocks below are a summary. A ninth contract, `IWebSearchProvider` (`web-search.ts`), covers web search and page reads.
 
 ```mermaid
 flowchart TD
@@ -70,6 +69,7 @@ export interface ParseDocumentInput {
   contentType: string;
   filename: string;
   maxPages?: number;
+  signal?: AbortSignal;
 }
 
 export interface ParseDocumentOutput {
@@ -87,10 +87,10 @@ export interface IDocumentParser {
 }
 ```
 
-- **Runtime Validation:** Enforces max file size (25MB default) and decompression ratio (< 20:1).
+- **Runtime Validation:** Max file size 25 MB and extracted text 50 MB. There is no compression-ratio check.
 - **Timeouts & Retries:** Timeout 60s; retry max 2 with linear backoff.
 - **Error Taxonomy:** `ParserUnsupportedFormatError`, `ParserDecompressionBombError`, `ParserTimeoutError`.
-- **Replacement Procedure:** Primary implementation in Phase 1 uses pure-TS parser (`unpdf`); upgraded to containerized Docling (`DoclingParserAdapter`) in Phase 2 by changing the bound class in `@workspace/api/src/modules/knowledge/parser.ts`.
+- **Replacement Procedure:** Default implementation is `createUnpdfDocumentParser` (`packages/api/src/modules/knowledge/parser.ts`), pure TypeScript. Another parser would implement the same interface.
 
 ---
 
@@ -148,13 +148,13 @@ Indexes document chunk vectors with mandatory workspace and agent payload filter
 export interface VectorPoint {
   id: string;
   vector: number[];
-  sparseVector?: Record<number, number>;
   payload: {
     workspaceId: string;
     agentId: string;
     sourceId: string;
     chunkId: string;
     pageNumber?: number;
+    heading?: string;
     content: string;
     createdAt: string;
   };
@@ -164,8 +164,9 @@ export interface VectorSearchQuery {
   workspaceId: string;
   agentId: string;
   denseVector: number[];
-  sparseVector?: Record<number, number>;
+  queryText?: string;
   sourceIds?: string[];
+  embeddingModel?: string;
   limit: number;
   scoreThreshold: number;
 }
@@ -173,8 +174,12 @@ export interface VectorSearchQuery {
 export interface VectorSearchResult {
   chunkId: string;
   score: number;
+  denseScore?: number;
   content: string;
   pageNumber?: number;
+  heading?: string;
+  sourceName?: string;
+  sourceDate?: string;
   sourceId: string;
 }
 
@@ -226,8 +231,8 @@ export interface IReranker {
 }
 ```
 
-- **Timeouts & Retries:** Timeout 3s; retry max 1. Fallback to raw retrieval scores on failure.
-- **Replacement Procedure:** Default is `PassThroughReranker` (calculates score from vector distance); optionally swaps to `CohereRerankerAdapter`.
+- **Timeouts:** Live replies wait 1.5s (`RERANK_TIMEOUT_MS`, `retrieval/rerank.ts`), then keep the vector order.
+- **Replacement Procedure:** `createDefaultReranker` (`retrieval/default-reranker.ts`). Off by default: `createPassThroughReranker` orders by vector score. `RETRIEVAL_RERANKER=llm|embedding` selects a model reranker.
 
 ---
 
@@ -253,15 +258,17 @@ export interface StreamGenerationInput {
   maxTokens: number;
   messages: ModelMessage[];
   systemInstructions: string;
-  onFinish?: (metrics: {
-    promptTokens: number;
-    completionTokens: number;
-    durationMs: number;
-  }) => Promise<void>;
+  abortSignal?: AbortSignal;
+  fallbackModel?: string;
+  cascadeModel?: string;
+  tools?: ToolSet;
+  maxSteps?: number;
+  // Reply checks and metering callbacks: see model-gateway.ts.
 }
 
 export interface StreamGenerationOutput {
-  stream: ReadableStream<Uint8Array>;
+  toUIMessageStreamResponse: () => Response;
+  textStream: AsyncIterable<string>;
   getMetrics: () => Promise<{
     promptTokens: number;
     completionTokens: number;
@@ -272,6 +279,7 @@ export interface StreamGenerationOutput {
 
 export interface IModelGateway {
   streamText(input: StreamGenerationInput): Promise<StreamGenerationOutput>;
+  generateText?(input: TextGenerationInput): Promise<TextGenerationOutput>;
   calculateCost(
     model: string,
     promptTokens: number,
@@ -280,8 +288,8 @@ export interface IModelGateway {
 }
 ```
 
-- **Resilience:** Automatic fallback from primary model to secondary model on HTTP 429/503.
-- **Timeouts:** TTFT timeout 5s; stream idle timeout 15s.
+- **Resilience:** `fallbackModel` answers when the call to `model` fails before streaming.
+- **Timeouts:** 45s of provider silence or 180s in total ends the turn (`chat/model-gateway.ts`).
 
 ---
 
@@ -289,7 +297,7 @@ export interface IModelGateway {
 
 #### Responsibilities
 
-Captures distributed spans, token latencies, prompt versions, retrieved chunk IDs, user feedback, and metadata without recording sensitive PII.
+Records spans (tokens, latency, model, metadata) and user feedback. Some PII patterns are scrubbed first (see below).
 
 #### Interface Contract
 
@@ -304,12 +312,13 @@ export interface TraceSpanInput {
   model?: string;
   tokenCount?: { prompt: number; completion: number };
   durationMs: number;
-  error?: Error;
+  errorMessage?: string;
 }
 
 export interface ITraceProvider {
   recordSpan(span: TraceSpanInput): Promise<void>;
   recordFeedback(
+    workspaceId: string,
     traceId: string,
     score: number,
     comment?: string,
@@ -317,8 +326,8 @@ export interface ITraceProvider {
 }
 ```
 
-- **Privacy Redaction:** Sensitive PII (emails, phone numbers, auth tokens) scrubbed before transmission.
-- **Replacement Procedure:** Default implementation is `LangfuseTraceAdapter` using OpenTelemetry standards; falls back to `ConsoleTraceAdapter` in local dev.
+- **Privacy Redaction:** Regex patterns replace emails, card numbers, some phone formats, `sk-` keys and `Bearer` tokens before a span is logged or exported (`scrubPii`). Names and other PII are not masked.
+- **Replacement Procedure:** Default implementation is `createTraceProvider` (`core/adapters/trace-adapter.ts`): it logs each span and emits an OpenTelemetry span, sent over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 ---
 
@@ -332,6 +341,7 @@ Executes automated RAG Triad evaluations (Context Relevance, Groundedness, Answe
 
 ```ts
 export interface EvaluationFixture {
+  workspaceId: string;
   id: string;
   question: string;
   retrievedContext: string[];
@@ -362,7 +372,7 @@ export interface IEvaluationProvider {
 
 #### Responsibilities
 
-Syncs customer sessions to external support platforms (Chatwoot), mirrors messages bidirectionally, transfers conversation context as private notes, and manages resolution callbacks.
+Hands a conversation to a human: the built-in inbox, Chatwoot, or a helpdesk (Zendesk, HubSpot, Freshdesk).
 
 #### Interface Contract
 
@@ -378,6 +388,7 @@ export interface EscalationHandoffInput {
   conversationId: string;
   customer: EscalationCustomer;
   recentMessages: Array<{ role: string; content: string; timestamp: Date }>;
+  attachments?: EscalationAttachment[];
   reason: "user_request" | "frustration_detected" | "unsupported_query";
 }
 
@@ -385,9 +396,13 @@ export interface EscalationHandoffOutput {
   externalConversationId: string;
   inboxId: string;
   status: "assigned" | "queued";
+  onlineAgents?: number;
+  available?: boolean;
 }
 
 export interface IEscalationProvider {
+  readonly kind?: "builtin" | "external" | "helpdesk";
+  checkAvailability(workspaceId: string): Promise<EscalationAvailability>;
   createHandoff(
     input: EscalationHandoffInput,
   ): Promise<EscalationHandoffOutput>;
@@ -395,10 +410,15 @@ export interface IEscalationProvider {
     workspaceId: string,
     externalConversationId: string,
     message: string,
+    attachments?: EscalationAttachment[],
   ): Promise<void>;
-  verifyWebhookSignature(signature: string, payload: string): boolean;
+  verifyWebhookSignature(
+    signature: string,
+    payload: string,
+    timestampHeader?: string,
+  ): boolean;
 }
 ```
 
-- **Security & Replay Defense:** Verifies cryptographic signature (`X-Chatwoot-Signature`) and enforces 5-minute timestamp validity.
-- **Replacement Procedure:** Default implementation `ChatwootEscalationAdapter`. Swappable for `ZendeskEscalationAdapter` or `IntercomEscalationAdapter`.
+- **Security & Replay Defense:** The Chatwoot webhook verifies `X-Chatwoot-Signature` (HMAC) and a 5-minute timestamp window.
+- **Replacement Procedure:** `createDefaultEscalationProvider` (`escalation/builtin-adapter.ts`) uses Chatwoot when it is fully configured, else the built-in inbox. Helpdesk adapters are in `escalation/`.

@@ -424,7 +424,7 @@ The worker (`apps/worker`, image `apps/worker/Dockerfile`) runs ingestion, the W
 - **Shutdown:** give it a stop grace period of 45 s (it drains for up to 30 s after SIGTERM). Cloud Run gives about 10 s, so `infra/gcp` sets `WORKER_DRAIN_MS=8000`.
 - **Logs** (shared console logger: plain text locally, JSON with `LOG_FORMAT=json`; errors on stderr): `Starting Baynun background ingestion worker` at start (`apps/worker/src/cli.ts`); from `apps/worker/src/index.ts`, `WhatsApp outbox swept` when the sweep did work and `Billing reconciliation pass` when reconciliation claimed rows. Alert on `Billing reconciliation failed`, `Billing reconciliation unavailable`, `WhatsApp outbox sweep failed`, `Baynun worker loop crashed` and `Unhandled promise rejection in worker`.
 - **Prove the jobs, not just the logs:** on staging, upload a knowledge file and confirm it reaches indexed; send a staff reply on a WhatsApp test conversation (simulator is off in production, so this needs the #140 number or a staging WABA test number) and confirm it leaves the outbox; with Moyasar, create a test payment and confirm reconciliation settles it.
-- **Billing:** reconciliation runs while Moyasar is the selected provider and `MOYASAR_SECRET_KEY` is set on the worker; in production the guard already refuses to start the worker without `MOYASAR_SECRET_KEY` and `MOYASAR_WEBHOOK_SECRET`. Set the same billing, ZATCA and database variables on the worker as on the web app.
+- **Billing:** reconciliation runs while Moyasar is the selected provider and `MOYASAR_SECRET_KEY` is set on the worker; with Moyasar selected, the production guard also refuses to start the worker without `MOYASAR_SECRET_KEY` and `MOYASAR_WEBHOOK_SECRET`. Set the same billing, ZATCA and database variables on the worker as on the web app.
 
 ### Load test
 
@@ -538,9 +538,9 @@ G27 evidence for the scan path: the run link, the artifact, and the register com
 
 ### Moyasar webhook
 
-> After launch (#72): use this when Moyasar is selected again. At launch the provider is Stripe (#839).
+> After launch (#72): use this when billing switches back to Moyasar. At launch the provider is Stripe (#839).
 
-1. **Provider:** Moyasar is the selected billing provider (`packages/billing/web/src/providers/selected.ts`, #261). The webhook route is `/api/billing/webhook/<provider>` (`packages/api/src/modules/billing/router.ts`), so `/api/billing/webhook/moyasar`; `STRIPE_*` settings are not read.
+1. **Provider:** the build selects Stripe today. First select Moyasar: change `selected.ts`, `index.ts` and `env.ts` in `packages/billing/web/src/providers/`. The webhook route is `/api/billing/webhook/<provider>` (`packages/api/src/modules/billing/router.ts`), so `/api/billing/webhook/moyasar`; `STRIPE_*` settings are not read.
 2. **Keys:** production build and start (web) and start (worker) require `MOYASAR_SECRET_KEY` (`sk_test_...` or `sk_live_...`) and `MOYASAR_WEBHOOK_SECRET` (16+ chars); `MOYASAR_PUBLISHABLE_KEY` is optional (`pk_test_...`/`pk_live_...`). Set them in the web build environment, the web runtime and the worker (rules: `docs/OPERATIONS.md` section 4). A live key (`sk_live_...`) is refused until the ZATCA seller profile is complete in those same places (G16).
 3. **Register the webhook:** set `MOYASAR_LOG_WEBHOOK_VERIFICATION_CODE=true` on the web app **only for the setup window**; in the Moyasar dashboard register `https://<domain>/api/billing/webhook/moyasar` with the `MOYASAR_WEBHOOK_SECRET` value as the secret token and the `payment_paid`, `payment_failed`, `payment_refunded` and `payment_voided` events; read the dashboard's verification code from the log line `[moyasar] webhook verification code: ...`, finish verification, then remove the variable and redeploy.
 4. **Sandbox run (G15):** do steps 2 and 3 on staging with Moyasar **test** keys first. Then, on production with live keys (#72), repeat them for the webhook verification only (G22).

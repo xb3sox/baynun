@@ -25,12 +25,12 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----- | --------- |
 | [README.md](../README.md)                                                                           | Getting started: install, local services, seed logins       | Eng   | current   |
 | [AGENTS.md](../AGENTS.md) · [CLAUDE.md](../CLAUDE.md) · [apps/web/AGENTS.md](../apps/web/AGENTS.md) | Rules and workflow for AI agents                            | Owner | current   |
-| [CONTRIBUTING.md](../CONTRIBUTING.md)                                                               | Engineering and contribution guide                          | Eng   | current   |
-| [ARCHITECTURE.md](../ARCHITECTURE.md)                                                               | Target architecture and system design                       | Eng   | current   |
-| [DATA_MODEL.md](../DATA_MODEL.md)                                                                   | Data model and schema conventions                           | Eng   | current   |
+| [CONTRIBUTING.md](../CONTRIBUTING.md)                                                               | Guide for human contributors                                | Eng   | current   |
+| [ARCHITECTURE.md](../ARCHITECTURE.md)                                                               | Architecture, boundaries and the reasons behind them        | Eng   | current   |
+| [DATA_MODEL.md](../DATA_MODEL.md)                                                                   | Data model rules and schema conventions                     | Eng   | current   |
 | [THREAT_MODEL.md](../THREAT_MODEL.md)                                                               | Attack surfaces and the controls in code                    | Eng   | current   |
 | [SECURITY.md](../SECURITY.md)                                                                       | Security policy, reporting and controls                     | Eng   | current   |
-| [TESTING.md](../TESTING.md)                                                                         | Test layers and evaluation strategy                         | Eng   | current   |
+| [TESTING.md](../TESTING.md)                                                                         | Test layers, where tests live and how evals run             | Eng   | current   |
 | [QUALITY_GATES.md](./QUALITY_GATES.md)                                                              | CI gates and measured baselines                             | Eng   | current   |
 | [API.md](./API.md) · [api/public-v1.yaml](./api/public-v1.yaml)                                     | REST and streaming API; public v1 OpenAPI spec              | Eng   | current   |
 | [CONTRACTS.md](./CONTRACTS.md)                                                                      | Adapter interfaces the product owns                         | Eng   | current   |

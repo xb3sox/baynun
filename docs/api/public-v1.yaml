@@ -47,8 +47,11 @@ paths:
       summary: Send a message to an agent (non-streaming)
       description: |
         Requires an API key with the `messages:send` scope (legacy keys with
-        an empty scope list have only this one). Rate-limited to 30 requests / 60s
-        per client IP and per key, plus the workspace's own limits.
+        an empty scope list have only this one). Rate-limited to 30 requests
+        / 60s per API key, plus the workspace's session (per key) and
+        workspace-wide limits. A valid key has no 30-per-IP limit; only
+        rejected keys are counted per client IP (30 / 60s). A coarse flood
+        guard allows 3,000 API-key calls / 60s per IP.
       requestBody:
         required: true
         content:
