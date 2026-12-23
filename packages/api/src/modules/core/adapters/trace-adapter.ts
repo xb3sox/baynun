@@ -15,7 +15,7 @@ const digits = (from: number, to = from) =>
 const DIGIT = digits(0, 9);
 /** What people type between digits, hidden direction marks included. */
 const GAP_CHARS =
-  " \\u00A0\\u202F.()\\-\\u2011\\u2013\\u200E\\u200F\\u202A-\\u202E";
+  " \\u00A0\\u202F.()\\-\\u2010\\u2011\\u2013\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069";
 const GAP = `[${GAP_CHARS}]{0,3}`;
 const more = (count: string) => `(?:${GAP}${DIGIT}){${count}}`;
 const PLUS_OR_00 = `(?:\\+|${digits(0)}{2})`;
@@ -58,15 +58,35 @@ const plainRun = (run: string) =>
   run
     .replace(/\p{Nd}/gu, (digit) => String(digit.charCodeAt(0) & 0xf))
     .replace(/\D+/g, " ");
+/**
+ * Unspaced cards of any brand (mada, UnionPay, JCB) by their check digit:
+ * their prefixes overlap and change, so none are listed.
+ */
+const passesLuhn = (number: string) =>
+  Array.from(number)
+    .reverse()
+    .reduce((sum, digit, index) => {
+      const value = Number(digit) * (index % 2 ? 2 : 1);
+      return sum + (value > 9 ? value - 9 : value);
+    }, 0) %
+    10 ===
+  0;
+const holdsCard = (run: string) => {
+  const plain = plainRun(run);
+  return (
+    plain.search(CARD_RE) !== -1 ||
+    // Digits of another script stuck to a card: read it without them.
+    run.search(CARD_RE) !== -1 ||
+    (plain.match(/\b\d{14,19}\b/g) ?? []).some(passesLuhn)
+  );
+};
 const SECRET_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]+)\b/gi;
 
 export function scrubPii(text: string): string {
   return text
     .replace(SECRET_RE, "[REDACTED_TOKEN]")
     .replace(EMAIL_RE, "[REDACTED_EMAIL]")
-    .replace(NUMBER_RUN_RE, (run) =>
-      plainRun(run).search(CARD_RE) === -1 ? run : "[REDACTED_CARD]",
-    )
+    .replace(NUMBER_RUN_RE, (run) => (holdsCard(run) ? "[REDACTED_CARD]" : run))
     .replace(GULF_PHONE_RE, "[REDACTED_PHONE]")
     .replace(PHONE_RE, "[REDACTED_PHONE]")
     .replace(INTERNATIONAL_PHONE_RE, "[REDACTED_PHONE]");
