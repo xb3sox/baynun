@@ -90,7 +90,7 @@ export function VoiceNumbersCard({
   const now = useNow(30_000);
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-voice" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.voice.title")}</SettingsCardTitle>
         <SettingsCardDescription>
@@ -541,7 +541,16 @@ function NumberRow({
           title={t("channels.voice.disconnectTitle", {
             number: number.phoneNumber,
           })}
-          description={t("channels.voice.disconnectBody")}
+          description={
+            t("channels.voice.disconnectBody") +
+            " " +
+            t("channels.affected", {
+              name:
+                "\u2068" +
+                (agentName ?? t("channels.whatsapp.unknownAgent")) +
+                "\u2069",
+            })
+          }
           confirmLabel={t("channels.voice.disconnect")}
           destructive
           pending={disconnect.isPending}

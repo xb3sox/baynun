@@ -33,7 +33,7 @@ export function HelpItemList({
                 className="text-muted-foreground mt-0.5 size-4 shrink-0"
               />
               <span className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium" dir="auto">
+                <span className="font-medium wrap-anywhere" dir="auto">
                   {item.title}
                 </span>
                 <span className="text-muted-foreground text-xs">

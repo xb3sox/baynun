@@ -120,13 +120,20 @@ export default async function DemoAgentsPage() {
               return (
                 <TableRow key={demo.id}>
                   <TableCell className={CELL} dir="ltr">
-                    {demo.storeUrl}
+                    <bdi>{demo.domain}</bdi>
                   </TableCell>
                   <TableCell className={CELL}>
                     {t(`admin:demo.origin.${demo.origin}`)}
                   </TableCell>
                   <TableCell className={CELL}>
-                    {date.format(demo.createdAt)}
+                    <time dateTime={demo.createdAt.toISOString()}>
+                      {date.format(demo.createdAt)}
+                    </time>
+                    <span className="text-muted-foreground mt-1 block">
+                      {t("admin:demo.expiry", {
+                        date: date.format(demo.expiresAt),
+                      })}
+                    </span>
                   </TableCell>
                   <TableCell className={CELL}>
                     <Badge
@@ -140,7 +147,9 @@ export default async function DemoAgentsPage() {
                       <CopyLinkButton
                         path={`/${locale}${demoPath(demo.token)}?utm_source=demo&utm_campaign=${demo.origin}`}
                         label={t("admin:demo.copy")}
-                        copiedLabel={t("admin:demo.copied")}
+                        copiedLabel={t("admin:demo.copiedFor", {
+                          domain: demo.domain,
+                        })}
                       />
                     ) : (
                       "-"

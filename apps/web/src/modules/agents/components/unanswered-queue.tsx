@@ -83,7 +83,9 @@ export function UnansweredQueue({ agentId }: { agentId: string }) {
     },
   });
 
-  const inquiries = inquiriesQuery.data?.inquiries ?? [];
+  const inquiries = [...(inquiriesQuery.data?.inquiries ?? [])].sort(
+    (a, b) => b.occurrenceCount - a.occurrenceCount,
+  );
   const pendingId =
     (answerMutation.isPending && answerMutation.variables?.inquiryId) ||
     (ignoreMutation.isPending && ignoreMutation.variables) ||
@@ -167,7 +169,10 @@ function InquiryItem({
   return (
     <li className="bg-card flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 font-medium break-words">
+        <p
+          id={`${answerId}-question`}
+          className="min-w-0 font-medium break-words"
+        >
           <bdi dir="auto">{inquiry.sampleQuestion}</bdi>
         </p>
         <Badge variant="secondary" className="tabular-nums">
@@ -196,6 +201,8 @@ function InquiryItem({
         </label>
         <Textarea
           id={answerId}
+          aria-describedby={`${answerId}-question`}
+          dir="auto"
           value={answer}
           maxLength={7500}
           placeholder={t("agents.unanswered.answerPlaceholder")}
@@ -210,7 +217,16 @@ function InquiryItem({
             size="sm"
             variant="outline"
             disabled={isPending}
-            onClick={onIgnore}
+            onClick={() => {
+              if (
+                window.confirm(
+                  t("agents.unanswered.confirmIgnore", {
+                    question: inquiry.sampleQuestion,
+                  }),
+                )
+              )
+                onIgnore();
+            }}
           >
             {t("agents.unanswered.ignore")}
           </Button>

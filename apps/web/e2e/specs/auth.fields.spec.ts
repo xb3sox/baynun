@@ -82,3 +82,153 @@ test("ar: typed two-factor digits keep left-to-right order", async ({
 
   expect(health.errors).toEqual([]);
 });
+
+test("ar: registration distinguishes missing and invalid values", async ({
+  page,
+}) => {
+  await page.goto(localized(pathsConfig.auth.register, "ar"));
+  const password = page.locator("#register-password");
+  await fillPasswordWhenHydrated(page, password, "abc", "إظهار كلمة المرور");
+  await password.clear();
+  const email = page.locator("#register-email");
+  const submit = page.locator("#register-form button[type='submit']");
+  await submit.click();
+  await expect(email).toHaveAccessibleDescription("أدخل بريدك الإلكتروني.");
+  await expect(email).toBeFocused();
+  await expect(page.locator("#register-password-error")).toHaveText(
+    "أدخل كلمة مرور.",
+  );
+  await email.fill("missing-domain");
+  await password.fill("abc");
+  await submit.click();
+  await expect(email).toHaveAccessibleDescription(
+    "تحقّق من صيغة البريد الإلكتروني.",
+  );
+  await expect(page.locator("#register-password-error")).toHaveText(
+    "استخدم 8 أحرف على الأقل.",
+  );
+});
+
+for (const locale of ["ar", "en"] as const) {
+  test(`${locale}: recover from an expired link without exposing the internal error`, async ({
+    page,
+  }) => {
+    const health = watchPageHealth(page);
+    await page.goto(
+      localized(pathsConfig.auth.error, locale) + "?error=internal_fixture",
+    );
+    await expect(page.locator("body")).not.toContainText("internal_fixture");
+    await expect(
+      page
+        .locator(`a[href="${localized(pathsConfig.auth.login, locale)}"]`)
+        .first(),
+    ).toBeVisible();
+    await page.goto(localized(pathsConfig.auth.updatePassword, locale));
+    await expect(page.locator("#update-password-password")).toHaveCount(0);
+    await page
+      .locator(
+        `a[href="${localized(pathsConfig.auth.forgotPassword, locale)}"]`,
+      )
+      .first()
+      .click();
+    await expect(page.locator("#forgot-password-email")).toBeVisible();
+    expect(health.errors).toEqual([]);
+  });
+}
+
+test("correct the reset address without resending to the same inbox", async ({
+  page,
+}) => {
+  const health = watchPageHealth(page);
+  let requests = 0;
+  await page.route("**/api/auth/request-password-reset*", async (route) => {
+    requests++;
+    await route.fulfill({ json: { status: true, message: "OK" } });
+  });
+  await page.goto(localized(pathsConfig.auth.forgotPassword, "en"));
+  const email = page.locator("#forgot-password-email");
+  const submit = page.locator("#forgot-password-form button[type=submit]");
+  await email.fill("first@example.com");
+  await submit.click();
+  await expect(
+    page.getByText("first@example.com", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit email" }).click();
+  await expect(email).toHaveValue("first@example.com");
+  await expect(submit).toBeDisabled();
+  await email.fill("second@example.com");
+  await submit.click();
+  await expect(
+    page.getByText("second@example.com", { exact: true }),
+  ).toBeVisible();
+  expect(requests).toBe(2);
+  expect(health.errors).toEqual([]);
+});
+
+test("Arabic sign-in methods fit a narrow screen and support keyboard selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(localized(pathsConfig.auth.login, "ar"));
+  const methods = page.getByRole("tablist").getByRole("tab");
+  const password = methods.first();
+  await expect(password).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => document.fonts.ready);
+  const sizes = await methods.evaluateAll((tabs) =>
+    tabs.map((tab) => ({
+      height: tab.getBoundingClientRect().height,
+      fits:
+        tab.scrollWidth <= tab.clientWidth &&
+        tab.scrollHeight <= tab.clientHeight,
+    })),
+  );
+  expect(sizes.length).toBeGreaterThan(1);
+  for (const { height, fits } of sizes) {
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(fits).toBe(true);
+  }
+
+  // Let consent and hydration finish before moving focus within the tablist.
+  await fillPasswordWhenHydrated(
+    page,
+    page.locator("#password-login-password"),
+    "placeholder-only",
+    "إظهار كلمة المرور",
+  );
+  await password.click();
+  await password.press("End");
+  await expect(methods.last()).toBeFocused();
+  await methods.last().press("Enter");
+  await expect(methods.last()).toHaveAttribute("aria-selected", "true");
+  await expect(password).toHaveAttribute("aria-selected", "false");
+});
+
+for (const [locale, show, hide] of [
+  ["ar", "إظهار كلمة المرور", "إخفاء كلمة المرور"],
+  ["en", "Show password", "Hide password"],
+] as const) {
+  test(`${locale}: clearing a visible password masks the next entry`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.goto(localized(pathsConfig.auth.login, locale));
+    const input = page.locator("#password-login-password");
+    const toggle = page.getByRole("button", { name: show, exact: true });
+    await fillPasswordWhenHydrated(page, input, "sample", show);
+    await expect(toggle).toHaveAttribute(
+      "aria-controls",
+      "password-login-password",
+    );
+    await toggle.press("Enter");
+    await expect(input).toHaveAttribute("type", "text");
+    await expect(
+      page.getByRole("button", { name: hide, exact: true }),
+    ).toBeVisible();
+    await input.clear();
+    await expect(toggle).toBeDisabled();
+    await input.fill("different");
+    await expect(input).toHaveAttribute("type", "password");
+    await expect(toggle).toBeEnabled();
+  });
+}

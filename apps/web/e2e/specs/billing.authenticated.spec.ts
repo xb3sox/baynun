@@ -23,16 +23,40 @@ test("workspace billing settings show the plan picker, no template plans", async
     const health = watchPageHealth(page);
     const { billing } = pathsConfig.dashboard.organization(slug).settings;
     await page.goto(localized(billing));
+    // A new workspace may be on a trial. Always check the allowance
+    // enforced for this workspace, including when the trial has ended.
+    const list = await page.request.get("/api/auth/organization/list");
+    const orgs = (await list.json()) as { id: string; slug: string }[];
+    const id = orgs.find((org) => org.slug === slug)?.id;
+    expect(id).toBeTruthy();
+    const response = await page.request.get("/api/billing/entitlements", {
+      params: { referenceId: id ?? "" },
+    });
+    expect(response.ok()).toBe(true);
+    const { limits, trial } = (await response.json()) as {
+      limits: {
+        maxAgents: number;
+        maxMonthlyMessages: number;
+        maxSourcesPerAgent: number;
+        maxStorageBytes: number;
+      };
+      trial: { isActive: boolean } | null;
+    };
+    const card = page.getByTestId("billing-empty");
     await expect(
-      page.getByText("Billing is not enabled yet", { exact: true }),
+      card.getByText(
+        trial?.isActive ? "Current trial limits" : "Billing is not enabled yet",
+        { exact: true },
+      ),
     ).toBeVisible();
+    if (trial?.isActive) await expect(card).toContainText("Your trial ends on");
     for (const limit of [
-      "Up to 3 agents",
-      "Up to 100 AI credits per month",
-      "Up to 20 knowledge sources per agent",
-      "Up to 25 MB of storage",
+      `Up to ${limits.maxAgents} agents`,
+      `Up to ${limits.maxMonthlyMessages} AI credits per month`,
+      `Up to ${limits.maxSourcesPerAgent} knowledge sources per agent`,
+      `Up to ${Math.round(limits.maxStorageBytes / 1024 / 1024)} MB of storage`,
     ]) {
-      await expect(page.getByText(limit)).toBeVisible();
+      await expect(card.getByText(limit)).toBeVisible();
     }
 
     // Stripe is the selected provider (#839): Stripe sends the invoices and

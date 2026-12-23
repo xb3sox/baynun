@@ -6,6 +6,7 @@ import {
   getPublishedItem,
   helpCenterQuerySchema,
   listPublishedItems,
+  publicSupportSlug,
   notFoundError,
   searchPublishedItems,
 } from "./help-center";
@@ -36,6 +37,8 @@ export const helpCenterRouter = new Hono()
         workspace: { name: workspace.name, slug: workspace.slug },
         articles,
         results,
+        supportSlug:
+          results?.length === 0 ? await publicSupportSlug(workspace.id) : null,
       });
     },
   )
@@ -54,5 +57,6 @@ export const helpCenterRouter = new Hono()
     return c.json({
       workspace: { name: workspace.name, slug: workspace.slug },
       article,
+      supportSlug: await publicSupportSlug(workspace.id, article.slug),
     });
   });

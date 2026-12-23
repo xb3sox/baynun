@@ -6,9 +6,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Card } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
@@ -34,8 +35,8 @@ import {
 } from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { errorKeyOf } from "~/modules/common/records/errors";
-import { SearchField } from "~/modules/common/records/filters";
 import { formatDateTime } from "~/modules/common/records/format";
+import { SearchField } from "~/modules/common/records/search-field";
 import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
@@ -90,6 +91,8 @@ function Contacts({
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const contactError = useContactError();
+  const filterId = useId();
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<FilterDraft>(EMPTY_DRAFT);
   const [segmentId, setSegmentId] = useState<string | undefined>();
   const [dialog, setDialog] = useState<
@@ -109,6 +112,8 @@ function Contacts({
     () => ({ segmentId, filter }),
     [segmentId, filter],
   );
+  // Search and segment stay visible. Count only applied rules in the disclosure.
+  const ruleCount = Object.keys(filter).filter((key) => key !== "q").length;
   const hasFilters =
     Boolean(segmentId) || !isEmptyFilter(toContactFilter(draft));
 
@@ -195,10 +200,25 @@ function Contacts({
           ) : null
         }
       />
-
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span
+          aria-current="page"
+          className="bg-muted rounded-lg p-3 font-medium"
+        >
+          {t("contacts.title")}
+        </span>
+        <Link
+          href={paths.leads}
+          className="text-primary inline-flex min-h-11 items-center px-3 underline underline-offset-4"
+        >
+          {t("leads.title")}
+        </Link>
+      </div>{" "}
       <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchField
+            maxLength={120}
+            className="flex-1 sm:max-w-xs"
             value={draft.search}
             onChange={(value) => set({ search: value })}
             label={t("contacts.searchLabel")}
@@ -240,10 +260,33 @@ function Contacts({
             </Button>
           ) : null}
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={expanded}
+          aria-controls={filterId}
+          className="min-h-11 sm:hidden"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {t("contacts.filters.label")}
+          {ruleCount > 0 && (
+            <span className="bg-primary text-primary-foreground min-w-5 rounded-full px-1 text-xs leading-5 tabular-nums">
+              {ruleCount}
+            </span>
+          )}
+          <Icons.ChevronDown
+            aria-hidden
+            className={cn("ms-auto", expanded && "rotate-180")}
+          />
+        </Button>
         <div
+          id={filterId}
           role="group"
           aria-label={t("contacts.filters.label")}
-          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+          className={cn(
+            "flex-col gap-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end",
+            expanded ? "flex" : "hidden",
+          )}
         >
           <FilterSelect
             id="contacts-channel"
@@ -352,7 +395,6 @@ function Contacts({
           ) : null}
         </div>
       </Card>
-
       {query.isError ? (
         <AgentEmptyState
           icon={<Icons.TriangleAlert />}
@@ -403,7 +445,6 @@ function Contacts({
           ) : null}
         </>
       )}
-
       {isAdmin ? (
         <>
           <FieldsDialog

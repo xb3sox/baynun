@@ -119,7 +119,7 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
 
     // Canned reply: "/" opens the picker, typing narrows it, Enter inserts.
     // Not by role: while the picker is open the box is a combobox.
-    const reply = page.getByLabel("Reply to customer");
+    const reply = page.getByLabel("Reply to customer", { exact: true });
     await reply.click();
     await reply.fill("/");
     await expect(
@@ -141,6 +141,32 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     // The toolbar button browses the replies without touching the draft:
     // the two added above plus the seeded defaults...
     const draftText = "We are open daily from 9 to 5.";
+    // Switching audience must never copy or submit either draft.
+    const noteMode = page.getByRole("button", {
+      name: "Internal note",
+      exact: true,
+    });
+    const replyMode = page.getByRole("button", {
+      name: "Reply to customer",
+      exact: true,
+    });
+    await expect(replyMode).toHaveAttribute("aria-pressed", "true");
+    await noteMode.click();
+    await expect(noteMode).toHaveAttribute("aria-pressed", "true");
+    const note = page.getByRole("textbox", {
+      name: "Internal note",
+      exact: true,
+    });
+    await expect(note).toHaveValue("");
+    await note.fill("Staff only");
+    await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
+    await replyMode.click();
+    await expect(reply).toHaveValue(draftText);
+    await noteMode.click();
+    await expect(note).toHaveValue("Staff only");
+    await replyMode.click();
+    await expect(reply).toHaveValue(draftText);
+    expect(sends).toHaveLength(0);
     await page.getByRole("button", { name: "Canned replies" }).click();
     await expect(page.getByRole("option")).toHaveCount(
       2 + SEEDED_REPLIES.length,
@@ -309,7 +335,7 @@ test("five consecutive inbox loads never show the error page", async ({
         `load ${load}`,
       ).toBeVisible();
       await expect(
-        page.getByText("Something went wrong, please try again."),
+        page.getByText("We couldn’t complete your request. Try again."),
       ).toHaveCount(0);
       await expect(page.getByText("Too many requests")).toHaveCount(0);
     }

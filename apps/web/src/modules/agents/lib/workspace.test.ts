@@ -21,6 +21,12 @@ const source = (
 });
 
 describe("filterSources", () => {
+  it("finds a source despite Arabic spelling variants without changing the displayed name", () => {
+    const policy = source({ name: "سِيَاسَة الإسْـتِبْدَال", type: "text" });
+    expect(
+      filterSources([policy], { query: "سياسه الاستبدال", kind: "all" }),
+    ).toEqual([policy]);
+  });
   const sources = [
     source({ name: "https://Example.com", type: "url" }),
     source({ name: "menu.pdf", type: "file" }),

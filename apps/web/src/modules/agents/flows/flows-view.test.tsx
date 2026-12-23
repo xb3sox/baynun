@@ -190,6 +190,22 @@ describe("flows tab (issue #494)", () => {
     expect(body.flows[1]).not.toHaveProperty("id");
   });
 
+  it("undoes an added step without saving the draft", async () => {
+    await render();
+    await act(async () => button("agents.flows.new").click());
+    const undo = button("agents.flows.editor.undo");
+    expect(undo.disabled).toBe(true);
+    const add = document.querySelector(
+      'button[aria-label^="agents.flows.editor.add"]',
+    );
+    if (!(add instanceof HTMLButtonElement))
+      throw new Error("Expected a flow step control");
+    await act(async () => add.click());
+    expect(undo.disabled).toBe(false);
+    await act(async () => undo.click());
+    expect(undo.disabled).toBe(true);
+    expect(sent("PATCH")).toEqual([]);
+  });
   it("does not save a flow whose start leads nowhere", async () => {
     await render();
     await act(async () => button("agents.flows.new").click());

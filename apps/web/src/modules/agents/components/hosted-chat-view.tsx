@@ -2,7 +2,14 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
@@ -40,16 +47,20 @@ import {
   sameMessageIds,
   toHostedHistory,
 } from "../lib/hosted-chat";
-import { readBrandTheme } from "../lib/hosted-page";
+import {
+  hostedConversationSchema,
+  readBrandTheme,
+  type HostedAgentPublic as HostedAgent,
+} from "../lib/hosted-page";
 import {
   createPreChatStore,
   preChatPayload,
   preChatRefusalFromResponse,
-  publicPreChatFormSchema,
   validatePreChat,
 } from "../lib/pre-chat";
-import { ChatMessage, ChatReplyAnnouncer, lastReply } from "./chat-message";
+import { ChatReplyAnnouncer, lastReply } from "./chat-reply-announcer";
 import { FollowUpChips } from "./follow-up-chips";
+import { HostedMessage } from "./hosted-message";
 import { HostedPreChatForm } from "./hosted-pre-chat-form";
 import { InteractiveChoices } from "./interactive-choices";
 
@@ -68,29 +79,9 @@ import type {
 import type { UIMessage } from "ai";
 import type { KeyboardEvent } from "react";
 
-const hostedAgentResponseSchema = z.object({
-  agent: z.object({
-    id: z.string(),
-    name: z.string(),
-    slug: z.string(),
-    description: z.string().nullable().optional(),
-    branding: z
-      .object({
-        primaryColor: z.string().optional(),
-        avatarUrl: z.string().optional(),
-        position: z.enum(["bottom-right", "bottom-left"]).optional(),
-        showPoweredBy: z.boolean().optional(),
-      })
-      .optional(),
-    suggestedPrompts: z.array(z.string()).optional(),
-    preChatForm: publicPreChatFormSchema,
-  }),
-});
-
-type HostedAgent = z.infer<typeof hostedAgentResponseSchema>["agent"];
-
 // Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
 const MAX_MESSAGE_CHARS = 4000;
+const subscribeNothing = () => () => undefined;
 // Staff replies arrive by polling: quick while a teammate is asked for or
 // answering, slower otherwise (a takeover or an appointment notice can still
 // land on an AI-handled conversation).
@@ -139,6 +130,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   } | null>(null);
   const [isEscalating, setIsEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState<string | null>(null);
+  const visitorEmailRef = useRef<HTMLInputElement>(null);
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   // A reply's choices under the newest reply (tap sends the label): a
   // flow's buttons, or the AI's buttons, list or cards (issue #510).
@@ -165,11 +157,17 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   // the form is filled again.
   const [resendAfterForm, setResendAfterForm] = useState(false);
   // A stored conversation is being restored: no form until that settles.
-  const [isRestoring, setIsRestoring] = useState(
+  const [pendingHistory, setPendingHistory] = useState(
     () =>
       typeof window !== "undefined" &&
       !!window.sessionStorage.getItem(storageKey) &&
       !!window.sessionStorage.getItem(tokenStorageKey),
+  );
+  // Match the server's greeting during hydration, then restore tab history.
+  const isRestoring = useSyncExternalStore(
+    subscribeNothing,
+    () => pendingHistory,
+    () => false,
   );
 
   const clearSession = useCallback(() => {
@@ -432,7 +430,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         // Slow or offline: keep the stored conversation so polling restores
         // it later.
       } finally {
-        if (!cancelled) setIsRestoring(false);
+        if (!cancelled) setPendingHistory(false);
       }
       if (cancelled) return;
       if (hydrated === null || hydrated.length > 0) {
@@ -506,9 +504,22 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     tokenStorageKey,
   ]);
 
-  const messagesToDisplay = messages.filter((m) =>
-    ["assistant", "user"].includes(m.role),
+  const messagesToDisplay = useMemo(
+    () => messages.filter((m) => m.role === "assistant" || m.role === "user"),
+    [messages],
   );
+  // Sources are stored in reply order, including staff replies. Index once
+  // per update instead of recounting the transcript for every bubble.
+  const sourcesById = useMemo(() => {
+    const sources = new Map<string, CitationSource[]>();
+    let turn = 0;
+    for (const message of messagesToDisplay) {
+      if (message.role === "assistant") {
+        sources.set(message.id, turnSources[turn++] ?? []);
+      }
+    }
+    return sources;
+  }, [messagesToDisplay, turnSources]);
   const isLoading = ["submitted", "streaming"].includes(status);
   // Refused by the agent's country rule: retrying cannot help.
   const isCountryBlocked = isCountryBlockedError(error);
@@ -523,36 +534,72 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       ? followUps.suggestions
       : [];
 
-  const submit = (text: string) => {
+  const submit = (text: string, source: "composer" | "suggestion") => {
     const value = text.trim();
     // Keep an over-limit draft editable instead of sending it.
-    if (!value || isLoading || value.length > MAX_MESSAGE_CHARS) return;
+    if (!value || isLoading || isEscalating || value.length > MAX_MESSAGE_CHARS)
+      return;
+    // Buttons disappear or become disabled during a turn. Return focus
+    // without scrolling the transcript, and clear only what was sent.
+    composerRef.current?.focus({ preventScroll: true });
     void sendMessage({ text: value });
-    setInput("");
+    if (source === "composer") setInput("");
   };
+  const sendDraft = () => submit(input, "composer");
+  const pickSuggestion = (text: string) => submit(text, "suggestion");
+
+  const emailError = t("agents.preChat.errors.email.invalid");
+  const isEmailRefused = escalateError === emailError;
 
   const handleEscalate = async () => {
-    if (!conversationId || !visitorToken || isEscalating) return;
+    if (isEscalating || isLoading || handling !== "ai") return;
+    // Before the first turn: a refused email would leave a request for a
+    // person that the team is never told about.
+    const email = visitorEmail.trim();
+    if (email && !z.email().safeParse(email).success) {
+      setEscalateError(emailError);
+      visitorEmailRef.current?.focus();
+      return;
+    }
     setIsEscalating(true);
     setEscalateError(null);
     try {
-      const res = await fetch(
-        `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(conversationId)}/escalate`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "X-Visitor-Token": visitorToken,
+      // The first turn establishes the visitor session. Keep the visitor's
+      // unsent composer text private, then use the normal handoff endpoint.
+      let id = conversationId;
+      let token = visitorToken;
+      if (!id && !token) {
+        await sendMessage(
+          { text: t("agents.hostedSuggestedContact") },
+          { body: { requestHandoff: true } },
+        );
+        id = window.sessionStorage.getItem(storageKey);
+        token = window.sessionStorage.getItem(tokenStorageKey);
+      }
+      if (!id || !token) {
+        setEscalateError(t("agents.escalateError"));
+        return;
+      }
+      const res = await withDeadline(10_000, (signal) =>
+        fetch(
+          `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(id)}/escalate`,
+          {
+            method: "POST",
+            signal,
+            headers: {
+              "content-type": "application/json",
+              "X-Visitor-Token": token,
+            },
+            body: JSON.stringify({
+              reason: "user_request",
+              visitorEmail: email || undefined,
+            }),
           },
-          body: JSON.stringify({
-            reason: "user_request",
-            visitorEmail: visitorEmail.trim() || undefined,
-          }),
-        },
+        ),
       );
       if (
         res.status === 401 &&
-        window.sessionStorage.getItem(tokenStorageKey) === visitorToken
+        window.sessionStorage.getItem(tokenStorageKey) === token
       ) {
         // Expired or pre-rotation token: the next message starts a new
         // conversation, so this is not shown as an error.
@@ -564,7 +611,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         return;
       }
       setHandling((prev) => (prev === "ai" ? "waiting" : prev));
-      const hydrated = await fetchHistory(conversationId, visitorToken);
+      const hydrated = await fetchHistory(id, token).catch(() => []);
       if (hydrated.length > 0) {
         setMessages(hydrated);
       }
@@ -621,15 +668,22 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
-      submit(input);
+      sendDraft();
     }
   };
 
-  const prompts = agent.suggestedPrompts?.length
-    ? agent.suggestedPrompts
-    : [t("agents.hostedSuggestedHelp"), t("agents.hostedSuggestedContact")];
+  const prompts = [
+    ...new Set(
+      agent.suggestedPrompts?.map((prompt) => prompt.trim()).filter(Boolean),
+    ),
+  ];
+  if (!prompts.length) prompts.push(t("agents.hostedSuggestedHelp"));
   const needsPreChat =
     preChatFields.length > 0 && !preChat && !conversationId && !isRestoring;
 
@@ -649,11 +703,12 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     return null;
   };
 
-  const canEscalate = !!conversationId && !!visitorToken && handling === "ai";
+  const canEscalate =
+    !isRestoring && !needsPreChat && !isCountryBlocked && handling === "ai";
 
   return (
     <div
-      className="flex h-svh min-h-[30rem] w-full flex-col"
+      className="flex h-dvh min-h-[22rem] w-full flex-col"
       style={readBrandTheme(agent.branding?.primaryColor)}
     >
       {/* Slim full-width bar: the business, then the chat fills the page. */}
@@ -684,7 +739,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                 {agent.name}
               </h1>
               {/* AI disclosure is mandatory (BRAND §7.1.7). */}
-              <span className="bg-ai text-ai-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
+              <span className="bg-ai text-ai-foreground shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
                 {t("agents.hostedAiChip")}
               </span>
             </div>
@@ -727,6 +782,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
         {escalateError && (
           <div
+            id="hosted-escalate-error"
             role="alert"
             className="border-destructive/50 bg-destructive/10 text-destructive rounded-lg border px-4 py-2 text-xs"
           >
@@ -742,13 +798,16 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             <span>
               {isCountryBlocked
                 ? t("agents.hostedCountryBlocked")
-                : error.message}
+                : t("agents.hostedSendError")}
             </span>
             {!isCountryBlocked && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void regenerate()}
+                onClick={() => {
+                  composerRef.current?.focus({ preventScroll: true });
+                  void regenerate();
+                }}
               >
                 {t("agents.retry")}
               </Button>
@@ -766,55 +825,60 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
           />
         ) : (
           <>
-            <MessageScrollerProvider autoScroll>
-              <MessageScroller className="min-h-36 flex-1">
-                <MessageScrollerViewport>
-                  <MessageScrollerContent className="gap-4 py-2">
-                    {messagesToDisplay.length === 0 &&
-                    !isLoading &&
-                    !isRestoring ? (
-                      // Pinned to the bottom, just above the composer: no
-                      // empty gap between the greeting and where to type.
-                      <div
-                        data-slot="hosted-empty"
-                        className="mt-auto flex flex-col items-center gap-2 px-2 pt-8 pb-1 text-center"
+            {/* Show the server-rendered greeting immediately. The transcript
+                waits for its scroll position and only mounts when needed. */}
+            {messagesToDisplay.length === 0 && !isLoading && !isRestoring ? (
+              <div className="flex min-h-36 flex-1 flex-col overflow-y-auto [@media(max-height:32rem)]:min-h-28">
+                <div
+                  data-slot="hosted-empty"
+                  className="mx-auto my-auto flex w-full max-w-xl flex-col items-center gap-5 px-1 py-4 [@media(max-height:32rem)]:gap-2 [@media(max-height:32rem)]:py-2"
+                >
+                  <div className="flex flex-col items-center gap-3 text-center">
+                    <span
+                      aria-hidden
+                      className="bg-primary text-primary-foreground relative mb-1 flex h-10 w-12 items-center justify-center rounded-xl rounded-es-none shadow-sm [@media(max-height:32rem)]:hidden"
+                    >
+                      <Icons.Ellipsis className="size-6" />
+                      <span className="border-background bg-primary/20 absolute -end-2 -top-2 size-4 rounded-full border-2" />
+                    </span>
+                    <h2 className="font-heading text-2xl font-bold text-balance sm:text-3xl">
+                      {t("agents.hostedGreeting")}
+                    </h2>
+                  </div>
+                  <div className="flex w-full flex-col items-center gap-2">
+                    {prompts.map((promptText) => (
+                      <Button
+                        key={promptText}
+                        type="button"
+                        variant="outline"
+                        data-slot="prompt-chip"
+                        className="group h-auto min-h-12 w-full max-w-md justify-between gap-3 rounded-xl px-4 py-3 text-start whitespace-normal"
+                        onClick={() => pickSuggestion(promptText)}
                       >
-                        <h2 className="font-heading text-lg font-bold sm:text-xl">
-                          {t("agents.hostedGreeting")}
-                        </h2>
-                        <p className="text-muted-foreground text-sm">
-                          {t("agents.hostedEmpty")}
-                        </p>
-                        <div className="mt-3 flex max-w-xl flex-wrap justify-center gap-2">
-                          {prompts.map((promptText) => (
-                            <Button
-                              key={promptText}
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              dir="auto"
-                              data-slot="prompt-chip"
-                              className="hover:bg-accent hover:text-accent-foreground h-auto min-h-9 max-w-full rounded-full px-3.5 whitespace-normal"
-                              onClick={() => submit(promptText)}
-                            >
-                              {promptText}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      messagesToDisplay.map((msg, msgIdx) => {
+                        <span dir="auto" className="min-w-0 wrap-anywhere">
+                          {promptText}
+                        </span>
+                        <Icons.ArrowUpRight
+                          aria-hidden
+                          className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 rtl:-scale-x-100"
+                        />
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <MessageScrollerProvider autoScroll>
+                <MessageScroller className="min-h-36 flex-1">
+                  <MessageScrollerViewport
+                    role="region"
+                    aria-label={t("agents.hostedTranscript")}
+                  >
+                    <MessageScrollerContent className="gap-4 py-2">
+                      {messagesToDisplay.map((msg) => {
                         const isUser = msg.role === "user";
                         const isHuman = humanIds.has(msg.id);
-                        const assistantTurnIndex = isUser
-                          ? -1
-                          : messagesToDisplay
-                              .slice(0, msgIdx + 1)
-                              .filter((m) => m.role !== "user").length - 1;
-                        const msgSources =
-                          assistantTurnIndex >= 0
-                            ? (turnSources[assistantTurnIndex] ?? [])
-                            : [];
+                        const msgSources = sourcesById.get(msg.id) ?? [];
                         const text = msg.parts
                           .filter((part) => part.type === "text")
                           .map((part) => part.text)
@@ -833,18 +897,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                     {t("agents.hostedTeamMember")}
                                   </span>
                                 ) : null}
-                                <ChatMessage
+                                <HostedMessage
                                   text={text}
-                                  align={isUser ? "end" : "start"}
-                                  variant={
-                                    isUser
-                                      ? "muted"
-                                      : isHuman
-                                        ? "outline"
-                                        : "ai"
-                                  }
-                                  markdown={!isUser}
-                                  streaming={!isUser}
+                                  isUser={isUser}
+                                  isHuman={isHuman}
                                 />
                                 {!isUser && msgSources.length > 0 && (
                                   <div className="mt-1 flex flex-wrap gap-1.5">
@@ -891,35 +947,30 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                             </Message>
                           </MessageScrollerItem>
                         );
-                      })
-                    )}
-                    {!isLoading &&
-                    quickReplies &&
-                    messagesToDisplay.at(-1)?.id === quickReplies.messageId ? (
-                      <InteractiveChoices
-                        label={t("agents.hostedQuickReplies")}
-                        viewLabel={t("agents.hostedChoiceView")}
-                        buttons={quickReplies.buttons}
-                        interactive={quickReplies.interactive}
-                        onPick={submit}
-                      />
-                    ) : null}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton label={t("agents.scrollToLatest")} />
-              </MessageScroller>
-            </MessageScrollerProvider>
+                      })}
+                      {!isLoading &&
+                      quickReplies &&
+                      messagesToDisplay.at(-1)?.id ===
+                        quickReplies.messageId ? (
+                        <InteractiveChoices
+                          label={t("agents.hostedQuickReplies")}
+                          viewLabel={t("agents.hostedChoiceView")}
+                          buttons={quickReplies.buttons}
+                          interactive={quickReplies.interactive}
+                          onPick={pickSuggestion}
+                        />
+                      ) : null}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+                  <MessageScrollerButton label={t("agents.scrollToLatest")} />
+                </MessageScroller>
+              </MessageScrollerProvider>
+            )}
 
             <FollowUpChips
               label={t("agents.hostedFollowUps")}
               suggestions={followUpList}
-              onPick={(text) => {
-                if (isLoading) return;
-                // The chips go away with the turn: keep focus on the
-                // composer, and keep any draft in it.
-                composerRef.current?.focus();
-                void sendMessage({ text });
-              }}
+              onPick={pickSuggestion}
             />
 
             {handling === "resolved" && conversationId ? (
@@ -984,7 +1035,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t("agents.citationsHeading")}
+                    aria-label={t("agents.hostedCloseCitation")}
                     onClick={() => setSelectedCitation(null)}
                   >
                     <Icons.X className="size-4" />
@@ -1007,6 +1058,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
             {canEscalate ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Input
+                  ref={visitorEmailRef}
                   type="email"
                   name="email"
                   autoComplete="email"
@@ -1014,8 +1066,12 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   // direction so a localized placeholder renders correctly.
                   dir={visitorEmail ? "ltr" : undefined}
                   aria-label={t("agents.hostedEmailLabel")}
+                  aria-invalid={isEmailRefused || undefined}
+                  aria-describedby={
+                    isEmailRefused ? "hosted-escalate-error" : undefined
+                  }
                   placeholder={t("agents.hostedEmailPlaceholder")}
-                  className="h-8 min-w-0 flex-1 text-xs sm:max-w-56"
+                  className="h-11 min-w-0 flex-1 basis-48 text-base sm:max-w-64 sm:text-sm"
                   value={visitorEmail}
                   onChange={(e) => setVisitorEmail(e.target.value)}
                 />
@@ -1023,8 +1079,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="rounded-full"
-                  disabled={isEscalating}
+                  className="min-h-11 rounded-full"
+                  disabled={isEscalating || isLoading}
                   onClick={() => void handleEscalate()}
                 >
                   <Icons.Headset aria-hidden className="size-4" />
@@ -1039,7 +1095,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
               <InputGroupTextarea
                 ref={composerRef}
                 rows={1}
-                className="max-h-40 min-h-10"
+                dir={input ? "auto" : undefined}
+                className="max-h-32 min-h-11 py-3 text-base sm:text-sm"
                 aria-label={t("agents.hostedMessageLabel")}
                 placeholder={t("agents.hostedMessagePlaceholder")}
                 value={input}
@@ -1055,8 +1112,11 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                   aria-label={t("agents.sendMessage")}
                   variant="default"
                   size="icon-sm"
-                  disabled={!input.trim() || isLoading || isOverLimit}
-                  onClick={() => submit(input)}
+                  className="size-11 rounded-lg"
+                  disabled={
+                    !input.trim() || isLoading || isEscalating || isOverLimit
+                  }
+                  onClick={sendDraft}
                 >
                   <Icons.SendHorizontal
                     aria-hidden
@@ -1089,10 +1149,12 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 }
 
 export function HostedChatView({
+  initialAgent,
   slug,
   workspaceSlug,
   frameAgentId,
 }: {
+  initialAgent?: HostedAgent;
   slug: string;
   /** Agent slugs are unique per workspace only, so links always carry it. */
   workspaceSlug: string;
@@ -1103,11 +1165,14 @@ export function HostedChatView({
   frameAgentId?: string;
 }) {
   const { t } = useTranslation("dashboard");
-  const [agent, setAgent] = useState<HostedAgent | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [fetchedAgent, setAgent] = useState<HostedAgent | null>(null);
+  const agent = initialAgent ?? fetchedAgent;
+  const [isLoading, setIsLoading] = useState(!initialAgent);
   const [notFoundState, setNotFoundState] = useState(false);
 
   useEffect(() => {
+    // The demo route has no server bootstrap. It still uses the public API.
+    if (initialAgent) return;
     let cancelled = false;
     async function loadAgent() {
       setIsLoading(true);
@@ -1120,7 +1185,7 @@ export function HostedChatView({
           if (!cancelled) setNotFoundState(true);
           return;
         }
-        const parsed = hostedAgentResponseSchema.safeParse(await res.json());
+        const parsed = hostedConversationSchema.safeParse(await res.json());
         if (
           !parsed.success ||
           !isAgentAllowedInFrame(frameAgentId, parsed.data.agent.id)
@@ -1140,13 +1205,17 @@ export function HostedChatView({
     return () => {
       cancelled = true;
     };
-  }, [slug, workspaceSlug, frameAgentId]);
+  }, [slug, workspaceSlug, frameAgentId, initialAgent]);
 
-  if (isLoading) {
+  if (!initialAgent && isLoading) {
     return <HostedChatSkeleton />;
   }
 
-  if (notFoundState || !agent) {
+  if (
+    (!initialAgent && notFoundState) ||
+    !agent ||
+    !isAgentAllowedInFrame(frameAgentId, agent.id)
+  ) {
     return (
       <Card className="mx-auto mt-12 w-[calc(100%-2rem)] max-w-md text-center">
         <CardHeader>
@@ -1168,7 +1237,7 @@ export function HostedChatView({
 /** The page's shape while the agent loads: bar, then the composer. */
 export function HostedChatSkeleton() {
   return (
-    <div className="flex h-svh min-h-[30rem] w-full flex-col">
+    <div className="flex h-dvh min-h-[22rem] w-full flex-col">
       <div className="bg-card border-be">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2.5 sm:px-6">
           <Skeleton className="size-10 rounded-lg" />

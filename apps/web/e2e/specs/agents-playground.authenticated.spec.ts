@@ -254,3 +254,20 @@ function createMinimalPdfBytes(text: string): Buffer {
   body += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
   return Buffer.from(body, "ascii");
 }
+
+test("old agent links preserve workspace, locale and channel focus", async ({
+  page,
+}) => {
+  await withWorkspace(page, "legacy", async ({ routes, agentId }) => {
+    const detail = routes.agents.detail(agentId);
+    await page.goto(localized(`${detail}/playground`, "ar"));
+    await expect
+      .poll(() => new URL(page.url()).pathname)
+      .toBe(localized(detail, "ar"));
+    await page.goto(localized(`${detail}/channels`, "en"));
+    await expect(page.locator("#channels")).toBeFocused();
+    await expect
+      .poll(() => new URL(page.url()).pathname)
+      .toBe(localized(routes.agents.deploy(agentId), "en"));
+  });
+});

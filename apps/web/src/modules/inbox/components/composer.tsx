@@ -352,21 +352,40 @@ export function Composer({
   // The template picker is its own form: never nest it in the reply form,
   // and never let its submit reach the reply handler.
   const Container = templateOnly ? "div" : "form";
-  const noteToggle = (
-    <Button
-      type="button"
-      size="icon-sm"
-      variant="ghost"
-      aria-pressed={note}
-      aria-label={t("inbox.composer.noteToggle")}
-      title={t("inbox.composer.noteToggle")}
-      onClick={() => setNote((n) => !n)}
+  const audience = (
+    <div
+      className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1"
+      role="group"
+      aria-label={
+        t("inbox.composer.replyLabel") + " / " + t("inbox.composer.noteToggle")
+      }
     >
-      <Icons.StickyNote
-        aria-hidden
-        className={cn("size-4", note && "text-warning")}
-      />
-    </Button>
+      {(["reply", "note"] as const).map((target) => (
+        <Button
+          key={target}
+          type="button"
+          variant="ghost"
+          className={cn(
+            "h-auto min-h-11 px-1 text-sm whitespace-normal",
+            mode === target && "bg-background text-primary shadow-xs",
+            note && target === "note" && "text-warning",
+          )}
+          aria-pressed={mode === target}
+          disabled={isSending}
+          onClick={() => {
+            setBrowsing(false);
+            setNote(target === "note");
+          }}
+        >
+          {target === "note" && (
+            <Icons.StickyNote aria-hidden className="size-4" />
+          )}
+          {target === "reply"
+            ? t("inbox.composer.replyLabel")
+            : t("inbox.composer.noteToggle")}
+        </Button>
+      ))}
+    </div>
   );
 
   return (
@@ -395,17 +414,14 @@ export function Composer({
           note && "bg-warning/10 border-warning/50 border-t-2",
         )}
       >
+        {audience}
         {whatsapp?.optedOut && !note ? (
           <p role="note" className="text-muted-foreground text-xs">
             {t("inbox.composer.optedOut")}
           </p>
         ) : null}
         {templateOnly ? (
-          <>
-            {templateComposer}
-            {/* Notes stay reachable outside the 24h window too. */}
-            <div className="flex items-center gap-1">{noteToggle}</div>
-          </>
+          templateComposer
         ) : (
           <>
             {collision && !note ? (
@@ -488,7 +504,7 @@ export function Composer({
               <p
                 id={hintId}
                 className={cn(
-                  "min-w-0 text-xs",
+                  "min-w-0 text-sm",
                   (blocked || windowClosed) && !note
                     ? "text-foreground"
                     : "text-muted-foreground",
@@ -497,11 +513,10 @@ export function Composer({
                 {hint}
               </p>
             ) : null}
-            {/* One row of actions (#288): note toggle, canned replies, send —
+            {/* One row of actions (#288): canned replies, send —
                 the same row at every size. At 390 the admin's manage action
                 folds into an overflow menu instead of wrapping. */}
             <div className="flex items-center gap-1">
-              {noteToggle}
               {note ? null : (
                 <Button
                   type="button"
@@ -579,7 +594,12 @@ export function Composer({
                   </DropdownMenu>
                 </span>
               ) : null}
-              <Button type="submit" size="sm" disabled={!canSend}>
+              <Button
+                type="submit"
+                size="sm"
+                className="min-h-11"
+                disabled={!canSend}
+              >
                 <Icons.SendHorizontal
                   aria-hidden
                   className="rtl:-scale-x-100"

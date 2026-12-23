@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import * as i18next from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import resourcesToBackend from "i18next-resources-to-backend";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import {
   I18nContext,
   I18nextProvider,
@@ -147,6 +147,13 @@ const createI18nClientFromResources = ({
     .init({
       ...getInitOptions({ locale, defaultLocale, ns }),
       resources,
+      // The web server supplies one complete locale. i18n:check enforces key
+      // and plural parity. Keep lazy namespaces, but don't eagerly fetch the
+      // same dictionaries in a second language on every English page.
+      fallbackLng:
+        locale && resources[locale] && Object.keys(resources).length === 1
+          ? false
+          : (defaultLocale ?? config.defaultLocale),
       partialBundledLanguages: true,
       react: { useSuspense: false },
     });
@@ -284,5 +291,39 @@ export const I18nNamespaces = ({
 
   return children;
 };
+
+/**
+ * A partial namespace must never mark the whole bundle as loaded on the
+ * shared instance. Keep the root labels but isolate this segment's additions.
+ */
+export function ScopedTranslations({
+  children,
+  locale,
+  resources,
+}: {
+  children: React.ReactNode;
+  locale: string;
+  resources: Resource;
+}) {
+  const { i18n: parent } = useContext(I18nContext);
+  const scoped = useMemo(() => {
+    // A clone would inherit the parent's lazy backend. On a fallback-language
+    // miss it could still download the full dashboard in both languages.
+    const instance = i18next.createInstance();
+    void instance.init({
+      ...getInitOptions({ locale, defaultLocale: locale, ns: ["common"] }),
+      resources: {
+        [locale]: {
+          common: parent.getResourceBundle(locale, "common") ?? {},
+          ...resources[locale],
+        },
+      },
+      initAsync: false,
+      react: { useSuspense: false },
+    });
+    return instance;
+  }, [parent, locale, resources]);
+  return <I18nextProvider i18n={scoped}>{children}</I18nextProvider>;
+}
 
 export type { ParseKeys as TranslationKey } from "i18next";

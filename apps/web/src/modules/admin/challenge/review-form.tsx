@@ -25,7 +25,7 @@ export const ReviewForm = ({ reply }: { readonly reply: Reply }) => {
   const id = `review-${reply.id}`;
 
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form aria-busy={isPending} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="messageId" value={reply.id} />
       <label htmlFor={`${id}-dialect`} className="text-xs font-medium">
         {t("challenge.dialect")}
@@ -34,7 +34,7 @@ export const ReviewForm = ({ reply }: { readonly reply: Reply }) => {
         id={`${id}-dialect`}
         name="dialect"
         defaultValue={reply.dialect ?? "other"}
-        className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+        className="border-input bg-background min-h-11 rounded-md border px-2 text-sm"
       >
         {CHALLENGE_DIALECTS.map((dialect) => (
           <option key={dialect} value={dialect}>
@@ -48,7 +48,7 @@ export const ReviewForm = ({ reply }: { readonly reply: Reply }) => {
         </p>
       )}
       {reply.isRefusal ? null : (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           <input
             type="checkbox"
             name="isWrong"
@@ -58,7 +58,7 @@ export const ReviewForm = ({ reply }: { readonly reply: Reply }) => {
           {t("challenge.wrong")}
         </label>
       )}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
           name="hasConsent"

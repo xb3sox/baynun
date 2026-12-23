@@ -53,9 +53,10 @@ export const ComparisonPage = async ({
   kind,
   locale,
 }: ComparisonPageProps) => {
-  const [{ t }, session] = await Promise.all([
+  const [{ t }, session, { t: common }] = await Promise.all([
     getTranslation({ ns: "marketing", locale }),
     getSession(),
+    getTranslation({ ns: "common", locale }),
   ]);
   const text = (value: LocalizedText) => localize(value, locale);
   const name = comparison.competitor.name;
@@ -93,7 +94,7 @@ export const ComparisonPage = async ({
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(jsonLd) }}
       />
       <SectionHeader>
-        <Breadcrumb>
+        <Breadcrumb aria-label={common("breadcrumbLabel")}>
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink render={<TurboLink href={pathsConfig.index} />}>
@@ -116,27 +117,39 @@ export const ComparisonPage = async ({
       </SectionHeader>
 
       <div className="flex w-full max-w-5xl flex-col gap-3">
-        <Table>
+        <Table className="block sm:table">
           <TableCaption className="text-pretty">
             {t("compare.table.caption", { name })}
           </TableCaption>
-          <TableHeader>
+          <TableHeader className="max-sm:sr-only">
             <TableRow>
               <TableHead scope="col">{t("compare.table.feature")}</TableHead>
               <TableHead scope="col">{t("product.title")}</TableHead>
               <TableHead scope="col">{name}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="block sm:table-row-group">
             {comparison.rows.map((row) => (
-              <TableRow key={row.id} className="align-top">
-                <TableHead scope="row" className="font-semibold">
+              <TableRow
+                key={row.id}
+                className="block py-3 align-top sm:table-row sm:py-0"
+              >
+                <TableHead
+                  scope="row"
+                  className="block h-auto font-semibold whitespace-normal sm:table-cell"
+                >
                   {text(row.label)}
                 </TableHead>
-                <TableCell className="min-w-56 text-pretty whitespace-normal">
+                <TableCell className="block text-pretty whitespace-normal sm:table-cell sm:min-w-44">
+                  <span className="text-muted-foreground block text-sm sm:hidden">
+                    {t("product.title")}
+                  </span>
                   {text(row.baynun)}
                 </TableCell>
-                <TableCell className="min-w-56 text-pretty whitespace-normal">
+                <TableCell className="block text-pretty whitespace-normal sm:table-cell sm:min-w-44">
+                  <span className="text-muted-foreground block text-sm sm:hidden">
+                    <bdi>{name}</bdi>
+                  </span>
                   <p>{text(row.competitor.value)}</p>
                   <p className="text-muted-foreground mt-1 text-xs">
                     <a

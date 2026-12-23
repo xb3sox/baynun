@@ -36,6 +36,13 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       setup.getByRole("heading", { name: "Get your agent live" }),
     ).toBeVisible();
     await expect(setup).toContainText("0 of 5 done");
+    const progress = setup.getByRole("progressbar");
+    await expect(progress).toHaveAttribute("aria-valuemax", "5");
+    await expect(progress).toHaveAttribute("aria-valuenow", "0");
+    await expect(setup.locator('[aria-current="step"]')).toHaveAttribute(
+      "data-step",
+      "create",
+    );
 
     // Hidden by this member, it stays hidden after a reload and comes back.
     await setup
@@ -82,7 +89,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     // Issue #291: setup and "needs you" side by side, three numbers that
     // Analytics does not repeat, and no trend chart (that is Analytics).
     await expect(page.getByTestId("home-needs-you")).toContainText(
-      "Nothing needs you right now.",
+      "Nothing needs your attention right now.",
     );
     const metrics = page.getByTestId("home-metrics");
     await expect(metrics.locator("dt")).toHaveText([
@@ -90,6 +97,14 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       "Appointment requests",
       "AI credits this month",
     ]);
+    const details = metrics.getByRole("button", { name: "How credits work" });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await details.press("Enter");
+    await expect(
+      metrics.getByText(/including Playground replies/),
+    ).toBeVisible();
+    await details.press("Space");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("Conversations started")).toHaveCount(0);
     // The chart loads client-only: let the page settle, or an absent chart
     // proves nothing.

@@ -89,6 +89,9 @@ export const Invitation = (props: InvitationProps) => {
         organization={props.organization}
       />
 
+      <p className="text-muted-foreground text-sm">
+        {t(`organization:roleSummary.${props.invitation.role}`)}
+      </p>
       <div className="grid grid-cols-2 gap-2">
         <Button
           variant="outline"

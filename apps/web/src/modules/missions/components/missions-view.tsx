@@ -101,7 +101,7 @@ export function Missions({
         />
       ) : null}
 
-      {query.isPending ? (
+      {creating ? null : query.isPending ? (
         <Skeleton className="h-32 w-full" aria-hidden="true" />
       ) : query.isError ? (
         <LoadErrorRow
@@ -195,10 +195,12 @@ function MissionRow({
               {mission.goal}
             </p>
             <p className="text-muted-foreground text-xs">
-              {mission.templateName ? (
-                <bdi dir="ltr">{mission.templateName}</bdi>
-              ) : (
-                t(`missions.fields.channelOptions.${mission.channel}`)
+              {t(`missions.fields.channelOptions.${mission.channel}`)}
+              {mission.templateName && (
+                <>
+                  {" "}
+                  · <bdi dir="ltr">{mission.templateName}</bdi>
+                </>
               )}
               {" · "}
               {mission.segmentName ? (

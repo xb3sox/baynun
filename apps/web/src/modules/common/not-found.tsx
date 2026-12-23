@@ -14,7 +14,13 @@ export async function NotFound({ locale }: { locale?: string } = {}) {
           {t("error.notFound")}
         </h1>
         <p className="text-muted-foreground max-w-md text-center">
-          {t("error.resourceDoesNotExist")}
+          {t("error.resourceDoesNotExist")}{" "}
+          <TurboLink
+            className="text-primary underline underline-offset-4"
+            href={pathsConfig.marketing.docs.index}
+          >
+            {t("helpGuides")}
+          </TurboLink>
         </p>
       </div>
 

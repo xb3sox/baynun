@@ -8,7 +8,6 @@ import { ThemeFont, ThemeMode, ThemeRadius, cn } from "@workspace/ui";
 
 import { Button } from "#components/button";
 import { Icons } from "#components/icons";
-import { Label } from "#components/label";
 import { Slider } from "#components/slider";
 
 import type { ThemeConfig } from "@workspace/ui";
@@ -48,8 +47,12 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
     return (
       <div className="flex flex-1 flex-col items-center space-y-4 md:space-y-6">
         <div className="w-full space-y-1.5">
-          <Label className="text-xs">{t("theme.mode.label")}</Label>
-          <div className="grid grid-cols-3 gap-2">
+          <span className="text-sm font-medium">{t("theme.mode.label")}</span>
+          <div
+            role="group"
+            aria-label={t("theme.mode.label")}
+            className="grid grid-cols-3 gap-2"
+          >
             {Object.values(ThemeMode).map((mode) => {
               const isActive = config.mode === mode;
               const Icon = MODE_ICONS[mode];
@@ -59,13 +62,14 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
                   variant="outline"
                   key={mode}
                   size="sm"
+                  aria-pressed={isActive}
                   onClick={() => onChange({ ...config, mode })}
                   className={cn(
-                    "justify-start gap-2 text-xs capitalize",
+                    "h-auto min-h-11 flex-col gap-1 px-1 py-2 text-sm whitespace-normal",
                     isActive && "border-primary dark:border-primary border-2",
                   )}
                 >
-                  <Icon className="size-4 shrink-0" />
+                  <Icon aria-hidden className="size-4 shrink-0" />
                   {t(`theme.mode.${mode}`)}
                 </Button>
               );
@@ -73,12 +77,17 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
           </div>
         </div>
         <div className="w-full space-y-3">
-          <Label className="text-xs">{t("theme.radius.label")}</Label>
+          <span className="text-sm font-medium">{t("theme.radius.label")}</span>
           <Slider
             min={0}
             max={Object.values(ThemeRadius).length - 1}
             step={1}
             value={[radiusIndex]}
+            thumbProps={{
+              "aria-label": t("theme.radius.label"),
+              "aria-valuetext": t(`theme.radius.${radius}`),
+            }}
+            className="min-h-8"
             onValueChange={(value) => {
               const nextIndex = Array.isArray(value) ? value[0] : value;
               const nextRadius = Object.values(ThemeRadius)[Number(nextIndex)];
@@ -90,18 +99,23 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
           />
         </div>
         <div className="w-full space-y-1.5">
-          <Label className="text-xs">{t("theme.font.label")}</Label>
-          <div className="flex gap-2">
+          <span className="text-sm font-medium">{t("theme.font.label")}</span>
+          <div
+            role="group"
+            aria-label={t("theme.font.label")}
+            className="flex gap-2"
+          >
             {Object.values(ThemeFont).map((font) => {
               const isActive = config.font === font;
               return (
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-pressed={isActive}
                   key={font}
                   onClick={() => onChange({ ...config, font })}
                   className={cn(
-                    "flex-1 gap-2 text-xs capitalize",
+                    "min-h-11 flex-1 gap-2 text-xs capitalize",
                     isActive && "border-primary dark:border-primary border-2",
                   )}
                   style={{
@@ -111,7 +125,9 @@ export const ThemeCustomizer = memo<ThemeCustomizerProps>(
                         : `var(--font-${font})`,
                   }}
                 >
-                  <span className="text-base leading-none">{"Ag"}</span>
+                  <span aria-hidden className="text-base leading-none">
+                    {"Ag"}
+                  </span>
                   {t(`theme.font.${font}`)}
                 </Button>
               );

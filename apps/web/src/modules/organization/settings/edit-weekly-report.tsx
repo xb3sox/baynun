@@ -83,6 +83,7 @@ export const EditWeeklyReport = ({
       <SettingsCardContent className="flex flex-col gap-4">
         <Field orientation="horizontal">
           <Switch
+            aria-label={t("weeklyReport.edit.enabled")}
             id="organization-weekly-report"
             checked={data.enabled}
             disabled={update.isPending}

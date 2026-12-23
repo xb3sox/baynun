@@ -142,7 +142,7 @@ const settle = async (page: Page) => {
   });
   // Data still loading (a production build gets here before the queries).
   await expect(page.locator(LOADING)).toHaveCount(0, { timeout: 15_000 });
-  // Streamed sections (the footer status) can still grow the page.
+  // Streamed sections can still grow the page.
   let height = -1;
   await expect
     .poll(async () => {

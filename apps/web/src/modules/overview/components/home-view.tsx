@@ -2,6 +2,12 @@ import { cookies } from "next/headers";
 
 import { Flag, isFlagEnabled } from "@workspace/flags";
 import { cn } from "@workspace/ui";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@workspace/ui-web/accordion";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
@@ -125,10 +131,6 @@ export async function HomeView({
   const metrics = (
     <Metrics t={t} overview={overview} locale={locale} period={period} />
   );
-  // The open checklist sits beside the list in a narrow column, so neither
-  // card leaves an empty half; a hidden or finished one is a single line.
-  const isSideBySide = hasAgent && !isSetupDone && !setupHidden;
-
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -147,42 +149,44 @@ export async function HomeView({
         }
       />
 
-      {isSetupDone && (
-        <SetupDone
-          label={t("home.setup.complete")}
-          action={{
-            href: paths.agents.index,
-            label: t("home.setup.completeAction"),
-          }}
+      {hasAgent && (
+        <NeedsYou
+          t={t}
+          overview={overview}
+          paths={paths}
+          locale={locale}
+          isWide
         />
       )}
-
       {!hasAgent ? (
         <div className="max-w-3xl">{setup}</div>
-      ) : isSideBySide ? (
-        <div className="grid items-start gap-6 lg:grid-cols-5">
-          <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
-            <NeedsYou t={t} overview={overview} paths={paths} locale={locale} />
-            {metrics}
-          </div>
-          <div className="min-w-0 lg:col-span-2">{setup}</div>
-        </div>
-      ) : (
+      ) : isSetupDone || setupHidden ? (
         <>
-          {setup}
-          <NeedsYou
-            t={t}
-            overview={overview}
-            paths={paths}
-            locale={locale}
-            isWide
-          />
           {metrics}
+          {setup}
+          {isSetupDone && (
+            <SetupDone
+              label={t("home.setup.complete")}
+              action={{
+                href: paths.agents.index,
+                label: t("home.setup.completeAction"),
+              }}
+            />
+          )}
         </>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-5">
+          <div className="min-w-0 lg:col-span-2">{setup}</div>
+          <div className="min-w-0 lg:col-span-3">{metrics}</div>
+        </div>
       )}
-
       {hasAgent && canAskAssistant && (
-        <OwnerAssistant organizationId={organizationId} slug={slug} />
+        <details className="rounded-xl border p-4">
+          <summary className="cursor-pointer py-2 font-medium">
+            {t("home.assistant.title")}
+          </summary>
+          <OwnerAssistant organizationId={organizationId} slug={slug} />
+        </details>
       )}
     </div>
   );
@@ -231,6 +235,10 @@ function SetupCard({
   locale: string;
 }) {
   const progress = setupProgress(steps);
+  const progressLabel = t("home.setup.progress", {
+    done: formatCount(progress.done, locale),
+    total: formatCount(progress.total, locale),
+  });
   const agent = setup.agent;
   const name = isolate(agent?.name ?? "");
   const since = (value: string | null) =>
@@ -369,10 +377,7 @@ function SetupCard({
           <h2 className="text-lg font-semibold">{t("home.setup.title")}</h2>
           <div className="flex items-center gap-2">
             <p className="text-muted-foreground text-sm tabular-nums">
-              {t("home.setup.progress", {
-                done: formatCount(progress.done, locale),
-                total: formatCount(progress.total, locale),
-              })}
+              {progressLabel}
             </p>
             <SetupHideButton
               label={t("home.setup.hide")}
@@ -380,9 +385,13 @@ function SetupCard({
             />
           </div>
         </div>
-        <p className="text-muted-foreground text-sm">
-          {t("home.setup.description")}
-        </p>
+        <Progress
+          value={progress.done}
+          max={progress.total}
+          aria-label={t("home.setup.title")}
+          aria-valuetext={progressLabel}
+          className="mt-2"
+        />
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
@@ -392,6 +401,7 @@ function SetupCard({
               <li
                 key={step.id}
                 data-step={step.id}
+                aria-current={step.id === next ? "step" : undefined}
                 data-done={step.done}
                 data-state={step.state}
                 className="flex gap-3"
@@ -432,13 +442,17 @@ function SetupCard({
                       )
                     </span>
                   </h3>
-                  {/* A done step can say when ("… 2 minutes ago"): volatile for visual tests. */}
-                  <p
-                    className="text-muted-foreground text-sm"
-                    data-volatile={step.done || undefined}
-                  >
-                    {body}
-                  </p>
+                  {/* Show context for the next task and for states that report actual progress. */}
+                  {(step.id === next ||
+                    step.state !== "todo" ||
+                    step.optional) && (
+                    <p
+                      className="text-muted-foreground text-sm"
+                      data-volatile={step.done || undefined}
+                    >
+                      {body}
+                    </p>
+                  )}
                   {actions.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {actions.map((action, actionIndex) => (
@@ -528,7 +542,6 @@ function Metrics({
             used: formatCount(aiReplyQuota.used, locale),
             limit: formatCount(aiReplyQuota.limit, locale),
           })}
-          note={t("home.metrics.aiRepliesNote")}
           isVolatile
           className="col-span-2 sm:col-span-1"
         >
@@ -542,6 +555,18 @@ function Metrics({
                   : undefined
               }
             />
+          </dd>
+          <dd>
+            <Accordion>
+              <AccordionItem>
+                <AccordionTrigger className="min-h-11 py-2 text-sm">
+                  {t("home.metrics.uxCredits")}
+                </AccordionTrigger>
+                <AccordionContent className="text-muted-foreground text-sm motion-reduce:transition-none">
+                  {t("home.metrics.aiRepliesNote")}
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </dd>
         </Metric>
       </dl>

@@ -183,7 +183,7 @@ const widgetCall = (
     { url, body, agentId },
   );
 
-/** A workspace with a published agent through the API (fixme checks only). */
+/** A workspace with a published agent through the API. */
 const publishedAgent = async (page: Page, label: string) => {
   await page.goto(localized(pathsConfig.dashboard.user.index));
   const origin = new URL(page.url()).origin;
@@ -321,18 +321,55 @@ for (const locale of ["ar", "en"] as const) {
       ).toContainText(t("agents.sources.status.ready"));
       await expectTranslated(page, locale);
 
+      // A stale review must never publish the newer draft.
+      const workspace = (await created.json()) as { id: string };
+      const refused = await page.request.post(
+        `/api/organizations/${workspace.id}/agents/${agentId}/releases`,
+        {
+          headers: { origin: appOrigin },
+          data: { expectedVersionId: "obsolete-version" },
+        },
+      );
+      expect(refused.status()).toBe(409);
+
       // Publish, so the widget serves this agent.
       const published = page.waitForResponse(
         (res) =>
           res.url().endsWith(`/agents/${agentId}/releases`) &&
           res.request().method() === "POST",
       );
-      await page.getByRole("button", { name: t("agents.publish") }).click();
+      const reviewButton = page.getByRole("button", {
+        name: t("agents.review.title"),
+      });
+      await reviewButton.click();
+      const review = page.getByRole("dialog", {
+        name: new RegExp(t("agents.review.title")),
+      });
+      await expect(review).toContainText(t("agents.review.none"));
+      await review
+        .getByRole("button", { name: t("agents.review.cancel") })
+        .click();
+      await expect(review).toBeHidden();
+      await reviewButton.click();
+      await review.getByRole("button", { name: t("agents.publish") }).click();
       expect((await published).ok()).toBe(true);
       await expect(page.getByText(t("agents.releasePublished"))).toBeVisible();
-      // The header shows the agent's status in the page's language (#241).
+      await expect(review).toBeHidden();
+      // The review summary can also say "Live". Verify the agent badge (#241).
+      const status = page.locator(
+        '[data-slot="page-header"] [data-slot="badge"]',
+      );
+      await expect(status).toBeVisible();
+      await expect(status).toHaveText(t("agents.agentStatus.active"));
+
+      await page.goto(localized(routes.agents.releases(agentId), locale));
       await expect(
-        page.getByText(t("agents.agentStatus.active"), { exact: true }),
+        page.getByRole("heading", { name: t("agents.review.history") }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("listitem")
+          .getByText(t("agents.review.live"), { exact: true }),
       ).toBeVisible();
 
       // ── 4. Allow the host page, embed the snippet, ask a question ──
@@ -473,15 +510,19 @@ for (const locale of ["ar", "en"] as const) {
       await actions
         .getByRole("button", { name: t("inbox.actions.takeover") })
         .click();
+      // The activity log can repeat the toast text during the same update.
       await expect(
-        page.getByText(t("inbox.actionDone.takeover")),
+        page.getByRole("heading", {
+          name: t("inbox.actionDone.takeover"),
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(
         chat.getByRole("status").filter({ hasText: w.handoff }),
       ).toBeVisible({ timeout: 45_000 });
 
       await page
-        .getByLabel(t("inbox.composer.replyLabel"))
+        .getByLabel(t("inbox.composer.replyLabel"), { exact: true })
         .fill(STAFF_REPLY[locale]);
       await page
         .getByRole("button", { name: t("inbox.composer.send") })
@@ -522,7 +563,12 @@ for (const locale of ["ar", "en"] as const) {
       await actions
         .getByRole("button", { name: t("inbox.actions.resolve") })
         .click();
-      await expect(page.getByText(t("inbox.actionDone.resolve"))).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          name: t("inbox.actionDone.resolve"),
+          exact: true,
+        }),
+      ).toBeVisible();
 
       const csat = chat.getByRole("group", { name: w.csatAsk });
       await expect(csat).toBeVisible({ timeout: 45_000 });
@@ -606,6 +652,76 @@ test("a handoff with an email appears in Leads", async ({ page }) => {
         .getByRole("row")
         .filter({ has: page.getByRole("link", { name: "Huda" }) }),
     ).toContainText("handoff-lead@example.com");
+  } finally {
+    await deleteOrganization(page, slug);
+  }
+});
+
+test("mobile review identifies live and draft versions and rejects a concurrent edit", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const t = translator("ar");
+  const { id, slug, agentId, origin } = await publishedAgent(page, "review");
+  const endpoint = `/api/organizations/${id}/agents/${agentId}`;
+  const save = async (systemPrompt: string) => {
+    const result = await page.request.patch(endpoint, {
+      data: { systemPrompt },
+      headers: { origin },
+    });
+    expect(result.ok()).toBe(true);
+  };
+  try {
+    await save("رحّب بالعميل واشرح سياسة الاستبدال.");
+    await page.goto(
+      localized(
+        pathsConfig.dashboard.organization(slug).agents.detail(agentId),
+        "ar",
+      ),
+    );
+    await expect(
+      page.getByText(t("agents.review.testingLive", { number: 1 }), {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: t("agents.review.title") }).click();
+    const dialog = page.getByRole("dialog", {
+      name: new RegExp(t("agents.review.title")),
+    });
+    await expect(dialog).toContainText(
+      t("agents.review.version", { number: 2 }),
+    );
+    await expect(dialog).toContainText(
+      t("agents.review.changes", { fields: t("agents.review.instructions") }),
+    );
+    const publish = dialog.getByRole("button", { name: t("agents.publish") });
+    await expect(publish).toBeEnabled();
+    await expect
+      .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(0);
+    await testInfo.attach("review-mobile.png", {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
+    await save("عدّل التحية واسأل عن رقم الطلب.");
+    const response = page.waitForResponse(
+      (res) =>
+        res.url().endsWith(endpoint + "/releases") &&
+        res.request().method() === "POST",
+    );
+    await publish.click();
+    expect((await response).status()).toBe(409);
+    await expect(dialog.getByRole("alert")).toContainText(
+      t("agents.review.changed"),
+    );
+    await expect(publish).toBeDisabled();
+    await dialog
+      .getByRole("button", { name: t("agents.review.cancel") })
+      .click();
+    await page.getByRole("button", { name: t("agents.review.title") }).click();
+    await expect(dialog).toContainText(
+      t("agents.review.version", { number: 3 }),
+    );
   } finally {
     await deleteOrganization(page, slug);
   }

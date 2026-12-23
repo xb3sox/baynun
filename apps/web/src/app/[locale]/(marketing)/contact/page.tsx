@@ -1,6 +1,7 @@
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
+import { TurboLink } from "~/modules/common/turbo-link";
 import { ContactForm } from "~/modules/marketing/contact/contact-form";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
 import {
@@ -36,6 +37,20 @@ export default async function ContactPage() {
           <SectionDescription className="max-w-[50ch] text-pretty">
             {t("contact.description")}
           </SectionDescription>
+          <div className="flex flex-wrap gap-x-5">
+            <TurboLink
+              className="text-primary inline-flex min-h-11 items-center underline"
+              href={pathsConfig.marketing.demo.index}
+            >
+              {t("contact.demo")}
+            </TurboLink>
+            <TurboLink
+              className="text-primary inline-flex min-h-11 items-center underline"
+              href={pathsConfig.marketing.docs.index}
+            >
+              {t("contact.guides")}
+            </TurboLink>
+          </div>
           {supportEmail && (
             <p className="text-muted-foreground mt-4 text-sm">
               {t("contact.emailUs")}{" "}

@@ -89,14 +89,37 @@ export default async function BlogPage({
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-muted-foreground text-center">{t("blog.empty")}</p>
+        <div className="text-center">
+          <p role="status" className="text-muted-foreground">
+            {t("blog.empty")}
+          </p>
+          {!tag && (
+            <TurboLink
+              className="text-primary inline-flex min-h-11 items-center underline underline-offset-4"
+              href={pathsConfig.marketing.docs.index}
+            >
+              {t("blog.guides")}
+            </TurboLink>
+          )}
+          {tag && (
+            <TurboLink
+              href={pathsConfig.marketing.blog.index}
+              className="text-primary inline-flex min-h-11 items-center underline"
+            >
+              {t("blog.clear")}
+            </TurboLink>
+          )}
+        </div>
       ) : null}
 
       <div className="grid grid-cols-1 items-start justify-center gap-x-6 gap-y-8 md:grid-cols-2 md:gap-y-12 lg:grid-cols-3 lg:gap-y-16">
         {items.map((post) => (
           <TurboLink
             key={post.slug}
-            href={pathsConfig.marketing.blog.post(post.slug)}
+            href={
+              pathsConfig.marketing.blog.post(post.slug) +
+              (tag ? `?tag=${encodeURIComponent(tag)}` : "")
+            }
             className="group h-full basis-136"
           >
             <Card className="group-hover:bg-muted/50 h-full border-none shadow-none">

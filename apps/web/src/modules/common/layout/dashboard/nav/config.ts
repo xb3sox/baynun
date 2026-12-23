@@ -68,15 +68,6 @@ export const NAV: readonly NavEntry[] = [
     href: (p) => p.index,
   },
   {
-    id: "analytics",
-    label: "analytics",
-    icon: "TrendingUp",
-    minRole: "member",
-    href: (p) => p.analytics,
-    // Team performance (/analytics/team) keeps Analytics active.
-    exact: false,
-  },
-  {
     id: "inbox",
     label: "inbox",
     icon: "Inbox",
@@ -84,14 +75,6 @@ export const NAV: readonly NavEntry[] = [
     href: (p) => p.inbox.index,
     exact: false,
     badge: "inbox",
-  },
-  {
-    id: "agents",
-    label: "agents",
-    icon: "Brain",
-    minRole: "member",
-    href: (p) => p.agents.index,
-    exact: false,
   },
   {
     id: "customers",
@@ -132,6 +115,23 @@ export const NAV: readonly NavEntry[] = [
         href: (p) => p.missions,
       },
     ],
+  },
+  {
+    id: "agents",
+    label: "agents",
+    icon: "Brain",
+    minRole: "member",
+    href: (p) => p.agents.index,
+    exact: false,
+  },
+  {
+    id: "analytics",
+    label: "analytics",
+    icon: "TrendingUp",
+    minRole: "member",
+    href: (p) => p.analytics,
+    // Team performance (/analytics/team) keeps Analytics active.
+    exact: false,
   },
   {
     id: "settings",

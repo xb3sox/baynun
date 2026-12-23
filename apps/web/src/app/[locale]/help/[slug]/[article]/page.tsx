@@ -2,6 +2,12 @@ import { notFound } from "next/navigation";
 
 import { formatDate } from "@workspace/i18n";
 import { helpCenterPath } from "@workspace/shared/utils";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@workspace/ui-web/accordion";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { getTranslation } from "~/lib/i18n";
@@ -57,12 +63,12 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
     <HelpCenterShell workspace={found.workspace}>
       <TurboLink
         href={helpCenterPath(found.workspace.slug)}
-        className="text-muted-foreground focus-visible:outline-ring mb-6 inline-flex items-center gap-1.5 rounded-sm text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="text-muted-foreground focus-visible:outline-ring mb-5 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <Icons.ArrowLeft aria-hidden className="size-4 rtl:-scale-x-100" />
         {t("helpCenter.back")}
       </TurboLink>
-      <article>
+      <article className="wrap-anywhere">
         <header className="mb-6 flex flex-col gap-2">
           <h1 className="text-2xl font-semibold text-balance" dir="auto">
             {item.title}
@@ -78,18 +84,32 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
         </header>
         {item.body !== null && <SafeMarkdown>{item.body}</SafeMarkdown>}
         {item.pairs.length > 0 && (
-          <div className="flex flex-col gap-6">
+          <Accordion multiple className="border-t">
             {item.pairs.map((pair, index) => (
-              <section key={index} className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold" dir="auto">
-                  {pair.question}
-                </h2>
-                <SafeMarkdown>{pair.answer}</SafeMarkdown>
-              </section>
+              <AccordionItem
+                key={index}
+                value={String(index)}
+                className="border-b"
+              >
+                <AccordionTrigger className="min-h-12 text-start text-base font-semibold">
+                  <span dir="auto">{pair.question}</span>
+                </AccordionTrigger>
+                <AccordionContent keepMounted>
+                  <SafeMarkdown>{pair.answer}</SafeMarkdown>
+                </AccordionContent>
+              </AccordionItem>
             ))}
-          </div>
+          </Accordion>
         )}
       </article>
+      {found.supportSlug && (
+        <TurboLink
+          className="text-primary mt-6 inline-flex min-h-11 items-center underline underline-offset-4"
+          href={`/chat/${encodeURIComponent(found.workspace.slug)}/${encodeURIComponent(found.supportSlug)}`}
+        >
+          {t("helpCenter.chat", { name: found.workspace.name })}
+        </TurboLink>
+      )}
     </HelpCenterShell>
   );
 }

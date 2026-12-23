@@ -1,4 +1,8 @@
 {
+  "breadcrumbLabel": "Breadcrumb",
+  "resetFilters": "Reset filters",
+  "viewColumns": "View columns",
+  "closeNotification": "Close notification",
   "docs": {
     "label": "Help centre",
     "title": "How can we help?",
@@ -18,7 +22,8 @@
       "billing": "Billing",
       "security": "Security and privacy",
       "dev": "Developers"
-    }
+    },
+    "support": "Contact support"
   },
   "legal": {
     "label": "Legal",
@@ -298,23 +303,24 @@
   "two-factor": "Two-factor Authentication",
   "error": {
     "label": "Error",
-    "title": "Oops!",
-    "general": "Something went wrong, please try again.",
-    "apologies": "Apologies, an error occurred while processing your request. Please contact us if the issue persists.",
+    "title": "Request failed",
+    "general": "We couldn’t complete your request. Try again.",
+    "apologies": "Try again. If the problem continues, contact support.",
     "reference": "Reference:",
-    "invalid": "Invalid payload!",
-    "tooManyRequests": "Too many messages. Please try again later.",
+    "invalid": "Check your entries and try again.",
+    "tooManyRequests": "You’ve sent several messages in a row. Wait a moment and try again.",
     "rateLimited": {
       "title": "Too many requests",
-      "retryIn": "Too many requests, retry in {{seconds}} s.",
+      "retryIn_one": "Try again in {{count}} second.",
+      "retryIn_other": "Try again in {{count}} seconds.",
       "ready": "You can retry now."
     },
-    "notFound": "Not found!",
-    "resourceDoesNotExist": "The resource you are looking for does not exist.",
-    "unauthorized": "You need to be logged in to access this feature!",
-    "forbidden": "You don't have permission to access this feature!",
+    "notFound": "Page not found",
+    "resourceDoesNotExist": "Check the link. The page may have moved or been removed.",
+    "unauthorized": "Sign in to continue.",
+    "forbidden": "You don’t have permission to do this.",
     "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
-    "assistantNotConfigured": "The assistant is not configured yet: no AI model is connected.",
+    "assistantNotConfigured": "The assistant isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {
       "image": "Please select an image file.",
@@ -369,7 +375,7 @@
   "dataPrivacy": "Data & privacy",
   "typedConfirm": {
     "label": "To confirm, type",
-    "hint": "The button unlocks once the text matches exactly. This cannot be undone.",
+    "hint": "Enter the exact text to continue. This action can’t be undone.",
     "fallback": "confirm"
   },
   "settingsNavHint": "Choosing a section opens it.",
@@ -778,5 +784,8 @@
       "failed": "Failed payments or past-due subscriptions: {{count}}"
     }
   },
-  "dangerZone": "Danger zone"
+  "dangerZone": "Danger zone",
+  "helpGuides": "Help center",
+  "personalBilling": "Each workspace is billed separately. Personal invoices for",
+  "uxClearSearch": "Clear search"
 }

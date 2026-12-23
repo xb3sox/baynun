@@ -64,7 +64,7 @@ const Label = ({
 
 /** Ids, numbers and dates: always LTR, isolated inside the Arabic text. */
 const Ltr = ({ children }: { children: React.ReactNode }) => (
-  <bdi dir="ltr" className="tabular-nums">
+  <bdi dir="ltr" className="wrap-anywhere tabular-nums">
     {children}
   </bdi>
 );
@@ -91,6 +91,26 @@ export const InvoiceDocument = ({
   const issueDate = riyadhDate(invoice.issuedAt);
   const supplyDate = riyadhDate(invoice.suppliedAt);
   const { seller } = invoice;
+  const charges = (line: TaxInvoiceDetailResponse["lines"][number]) =>
+    [
+      { key: "quantity", value: <Ltr>{line.quantity}</Ltr> },
+      {
+        key: "unitPrice",
+        value: <Money halalas={line.unitPrice} labels={labels} />,
+      },
+      {
+        key: "vatRate",
+        value: <Ltr>{formatRate(line.vatRateBasisPoints)}</Ltr>,
+      },
+      {
+        key: "vatAmount",
+        value: <Money halalas={line.vatAmount} labels={labels} />,
+      },
+      {
+        key: "lineTotal",
+        value: <Money halalas={line.lineTotal} labels={labels} />,
+      },
+    ] as const;
 
   return (
     <article
@@ -99,7 +119,7 @@ export const InvoiceDocument = ({
       aria-labelledby="invoice-title"
       className="bg-background text-foreground mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-lg border p-4 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black"
     >
-      <header className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row">
+      <header className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row print:break-inside-avoid print:flex-row">
         <div className="flex flex-col gap-1">
           <h1 id="invoice-title" className="text-2xl font-bold">
             {labels.ar("invoice.document.title")}
@@ -131,7 +151,7 @@ export const InvoiceDocument = ({
         </figure>
       </header>
 
-      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3 print:break-inside-avoid print:grid-cols-3">
         <div>
           <dt className="font-medium">
             <Label k="number" labels={labels} />
@@ -168,7 +188,7 @@ export const InvoiceDocument = ({
         )}
       </dl>
 
-      <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 print:break-inside-avoid print:grid-cols-2">
         <section
           aria-labelledby="invoice-seller"
           className="flex flex-col gap-1"
@@ -224,7 +244,41 @@ export const InvoiceDocument = ({
         </section>
       </div>
 
-      <div className="overflow-x-auto print:overflow-visible">
+      {/* Keep each charge beside its label on phones. Print retains the full table. */}
+      <ul className="divide-y rounded-lg border px-3 md:hidden print:hidden">
+        {lines.map((line) => (
+          <li key={line.id} className="py-4 text-sm wrap-anywhere">
+            <p className="font-semibold" dir="auto">
+              {line.descriptionAr}
+            </p>
+            {line.descriptionEn && (
+              <p className="text-muted-foreground text-xs">
+                <bdi lang="en" dir="ltr">
+                  {line.descriptionEn}
+                </bdi>
+              </p>
+            )}
+            <dl className="mt-4 flex flex-col gap-3">
+              {charges(line).map(({ key, value }) => (
+                <div
+                  key={key}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 last:border-t last:pt-3 last:font-semibold"
+                >
+                  <dt>
+                    <Label k={key} labels={labels} />
+                  </dt>
+                  <dd className="tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div
+        className="hidden overflow-x-auto md:block print:block print:overflow-visible"
+        role="region"
+        aria-labelledby="invoice-title"
+      >
         <table className="w-full min-w-[36rem] border-collapse text-sm print:min-w-0 print:text-xs">
           <thead>
             <tr className="border-b text-start align-bottom">
@@ -250,8 +304,11 @@ export const InvoiceDocument = ({
           </thead>
           <tbody>
             {lines.map((line) => (
-              <tr key={line.id} className="border-b align-top">
-                <td className="py-2 pe-2">
+              <tr
+                key={line.id}
+                className="border-b align-top print:break-inside-avoid"
+              >
+                <td className="py-2 pe-2 wrap-anywhere">
                   <span className="block">{line.descriptionAr}</span>
                   {line.descriptionEn && (
                     <span className="text-muted-foreground block text-xs print:text-black">
@@ -261,28 +318,18 @@ export const InvoiceDocument = ({
                     </span>
                   )}
                 </td>
-                <td className="px-2 py-2 text-end">
-                  <Ltr>{line.quantity}</Ltr>
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Money halalas={line.unitPrice} labels={labels} />
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Ltr>{formatRate(line.vatRateBasisPoints)}</Ltr>
-                </td>
-                <td className="px-2 py-2 text-end">
-                  <Money halalas={line.vatAmount} labels={labels} />
-                </td>
-                <td className="py-2 ps-2 text-end">
-                  <Money halalas={line.lineTotal} labels={labels} />
-                </td>
+                {charges(line).map(({ key, value }) => (
+                  <td key={key} className="px-2 py-2 text-end last:pe-0">
+                    {value}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <div className="ms-auto flex w-full max-w-sm flex-col gap-2 text-sm">
+      <div className="ms-auto flex w-full max-w-sm flex-col gap-2 text-sm print:break-inside-avoid">
         <dl className="flex flex-col gap-2">
           <div className="flex items-start justify-between gap-4">
             <dt>

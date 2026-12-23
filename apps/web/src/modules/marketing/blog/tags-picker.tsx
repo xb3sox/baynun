@@ -12,13 +12,24 @@ export const TagsPicker = () => {
   const [activeTag, setActiveTag] = useQueryState("tag", {
     ...parseAsStringLiteral(Object.values(ContentTag)),
     shallow: false,
+    history: "push",
   });
 
   return (
     <div className="mx-auto flex flex-wrap items-center justify-center gap-1.5">
+      <Button
+        size="sm"
+        variant={!activeTag ? "default" : "outline"}
+        className="rounded-xl px-4"
+        aria-pressed={!activeTag}
+        onClick={() => setActiveTag(null)}
+      >
+        {t("blog.all")}
+      </Button>
       {Object.values(ContentTag).map((tag) => (
         <Button
           key={tag}
+          aria-pressed={tag === activeTag}
           variant={tag === activeTag ? "default" : "outline"}
           size="sm"
           className={cn("rounded-xl px-4", {

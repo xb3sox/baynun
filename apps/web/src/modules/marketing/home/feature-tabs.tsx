@@ -64,13 +64,13 @@ export function FeatureTabs({
         aria-label={label}
         onPointerEnter={loadEnter}
         onFocus={loadEnter}
-        className="w-full max-w-full justify-start self-center overflow-x-auto group-data-horizontal/tabs:h-11 sm:w-fit sm:justify-center"
+        className="grid w-full grid-cols-2 self-center group-data-horizontal/tabs:h-auto sm:inline-flex sm:w-fit"
       >
         {tabs.map((tab) => (
           <TabsTrigger
             key={tab.value}
             value={tab.value}
-            className="px-2 sm:px-4"
+            className="min-h-11 px-2 whitespace-normal sm:px-4"
           >
             <span aria-hidden className="hidden sm:inline-flex">
               {tab.icon}

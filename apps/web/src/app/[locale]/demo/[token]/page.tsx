@@ -60,7 +60,7 @@ export default async function DemoBotPage({
     numberingSystem: "latn",
     calendar: "gregory",
   });
-  const isOver = demo.status === "expired" || demo.status === "claimed";
+  const ready = demo.status === "ready" && !!demo.agent;
 
   return (
     <main className="bg-background mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 px-4 py-6">
@@ -70,7 +70,12 @@ export default async function DemoBotPage({
           <p className="text-muted-foreground text-sm" dir="ltr">
             {demo.domain}
           </p>
-          {!isOver && (
+          {ready && (
+            <p className="text-sm font-medium" role="status">
+              {t("demo.page.readyLabel")}
+            </p>
+          )}
+          {ready && (
             <p className="text-muted-foreground text-sm">
               {t("demo.page.expires", {
                 date: date.format(new Date(demo.expiresAt)),
@@ -78,7 +83,7 @@ export default async function DemoBotPage({
             </p>
           )}
         </div>
-        {!isOver && (
+        {ready && (
           <CopyLinkButton
             path={`/${locale}${demoPath(token)}`}
             label={t("demo.page.copy")}
@@ -87,7 +92,13 @@ export default async function DemoBotPage({
         )}
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div
+        className={
+          ready
+            ? "grid gap-6 lg:grid-cols-[1fr_20rem]"
+            : "mx-auto w-full max-w-xl"
+        }
+      >
         <section aria-live="polite" className="min-w-0">
           {demo.status === "ready" && demo.agent ? (
             <Suspense fallback={<Skeleton className="h-[70svh] w-full" />}>
@@ -98,7 +109,9 @@ export default async function DemoBotPage({
             </Suspense>
           ) : (
             <div className="flex flex-col gap-3 rounded-lg border p-6">
-              {demo.status === "indexing" && <RefreshWhileReading />}
+              {(demo.status === "indexing" || demo.status === "ready") && (
+                <RefreshWhileReading />
+              )}
               <h2 className="text-lg font-semibold">
                 {t(
                   `demo.page.${demo.status === "ready" ? "indexing" : demo.status}.title`,
@@ -109,7 +122,7 @@ export default async function DemoBotPage({
                   `demo.page.${demo.status === "ready" ? "indexing" : demo.status}.description`,
                 )}
               </p>
-              {demo.status !== "indexing" && (
+              {demo.status !== "indexing" && demo.status !== "ready" && (
                 <NewDemoLink label={t("demo.page.newDemo")} />
               )}
             </div>
@@ -117,9 +130,7 @@ export default async function DemoBotPage({
         </section>
 
         {/* Claimable once the store is read (its knowledge moves whole). */}
-        {demo.status === "ready" && (
-          <ClaimPanel token={token} locale={locale} claim={claim} />
-        )}
+        {ready && <ClaimPanel token={token} locale={locale} claim={claim} />}
       </div>
     </main>
   );

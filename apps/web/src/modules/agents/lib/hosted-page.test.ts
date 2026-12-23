@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   hostedAgentPublicSchema,
+  hostedConversationSchema,
   hostedChatLocaleRedirect,
   ogNameLayout,
   readBrandTheme,
@@ -57,6 +58,28 @@ describe("hosted agent public shape", () => {
     expect(
       hostedAgentPublicSchema.safeParse({ agent: { name: "Sara" } }).success,
     ).toBe(true);
+  });
+});
+
+describe("public chat bootstrap", () => {
+  it("sends only visitor data and keeps form requirements and language", () => {
+    const agent = {
+      id: "agent",
+      name: "Support",
+      slug: "support",
+      preChatForm: { fields: [{ key: "email", required: true }] },
+      branding: { language: "ar", primaryColor: "#112233" },
+      suggestedPrompts: ["Returns"],
+    };
+    expect(
+      hostedConversationSchema.parse({
+        agent: { ...agent, systemPrompt: "private", workspaceId: "private" },
+      }),
+    ).toEqual({ agent });
+    expect(
+      hostedConversationSchema.safeParse({ agent: { name: "Support" } })
+        .success,
+    ).toBe(false);
   });
 });
 

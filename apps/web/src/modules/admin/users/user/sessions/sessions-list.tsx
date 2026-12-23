@@ -50,7 +50,11 @@ export const SessionsList = ({ id }: SessionsListProps) => {
   });
 
   return (
-    <section className="flex w-full flex-col gap-4">
+    <section
+      id="user-sessions"
+      tabIndex={-1}
+      className="flex w-full scroll-mt-24 flex-col gap-4"
+    >
       <header className="flex items-center justify-between gap-2">
         <h3 className="text-xl font-semibold tracking-tight">
           {t("sessions")}
@@ -60,7 +64,16 @@ export const SessionsList = ({ id }: SessionsListProps) => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => revokeAll.mutate({ userId: id })}
+            onClick={() => {
+              if (
+                window.confirm(
+                  t("admin:directory.endAll", {
+                    total: sessions.sessions.length,
+                  }),
+                )
+              )
+                revokeAll.mutate({ userId: id });
+            }}
             disabled={revokeAll.isPending && revokeAll.variables.userId === id}
           >
             {revokeAll.isPending && revokeAll.variables.userId === id ? (
@@ -104,11 +117,23 @@ export const SessionsList = ({ id }: SessionsListProps) => {
                     revoke.isPending &&
                     revoke.variables.sessionToken === session.token
                   }
-                  onClick={() => revoke.mutate({ sessionToken: session.token })}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        t("admin:directory.endOne", {
+                          device: session.userAgent ?? "—",
+                          ip: session.ipAddress ?? "—",
+                        }),
+                      )
+                    )
+                      revoke.mutate({ sessionToken: session.token });
+                  }}
                   className="shrink-0"
                 >
                   <span className="sr-only">
-                    {t("account.sessions.revoke.cta")}
+                    {t("account.sessions.revoke.cta")}{" "}
+                    <bdi>{session.ipAddress}</bdi>{" "}
+                    <bdi>{session.userAgent}</bdi>
                   </span>
                   {revoke.isPending &&
                   revoke.variables.sessionToken === session.token ? (

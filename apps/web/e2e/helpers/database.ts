@@ -202,3 +202,20 @@ export const playgroundReplyCredits = async (workspaceId: string) =>
       order by m.created_at, m.id`;
     return rows.map(({ model, credits }) => ({ model, credits }));
   });
+
+/** Synthetic ready sources for the public help reader, removed with the test workspace. */
+export const seedHelpArticle = async (
+  workspaceId: string,
+  agentId: string,
+  slug: string,
+  title: string,
+  body: string,
+  published: boolean,
+) =>
+  withSql(async (sql) => {
+    const id = crypto.randomUUID();
+    await sql`
+      insert into data_source
+      (id,workspace_id,agent_id,type,name,status,content_hash,total_chunks,article_body,public_slug,published_at,updated_at)
+      values (${id},${workspaceId},${agentId},'text',${title},'ready',${id},1,${body},${slug},${published ? new Date() : null},now())`;
+  });

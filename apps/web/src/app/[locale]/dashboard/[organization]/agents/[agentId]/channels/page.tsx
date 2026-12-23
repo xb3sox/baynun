@@ -1,15 +1,22 @@
 import { redirect } from "next/navigation";
 
+import { getPathname } from "@workspace/i18n";
+
 import { pathsConfig } from "~/config/paths";
 
 /** Channels moved to the Deploy tab; keeps old links working. */
 export default async function AgentChannelsPage({
   params,
 }: {
-  params: Promise<{ organization: string; agentId: string }>;
+  params: Promise<{ locale: string; organization: string; agentId: string }>;
 }) {
-  const { organization, agentId } = await params;
+  const { locale, organization, agentId } = await params;
   redirect(
-    pathsConfig.dashboard.organization(organization).agents.channels(agentId),
+    getPathname({
+      locale,
+      path: pathsConfig.dashboard
+        .organization(organization)
+        .agents.channels(agentId),
+    }),
   );
 }

@@ -1,106 +1,69 @@
-import { useTranslation } from "@workspace/i18n";
-import { isExternal } from "@workspace/shared/utils";
-import { cn } from "@workspace/ui";
-import { Icons } from "@workspace/ui-web/icons";
-import {
-  NavigationMenu,
-  NavigationMenuList,
-  NavigationMenuItem,
-  NavigationMenuTrigger,
-  NavigationMenuLink,
-  NavigationMenuContent,
-  navigationMenuTriggerStyle,
-} from "@workspace/ui-web/navigation-menu";
+import { usePathname } from "next/navigation";
 
+import { getPathname, useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
+import { navigationMenuTriggerStyle } from "@workspace/ui-web/navigation-menu";
+
+import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 
-import type { NavigationLinkItem, NavigationProps } from "./types";
+import type { NavigationProps } from "./types";
 
-export const Navigation = ({ links }: NavigationProps) => {
-  // Explicit namespaces: calling the hook without any waits on every namespace
-  // and lazy-loads the ones marketing pages do not ship. Labels are typed as
-  // app-wide keys, so translate through the instance.
-  const { i18n } = useTranslation(["common", "marketing"]);
+// These are direct links. Native navigation keeps each one in the
+// tab order without mounting popup menus or a second focus manager.
+export const Navigation = ({
+  links,
+  onNavigate,
+}: NavigationProps & { onNavigate?: () => void }) => {
+  const { t, i18n } = useTranslation(["common", "marketing"]);
+  const pathname = usePathname();
+  const home = getPathname({ locale: i18n.language, path: pathsConfig.index });
+  const inSheet = !!onNavigate;
+
   return (
-    <NavigationMenu className="hidden lg:flex">
-      <NavigationMenuList>
-        {links.map((link) => (
-          <NavigationMenuItem key={link.label}>
-            {"href" in link ? (
-              <NavigationMenuLink
-                render={
-                  <TurboLink
-                    href={link.href}
-                    className={navigationMenuTriggerStyle()}
-                  >
-                    {i18n.t(link.label)}
-                  </TurboLink>
+    <nav
+      aria-label={t("a11y.mainNav")}
+      className={inSheet ? "w-full py-2" : "hidden max-w-max flex-1 lg:flex"}
+    >
+      <ul
+        className={cn(
+          "flex w-full list-none items-center justify-center",
+          inSheet && "flex-col gap-1",
+        )}
+      >
+        {links.map(({ label, href }) => {
+          // Native jumps from the open sheet fire hashchange so deferred
+          // sections can finish rendering before the final scroll.
+          const fragment =
+            inSheet &&
+            pathname === home &&
+            href.startsWith(`${pathsConfig.index}#`)
+              ? href.slice(pathsConfig.index.length)
+              : null;
+          const Link = fragment ? "a" : TurboLink;
+          return (
+            <li key={label} className={inSheet ? "w-full" : undefined}>
+              <Link
+                href={fragment ?? href}
+                aria-current={
+                  pathname ===
+                  getPathname({ locale: i18n.language, path: href })
+                    ? "page"
+                    : undefined
                 }
-              />
-            ) : (
-              <>
-                <NavigationMenuTrigger>
-                  {i18n.t(link.label)}
-                </NavigationMenuTrigger>
-                <NavigationMenuContent>
-                  <ul className="w-80">
-                    {link.items.map((item) => (
-                      <li key={item.title}>
-                        <Item {...item} />
-                      </li>
-                    ))}
-                  </ul>
-                </NavigationMenuContent>
-              </>
-            )}
-          </NavigationMenuItem>
-        ))}
-      </NavigationMenuList>
-    </NavigationMenu>
-  );
-};
-
-export const Item = ({
-  title,
-  href,
-  description,
-  icon: Icon,
-  ...props
-}: React.ComponentProps<typeof TurboLink> & NavigationLinkItem) => {
-  // Explicit namespaces: calling the hook without any waits on every namespace
-  // and lazy-loads the ones marketing pages do not ship. Labels are typed as
-  // app-wide keys, so translate through the instance.
-  const { i18n } = useTranslation(["common", "marketing"]);
-  return (
-    <NavigationMenuLink
-      render={
-        <TurboLink
-          {...props}
-          href={href}
-          {...(isExternal(href) && {
-            target: "_blank",
-            rel: "noopener noreferrer",
-          })}
-          className={cn("group", props.className)}
-        >
-          <div className="flex items-center gap-3 p-1 py-0.5 lg:py-1">
-            <div className="bg-background flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors">
-              <Icon className="text-muted-foreground group-hover:text-foreground size-5 shrink-0" />
-            </div>
-            <div className="w-full min-w-0">
-              <span className="relative w-fit text-sm leading-none font-medium">
-                {i18n.t(title)}
-                {isExternal(href) && (
-                  <Icons.ArrowUpRight className="ms-0.5 -mt-1 inline size-2.5 rtl:-scale-x-100" />
+                className={cn(
+                  navigationMenuTriggerStyle(),
+                  "aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
+                  inSheet && "min-h-11 w-full justify-start text-base",
                 )}
-              </span>
-              <p className="text-muted-foreground truncate text-sm leading-snug">
-                {i18n.t(description)}
-              </p>
-            </div>
-          </div>
-        </TurboLink>
-      }
-    />
+                onClick={onNavigate}
+              >
+                {i18n.t(label)}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 };

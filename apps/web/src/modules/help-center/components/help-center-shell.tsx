@@ -3,6 +3,7 @@ import { HELP_SEARCH_MAX_CHARS } from "@workspace/shared/constants";
 import { helpCenterPath } from "@workspace/shared/utils";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
+import { Input } from "@workspace/ui-web/input";
 
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { SkipLink } from "~/modules/common/skip-link";
@@ -49,7 +50,7 @@ export async function HelpCenterShell({
             <label htmlFor="help-center-search" className="sr-only">
               {t("helpCenter.searchLabel")}
             </label>
-            <input
+            <Input
               id="help-center-search"
               type="search"
               name="q"
@@ -57,9 +58,12 @@ export async function HelpCenterShell({
               maxLength={HELP_SEARCH_MAX_CHARS}
               defaultValue={query}
               placeholder={t("helpCenter.searchPlaceholder")}
-              className="border-input bg-background placeholder:text-muted-foreground focus-visible:outline-ring h-10 w-full min-w-0 rounded-md border px-3 text-base shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 md:text-sm"
+              className="bg-background min-h-11 min-w-0 flex-1 text-base"
             />
-            <button type="submit" className={buttonVariants()}>
+            <button
+              type="submit"
+              className={buttonVariants({ className: "min-h-11" })}
+            >
               <Icons.Search aria-hidden />
               {t("helpCenter.searchSubmit")}
             </button>

@@ -73,7 +73,7 @@ const cases = [
     videoTitle: "من سياسة التوصيل إلى إجابة الوكيل",
     play: "شغّل الفيديو",
     pause: "أوقف الفيديو مؤقتًا",
-    h1: "عملاؤك يسألون، وبَيْنُون يجيب بالعربية",
+    h1: "إجابات من متجرك، بلغة عملائك",
     cta: "أنشئ وكيلك",
     faq: "هل يعمل على واتساب؟",
     answer: "ليس بعد.",
@@ -89,7 +89,7 @@ const cases = [
     videoTitle: "From a delivery policy to an agent’s answer",
     play: "Play video",
     pause: "Pause video",
-    h1: "Customers ask. Baynun answers in Arabic.",
+    h1: "Your answers, their language.",
     cta: "Create your agent",
     faq: "Does it work on WhatsApp?",
     answer: "Not yet.",
@@ -472,6 +472,22 @@ for (const {
       await fresh.goto(`${localized(pathsConfig.index, locale)}#faq`);
       await expectClearOfHeader(fresh, "faq");
       await fresh.close();
+    });
+
+    test("every phone menu action can be reached on a short screen", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 667, height: 260 });
+      const menu = page.getByRole("dialog");
+      // A click before React hydrates the button is lost (WebKit, #971).
+      await expect(async () => {
+        if (!(await menu.isVisible()))
+          await page.locator("header button[aria-expanded]").last().click();
+        await expect(menu).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 20_000 });
+      const last = menu.locator("a").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
     });
 
     test("publishes a self canonical and hreflang alternates", async ({

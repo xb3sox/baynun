@@ -1119,6 +1119,8 @@ export async function executeGroundedChatTurn(
 }
 
 interface GroundedChatTurnInput {
+  /** Start a hosted visitor session for an explicit handoff request. */
+  requestHandoff?: boolean;
   /**
    * The goal of an outbound call campaign (#530): the owner's words, added
    * to the agent's instructions for this call so it pursues them.
@@ -1862,6 +1864,20 @@ async function runGroundedChatTurn(
       res.headers.set("X-Quota-Exceeded", "true");
       return res;
     }
+  }
+
+  // The authenticated escalation request that follows owns the handoff and
+  // its confirmation. Do not generate a competing answer to the button text.
+  if (
+    input.requestHandoff &&
+    input.channel === "hosted" &&
+    !input.conversationId &&
+    ingest.aiAnswers
+  ) {
+    const res = createStaticStreamResponse("");
+    res.headers.set("X-Conversation-Id", convId);
+    res.headers.set("X-Visitor-Token", visitorToken);
+    return res;
   }
 
   if (!ingest.aiAnswers && ingest.status !== "escalated") {

@@ -52,10 +52,12 @@ export default async function SettingsPage() {
         title={t("account.settings.header.title")}
         description={t("account.settings.header.description")}
       />
-      <EditAvatar user={user} />
-      <EditName user={user} />
       <LanguageSwitcher />
-      <DeleteAccount user={user} />
+      <EditName user={user} />
+      <EditAvatar user={user} />
+      <div className="mt-6 border-t pt-8">
+        <DeleteAccount user={user} />
+      </div>
     </HydrationBoundary>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
@@ -19,6 +20,8 @@ import { channels } from "~/modules/channels/lib/api";
 import { canGoLive, canManageChannels } from "~/modules/channels/lib/state";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
+import { SearchField } from "~/modules/common/records/search-field";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
@@ -41,6 +44,15 @@ export function AgentsView() {
   });
 
   const agents = agentsQuery.data?.agents ?? [];
+  const [search, setSearch] = useState("");
+  const needle = normalizeSearchText(search);
+  const visible = !needle
+    ? agents
+    : agents.filter((item) =>
+        [item.name, item.slug].some((value) =>
+          normalizeSearchText(value).includes(needle),
+        ),
+      );
   const statsQuery = useQuery({
     ...agentQueries.queries.stats(orgId),
     enabled: !!orgId && agents.length > 0,
@@ -109,7 +121,21 @@ export function AgentsView() {
         </AgentEmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {agents.map((item) => {
+          {(agents.length > 1 || search) && (
+            <div className="md:col-span-2">
+              <SearchField
+                value={search}
+                onChange={setSearch}
+                label={t("agents.searchList")}
+              />
+              {!visible.length && (
+                <p role="status" className="text-muted-foreground mt-2 text-sm">
+                  {t("agents.noMatches")}
+                </p>
+              )}
+            </div>
+          )}
+          {visible.map((item) => {
             const hasHostedChat =
               item.status === "active" && !!item.currentReleaseId;
             const hasWhatsApp =
@@ -138,6 +164,11 @@ export function AgentsView() {
                     </h2>
                     <CardDescription className="break-words">
                       <bdi dir="auto">{item.description || item.slug}</bdi>
+                      {item.description && agents.length > 1 && (
+                        <bdi dir="ltr" className="mt-1 block truncate">
+                          {item.slug}
+                        </bdi>
+                      )}
                     </CardDescription>
                   </div>
                   <AgentStatus status={item.status} />

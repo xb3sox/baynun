@@ -386,6 +386,35 @@ describe("help center: publishing and the public portal", () => {
     ).toBe(404);
   });
 
+  it("offers only the published support agent of this help center", async () => {
+    const article = `/${wsA.slug}/articles/return-policy`;
+    const missing = "?q=nomatchingcontent";
+    expect(await (await publicGet(article)).json()).toMatchObject({
+      supportSlug: null,
+    });
+    const release = await call(
+      owner.cookie,
+      `/${wsA.orgId}/agents/${wsA.agentId}/releases`,
+      { body: {} },
+    );
+    expect(release.status).toBe(201);
+    const [published] = await db
+      .select({ slug: agentTable.slug })
+      .from(agentTable)
+      .where(eq(agentTable.id, wsA.agentId));
+    if (!published) throw new Error("missing help agent");
+    for (const path of [article, `/${wsA.slug}${missing}`]) {
+      expect(await (await publicGet(path)).json()).toMatchObject({
+        supportSlug: published.slug,
+      });
+    }
+    for (const path of [`/${wsB.slug}${missing}`, `/${wsA.slug}?q=refunds`]) {
+      expect(await (await publicGet(path)).json()).toMatchObject({
+        supportSlug: null,
+      });
+    }
+  });
+
   it("serves a published article's text and a Q&A set's pairs", async () => {
     const article = await publicGet(`/${wsA.slug}/articles/return-policy`);
     expect(article.status).toBe(200);

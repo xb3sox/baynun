@@ -192,9 +192,7 @@ export function AgentSettingsSheet({
         >
           <SheetHeader>
             <SheetTitle>{t("agents.create.settings.title")}</SheetTitle>
-            <SheetDescription>
-              {t("agents.create.settings.description")}
-            </SheetDescription>
+            <SheetDescription>{t("agents.review.setup")}</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-5 px-4">
             <Field data-invalid={!!nameError}>

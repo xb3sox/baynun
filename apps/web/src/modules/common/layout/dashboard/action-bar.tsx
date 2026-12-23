@@ -115,7 +115,7 @@ export const DashboardActionBar = ({
       ) : null}
       <div className="min-w-0 flex-1 overflow-hidden max-md:invisible max-md:w-0">
         {breadcrumbs ? (
-          <Breadcrumb>
+          <Breadcrumb aria-label={t("breadcrumbLabel")}>
             <BreadcrumbList>
               {breadcrumbs.length > 1 &&
                 breadcrumbs.slice(0, -1).map((item, index, array) => (

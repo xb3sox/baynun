@@ -105,7 +105,7 @@ export function HelpdeskCard({
   const connection = query.data?.connection ?? null;
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-helpdesk" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.helpdesk.title")}</SettingsCardTitle>
         <SettingsCardDescription>

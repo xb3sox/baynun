@@ -7,6 +7,14 @@ import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Card } from "@workspace/ui-web/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui-web/dialog";
 import { FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
@@ -43,7 +51,7 @@ import {
 } from "../lib/missions";
 import { useMissionErrorText } from "../lib/use-mission-error";
 
-import type { MissionDraft, MissionErrors } from "../lib/missions";
+import type { MissionBody, MissionDraft, MissionErrors } from "../lib/missions";
 
 type ErrorField = keyof MissionErrors;
 
@@ -98,6 +106,14 @@ export function MissionForm({
         : EMPTY_MISSION_DRAFT.timezone,
     };
   });
+  const [review, setReview] = useState<{
+    body: MissionBody;
+    segment: string;
+    revision: string;
+    source: string;
+    opening: string;
+    templateName?: string;
+  } | null>(null);
   const [errors, setErrors] = useState<MissionErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const connectionId =
@@ -142,7 +158,7 @@ export function MissionForm({
 
   const templatesQuery = useQuery({
     ...inbox.queries.templates(organizationId, connectionId),
-    enabled: !!connectionId,
+    enabled: isWhatsApp && !!connectionId,
   });
   const segmentsQuery = useQuery(contacts.queries.segments(organizationId));
   const approved = (templatesQuery.data?.templates ?? []).filter(
@@ -194,10 +210,36 @@ export function MissionForm({
       document.getElementById(id(FOCUS_TARGET[first] ?? first))?.focus();
       return;
     }
+    const target = isWhatsApp
+      ? connectionItems.find((item) => item.value === next.connectionId)
+      : targetItems.find((item) => item.value === next.channelId);
+    const segment = segments.find((item) => item.id === next.segmentId);
+    if (!segment || !target || (isWhatsApp && !template)) {
+      setFormError(t("missions.review.outdated"));
+      return;
+    }
+    setFormError(null);
+    const body = buildMissionBody(next, variableCount);
+    setReview({
+      body,
+      segment: segment.name,
+      revision: segment.updatedAt,
+      source: target.label,
+      templateName: isWhatsApp ? template?.name : undefined,
+      opening:
+        isWhatsApp && template
+          ? renderTemplatePreview(template.bodyText, body.parameters ?? [])
+          : (body.message ?? ""),
+    });
+  };
+
+  const start = () => {
+    if (!review || create.isPending || stale) return;
     create.mutate(
-      { organizationId, body: buildMissionBody(next, variableCount) },
+      { organizationId, body: review.body },
       {
         onSuccess: () => {
+          setReview(null);
           create.reset();
           toast.add({ title: t("missions.started"), type: "success" });
           onDone();
@@ -242,6 +284,31 @@ export function MissionForm({
     label: segment.name,
   }));
 
+  const stale =
+    !!review &&
+    (!segments.some(
+      (item) =>
+        item.id === review.body.segmentId && item.updatedAt === review.revision,
+    ) ||
+      (review.body.channel === "whatsapp"
+        ? !connectionItems.some(
+            (item) =>
+              item.value === review.body.connectionId &&
+              item.label === review.source,
+          ) ||
+          !template ||
+          template.id !== review.body.templateId ||
+          template.name !== review.templateName ||
+          renderTemplatePreview(
+            template.bodyText,
+            review.body.parameters ?? [],
+          ) !== review.opening
+        : !targetItems.some(
+            (item) =>
+              item.value === review.body.channelId &&
+              item.label === review.source,
+          )));
+
   const numberField = (
     field: "maxAttempts" | "followUpAfterHours",
     min: number,
@@ -280,7 +347,7 @@ export function MissionForm({
         <h2 id={id("title")} className="font-semibold">
           {t("missions.formTitle")}
         </h2>
-        {formError ? (
+        {formError && !review ? (
           <p role="alert" className="text-destructive text-sm">
             {formError}
           </p>
@@ -731,7 +798,11 @@ export function MissionForm({
                     id={id(`approval-${option}-hint`)}
                     className="text-muted-foreground text-xs font-normal"
                   >
-                    {t(`missions.approvalHint.${option}`)}
+                    {!isWhatsApp && option === "ai_drafts"
+                      ? t("missions.review.autoFirst")
+                      : !isWhatsApp && option === "all"
+                        ? t("missions.review.all")
+                        : t(`missions.approvalHint.${option}`)}
                   </span>
                 </span>
               </FieldLabel>
@@ -751,10 +822,149 @@ export function MissionForm({
           </Button>
           <Button type="submit" size="sm" disabled={create.isPending}>
             {create.isPending ? <Spinner /> : null}
-            {t("missions.start")}
+            {t("missions.review.title")}
           </Button>
         </div>
       </form>
+      <Dialog
+        open={!!review}
+        onOpenChange={(open) => {
+          if (!open && !create.isPending) {
+            setReview(null);
+            setFormError(null);
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[90dvh] overflow-y-auto wrap-anywhere"
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {t("missions.review.title")} · <bdi>{review?.body.name}</bdi>
+            </DialogTitle>
+            <DialogDescription>
+              {t("missions.review.exclusions")}
+            </DialogDescription>
+          </DialogHeader>
+          {review && (
+            <>
+              <dl className="grid gap-3 text-sm">
+                <div>
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.channel")}
+                  </dt>
+                  <dd>
+                    {t(`missions.fields.channelOptions.${review.body.channel}`)}{" "}
+                    · <bdi dir="auto">{review.source}</bdi>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.segment")}
+                  </dt>
+                  <dd dir="auto">{review.segment}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.message")}{" "}
+                    {review.templateName && <bdi>{review.templateName}</bdi>}
+                  </dt>
+                  <dd
+                    dir="auto"
+                    className="bg-muted rounded-lg p-3 whitespace-pre-wrap"
+                  >
+                    {review.opening}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.approval")}
+                  </dt>
+                  <dd className="font-medium">
+                    {t(`missions.approval.${review.body.approval}`)}
+                  </dd>
+                  <dd>
+                    {review.body.approval === "all"
+                      ? t("missions.review.all")
+                      : review.body.approval === "ai_drafts"
+                        ? t("missions.review.autoFirst")
+                        : t("missions.approvalHint.none")}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.maxAttempts")}
+                  </dt>
+                  <dd className="font-medium tabular-nums">
+                    {review.body.maxAttempts}
+                  </dd>
+                </div>
+                {review.body.maxAttempts > 1 && (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-muted-foreground">
+                      {t("missions.fields.followUpAfterHours")}
+                    </dt>
+                    <dd className="font-medium tabular-nums">
+                      {review.body.followUpAfterHours}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-muted-foreground">
+                    {t("missions.fields.quietHours")}
+                  </dt>
+                  <dd>
+                    {review.body.quietHours.start ===
+                    review.body.quietHours.end ? (
+                      t("missions.review.noQuiet")
+                    ) : (
+                      <bdi dir="ltr">
+                        {[
+                          review.body.quietHours.start,
+                          review.body.quietHours.end,
+                        ]
+                          .map((hour) => `${String(hour).padStart(2, "0")}:00`)
+                          .join(" – ")}
+                      </bdi>
+                    )}{" "}
+                    · <bdi>{review.body.timezone}</bdi>
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-muted-foreground text-sm">
+                {t("missions.review.stop")}
+              </p>
+              {(stale || formError) && (
+                <p role="alert" className="text-destructive text-sm">
+                  {stale ? t("missions.review.outdated") : formError}
+                </p>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            <Button
+              className="min-h-11"
+              variant="outline"
+              disabled={create.isPending}
+              onClick={() => {
+                setReview(null);
+                setFormError(null);
+              }}
+            >
+              {t("missions.review.edit")}
+            </Button>
+            <Button
+              className="min-h-11"
+              disabled={stale || create.isPending}
+              onClick={start}
+            >
+              {create.isPending && <Spinner />}
+              {t("missions.start")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

@@ -199,6 +199,14 @@ export function EvalsView({ agentId }: { agentId: string }) {
         )}
       </div>
 
+      {latestRun && (
+        <a
+          href="#eval-latest-title"
+          className="text-primary inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
+        >
+          {t("agents.evals.jumpResults")}
+        </a>
+      )}
       <section
         aria-labelledby="eval-gate-title"
         className="bg-card flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -379,7 +387,11 @@ export function EvalsView({ agentId }: { agentId: string }) {
         aria-labelledby="eval-latest-title"
         className="flex flex-col gap-3"
       >
-        <h3 id="eval-latest-title" className="font-medium">
+        <h3
+          id="eval-latest-title"
+          tabIndex={-1}
+          className="scroll-mt-24 font-medium"
+        >
           {t("agents.evals.run.latestTitle")}
         </h3>
         {latestRun ? (

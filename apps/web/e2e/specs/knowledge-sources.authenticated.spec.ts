@@ -112,6 +112,21 @@ test("agent knowledge: open the sheet from the overview, reject unsupported file
     await expect(row).toContainText("File");
     await expect(row).toContainText("2 kB");
 
+    // Clear from the keyboard or the touch target without losing the search context.
+    const search = page.getByRole("searchbox", { name: "Search sources" });
+    await search.fill("unmatched");
+    await expect(row).toHaveCount(0);
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(row).toBeVisible();
+    await search.fill("refund");
+    await page
+      .getByRole("button", { name: "Clear search", exact: true })
+      .click();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(row).toBeVisible();
+
     // Delete asks first.
     await row.getByRole("button", { name: "Delete refund-policy.pdf" }).click();
     const confirm = page.getByRole("dialog", { name: "Delete this source?" });

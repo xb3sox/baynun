@@ -3,7 +3,8 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Controller, useForm } from "react-hook-form";
+import { useState, useEffect } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { forgotPasswordSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
@@ -28,16 +29,29 @@ export const ForgotPasswordForm = () => {
     },
   });
 
+  const [sentTo, setSentTo] = useState("");
+  const [editing, setEditing] = useState(true);
+  const email = useWatch({ control: form.control, name: "email" });
+  const [seconds, setSeconds] = useState(0);
+  const waiting =
+    seconds > 0 && email.trim().toLowerCase() === sentTo.toLowerCase();
+  useEffect(() => {
+    if (seconds < 1) return;
+    const timer = setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
   const forgetPassword = useMutation({
     ...auth.mutations.password.forget,
-    onSuccess: () => {
-      form.reset();
+    onSuccess: (_, request) => {
+      setSentTo(request.email);
+      setEditing(false);
+      setSeconds(60);
     },
   });
 
   return (
     <AnimatePresence mode="wait">
-      {form.formState.isSubmitSuccessful ? (
+      {!editing ? (
         <motion.div
           className="mt-6 flex flex-col items-center justify-center gap-4"
           initial={{ opacity: 0 }}
@@ -48,15 +62,50 @@ export const ForgotPasswordForm = () => {
             className="text-success h-20 w-20"
             strokeWidth={1.2}
           />
-          <h2 className="text-center text-2xl font-semibold tracking-tight">
+          <h2
+            role="status"
+            className="text-center text-2xl font-semibold tracking-tight"
+          >
             {t("account.password.forgot.success.title")}
           </h2>
           <p className="max-w-sm text-center text-balance">
             {t("account.password.forgot.success.description")}
           </p>
+          <bdi className="text-sm font-medium wrap-anywhere">{sentTo}</bdi>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={forgetPassword.isPending}
+              onClick={() => {
+                forgetPassword.reset();
+                form.reset({ email: sentTo });
+                setEditing(true);
+              }}
+            >
+              {t("auth:account.password.forgot.edit")}
+            </Button>
+            <Button
+              type="button"
+              disabled={seconds > 0 || forgetPassword.isPending}
+              onClick={() =>
+                forgetPassword.mutate({
+                  email: sentTo,
+                  redirectTo: pathsConfig.auth.updatePassword,
+                })
+              }
+            >
+              {seconds
+                ? t("auth:account.password.forgot.wait", { seconds })
+                : t("auth:account.password.forgot.resend")}
+            </Button>
+          </div>
+          <span className="sr-only" role="status">
+            {seconds === 0 ? t("auth:account.password.forgot.resend") : ""}
+          </span>
           <TurboLink
             href={pathsConfig.auth.login}
-            className="text-muted-foreground hover:text-primary -mt-1 inline-flex min-h-6 items-center text-sm font-medium underline underline-offset-4"
+            className="text-muted-foreground hover:text-primary -mt-1 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
           >
             {t("login.cta")}
           </TurboLink>
@@ -67,10 +116,12 @@ export const ForgotPasswordForm = () => {
           noValidate
           onSubmit={onPromise(
             form.handleSubmit((data) =>
-              forgetPassword.mutateAsync({
-                ...data,
-                redirectTo: pathsConfig.auth.updatePassword,
-              }),
+              waiting
+                ? undefined
+                : forgetPassword.mutateAsync({
+                    ...data,
+                    redirectTo: pathsConfig.auth.updatePassword,
+                  }),
             ),
           )}
           className="space-y-6"
@@ -115,10 +166,12 @@ export const ForgotPasswordForm = () => {
             type="submit"
             className="w-full"
             size="lg"
-            disabled={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting || waiting}
           >
             {form.formState.isSubmitting ? (
               <Spinner />
+            ) : waiting ? (
+              t("auth:account.password.forgot.wait", { seconds })
             ) : (
               t("account.password.forgot.cta")
             )}
@@ -127,7 +180,7 @@ export const ForgotPasswordForm = () => {
           <div className="flex items-center justify-center pt-2">
             <TurboLink
               href={pathsConfig.auth.login}
-              className="text-muted-foreground hover:text-primary inline-flex min-h-6 items-center ps-2 text-sm font-medium underline underline-offset-4"
+              className="text-muted-foreground hover:text-primary inline-flex min-h-11 items-center ps-2 text-sm font-medium underline underline-offset-4"
             >
               {t("account.password.forgot.back")}
             </TurboLink>

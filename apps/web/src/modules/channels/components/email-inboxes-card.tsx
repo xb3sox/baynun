@@ -97,7 +97,7 @@ export function EmailInboxesCard({
   const inboxes = query.data?.inboxes ?? [];
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-email" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.email.title")}</SettingsCardTitle>
         <SettingsCardDescription>

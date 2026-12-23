@@ -149,18 +149,37 @@ export default async function AdminPage() {
           ) : (
             <>
               <p>{t("home.invoicing.description")}</p>
-              <ul className="list-disc ps-5">
-                {invoicing.problems.map((name) => (
-                  <li key={name}>
-                    <code dir="ltr">{name}</code>
-                  </li>
-                ))}
-              </ul>
+              <details>
+                <summary className="cursor-pointer py-3 font-medium underline underline-offset-4">
+                  {t("home.invoicing.details")}
+                </summary>
+                <ul className="list-disc ps-5 wrap-anywhere">
+                  {invoicing.problems.map((name) => (
+                    <li key={name}>
+                      <code dir="ltr">{name}</code>
+                    </li>
+                  ))}
+                </ul>
+              </details>
               <p>{t("home.invoicing.reviewNote")}</p>
             </>
           )}
         </AlertDescription>
       </Alert>
+      <div className="flex flex-wrap gap-x-5">
+        <TurboLink
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href={`${pathsConfig.admin.health.index}?level=at_risk`}
+        >
+          {t("admin:home.atRisk")}
+        </TurboLink>
+        <TurboLink
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href={pathsConfig.admin.waitlist.index}
+        >
+          {t("admin:waitlist.header.title")}
+        </TurboLink>
+      </div>
       <nav className="@container/stats w-full">
         <ul className="grid grid-cols-1 gap-4 @lg/stats:grid-cols-2 @2xl/stats:grid-cols-3">
           {cards.map((key) => (

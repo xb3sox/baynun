@@ -132,6 +132,20 @@ function Contact(props: ContactProps) {
         })}
         status={<WhatsAppBadge status={detail.whatsappStatus} />}
       />
+      <div className="flex flex-wrap gap-x-5 text-sm">
+        <a
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href="#contact-conversations"
+        >
+          {t("contacts.detail.conversations")} ({detail.conversationTotal})
+        </a>
+        <a
+          className="text-primary inline-flex min-h-11 items-center underline"
+          href="#contact-notes"
+        >
+          {t("contacts.detail.notes")} ({detail.notes.length})
+        </a>
+      </div>{" "}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <DetailsCard key={detail.updatedAt} {...props} detail={detail} />
@@ -140,17 +154,25 @@ function Contact(props: ContactProps) {
             {...props}
             detail={detail}
           />
-          <NotesCard {...props} detail={detail} />
+          <div id="contact-notes" tabIndex={-1} className="scroll-mt-24">
+            <NotesCard {...props} detail={detail} />
+          </div>
           {detail.memory.length > 0 ? (
             <MemoryCard {...props} detail={detail} />
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <WhatsAppCard detail={detail} />
-          <ConversationsCard
-            detail={detail}
-            hrefFor={paths.inbox.conversation}
-          />
+          <div
+            id="contact-conversations"
+            tabIndex={-1}
+            className="scroll-mt-24"
+          >
+            <ConversationsCard
+              detail={detail}
+              hrefFor={paths.inbox.conversation}
+            />
+          </div>
           <LeadsCard
             detail={detail}
             hrefFor={(leadId) => `${paths.leads}?lead=${leadId}`}

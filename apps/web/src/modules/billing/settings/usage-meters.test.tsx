@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { BillingPlan, getPlanEntitlements } from "@workspace/billing";
+
+import { BillingEmpty } from "./billing-empty";
 import { UsageMeters } from "./usage-meters";
 
 import type { WorkspaceUsage } from "./usage-meters";
@@ -67,5 +71,36 @@ describe("UsageMeters", () => {
       })}`,
     );
     await act(async () => root.unmount());
+  });
+});
+
+describe("Current workspace allowance", () => {
+  it("shows trial limits now, with the Riyadh end date and the later free allowance", () => {
+    const limits = getPlanEntitlements(BillingPlan.GROWTH);
+    const free = getPlanEntitlements(BillingPlan.FREE);
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <BillingEmpty
+        workspace={{
+          limits,
+          trial: { isActive: true, endsAt: "2027-04-14T22:00:00Z" },
+        }}
+      />,
+    );
+    expect(host.textContent).toContain("settings.notEnabled.trialTitle");
+    expect(host.textContent).toContain("April 15, 2027");
+    expect(host.textContent).toContain(`"credits":${free.maxMonthlyMessages}`);
+    expect(host.querySelector("ul")?.textContent).toContain(
+      `"count":${limits.maxMonthlyMessages}}`,
+    );
+    expect(host.querySelector("ul")?.textContent).not.toContain(
+      `"count":${free.maxMonthlyMessages}}`,
+    );
+  });
+
+  it("does not invent a free allowance when entitlements are unavailable", () => {
+    const markup = renderToStaticMarkup(<BillingEmpty workspace={null} />);
+    expect(markup).toContain("settings.notEnabled.unavailable");
+    expect(markup).not.toContain("settings.notEnabled.messages");
   });
 });

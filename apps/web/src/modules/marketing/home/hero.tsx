@@ -24,7 +24,6 @@ export const Hero = async () => {
   const trust = [
     t("landing.hero.trust.free"),
     t("landing.hero.trust.noCard"),
-    t("landing.hero.trust.noCode"),
     t("landing.hero.trust.languages"),
   ];
 
@@ -33,14 +32,14 @@ export const Hero = async () => {
       aria-labelledby="hero-title"
       className="relative isolate overflow-hidden"
     >
-      <Container className="flex flex-col items-center gap-7 pt-12 text-center sm:pt-16 lg:pt-20">
+      <Container className="flex flex-col items-center gap-5 pt-9 text-center sm:gap-7 sm:pt-16 lg:pt-20">
         <h1
           id="hero-title"
           className="font-heading max-w-[14ch] text-[2.75rem] leading-[1.04] font-extrabold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl xl:text-[5.25rem] rtl:max-w-[16ch] rtl:text-[2.5rem] rtl:leading-[1.22] rtl:sm:text-[3.5rem] rtl:lg:text-[4.25rem] rtl:xl:text-[4.75rem]"
         >
           <TwoTone text={t("landing.hero.title")} animate />
         </h1>
-        <p className="text-muted-foreground max-w-2xl text-lg text-pretty sm:text-xl">
+        <p className="text-muted-foreground max-w-xl text-lg text-balance sm:text-xl">
           {t("landing.hero.lede")}
         </p>
         <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
@@ -64,7 +63,7 @@ export const Hero = async () => {
             <Icons.ArrowDown aria-hidden className="size-4" />
           </a>
         </div>
-        <ul className="text-muted-foreground flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+        <ul className="text-muted-foreground flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
           {trust.map((item) => (
             <li key={item} className="inline-flex items-center gap-1.5">
               <Icons.Check aria-hidden className="text-success size-4" />
@@ -74,7 +73,10 @@ export const Hero = async () => {
         </ul>
       </Container>
 
-      <Container className="mt-12 max-w-7xl sm:mt-16">
+      <Container className="mt-8 max-w-7xl sm:mt-12">
+        <p className="text-muted-foreground mb-3 text-center text-sm">
+          {t("landing.demo.caption")}
+        </p>
         <HeroScene />
       </Container>
     </section>

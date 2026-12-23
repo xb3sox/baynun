@@ -7,13 +7,12 @@ import { useTranslation } from "@workspace/i18n";
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 
-// Only routes that exist. Pricing and blog stay out until they carry real
-// content (prices are not announced; there are no posts yet).
 const links = [
   {
     label: "marketing:landing.footer.product",
     items: [
       { title: "marketing:nav.how", href: `${pathsConfig.index}#how-it-works` },
+      { title: "marketing:nav.pricing", href: pathsConfig.marketing.pricing },
       { title: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
       { title: "docs.label", href: pathsConfig.marketing.docs.index },
       {

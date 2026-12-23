@@ -1,3 +1,5 @@
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
+
 import type { Item, Menu } from "../sidebar/types";
 
 export interface PaletteEntry {
@@ -9,22 +11,6 @@ export interface PaletteEntry {
   /** Parent name shown beside nested destinations ("Customers" for Leads). */
   readonly hint?: string;
 }
-
-/**
- * Arabic and Latin text compared without case, diacritics, tatweel or the
- * common letter variants (أ إ آ -> ا, ى -> ي, ة -> ه), so a query typed on
- * any keyboard finds the same entry.
- */
-export const normalizeSearchText = (value: string) =>
-  value
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[̀-ًͯ-ٰٟـ​-‏]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const score = (entry: PaletteEntry, tokens: string[]) => {
   const label = normalizeSearchText(entry.label);

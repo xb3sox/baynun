@@ -93,7 +93,7 @@ export default async function ChallengeAdminPage(props: {
                 </span>
               ) : null}
             </TableCaption>
-            <TableHeader>
+            <TableHeader className="max-md:sr-only">
               <TableRow>
                 <TableHead className={cn(CELL, "w-1/6")}>
                   {t("challenge.columns.time")}
@@ -112,22 +112,53 @@ export default async function ChallengeAdminPage(props: {
             <TableBody>
               {data.replies.length ? (
                 data.replies.map((reply) => (
-                  <TableRow key={reply.id}>
-                    <TableCell className={CELL}>
+                  <TableRow
+                    key={reply.id}
+                    className="focus-within:bg-muted max-md:block max-md:py-4"
+                  >
+                    <TableCell
+                      className={cn(
+                        CELL,
+                        "align-top max-md:block max-md:w-full",
+                      )}
+                    >
                       {time.format(new Date(reply.createdAt))}
                     </TableCell>
-                    <TableCell className={CELL} dir="auto">
+                    <TableCell
+                      className={cn(
+                        CELL,
+                        "align-top max-md:block max-md:w-full",
+                      )}
+                      dir="auto"
+                    >
+                      <span className="text-muted-foreground block text-xs md:hidden">
+                        {t("challenge.columns.question")}
+                      </span>
                       {reply.question ?? "—"}
                     </TableCell>
-                    <TableCell className={CELL} dir="auto">
+                    <TableCell
+                      className={cn(
+                        CELL,
+                        "align-top max-md:block max-md:w-full",
+                      )}
+                      dir="auto"
+                    >
                       {reply.isRefusal ? (
                         <Badge variant="outline" className="mb-1">
                           {t("challenge.refusal")}
                         </Badge>
                       ) : null}
-                      <p>{reply.reply}</p>
+                      <span className="text-muted-foreground block text-xs md:hidden">
+                        {t("challenge.columns.reply")}
+                      </span>
+                      <p className="whitespace-pre-wrap">{reply.reply}</p>
                     </TableCell>
-                    <TableCell className={CELL}>
+                    <TableCell
+                      className={cn(
+                        CELL,
+                        "align-top max-md:block max-md:w-full",
+                      )}
+                    >
                       <ReviewForm reply={reply} />
                     </TableCell>
                   </TableRow>

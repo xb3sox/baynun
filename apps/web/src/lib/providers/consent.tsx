@@ -16,6 +16,9 @@ export const ConsentProvider = async ({
     <ConsentRoot
       state={resolveConsent({ language: locale })}
       options={{
+        // Keep the banner immediate. Fetch preference controls on focus,
+        // hover or open instead of spending idle time on every visit.
+        preloadDialog: "intent",
         // ConsentRoot merges options shallowly, so this i18n replaces the one
         // in c15t.config.ts: pass the messages or the banner stays English.
         // Only the active locale's bundle, to keep the other out of the payload.

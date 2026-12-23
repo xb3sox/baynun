@@ -98,6 +98,8 @@ function Appointments({
   }, []);
   const groups = useMemo(() => groupAppointments(rows, now), [rows, now]);
 
+  const upcoming = groups.find((group) => group.id === "upcoming")?.items[0];
+  const nextTime = upcoming ? effectiveTime(upcoming) : null;
   // A card that changes group (its time passed, or an action moved it) is
   // remounted under another heading, which drops the focused control. When
   // that happens, put focus on the equivalent control of the same card, or on
@@ -290,6 +292,30 @@ function Appointments({
             }
           }}
         >
+          {nextTime && upcoming && (
+            <a
+              className="bg-muted flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm hover:underline"
+              href="#appointments-group-upcoming"
+            >
+              <span>
+                {t("appointments.nextLoaded")} ·{" "}
+                {t(`appointments.status.${upcoming.status}`)}
+              </span>
+              <time dateTime={nextTime}>
+                <bdi>
+                  {new Intl.DateTimeFormat(i18n.language, {
+                    numberingSystem: "latn",
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    timeZoneName: "short",
+                  }).format(new Date(nextTime))}
+                </bdi>
+              </time>
+            </a>
+          )}
           {groups.map((group) => (
             <section
               key={group.id}
@@ -299,6 +325,7 @@ function Appointments({
               <div className="flex flex-col gap-0.5">
                 <h2
                   id={`appointments-group-${group.id}`}
+                  tabIndex={-1}
                   className="font-heading text-base leading-normal font-bold"
                 >
                   {t(`appointments.groups.${group.id}.title`)}{" "}

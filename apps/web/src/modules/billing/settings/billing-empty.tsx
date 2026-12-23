@@ -7,15 +7,31 @@ import { Icons } from "@workspace/ui-web/icons";
 
 const BYTES_PER_MB = 1024 * 1024;
 
-/**
- * No paid plan yet: the Empty pattern (#292) with what the API enforces
- * today, the limits from the entitlements (the fallback for any workspace
- * without a purchase). The plan picker, where shown, follows it.
- */
-export const BillingEmpty = () => {
-  const { t } = useTranslation("billing");
-  const limits = getPlanEntitlements(BillingPlan.FREE);
+interface BillingEmptyProps {
+  readonly workspace?: {
+    limits: Pick<
+      ReturnType<typeof getPlanEntitlements>,
+      | "maxAgents"
+      | "maxMonthlyMessages"
+      | "maxStorageBytes"
+      | "maxSourcesPerAgent"
+    >;
+    trial: { isActive: boolean; endsAt: string } | null;
+  } | null;
+}
 
+export const BillingEmpty = ({ workspace }: BillingEmptyProps) => {
+  const { t, i18n } = useTranslation("billing");
+  if (workspace === null) {
+    return (
+      <p role="status" className="text-muted-foreground text-sm">
+        {t("settings.notEnabled.unavailable")}
+      </p>
+    );
+  }
+  const free = getPlanEntitlements(BillingPlan.FREE);
+  const limits = workspace?.limits ?? free;
+  const trial = workspace?.trial;
   const items = [
     t("settings.notEnabled.agents", { count: limits.maxAgents }),
     t("settings.notEnabled.messages", { count: limits.maxMonthlyMessages }),
@@ -29,8 +45,24 @@ export const BillingEmpty = () => {
     <EmptyState
       data-testid="billing-empty"
       icon={<Icons.CreditCard />}
-      title={t("settings.notEnabled.title")}
-      description={t("settings.notEnabled.description")}
+      title={
+        trial?.isActive
+          ? t("settings.notEnabled.trialTitle")
+          : t("settings.notEnabled.title")
+      }
+      description={
+        trial?.isActive
+          ? t("settings.notEnabled.trialEnd", {
+              date: new Intl.DateTimeFormat(i18n.language, {
+                dateStyle: "long",
+                timeZone: "Asia/Riyadh",
+                calendar: "gregory",
+                numberingSystem: "latn",
+              }).format(new Date(trial.endsAt)),
+              credits: free.maxMonthlyMessages,
+            })
+          : t("settings.notEnabled.description")
+      }
       className="w-full"
     >
       <ul

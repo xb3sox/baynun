@@ -25,16 +25,19 @@ const sendLaunch = () =>
 /** Emails one confirmed entry its beta signup link (issue #582). */
 export const InviteButton = ({
   id,
+  email,
   invited,
 }: {
   readonly id: string;
+  readonly email: string;
   readonly invited: boolean;
 }) => {
   const { t } = useTranslation(["common", "admin"]);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const handleClick = () =>
+  const handleClick = () => {
+    if (!window.confirm(t("admin:waitlist.confirmOne", { email }))) return;
     startTransition(async () => {
       try {
         await inviteEntry(id);
@@ -44,6 +47,7 @@ export const InviteButton = ({
         toast.add({ title: t("common:error.general"), type: "error" });
       }
     });
+  };
 
   return (
     <Button

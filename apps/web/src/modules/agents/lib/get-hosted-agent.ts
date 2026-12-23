@@ -4,14 +4,14 @@ import { handle } from "@workspace/api/utils";
 
 import { api } from "~/lib/api/server";
 
-import { hostedAgentPublicSchema } from "./hosted-page";
+import { hostedConversationSchema } from "./hosted-page";
 
 import type { HostedAgentPublic } from "./hosted-page";
 
 /**
  * The public agent behind a hosted chat link, for the page's metadata,
- * share image and language. Same public endpoint the page's client reads;
- * any failure is `null` (the client shows its own not-found state).
+ * share image, language and first render. Only public widget fields leave
+ * the server. A transient failure still allows a client-side retry.
  * Deduplicated per request.
  */
 export const getHostedAgent = cache(
@@ -22,7 +22,7 @@ export const getHostedAgent = cache(
     try {
       const data = await handle(
         api.widget["by-workspace"][":workspaceSlug"][":agentSlug"].$get,
-        { schema: hostedAgentPublicSchema, throwOnError: false },
+        { schema: hostedConversationSchema, throwOnError: false },
       )({ param: { workspaceSlug, agentSlug } });
       return data?.agent ?? null;
     } catch {

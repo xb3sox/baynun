@@ -44,11 +44,11 @@ export function RateLimited({
       description={
         isReady
           ? t("error.rateLimited.ready")
-          : t("error.rateLimited.retryIn", { seconds })
+          : t("error.rateLimited.retryIn", { count: seconds })
       }
     >
       <p role="alert" className="sr-only">
-        {t("error.rateLimited.retryIn", { seconds: initialSeconds })}
+        {t("error.rateLimited.retryIn", { count: initialSeconds })}
       </p>
       <p role="status" className="sr-only">
         {isReady ? t("error.rateLimited.ready") : null}

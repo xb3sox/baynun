@@ -14,8 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { seconds?: number }) =>
-      values?.seconds === undefined ? `t:${key}` : `t:${key}:${values.seconds}`,
+    t: (key: string, values?: { count?: number }) =>
+      values?.count === undefined ? `t:${key}` : `t:${key}:${values.count}`,
   }),
 }));
 

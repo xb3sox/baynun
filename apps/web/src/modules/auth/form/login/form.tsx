@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 
 import { AuthProvider } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
@@ -41,6 +41,8 @@ const LOGIN_OPTIONS_DETAILS = {
   },
 } as const;
 
+const noSubscription = () => () => undefined;
+
 interface LoginFormProps {
   readonly options: LoginOption[];
   readonly redirectTo?: string;
@@ -55,7 +57,20 @@ export const LoginForm = ({
   onTwoFactorRedirect,
 }: LoginFormProps) => {
   const { t } = useTranslation(["auth", "common"]);
-  const [mainOption] = options;
+  // Read from a browser cookie: the server render cannot know it, so the first
+  // client render must not use it either.
+  const lastUsed = useSyncExternalStore(
+    noSubscription,
+    () =>
+      options.find((provider) =>
+        authClient.isLastUsedLoginMethod(
+          LOGIN_OPTIONS_DETAILS[provider].lastUsedMethodId,
+        ),
+      ),
+    () => undefined,
+  );
+  const [picked, setPicked] = useState<LoginOption>();
+  const mainOption = picked ?? lastUsed ?? options[0];
 
   if (!options.length || !mainOption) {
     return null;
@@ -74,22 +89,21 @@ export const LoginForm = ({
 
   return (
     <Tabs
-      defaultValue={mainOption}
+      value={mainOption}
+      onValueChange={(value: LoginOption) => setPicked(value)}
       className="flex w-full flex-col items-center justify-center gap-2"
     >
-      <TabsList className="w-full">
+      <TabsList variant="static" className="w-full">
         {options.map((provider) => (
           <TabsTrigger
             key={provider}
             value={provider}
-            className="relative w-full"
+            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal"
           >
             {t(LOGIN_OPTIONS_DETAILS[provider].label)}
 
-            {authClient.isLastUsedLoginMethod(
-              LOGIN_OPTIONS_DETAILS[provider].lastUsedMethodId,
-            ) && (
-              <Badge className="absolute -end-4 top-0 z-10 -translate-y-1/2 shadow-sm">
+            {provider === lastUsed && (
+              <Badge className="absolute end-0 top-0 z-10 -translate-y-1/2 shadow-sm">
                 {t("lastUsed")}
               </Badge>
             )}

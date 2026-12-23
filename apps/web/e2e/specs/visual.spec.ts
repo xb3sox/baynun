@@ -18,8 +18,8 @@ import { publicRoutes } from "../routes";
 test.describe.configure({ retries: 0 });
 
 const KEY_SCREENS = new Set(["home", "pricing", "login"]);
-// Marketing pages stream the footer's status line last: wait for it.
-const MARKETING_READY = "footer a[data-volatile]";
+// Wait for the server-rendered legal details below the navigation.
+const MARKETING_READY = "footer dl";
 const screens = publicRoutes
   .filter((route) => KEY_SCREENS.has(route.name))
   .map((route) =>

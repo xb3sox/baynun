@@ -24,17 +24,26 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
 function PasswordInput({ className, ...props }: React.ComponentProps<"input">) {
   const { t } = useTranslation("auth");
   const [showPassword, setShowPassword] = React.useState(false);
+  const [hasInput, setHasInput] = React.useState(Boolean(props.defaultValue));
   const disabled =
-    props.value === "" || props.value === undefined || props.disabled;
+    props.disabled || !(props.value === undefined ? hasInput : props.value);
+  const visible = showPassword && !disabled;
 
   return (
     <div className="relative">
       <Input
-        type={showPassword ? "text" : "password"}
+        type={visible ? "text" : "password"}
         className={cn("hide-password-toggle pe-10", className)}
         {...props}
+        onChange={(event) => {
+          const filled = event.currentTarget.value.length > 0;
+          if (props.value === undefined) setHasInput(filled);
+          if (!filled) setShowPassword(false);
+          props.onChange?.(event);
+        }}
       />
       <Button
+        aria-controls={props.id}
         type="button"
         variant="ghost"
         size="sm"
@@ -42,13 +51,13 @@ function PasswordInput({ className, ...props }: React.ComponentProps<"input">) {
         onClick={() => setShowPassword((prev) => !prev)}
         disabled={disabled}
       >
-        {showPassword && !disabled ? (
+        {visible ? (
           <Icons.Eye className="h-4 w-4" aria-hidden="true" />
         ) : (
           <Icons.EyeOff className="h-4 w-4" aria-hidden="true" />
         )}
         <span className="sr-only">
-          {showPassword ? t("hidePassword") : t("showPassword")}
+          {visible ? t("hidePassword") : t("showPassword")}
         </span>
       </Button>
 

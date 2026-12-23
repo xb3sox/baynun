@@ -190,3 +190,20 @@ test("robots.txt points at the sitemap and keeps private areas out", async ({
     expect(text).toContain(`Disallow: ${path}`);
   }
 });
+
+for (const locale of ["ar", "en"] as const) {
+  test(`missing blog post returns a localized 404 (${locale})`, async ({
+    page,
+  }) => {
+    const response = await page.goto(
+      localized("/blog/missing-e2e-post?tag=help", locale),
+    );
+    expect(response?.status()).toBe(404);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(
+      page.getByRole("heading", {
+        name: locale === "ar" ? "لم نجد هذه الصفحة" : "Page not found",
+      }),
+    ).toBeVisible();
+  });
+}

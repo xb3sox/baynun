@@ -2,7 +2,7 @@
 
 // Ported from coss ui `tabs` (https://coss.com/ui, MIT, cosscom/ui): Base UI
 // tabs with a sliding indicator. One tab system for the app (#271):
-// `default` is the segmented control, `line` the underline tabs. Adapted to
+// `default` slides, `static` fills the selected tab, `line` underlines it. Adapted to
 // Baynun tokens, the solid focus outline and logical properties; the
 // indicator is positioned with Base UI's measured offsets (physical px), so
 // it stays correct in RTL.
@@ -39,6 +39,8 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         default: "bg-muted rounded-lg p-0.5 group-data-horizontal/tabs:h-9",
+        // Persistent selection for multi-line labels, including before hydration.
+        static: "bg-muted items-stretch rounded-lg p-0.5",
         line: "gap-1 rounded-none border-b group-data-horizontal/tabs:h-10",
       },
     },
@@ -71,16 +73,18 @@ function TabsList({
       {...props}
     >
       {children}
-      <TabsPrimitive.Indicator
-        data-slot="tab-indicator"
-        style={indicatorStyle}
-        className={cn(
-          "ease-baynun pointer-events-none absolute transition-[width,translate] duration-(--duration-enter) motion-reduce:transition-none",
-          variant === "line"
-            ? "bg-primary z-10 h-0.5! translate-y-px"
-            : "bg-background dark:bg-secondary -z-1 rounded-md shadow-sm",
-        )}
-      />
+      {variant !== "static" && (
+        <TabsPrimitive.Indicator
+          data-slot="tab-indicator"
+          style={indicatorStyle}
+          className={cn(
+            "ease-baynun pointer-events-none absolute transition-[width,translate] duration-(--duration-enter) motion-reduce:transition-none",
+            variant === "line"
+              ? "bg-primary z-10 h-0.5! translate-y-px"
+              : "bg-background dark:bg-secondary -z-1 rounded-md shadow-sm",
+          )}
+        />
+      )}
     </TabsPrimitive.List>
   );
 }
@@ -92,6 +96,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       className={cn(
         "text-muted-foreground hover:text-foreground data-active:text-foreground relative inline-flex h-full flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-micro) group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
         "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
+        "group-data-[variant=static]/tabs-list:data-active:bg-background dark:group-data-[variant=static]/tabs-list:data-active:bg-secondary group-data-[variant=static]/tabs-list:h-auto group-data-[variant=static]/tabs-list:min-h-11 group-data-[variant=static]/tabs-list:data-active:shadow-sm",
         "group-data-[variant=line]/tabs-list:hover:bg-accent/60 group-data-[variant=line]/tabs-list:h-8 group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:px-3",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,

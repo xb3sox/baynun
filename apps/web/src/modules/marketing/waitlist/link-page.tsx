@@ -60,10 +60,16 @@ export async function WaitlistLinkPage({
       </SectionHeader>
       {message ? (
         <TurboLink
-          href={pathsConfig.index}
+          href={
+            result !== "done" && kind === "confirm"
+              ? "/#waitlist"
+              : pathsConfig.index
+          }
           className={buttonVariants({ variant: "outline", size: "lg" })}
         >
-          {t("waitlist.back")}
+          {result !== "done" && kind === "confirm"
+            ? t("waitlist.retry")
+            : t("waitlist.back")}
         </TurboLink>
       ) : (
         <form action={ACTIONS[kind]}>

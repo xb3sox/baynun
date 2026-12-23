@@ -107,6 +107,9 @@ export function FlowEditor({
   const { t } = useTranslation("dashboard");
   const dir = useDirection() === "rtl" ? "rtl" : "ltr";
   const [draft, setDraft] = useState(initial);
+  const [history, setHistory] = useState<
+    { draft: FlowDraft; selectedId: string | null; keywords: string }[]
+  >([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [keywordsText, setKeywordsText] = useState(
     initial.trigger.type === "keyword"
@@ -172,8 +175,25 @@ export function FlowEditor({
     [t],
   );
 
-  const update = (next: (current: FlowDraft) => FlowDraft) =>
+  // Keep a bounded local history. Undo never touches the saved version.
+  const remember = () =>
+    setHistory((previous) => [
+      ...previous.slice(-29),
+      { draft, selectedId, keywords: keywordsText },
+    ]);
+  const undo = () => {
+    const last = history.at(-1);
+    if (!last || pending || readOnly) return;
+    setDraft(last.draft);
+    setSelectedId(last.selectedId);
+    setKeywordsText(last.keywords);
+    setShowProblems(false);
+    setHistory(history.slice(0, -1));
+  };
+  const update = (next: (current: FlowDraft) => FlowDraft) => {
+    remember();
     setDraft((current) => next(current));
+  };
 
   const setTrigger = (trigger: FlowTrigger) =>
     update((current) => ({ ...current, trigger }));
@@ -196,6 +216,7 @@ export function FlowEditor({
 
   const addStep = (type: (typeof FLOW_PALETTE)[number]) => {
     const result = addFlowNode(draft, type, makeFlowId, selectedId);
+    remember();
     setDraft(result.flow);
     setSelectedId(result.nodeId);
   };
@@ -245,10 +266,22 @@ export function FlowEditor({
           </h2>
         </div>
         {!readOnly && (
-          <Button type="button" disabled={pending} onClick={save}>
-            {pending && <Spinner aria-hidden />}
-            {pending ? t("agents.flows.saving") : t("agents.flows.editor.save")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending || !history.length}
+              onClick={undo}
+            >
+              {t("agents.flows.editor.undo")}
+            </Button>
+            <Button type="button" disabled={pending} onClick={save}>
+              {pending && <Spinner aria-hidden />}
+              {pending
+                ? t("agents.flows.saving")
+                : t("agents.flows.editor.save")}
+            </Button>
+          </div>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-5 px-4 pb-4 sm:px-5 sm:pb-5">

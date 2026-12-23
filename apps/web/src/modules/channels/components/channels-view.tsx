@@ -105,6 +105,16 @@ function Channels({
   // Not query.data: other views cache this key without the flag.
   const whatsapp = whatsappView(isWhatsAppOn, query.data);
   const connections = whatsapp.connections;
+  const directory = [
+    "website",
+    "whatsapp",
+    "email",
+    "telegram",
+    "voice",
+    "metaPages",
+    "chatwoot",
+    "helpdesk",
+  ] as const;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
@@ -113,7 +123,27 @@ function Channels({
         description={t("channels.description")}
       />
 
-      <SettingsCard>
+      <nav
+        aria-label={t("channels.directory")}
+        className="flex flex-wrap gap-2"
+      >
+        {directory.map((key) => (
+          <a
+            key={key}
+            href={`#channel-${key}`}
+            className="bg-muted hover:bg-accent hover:text-accent-foreground flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium"
+          >
+            {t(`channels.${key}.title`)}
+            {key === "whatsapp" && !isWhatsAppOn && (
+              <span className="text-muted-foreground text-xs">
+                {" "}
+                · {t("channels.whatsapp.soon")}
+              </span>
+            )}
+          </a>
+        ))}
+      </nav>
+      <SettingsCard id="channel-website" tabIndex={-1} className="scroll-mt-20">
         <SettingsCardHeader>
           <SettingsCardTitle>{t("channels.website.title")}</SettingsCardTitle>
           <SettingsCardDescription>
@@ -166,7 +196,11 @@ function Channels({
         </SettingsCardContent>
       </SettingsCard>
 
-      <SettingsCard>
+      <SettingsCard
+        id="channel-whatsapp"
+        tabIndex={-1}
+        className="scroll-mt-20"
+      >
         <SettingsCardHeader>
           <SettingsCardTitle className="flex flex-wrap items-center gap-2">
             {t("channels.whatsapp.title")}
@@ -182,7 +216,7 @@ function Channels({
         </SettingsCardHeader>
         {isWhatsAppOn ? (
           <SettingsCardContent className="flex flex-col gap-4">
-            {canManage ? (
+            {canManage && connections.length > 0 ? (
               <div>
                 <Link
                   href={connect.hrefFor("1")}
@@ -194,7 +228,7 @@ function Channels({
                 </Link>
               </div>
             ) : null}
-            <Alert variant="primary">
+            <Alert role="note">
               <Icons.Info aria-hidden="true" />
               <AlertTitle>{t("channels.honesty.title")}</AlertTitle>
               <AlertDescription>{t("channels.honesty.body")}</AlertDescription>

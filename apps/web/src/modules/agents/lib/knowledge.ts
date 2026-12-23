@@ -6,6 +6,8 @@ import {
   KNOWLEDGE_UPLOAD_TYPES,
 } from "@workspace/shared/constants";
 
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
+
 import { canonicalSeedUrl } from "./create-flow";
 
 import type { KnowledgeUploadType } from "@workspace/shared/constants";
@@ -80,11 +82,11 @@ export function filterSources<T extends { name: string; type: string }>(
   sources: readonly T[],
   { query, kind }: { query: string; kind: SourceKindFilter },
 ): T[] {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = normalizeSearchText(query);
   return sources.filter(
     (source) =>
       (kind === "all" || sourceKind(source.type) === kind) &&
-      (!needle || source.name.toLocaleLowerCase().includes(needle)),
+      (!needle || normalizeSearchText(source.name).includes(needle)),
   );
 }
 

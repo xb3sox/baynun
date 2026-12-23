@@ -89,9 +89,9 @@ async function SettingsCards({ organizationId }: { organizationId: string }) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <EditLogo organizationId={organizationId} />
       <EditName organizationId={organizationId} />
       <EditTimeZone organizationId={organizationId} />
+      <EditLogo organizationId={organizationId} />
       <EditTwoFactorPolicy organizationId={organizationId} />
       <EditWeeklyReport organizationId={organizationId} />
       <WorkspaceDangerZone organizationId={organizationId} />

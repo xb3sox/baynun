@@ -12,7 +12,6 @@ import { appConfig } from "~/config/app";
 
 import { AnalyticsProvider } from "./analytics";
 import { ConsentProvider } from "./consent";
-import { MotionProvider } from "./motion";
 import { ROOT_NAMESPACES } from "./namespaces";
 import { ThemeProvider } from "./theme";
 
@@ -40,9 +39,7 @@ export const Providers = async ({ children, locale }: ProvidersProps) => {
           {/* Session-bound providers live in AppSegmentProviders (app-segment.tsx). */}
           <NuqsAdapter>
             <AnalyticsProvider nonce={nonce}>
-              <ThemeProvider nonce={nonce}>
-                <MotionProvider>{children}</MotionProvider>
-              </ThemeProvider>
+              <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
             </AnalyticsProvider>
           </NuqsAdapter>
         </I18nProvider>

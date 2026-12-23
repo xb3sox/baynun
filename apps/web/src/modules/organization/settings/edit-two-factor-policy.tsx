@@ -104,6 +104,7 @@ export const EditTwoFactorPolicy = ({
         )}
         <Field orientation="horizontal">
           <Switch
+            aria-label={t("twoFactorPolicy.edit.label")}
             id="organization-require-two-factor"
             checked={data.requireTwoFactor}
             disabled={isDisabled}

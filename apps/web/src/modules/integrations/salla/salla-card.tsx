@@ -109,6 +109,17 @@ export function SallaCard({ organizationId }: { organizationId: string }) {
 
   const items = agents.map((agent) => ({ value: agent.id, label: agent.name }));
 
+  if (query.isSuccess && !query.data.configured) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-3">
+        <h3 className="text-sm font-medium">{t("integrations.salla.title")}</h3>
+        <span className="text-muted-foreground text-sm">
+          {t("integrations.salla.unconfigured")}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <SettingsCard>
       <SettingsCardHeader>
@@ -138,10 +149,6 @@ export function SallaCard({ organizationId }: { organizationId: string }) {
               {t("channels.retry")}
             </Button>
           </div>
-        ) : !query.data.configured ? (
-          <p className="text-muted-foreground text-sm">
-            {t("integrations.salla.unconfigured")}
-          </p>
         ) : !connected ? (
           <div>
             <Button

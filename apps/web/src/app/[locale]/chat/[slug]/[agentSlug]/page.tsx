@@ -13,6 +13,7 @@ import {
   HostedChatView,
 } from "~/modules/agents/components/hosted-chat-view";
 import { getHostedAgent } from "~/modules/agents/lib/get-hosted-agent";
+import { isAgentAllowedInFrame } from "~/modules/agents/lib/hosted-chat";
 import { hostedChatLocaleRedirect } from "~/modules/agents/lib/hosted-page";
 
 import type { Metadata } from "next";
@@ -74,6 +75,12 @@ export default async function WorkspaceHostedAgentChatPage({
     <main className="bg-background flex min-h-svh w-full flex-col">
       <Suspense fallback={<HostedChatSkeleton />}>
         <HostedChatView
+          key={agent?.id ?? agentSlug}
+          initialAgent={
+            agent && isAgentAllowedInFrame(frameAgentId, agent.id)
+              ? agent
+              : undefined
+          }
           slug={agentSlug}
           workspaceSlug={workspaceSlug}
           frameAgentId={frameAgentId}

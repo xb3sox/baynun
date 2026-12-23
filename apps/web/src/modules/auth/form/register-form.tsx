@@ -114,10 +114,11 @@ export const RegisterForm = memo<RegisterFormProps>(
                     disabled={form.formState.isSubmitting}
                   />
                   {fieldState.invalid && (
-                    <FieldError
-                      id="register-email-error"
-                      errors={[fieldState.error]}
-                    />
+                    <FieldError id="register-email-error">
+                      {field.value
+                        ? t("auth:register.emailInvalid")
+                        : t("auth:register.emailMissing")}
+                    </FieldError>
                   )}
                 </Field>
               )}
@@ -138,15 +139,26 @@ export const RegisterForm = memo<RegisterFormProps>(
                     required
                     aria-invalid={fieldState.invalid}
                     aria-describedby={
-                      fieldState.invalid ? "register-password-error" : undefined
+                      fieldState.invalid
+                        ? "register-password-error"
+                        : "register-password-rule"
                     }
                     disabled={form.formState.isSubmitting}
                   />
+                  {!fieldState.invalid && (
+                    <p
+                      id="register-password-rule"
+                      className="text-muted-foreground text-sm"
+                    >
+                      {t("auth:register.passwordLength")}
+                    </p>
+                  )}
                   {fieldState.invalid && (
-                    <FieldError
-                      id="register-password-error"
-                      errors={[fieldState.error]}
-                    />
+                    <FieldError id="register-password-error">
+                      {field.value
+                        ? t("auth:register.passwordLength")
+                        : t("auth:register.passwordMissing")}
+                    </FieldError>
                   )}
                 </Field>
               )}

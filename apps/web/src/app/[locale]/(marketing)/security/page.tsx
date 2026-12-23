@@ -48,6 +48,20 @@ export default async function SecurityPage() {
         <SectionBadge>{t("security.label")}</SectionBadge>
         <SectionTitle as="h1">{t("security.title")}</SectionTitle>
         <SectionDescription>{t("security.description")}</SectionDescription>
+        <div className="flex flex-wrap justify-center gap-x-6">
+          <a
+            href="#security-controls"
+            className="text-primary inline-flex min-h-11 items-center underline"
+          >
+            {t("security.controlsTitle")}
+          </a>
+          <a
+            href="#security-providers"
+            className="text-primary inline-flex min-h-11 items-center underline"
+          >
+            {t("security.subProcessors.title")}
+          </a>
+        </div>
       </SectionHeader>
 
       <section
@@ -56,6 +70,7 @@ export default async function SecurityPage() {
       >
         <h2
           id="security-controls"
+          tabIndex={-1}
           className="font-heading text-2xl font-semibold"
         >
           {t("security.controlsTitle")}
@@ -91,7 +106,9 @@ export default async function SecurityPage() {
           id="security-sub-processors"
           className="font-heading text-2xl font-semibold"
         >
-          {t("security.subProcessors.title")}
+          <span id="security-providers">
+            {t("security.subProcessors.title")}
+          </span>
         </h2>
         <p className="text-muted-foreground">
           {t("security.subProcessors.description")}

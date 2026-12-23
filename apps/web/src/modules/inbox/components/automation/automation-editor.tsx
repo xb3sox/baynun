@@ -203,6 +203,32 @@ function AutomationForm({
         />
       ) : null}
       <ActionsEditor actions={actions} refs={refs} onChange={setActions} />
+      {kind === "rule" && (
+        <section className="bg-muted rounded-lg p-3 text-sm" aria-live="polite">
+          <h3 className="font-medium">
+            {t(
+              enabled
+                ? "automation.preview.enabled"
+                : "automation.preview.disabled",
+            )}
+          </h3>
+          <p>
+            {t(`automation.events.${event}`)} ·{" "}
+            {conditions.length
+              ? conditions
+                  .map((condition) =>
+                    t(`automation.conditions.${condition.type}`),
+                  )
+                  .join(" + ")
+              : t("automation.preview.all")}
+          </p>
+          <ol className="list-decimal ps-5">
+            {actions.map((action, index) => (
+              <li key={index}>{t(`automation.actions.${action.type}`)}</li>
+            ))}
+          </ol>
+        </section>
+      )}
       {error ? (
         <p id={errorId} role="alert" className="text-destructive text-sm">
           {error}

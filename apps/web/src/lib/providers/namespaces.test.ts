@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { config } from "@workspace/i18n";
 
+import { hostedTranslations } from "./hosted-translations";
 import { MARKETING_NAMESPACES, ROOT_NAMESPACES } from "./namespaces";
 
 /**
@@ -203,6 +204,33 @@ describe("translation namespaces shipped per segment", () => {
       "marketing",
     ]);
   });
+
+  it("keeps session-bound providers and app bundles out of public chat", () => {
+    const layout = readFileSync(join(APP, "chat/layout.tsx"), "utf8");
+    expect(layout).not.toMatch(
+      /AppSegmentProviders|SessionProviders|APP_NAMESPACES/,
+    );
+  });
+
+  it.each(config.locales)(
+    "sends only visitor copy to public chat (%s)",
+    async (locale) => {
+      const resources = await hostedTranslations(locale);
+      const labels = resources[locale]?.dashboard.agents;
+      expect(JSON.stringify(resources).length).toBeLessThan(8000);
+      expect(labels).not.toHaveProperty("deploy");
+      for (const file of ["hosted-chat-view", "hosted-pre-chat-form"]) {
+        const source = readFileSync(
+          join(SRC, "modules/agents/components", file + ".tsx"),
+          "utf8",
+        );
+        for (const match of source.matchAll(/\bt\(["`']agents\.([\w.]+)/g)) {
+          const path = match[1]?.replace(/\.$/, "");
+          if (path) expect(labels).toHaveProperty(path);
+        }
+      }
+    },
+  );
 
   it("marketing pages read only the root and marketing namespaces", () => {
     const { used, files } = collectNamespaces(

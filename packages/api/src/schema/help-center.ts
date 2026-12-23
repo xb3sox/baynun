@@ -8,6 +8,7 @@ const helpItemKindSchema = z.enum(["article", "qa"]);
 
 export const getHelpCenterResponseSchema = z.object({
   workspace: helpWorkspaceSchema,
+  supportSlug: z.string().nullish(),
   articles: z.array(
     z.object({
       slug: z.string(),
@@ -33,6 +34,7 @@ export type HelpCenter = z.infer<typeof getHelpCenterResponseSchema>;
 
 export const getHelpArticleResponseSchema = z.object({
   workspace: helpWorkspaceSchema,
+  supportSlug: z.string().nullish(),
   article: z.object({
     slug: z.string(),
     title: z.string(),

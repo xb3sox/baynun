@@ -29,7 +29,20 @@ const MarkRead = ({
   const { isUnread, markRead } = useChangelogUnread(userId, latestAt);
 
   useEffect(() => {
-    if (isUnread) markRead();
+    if (!isUnread) return;
+    const entry = document.querySelector("main article");
+    if (!entry || typeof IntersectionObserver === "undefined") {
+      markRead();
+      return;
+    }
+    const observer = new IntersectionObserver(([event]) => {
+      if (event?.isIntersecting) {
+        observer.disconnect();
+        markRead();
+      }
+    });
+    observer.observe(entry);
+    return () => observer.disconnect();
   }, [isUnread, markRead]);
 
   return null;

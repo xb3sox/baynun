@@ -81,7 +81,21 @@ const visitorJourney = async (
   try {
     const visitor = await context.newPage();
     const health = watchPageHealth(visitor);
+    const startupRequests: string[] = [];
+    visitor.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (
+        pathname === "/api/auth/get-session" ||
+        pathname.startsWith("/api/widget/by-workspace/")
+      )
+        startupRequests.push(pathname);
+    });
     await visitor.goto(path);
+    // Choose once in this fresh browser context. A background banner
+    // handler can steal focus from the composer or race the next tab.
+    const consent = visitor.getByTestId("consent-banner-root");
+    await consent.getByRole("button", { name: /رفض/ }).click();
+    await expect(consent).toBeHidden();
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(
@@ -94,7 +108,26 @@ const visitorJourney = async (
     const composer = visitor.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
+    // The public page receives the agent once from the server. It never
+    // needs a signed-in user's session or a second bootstrap request.
     await composer.fill(QUESTION);
+    const send = visitor.getByRole("button", { name: t("agents.sendMessage") });
+    await expect(send).toBeEnabled();
+    // Move focus with the keyboard, as a visitor navigating back from Send.
+    await send.press("Shift+Tab");
+    await expect(composer).toBeFocused();
+    // The group's outline is the single focus indicator for the composer.
+    await expect(composer).toHaveCSS("outline-style", "none");
+    await expect(
+      visitor.getByRole("group").filter({ has: composer }),
+    ).toHaveCSS("outline-style", "solid");
+    expect(startupRequests).toEqual([]);
+    await composer.dispatchEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+    });
+    await expect(composer).toHaveValue(QUESTION);
+    expect((await send.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     const streamed = visitor.waitForResponse((res) =>
       res.url().endsWith("/chat/stream"),
     );
@@ -123,6 +156,83 @@ const visitorJourney = async (
     }
 
     expect(health.documentLoads()).toBe(1);
+    // A quick question is independent of the visitor's unfinished draft.
+    const quick = await context.newPage();
+    await quick.goto(path);
+    const unfinished = quick.getByRole("textbox", {
+      name: t("agents.hostedMessageLabel"),
+    });
+    await unfinished.fill("مسودة خاصة");
+    // In landscape the first prompt must be within the visible portion of
+    // the scroll area, even with an unfinished message in the composer.
+    await quick.setViewportSize({ width: 667, height: 375 });
+    const prompt = quick.getByRole("button", {
+      name: t("agents.hostedSuggestedHelp"),
+    });
+    await expect(prompt).toBeInViewport({ ratio: 0.99 });
+    await expect(unfinished).toBeInViewport({ ratio: 0.99 });
+    const quickResponse = quick.waitForResponse((res) =>
+      res.url().endsWith("/chat/stream"),
+    );
+    await prompt.click();
+    const promptResponse = await quickResponse;
+    expect(promptResponse.request().postData()).not.toContain("مسودة خاصة");
+    await promptResponse.finished();
+    await expect(unfinished).toHaveValue("مسودة خاصة");
+    await expect(unfinished).toBeFocused();
+    await quick.close();
+
+    // A new visitor can request a person before asking the AI a question.
+    const first = await context.newPage();
+    await first.goto(path);
+    const draft = first.getByRole("textbox", {
+      name: t("agents.hostedMessageLabel"),
+    });
+    await draft.fill("مسودة خاصة");
+    // The email goes with the request: the field leaves once a person is asked.
+    const email = first.getByRole("textbox", {
+      name: t("agents.hostedEmailLabel"),
+    });
+    const askForPerson = first.getByRole("button", {
+      name: t("agents.talkToHuman"),
+    });
+    // A mistyped email is caught before anything is sent or stored.
+    const sent: string[] = [];
+    first.on("request", (req) => {
+      if (req.url().endsWith("/chat/stream")) sent.push(req.url());
+    });
+    await email.fill("visitor@");
+    await askForPerson.click({ timeout: 12000 });
+    await expect(email).toHaveAccessibleDescription(
+      t("agents.preChat.errors.email.invalid"),
+    );
+    await expect(email).toBeFocused();
+    expect(sent).toEqual([]);
+    await email.fill("visitor@example.com");
+    const [streamedRequest, escalation] = await Promise.all([
+      first.waitForResponse((res) => res.url().endsWith("/chat/stream"), {
+        timeout: 40000,
+      }),
+      first.waitForResponse((res) => res.url().endsWith("/escalate"), {
+        timeout: 40000,
+      }),
+      askForPerson.click({ timeout: 12000 }),
+    ]);
+    expect(escalation.ok()).toBe(true);
+    expect(escalation.request().postDataJSON()).toMatchObject({
+      visitorEmail: "visitor@example.com",
+    });
+    expect(streamedRequest.ok()).toBe(true);
+    expect(streamedRequest.request().postData()).not.toContain("مسودة خاصة");
+    // The button must not generate an AI answer before the team notice.
+    expect(await streamedRequest.text()).not.toMatch(/"delta":"[^"]/);
+    await expect(
+      first.getByText(t("agents.hostedWaitingBanner")),
+    ).toBeVisible();
+    await expect(draft).toHaveValue("مسودة خاصة");
+    await expect(
+      first.getByText(t("agents.hostedSuggestedContact"), { exact: true }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }

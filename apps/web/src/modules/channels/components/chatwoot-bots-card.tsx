@@ -102,7 +102,7 @@ export function ChatwootBotsCard({
     setWebhookUrl(buildChatwootBotWebhookUrl(publicUrl, token));
 
   return (
-    <SettingsCard>
+    <SettingsCard id="channel-chatwoot" tabIndex={-1} className="scroll-mt-20">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("channels.chatwoot.title")}</SettingsCardTitle>
         <SettingsCardDescription>
