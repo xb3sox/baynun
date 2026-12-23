@@ -5,6 +5,7 @@ import { helpCenterPath } from "@workspace/shared/utils";
 
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata, noindexMetadata } from "~/lib/metadata";
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { HelpCenterShell } from "~/modules/help-center/components/help-center-shell";
 import { HelpItemList } from "~/modules/help-center/components/help-item-list";
@@ -90,7 +91,9 @@ export default async function HelpCenterPage({
                   className="text-primary inline-flex min-h-11 items-center underline"
                   href={`/chat/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(center.supportSlug)}`}
                 >
-                  {t("helpCenter.chat", { name: center.workspace.name })}
+                  {t("helpCenter.chat", {
+                    name: isolate(center.workspace.name),
+                  })}
                 </TurboLink>
               )}
               <TurboLink

@@ -6,6 +6,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 
 import { getLocale, getTranslation } from "~/lib/i18n";
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { SkipLink } from "~/modules/common/skip-link";
 import { TurboLink } from "~/modules/common/turbo-link";
 
@@ -38,7 +39,7 @@ export async function HelpCenterShell({
           >
             <Icons.LifeBuoy aria-hidden className="size-5" />
             <bdi dir="auto">
-              {t("helpCenter.title", { name: workspace.name })}
+              {t("helpCenter.title", { name: isolate(workspace.name) })}
             </bdi>
           </TurboLink>
           <form

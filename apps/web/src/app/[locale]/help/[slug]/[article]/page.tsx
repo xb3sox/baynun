@@ -12,6 +12,7 @@ import { Icons } from "@workspace/ui-web/icons";
 
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata, noindexMetadata } from "~/lib/metadata";
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { SafeMarkdown } from "~/modules/common/markdown/safe-markdown";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { HelpCenterShell } from "~/modules/help-center/components/help-center-shell";
@@ -107,7 +108,7 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
           className="text-primary mt-6 inline-flex min-h-11 items-center underline underline-offset-4"
           href={`/chat/${encodeURIComponent(found.workspace.slug)}/${encodeURIComponent(found.supportSlug)}`}
         >
-          {t("helpCenter.chat", { name: found.workspace.name })}
+          {t("helpCenter.chat", { name: isolate(found.workspace.name) })}
         </TurboLink>
       )}
     </HelpCenterShell>
