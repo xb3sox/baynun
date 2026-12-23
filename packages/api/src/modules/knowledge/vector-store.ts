@@ -70,9 +70,10 @@ const UPSERT_BATCH_SIZE = 200;
 /**
  * kb_search_query() drops question words, so a short question is down to its
  * topic: "How much is the annual plan?" is "annual plan", which a refunds
- * passage holds too (#982). Three words name more than a topic.
+ * passage holds too (#982). With fewer than four words that stays
+ * common; the numbers are in "Text-only search", docs/fixtures/README.md.
  */
-const TEXT_ONLY_MIN_WORDS = 3;
+const TEXT_ONLY_MIN_WORDS = 4;
 /** Contractions: function words that splitting at "'" would make a word of. */
 const CONTRACTION = /[a-z]+n['’]t\b|['’](?:s|re|ve|ll|d|m)\b/gi;
 /**

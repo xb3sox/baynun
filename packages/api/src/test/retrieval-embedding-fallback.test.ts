@@ -352,6 +352,8 @@ describe("retrieval while embeddings are down (#982)", () => {
       // Only the topic is left once question words are dropped.
       "How much is the annual plan?",
       "What is a full refund?",
+      // Three words of the passage, which does not answer.
+      "How much is a full annual refund?",
       "what is it?",
       "؟",
     ]) {
@@ -377,8 +379,12 @@ describe("retrieval while embeddings are down (#982)", () => {
     );
     const inOther = (query: string) =>
       search({ workspaceId: ids.otherOrg, agentId: ids.otherAgent, query });
-    expect((await inOther("flower delivery in Riyadh")).chunks).toEqual([]);
-    expect((await inOther("Riyadh delivery days")).chunks).toHaveLength(1);
+    expect((await inOther("flower street delivery in Riyadh")).chunks).toEqual(
+      [],
+    );
+    expect(
+      (await inOther("Riyadh delivery takes two days")).chunks,
+    ).toHaveLength(1);
   });
 
   it("reads whole words, and no contraction as a word", async () => {

@@ -1,6 +1,6 @@
 {
-  "version": "text-only-refusal-v2",
-  "description": "Questions the knowledge bases of golden-set-ar-v1.json (`ar`) and the English golden handbook (`en`) do not answer (issue #982), for text-only retrieval, used when the query embedding is unavailable. `vocabulary` `out`: most contain a word the knowledge base lacks, so refusing them is easy. `in`: short questions mostly in the knowledge base's own words, the hard case. `unrelated`: another business or topic. `near`: the same business, a fact it does not state. `tuning` cases chose the rule; `holdout` cases were written after it was frozen and before it was run on them.",
+  "version": "text-only-refusal-v3",
+  "description": "Questions the knowledge bases of golden-set-ar-v1.json (`ar`) and the English golden handbook (`en`) do not answer, `second-review` partly excepted (issue #982), for text-only retrieval, used when the query embedding is unavailable. `vocabulary` `out`: most contain a word the knowledge base lacks, so refusing them is easy. `in`: short questions mostly in the knowledge base's own words, the hard case. `unrelated`: another business or topic. `near`: the same business, a fact it does not state. `tuning` cases chose the rule; `holdout` cases were written after it was frozen and before it was run on them. `second-review`: all 62 short questions of an independent reviewer's second set. The reviewer dropped 11 as answerable or borderline without recording which, so some are answerable; two repeat a `tuning` question.",
   "cases": [
     {
       "id": "to-ar-t-out01",
@@ -2553,6 +2553,502 @@
       "vocabulary": "in",
       "kind": "near",
       "question": "What is the public chat endpoint URL?"
+    },
+    {
+      "id": "to-en-r2-in01",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does an annual plan refund cost?"
+    },
+    {
+      "id": "to-en-r2-in02",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When does my subscription renewal happen?"
+    },
+    {
+      "id": "to-en-r2-in03",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who manages knowledge sources?"
+    },
+    {
+      "id": "to-en-r2-in04",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the maximum message size?"
+    },
+    {
+      "id": "to-en-r2-in05",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many team seats per organization?"
+    },
+    {
+      "id": "to-en-r2-in06",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the monthly message quota?"
+    },
+    {
+      "id": "to-en-r2-in07",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is a team seat?"
+    },
+    {
+      "id": "to-en-r2-in08",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much are extra team seats?"
+    },
+    {
+      "id": "to-en-r2-in09",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is your billing email address?"
+    },
+    {
+      "id": "to-en-r2-in10",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the support email address?"
+    },
+    {
+      "id": "to-en-r2-in11",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who is the organization owner?"
+    },
+    {
+      "id": "to-en-r2-in12",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many workspaces per account?"
+    },
+    {
+      "id": "to-en-r2-in13",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How long does a password reset take?"
+    },
+    {
+      "id": "to-en-r2-in14",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my workspace slug?"
+    },
+    {
+      "id": "to-en-r2-in15",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my forgotten email password?"
+    },
+    {
+      "id": "to-en-r2-in16",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I reset my email password?"
+    },
+    {
+      "id": "to-en-r2-in17",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many free messages per month?"
+    },
+    {
+      "id": "to-en-r2-in18",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the public chat rate limit?"
+    },
+    {
+      "id": "to-en-r2-in19",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "When was the new release published?"
+    },
+    {
+      "id": "to-en-r2-in20",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Which agent version is live?"
+    },
+    {
+      "id": "to-en-r2-in21",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is a prorated credit?"
+    },
+    {
+      "id": "to-en-r2-in22",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I download a PDF invoice?"
+    },
+    {
+      "id": "to-en-r2-in23",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my account password?"
+    },
+    {
+      "id": "to-en-r2-in24",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How do I verify my email link?"
+    },
+    {
+      "id": "to-en-r2-in25",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Where are the uploaded files stored?"
+    },
+    {
+      "id": "to-en-r2-in26",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much does human support cost?"
+    },
+    {
+      "id": "to-en-r2-in27",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is my American Express limit?"
+    },
+    {
+      "id": "to-en-r2-in28",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "What is the HTML script tag?"
+    },
+    {
+      "id": "to-en-r2-in29",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who are the organization members?"
+    },
+    {
+      "id": "to-en-r2-in30",
+      "knowledgeBase": "en",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How many knowledge files can I upload?"
+    },
+    {
+      "id": "to-ar-r2-in01",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر كشف الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in02",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-r2-in03",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "ما هو رقم شركة الشحن؟"
+    },
+    {
+      "id": "to-ar-r2-in04",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر تأجيل الموعد؟"
+    },
+    {
+      "id": "to-ar-r2-in05",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى يفتح موقع العيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in06",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من هي طبيبة أسنان الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in07",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم عمر طبيبة الأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in08",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رسوم خدمة التوصيل للعيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in09",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش رقم حجز الطاولات؟"
+    },
+    {
+      "id": "to-ar-r2-in10",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رقم مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-r2-in11",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وين مطعم بيت السمك؟"
+    },
+    {
+      "id": "to-ar-r2-in12",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش اسم موقع العيادة الإلكتروني؟"
+    },
+    {
+      "id": "to-ar-r2-in13",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تبييض الأسنان بالمنزل؟"
+    },
+    {
+      "id": "to-ar-r2-in14",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم بطاقات التأمين الطبي؟"
+    },
+    {
+      "id": "to-ar-r2-in15",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر القهوة العربية الشقراء؟"
+    },
+    {
+      "id": "to-ar-r2-in16",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم علبة هدايا للشركات؟"
+    },
+    {
+      "id": "to-ar-r2-in17",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم رسوم إلغاء الطلب؟"
+    },
+    {
+      "id": "to-ar-r2-in18",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى شهر رمضان المبارك؟"
+    },
+    {
+      "id": "to-ar-r2-in19",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم ضريبة القيمة المضافة؟"
+    },
+    {
+      "id": "to-ar-r2-in20",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى موعد وصول الشحنة؟"
+    },
+    {
+      "id": "to-ar-r2-in21",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم ساعة عمل العيادة؟"
+    },
+    {
+      "id": "to-ar-r2-in22",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "من فريق المبيعات عندكم؟"
+    },
+    {
+      "id": "to-ar-r2-in23",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "وش بريد خدمة العملاء؟"
+    },
+    {
+      "id": "to-ar-r2-in24",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم مدة شحن الطلب؟"
+    },
+    {
+      "id": "to-ar-r2-in25",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم تكلفة جلسات الفلورايد؟"
+    },
+    {
+      "id": "to-ar-r2-in26",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "متى جلسات الفلورايد للأطفال؟"
+    },
+    {
+      "id": "to-ar-r2-in27",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "كم سعر حجز الطاولة؟"
+    },
+    {
+      "id": "to-ar-r2-in28",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is the free consultation deposit?"
+    },
+    {
+      "id": "to-ar-r2-in29",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much are the metal braces?"
+    },
+    {
+      "id": "to-ar-r2-in30",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is valet parking?"
+    },
+    {
+      "id": "to-ar-r2-in31",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "Who is the orthodontic doctor?"
+    },
+    {
+      "id": "to-ar-r2-in32",
+      "knowledgeBase": "ar",
+      "split": "second-review",
+      "vocabulary": "in",
+      "kind": "near",
+      "question": "How much is grilled hamour with rice?"
     }
   ]
 }

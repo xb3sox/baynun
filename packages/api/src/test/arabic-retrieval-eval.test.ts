@@ -69,7 +69,7 @@ const textOnlySetSchema = z.object({
     z.object({
       id: z.string(),
       knowledgeBase: z.enum(["ar", "en"]),
-      split: z.enum(["tuning", "holdout"]),
+      split: z.enum(["tuning", "holdout", "second-review"]),
       vocabulary: z.enum(["in", "out"]),
       kind: z.enum(["unrelated", "near"]),
       question: z.string(),
@@ -140,16 +140,15 @@ const ENGLISH_FLOOR = { recall: 0.97, mrr: 0.97, maxFalsePositive: 0.14 };
  * a passage that does not answer it. The ceilings only stop that growing.
  */
 const TEXT_ONLY_ANSWERED_FLOOR: Record<string, number> = {
-  "golden-set-ar-v1": 10,
-  "golden-set-ar-dialects-v1": 5,
-  "golden-set-v0": 29,
+  "golden-set-ar-v1": 4,
+  "golden-set-ar-dialects-v1": 3,
+  "golden-set-v0": 23,
 };
-/** Unanswerable questions accepted, per set; 0 for a set not listed. */
+/** Questions accepted that should be refused; 0 for a set not listed. */
 const TEXT_ONLY_ACCEPTED_CEILING: Record<string, number> = {
-  "ar tuning, its own words": 5,
-  "en tuning, its own words": 3,
-  "ar holdout, its own words": 3,
-  "en holdout, its own words": 3,
+  "ar holdout, its own words": 2,
+  // The public chat rate limit, which its passage may well answer.
+  "en second review, some answerable": 1,
 };
 /** The chunker's target size: a real chunk holds several fixture chunks. */
 const PRODUCTION_CHUNK_CHARS = 1800;
@@ -483,7 +482,7 @@ describe("Arabic retrieval evaluation (golden-set-ar-v1)", () => {
     );
     const split = (
       kb: "ar" | "en",
-      name: "tuning" | "holdout",
+      name: "tuning" | "holdout" | "second-review",
       vocabulary: "in" | "out",
     ) =>
       offTopic.cases
@@ -526,6 +525,16 @@ describe("Arabic retrieval evaluation (golden-set-ar-v1)", () => {
         ["en tuning, its own words", en, split("en", "tuning", "in")],
         ["ar holdout, its own words", ar, split("ar", "holdout", "in")],
         ["en holdout, its own words", en, split("en", "holdout", "in")],
+        [
+          "ar second review, some answerable",
+          ar,
+          split("ar", "second-review", "in"),
+        ],
+        [
+          "en second review, some answerable",
+          en,
+          split("en", "second-review", "in"),
+        ],
       ] as const;
       for (const [name, kb, cases] of sets) {
         const r = await evaluateTextOnly(kb, cases);

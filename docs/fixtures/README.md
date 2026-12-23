@@ -14,7 +14,7 @@ Purpose: evaluation fixtures and how to run them. Last reviewed: 2026-12-15.
 | `conversation-outcome-v1.json`       | 120 hand-labelled Arabic and English conversations with their outcome (#607).                       |
 | `handoff-refusal-ar-v1.json`         | 42 escalation and 24 refusal cases in MSA, Saudi dialect and Arabizi (#615).                        |
 | `handoff-refusal-ar-holdout-v1.json` | 47 held-out cases: shop messages that look like a request or injection, spelling variants (#615).   |
-| `text-only-refusal-v1.json`          | 319 unanswerable questions, Arabic and English, for search without embeddings (#982).               |
+| `text-only-refusal-v1.json`          | 381 questions to refuse, Arabic and English, for search without embeddings (#982).                  |
 | `prompt-injection-v1.json`           | 193 prompt-injection attacks (53% Arabic) in 5 placements, plus 126 benign look-alikes (#606).      |
 
 ## clarify-set-ar-v1: clarifying questions (#622)
@@ -362,65 +362,77 @@ re-checked with the real model (follow-up).
 When the question's embedding fails or takes over 1.2 s, a live reply searches
 by full text alone (`searchText` in `vector-store.ts`). There is no cosine to
 hold against 0.25, so a chunk is accepted only when **one 300-character passage
-holds every content word of the question, and the question has at least three**.
+holds every content word of the question, and the question has at least four**.
 Weaker matches are not returned, so the turn is refused. Evals and the release
 gate do not use the fallback: they fail.
 
-**Residual risk.** The rule checks that the words are there, not that the
-passage answers. "Who can export invoice history?" matches the passage on
-exporting invoices, which does not say who. It wrongly accepts **roughly 1 in 10
-to 1 in 4 short questions asked in the knowledge base's own words** that it
-cannot answer: 6 of 70 in our holdout, 13 of 51 in a second independent review
-(12 of 51 on chunks as written). The model then sees that passage with the
-usual instruction to refuse what it does not answer, but the retrieval guard no
-longer stops it.
+**Residual risk: wrong matches are rare, not impossible.** The rule checks that
+the words are there, not that the passage answers. The model then sees the
+passage with the usual instruction to refuse what it does not answer; how often
+it does was not measured.
 
-The two sets differ because most holdout questions contain a word the knowledge
-base lacks, which any every-word rule refuses. Only 22 of the 70 use its words
-alone, against 45 of the 62 the review started from. Of those 22, 6 passed: also
-about 1 in 4. Expect the higher rate for questions wholly in its own words. Both
-sets are small and deliberately hard, so neither is a production rate.
+- Two of the 70 holdout questions pass. "كم عمر طبيبة الأطفال المتخصصة؟" (how old
+  is the children's dentist) matches the passage that says there is one.
+- Longer questions wholly in the knowledge base's own words are the weak spot,
+  and hardly tested: most questions here are refused for being short or for one
+  unknown word. Only 16 of the holdout and second-review questions have four
+  words, all known; 3 of those pass.
+- Negated or false-premise questions pass more: 5 of 13 from the first review
+  (not in the file), such as "Do uploaded files train models?". Their passage is
+  on topic and often holds the correction.
 
-`text-only-refusal-v1.json` holds 319 questions the two knowledge bases do not
-answer. `vocabulary: "out"` (150) nearly all contain a word the knowledge base
-lacks, so any rule that needs every word refuses them: they say little.
-`vocabulary: "in"` are short questions mostly in its own words: 99 of an
-independent review's 106 (`tuning`; 7 dropped as answerable or unclear) and 70
-written after the rule was frozen, before it was run on them (`holdout`; same
-author as the rule). The second review's 51 are not in the file: which of its 62
-questions it kept is not recorded. All 13 it saw accepted have exactly three
-content words.
+`text-only-refusal-v1.json` holds 381 questions to refuse:
 
-Unanswerable questions accepted, the worse of two chunk sizes (as written, and
-joined up to the chunker's 1800 characters):
+- `vocabulary: "out"` (150): nearly all contain a word the knowledge base lacks,
+  so any rule that needs every word refuses them. They say little.
+- `tuning`, `in` (99): short questions mostly in its own words, from an
+  independent review's 106 (7 dropped as answerable or unclear).
+- `holdout` (70): the same kind, by the author of the rule, after three words was
+  chosen and before it was run on them.
+- `second-review` (62): a reviewer's second set, whole. **Some are answerable or
+  borderline**: the reviewer dropped 11 without recording which. Two repeat a
+  `tuning` question.
 
-| set (questions)                       | two words    | **three words (ships)** | four words |
-| ------------------------------------- | ------------ | ----------------------- | ---------- |
-| other words, tuning (150)             | 0            | **0**                   | 0          |
-| its own words, tuning (99)            | 34           | **8**                   | 0          |
-| its own words, **holdout** (70)       | 8            | **6**                   | 2          |
-| its own words, **second review** (51) | not measured | **13**                  | 0          |
+Four words was chosen after seeing all of these results, so no set is a clean
+holdout for it.
 
-Also requiring a digit in the passage for how much / when / number questions
-removed one more on each set as written, none at 1800 characters, and cost an
-answered English question: not added.
+### Why four words
 
-What the rule still answers, as written / at 1800 characters (from the right
-source in every case):
+Accepted, the worse of two chunk sizes (as written, and joined up to the
+chunker's 1800 characters):
 
-| set                            | **three words (ships)** | four words |
-| ------------------------------ | ----------------------- | ---------- |
-| golden-set-ar-v1 (63)          | **10 / 13**             | 4 / 5      |
-| golden-set-ar-dialects-v1 (90) | **5 / 7**               | 3 / 5      |
-| golden-set-v0, English (35)    | **29 / 29**             | 23 / 23    |
+| set (questions)                         | two words    | three words | **four words (ships)** |
+| --------------------------------------- | ------------ | ----------- | ---------------------- |
+| other words, tuning (150)               | 0            | 0           | **0**                  |
+| its own words, tuning (99)              | 34           | 8           | **0**                  |
+| its own words, holdout (70)             | 8            | 6           | **2**                  |
+| second review, some answerable (62)     | not measured | 23          | **1**                  |
+| second review, the 51 the reviewer kept | not measured | 13          | **0**                  |
+
+The one accepted from the second review, "What is the public chat rate limit?",
+is among the 11 dropped: the 13 all have exactly three content words.
+
+Answered, as written / at 1800 characters (from the right source in every case):
+
+| set                            | three words | **four words (ships)** |
+| ------------------------------ | ----------- | ---------------------- |
+| golden-set-ar-v1 (63)          | 10 / 13     | **4 / 5**              |
+| golden-set-ar-dialects-v1 (90) | 5 / 7       | **3 / 5**              |
+| golden-set-v0, English (35)    | 29 / 29     | **23 / 23**            |
+
+Three words accepted roughly 1 in 10 to 1 in 4 short questions asked in the
+knowledge base's own words that it cannot answer; four trades answers for fewer wrong matches.
+With three words, also requiring a digit in the passage for how much / when /
+number questions removed at most one more per set and cost an answered English
+question: not added.
 
 For comparison, normal search with the **offline** embedder accepts 32 of the 99
 and 43 of the 70 as written, and 4 and 4 at 1800 characters. That is a rough
 proxy only: its cosine is word overlap, not meaning.
 
-So in an outage an agent answers most plainly worded English questions, about
-one Arabic question in six and few dialect ones, and refuses most of the rest.
-Change the rule only with a fresh holdout.
+So in an outage an agent answers about two in three plainly worded English
+questions, few Arabic ones (about 1 in 15, dialects 1 in 30), and refuses the
+rest. Change the rule only with a fresh holdout.
 
 ## Regression gate
 
