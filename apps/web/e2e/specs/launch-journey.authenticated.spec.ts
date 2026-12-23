@@ -709,6 +709,14 @@ test("mobile review identifies live and draft versions and rejects a concurrent 
         res.url().endsWith(endpoint + "/releases") &&
         res.request().method() === "POST",
     );
+    // Slow agent details: the review reopens before the new version loads.
+    await page.route(
+      (url) => url.pathname === endpoint,
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      },
+    );
     await publish.click();
     expect((await response).status()).toBe(409);
     await expect(dialog.getByRole("alert")).toContainText(
