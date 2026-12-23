@@ -85,6 +85,13 @@ export function AgentNav({ agentId }: { agentId: string }) {
     },
   });
 
+  // Show the version this refetch finds, not the cached one the review
+  // opens with. Publish stays disabled until it lands.
+  const refreshReview = async () => {
+    const { data } = await detailQuery.refetch();
+    if (data) setReview((shown) => shown && data);
+  };
+
   const routes = pathsConfig.dashboard.organization(orgSlug).agents;
   const tabs: Record<AgentTab, { label: string; href: string }> = {
     test: { label: t("agents.tabs.test"), href: routes.detail(agentId) },
@@ -188,7 +195,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
               if (busy) return;
               publishMutation.reset();
               setReview(open ? (detailQuery.data ?? null) : null);
-              if (open) void detailQuery.refetch();
+              if (open) void refreshReview();
             }}
           >
             <DialogTrigger
