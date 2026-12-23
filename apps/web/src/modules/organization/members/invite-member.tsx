@@ -147,7 +147,11 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
           <ModalDescription>{t("members.invite.description")}</ModalDescription>
         </ModalHeader>
         <ModalBody>
-          <form id="invite-member-form" onSubmit={form.handleSubmit(onSubmit)}>
+          <form
+            method="post"
+            id="invite-member-form"
+            onSubmit={form.handleSubmit(onSubmit)}
+          >
             {fields.map((field, index) => (
               <div
                 key={field.id}

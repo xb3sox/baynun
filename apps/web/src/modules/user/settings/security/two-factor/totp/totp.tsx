@@ -79,6 +79,7 @@ export const TotpModal = ({ open, onOpenChange }: TotpModalProps) => {
 
           <div className="flex w-full flex-col-reverse items-center gap-2">
             <form
+              method="post"
               id="user-two-factor-totp-form"
               onSubmit={form.handleSubmit(onSubmit)}
               className="mt-2 flex w-full flex-col items-center space-y-4"

@@ -93,6 +93,7 @@ export const EditEmail = memo<EditEmailProps>((props) => {
 
       <SettingsCardContent>
         <form
+          method="post"
           id="user-edit-email-form"
           onSubmit={form.handleSubmit((data) =>
             changeEmail.mutateAsync({
