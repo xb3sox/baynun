@@ -133,55 +133,97 @@ export const startStripeFoundingSeat = async ({
   await stripe().subscriptions.deleteDiscount(subscriptionId);
 };
 
-/**
- * Whether a subscription is over and every payment of it was returned. Only
- * `canceled` counts: one set to cancel at its period's end can be resumed,
- * still at the founding price. A payment made from credit was not returned.
- */
-export const isCancelledAndRefunded = async (
-  subscription: Stripe.Subscription,
-) => {
-  if (subscription.status !== "canceled") return false;
+/** What became of a subscription's payments; credit used is money kept. */
+const paymentsOf = async (
+  subscriptionId: string,
+): Promise<"none" | "kept" | "refunded"> => {
   let hasPaid = false;
   for await (const invoice of stripe().invoices.list({
-    subscription: subscription.id,
+    subscription: subscriptionId,
     status: "paid",
     limit: 100,
   })) {
     if (invoice.total <= 0) continue;
-    if (invoice.amount_paid <= 0) return false;
+    if (invoice.amount_paid < invoice.total) return "kept";
     if ((await sumRefunds(invoice.id)).total < invoice.amount_paid) {
-      return false;
+      return "kept";
     }
     hasPaid = true;
   }
-  return hasPaid;
+  return hasPaid ? "refunded" : "none";
+};
+
+/**
+ * Whether a subscription is over and every payment of it was returned. Only
+ * `canceled` counts: one set to cancel at its period's end can be resumed,
+ * still at the founding price.
+ */
+export const isCancelledAndRefunded = async (
+  subscription: Stripe.Subscription,
+) =>
+  subscription.status === "canceled" &&
+  (await paymentsOf(subscription.id)) === "refunded";
+
+/** Whether a subscription has, or had and paid for, the founding price. */
+const holdsFounding = async ({ id, status, metadata }: Stripe.Subscription) => {
+  if (!metadata?.[FOUNDING_METADATA_KEY]) return false;
+  if (status === "incomplete" || status === "incomplete_expired") return false;
+  return status !== "canceled" || (await paymentsOf(id)) === "kept";
+};
+
+/** The checkout session that started a subscription. */
+const findSessionId = async (subscriptionId: string) => {
+  const { data } = await stripe().checkout.sessions.list({
+    subscription: subscriptionId,
+    limit: 1,
+  });
+  return data[0]?.id;
 };
 
 /**
  * A founding store got all its money back and its subscription is over: it
  * did not pay, so its seat goes back to the 50, as on Moyasar (#984). Found
- * by the checkout that started it, so a newer seat of the store stays.
+ * by the checkout that started it, so a newer seat of the store stays. A
+ * store that paid twice keeps the seat for its other founding subscription,
+ * which still renews at the discount.
  */
 export const releaseRefundedStripeSeat = async (
   subscription: Stripe.Subscription,
 ) => {
   if (!subscription.metadata?.[FOUNDING_METADATA_KEY]) return;
   if (!(await isCancelledAndRefunded(subscription))) return;
-  const { data } = await stripe().checkout.sessions.list({
-    subscription: subscription.id,
-    limit: 1,
-  });
-  const sessionId = data[0]?.id;
+  const sessionId = await findSessionId(subscription.id);
   if (!sessionId) return;
+  const isItsSeat = and(
+    eq(foundingSeat.attemptId, sessionId),
+    isNotNull(foundingSeat.startsAt),
+  );
+
+  for await (const other of stripe().subscriptions.list({
+    customer:
+      typeof subscription.customer === "string"
+        ? subscription.customer
+        : subscription.customer.id,
+    status: "all",
+    limit: 100,
+  })) {
+    if (other.id === subscription.id || !(await holdsFounding(other))) continue;
+    const otherSessionId = await findSessionId(other.id);
+    if (!otherSessionId) continue;
+    await db
+      .update(foundingSeat)
+      .set({ attemptId: otherSessionId })
+      .where(isItsSeat);
+    // It may have been refunded meanwhile, before it had the seat.
+    await releaseRefundedStripeSeat(
+      await stripe().subscriptions.retrieve(other.id),
+    );
+    return;
+  }
+
   const released = await db
     .delete(foundingSeat)
-    .where(
-      and(
-        eq(foundingSeat.attemptId, sessionId),
-        isNotNull(foundingSeat.startsAt),
-      ),
-    )
+    .where(isItsSeat)
     .returning({ seat: foundingSeat.seat });
   for (const { seat } of released) {
     logger.info(
