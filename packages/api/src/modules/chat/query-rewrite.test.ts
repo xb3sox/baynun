@@ -640,6 +640,54 @@ describe("retrieveWithRewrite: follow-up fallback searched meanwhile (#617)", ()
     expect(retrieval.chunks.map((c) => c.chunkId)).toEqual(["and Saturdays?"]);
   });
 
+  it("prefers the visitor's own healthy search to a degraded fallback search", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      rewrite: async () => ["Fridays? and Saturdays?"],
+      retrieve: async (query) =>
+        query.startsWith("Fridays")
+          ? { ...output([]), degraded: "timeout" as const }
+          : output([result(query, 0.8)]),
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual(["and Saturdays?"]);
+    // Embeddings work, but a refusal here would not be a knowledge gap.
+    expect(retrieval.degraded).toBeUndefined();
+    expect(retrieval.partDegraded).toBe("timeout");
+  });
+
+  it("keeps the fallback search when both lost embeddings", async () => {
+    const { retrieval } = await retrieveWithRewrite({
+      query: "and Saturdays?",
+      rewrite: async () => ["Fridays? and Saturdays?"],
+      retrieve: async (query) => ({
+        ...output(query.startsWith("Fridays") ? [result(query, 0)] : []),
+        degraded: "timeout" as const,
+      }),
+      limit: 5,
+      fallbackQuery: "Fridays? and Saturdays?",
+    });
+    expect(retrieval.chunks.map((c) => c.chunkId)).toEqual([
+      "Fridays? and Saturdays?",
+    ]);
+    expect(retrieval.degraded).toBe("timeout");
+  });
+
+  it("marks a turn whose reworded part was dropped at its deadline", async () => {
+    const retrieval = await retrieveForQueries(
+      ["original", "part"],
+      (query) =>
+        query === "part"
+          ? new Promise<RetrievalOutput>(() => undefined)
+          : Promise.resolve(output([])),
+      5,
+      { partTimeoutMs: 20 },
+    );
+    expect(retrieval.degraded).toBeUndefined();
+    expect(retrieval.partDegraded).toBe("timeout");
+  });
+
   it("never waits on a stalled fallback search past the part deadline", async () => {
     const started = Date.now();
     const { retrieval } = await retrieveWithRewrite({

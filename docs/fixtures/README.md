@@ -359,7 +359,7 @@ re-checked with the real model (follow-up).
 
 ## Text-only search (#982)
 
-When the question's embedding fails or takes over 1.2 s, a live reply searches
+When the question's embedding fails or takes over 3 s, a live reply searches
 by full text alone (`searchText` in `vector-store.ts`). There is no cosine to
 hold against 0.25, so a chunk is accepted only when **one 300-character passage
 holds every content word of the question, and the question has at least four**.

@@ -88,7 +88,7 @@ Every reply emits a `chat.budget` trace span: time to first token (from turn sta
 | Query rewrite (follow-up)     | 1,200 ms  | The contextual query (searched meanwhile) |
 | Retrieval of a reworded part  | 1,500 ms  | That part is dropped                      |
 | Rerank                        | 1,500 ms  | Vector-score order                        |
-| Query embedding (#982)        | 1,200 ms  | Full-text search alone (one quick retry)  |
+| Query embedding (#982)        | 3,000 ms  | Full-text search alone (one quick retry)  |
 | Cascade (cheap model)         | 15,000 ms | The strong model answers                  |
 | Reply checks                  | none      | Deterministic, no network call            |
 

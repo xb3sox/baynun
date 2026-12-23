@@ -480,7 +480,9 @@ export function mergeRetrievals(
 ): RetrievalOutput {
   const [original, ...parts] = outputs;
   if (!original) return { chunks: [], retrievalMs: 0, maxDenseScore: 0 };
-  const partDegraded = outputs.find((o) => o.degraded)?.degraded;
+  const partDegraded = outputs
+    .map((o) => o.partDegraded ?? o.degraded)
+    .find(Boolean);
   if (parts.length === 0) {
     return partDegraded ? { ...original, partDegraded } : original;
   }
@@ -539,8 +541,9 @@ export async function retrieveForQueries(
   // A part is dropped only when it outlasts both its own deadline and the
   // original search: waiting for the original costs a part nothing.
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Error("part search timed out");
   const deadline = new Promise<never>((_, reject) => {
-    const expire = () => reject(new Error("part search timed out"));
+    const expire = () => reject(timedOut);
     const startTimer = () => {
       timer = setTimeout(
         expire,
@@ -566,6 +569,13 @@ export async function retrieveForQueries(
     logger.warn({ failedParts }, "Rewritten-query retrieval failed");
   }
   const merged = mergeRetrievals(outputs, limit);
+  // The turn may have missed what the dropped part would have found (#982).
+  if (
+    !merged.partDegraded &&
+    settled.some((r) => r.status === "rejected" && r.reason === timedOut)
+  ) {
+    merged.partDegraded = "timeout";
+  }
   return queries.length > 1
     ? { ...merged, retrievalMs: Date.now() - started }
     : merged;
@@ -1112,13 +1122,27 @@ export async function retrieveWithRewrite(input: {
   const { fallbackQuery } = input;
   // A failed or stalled contextual search gives way to the visitor's own
   // words: the turn never fails on the fallback alone, and never waits for
-  // it longer than for a reworded part (RETRIEVAL_PART_TIMEOUT_MS).
+  // it longer than for a reworded part (RETRIEVAL_PART_TIMEOUT_MS). So does
+  // one that lost its embedding while the original's search kept its own
+  // (#982); the turn is still marked.
+  const originalMarked = async (
+    partDegraded: NonNullable<RetrievalOutput["partDegraded"]>,
+  ): Promise<RetrievalOutput> => ({ partDegraded, ...(await original) });
   const fallback =
     fallbackQuery !== undefined && fallbackQuery !== input.query
       ? withDeadline(
-          input.retrieve(fallbackQuery).catch(() => original),
+          input.retrieve(fallbackQuery).then(
+            async (found) => {
+              if (!found.degraded) return found;
+              const own = await originalMarked(found.degraded).catch(
+                () => found,
+              );
+              return own.degraded ? found : own;
+            },
+            () => original,
+          ),
           RETRIEVAL_PART_TIMEOUT_MS,
-          () => original,
+          () => originalMarked("timeout"),
         )
       : undefined;
   fallback?.catch(() => undefined);
