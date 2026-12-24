@@ -83,22 +83,26 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 
 ## 8. Release and roll back
 
-A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
+A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
 
 **Set up once, before any production secret is added to Vercel (owner):**
 
 1. GitHub → Settings → Environments → `Production`: the owner is a required reviewer, and deployment branches are exactly `main`. The workflow refuses to run otherwise.
 2. In that environment, add the secrets `VERCEL_TOKEN` (scoped to this project's team) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
 3. Add the repository variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and, last, `PRODUCTION_VERCEL_URL` (for example `https://baynun.com`). Until that last one exists the workflow does nothing.
-4. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.
+4. In Vercel → Settings → Environments → Production → Branch Tracking, turn **Auto-assign Custom Production Domains** off. Without this, `vercel --prod` or a redeploy from the dashboard goes live at once. Check it again after a rollback: undoing one can switch it back on.
+5. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.
+
+`PRODUCTION_VERCEL_URL` must be the custom domain, never a `*.vercel.app` address: those can show a build before it is promoted. The first run also creates a project secret (`VERCEL_AUTOMATION_BYPASS_SECRET`), so CI can open the new build behind Vercel's login.
 
 **Release:** Actions → CD / Release (Vercel) → Run workflow from `main` with the full commit SHA → approve. It then:
 
-1. checks that the commit is on `main` and that Checks and Advisories passed on it;
-2. applies the migrations, and stops if one is still pending;
-3. builds on Vercel without moving the domain and asks the new build for `/api/health` and `/api/ready`;
-4. moves the domain, then checks the live site.
+1. checks that the commit is on `main` and that Checks and Advisories passed on it (before the approval);
+2. builds on Vercel without moving the domain;
+3. applies the migrations, and stops if one is still pending;
+4. asks the new build for `/api/health` and `/api/ready`;
+5. moves the domain, confirms that the new build is live, then checks the live site.
 
-A failure before step 4 leaves the live site as it was.
+A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema.
 
-**Roll back (one step):** `npx vercel rollback <address>`, signed in to the project. The run's summary page prints this command with the address of the release before it. On the Hobby plan only that one step back is possible. Migrations stay applied, so each migration must also work with the release before it.
+**Roll back (one step):** `npx vercel rollback <address>`, signed in to the project. The run's summary page prints this command with the address of the release before it. Roll back first; do not re-run a release that failed after it went live, because on the Hobby plan only one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

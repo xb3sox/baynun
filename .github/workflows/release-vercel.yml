@@ -1,10 +1,13 @@
 name: CD / Release (Vercel)
+# Shows the approver which commit goes live.
+run-name: Release ${{ inputs.sha }}
 
-# The only way to put Baynun live on Vercel (#1035). Manual: run it from `main`
+# The only supported way to put Baynun live on Vercel (#1035). Manual: run it from `main`
 # with the full SHA of a commit of `main` whose checks passed. The `release`
-# job waits for the owner's approval (`Production` environment), applies the
-# database migrations, builds on Vercel without moving the domain, then moves
-# it. Any failure before the last step leaves the live site as it was.
+# job waits for the owner's approval (`Production` environment), builds on
+# Vercel without moving the domain, applies the database migrations, checks the
+# new build, then moves the domain. A failure before that last step leaves
+# customers on the release they had.
 #
 # `apps/web/vercel.json` switches off Vercel's own deploys of `main`, so a
 # merge never reaches customers by itself.
@@ -135,8 +138,27 @@ jobs:
       - name: 🔨 Setup
         uses: ./tooling/github/setup
 
-      # Before any new code runs. Forward only: a rollback never undoes it, so
-      # every migration must also work with the release before it.
+      # Vercel builds it with its own production settings, so CI never reads
+      # them. `--skip-domain`: customers stay on the live release for now.
+      - name: 🏗️ Build on Vercel without going live
+        id: build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            [ -n "${!name}" ] || { echo "::error::$name is not set."; exit 1; }
+          done
+          url=$(npx --yes vercel@56.3.1 deploy --prod --skip-domain --yes --meta "releaseSha=$SHA")
+          [[ "$url" =~ ^https://[a-z0-9.-]+\.vercel\.app$ ]] || {
+            echo "::error::Vercel did not return a deployment address."
+            exit 1
+          }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # After the build, so a failed build changes nothing, and before customers
+      # reach the new code. Forward only: a rollback never undoes it, so every
+      # migration must also work with the release before it.
       - name: 🗄️ Apply migrations
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
@@ -160,24 +182,6 @@ jobs:
             exit 1
           fi
 
-      # Vercel builds it with its own production settings, so CI never reads
-      # them. `--skip-domain`: customers stay on the live release for now.
-      - name: 🏗️ Build on Vercel without going live
-        id: build
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          SHA: ${{ inputs.sha }}
-        run: |
-          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
-            [ -n "${!name}" ] || { echo "::error::$name is not set."; exit 1; }
-          done
-          url=$(npx --yes vercel@56.3.1 deploy --prod --skip-domain --yes --meta "releaseSha=$SHA")
-          [[ "$url" =~ ^https://[a-z0-9.-]+\.vercel\.app$ ]] || {
-            echo "::error::Vercel did not return a deployment address."
-            exit 1
-          }
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-
       # `vercel curl` passes Vercel's own login wall on this address.
       - name: 🩺 Check it before customers see it
         env:
@@ -185,34 +189,44 @@ jobs:
           URL: ${{ steps.build.outputs.url }}
         run: |
           for path in /api/health /api/ready; do
-            body=$(npx --yes vercel@56.3.1 curl "$path" --deployment "$URL" -- --silent --fail --max-time 30)
+            body=$(npx --yes vercel@56.3.1 curl "$path" --deployment "$URL" -- --silent --fail --max-time 30 --retry 3 --retry-all-errors --retry-delay 5)
             jq -e '.status == "ok"' <<<"$body" > /dev/null || {
               echo "::error::$path did not answer ok; the live site was not changed."
               exit 1
             }
           done
 
-      # Read before the domain moves: the address to roll back to. The first
-      # release has none.
+      # Read before the domain moves: the address to roll back to. `--scope`:
+      # inspect and promote ignore VERCEL_ORG_ID.
       - name: 📋 Note the release that is live now
         id: previous
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
         run: |
-          previous=$(npx --yes vercel@56.3.1 inspect "${PRODUCTION_VERCEL_URL%/}" --format json 2>/dev/null | jq -r '.url // empty') || previous=""
+          set -o pipefail
+          previous=$(npx --yes vercel@56.3.1 inspect "${PRODUCTION_VERCEL_URL%/}" --scope "$VERCEL_ORG_ID" --format json | jq -r '.url // empty') || previous=""
           echo "url=$previous" >> "$GITHUB_OUTPUT"
           if [ -n "$previous" ]; then
             echo "Roll back with: \`npx vercel rollback $previous\`" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No earlier release to roll back to." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Could not find the live release. Normal for the first one; otherwise see: npx vercel ls --prod"
           fi
 
+      # promote also exits 0 when it was skipped, so ask which build is live.
       - name: 🌐 Go live
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
           URL: ${{ steps.build.outputs.url }}
-        run: npx --yes vercel@56.3.1 promote "$URL" --yes --timeout 5m
+        run: |
+          set -o pipefail
+          npx --yes vercel@56.3.1 promote "$URL" --yes --timeout 5m --scope "$VERCEL_ORG_ID"
+          live=$(npx --yes vercel@56.3.1 inspect "${PRODUCTION_VERCEL_URL%/}" --scope "$VERCEL_ORG_ID" --format json | jq -r '.url // empty')
+          if [ "https://$live" != "$URL" ]; then
+            echo "::error::The live site still runs ${live:-an unknown release}, not $URL."
+            exit 1
+          fi
 
       - name: 🩺 Check the live site
         env:
@@ -222,7 +236,7 @@ jobs:
           for path in /api/health /api/ready /ar /en; do
             curl --silent --show-error --fail --output /dev/null --max-time 30 \
               --retry 5 --retry-all-errors --retry-delay 5 "${PRODUCTION_VERCEL_URL%/}$path" || {
-              echo "::error::$path failed on the live site. Roll back: npx vercel rollback ${PREVIOUS:-<earlier release>} (docs/runbooks/supabase-vercel.md)."
+              echo "::error::$path failed on the live site. Roll back first, do not re-run: npx vercel rollback ${PREVIOUS:-<earlier release>} (docs/runbooks/supabase-vercel.md)."
               exit 1
             }
           done
