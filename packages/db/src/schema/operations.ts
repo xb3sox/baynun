@@ -194,6 +194,19 @@ export const rateLimitBucket = pgTable(
   ],
 );
 
+/**
+ * When a background worker last reported that every loop is moving (#1036).
+ * One row (`id` = `worker`) that every worker instance overwrites about once
+ * a minute, so it holds the newest beat of any healthy instance and needs no
+ * cleanup. `GET /api/worker-health` reads it. Platform-wide: no workspace or
+ * personal data.
+ */
+export const workerHeartbeat = pgTable("worker_heartbeat", {
+  id: text().primaryKey(),
+  /** Database clock, so worker and web clocks never need to agree. */
+  beatAt: timestamp({ withTimezone: true }).notNull(),
+});
+
 export const auditEventRelations = relations(auditEvent, ({ one }) => ({
   workspace: one(organization, {
     fields: [auditEvent.workspaceId],
