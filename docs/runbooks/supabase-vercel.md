@@ -60,11 +60,11 @@ DATABASE_URL="<session pooler URL>" DATABASE_URL_UNPOOLED="<session pooler URL>"
 
 The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel functions cannot host it. Options:
 
-| Option                            | Cost        | Notes                                                                        |
-| --------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| Small VM / VPS near the database  | ~$4–6/month | Run `apps/worker/Dockerfile` with `--stop-timeout 45`. Most control.         |
-| Fly.io / Railway / Render (`fra`) | Low / free  | Deploy the same Dockerfile; check the plan does not sleep the process.       |
-| Not running yet                   | $0          | Web works; background jobs (ingestion, outboxes, SLA, campaigns) do not run. |
+| Option                                                 | Cost        | Notes                                                                        |
+| ------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
+| Small VM / VPS near the database                       | ~$4–6/month | Run `apps/worker/Dockerfile` with `--stop-timeout 45`. Most control.         |
+| Fly.io / Railway / Render, region nearest the database | Low / free  | Deploy the same Dockerfile; check the plan does not sleep the process.       |
+| Not running yet                                        | $0          | Web works; background jobs (ingestion, outboxes, SLA, campaigns) do not run. |
 
 Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DATABASE_URL` and the rest of the production config. The worker prefers `DATABASE_URL_UNPOOLED` (`apps/worker/src/database-url.ts`).
 
