@@ -99,9 +99,8 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
   `text-*` because `cn` would drop them as unknown colours. `type-message` sits in the
   components layer, so a text size set on a bubble wins. Do not mix the other roles
   with a `text-*` size.
-- Inbox messages are still 16 px at every width (`compact` on `ChatBubble`). BRAND §4.2
-  asks for 18 px on desktop: the inbox redesign (#1058) settles it. Hosted chat and the
-  playground already use `type-message`.
+- Messages use `type-message` everywhere, the inbox too (#1058): 18 px on desktop, 16 px
+  on a phone (BRAND §4.2).
 - `data-surface="site"` on a region sets the site line height; the app is the default.
 - `[dir="rtl"]` resets `letter-spacing` to 0 and overrides `tracking-*`. Left-to-right
   islands such as phone and code fields keep theirs.
@@ -172,8 +171,26 @@ Not built yet, so do not use the component for these parts of the guide:
   Separate drops into separate fields are missing.
 - **The whole conversation:** the elbow from the first message past the replies.
 - **The closing band:** the last phrase running into the button.
+- **The inbox:** no record field stores which customer words it came from (leads and
+  appointments point at the AI's reply), so the inbox draws no line. It needs a stored link
+  first.
 - **Words after the last kept one outside the inbox:** `hasWordsAfter` works only with
   `place="inbox"`, from 1024 px. Elsewhere the kept words must end the message.
+
+## Inbox
+
+- **Order:** the server puts waiting customers first, longest wait on top. The wait starts
+  at the latest handoff message (`WAIT_START_SYSTEM_MESSAGES`), or when the conversation
+  began if there is none. Pins only order the rest.
+- **Rows keep their place** while the pointer or the focus is in the list
+  (`useHeldOrder`). New text shows at once; "Update the order" applies the new places.
+- **Header:** one 64 px row. The main action stays visible, two more from 1280 px, and the
+  rest is in the menu. The record column (316 px) is inline from 1440 px, a sheet below.
+- **Phone:** an open conversation hides the dashboard's top bar, so messages get at least
+  60% of the screen.
+- **Status:** `HandlingStatus`, a word in the status colour with an icon, not a badge.
+- **Sources:** a pill for each stored passage or web page. An AI answer without one says
+  "No source saved".
 
 ## Brand surfaces
 

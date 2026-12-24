@@ -1,38 +1,43 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
+import { formatRelativeTime } from "../lib/format";
 import { actionsFor, contactLabel, threadActionLayout } from "../lib/state";
+import { useNow } from "../lib/use-now";
 import { CONTACT_PANEL_ID } from "./contact-panel";
-import { ChannelIcon, HandlingBadge } from "./conversation-meta";
+import { ChannelIcon, HandlingStatus } from "./conversation-meta";
+import { LabelChip } from "./label-chip";
 import { MacroMenu } from "./macro-menu";
-import { ThreadPresence } from "./presence-indicator";
 import { SlaBadge } from "./sla-badge";
-import { ThreadLabels } from "./thread-labels";
-import { ThreadRating } from "./thread-rating";
+import { LabelPicker } from "./thread-labels";
+import { RatingItems, SaveCaseDialog } from "./thread-rating";
 
 import type { HandoffAction } from "../lib/api";
 import type { ThreadAction } from "../lib/state";
-import type { ConversationProcedure, ConversationSummary } from "../lib/types";
+import type { ConversationSummary } from "../lib/types";
 
 /** `focusableWhenDisabled` keeps focus on a button that just became inert, but
  * the base button only styles the native `disabled` attribute. */
 const disabledStyle =
   "data-disabled:pointer-events-none data-disabled:opacity-50";
+
+/** Label chips beside the name; the record column shows them all. */
+const MAX_LABELS = 2;
 
 export function ThreadHeader({
   organizationId,
@@ -47,11 +52,10 @@ export function ThreadHeader({
   onOpenSheet,
   onAction,
   onAssignMe,
-  procedure,
 }: {
   organizationId: string;
   canManage: boolean;
-  /** Whether the inline contact panel (wide screens) is open. */
+  /** Whether the inline record column (wide screens) is open. */
   panelOpen: boolean;
   onTogglePanel: () => void;
   onOpenSheet: () => void;
@@ -62,18 +66,18 @@ export function ThreadHeader({
   titleRef: React.Ref<HTMLHeadingElement>;
   onAction: (action: HandoffAction) => void;
   onAssignMe: () => void;
-  /** The procedure the AI follows here, if any (issue #476). */
-  procedure?: ConversationProcedure | null;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation("dashboard");
   const actions = actionsFor(conversation.status, conversation.channel);
   const name = contactLabel(conversation, t("inbox.guest"));
   const assignedToMe =
     !!currentUserId && conversation.assignee?.id === currentUserId;
+  const assigneeName =
+    conversation.assignee?.name ?? conversation.assignee?.email;
+  const isHandledByMember =
+    conversation.status === "human_handling" && !!conversation.assignee?.id;
   const assignee = conversation.assignee?.id
-    ? t("inbox.assignedTo", {
-        name: conversation.assignee.name ?? conversation.assignee.email,
-      })
+    ? t("inbox.assignedTo", { name: assigneeName })
     : t("inbox.unassigned");
 
   const layout = threadActionLayout(actions, assignedToMe);
@@ -130,47 +134,132 @@ export function ThreadHeader({
     },
   };
 
+  // A dialog, sheet or popover opened from the menu waits until the menu has
+  // closed and given the focus back to its button, so it returns there too.
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const afterMenu = useRef<(() => void) | null>(null);
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [savingCase, setSavingCase] = useState(false);
+  const now = useNow();
+
   return (
-    <header className="flex flex-col gap-3 border-b p-3">
-      <div className="flex items-center gap-2">
-        <Link
-          href={backHref}
-          aria-label={t("inbox.back")}
-          className={
-            buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
-          }
-        >
-          <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
-        </Link>
-        <div className="flex min-w-0 flex-1 flex-col">
+    <header className="flex h-16 shrink-0 items-center gap-1 border-b px-1 lg:gap-2 lg:px-5">
+      <Link
+        href={backHref}
+        aria-label={t("inbox.back")}
+        className={
+          buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
+        }
+      >
+        <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-center gap-2">
           <h2
             ref={titleRef}
             tabIndex={-1}
             dir="auto"
-            className="font-heading truncate text-lg leading-normal font-bold outline-none"
+            className="min-w-0 truncate text-[1.0625rem] leading-normal font-semibold outline-none lg:text-xl"
           >
             {name}
           </h2>
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <ChannelIcon channel={conversation.channel} />
-            <span dir="auto">{conversation.agentName}</span>
-            <span aria-hidden>·</span>
-            <span dir="auto">{assignee}</span>
-            <HandlingBadge status={conversation.status} />
-            <SlaBadge sla={conversation.sla} detailed />
-            {procedure ? <ProcedureBadge procedure={procedure} /> : null}
-          </div>
-          <ThreadPresence conversationId={conversation.id} />
+          {/* The record column lists and edits all labels. */}
+          {conversation.labels.slice(0, MAX_LABELS).map((label) => (
+            <LabelChip
+              key={label.id}
+              name={label.name}
+              color={label.color}
+              className="shrink-0 max-lg:hidden"
+            />
+          ))}
         </div>
-        <MacroMenu
-          organizationId={organizationId}
-          conversationId={conversation.id}
-        />
-        {/* Wide screens toggle the inline panel; narrower ones open a sheet. */}
+        <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
+          <HandlingStatus
+            status={conversation.status}
+            className="max-w-full shrink-0 text-xs"
+            detail={
+              conversation.waitingSince ? (
+                <time dateTime={conversation.waitingSince}>
+                  {formatRelativeTime(
+                    conversation.waitingSince,
+                    i18n.language,
+                    now,
+                  )}
+                </time>
+              ) : isHandledByMember ? (
+                <span dir="auto" className="truncate">
+                  {assigneeName}
+                </span>
+              ) : null
+            }
+          >
+            {conversation.waitingSince ? (
+              <>
+                <span className="max-xl:hidden">
+                  {t("inbox.waitingSentence")}
+                </span>
+                <span className="xl:hidden">{t("inbox.handling.waiting")}</span>
+              </>
+            ) : undefined}
+          </HandlingStatus>
+          {/* Also in the list row and the record column. */}
+          <span className="flex min-w-0 items-center gap-2 max-2xl:hidden">
+            {isHandledByMember ? null : (
+              <span dir="auto" className="truncate">
+                {assignee}
+              </span>
+            )}
+            <ChannelIcon channel={conversation.channel} />
+            <span dir="auto" className="truncate">
+              {conversation.agentName}
+            </span>
+            <SlaBadge sla={conversation.sla} />
+          </span>
+        </div>
+      </div>
+      {/* One primary action and, where they fit, two more. Everything else is
+          in the menu (#1058). */}
+      <div
+        ref={groupRef}
+        role="group"
+        aria-label={t("inbox.actionsLabel")}
+        className="flex shrink-0 items-center gap-1 lg:gap-2"
+      >
+        {layout.primary ? (
+          <Button
+            ref={primaryRef}
+            size="sm"
+            focusableWhenDisabled
+            className={disabledStyle}
+            disabled={busy}
+            onClick={actionItems[layout.primary].run}
+          >
+            <span className="contents max-sm:hidden">
+              {actionItems[layout.primary].icon}
+            </span>
+            {actionItems[layout.primary].label}
+          </Button>
+        ) : null}
+        {layout.visible.map((key) => (
+          <Button
+            key={key}
+            size="sm"
+            variant="outline"
+            focusableWhenDisabled
+            className={cn(disabledStyle, "max-xl:hidden")}
+            disabled={busy}
+            onClick={actionItems[key].run}
+          >
+            {actionItems[key].icon}
+            {actionItems[key].label}
+          </Button>
+        ))}
+        {/* Wide screens toggle the record column; narrower ones open a sheet,
+            from the menu on a phone. */}
         <Button
           variant="ghost"
           size="icon-sm"
-          className="2xl:hidden"
+          className="max-lg:hidden min-[90rem]:hidden"
           aria-label={t("inbox.contact.toggle")}
           aria-haspopup="dialog"
           onClick={onOpenSheet}
@@ -180,7 +269,7 @@ export function ThreadHeader({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="max-2xl:hidden"
+          className="max-[90rem]:hidden"
           aria-label={t("inbox.contact.toggle")}
           aria-expanded={panelOpen}
           aria-controls={CONTACT_PANEL_ID}
@@ -188,120 +277,91 @@ export function ThreadHeader({
         >
           <Icons.PanelRight aria-hidden className="rtl:-scale-x-100" />
         </Button>
-      </div>
-      <ThreadLabels
-        organizationId={organizationId}
-        conversation={conversation}
-        canManage={canManage}
-      />
-      <ThreadRating
-        organizationId={organizationId}
-        conversation={conversation}
-        canManage={canManage}
-      />
-      {/* Thread actions (#288): one primary and at most two more inline
-          (only those that apply), the rest in an overflow menu. Below `sm`
-          only the primary stays inline so the row never wraps at 390. */}
-      {layout.primary ? (
-        <div
-          ref={groupRef}
-          role="group"
-          aria-label={t("inbox.actionsLabel")}
-          className="flex items-center gap-2"
+        <DropdownMenu
+          onOpenChangeComplete={(open) => {
+            if (open) return;
+            const next = afterMenu.current;
+            afterMenu.current = null;
+            next?.();
+          }}
         >
-          <Button
-            ref={primaryRef}
-            size="sm"
-            focusableWhenDisabled
-            className={disabledStyle}
-            disabled={busy}
-            onClick={actionItems[layout.primary].run}
-          >
-            {actionItems[layout.primary].icon}
-            {actionItems[layout.primary].label}
-          </Button>
-          {layout.visible.map((key) => (
-            <Button
-              key={key}
-              size="sm"
-              variant="outline"
-              focusableWhenDisabled
-              className={cn(disabledStyle, "max-sm:hidden")}
-              disabled={busy}
-              onClick={actionItems[key].run}
+          <DropdownMenuTrigger
+            render={
+              <Button
+                ref={menuRef}
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("inbox.actions.more")}
+              >
+                <Icons.Ellipsis aria-hidden className="size-4" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-60">
+            {layout.visible.map((key) => (
+              <DropdownMenuItem
+                key={key}
+                className="xl:hidden"
+                disabled={busy}
+                onClick={actionItems[key].run}
+              >
+                {actionItems[key].icon}
+                {actionItems[key].label}
+              </DropdownMenuItem>
+            ))}
+            {layout.overflow.map((key) => (
+              <DropdownMenuItem
+                key={key}
+                disabled={busy}
+                onClick={actionItems[key].run}
+              >
+                {actionItems[key].icon}
+                {actionItems[key].label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem
+              className="lg:hidden"
+              onClick={() => (afterMenu.current = onOpenSheet)}
             >
-              {actionItems[key].icon}
-              {actionItems[key].label}
-            </Button>
-          ))}
-          {layout.visible.length + layout.overflow.length > 0 ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("inbox.actions.more")}
-                    className={cn(layout.overflow.length === 0 && "sm:hidden")}
-                  >
-                    <Icons.Ellipsis aria-hidden className="size-4" />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="start" className="w-44">
-                {layout.visible.map((key) => (
-                  <DropdownMenuItem
-                    key={key}
-                    className="sm:hidden"
-                    disabled={busy}
-                    onClick={actionItems[key].run}
-                  >
-                    {actionItems[key].icon}
-                    {actionItems[key].label}
-                  </DropdownMenuItem>
-                ))}
-                {layout.overflow.map((key) => (
-                  <DropdownMenuItem
-                    key={key}
-                    disabled={busy}
-                    onClick={actionItems[key].run}
-                  >
-                    {actionItems[key].icon}
-                    {actionItems[key].label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
-      ) : null}
-      {conversation.channel === "chatwoot" ? (
-        <p className="text-muted-foreground text-xs">
-          {t("inbox.chatwootHint")}
-        </p>
-      ) : conversation.status === "escalated" ? (
-        <p className="text-muted-foreground text-xs">
-          {t("inbox.externalHint")}
-        </p>
+              <Icons.UserRound aria-hidden />
+              {t("inbox.contact.toggle")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => (afterMenu.current = () => setLabelsOpen(true))}
+            >
+              <Icons.Tag aria-hidden />
+              {t("inbox.labels.edit")}
+            </DropdownMenuItem>
+            <MacroMenu
+              organizationId={organizationId}
+              conversationId={conversation.id}
+            />
+            <DropdownMenuSeparator />
+            <RatingItems
+              organizationId={organizationId}
+              conversation={conversation}
+              canManage={canManage}
+              onSaveCase={() => (afterMenu.current = () => setSavingCase(true))}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <LabelPicker
+        organizationId={organizationId}
+        conversation={conversation}
+        canManage={canManage}
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        anchor={menuRef}
+      />
+      {savingCase ? (
+        <SaveCaseDialog
+          organizationId={organizationId}
+          agentId={conversation.agentId}
+          conversationId={conversation.id}
+          onClose={() => setSavingCase(false)}
+        />
       ) : null}
     </header>
-  );
-}
-
-/** Which procedure the AI follows and its current step. */
-function ProcedureBadge({ procedure }: { procedure: ConversationProcedure }) {
-  const { t } = useTranslation("dashboard");
-  return (
-    <Badge variant="outline">
-      <Icons.CheckSquare aria-hidden className="size-3" />
-      <span className="sr-only">{t("inbox.procedure.label")}: </span>
-      {procedure.status === "completed"
-        ? t("inbox.procedure.completed", { name: procedure.name })
-        : t("inbox.procedure.active", {
-            name: procedure.name,
-            step: procedure.step,
-            count: procedure.stepCount,
-          })}
-    </Badge>
   );
 }

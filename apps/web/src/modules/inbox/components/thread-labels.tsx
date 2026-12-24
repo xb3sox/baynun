@@ -33,8 +33,61 @@ export function ThreadLabels({
   canManage: boolean;
 }) {
   const { t } = useTranslation("dashboard");
-  const pickerId = useId();
   const [open, setOpen] = useState(false);
+
+  return (
+    <div
+      role="group"
+      aria-label={t("inbox.labels.heading")}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {conversation.labels.map((label) => (
+        <LabelChip key={label.id} name={label.name} color={label.color} />
+      ))}
+      <LabelPicker
+        organizationId={organizationId}
+        conversation={conversation}
+        canManage={canManage}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <PopoverTrigger render={<Button variant="ghost" size="xs" />}>
+          <Icons.Tag aria-hidden />
+          {/* Visible text first, then the action (label-in-name). */}
+          {conversation.labels.length === 0 ? t("inbox.labels.none") : null}
+          <span className="sr-only">
+            {conversation.labels.length === 0 ? ", " : null}
+            {t("inbox.labels.edit")}
+          </span>
+        </PopoverTrigger>
+      </LabelPicker>
+    </div>
+  );
+}
+
+/**
+ * The popover that adds and removes labels: under its trigger (`children`),
+ * or under the `anchor` that opened it, which then gets the focus back.
+ */
+export function LabelPicker({
+  organizationId,
+  conversation,
+  canManage,
+  open,
+  onOpenChange,
+  anchor,
+  children,
+}: {
+  organizationId: string;
+  conversation: Pick<ConversationSummary, "id" | "labels">;
+  canManage: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchor?: React.RefObject<HTMLElement | null>;
+  children?: React.ReactNode;
+}) {
+  const { t } = useTranslation("dashboard");
+  const pickerId = useId();
   const [manageOpen, setManageOpen] = useState(false);
   const labelsQuery = useQuery({
     ...inbox.queries.labels(organizationId),
@@ -56,25 +109,15 @@ export function ThreadLabels({
   };
 
   return (
-    <div
-      role="group"
-      aria-label={t("inbox.labels.heading")}
-      className="flex flex-wrap items-center gap-1.5"
-    >
-      {conversation.labels.map((label) => (
-        <LabelChip key={label.id} name={label.name} color={label.color} />
-      ))}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="ghost" size="xs" />}>
-          <Icons.Tag aria-hidden />
-          {/* Visible text first, then the action (label-in-name). */}
-          {conversation.labels.length === 0 ? t("inbox.labels.none") : null}
-          <span className="sr-only">
-            {conversation.labels.length === 0 ? ", " : null}
-            {t("inbox.labels.edit")}
-          </span>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 gap-3 p-3">
+    <>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        {children}
+        <PopoverContent
+          align={anchor ? "end" : "start"}
+          anchor={anchor}
+          finalFocus={anchor}
+          className="w-64 gap-3 p-3"
+        >
           <PopoverTitle>{t("inbox.labels.pickerTitle")}</PopoverTitle>
           {labelsQuery.isPending ? (
             <div role="status" aria-label={t("inbox.labels.heading")}>
@@ -128,7 +171,7 @@ export function ThreadLabels({
               variant="outline"
               size="sm"
               onClick={() => {
-                setOpen(false);
+                onOpenChange(false);
                 setManageOpen(true);
               }}
             >
@@ -144,6 +187,6 @@ export function ThreadLabels({
           onOpenChange={setManageOpen}
         />
       ) : null}
-    </div>
+    </>
   );
 }

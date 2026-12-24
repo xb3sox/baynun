@@ -1,5 +1,5 @@
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
+import { cn } from "@workspace/ui";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { handlingStateOf } from "../lib/state";
@@ -46,28 +46,58 @@ export function ChannelIcon({ channel }: { channel: Channel }) {
 }
 
 const HANDLING_STYLE = {
-  ai: { variant: "secondary", Icon: Icons.Bot },
-  waiting: { variant: "warning", Icon: Icons.Headset },
-  human: { variant: "success", Icon: Icons.UserCheck },
-  external: { variant: "outline", Icon: Icons.Plug },
-  closed: { variant: "outline", Icon: Icons.CircleCheck },
+  ai: { color: "text-muted-foreground", Icon: Icons.Bot },
+  waiting: { color: "text-warning", Icon: Icons.Headset },
+  human: { color: "text-success", Icon: Icons.UserCheck },
+  external: { color: "text-muted-foreground", Icon: Icons.Plug },
+  closed: { color: "text-muted-foreground", Icon: Icons.CircleCheck },
 } satisfies Record<
   HandlingState,
-  {
-    variant: "secondary" | "warning" | "success" | "outline";
-    Icon: React.ComponentType<{ className?: string }>;
-  }
+  { color: string; Icon: React.ComponentType<{ className?: string }> }
 >;
 
-/** Who answers now: AI, waiting for a human, a human, external, resolved. */
-export function HandlingBadge({ status }: { status: ConversationStatus }) {
+/**
+ * Who answers now: AI, waiting for a human, a human, external, resolved. A
+ * word in the status colour with an icon (BRAND §4.5). `children` replaces the
+ * short word where a sentence fits; `detail` (since when, or who) follows it
+ * and is the last part to be cut.
+ */
+export function HandlingStatus({
+  status,
+  className,
+  detail,
+  children,
+}: {
+  status: ConversationStatus;
+  className?: string;
+  detail?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   const { t } = useTranslation("dashboard");
   const state = handlingStateOf(status);
-  const { variant, Icon } = HANDLING_STYLE[state];
+  const { color, Icon } = HANDLING_STYLE[state];
   return (
-    <Badge variant={variant}>
-      <Icon aria-hidden className="size-3" />
-      {t(`inbox.handling.${state}`)}
-    </Badge>
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1 text-sm font-semibold",
+        color,
+        className,
+      )}
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {children ?? t(`inbox.handling.${state}`)}
+      </span>
+      {detail ? (
+        <>
+          <span aria-hidden>·</span>
+          <span
+            className={cn("flex min-w-0", state === "waiting" && "shrink-0")}
+          >
+            {detail}
+          </span>
+        </>
+      ) : null}
+    </span>
   );
 }

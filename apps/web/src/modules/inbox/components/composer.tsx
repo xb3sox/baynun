@@ -14,12 +14,6 @@ import {
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
@@ -354,7 +348,7 @@ export function Composer({
   const Container = templateOnly ? "div" : "form";
   const audience = (
     <div
-      className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1"
+      className="bg-muted flex w-fit gap-1 rounded-lg p-0.5"
       role="group"
       aria-label={
         t("inbox.composer.replyLabel") + " / " + t("inbox.composer.noteToggle")
@@ -366,7 +360,7 @@ export function Composer({
           type="button"
           variant="ghost"
           className={cn(
-            "h-auto min-h-11 px-1 text-sm whitespace-normal",
+            "h-8 px-3 text-sm",
             mode === target && "bg-background text-primary shadow-xs",
             note && target === "note" && "text-warning",
           )}
@@ -410,11 +404,25 @@ export function Composer({
               }
         }
         className={cn(
-          "flex flex-col gap-2 border-t p-3",
-          note && "bg-warning/10 border-warning/50 border-t-2",
+          "flex flex-col gap-2 border-t px-3 pt-2 pb-3 lg:px-6 lg:pt-3 lg:pb-4",
         )}
       >
-        {audience}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {audience}
+          {hint && !templateOnly ? (
+            <p
+              id={hintId}
+              className={cn(
+                "min-w-0 text-sm sm:flex-1 sm:basis-64",
+                (blocked || windowClosed) && !note
+                  ? "text-foreground"
+                  : "text-muted-foreground",
+              )}
+            >
+              {hint}
+            </p>
+          ) : null}
+        </div>
         {whatsapp?.optedOut && !note ? (
           <p role="note" className="text-muted-foreground text-xs">
             {t("inbox.composer.optedOut")}
@@ -454,40 +462,6 @@ export function Composer({
                 }}
               />
             ) : null}
-            <Textarea
-              ref={textareaRef}
-              dir="auto"
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value, e.target.selectionStart);
-                if (!note) onTyping?.();
-              }}
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-              readOnly={isSending}
-              onKeyDown={onKeyDown}
-              disabled={disabled}
-              maxLength={MAX_LENGTH}
-              aria-controls={showList ? listId : undefined}
-              aria-autocomplete={pickerOpen ? "list" : undefined}
-              aria-activedescendant={
-                showList ? cannedOptionId(listId, activeIndex) : undefined
-              }
-              aria-label={
-                note
-                  ? t("inbox.composer.noteLabel")
-                  : t("inbox.composer.replyLabel")
-              }
-              aria-describedby={hint ? hintId : undefined}
-              placeholder={
-                note
-                  ? t("inbox.composer.notePlaceholder")
-                  : t("inbox.composer.replyPlaceholder")
-              }
-              className={cn(
-                "max-h-40 min-h-16",
-                note && "border-warning/60 border-dashed",
-              )}
-            />
             {withExtras ? (
               <TelegramExtrasFields
                 id={extrasId}
@@ -500,23 +474,14 @@ export function Composer({
                 }}
               />
             ) : null}
-            {hint ? (
-              <p
-                id={hintId}
-                className={cn(
-                  "min-w-0 text-sm",
-                  (blocked || windowClosed) && !note
-                    ? "text-foreground"
-                    : "text-muted-foreground",
-                )}
-              >
-                {hint}
-              </p>
-            ) : null}
-            {/* One row of actions (#288): canned replies, send —
-                the same row at every size. At 390 the admin's manage action
-                folds into an overflow menu instead of wrapping. */}
-            <div className="flex items-center gap-1">
+            {/* One box: canned replies, the text, the reply's extras and send.
+                It grows with the text; narrow screens wrap the extras. */}
+            <div
+              className={cn(
+                "border-input bg-background has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:outline-ring flex flex-wrap items-end gap-1 rounded-lg border p-1 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-solid",
+                note && "border-warning bg-warning-tint border-dashed",
+              )}
+            >
               {note ? null : (
                 <Button
                   type="button"
@@ -530,6 +495,38 @@ export function Composer({
                   <Icons.Slash aria-hidden />
                 </Button>
               )}
+              <Textarea
+                ref={textareaRef}
+                dir="auto"
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value, e.target.selectionStart);
+                  if (!note) onTyping?.();
+                }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                readOnly={isSending}
+                onKeyDown={onKeyDown}
+                disabled={disabled}
+                maxLength={MAX_LENGTH}
+                aria-controls={showList ? listId : undefined}
+                aria-autocomplete={pickerOpen ? "list" : undefined}
+                aria-activedescendant={
+                  showList ? cannedOptionId(listId, activeIndex) : undefined
+                }
+                aria-label={
+                  note
+                    ? t("inbox.composer.noteLabel")
+                    : t("inbox.composer.replyLabel")
+                }
+                aria-describedby={hint ? hintId : undefined}
+                placeholder={
+                  note
+                    ? t("inbox.composer.notePlaceholder")
+                    : t("inbox.composer.replyPlaceholder")
+                }
+                rows={1}
+                className="max-h-40 min-h-10 min-w-0 flex-1 basis-40 resize-none border-0 bg-transparent px-2 focus-visible:outline-none max-md:min-h-11"
+              />
               {canTranslate && !note ? (
                 <Button
                   type="button"
@@ -566,38 +563,10 @@ export function Composer({
                   <Icons.ImageIcon aria-hidden />
                 </Button>
               ) : null}
-              <span className="min-w-0 flex-1" aria-hidden />
-              {/* Overflow at 390 (#288): the admin actions that fold into one
-                  menu below `sm`, so the action row itself never wraps. Wider
-                  screens reach manage from the canned picker instead. */}
-              {canManage ? (
-                <span className="hidden max-sm:block">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t("inbox.actions.more")}
-                        >
-                          <Icons.Ellipsis aria-hidden className="size-4" />
-                        </Button>
-                      }
-                    />
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem onClick={() => setManageOpen(true)}>
-                        <Icons.Tag aria-hidden className="size-4" />
-                        {t("inbox.canned.manage")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </span>
-              ) : null}
               <Button
                 type="submit"
                 size="sm"
-                className="min-h-11"
+                className="ms-auto"
                 disabled={!canSend}
               >
                 <Icons.SendHorizontal

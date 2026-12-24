@@ -9,7 +9,7 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { formatRelativeTime } from "../lib/format";
 import { labelDotClass } from "../lib/labels";
 import { contactLabel, handlingStateOf } from "../lib/state";
-import { ChannelIcon, HandlingBadge } from "./conversation-meta";
+import { ChannelIcon, HandlingStatus } from "./conversation-meta";
 import { LabelChip } from "./label-chip";
 import { RowPresence } from "./presence-indicator";
 import { SlaBadge } from "./sla-badge";
@@ -23,11 +23,14 @@ const MAX_ROW_DOTS = 3;
 export function ConversationRow({
   conversation,
   href,
+  now,
   selected,
   checked,
   onCheckedChange,
 }: {
   conversation: ConversationSummary;
+  /** From `useNow`, so the times move on. */
+  now: number;
   href: string;
   selected: boolean;
   /** Bulk selection (issue #517): a checkbox shows only while selecting. */
@@ -40,6 +43,8 @@ export function ConversationRow({
   const preview = conversation.lastMessage?.content ?? t("inbox.noMessages");
   const labels = conversation.labels;
   const waiting = handlingStateOf(conversation.status) === "waiting";
+  // How long the customer waits, which is also the order of these rows.
+  const since = conversation.waitingSince ?? conversation.lastMessageAt;
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
@@ -89,12 +94,19 @@ export function ConversationRow({
             >
               {name}
             </span>
-            <time
-              dateTime={conversation.lastMessageAt}
-              className="text-muted-foreground ms-auto shrink-0 text-xs"
+            <span
+              className={cn(
+                "ms-auto shrink-0 text-xs",
+                waiting ? "font-medium" : "text-muted-foreground",
+              )}
             >
-              {formatRelativeTime(conversation.lastMessageAt, i18n.language)}
-            </time>
+              {waiting ? (
+                <span className="sr-only">{t("inbox.waitingSince")} </span>
+              ) : null}
+              <time dateTime={since}>
+                {formatRelativeTime(since, i18n.language, now)}
+              </time>
+            </span>
           </div>
           {/* Line 2: one-line preview, two lines while the customer waits. */}
           <p
@@ -109,11 +121,11 @@ export function ConversationRow({
           >
             {preview}
           </p>
-          {/* Line 3: channel, one status badge, SLA time left, label dots,
+          {/* Line 3: channel, one status word, SLA time left, label dots,
               presence, unread count. */}
           <div className="flex min-w-0 items-center gap-2">
             <ChannelIcon channel={conversation.channel} />
-            <HandlingBadge status={conversation.status} />
+            <HandlingStatus status={conversation.status} />
             {conversation.customStatus ? (
               <LabelChip
                 name={conversation.customStatus.name}
@@ -155,7 +167,7 @@ export function ConversationRow({
             ) : null}
             <RowPresence conversationId={conversation.id} />
             {unread > 0 ? (
-              <Count className="ms-auto">
+              <Count tone={waiting ? "warning" : "primary"} className="ms-auto">
                 <span aria-hidden>{unread}</span>
                 <span className="sr-only">{t("inbox.unread", { unread })}</span>
               </Count>

@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -28,7 +29,9 @@ import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
 
 import { inbox } from "../lib/api";
 import { selectionState, shownSelection, toggleSelected } from "../lib/bulk";
+import { useHeldOrder } from "../lib/held-order";
 import { INBOX_VIEWS, viewCountLabel } from "../lib/state";
+import { useNow } from "../lib/use-now";
 import { AvailabilityToggle } from "./availability-toggle";
 import { BulkBar } from "./bulk-bar";
 import { ConversationRow } from "./conversation-row";
@@ -37,6 +40,7 @@ import { ManageLabelsDialog } from "./manage-labels-dialog";
 import { ManageSlaDialog } from "./manage-sla-dialog";
 import { ManageStatusesDialog } from "./manage-statuses-dialog";
 import { Notice } from "./notice";
+import { useAnnounce } from "./shortcuts";
 import { TranslationSettings } from "./translation-settings";
 
 import type { InboxView } from "../lib/state";
@@ -142,16 +146,28 @@ export function ConversationList({
     }),
   );
 
-  const rows = useMemo(
+  const latestRows = useMemo(
     () => (query.data?.pages ?? []).flatMap((page) => page.conversations),
     [query.data],
   );
+  const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
+  // While the pointer or the focus is in the list, no row changes place (#1058).
+  const [hasPointer, setHasPointer] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+  const { rows, isStale, release } = useHeldOrder(latestRows, {
+    listKey,
+    isHolding: hasPointer || hasFocus,
+  });
+  const now = useNow();
+  const announce = useAnnounce();
+  useEffect(() => {
+    if (isStale) announce(t("inbox.order.changed"));
+  }, [isStale, announce, t]);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const rowIds = useMemo(() => rows.map((row) => row.id), [rows]);
   const selectedIds = shownSelection(rowIds, selected);
 
   // Another view or filter shows other conversations: start over.
-  const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
   const [selectionKey, setSelectionKey] = useState(listKey);
   if (selectionKey !== listKey) {
     setSelectionKey(listKey);
@@ -409,7 +425,15 @@ export function ConversationList({
           onDone={() => setSelected(new Set())}
         />
       ) : null}
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div
+        className="relative min-h-0 flex-1 overflow-y-auto"
+        onPointerEnter={() => setHasPointer(true)}
+        onPointerLeave={() => setHasPointer(false)}
+        onFocus={() => setHasFocus(true)}
+        onBlur={(event) =>
+          setHasFocus(event.currentTarget.contains(event.relatedTarget))
+        }
+      >
         {query.isError ? (
           <Notice
             title={t("inbox.listError")}
@@ -433,7 +457,11 @@ export function ConversationList({
             />
           ) : (
             <Notice
-              title={t("inbox.emptyTitle")}
+              title={t(
+                view === "waiting" && !isFiltered
+                  ? "inbox.emptyWaitingTitle"
+                  : "inbox.emptyTitle",
+              )}
               description={
                 activeLabelId
                   ? t("inbox.labels.emptyFiltered")
@@ -448,6 +476,24 @@ export function ConversationList({
           )
         ) : (
           <>
+            {isStale ? (
+              // No height of its own: showing it moves no row either.
+              <div className="sticky top-2 z-10 flex h-0 justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-background shadow-md"
+                  onClick={() => {
+                    // The rows must have moved before one takes the focus.
+                    flushSync(release);
+                    listRef.current?.querySelector<HTMLElement>("a")?.focus();
+                  }}
+                >
+                  <Icons.ArrowUp aria-hidden />
+                  {t("inbox.order.update")}
+                </Button>
+              </div>
+            ) : null}
             <ul
               ref={listRef}
               aria-label={t("inbox.listLabel")}
@@ -458,6 +504,7 @@ export function ConversationList({
                 <ConversationRow
                   key={conversation.id}
                   conversation={conversation}
+                  now={now}
                   href={pathsConfig.dashboard
                     .organization(organizationSlug)
                     .inbox.conversation(conversation.id)}

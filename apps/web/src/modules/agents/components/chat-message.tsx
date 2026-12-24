@@ -19,12 +19,7 @@ export function ChatMessage({
   return (
     <ChatBubble {...props}>
       {markdown ? (
-        <SafeMarkdown
-          streaming={streaming}
-          className={props.compact ? "text-base" : undefined}
-        >
-          {props.text}
-        </SafeMarkdown>
+        <SafeMarkdown streaming={streaming}>{props.text}</SafeMarkdown>
       ) : null}
     </ChatBubble>
   );
