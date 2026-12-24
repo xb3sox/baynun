@@ -101,4 +101,4 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 
 A failure before step 4 leaves the live site as it was.
 
-**Roll back (one step):** `npx vercel rollback`, signed in to the project. It puts the release before this one back in seconds. On the Hobby plan only that one step back is possible. Migrations stay applied, so each migration must also work with the release before it.
+**Roll back (one step):** `npx vercel rollback <address>`, signed in to the project. The run's summary page prints this command with the address of the release before it. On the Hobby plan only that one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

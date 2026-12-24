@@ -192,6 +192,22 @@ jobs:
             }
           done
 
+      # Read before the domain moves: the address to roll back to. The first
+      # release has none.
+      - name: 📋 Note the release that is live now
+        id: previous
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
+        run: |
+          previous=$(npx --yes vercel@56.3.1 inspect "${PRODUCTION_VERCEL_URL%/}" --format json 2>/dev/null | jq -r '.url // empty') || previous=""
+          echo "url=$previous" >> "$GITHUB_OUTPUT"
+          if [ -n "$previous" ]; then
+            echo "Roll back with: \`npx vercel rollback $previous\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No earlier release to roll back to." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: 🌐 Go live
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -201,11 +217,12 @@ jobs:
       - name: 🩺 Check the live site
         env:
           PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
+          PREVIOUS: ${{ steps.previous.outputs.url }}
         run: |
           for path in /api/health /api/ready /ar /en; do
             curl --silent --show-error --fail --output /dev/null --max-time 30 \
               --retry 5 --retry-all-errors --retry-delay 5 "${PRODUCTION_VERCEL_URL%/}$path" || {
-              echo "::error::$path failed on the live site. Roll back: npx vercel rollback (docs/runbooks/supabase-vercel.md)."
+              echo "::error::$path failed on the live site. Roll back: npx vercel rollback ${PREVIOUS:-<earlier release>} (docs/runbooks/supabase-vercel.md)."
               exit 1
             }
           done
