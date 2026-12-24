@@ -171,6 +171,38 @@ describe("welcome email", () => {
     expect(welcomes(email)).toHaveLength(0);
   });
 
+  it("never goes to an account an admin confirmed", async () => {
+    const adminEmail = await signUp("admin");
+    await openLink(adminEmail, "confirm-email");
+    await db
+      .update(user)
+      .set({ role: "admin" })
+      .where(eq(user.email, adminEmail));
+    const signIn = await call("/sign-in/email", {
+      email: adminEmail,
+      password: PASSWORD,
+    });
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+
+    const email = await signUp("admin-confirmed");
+    const { id } = await findUser(email);
+    const response = await call(
+      "/admin/update-user",
+      { userId: id, data: { emailVerified: true } },
+      { cookie },
+    );
+    expect(response.status).toBe(200);
+    expect((await findUser(email)).emailVerified).toBe(true);
+
+    // Nor at the person's own next change.
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.updateUser(id, { name: "Renamed" });
+    expect(welcomes(email)).toHaveLength(0);
+  });
+
   it("does not follow a changed email", async () => {
     const email = await signUp("change");
     await openLink(email, "confirm-email");

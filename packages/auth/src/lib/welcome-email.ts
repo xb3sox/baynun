@@ -94,10 +94,12 @@ export const welcomeConfirmedUser = (
   ctx: WelcomeContext | null,
 ) =>
   safely(user.id, async () => {
-    if (!isConfirmed(user) || isAdminRequest(ctx)) return;
+    if (!isConfirmed(user)) return;
     const [pending] = await db
       .delete(verification)
       .where(eq(verification.id, pendingId(user.id)))
       .returning({ expiresAt: verification.expiresAt });
-    if (pending && pending.expiresAt > new Date()) await send(user, ctx);
+    // An admin's confirmation takes the row too, so no later change sends.
+    if (!pending || isAdminRequest(ctx)) return;
+    if (pending.expiresAt > new Date()) await send(user, ctx);
   });
