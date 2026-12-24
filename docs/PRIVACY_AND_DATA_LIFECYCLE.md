@@ -63,6 +63,16 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 | **Chat Transcripts**     | Customer Conversation | Legitimate Interest / Consent | Answering inquiries, training agent grounding    |
 | **Operator Credentials** | Admin Identity        | Contractual Obligation        | Workspace access control and authentication      |
 
+### 2.1 Product analytics and error reports
+
+PostHog runs in the browser only after measurement consent. Every PostHog client, browser and server, shares the options and the `before_send` step in `packages/shared/src/telemetry/index.ts`:
+
+- **Never sent:** message text, names, emails, page titles, console output, breadcrumbs, session recordings and automatic click capture.
+- **People:** identified by user id only.
+- **Addresses:** the hash and every query parameter except `utm_*` are removed. Demo, webhook and reset tokens in the path, and any long random id, become `[redacted]`.
+- **Errors:** the type and stack are sent, the message is not (it can quote a failed query's values). Read the message in the server logs. The stack is cleaned of message lines too, and a database error keeps its five-character code. Worker errors keep their sanitized log message.
+- **No remote control:** PostHog's remote settings, feature flags and scripts are not loaded, so a project setting cannot turn capture on.
+
 ---
 
 ## 3. Data Subject Rights & Lifecycle Management
@@ -72,7 +82,7 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 When a tenant or visitor requests account or data deletion:
 
 1. **Transactional Data:** Cascade delete triggered via `DELETE FROM organization WHERE id = :workspace_id`.
-2. **Storage Files:** Deleted before the rows, under three prefixes: `${workspace_id}/sources/`, `workspaces/${workspace_id}/` and `avatars/${workspace_id}/` (`packages/api/src/modules/privacy/storage.ts`). On Google Cloud, deleted files stay recoverable as old versions for about 30 days (`infra/gcp/main.tf`). **Kept:** billing and tax records, audit exports (`audit-exports/${workspace_id}/`, no automatic expiry) and, when an owner deletes the workspace, its audit rows, which can hold IP addresses.
+2. **Storage Files:** Deleted before the rows, under three prefixes: `${workspace_id}/sources/`, `workspaces/${workspace_id}/` and `avatars/${workspace_id}/` (`packages/api/src/modules/privacy/storage.ts`). On Google Cloud, deleted files stay recoverable as old versions for about 30 days (`infra/gcp/main.tf`). **Kept:** billing and tax records, audit exports (`audit-exports/${workspace_id}/`, deleted by the worker 365 days after the export, `packages/api/src/modules/audit/retention.ts`) and, when an owner deletes the workspace, its audit rows, which can hold IP addresses.
 3. **Vector Embeddings:** Stored in PostgreSQL (`document_chunk.embedding`, pgvector), so step 1's cascade deletes them in the same transaction. A dedicated vector store (Qdrant) is deferred ([ADR-004](decisions/ADR-004-vector-retrieval-hybrid-search.md)).
 4. **Chatwoot Mirror:** Not purged by Baynun: delete the contacts and conversations in Chatwoot.
 5. **Confirmation:** A `workspace.erased` or `contact.erased` audit event records the deletion. There is no signed receipt.
