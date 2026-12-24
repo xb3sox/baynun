@@ -27,6 +27,11 @@ export interface Claims {
    * until production and backups are confirmed (#121, #911).
    */
   readonly dataResidency: boolean;
+  /**
+   * The agent answers order status questions from a connected Salla store.
+   * Off until the Salla app is live for customers (#98, #1032).
+   */
+  readonly orderStatusLive: boolean;
 }
 
 export type ClaimFlag = keyof Claims;
@@ -43,6 +48,7 @@ export const claims: Claims = {
   pdplReviewed: false,
   hasCustomerProof: false,
   dataResidency: false,
+  orderStatusLive: false,
 };
 
 /**
@@ -73,14 +79,16 @@ export const CLAIM_KEYS: Record<ClaimFlag, readonly string[]> = {
   pdplReviewed: ["landing.security.note"],
   hasCustomerProof: [],
   dataResidency: [],
+  orderStatusLive: [],
 };
 
 /**
  * Plan feature keys (billing config `FEATURES`) that state a claim. The
- * pricing page lists one only while its claim holds.
+ * pricing and billing pages list one only while its claim holds.
  */
 export const CLAIM_FEATURES: Readonly<Record<string, ClaimFlag>> = {
   WHATSAPP: "whatsappLive",
+  ORDER_LOOKUP: "orderStatusLive",
 };
 
 /**
@@ -100,4 +108,5 @@ export const CLAIM_PATTERNS: Record<ClaimFlag, RegExp> = {
     /trusted by|testimonial|customers say|\d[\d,]*\+? (?:businesses|companies|customers)|يثق ب|عملاؤنا يقولون|شهادات العملاء/i,
   dataResidency:
     /\b(?:is|are) hosted (?:in|inside|within)\b|\bhosted in (?:Saudi Arabia|the Kingdom|KSA)\b|\bDammam\b|تُستضاف[^.؟\n]*(?:داخل|في) (?:المملكة|السعودية)|مستضافة (?:داخل|في) (?:المملكة|السعودية)|الدمام|\|\s*(?:Saudi Arabia|KSA|السعودية)[^|\n]*\|\s*$/im,
+  orderStatusLive: /\border status\b|حالة (?:ال)?طلب/i,
 };

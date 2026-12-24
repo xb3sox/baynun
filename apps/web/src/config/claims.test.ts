@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { getPricingPlans } from "~/modules/billing/pricing/plans";
+
 import {
   CLAIM_FEATURES,
   CLAIM_KEYS,
@@ -107,6 +109,7 @@ describe("claims registry", () => {
       pdplReviewed: false,
       hasCustomerProof: false,
       dataResidency: false,
+      orderStatusLive: false,
     });
   });
 
@@ -203,6 +206,55 @@ describe("claims registry", () => {
       expect(offenders).toEqual([]);
     });
   });
+});
+
+/** The plans that show a feature under the given claims. */
+const plansListing = (feature: string, state: Claims) =>
+  getPricingPlans(undefined, state)
+    .filter((plan) => plan.features.includes(feature))
+    .map((plan) => plan.id);
+
+/** Owner decisions 2026-12-24: each plan lists what works on day one. */
+describe("plan features under the claims (#1032)", () => {
+  it("lists order status on no plan while its claim is off", () => {
+    expect(plansListing("ORDER_LOOKUP", claims)).toEqual([]);
+    expect(
+      plansListing("ORDER_LOOKUP", { ...allOn, orderStatusLive: false }),
+    ).toEqual([]);
+  });
+
+  it("lists order status on Starter and Growth once its claim is on", () => {
+    expect(
+      plansListing("ORDER_LOOKUP", { ...claims, orderStatusLive: true }),
+    ).toEqual(["starter", "growth"]);
+  });
+
+  it("lists appointment requests on every plan, whatever the claims", () => {
+    for (const state of [claims, allOn]) {
+      expect(plansListing("APPOINTMENTS", state)).toEqual([
+        "free",
+        "starter",
+        "growth",
+      ]);
+    }
+  });
+
+  it("sets Starter apart from Free by its limits", () => {
+    const launch = { ...claims, whatsappLive: false, orderStatusLive: false };
+    const [free, starter] = getPricingPlans(undefined, launch);
+    expect(starter?.features).toEqual(free?.features);
+    expect([starter?.monthlyConversations, starter?.members]).toEqual([500, 5]);
+  });
+
+  it.each(["ar", "en"])(
+    "sells appointments as no plan's own (%s)",
+    (locale) => {
+      const offenders = flatten(read(locale, "billing"))
+        .filter(([key]) => /^plan\..*\.description$/.test(key))
+        .filter(([, text]) => /appointment|موعد|مواعيد/i.test(text));
+      expect(offenders).toEqual([]);
+    },
+  );
 });
 
 /**

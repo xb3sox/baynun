@@ -138,12 +138,12 @@
     },
     "starter": {
       "name": "Starter",
-      "description": "For stores answering more customers every day",
+      "description": "For stores that need more conversations and a bigger team",
       "badge": "Recommended"
     },
     "growth": {
       "name": "Growth",
-      "description": "For growing teams that need insight and appointment requests"
+      "description": "For growing teams that need insight and higher limits"
     }
   },
   "feature": {
