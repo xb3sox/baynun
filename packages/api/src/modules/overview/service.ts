@@ -45,7 +45,7 @@ import { zonedDay } from "./performance";
 
 /**
  * Stored quota-exceeded notices are not AI replies (see
- * countMonthlyAgentCredits). The literal comes first: the worker bundles
+ * countMonthlyUsage). The literal comes first: the worker bundles
  * this module (issue #512), and its build check reads `from '...'` as an
  * import.
  */

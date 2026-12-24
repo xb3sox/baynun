@@ -18,7 +18,7 @@ organization
   ├── contact, lead
   ├── conversation ── message ── message_source
   ├── api_key
-  └── audit_event, ai_cost_event
+  └── audit_event, ai_cost_event, deleted_usage
 ```
 
 ### Rules
@@ -77,7 +77,8 @@ One file per domain in `packages/db/src/schema/`:
 
 - `audit_event` is append-only (database trigger) and hash-chained per workspace. Only the retention purge in `packages/api/src/modules/audit/service.ts` deletes rows.
 - `tax_invoice` and `tax_credit_note` are append-only. Details: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) section 3.
-- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable language or embedding model call writes to it; web voice speech is metered in call minutes instead.
+- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable language or embedding model call writes to it; web voice speech is metered in call minutes instead. Deleting an agent clears its `agent_id`; the spend stays.
+- Deleting content never gives usage back: triggers keep the month's counts of deleted conversations and messages in `deleted_usage` ([ADR-023](docs/decisions/ADR-023-usage-survives-delete.md)). Count usage with `countMonthlyUsage`, never from `message` alone.
 
 **Other**
 
