@@ -504,13 +504,34 @@ describe("a granted seat at Stripe checkout (#1033)", () => {
     expect(await seatOf(org)).toBeNull();
   });
 
+  it("a plan checkout must say the total it showed; nothing is opened without it", async () => {
+    const org = await createOrg("silent", ["silent"]);
+    for (const variantId of [STARTER, STARTER_SAR, "starter-year-usd"]) {
+      const res = await checkout(org, undefined, variantId);
+      expect(res.status).toBe(409);
+      expect(await codeOf(res)).toBe("billing:error.priceChanged");
+    }
+    expect(await sessionsOf(org)).toHaveLength(0);
+    expect(await seatOf(org)).toBeNull();
+  });
+
+  it("a refused total takes no seat", async () => {
+    // It can claim a seat by its proven store, but was shown the list price.
+    const org = await createOrg("stale-page", ["stale-page"]);
+    const res = await checkout(org, LIST);
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe("billing:error.priceChanged");
+    expect(await seatOf(org)).toBeNull();
+  });
+
   it("refuses when Stripe would charge another amount than the one shown", async () => {
     const org = await createOrg("drift");
     await grant(org);
     stripeStub.drift = 1;
     const res = await checkout(org, FOUNDING);
     expect(res.status).toBe(409);
-    expect(await codeOf(res)).toBe("billing:error.priceChanged");
+    // Not "price changed": reloading the page would not help.
+    expect(await codeOf(res)).toBe("billing:error.paymentUnavailable");
     expect((await sessionsOf(org)).map((s) => s.status)).toEqual(["expired"]);
     // The grant is still there for the next try.
     expect((await seatOf(org))?.startsAt).toBeNull();
@@ -526,7 +547,7 @@ describe("a granted seat at Stripe checkout (#1033)", () => {
     });
 
     // Another store's checkout frees expired reservations, not grants.
-    await checkout(await createOrg("sweeper", ["sweeper"]));
+    await checkout(await createOrg("sweeper", ["sweeper"]), FOUNDING);
     expect(await seatOf(org)).not.toBeNull();
     expect((await checkout(org, FOUNDING)).status).toBe(200);
     const sessions = await sessionsOf(org);
@@ -734,7 +755,7 @@ describe("the limit of 50 (#1033)", () => {
       const [first, second] = await Promise.all([
         grant(a),
         grant(b, admin2),
-        checkout(store),
+        checkout(store, FOUNDING),
       ]);
       expect(await seatCount()).toBe(50);
       const winners = [first.ok, second.ok, !!(await seatOf(store))];

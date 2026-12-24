@@ -245,6 +245,12 @@ export const billingRouter = new Hono()
           code: "billing:error.checkoutDisabled",
         });
       }
+      // A plan is never charged at a total the page did not show (#1033).
+      if (!isTopUp && input.shownTotal === undefined) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "billing:error.priceChanged",
+        });
+      }
       const result = await web.checkout({ user: c.var.user, ...input });
       await recordBillingAudit({
         referenceId: input.referenceId,

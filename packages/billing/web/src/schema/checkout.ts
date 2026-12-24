@@ -8,6 +8,7 @@ export const checkoutSchema = z.object({
   /**
    * The total the customer was shown, in minor units. It never sets the
    * price: the provider refuses the checkout when it would charge another.
+   * The API refuses a plan checkout without it; a top-up pack sends none.
    */
   shownTotal: z.number().int().nonnegative().optional(),
   discount: z

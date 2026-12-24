@@ -114,7 +114,11 @@ const {
 } = await import("@workspace/billing-web/moyasar");
 const { runBillingReconciliation } =
   await import("../modules/billing/reconcile");
-const { config: billingConfig } = await import("@workspace/billing");
+const {
+  addVat,
+  config: billingConfig,
+  findVariantById,
+} = await import("@workspace/billing");
 /** The real premium monthly variant (priced in SAR by the mock above). */
 const PREMIUM = billingConfig.plans
   .find((plan) => plan.id === "starter")!
@@ -189,10 +193,21 @@ async function createOrg(owner: Actor, label: string) {
   return id;
 }
 
-const checkout = (actor: Actor, referenceId: string, body: object = {}) =>
+/** What the page shows for a variant: this suite's price, VAT when on. */
+const shownTotalOf = (id: string) => {
+  const variant = findVariantById(id);
+  return variant && "cost" in variant ? addVat(variant.cost ?? 0) : 0;
+};
+
+const checkout = (
+  actor: Actor,
+  referenceId: string,
+  body: { variant?: { id: string }; [key: string]: unknown } = {},
+) =>
   call(actor, "/api/billing/checkout", {
     variant: { id: "sar-month" },
     referenceId,
+    shownTotal: shownTotalOf(body.variant?.id ?? "sar-month"),
     redirect,
     ...body,
   });

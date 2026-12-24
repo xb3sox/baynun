@@ -49,23 +49,30 @@ const MIN_CHECKOUT_TTL_MS = 31 * 60 * 1000;
  * Reserves a Founding-50 seat for a checkout of a recurring variant. Returns
  * when its checkout must expire, or null at list price. Only a new or held
  * reservation gets the coupon: a seat started earlier has less than the
- * coupon's 24 months left, so it is not discounted here.
+ * coupon's 24 months left, so it is not discounted here. `checkPrice` runs
+ * inside the reservation: when it throws, no seat is taken.
  */
 export const reserveStripeFounding = async (
   referenceId: string,
   variantId: string,
   interval: "day" | "week" | "month" | "year",
   now: Date = new Date(),
+  checkPrice: (isFounding: boolean) => void = () => undefined,
 ): Promise<{ planId: string; expiresAt: Date } | null> => {
   const planId = planOfVariant(variantId);
-  if (!planId) return null;
-  const quote = await db.transaction((tx) =>
-    reserveFoundingCheckout(tx, referenceId, variantId, {
+  if (!planId) {
+    checkPrice(false);
+    return null;
+  }
+  const quote = await db.transaction(async (tx) => {
+    const reserved = await reserveFoundingCheckout(tx, referenceId, variantId, {
       now,
       periodEndsAt: dayjs(now).add(1, interval).toDate(),
       invoiceTtlMs: CHECKOUT_TTL_MS,
-    }),
-  );
+    });
+    checkPrice(reserved.isFounding && !!reserved.payableUntil);
+    return reserved;
+  });
   if (!quote.isFounding || !quote.payableUntil) return null;
   return {
     planId,
