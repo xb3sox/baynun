@@ -13,7 +13,11 @@ import {
   ne,
   or,
 } from "@workspace/db";
-import { outboxEvent, webhookEndpoint } from "@workspace/db/schema";
+import {
+  conversation,
+  outboxEvent,
+  webhookEndpoint,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { BRAND, HttpStatusCode } from "@workspace/shared/constants";
 import { generateId, HttpException } from "@workspace/shared/utils";
@@ -287,6 +291,49 @@ const SILENT_CONVERSATION_CHANNELS: ReadonlySet<string> = new Set([
  */
 export function isWebhookSilentChannel(channel: string): boolean {
   return channel === "playground";
+}
+
+/**
+ * Queues `message.created` for a public API answer. The turn is over, so its
+ * conversation may have been erased meanwhile (#1027): it is share-locked
+ * first (an erase running now is waited for), and nothing is queued when it
+ * is gone.
+ */
+export async function enqueueApiReply(input: {
+  workspaceId: string;
+  agentId: string;
+  conversationId: string | null;
+  messageId: string | null;
+  text: string;
+}): Promise<{ enqueued: number }> {
+  const { workspaceId, ...reply } = input;
+  return db.transaction(async (tx) => {
+    if (reply.conversationId) {
+      const [found] = await tx
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(
+          and(
+            eq(conversation.id, reply.conversationId),
+            eq(conversation.workspaceId, workspaceId),
+          ),
+        )
+        .for("key share");
+      if (!found) return { enqueued: 0 };
+    }
+    const { enqueued } = await enqueueWebhookEvent(tx, {
+      workspaceId,
+      type: "message.created",
+      data: {
+        agentId: reply.agentId,
+        conversationId: reply.conversationId,
+        messageId: reply.messageId,
+        channel: "api",
+        text: reply.text,
+      },
+    });
+    return { enqueued };
+  });
 }
 
 /** Queues `conversation.created` in the caller's transaction. */

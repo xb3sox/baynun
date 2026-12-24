@@ -32,6 +32,11 @@ import { db } from "@workspace/db/server";
 import { getDeleteUrl } from "@workspace/storage/server";
 
 import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
+import {
+  keepContactLinks,
+  lockChatContacts,
+  readChatContacts,
+} from "./contact-links";
 
 import type { SQL } from "@workspace/db";
 
@@ -202,7 +207,9 @@ function expiredConversation(now: Date): SQL {
  * The rows are then deleted under a row lock after the expiry is checked
  * again. Messages, attachment rows, feedback, labels and appointment
  * requests cascade; leads, tool runs and inquiries keep their row with the
- * link cleared. Several worker instances may run it: locks SKIP LOCKED.
+ * link cleared, and the contact's id written on them and on the webhook
+ * events and notifications about the thread, so a later contact erase still
+ * finds them (#1027). Several worker instances may run it: locks SKIP LOCKED.
  */
 export async function sweepExpiredConversations(
   options: RetentionSweepOptions = {},
@@ -255,6 +262,10 @@ export async function sweepExpiredConversations(
     const eligible = candidateIds.filter((id) => !fileFailed.has(id));
     const deletedRows: { id: string; workspaceId: string }[] = [];
     if (eligible.length > 0) {
+      const owners = await lockChatContacts(
+        tx,
+        inArray(conversation.id, eligible),
+      );
       const locked = await tx
         .select({ id: conversation.id })
         .from(conversation)
@@ -278,8 +289,16 @@ export async function sweepExpiredConversations(
           .filter((file) => !filesGone.has(file.id))
           .map((file) => file.conversationId),
       );
-      const deletable = lockedIds.filter((id) => !kept.has(id));
+      // Moved to another contact before its lock was held: next pass.
+      const currentOwners = await readChatContacts(
+        tx,
+        inArray(conversation.id, lockedIds),
+      );
+      const deletable = lockedIds.filter(
+        (id) => !kept.has(id) && currentOwners.get(id) === owners.get(id),
+      );
       if (deletable.length > 0) {
+        await keepContactLinks(tx, inArray(conversation.id, deletable));
         deletedRows.push(
           ...(await tx
             .delete(conversation)

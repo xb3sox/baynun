@@ -94,6 +94,7 @@ import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
 import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
+import { keepContactLinks, lockChatContacts } from "../privacy/contact-links";
 import {
   agentSourcesPrefix,
   pathsWithin,
@@ -1554,6 +1555,16 @@ export const agentsRouter = new Hono()
         const late = (await attachmentPaths(tx)).filter(
           (path) => !purged.has(path),
         );
+        // Webhook events and notifications about its chats stay: they keep
+        // whose they are for a contact erase (#1027).
+        const itsChats = and(
+          eq(conversation.agentId, agentId),
+          eq(conversation.workspaceId, workspaceId),
+        );
+        if (itsChats) {
+          await lockChatContacts(tx, itsChats);
+          await keepContactLinks(tx, itsChats);
+        }
         const [removed] = await tx
           .delete(agent)
           .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))

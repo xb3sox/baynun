@@ -151,12 +151,12 @@ function countItems(items: { quantity?: number | null }[]): number {
 }
 
 /** A number without a country code is read as Saudi (Salla's home). */
-const DEFAULT_COUNTRY_CODE = "966";
+export const DEFAULT_COUNTRY_CODE = "966";
 /**
  * Calling codes of the region's stores and customers, to tell where an
  * international number's national part (and its trunk 0) begins.
  */
-const COUNTRY_CODES = [
+export const COUNTRY_CODES = [
   "966",
   "971",
   "965",

@@ -73,7 +73,11 @@ measured against.
   all its files are gone, so a storage failure leaves it for the next pass.
   Messages, attachment rows, feedback, labels, Chatwoot links and appointment
   requests cascade. Leads, tool invocations and unanswered questions keep
-  their row with the conversation link cleared. Each pass that deletes
+  their row with the conversation link cleared; the contact's id
+  (`contact_id`, an opaque id) is written on them and on the notifications
+  and outbound webhook events about the thread first, so a later contact
+  erase finds them (#1027). Deleting an agent does the same. Each pass that
+  deletes
   writes `conversation.retention_deleted` (a count) to the audit log.
 - Not swept yet: contacts, leads, notifications, usage events. A versioned
   bucket keeps old object versions after a delete; keep versioning off or
@@ -98,16 +102,68 @@ measured against.
 
 - Contact erase — `POST /api/organizations/:id/privacy/contacts/:contactId/erase`
   (owners and admins, verified email, body `{ confirm: contactId }`):
-  stored attachment files first, then in one transaction the contact's
-  conversations (messages, attachments, feedback, labels and mappings
-  cascade), the leads and appointment requests linked to the contact or its
-  conversations, their notifications, tool calls and outbound webhook
-  events, unanswered questions quoting the contact, and the contact (its
-  WhatsApp opt-out cascades). Audited as `contact.erased` (counts only).
+  stored attachment files first, then the rows below in one transaction. A
+  failure changes no row and can be retried; a repeat answers
+  `alreadyErased`. Audited as `contact.erased` (counts only).
 - Workspace erase — Better Auth `/organization/delete` (owners): every
   stored object under the workspace's prefixes, then `workspace.erased` and
   the organization row (every workspace-scoped table cascades). Audit,
   billing and tax records are kept.
+
+#### What a contact erase covers (#1027)
+
+A row is the contact's when it is linked to the contact, or to one of their
+conversations, leads or bookings. A row left with **no** link (its chat was
+deleted) is theirs when its text holds their phone or email as a whole
+value: `+966512345678` is not found in `+9665123456789`. Details a visitor
+typed themselves count only when nobody else in the workspace has them. Only
+the contact's own workspace is searched.
+
+| Table                         | What happens                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `contact`                     | deleted; notes, memory, opt-outs, mission and campaign rows cascade                        |
+| `conversation`                | deleted; messages, attachments, translations, feedback, analysis, labels and links cascade |
+| `lead`, `appointment_request` | deleted                                                                                    |
+| `notification`                | deleted                                                                                    |
+| `tool_invocation`             | deleted (arguments, result, error)                                                         |
+| `outbox_event`                | deleted: the bodies of outbound webhooks, delivered or not                                 |
+| `unresolved_inquiry`          | deleted when the contact asked it last (the stored sample is theirs)                       |
+| `contact_segment`             | deleted when its name or filter holds their name, phone or email                           |
+| `salla_store_event`           | deleted by phone or email                                                                  |
+| `abandoned_cart`              | phone, name and cart link blanked; a waiting reminder is cancelled, totals stay            |
+| `voice_call`                  | the customer's number becomes `erased`; duration and cost stay                             |
+
+Kept on purpose:
+
+| Store                                     | Why                                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `audit_event`                             | append-only record; it holds ids and counts, never the contact's details                 |
+| `data_source`, `document_chunk`           | knowledge the store published, including a question staff answered as a Q&A              |
+| Staff-written settings, templates, macros | the store's own content                                                                  |
+| Another contact's chat, tool call or lead | that person's data, even when it mentions this contact                                   |
+| Baynun billing, tax and account records   | they concern the store and its staff, not its customers                                  |
+| `webhook_delivery`, `rate_limit_bucket`   | no contact text: a delivery id with a hash of the body; IP addresses and ids for minutes |
+
+- Opt-outs (`whatsapp_opt_out`, `channel_opt_out`, `voice_opt_out`) are not
+  kept: they hold only ids and go with the contact. If the person writes
+  again they are a new contact without the earlier opt-out.
+- Inbound webhook bodies are never stored, so there is nothing to erase.
+- Work in flight: a message, tool call, question or reply event of an erased
+  conversation waits for the erase, then stores nothing. An inbound message
+  that arrives after the erase makes a new contact with only that message, and
+  a store order or cart event that arrives later stores its phone again. A
+  webhook delivery already being sent can still reach the store's endpoint.
+- Not found: a chat that retention deleted before its visitor left any
+  details or became a contact has no owner, so what it left behind is found
+  only by a phone or email in the text. In rows with no link, a number of
+  another country than Saudi Arabia is matched only with its country code.
+- Not found either: rows whose chat was deleted before migration 0115 have no
+  contact id, so only a phone or email in their text finds them. A contact
+  erased before #1027 answers `alreadyErased`; its leftovers are not searched
+  again.
+- `packages/api/src/test/privacy-erase-leftovers.test.ts` scans every text
+  and JSON column of every table after an erase, and fails when a new table
+  is not classified.
 
 ### Settings screen and legal text
 
