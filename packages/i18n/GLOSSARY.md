@@ -1,6 +1,8 @@
 # Baynun UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
 
-Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-15.
+Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-24.
+
+The main word list is [BRAND.md §6](../../docs/BRAND.md#6-glossary); if the two disagree, BRAND.md wins. This page adds the grammar notes below.
 
 > Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them. Here the dicts are the JSON namespaces in `src/translations/{ar,en}/` (migrated by `scripts/migrate-legacy-dicts.ts`, issue #52) and the drift guard is `pnpm i18n:check`.
 
@@ -25,7 +27,7 @@ employer), add that key to `ALLOWED` in the script with a one-line reason.
 | brand                         | العلامة التجارية   | علامتك التجارية possessive OK.                                                                    |
 | branding (widget attribution) | العلامة            | Bare form allowed **only** in widget white-label toggles (إخفاء العلامة).                         |
 | identity (workspace section)  | الهوية             | Org display identity — a distinct concept from brand.                                             |
-| agent                         | وكيل               | وكيلك · الوكيل. **Never** بوت (banned).                                                           |
+| agent                         | وكيل               | وكيلك · الوكيل. **Never** بوت in the product; SEO titles and H2 may use it (BRAND.md §6).         |
 | team                          | فريق               |                                                                                                   |
 | teammate                      | زميل               | زميلك · الزملاء                                                                                   |
 | member                        | عضو                |                                                                                                   |
