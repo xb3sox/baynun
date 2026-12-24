@@ -36,6 +36,7 @@
     "./waitlist": "./src/modules/waitlist/service.ts",
     "./waitlist-retention": "./src/modules/waitlist/retention.ts",
     "./demo": "./src/modules/demo/service.ts",
+    "./audit-retention": "./src/modules/audit/retention.ts",
     "./demo-retention": "./src/modules/demo/retention.ts",
     "./health-digest": "./src/modules/admin/health/digest.ts",
     "./challenge-scoreboard": "./src/modules/challenge/scoreboard.ts"

@@ -14,6 +14,7 @@ import {
   extractClientIp,
   extractClientIpFromContext,
 } from "../abuse/rate-limiter";
+import { auditExportPath } from "./retention";
 
 import type { SelectAuditEvent } from "@workspace/db/schema";
 import type { Context } from "hono";
@@ -798,8 +799,7 @@ export async function purgeWorkspaceAuditEvents(
     }
 
     const file = buildAuditExport(workspaceId, events);
-    const stamp = file.exportedAt.replace(/[:.]/g, "-");
-    const exportPath = `audit-exports/${workspaceId}/${stamp}.json`;
+    const exportPath = auditExportPath(workspaceId, file.exportedAt);
     await upload(exportPath, JSON.stringify(file));
 
     await tx.execute(sql`SELECT set_config('baynun.audit_purge', 'on', true)`);

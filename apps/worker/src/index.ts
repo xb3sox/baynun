@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { processDueAbandonedCarts } from "@workspace/api/abandoned-carts";
 import { runAiMarginAlertPass } from "@workspace/api/ai-margin-alerts";
 import { sweepNoticeEmails } from "@workspace/api/appointment-email-outbox";
+import { deleteExpiredAuditExports } from "@workspace/api/audit-retention";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/api/billing-provider";
 import { runWinBackPass } from "@workspace/api/billing-win-back";
 import {
@@ -436,6 +437,11 @@ export interface WorkerLoopOptions {
    * sweep; null turns it off. Default as for the waitlist sweep.
    */
   demoSweep?: (() => Promise<number>) | null;
+  /**
+   * Deletes stored audit exports past their retention period (#996), in the
+   * retention sweep; null turns it off. Default as for the waitlist sweep.
+   */
+  auditExportSweep?: (() => Promise<number>) | null;
   weeklyReportIntervalMs?: number;
   /** Overrides for the weekly email report; null turns it off. */
   weeklyReportDeps?: WeeklyReportDependencies | null;
@@ -1118,9 +1124,10 @@ export async function runSourceScheduleLoop(
 /**
  * Conversation retention (issue #76): each pass deletes one batch of
  * conversations past their workspace's retention window, stored files
- * first, then waitlist entries unconfirmed after 30 days (#582) and demo
- * bots unclaimed after 14 days (#580). A full batch runs the next pass at once. Several worker instances
- * may run it: conversations are locked with SKIP LOCKED.
+ * first, then waitlist entries unconfirmed after 30 days (#582), demo bots
+ * unclaimed after 14 days (#580) and audit exports past their period (#996).
+ * A full batch runs the next pass at once. Several worker instances may run
+ * it: conversations are locked with SKIP LOCKED.
  */
 export async function runRetentionSweepLoop(
   options: WorkerLoopOptions,
@@ -1144,6 +1151,12 @@ export async function runRetentionSweepLoop(
     {
       name: "Demo bot",
       run: platformSweep(options.demoSweep, () => deleteExpiredDemoBots()),
+    },
+    {
+      name: "Audit export",
+      run: platformSweep(options.auditExportSweep, () =>
+        deleteExpiredAuditExports(),
+      ),
     },
   ];
   let deleted = 0;
