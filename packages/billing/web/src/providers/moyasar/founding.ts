@@ -143,6 +143,19 @@ interface StoreClaim {
   isHeld: boolean;
 }
 
+/** The store identities the workspace proved, in one order for all. */
+const provenIdentities = async (tx: BillingTx, workspaceId: string) =>
+  (
+    await tx
+      .select({ hash: storeIdentity.identityHash })
+      .from(storeIdentity)
+      .where(eq(storeIdentity.workspaceId, workspaceId))
+      .orderBy(asc(storeIdentity.identityHash))
+  ).map((row) => row.hash);
+
+const identityLock = (hash: string) =>
+  sql`hashtextextended(${`founding:${hash}`}, 0)`;
+
 /**
  * The store identity a new seat is claimed with, and whether the store
  * already holds a seat elsewhere. `lock` locks each identity (sorted, so two
@@ -153,18 +166,10 @@ const readStoreClaim = async (
   workspaceId: string,
   { lock }: { lock: boolean },
 ): Promise<StoreClaim> => {
-  const hashes = (
-    await tx
-      .select({ hash: storeIdentity.identityHash })
-      .from(storeIdentity)
-      .where(eq(storeIdentity.workspaceId, workspaceId))
-      .orderBy(asc(storeIdentity.identityHash))
-  ).map((row) => row.hash);
+  const hashes = await provenIdentities(tx, workspaceId);
   if (!hashes.length) return { identityHash: null, isHeld: false };
   for (const hash of lock ? hashes : []) {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`founding:${hash}`}, 0))`,
-    );
+    await tx.execute(sql`select pg_advisory_xact_lock(${identityLock(hash)})`);
   }
   const [held] = await tx
     .select({ seat: foundingSeat.seat })
@@ -189,6 +194,51 @@ const readStoreClaim = async (
     )
     .limit(1);
   return { identityHash: hashes[0] ?? null, isHeld: !!held };
+};
+
+/**
+ * Writes a proven identity on the workspace's seat if it has none: one
+ * granted before the store connected (#1033). It keeps the store from a
+ * second seat after the workspace is deleted. Never fails or holds up the
+ * payment or connect it runs in: an identity on another seat is logged and
+ * skipped, and it waits for no lock, so a payment and a connect at the very
+ * same moment can leave the seat without one.
+ */
+export const fillSeatIdentity = async (tx: BillingTx, workspaceId: string) => {
+  const [seat] = await tx
+    .select({ seat: foundingSeat.seat })
+    .from(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.workspaceId, workspaceId),
+        isNull(foundingSeat.identityHash),
+      ),
+    )
+    .for("update", { skipLocked: true });
+  if (!seat) return;
+  for (const hash of await provenIdentities(tx, workspaceId)) {
+    // Every writer of `identity_hash` holds this lock, so the check below
+    // stays true until commit and the unique index cannot refuse the write.
+    const [lock] = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(${identityLock(hash)}) as locked`,
+    );
+    if (!lock?.locked) continue;
+    const [other] = await tx
+      .select({ seat: foundingSeat.seat })
+      .from(foundingSeat)
+      .where(eq(foundingSeat.identityHash, hash));
+    if (other) {
+      logger.warn(
+        `founding seats ${seat.seat} and ${other.seat} belong to one store`,
+      );
+      continue;
+    }
+    await tx
+      .update(foundingSeat)
+      .set({ identityHash: hash })
+      .where(eq(foundingSeat.seat, seat.seat));
+    return;
+  }
 };
 
 /**
@@ -494,7 +544,10 @@ export const startFoundingSeat = async (
       )
       .returning({ seat: foundingSeat.seat });
 
-  if ((await start()).length) return;
+  if ((await start()).length) {
+    await fillSeatIdentity(tx, attempt.referenceId);
+    return;
+  }
   if (await foundingSeatOf(tx, attempt.referenceId)) return; // started
   if (!(await takeSeat(tx, attempt.referenceId, planId, paidAt))) {
     logger.error(

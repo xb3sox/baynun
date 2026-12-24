@@ -10,6 +10,7 @@ import { logger } from "@workspace/shared/logger";
 import {
   FOUNDING_END_MARGIN_MS,
   RESERVATION_TTL_MS,
+  fillSeatIdentity,
   foundingSeatOf,
   planOfVariant,
   reserveFoundingCheckout,
@@ -126,7 +127,10 @@ export const startStripeFoundingSeat = async ({
           ),
         )
         .returning({ seat: foundingSeat.seat });
-    if ((await start()).length) return true;
+    if ((await start()).length) {
+      await fillSeatIdentity(tx, referenceId);
+      return true;
+    }
     if (await foundingSeatOf(tx, referenceId)) return true; // started
     const taken = await takeSeat(tx, referenceId, planId, paidAt);
     if (!taken) return false;

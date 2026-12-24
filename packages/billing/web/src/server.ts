@@ -1,6 +1,7 @@
 import { strategy } from "./providers";
 
 export {
+  fillSeatIdentity,
   foundingSeatStatus,
   grantSeat,
   withdrawSeat,

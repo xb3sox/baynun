@@ -174,6 +174,8 @@ vi.mock(
     reserveFoundingCheckout: reserve,
     foundingSeatOf: ownSeat,
     takeSeat,
+    // The database is a stub here; founding-grant.test.ts covers it.
+    fillSeatIdentity: () => Promise.resolve(),
   }),
 );
 

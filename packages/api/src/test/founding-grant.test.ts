@@ -267,16 +267,14 @@ const createOrg = async (label: string, identities: string[] = []) => {
   expect(res.status).toBe(200);
   const { id } = (await res.json()) as { id: string };
   orgIds.push(id);
-  if (identities.length) {
-    await db.insert(storeIdentity).values(
-      identities.map((identity) => ({
-        workspaceId: id,
-        identityHash: `${identity}-${RUN_ID}`,
-      })),
-    );
-  }
+  for (const identity of identities) await proveStore(id, identity);
   return id;
 };
+/** Straight to the table: no seat is told, unlike a store connect. */
+const proveStore = (org: string, identity: string) =>
+  db
+    .insert(storeIdentity)
+    .values({ workspaceId: org, identityHash: `${identity}-${RUN_ID}` });
 
 const seatPath = (org: string) => `/api/admin/organizations/${org}/founding`;
 const grant = (org: string, actor: Actor | null = admin) =>
@@ -798,6 +796,86 @@ describe("granting and taking back a seat (#1033)", () => {
   });
 });
 
+describe("a granted seat remembers its store (#1033)", () => {
+  const pay = async (org: string) => {
+    expect((await checkout(org, FOUNDING)).status).toBe(200);
+    const session = (await sessionsOf(org)).at(-1)!;
+    payAtStripe(session);
+    return deliver(session);
+  };
+  const connect = async (org: string, id: string) => {
+    const { claimTrialIdentity } =
+      await import("../modules/billing/trial-identity");
+    await db.transaction((tx) =>
+      claimTrialIdentity(tx, org, { kind: "salla", id: `${id}-${RUN_ID}` }),
+    );
+  };
+
+  it("an identity proven before the payment is on the seat once it starts", async () => {
+    const org = await createOrg("id-start");
+    await grant(org);
+    expect((await seatOf(org))?.identityHash).toBeNull();
+    await proveStore(org, "id-start");
+    expect((await pay(org)).status).toBe(200);
+    expect(await seatOf(org)).toMatchObject({
+      identityHash: `id-start-${RUN_ID}`,
+      planId: "starter",
+    });
+  });
+
+  it.each(["granted", "paid"] as const)(
+    "a store connected to a %s seat is on it, and gets no second one after deletion",
+    async (state) => {
+      const org = await createOrg(`id-${state}`);
+      await grant(org);
+      if (state === "paid") expect((await pay(org)).status).toBe(200);
+      await connect(org, `id-${state}`);
+      expect((await seatOf(org))?.identityHash).not.toBeNull();
+      if (state === "granted") return;
+      await db.delete(organization).where(eq(organization.id, org));
+      const again = await createOrg("id-again");
+      await connect(again, `id-${state}`);
+      expect(await codeOf(await grant(again))).toBe(
+        "billing:error.foundingStoreHasSeat",
+      );
+    },
+  );
+
+  it("an identity on another seat stops neither the payment nor the connect", async () => {
+    const holder = await createOrg("id-holder", ["id-shared"]);
+    await grant(holder);
+    const org = await createOrg("id-second");
+    await grant(org);
+    await proveStore(org, "id-shared");
+    expect((await pay(org)).status).toBe(200);
+    expect(await seatOf(org)).toMatchObject({ identityHash: null });
+    expect((await seatOf(org))?.startsAt).not.toBeNull();
+    expect((await seatOf(holder))?.identityHash).toBe(`id-shared-${RUN_ID}`);
+
+    const first = await createOrg("id-first");
+    const third = await createOrg("id-third");
+    await grant(first);
+    await grant(third);
+    await connect(first, "id-late");
+    await connect(third, "id-late");
+    expect((await seatOf(first))?.identityHash).not.toBeNull();
+    expect(await seatOf(third)).toMatchObject({ identityHash: null });
+  });
+
+  it("a payment and a connect at the same moment both succeed", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const org = await createOrg(`id-race${round}`);
+      await grant(org);
+      const [paid] = await Promise.all([
+        pay(org),
+        connect(org, `id-race${round}`),
+      ]);
+      expect(paid.status).toBe(200);
+      expect((await seatOf(org))?.startsAt).not.toBeNull();
+    }
+  });
+});
+
 describe("the limit of 50 (#1033)", () => {
   it("a grant counts at once: the 51st is refused and its store sees why", async () => {
     await fillSeats(1);
@@ -898,11 +976,14 @@ describe("a granted seat on Moyasar (#1033)", () => {
     });
     await buy(org, TOTAL);
     const [attempt] = await attemptsOf(org);
+    await proveStore(org, "m-pays");
     expect(attempt).toMatchObject({ founding: true, amount: TOTAL });
     const payment = sim.pay(attempt!.providerInvoiceId!);
     expect((await webhook(payment.id)).status).toBe(200);
     expect((await seatOf(org))?.startsAt).not.toBeNull();
     expect(await seatCount()).toBe(1);
+    // The identity of a store that connected after the grant is kept.
+    expect((await seatOf(org))?.identityHash).toBe(`m-pays-${RUN_ID}`);
 
     sim.refund(payment.id, TOTAL);
     expect((await webhook(payment.id, "payment_refunded")).status).toBe(200);
