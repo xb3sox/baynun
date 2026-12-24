@@ -443,6 +443,34 @@ export const openRoute = async (
 };
 
 /**
+ * Names the innermost element that makes the page too wide: without it, the
+ * page fits. Its own box may fit (a drawn line or a clipped text does not).
+ */
+const findWideElement = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.documentElement;
+    const fitsWithout = (element: HTMLElement) => {
+      const { display } = element.style;
+      element.style.display = "none";
+      const fits = root.scrollWidth <= root.clientWidth;
+      element.style.display = display;
+      return fits;
+    };
+    const path: string[] = [];
+    let current: HTMLElement | undefined = document.body;
+    while (current) {
+      const { left, right } = current.getBoundingClientRect();
+      path.push(
+        `${current.tagName}.${current.className} ${Math.round(left)}..${Math.round(right)}`,
+      );
+      current = [...current.children]
+        .filter((child) => child instanceof HTMLElement)
+        .find(fitsWithout);
+    }
+    return path.slice(-4).join(" > ");
+  });
+
+/**
  * Opens one route of the matrix and checks it without stopping the test
  * (soft assertions, so one run reports every failing route): locale and
  * direction, theme, no horizontal overflow, no axe violations, Latin text
@@ -478,8 +506,9 @@ export const checkRoute = async (
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
   }));
+  const wide = scrollWidth > clientWidth ? await findWideElement(page) : "";
   expect
-    .soft(scrollWidth, `${label}: horizontal overflow (${page.url()})`)
+    .soft(scrollWidth, `${label}: horizontal overflow (${page.url()}) ${wide}`)
     .toBeLessThanOrEqual(clientWidth);
 
   // WCAG 2.2 AA (#96): every violation fails the route, listed as

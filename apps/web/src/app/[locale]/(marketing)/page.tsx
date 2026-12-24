@@ -72,7 +72,9 @@ const JsonLd = async () => {
  * invite form (#582) every main button leads to, and the closing band. Each
  * ability is tied to a working one in `claims.test.ts`.
  *
- * Every block below the opening is `Deferred`. Its placeholder heights
+ * Every block between the opening and the closing band is `Deferred`. The band
+ * is not: its text can be taller than a placeholder and would then lie over
+ * the footer, which always renders. The placeholder heights
  * (phone, tablet, desktop) are close to the real ones: hash links scroll by
  * them before the blocks render.
  */
@@ -106,9 +108,7 @@ export default function HomePage() {
       <Deferred className="[contain-intrinsic-size:auto_46rem] sm:[contain-intrinsic-size:auto_35rem] lg:[contain-intrinsic-size:auto_37rem]">
         <Waitlist />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_26rem] sm:[contain-intrinsic-size:auto_21rem] lg:[contain-intrinsic-size:auto_29rem]">
-        <FinalCta />
-      </Deferred>
+      <FinalCta />
     </>
   );
 }
