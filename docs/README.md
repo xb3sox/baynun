@@ -36,7 +36,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [API.md](./API.md) · [api/public-v1.yaml](./api/public-v1.yaml)                                     | REST and streaming API; public v1 OpenAPI spec              | Eng   | current   |
 | [CONTRACTS.md](./CONTRACTS.md)                                                                      | Adapter interfaces the product owns                         | Eng   | current   |
 | [DEPENDENCY_AND_LICENSE_REVIEW.md](./DEPENDENCY_AND_LICENSE_REVIEW.md)                              | Stack choices and license checks                            | Eng   | reference |
-| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-022, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
+| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-023, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
 | [fixtures/README.md](./fixtures/README.md)                                                          | Evaluation fixtures and how to run them                     | Eng   | current   |
 | [apps/web/widget/README.md](../apps/web/widget/README.md)                                           | Embeddable chat widget: install and identity                | Eng   | current   |
 | [apps/zapier/README.md](../apps/zapier/README.md)                                                   | Zapier integration                                          | Eng   | current   |
