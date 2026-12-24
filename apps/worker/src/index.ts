@@ -13,6 +13,7 @@ import {
   isConversationAnalysisEnabled,
 } from "@workspace/api/conversation-analysis";
 import { deleteExpiredDemoBots } from "@workspace/api/demo-retention";
+import { sweepEmailOutbox } from "@workspace/api/email-outbox";
 import { runHealthDigestPass } from "@workspace/api/health-digest";
 import {
   AUTOMATION_BATCH_SIZE,
@@ -112,6 +113,8 @@ const DEFAULT_MISSION_INTERVAL_MS = 15_000;
 const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
 /** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
 const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
+/** One email outbox sweep (staff replies no request sends) this often. */
+const DEFAULT_EMAIL_OUTBOX_INTERVAL_MS = 30_000;
 /** One Gmail watch / Graph subscription renewal pass this often (#523). */
 const DEFAULT_MAILBOX_PUSH_INTERVAL_MS = 15 * 60_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
@@ -454,6 +457,9 @@ export interface WorkerLoopOptions {
   metaOutboxIntervalMs?: number;
   /** One Messenger and Instagram outbox sweep; null turns it off. */
   metaOutbox?: (() => Promise<{ conversations: number }>) | null;
+  emailOutboxIntervalMs?: number;
+  /** One email outbox sweep (staff replies); null turns it off. */
+  emailOutbox?: (() => Promise<{ conversations: number }>) | null;
   mailboxPushIntervalMs?: number;
   /**
    * One mailbox push renewal pass (#523); null turns it off. Default: runs
@@ -552,6 +558,7 @@ export async function startWorkerLoop(
         runVoiceCampaignLoop(loopOptions),
         runTelegramOutboxLoop(loopOptions),
         runMetaOutboxLoop(loopOptions),
+        runEmailOutboxLoop(loopOptions),
         runMailboxPushLoop(loopOptions),
         runAiMarginAlertLoop(loopOptions),
         runHealthDigestLoop(loopOptions),
@@ -1391,6 +1398,52 @@ export async function runMetaOutboxLoop(
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Meta outbox sweep failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return swept;
+}
+
+/**
+ * Email outbox: staff replies on email threads are sent by the request that
+ * stored them. Each pass sends the ones whose request died first, and fails
+ * those cut off mid-send for staff to decide. Several worker instances may
+ * run it: every send is claimed.
+ */
+export async function runEmailOutboxLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.emailOutbox === null) return 0;
+  const sweep =
+    options.emailOutbox ??
+    (() =>
+      sweepEmailOutbox({
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      }));
+  const intervalMs =
+    options.emailOutboxIntervalMs ?? DEFAULT_EMAIL_OUTBOX_INTERVAL_MS;
+  let swept = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await sweep();
+      swept += result.conversations;
+      if (result.conversations > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Email outbox swept");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Email outbox sweep failed");
     }
     if (
       options.maxIterations !== undefined &&
