@@ -12,6 +12,24 @@
      var(--font-display): that variable carries an Arial fallback face that
      would draw the heading while the face loads. */
   --heading-face: "Albert Sans", "IBM Plex Sans Arabic", var(--font-sans);
+  /* Type (BRAND §4.2): desktop first; the media queries below step it down.
+     Latin headings are 600 and set tighter than Arabic ones. */
+  --heading-weight: 600;
+  --leading-text: 1.6;
+  --text-h1: 4.75rem;
+  --text-h1-phone: clamp(2rem, 9.7vw, 2.75rem);
+  --text-h2: 3.25rem;
+  --text-h2-phone: 2.125rem;
+  --text-band: 3.5rem;
+  --text-closing: 2.875rem;
+  --text-quote: 2rem;
+  --text-record: 1.5rem;
+  --text-lead: 1.1875rem;
+  --text-title: 1.25rem;
+  --text-message: 1.125rem;
+  --leading-h1: 1.1;
+  --leading-h1-phone: 1.1;
+  --leading-h2: 1.15;
   /* Two-tone headline continuation (ink lead, highlight continuation). */
   --brand-highlight: oklch(0.349 0.155 276.5);
   /* Glow (Mirsal, #271): the brighter indigo for dark surfaces only (the
@@ -36,7 +54,7 @@
   --stage-indigo: oklch(0.349 0.155 276.5);
   --stage-indigo-ink: oklch(0.97 0.007 88.6);
   --stage-saffron: #f5ede0;
-  --stage-saffron-ink: #8a5a19;
+  --stage-saffron-ink: #8a5a1a;
   /* One motion vocabulary (landing): the curve is --ease-baynun. */
   --rise: 0.75rem;
   --dir: 1;
@@ -47,6 +65,91 @@
 :root:dir(rtl),
 [dir="rtl"] {
   --dir: -1;
+}
+
+/* A left-to-right island inside a right-to-left page. */
+[dir="ltr"] {
+  --dir: 1;
+}
+
+[lang="ar"] {
+  --heading-weight: 700;
+  --leading-h1: 1.42;
+  --leading-h1-phone: 1.22;
+  --leading-h2: 1.32;
+}
+
+[lang="en"] {
+  --heading-weight: 600;
+  --leading-h1: 1.1;
+  --leading-h1-phone: 1.1;
+  --leading-h2: 1.15;
+}
+
+/* The public site reads at 1.7, the app at 1.6. */
+[data-surface="site"] {
+  --leading-text: 1.7;
+  line-height: var(--leading-text);
+}
+
+@media (width >= 1280px) and (height <= 820px) {
+  :root {
+    --text-h1: 4rem;
+  }
+}
+
+@media (width < 1280px) {
+  :root {
+    --text-h1: 6vw;
+    --text-h2: 2.625rem;
+    --text-title: 1.1875rem;
+  }
+}
+
+@media (width < 940px) {
+  :root {
+    --text-h1: clamp(2.125rem, 7.4vw, 3.5rem);
+    --text-h2: var(--text-h2-phone);
+    --text-band: clamp(1.5rem, 7.6vw, 2.25rem);
+    --text-closing: clamp(1.4rem, 7.1vw, 1.75rem);
+    --text-lead: 1.0625rem;
+  }
+}
+
+@media (width < 768px) {
+  :root {
+    --text-quote: clamp(0.8125rem, 3.85vw, 1.0625rem);
+    --text-record: clamp(0.8125rem, 3.85vw, 1.0625rem);
+    --text-title: 1.0625rem;
+    --text-message: 1rem;
+  }
+}
+
+@media (width < 600px) {
+  :root {
+    --text-h1: var(--text-h1-phone);
+  }
+  :root,
+  [lang] {
+    --leading-h1: var(--leading-h1-phone);
+  }
+}
+
+/*
+ * Mixed colours (BRAND §4.1, §4.5), declared on every surface that redefines
+ * the tokens they mix, so each one mixes its own. sRGB on purpose: the guide
+ * lists the results.
+ */
+:root,
+.light,
+.dark,
+.night,
+.paper {
+  /* A waiting row, an internal note. */
+  --warning-tint: color-mix(in srgb, var(--warning) 10%, var(--background));
+  /* The outline of a product panel; decorative, never a control's edge. */
+  --panel-edge: color-mix(in srgb, var(--input) 60%, var(--background));
+  --primary-hover: color-mix(in srgb, #f7f5f0 10%, var(--primary));
 }
 
 :root.dark {
@@ -208,9 +311,10 @@
   }
 }
 
-/* Headings sit at 600 in both scripts (ADR-022). The heavier weights in
-   component classes were tuned for the previous display face; unlayered, so
-   this wins over them until those classes are cleaned up (#875). */
+/* Headings sit at 600 unless a type role says otherwise (type-h1 and type-h2
+   are 700 in Arabic, BRAND §4.2). The heavier weights in component classes
+   were tuned for the previous display face; unlayered, so this wins over
+   them until those classes are cleaned up (#875). */
 :is(h1, h2, h3) {
-  font-weight: 600;
+  font-weight: var(--heading-role-weight, 600);
 }

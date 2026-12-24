@@ -15,7 +15,7 @@ export const ThemeRadius = {
 export const THEME_RADIUS_VALUES = {
   [ThemeRadius.NONE]: "0",
   [ThemeRadius.SMALL]: "0.25rem",
-  [ThemeRadius.MEDIUM]: "0.75rem",
+  [ThemeRadius.MEDIUM]: "0.375rem",
   [ThemeRadius.LARGE]: "1rem",
   [ThemeRadius.FULL]: "2rem",
 } satisfies Record<ThemeRadius, string>;

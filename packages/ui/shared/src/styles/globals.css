@@ -6,7 +6,8 @@
 @custom-variant dark (&:is(.dark, .dark *));
 
 :root {
-  /* Radius base 6 px: sm 2 / md 4 / lg 6 / xl 10 / 2xl 14 px. */
+  /* One radius, 6 px, on everything (BRAND §4.3); the exceptions are the
+     named --radius-* tokens below. */
   --radius: 0.375rem;
 
   /* Motion: micro (hover, press), enter (popover, dialog), sheet (drawers).
@@ -57,16 +58,23 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-primary-hover: var(--primary-hover);
+  --color-warning-tint: var(--warning-tint);
+  --color-panel-edge: var(--panel-edge);
   --color-glow: var(--glow);
   --color-glow-foreground: var(--glow-foreground);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Every size is the one radius; sm (tags, menu items) is 4 px. */
+  --radius-sm: min(var(--radius), 4px);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+  /* Chat bubbles: 14 px, 3 px at the top on the speaker's side. */
+  --radius-bubble: 14px;
+  --radius-bubble-corner: 3px;
 
   /* Two shadow levels only, ink-tinted: sm for raised cards, lg for popovers
      and the widget. Borders do most of the separation. */
@@ -78,9 +86,79 @@
   /* Display face for headings (Albert Sans; see themes/brand.css). */
   --font-heading: var(--heading-face);
 
-  /* Micro type for metadata and eyebrows; never text-[10px]/[11px]. */
-  --text-2xs: 0.6875rem;
-  --text-2xs--line-height: 1rem;
-  --text-3xs: 0.625rem;
-  --text-3xs--line-height: 0.875rem;
+  /* Text sizes (BRAND §4.2). 13 px is the floor: the smaller names keep
+     working and draw at the floor. */
+  --text-base--line-height: var(--leading-text);
+  --text-sm--line-height: 1.5;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-2xs: 0.8125rem;
+  --text-2xs--line-height: 1.25;
+  --text-3xs: 0.8125rem;
+  --text-3xs--line-height: 1;
+}
+
+/* Type roles (BRAND §4.2). Each one sets size, line height and weight, and
+   follows the screen and the language (values in themes/brand.css). Named
+   type-*, not text-*: `cn` would read text-* as a colour and drop it. */
+@utility type-h1 {
+  --heading-role-weight: var(--heading-weight);
+  font-family: var(--heading-face);
+  font-size: var(--text-h1);
+  line-height: var(--leading-h1);
+  font-weight: var(--heading-weight);
+}
+@utility type-h2 {
+  --heading-role-weight: var(--heading-weight);
+  font-family: var(--heading-face);
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: var(--heading-weight);
+}
+/* The heading on the inbox band. */
+@utility type-band {
+  --heading-role-weight: var(--heading-weight);
+  font-family: var(--heading-face);
+  font-size: var(--text-band);
+  line-height: var(--leading-h2);
+  font-weight: var(--heading-weight);
+}
+@utility type-closing {
+  --heading-role-weight: 600;
+  font-family: var(--heading-face);
+  font-size: var(--text-closing);
+  line-height: 1.5;
+  font-weight: 600;
+}
+/* The customer's words in the opening picture, and the same words in the
+   team's record. One line height, so both ends of the line share a baseline. */
+@utility type-quote {
+  font-size: var(--text-quote);
+  line-height: 1.5;
+  font-weight: 500;
+}
+@utility type-record {
+  font-size: var(--text-record);
+  line-height: 1.5;
+  font-weight: 600;
+}
+/* Site: the text under a section heading, and running text. */
+@utility type-lead {
+  font-size: var(--text-lead);
+  line-height: 1.7;
+}
+@utility type-body {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+/* App: a conversation or list title, and a chat message. */
+@utility type-title {
+  --heading-role-weight: 600;
+  font-size: var(--text-title);
+  line-height: 1.4;
+  font-weight: 600;
+}
+@utility type-message {
+  font-size: var(--text-message);
+  line-height: 1.6;
 }
