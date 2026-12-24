@@ -320,6 +320,18 @@ html:root[data-theme] {
   }
 }
 
+/* The card fades in. In the placements below it is absolute, so without a
+   layer of its own the fade repaints the page, and the card's late text counts
+   as the largest contentful paint (5.7 s on the hosted chat). Fixed placements
+   get a layer from the browser. */
+html:has(
+    [data-consent-placement="chat"] [data-slot="hosted-chat-body"],
+    [data-consent-placement="demo"]
+  )
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  will-change: opacity;
+}
+
 /* Hosted chat (#1052): the card sits under the chat's header, over the
    greeting, so the message box and email field are free at any width. An
    overlay: the card mounts after hydration, and content pushed by it is a

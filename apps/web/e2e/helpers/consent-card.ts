@@ -27,10 +27,7 @@ export const walkBehindCard = async (page: Page, maxTabs = 150) => {
   let stops = 0;
   for (let i = 0; i < maxTabs; i++) {
     await page.keyboard.press("Tab");
-    // Two frames: the scroll that focus starts has landed.
     const stop = await page.evaluate(async () => {
-      for (let frame = 0; frame < 2; frame++)
-        await new Promise((resolve) => requestAnimationFrame(resolve));
       const card = document.querySelector(
         '[data-testid="consent-banner-card"]',
       );
@@ -40,6 +37,15 @@ export const walkBehindCard = async (page: Page, maxTabs = 150) => {
       const seen = active.hasAttribute("data-walked");
       active.setAttribute("data-walked", "");
       if (seen) return "end";
+      // The page scrolls smoothly to the control: measure where it comes to
+      // rest, once it has not moved for 10 frames.
+      let top = Number.NaN;
+      for (let still = 0; still < 10;) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const next = active.getBoundingClientRect().top;
+        still = next === top ? still + 1 : 0;
+        top = next;
+      }
       const box = active.getBoundingClientRect();
       const cover = card.getBoundingClientRect();
       const isHidden =
