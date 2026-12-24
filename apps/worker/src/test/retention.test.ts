@@ -121,6 +121,24 @@ describe("retention sweep loop", () => {
     expect(calls).toEqual(["demo", "demo"]);
   });
 
+  it("runs the audit export sweep in the same pass, failures logged only (#996)", async () => {
+    const calls: string[] = [];
+    await runRetentionSweepLoop({
+      workspaceId: ORG_ID,
+      maxIterations: 2,
+      retentionSweepIntervalMs: 1,
+      retentionDeps: { deleteObject: () => Promise.resolve() },
+      waitlistSweep: null,
+      demoSweep: null,
+      auditExportSweep: async () => {
+        calls.push("audit");
+        if (calls.length === 1) throw new Error("storage down");
+        return 1;
+      },
+    });
+    expect(calls).toEqual(["audit", "audit"]);
+  });
+
   it("deletes stale unconfirmed waitlist entries (#582)", async () => {
     const email = `worker-waitlist-${RUN_ID}@example.com`;
     await db.insert(waitlistEntry).values({
