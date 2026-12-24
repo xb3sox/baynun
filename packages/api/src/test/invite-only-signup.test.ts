@@ -926,6 +926,66 @@ describe("limits while sign-up is invite-only", () => {
     expect(row?.memberCount).toBe(FREE_MEMBERS - 1);
   });
 
+  it("leaves the teams of someone who was already a member", async () => {
+    const { id } = await setUpWorkspace("twice");
+    const teamId = crypto.randomUUID();
+    await db.insert(team).values({
+      id: teamId,
+      name: "T",
+      organizationId: id,
+      memberCount: 1,
+      createdAt: new Date(),
+    });
+    const userId = await insertUser("twice-mate");
+    await db
+      .insert(teamMember)
+      .values({ id: crypto.randomUUID(), teamId, userId });
+    // A member who changed their email and accepted a second invitation.
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    await db.insert(member).values(
+      [first, second].map((rowId) => ({
+        id: rowId,
+        organizationId: id,
+        userId,
+        role: "member" as const,
+        createdAt: new Date(),
+      })),
+    );
+    const invitationId = crypto.randomUUID();
+    await inviteToWorkspace(emailFor("twice-mate"), {
+      id: invitationId,
+      organizationId: id,
+    });
+
+    // Straight to the hook: over the API this needs two accepts to race.
+    const hooks = auth.options.plugins.find(
+      (plugin) => plugin.id === "organization",
+    )?.options.organizationHooks;
+    type Accepted = Parameters<
+      NonNullable<NonNullable<typeof hooks>["afterAcceptInvitation"]>
+    >[0];
+    const accepted = {
+      invitation: { id: invitationId },
+      member: { id: second, organizationId: id, userId },
+      organization: { id },
+    } as Accepted;
+    await expect(hooks?.afterAcceptInvitation(accepted)).rejects.toMatchObject({
+      body: { code: "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED" },
+    });
+    expect((await openInvitations(id)).map((row) => row.id)).toEqual([
+      invitationId,
+    ]);
+
+    const rows = await db
+      .select()
+      .from(member)
+      .where(eq(member.userId, userId));
+    expect(rows.map((row) => row.id)).toEqual([first]);
+    expect(
+      await db.select().from(teamMember).where(eq(teamMember.teamId, teamId)),
+    ).toHaveLength(1);
+  });
+
   it("puts the token in the invitation email, not in the answer", async () => {
     const workspace = await setUpWorkspace("mail");
     const email = emailFor("teammate");

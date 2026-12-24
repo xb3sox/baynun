@@ -51,10 +51,13 @@ export const consumeInvitationEmailLimit = async ({
     recipient,
   );
   if (allowed) return;
+  // A short wait is a limit that could not be checked, not the day's share:
+  // without the code the answer reads as "too many attempts, try again".
+  const isDailyLimit = (retryAfter ?? 0) > 60;
   throw new APIError(
     "TOO_MANY_REQUESTS",
     {
-      code: "INVITATION_EMAIL_LIMIT_REACHED",
+      ...(isDailyLimit && { code: "INVITATION_EMAIL_LIMIT_REACHED" }),
       message: "Too many invitation emails. Try again later.",
     },
     { "X-Retry-After": String(retryAfter ?? 1) },

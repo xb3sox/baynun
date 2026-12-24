@@ -97,6 +97,25 @@ export const undoMemberOverLimit = async ({
     if ((await countMembers(organizationId, tx)) <= limit) return false;
 
     await tx.delete(member).where(eq(member.id, id));
+    await tx
+      .update(invitation)
+      .set({ status: InvitationStatus.PENDING })
+      .where(eq(invitation.id, invitationId));
+
+    // Already a member before (their account email changed): they stay as they
+    // were, teams included.
+    const [earlier] = await tx
+      .select({ id: member.id })
+      .from(member)
+      .where(
+        and(
+          eq(member.organizationId, organizationId),
+          eq(member.userId, userId),
+        ),
+      )
+      .limit(1);
+    if (earlier) return true;
+
     const teams = tx
       .select({ id: team.id })
       .from(team)
@@ -127,10 +146,6 @@ export const undoMemberOverLimit = async ({
           eq(session.activeOrganizationId, organizationId),
         ),
       );
-    await tx
-      .update(invitation)
-      .set({ status: InvitationStatus.PENDING })
-      .where(eq(invitation.id, invitationId));
     return true;
   });
 };
