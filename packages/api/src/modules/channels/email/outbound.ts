@@ -351,7 +351,7 @@ function isRevoked(error: unknown): boolean {
  * error, or was never reached. Anything else (a timeout, a dropped
  * connection) may have been delivered.
  */
-function isRefused(error: unknown): boolean {
+export function isRefused(error: unknown): boolean {
   if (isMailboxProviderError(error)) {
     return error.status !== null && error.status >= 400 && error.status < 500;
   }

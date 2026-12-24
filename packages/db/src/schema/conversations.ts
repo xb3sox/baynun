@@ -450,7 +450,8 @@ export const message = pgTable(
     // Email outbox (appointment notices, issue #211): send attempts so far,
     // and when the next may start (UTC, database clock): the retry backoff,
     // or the lease of an attempt in flight. The sweep finds due rows through
-    // `message_pending_delivery_idx` (pending rows only).
+    // `message_pending_delivery_idx` (pending rows only). On a handoff's
+    // `system` message: the team's "customer is waiting" email (#1050).
     deliveryAttempts: integer().notNull().default(0),
     nextAttemptAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),
