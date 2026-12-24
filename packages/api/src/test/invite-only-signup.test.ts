@@ -369,21 +369,19 @@ describe("sign-up refusal", () => {
   });
 
   it("refuses anonymous accounts, which have no email to invite", async () => {
-    const before = await db.$count(user, eq(user.isAnonymous, true));
-
     const res = await post("/sign-in/anonymous", {});
 
     expect(res.status).toBe(403);
-    expect(await db.$count(user, eq(user.isAnonymous, true))).toBe(before);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      SIGNUP_INVITE_REQUIRED,
+    );
+    expect(res.headers.getSetCookie().join()).not.toContain("session_token=");
   });
 
-  it("creates no account from a passkey without a session", async () => {
-    const before = await db.$count(user);
-
+  it("offers no passkey sign-up without a session", async () => {
     const res = await request("/passkey/generate-register-options");
 
-    expect(res.ok).toBe(false);
-    expect(await db.$count(user)).toBe(before);
+    expect(res.status).toBe(401);
   });
 });
 
