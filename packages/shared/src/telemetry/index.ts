@@ -147,7 +147,7 @@ export const scrubTelemetryEvent = <T extends TelemetryEvent>(
 };
 
 const MAX_CAUSES = 5;
-const V8_FRAME = /^\s+at (?:.+ \()?[^()]+:\d+:\d+\)?$/;
+const V8_FRAME = /^\s+at (?:.+ \()?.+:\d+:\d+\)?$/;
 
 interface ErrorLike {
   name?: unknown;

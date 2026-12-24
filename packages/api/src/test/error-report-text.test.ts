@@ -137,6 +137,20 @@ describe("error reports from the server", () => {
     }
   });
 
+  // Next.js puts route groups, with their brackets, in server file names.
+  it("keep the frame of a page inside a route group", async () => {
+    const error = new Error(`Failed for ${NAME}`);
+    error.stack = [
+      `Error: Failed for ${NAME}`,
+      "    at page (/app/chunks/src_app_[locale]_(marketing)_page_tsx.js:1:20)",
+      "    at /app/chunks/src_app_(user)_settings_page_tsx.js:2:30",
+    ].join("\n");
+    const body = await report(error, "request");
+    expect(body).toContain("(marketing)_page_tsx.js");
+    expect(body).toContain("(user)_settings_page_tsx.js");
+    expect(body).not.toMatch(TYPED);
+  });
+
   it("keep the message the worker has already sanitized", async () => {
     const { captureException, flush } =
       await import("@workspace/monitoring-web/server");
