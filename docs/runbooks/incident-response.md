@@ -70,11 +70,13 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    DOMAIN=<domain>
    curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/health   # liveness: 200 {"status":"ok"}
    curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/ready    # database: 200, or 503 {"status":"unavailable"}
+   curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/worker-health   # worker: 200, or 503 {"status":"unavailable"}
    curl -sS -o /dev/null -w '%{http_code}\n' https://$DOMAIN/ar               # pages render
    ```
 
    `/api/health` green and `/api/ready` red means the database (step 5).
-   Both red means the web service (step 3).
+   Both red means the web service (step 3). Only `/api/worker-health` red
+   means the worker is stopped or stuck (step 4).
 
 3. **Web service: save the logs, then read them** (Vercel). Vercel Hobby
    keeps runtime logs for **1 hour** only (Pro: 1 day), so save them before
@@ -102,6 +104,8 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Baynun
 worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    stuck means the worker is not sweeping, or not running.
+   `Worker loop stuck; heartbeat withheld` names a loop that hangs: restart
+   the worker.
 
 5. **Database** (Supabase dashboard → project `baynun`):
    - **Paused?** A free project stops after 7 days without activity and
