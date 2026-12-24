@@ -137,6 +137,34 @@
             "success": "Organization slug updated successfully!"
           }
         }
+      },
+      "founding": {
+        "title": "Founding seat",
+        "taken": "{{taken}} of {{limit}} seats taken",
+        "loading": "Loading the founding seat",
+        "error": {
+          "title": "The founding seat could not be loaded",
+          "retry": "Try again"
+        },
+        "state": {
+          "none": "No seat. This store pays the list price.",
+          "granted": "Granted, not paid yet. This store sees the founding price at checkout.",
+          "reserved": "This store's open checkout holds a seat for up to a day. Grant it to keep the seat until the store pays.",
+          "used": "Paid. The founding price covers the {{plan}} plan until {{date}}. The seat is free again only after the subscription is canceled and fully refunded.",
+          "paying": "This store already pays for a plan, so it can't use a seat.",
+          "full": "All seats are taken. To give this store one, take back a seat that isn't paid yet.",
+          "closed": "The founding offer has ended, so no new seats can be given."
+        },
+        "grant": {
+          "action": "Grant a seat",
+          "success": "Founding seat granted."
+        },
+        "withdraw": {
+          "action": "Take back the seat",
+          "title": "Take back the founding seat?",
+          "description": "The store goes back to the list price. If it has a checkout open at the founding price, that checkout is closed.",
+          "success": "Founding seat taken back."
+        }
       }
     }
   },

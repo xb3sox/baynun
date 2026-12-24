@@ -5,6 +5,11 @@ export const checkoutSchema = z.object({
     id: z.string(),
   }),
   referenceId: z.string(),
+  /**
+   * The total the customer was shown, in minor units. It never sets the
+   * price: the provider refuses the checkout when it would charge another.
+   */
+  shownTotal: z.number().int().nonnegative().optional(),
   discount: z
     .object({
       code: z.string(),

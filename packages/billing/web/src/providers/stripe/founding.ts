@@ -9,6 +9,7 @@ import { logger } from "@workspace/shared/logger";
 
 import {
   FOUNDING_END_MARGIN_MS,
+  RESERVATION_TTL_MS,
   foundingSeatOf,
   planOfVariant,
   reserveFoundingCheckout,
@@ -39,7 +40,7 @@ export const FOUNDING_METADATA_KEY = "founding";
 export const TRUE_UP_METADATA_KEY = "founding_true_up";
 
 /** Stripe Checkout's longest session; a reservation is payable as long. */
-export const CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000;
+export const CHECKOUT_TTL_MS = RESERVATION_TTL_MS;
 
 /** Stripe refuses a session expiring sooner than 30 minutes (plus slack). */
 const MIN_CHECKOUT_TTL_MS = 31 * 60 * 1000;

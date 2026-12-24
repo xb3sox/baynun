@@ -19,9 +19,17 @@ export const moyasarServer = async (): Promise<
   Record<keyof typeof Server, unknown>
 > => {
   const { strategy } = await import("@workspace/billing-web/moyasar");
+  const { foundingSeatStatus, grantSeat, withdrawSeat } = await vi.importActual<
+    typeof Server
+  >("@workspace/billing-web/server");
   return {
+    foundingSeatStatus,
+    grantSeat,
+    withdrawSeat,
     webhookHandler: strategy.webhookHandler,
     checkout: strategy.checkout,
+    quotePlans: strategy.quotePlans,
+    closeFoundingCheckouts: strategy.closeFoundingCheckouts,
     getBillingPortal: strategy.getBillingPortal,
     provider: strategy.provider,
     updateSubscription: strategy.updateSubscription,

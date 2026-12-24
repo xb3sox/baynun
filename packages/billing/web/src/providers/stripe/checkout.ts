@@ -17,6 +17,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
+import { priceOf } from "../quote";
 import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
 import {
@@ -26,6 +27,7 @@ import {
   reserveStripeFounding,
   startStripeFoundingSeat,
 } from "./founding";
+import { bindStripeFounding } from "./founding-checkouts";
 import { toPaymentStatus } from "./mappers/to-billing-status";
 import { toCheckoutMode } from "./mappers/to-checkout-mode";
 import { getPriceIdByVariantId, toVariantId } from "./price";
@@ -79,6 +81,13 @@ const expireOpenSubscriptionCheckouts = async (customerId: string) => {
       await stripe().checkout.sessions.expire(session.id);
     }
   }
+};
+
+/** Never charge a price the customer was not shown (#1033). */
+const refuseChangedPrice = (): never => {
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: "billing:error.priceChanged",
+  });
 };
 
 const getCheckoutSession = async (sessionId: string) => {
@@ -178,6 +187,7 @@ export const checkout = async ({
   user,
   referenceId,
   variant: { id },
+  shownTotal,
   discount,
   redirect,
 }: CheckoutPayload & { user: BillingUser }) => {
@@ -234,6 +244,14 @@ export const checkout = async ({
       variant.model === BillingModel.RECURRING && "interval" in variant
         ? await reserveStripeFounding(referenceId, variant.id, variant.interval)
         : null;
+    if (
+      shownTotal !== undefined &&
+      (!("cost" in variant) ||
+        priceOf(variant.cost, variant.currency, !!founding).total !==
+          shownTotal)
+    ) {
+      refuseChangedPrice();
+    }
     const discounts = founding
       ? [{ coupon: foundingCouponId(founding.planId) }]
       : code
@@ -270,11 +288,29 @@ export const checkout = async ({
           }
         : {}),
       ...(discounts && { discounts }),
+      // The total compared below is final: an account default would add tax
+      // only once the customer gave an address.
+      ...(shownTotal !== undefined && { automatic_tax: { enabled: false } }),
       ...(founding && {
         expires_at: Math.ceil(founding.expiresAt.getTime() / 1000),
         metadata: { [FOUNDING_METADATA_KEY]: variant.id },
       }),
     });
+
+    const isAsShown =
+      shownTotal === undefined || session.amount_total === shownTotal;
+    if (
+      !isAsShown ||
+      (founding && !(await bindStripeFounding(referenceId, session.id)))
+    ) {
+      if (!isAsShown) {
+        logger.error(
+          `[stripe] price ${variant.id} charges ${session.amount_total}, not the ${shownTotal} shown; checkout refused`,
+        );
+      }
+      await stripe().checkout.sessions.expire(session.id);
+      refuseChangedPrice();
+    }
 
     return { url: session.url };
   } catch (e) {

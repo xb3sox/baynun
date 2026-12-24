@@ -9,6 +9,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -63,6 +64,29 @@ import type {
  * founding payment kept, releases it again.
  */
 
+/*
+ * Staff can also grant a seat by hand (#1033), with no store identity asked
+ * for. A grant is the same row, so it counts against the 50 at once and
+ * paying uses no second seat. It is a reservation held with no end
+ * (`reservedAt` = `GRANT_HELD_AT`): an abandoned or failed checkout does not
+ * release it, and each checkout gets a full invoice deadline. It ends when
+ * it is paid (then it is a started seat like any other), taken back, or the
+ * workspace is deleted.
+ */
+
+/** `reservedAt` of a granted seat not paid yet: it never goes stale. */
+const GRANT_HELD_AT = new Date("9999-12-31T00:00:00.000Z");
+
+/** `planId` of a granted seat until a checkout picks the plan. */
+const PLAN_NOT_CHOSEN = "none";
+
+/** Granted by staff and not paid yet. */
+export const isGrantedSeat = (seat: SelectFoundingSeat) =>
+  !seat.startsAt && seat.reservedAt.getTime() >= GRANT_HELD_AT.getTime();
+
+/** How long a checkout, and so its reservation, can be paid. */
+export const RESERVATION_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** A reservation outlives its invoice by this (a late webhook). */
 export const FOUNDING_RESERVATION_GRACE_MS = 60 * 60 * 1000;
 
@@ -112,16 +136,23 @@ export const isFoundingPeriod = (
   seat.planId === planId &&
   periodEndsAt.getTime() <= seat.endsAt.getTime() + FOUNDING_END_MARGIN_MS;
 
+interface StoreClaim {
+  /** The identity a seat is claimed with; null when none is proven. */
+  identityHash: string | null;
+  /** One of the store's identities is behind another workspace's seat. */
+  isHeld: boolean;
+}
+
 /**
- * The store identity a new seat is claimed with: one the workspace proved,
- * none of whose identities is behind another seat. Locks each identity
- * (sorted, so two claims cannot deadlock) until the transaction ends.
- * Null without a proven identity or when the store already holds a seat.
+ * The store identity a new seat is claimed with, and whether the store
+ * already holds a seat elsewhere. `lock` locks each identity (sorted, so two
+ * claims cannot deadlock) until the transaction ends.
  */
-const claimableIdentity = async (
+const readStoreClaim = async (
   tx: BillingTx,
   workspaceId: string,
-): Promise<string | null> => {
+  { lock }: { lock: boolean },
+): Promise<StoreClaim> => {
   const hashes = (
     await tx
       .select({ hash: storeIdentity.identityHash })
@@ -129,8 +160,8 @@ const claimableIdentity = async (
       .where(eq(storeIdentity.workspaceId, workspaceId))
       .orderBy(asc(storeIdentity.identityHash))
   ).map((row) => row.hash);
-  if (!hashes.length) return null;
-  for (const hash of hashes) {
+  if (!hashes.length) return { identityHash: null, isHeld: false };
+  for (const hash of lock ? hashes : []) {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`founding:${hash}`}, 0))`,
     );
@@ -157,7 +188,7 @@ const claimableIdentity = async (
       ),
     )
     .limit(1);
-  return held ? null : hashes[0]!;
+  return { identityHash: hashes[0] ?? null, isHeld: !!held };
 };
 
 /**
@@ -173,8 +204,28 @@ export const takeSeat = async (
 ): Promise<SelectFoundingSeat | null> => {
   const own = await foundingSeatOf(tx, workspaceId);
   if (own) return own;
-  const identityHash = await claimableIdentity(tx, workspaceId);
-  if (!identityHash) return null;
+  const { identityHash, isHeld } = await readStoreClaim(tx, workspaceId, {
+    lock: true,
+  });
+  if (!identityHash || isHeld) return null;
+  return insertSeat(tx, {
+    workspaceId,
+    identityHash,
+    planId,
+    reservedAt: now,
+  });
+};
+
+/** Inserts the lowest free seat, or returns the workspace's own; null: full. */
+const insertSeat = async (
+  tx: BillingTx,
+  values: {
+    workspaceId: string;
+    identityHash: string | null;
+    planId: string;
+    reservedAt: Date;
+  },
+): Promise<SelectFoundingSeat | null> => {
   // Each pass either inserts, finds its own row, or loses a seat to a
   // concurrent insert that committed; at most `stores` seats can be lost.
   for (let pass = 0; pass <= FOUNDING_OFFER.stores; pass += 1) {
@@ -193,21 +244,67 @@ export const takeSeat = async (
     if (!free) return null;
     const [row] = await tx
       .insert(foundingSeat)
-      .values({
-        seat: free,
-        workspaceId,
-        identityHash,
-        planId,
-        reservedAt: now,
-      })
+      .values({ seat: free, ...values })
       .onConflictDoNothing()
       .returning();
     if (row) return row;
-    const mine = await foundingSeatOf(tx, workspaceId);
+    const mine = await foundingSeatOf(tx, values.workspaceId);
     if (mine) return mine;
   }
   return null;
 };
+
+/**
+ * Unpaid seats nobody can pay for any more: a reservation whose invoice has
+ * expired, or a seat whose workspace was deleted.
+ */
+const isReleasable = (now: Date, invoiceTtlMs: number) =>
+  and(
+    isNull(foundingSeat.startsAt),
+    or(
+      isNull(foundingSeat.workspaceId),
+      lt(
+        foundingSeat.reservedAt,
+        new Date(now.getTime() - invoiceTtlMs - FOUNDING_RESERVATION_GRACE_MS),
+      ),
+    ),
+  );
+
+/**
+ * Frees the releasable seats (rows another transaction is changing are
+ * skipped, never waited on).
+ */
+const releaseStaleSeats = async (
+  tx: BillingTx,
+  now: Date,
+  invoiceTtlMs: number,
+) => {
+  const stale = await tx
+    .select({ seat: foundingSeat.seat })
+    .from(foundingSeat)
+    .where(isReleasable(now, invoiceTtlMs))
+    .for("update", { skipLocked: true });
+  if (!stale.length) return;
+  await tx.delete(foundingSeat).where(
+    and(
+      inArray(
+        foundingSeat.seat,
+        stale.map((row) => row.seat),
+      ),
+      isNull(foundingSeat.startsAt),
+    ),
+  );
+};
+
+/** Until when a checkout opened now on this unpaid seat can be paid. */
+const payableUntilOf = (
+  seat: SelectFoundingSeat,
+  now: Date,
+  invoiceTtlMs: number,
+) =>
+  new Date(
+    (isGrantedSeat(seat) ? now : seat.reservedAt).getTime() + invoiceTtlMs,
+  );
 
 /** How a new checkout is priced. */
 export interface FoundingQuote {
@@ -245,34 +342,7 @@ export const reserveFoundingCheckout = async (
   const planId = planOfVariant(variantId);
   if (!planId) return listPrice;
 
-  // Unpaid reservations whose invoice can no longer be paid free their seat
-  // (rows another checkout is releasing are skipped, never waited on).
-  const stale = await tx
-    .select({ seat: foundingSeat.seat })
-    .from(foundingSeat)
-    .where(
-      and(
-        isNull(foundingSeat.startsAt),
-        lt(
-          foundingSeat.reservedAt,
-          new Date(
-            now.getTime() - invoiceTtlMs - FOUNDING_RESERVATION_GRACE_MS,
-          ),
-        ),
-      ),
-    )
-    .for("update", { skipLocked: true });
-  if (stale.length) {
-    await tx.delete(foundingSeat).where(
-      and(
-        inArray(
-          foundingSeat.seat,
-          stale.map((row) => row.seat),
-        ),
-        isNull(foundingSeat.startsAt),
-      ),
-    );
-  }
+  await releaseStaleSeats(tx, now, invoiceTtlMs);
 
   const seat = await foundingSeatOf(tx, workspaceId);
   if (seat?.startsAt) {
@@ -286,7 +356,7 @@ export const reserveFoundingCheckout = async (
   if (seat) {
     // Reserved, not paid yet: the store may pick another plan, but the
     // reservation keeps its first time, and this invoice its deadline.
-    const payableUntil = new Date(seat.reservedAt.getTime() + invoiceTtlMs);
+    const payableUntil = payableUntilOf(seat, now, invoiceTtlMs);
     if (payableUntil.getTime() - now.getTime() < FOUNDING_MIN_PAYABLE_MS) {
       return listPrice;
     }
@@ -323,6 +393,16 @@ export const reserveFoundingCheckout = async (
     isFounding: true,
     payableUntil: new Date(taken.reservedAt.getTime() + invoiceTtlMs),
   };
+};
+
+/** The workspace's seat, locked until the transaction ends; null: none. */
+export const holdFoundingSeat = async (tx: BillingTx, workspaceId: string) => {
+  const [seat] = await tx
+    .select()
+    .from(foundingSeat)
+    .where(eq(foundingSeat.workspaceId, workspaceId))
+    .for("update");
+  return seat ?? null;
 };
 
 /** Binds the workspace's reservation to the checkout that holds it. */
@@ -378,7 +458,10 @@ export const releaseFoundingReservation = async (
     await tx.update(foundingSeat).set({ attemptId: other.id }).where(reserved);
     return;
   }
-  await tx.delete(foundingSeat).where(reserved);
+  // A granted seat stays: only staff take it back.
+  await tx
+    .delete(foundingSeat)
+    .where(and(reserved, lt(foundingSeat.reservedAt, GRANT_HELD_AT)));
 };
 
 /**
@@ -471,4 +554,199 @@ export const releaseRefundedFoundingSeat = async (
     `[moyasar] founding seat ${seat.seat} released: payment of ${attempt.id} refunded`,
   );
   return true;
+};
+
+/** Why a workspace is, or is not, offered the founding price. */
+export type FoundingReason =
+  /** Staff granted it a seat, not paid yet. */
+  | "granted"
+  /** It holds, or can claim, a seat by its proven store identity. */
+  | "eligible"
+  /** Its seat is paid: only periods of its plan inside the window count. */
+  | "used"
+  /** Seats are left, but it has none. */
+  | "none"
+  /** All seats are taken. */
+  | "full"
+  /** The offer has ended. */
+  | "closed";
+
+export interface FoundingPreview {
+  reason: FoundingReason;
+  /** The workspace's seat, unless a checkout would release it first. */
+  seat: SelectFoundingSeat | null;
+}
+
+const countTakenSeats = async (
+  tx: Pick<BillingTx, "$count">,
+  now: Date,
+  invoiceTtlMs: number,
+) => {
+  const [all, releasable] = [
+    await tx.$count(foundingSeat),
+    await tx.$count(foundingSeat, isReleasable(now, invoiceTtlMs)),
+  ];
+  return all - releasable;
+};
+
+/**
+ * What `reserveFoundingCheckout` would decide for the workspace now, without
+ * reserving, releasing or locking anything.
+ */
+export const previewFounding = async (
+  tx: BillingTx,
+  workspaceId: string,
+  { now, invoiceTtlMs }: { now: Date; invoiceTtlMs: number },
+): Promise<FoundingPreview> => {
+  const [seat = null] = await tx
+    .select()
+    .from(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.workspaceId, workspaceId),
+        // Written as "started or not stale": NOT over a null is null.
+        or(
+          isNotNull(foundingSeat.startsAt),
+          gte(
+            foundingSeat.reservedAt,
+            new Date(
+              now.getTime() - invoiceTtlMs - FOUNDING_RESERVATION_GRACE_MS,
+            ),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  if (seat?.startsAt) return { reason: "used", seat };
+  if (!isFoundingOfferOpen(now)) return { reason: "closed", seat };
+  if (seat) {
+    if (isGrantedSeat(seat)) return { reason: "granted", seat };
+    const left =
+      payableUntilOf(seat, now, invoiceTtlMs).getTime() - now.getTime();
+    return {
+      reason: left < FOUNDING_MIN_PAYABLE_MS ? "none" : "eligible",
+      seat,
+    };
+  }
+  if ((await countTakenSeats(tx, now, invoiceTtlMs)) >= FOUNDING_OFFER.stores) {
+    return { reason: "full", seat };
+  }
+  const { identityHash, isHeld } = await readStoreClaim(tx, workspaceId, {
+    lock: false,
+  });
+  return { reason: identityHash && !isHeld ? "eligible" : "none", seat };
+};
+
+/** Staff grant (#1033): what happened. */
+export type GrantSeatResult =
+  | "granted"
+  /** It already has one: nothing changed. */
+  | "already_granted"
+  /** Its seat is paid and running. */
+  | "used"
+  | "closed"
+  /** The same store holds a seat in another workspace. */
+  | "store_has_seat"
+  | "full";
+
+/**
+ * Grants the workspace a seat, inside the caller's transaction. The table
+ * bounds it like a checkout does (see the top of this file), so grants and
+ * checkouts racing for the last seat never give a 51st. The workspace's own
+ * unpaid reservation becomes the grant.
+ */
+export const grantSeat = async (
+  tx: BillingTx,
+  workspaceId: string,
+  now: Date,
+): Promise<GrantSeatResult> => {
+  const known = await foundingSeatOf(tx, workspaceId);
+  if (known?.startsAt) return "used";
+  if (known && isGrantedSeat(known)) return "already_granted";
+  if (!isFoundingOfferOpen(now)) return "closed";
+  await releaseStaleSeats(tx, now, RESERVATION_TTL_MS);
+  const { identityHash, isHeld } = await readStoreClaim(tx, workspaceId, {
+    lock: true,
+  });
+  if (isHeld) return "store_has_seat";
+  const seat = await insertSeat(tx, {
+    workspaceId,
+    identityHash,
+    planId: PLAN_NOT_CHOSEN,
+    reservedAt: GRANT_HELD_AT,
+  });
+  if (!seat) return "full";
+  if (isGrantedSeat(seat)) return "granted";
+  // Its own checkout reserved this seat: hold it as a grant from now on.
+  const held = await tx
+    .update(foundingSeat)
+    .set({ reservedAt: GRANT_HELD_AT })
+    .where(and(eq(foundingSeat.seat, seat.seat), isNull(foundingSeat.startsAt)))
+    .returning({ seat: foundingSeat.seat });
+  return held.length ? "granted" : "used";
+};
+
+/**
+ * Takes back a grant that is not paid yet. Holds the row until the caller's
+ * transaction ends: a payment starting the seat waits, then finds the seat
+ * gone, or still there if the caller rolled back.
+ */
+export const withdrawSeat = async (
+  tx: BillingTx,
+  workspaceId: string,
+): Promise<"withdrawn" | "used" | "not_granted"> => {
+  const [gone] = await tx
+    .delete(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.workspaceId, workspaceId),
+        isNull(foundingSeat.startsAt),
+        gte(foundingSeat.reservedAt, GRANT_HELD_AT),
+      ),
+    )
+    .returning({ seat: foundingSeat.seat });
+  if (gone) return "withdrawn";
+  const seat = await foundingSeatOf(tx, workspaceId);
+  return seat?.startsAt ? "used" : "not_granted";
+};
+
+export interface FoundingSeatStatus {
+  /** Staff granted a seat that is not paid yet. */
+  isGranted: boolean;
+  /** The seat is paid. */
+  isUsed: boolean;
+  /** Its own checkout holds a seat for now, with no grant. */
+  isReserved: boolean;
+  /** The plan and end of the founding price; null until paid. */
+  planId: string | null;
+  endsAt: Date | null;
+  /** Seats taken of `limit`, by a grant, an open checkout or a payment. */
+  taken: number;
+  limit: number;
+  /** New seats can still be given. */
+  isOpen: boolean;
+}
+
+/** The workspace's seat and the seats left, for the admin page. */
+export const foundingSeatStatus = async (
+  tx: BillingTx,
+  workspaceId: string,
+  now: Date,
+): Promise<FoundingSeatStatus> => {
+  const { seat } = await previewFounding(tx, workspaceId, {
+    now,
+    invoiceTtlMs: RESERVATION_TTL_MS,
+  });
+  const isUsed = !!seat?.startsAt;
+  const isGranted = !!seat && isGrantedSeat(seat);
+  return {
+    isGranted,
+    isUsed,
+    isReserved: !!seat && !isUsed && !isGranted,
+    planId: isUsed ? seat.planId : null,
+    endsAt: isUsed ? seat.endsAt : null,
+    taken: await countTakenSeats(tx, now, RESERVATION_TTL_MS),
+    limit: FOUNDING_OFFER.stores,
+    isOpen: isFoundingOfferOpen(now),
+  };
 };

@@ -213,6 +213,20 @@ export const billingRouter = new Hono()
       });
     },
   )
+  // The plan prices this workspace would pay now (#1033): for those who can
+  // buy a plan, decided from the workspace alone.
+  .get(
+    "/founding",
+    validate("query", getSummarySchema),
+    enforceAuth,
+    enforceAccessToReference(["create"]),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        await web.quotePlans(c.req.valid("query").referenceId ?? c.var.user.id),
+      );
+    },
+  )
   .post(
     "/checkout",
     validate("json", checkoutSchema),
