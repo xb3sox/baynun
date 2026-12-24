@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { getPricingPlans } from "~/modules/billing/pricing/plans";
+
 import {
   CLAIM_FEATURES,
   CLAIM_KEYS,
@@ -107,6 +109,7 @@ describe("claims registry", () => {
       pdplReviewed: false,
       hasCustomerProof: false,
       dataResidency: false,
+      orderStatusLive: false,
     });
   });
 
@@ -205,6 +208,55 @@ describe("claims registry", () => {
   });
 });
 
+/** The plans that show a feature under the given claims. */
+const plansListing = (feature: string, state: Claims) =>
+  getPricingPlans(undefined, state)
+    .filter((plan) => plan.features.includes(feature))
+    .map((plan) => plan.id);
+
+/** Owner decisions 2026-12-24: each plan lists what works on day one. */
+describe("plan features under the claims (#1032)", () => {
+  it("lists order status on no plan while its claim is off", () => {
+    expect(plansListing("ORDER_LOOKUP", claims)).toEqual([]);
+    expect(
+      plansListing("ORDER_LOOKUP", { ...allOn, orderStatusLive: false }),
+    ).toEqual([]);
+  });
+
+  it("lists order status on Starter and Growth once its claim is on", () => {
+    expect(
+      plansListing("ORDER_LOOKUP", { ...claims, orderStatusLive: true }),
+    ).toEqual(["starter", "growth"]);
+  });
+
+  it("lists appointment requests on every plan, whatever the claims", () => {
+    for (const state of [claims, allOn]) {
+      expect(plansListing("APPOINTMENTS", state)).toEqual([
+        "free",
+        "starter",
+        "growth",
+      ]);
+    }
+  });
+
+  it("sets Starter apart from Free by its limits", () => {
+    const launch = { ...claims, whatsappLive: false, orderStatusLive: false };
+    const [free, starter] = getPricingPlans(undefined, launch);
+    expect(starter?.features).toEqual(free?.features);
+    expect([starter?.monthlyConversations, starter?.members]).toEqual([500, 5]);
+  });
+
+  it.each(["ar", "en"])(
+    "sells appointments as no plan's own (%s)",
+    (locale) => {
+      const offenders = flatten(read(locale, "billing"))
+        .filter(([key]) => /^plan\..*\.description$/.test(key))
+        .filter(([, text]) => /appointment|موعد|مواعيد/i.test(text));
+      expect(offenders).toEqual([]);
+    },
+  );
+});
+
 /**
  * #911 (owner decision in #121): help and legal pages name no hosting country
  * or region while `dataResidency` is off. Marketing copy is covered above.
@@ -232,4 +284,43 @@ describe("hosting location in help and legal copy (#911)", () => {
       expect(lines).toEqual([]);
     },
   );
+});
+
+/** The hosting-location claims in a Markdown text, wrapped lines joined. */
+const hostingClaims = (text: string) =>
+  text
+    .replace(/\r?\n(?!\s*(?:\r?\n|[-*]\s|[#|>]|\d+\.))\s*/g, " ")
+    // Google's own name for the staging region, not a claim to customers.
+    .replaceAll("me-central2 (Dammam)", "me-central2")
+    .split("\n")
+    .filter((line) => CLAIM_PATTERNS.dataResidency.test(line));
+
+/**
+ * #1034: support replies are copied from `docs/runbooks`, so they follow the
+ * same rule. Wrapped lines are joined first: a claim may span two of them.
+ */
+describe("hosting location in runbooks (#1034)", () => {
+  const runbooks = new URL("../../../../docs/runbooks/", import.meta.url);
+
+  it
+    .skipIf(claims.dataResidency)
+    .each(readdirSync(runbooks).filter((file) => file.endsWith(".md")))(
+    "%s claims no hosting location",
+    (file) => {
+      expect(
+        hostingClaims(readFileSync(new URL(file, runbooks), "utf8")),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    "- **EN:** Primary data is hosted in Saudi Arabia. Providers that process\n  data outside the Kingdom are listed on our sub-processors page.",
+    "- **EN:** Primary data is hosted in\n  Saudi Arabia.",
+    "- **EN:** Your data is stored in Saudi Arabia.",
+    "- **AR:** تستضاف بياناتك في السعودية.",
+    "- **AR:** بياناتك مخزنة داخل المملكة.",
+    "- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون\n  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين.",
+  ])("fails on the old support answer: %s", (answer) => {
+    expect(hostingClaims(answer)).toHaveLength(1);
+  });
 });
