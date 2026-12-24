@@ -9,15 +9,16 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 
 ## Product
 
-| File                                                 | Purpose                                                          | Owner | Status    |
-| ---------------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
-| [PRD.md](../PRD.md)                                  | Product requirements: users, scope, success metrics              | Owner | current   |
-| [ROADMAP.md](../ROADMAP.md)                          | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
-| [DECISIONS.md](./DECISIONS.md)                       | Dated log of owner decisions and ADRs                            | Owner | current   |
-| [DESIGN.md](./DESIGN.md)                             | How the look is built in code: files, tokens, components         | Eng   | current   |
-| [BRAND.md](./BRAND.md)                               | Brand guide: message, voice, terms, colour, type, imagery        | Owner | current   |
-| [i18n glossary](../packages/i18n/GLOSSARY.md)        | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
-| [design/product-video.md](./design/product-video.md) | Product video storyboard and recording rules                     | Owner | current   |
+| File                                                       | Purpose                                                          | Owner | Status    |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
+| [PRD.md](../PRD.md)                                        | Product requirements: users, scope, success metrics              | Owner | current   |
+| [ROADMAP.md](../ROADMAP.md)                                | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
+| [LAUNCH.md](./LAUNCH.md) · [mockups](./launch/directions/) | Launch readiness, scope, order, risks and open owner decisions   | Owner | current   |
+| [DECISIONS.md](./DECISIONS.md)                             | Dated log of owner decisions and ADRs                            | Owner | current   |
+| [DESIGN.md](./DESIGN.md)                                   | How the look is built in code: files, tokens, components         | Eng   | current   |
+| [BRAND.md](./BRAND.md)                                     | Brand guide: message, voice, terms, colour, type, imagery        | Owner | current   |
+| [i18n glossary](../packages/i18n/GLOSSARY.md)              | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
+| [design/product-video.md](./design/product-video.md)       | Product video storyboard and recording rules                     | Owner | current   |
 
 ## Engineering
 

@@ -13,7 +13,8 @@ const DELETE_CONCURRENCY = 8;
  * knowledge uploads (`knowledge/router.ts`), chat attachments
  * (`chat/attachments.ts`) and the workspace logo (`lib/avatar.ts`).
  * `audit-exports/<id>/` is deliberately absent: the audit record outlives the
- * workspace. Nothing deletes those exports yet.
+ * workspace. The worker deletes each file after its retention period
+ * (`audit/retention.ts`).
  */
 export const workspaceStoragePrefixes = (workspaceId: string): string[] => [
   `${workspaceId}/sources/`,
