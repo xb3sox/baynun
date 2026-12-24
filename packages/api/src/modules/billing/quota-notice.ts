@@ -29,7 +29,7 @@ interface QuotaEmail {
 
 export interface QuotaNoticeInput {
   workspaceId: string;
-  /** Credits used this UTC month (`countMonthlyAgentCredits`). */
+  /** Credits used this UTC month (`countMonthlyUsage`). */
   used: number;
   /** The enforced monthly limit (plan allowance + active credits). */
   limit: number;

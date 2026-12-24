@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   index,
@@ -105,6 +105,8 @@ export const aiCostEvent = pgTable(
     workspaceId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    // Cleared, not cascaded, when the agent is deleted: spend is never given
+    // back (trigger `ai_cost_event_agent_deleted`, migration 0115).
     agentId: text().references(() => agent.id, { onDelete: "cascade" }),
     model: text().notNull(),
     promptTokens: integer().notNull(),
@@ -123,6 +125,36 @@ export const aiCostEvent = pgTable(
       t.estimatedCostUsd,
     ),
     index("ai_cost_event_agent_idx").on(t.agentId),
+  ],
+);
+
+/**
+ * Usage of deleted conversations and messages (issue #1026), so deleting
+ * content never gives quota back: the monthly counts add it to the live rows
+ * (`countMonthlyUsage`). Written only by database triggers (migration 0115),
+ * whichever path deletes. Counts per workspace and UTC month, nothing else:
+ * no text, and no contact, conversation, agent or exact time, so contact
+ * erase leaves it alone. It goes with the workspace.
+ */
+export const deletedUsage = pgTable(
+  "deleted_usage",
+  {
+    // Database default: the triggers insert these rows.
+    id: text()
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // The UTC month of the replies, `YYYY-MM`.
+    period: text().notNull(),
+    // Conversations the AI answered that month (0 for a lone message).
+    conversations: integer().notNull(),
+    // Credits of the deleted replies (may be fractional: rounded when read).
+    credits: numeric().notNull(),
+  },
+  (t) => [
+    index("deleted_usage_workspace_period_idx").on(t.workspaceId, t.period),
   ],
 );
 

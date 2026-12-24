@@ -55,6 +55,7 @@ import {
   customer,
   customStatus,
   dataSource,
+  deletedUsage,
   documentChunk,
   emailChannel,
   emailMailbox,
@@ -294,6 +295,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   embedding_migration_stage: ERASED,
   workspace_abuse_config: ERASED,
   ai_cost_event: ERASED,
+  // Usage of deleted content (#1026): counts per month, no contact data, so
+  // a contact erase leaves it; cascades from the workspace.
+  deleted_usage: ERASED,
   // A margin alert already sent for the workspace (#588), ids and a month
   // only: cascades from the workspace.
   ai_margin_alert: ERASED,
@@ -1401,6 +1405,12 @@ async function seedWorkspace(
     })
     .returning();
   t(aiCostEvent, cost!.id);
+
+  const [kept] = await db
+    .insert(deletedUsage)
+    .values({ workspaceId, period: "2026-12", conversations: 1, credits: "1" })
+    .returning();
+  t(deletedUsage, kept!.id);
 
   const [marginAlert] = await db
     .insert(aiMarginAlert)

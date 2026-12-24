@@ -11,7 +11,7 @@ import type {
 
 /**
  * The end of the quota period `at` falls in: the next UTC month start. The
- * monthly AI quota counts per UTC calendar month (`countMonthlyAgentCredits`),
+ * monthly AI quota counts per UTC calendar month (`countMonthlyUsage`),
  * so purchased credits last until that period ends (no rollover).
  */
 export const creditPeriodEnd = (at: Date) =>
