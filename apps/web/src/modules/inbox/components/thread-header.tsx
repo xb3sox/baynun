@@ -143,17 +143,9 @@ export function ThreadHeader({
   const now = useNow();
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-1 border-b px-1 lg:gap-2 lg:px-5">
-      <Link
-        href={backHref}
-        aria-label={t("inbox.back")}
-        className={
-          buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
-        }
-      >
-        <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
-      </Link>
-      <div className="flex min-w-0 flex-1 flex-col">
+    <ThreadBar backHref={backHref}>
+      {/* The name keeps some width; larger text moves the actions below it. */}
+      <div className="flex min-w-0 flex-1 basis-20 flex-col">
         <div className="flex min-w-0 items-center gap-2">
           <h2
             ref={titleRef}
@@ -230,7 +222,7 @@ export function ThreadHeader({
         ref={groupRef}
         role="group"
         aria-label={t("inbox.actionsLabel")}
-        className="flex shrink-0 items-center gap-1 lg:gap-2"
+        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 lg:gap-2"
       >
         {layout.primary ? (
           <Button
@@ -371,6 +363,42 @@ export function ThreadHeader({
           onClose={() => setSavingCase(false)}
         />
       ) : null}
+    </ThreadBar>
+  );
+}
+
+/**
+ * The bar over a conversation in every state (#1058). On narrow screens it has
+ * the only way back to the list, so it also shows while the conversation loads
+ * and when it cannot be shown. One 64 px row; larger text may wrap it.
+ */
+export function ThreadBar({
+  backHref,
+  className,
+  children,
+}: {
+  backHref: string;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <header
+      className={cn(
+        "flex min-h-16 shrink-0 flex-wrap items-center gap-1 border-b px-1 lg:gap-2 lg:px-5",
+        className,
+      )}
+    >
+      <Link
+        href={backHref}
+        aria-label={t("inbox.back")}
+        className={
+          buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
+        }
+      >
+        <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+      </Link>
+      {children}
     </header>
   );
 }

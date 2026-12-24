@@ -38,7 +38,7 @@ import { Notice } from "./notice";
 import { ThreadPresence } from "./presence-indicator";
 import { useAnnounce, useInboxShortcuts } from "./shortcuts";
 import { TemplateComposer } from "./template-composer";
-import { ThreadHeader } from "./thread-header";
+import { ThreadBar, ThreadHeader } from "./thread-header";
 
 import type { CollisionCheck } from "../lib/api";
 import type { ReplyBaseline } from "../lib/collision";
@@ -350,6 +350,7 @@ export function Thread({
     const notFound = gone;
     return (
       <div className="flex flex-1 flex-col">
+        <ThreadBar backHref={backHref} className="lg:hidden" />
         <Notice
           title={
             notFound ? t("inbox.thread.notFoundTitle") : t("inbox.thread.error")
@@ -382,7 +383,9 @@ export function Thread({
   }
 
   if (!conversation) {
-    return <ThreadSkeleton label={t("inbox.thread.label")} />;
+    return (
+      <ThreadSkeleton label={t("inbox.thread.label")} backHref={backHref} />
+    );
   }
 
   const busy = action.isPending || assign.isPending;
@@ -416,7 +419,9 @@ export function Thread({
       />
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* With very large text the reply box can outgrow a phone: this column
+            then scrolls, and the messages keep some height. */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div
             ref={scrollRef}
             role="log"
@@ -432,7 +437,7 @@ export function Thread({
                 el.scrollHeight - el.scrollTop - el.clientHeight <
                 STICK_TO_BOTTOM_PX;
             }}
-            className="focus-visible:outline-ring relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid md:gap-4 lg:px-5 lg:py-4"
+            className="focus-visible:outline-ring relative flex min-h-[min(12rem,30dvh)] flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid md:gap-4 lg:px-5 lg:py-4"
           >
             {messagesQuery.isError ? (
               <Notice
@@ -573,14 +578,22 @@ export function Thread({
   );
 }
 
-function ThreadSkeleton({ label }: { label: string }) {
+function ThreadSkeleton({
+  label,
+  backHref,
+}: {
+  label: string;
+  backHref: string;
+}) {
   return (
-    <div role="status" aria-label={label} className="flex flex-1 flex-col">
-      <div className="flex h-16 flex-col justify-center gap-2 border-b px-5">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-      <div className="flex-1 p-4">
+    <div className="flex flex-1 flex-col">
+      <ThreadBar backHref={backHref}>
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      </ThreadBar>
+      <div role="status" aria-label={label} className="flex-1 p-4">
         <MessagesSkeleton />
       </div>
     </div>

@@ -152,7 +152,7 @@ function InboxShell({
     <div
       data-inbox-root
       data-inbox-thread={selectedId ? "" : undefined}
-      className="bg-background relative flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-80 w-full overflow-hidden data-inbox-thread:max-md:h-[calc(100dvh-var(--banner-height,0px))] md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))] md:rounded-b-xl"
+      className="bg-background relative flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-80 w-full overflow-hidden [--below-offline:max(var(--offline-height,0px)-var(--banner-height,0px),0px)] data-inbox-thread:max-md:mt-(--below-offline) data-inbox-thread:max-md:h-[calc(100dvh-var(--banner-height,0px)-var(--below-offline))] md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))] md:rounded-b-xl"
     >
       <aside
         aria-label={t("inbox.listLabel")}

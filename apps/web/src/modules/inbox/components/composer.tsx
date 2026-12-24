@@ -27,6 +27,7 @@ import {
   MAX_TELEGRAM_IMAGE_URL_CHARS,
   validateTelegramExtras,
 } from "~/modules/channels/lib/telegram";
+import { usePublishedHeight } from "~/modules/common/use-published-height";
 
 import { inbox } from "../lib/api";
 import {
@@ -347,9 +348,11 @@ export function Composer({
   // The template picker is its own form: never nest it in the reply form,
   // and never let its submit reach the reply handler.
   const Container = templateOnly ? "div" : "form";
+  // Notices stay above the box, however tall the reply is.
+  const heightRef = usePublishedHeight("--composer-height");
   const audience = (
     <div
-      className="bg-muted flex w-fit gap-1 rounded-lg p-0.5"
+      className="bg-muted flex w-fit max-w-full flex-wrap gap-1 rounded-lg p-0.5"
       role="group"
       aria-label={
         t("inbox.composer.replyLabel") + " / " + t("inbox.composer.noteToggle")
@@ -361,7 +364,8 @@ export function Composer({
           type="button"
           variant="ghost"
           className={cn(
-            "h-8 px-3 text-sm",
+            // Grows with the text; both keep their full label.
+            "h-auto min-h-8 max-w-full px-3 py-1 text-sm whitespace-normal",
             mode === target && "bg-background text-primary shadow-xs",
             note && target === "note" && "text-warning",
           )}
@@ -386,6 +390,7 @@ export function Composer({
   return (
     <>
       <Container
+        ref={heightRef}
         // Browsing ends when focus leaves the composer and its picker, not when
         // it moves between them (Shift+Tab to "Manage replies", Retry).
         onBlur={(e: React.FocusEvent) => {
@@ -405,7 +410,7 @@ export function Composer({
               }
         }
         className={cn(
-          "flex flex-col gap-2 border-t px-3 pt-2 pb-3 lg:px-6 lg:pt-3 lg:pb-4",
+          "flex shrink-0 flex-col gap-2 border-t px-3 pt-2 pb-3 lg:px-6 lg:pt-3 lg:pb-4",
         )}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

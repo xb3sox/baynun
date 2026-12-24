@@ -34,11 +34,12 @@ export default async function LocaleLayout({
       <Providers locale={locale}>
         <OfflineBanner />
         {children}
-        {/* Above the reply box while an inbox conversation is open (#1058). */}
+        {/* Above the reply box of an open inbox conversation (#1058). */}
         <Toaster
           viewport={{
             "aria-label": t("common:notifications"),
-            className: "in-[body:has([data-inbox-thread])]:bottom-44",
+            className:
+              "bottom-[min(calc(var(--composer-height,0px)+1rem),calc(100dvh-8rem))]",
           }}
         />
       </Providers>
