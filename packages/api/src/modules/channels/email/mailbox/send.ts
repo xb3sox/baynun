@@ -14,7 +14,7 @@ import { isMailboxOAuthEnabled } from "./config";
 import { buildReplyMime } from "./mail-api";
 import { mailboxProviderError } from "./providers";
 
-import type { EmailSender } from "../service";
+import type { EmailSender } from "../outbound";
 import type { MailboxRuntime } from "./clients";
 
 /**

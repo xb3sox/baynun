@@ -52,7 +52,7 @@ Abbreviations:
 | C12 | M `pricing.body`, `faq.price.a`; `/pricing` cards + JSON-LD; L terms:17; compare data | Paid plans cost SAR 149 / 449 vs "prices aren't final yet"                           | These contradict each other. `IS_PRICING_PUBLISHED = false` (noindex), yet `/pricing` renders prices and its JSON-LD emits offers; `llms.txt` hides them | OWNER                                        |
 | C13 | M `pricing.founding`                                                                  | Founding 50: 50% off for 24 months "with the plan's limits locked as they are today" | The price is locked (`founding_seat.planId`, `moyasar/founding.ts`). The limits are **not**: `PLAN_ENTITLEMENTS` is global, with no snapshot per seat    | FIXED (limits clause removed); OWNER (offer) |
 | C14 | B `plan.starter.badge`                                                                | "Most popular" / «الأكثر طلبًا»                                                      | No customers yet (`hasCustomerProof: false`). Now "Recommended" / «ننصح بها»                                                                             | FIXED                                        |
-| C15 | B `feature.orderLookup/analytics/appointments`                                        | Shown as paid-plan features                                                          | Not gated by plan in code (order lookup in `chat/service.ts`, the overview router, the appointments module)                                              | OWNER                                        |
+| C15 | B `feature.orderLookup/analytics/appointments`                                        | Shown as paid-plan features                                                          | Appointments: on every plan. Order status: hidden while `orderStatusLive` is off (#1032). Analytics: not gated by plan in code (#1077)                   | FIXED; OWNER (analytics)                     |
 | C16 | B `feature.whatsapp`; M `metaFees`                                                    | WhatsApp on plans; Meta fees at cost                                                 | Hidden while `whatsappLive` is off (`plans.ts`, `pricing/page.tsx`)                                                                                      | PASS                                         |
 | C33 | D `billing-and-plans` description                                                     | "pay for a plan in SAR"                                                              | `PAID_CHECKOUT_ENABLED = false`, `paymentsLive = false`                                                                                                  | FIXED                                        |
 | C34 | L terms:19                                                                            | "Paid plans renew automatically… payment taken in advance"                           | Wrong mechanism: Moyasar renewal is an invoice the customer pays (`moyasar/renewal.ts`); unpaid plans drop to Free                                       | FIXED                                        |
@@ -106,8 +106,8 @@ Abbreviations:
    for each seat. The comment on `FOUNDING_OFFER` in
    `packages/billing/shared/src/config/index.ts` still says the quota is locked;
    align it with the decision.
-4. **Plan features (C15):** gate order lookup, analytics and appointments by
-   plan, or list them on Free.
+4. **Plan features (C15):** decided 2026-12-24: appointment requests on every
+   plan. Enforcing the rest of the plan table is #1077.
 5. **Counsel (C22, C27, C29, C30, C36):** PDPL wording, transfer basis and
    breach timelines; retention and backup periods; no-training terms from each
    AI provider; the final vendor list; refund terms.

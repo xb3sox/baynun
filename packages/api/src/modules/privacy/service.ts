@@ -190,6 +190,8 @@ export async function eraseContact(input: {
       .select({ id: conversation.id })
       .from(conversation)
       .where(contactConversations(workspaceId, locked))
+      // In id order, as `eraseEventSends` locks them (#1026).
+      .orderBy(conversation.id)
       .for("update");
     const lockedConversationIds = conversations.map((row) => row.id);
 
@@ -340,6 +342,7 @@ export async function eraseContact(input: {
           inArray(appointmentRequest.id, appointmentIds),
         ),
       );
+    // Never delete its messages first: the conversation's count (#1026) is lost.
     await tx
       .delete(conversation)
       .where(

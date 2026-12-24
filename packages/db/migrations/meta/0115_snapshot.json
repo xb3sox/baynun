@@ -1,5 +1,5 @@
 {
-  "id": "2bf11f10-815f-481f-8cfd-9c3e4df59d62",
+  "id": "588df800-f7d6-44ec-93b6-b96f74e1390c",
   "prevId": "61ba5cbe-d3e9-447e-8b4f-ad95208a16c7",
   "version": "7",
   "dialect": "postgresql",
@@ -10969,12 +10969,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "unresolved_inquiry_status",
@@ -11052,21 +11046,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "unresolved_inquiry_contact_idx": {
-          "name": "unresolved_inquiry_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11102,19 +11081,6 @@
           "tableTo": "conversation",
           "columnsFrom": [
             "last_conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "unresolved_inquiry_contact_id_contact_id_fk": {
-          "name": "unresolved_inquiry_contact_id_contact_id_fk",
-          "tableFrom": "unresolved_inquiry",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
           ],
           "columnsTo": [
             "id"
@@ -12437,12 +12403,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "read_at": {
           "name": "read_at",
           "type": "timestamp",
@@ -12484,21 +12444,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "notification_contact_idx": {
-          "name": "notification_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -12513,19 +12458,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "notification_contact_id_contact_id_fk": {
-          "name": "notification_contact_id_contact_id_fk",
-          "tableFrom": "notification",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -12833,12 +12765,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "outbox_event_status",
@@ -12977,21 +12903,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "outbox_event_contact_idx": {
-          "name": "outbox_event_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -13019,19 +12930,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbox_event_contact_id_contact_id_fk": {
-          "name": "outbox_event_contact_id_contact_id_fk",
-          "tableFrom": "outbox_event",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -16181,6 +16079,31 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.worker_heartbeat": {
+      "name": "worker_heartbeat",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "beat_at": {
+          "name": "beat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.workspace_abuse_config": {
       "name": "workspace_abuse_config",
       "schema": "",
@@ -17057,12 +16980,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "tool_invocation_status",
@@ -17181,21 +17098,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "tool_invocation_contact_idx": {
-          "name": "tool_invocation_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -17244,19 +17146,6 @@
           "tableTo": "conversation",
           "columnsFrom": [
             "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "tool_invocation_contact_id_contact_id_fk": {
-          "name": "tool_invocation_contact_id_contact_id_fk",
-          "tableFrom": "tool_invocation",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
           ],
           "columnsTo": [
             "id"

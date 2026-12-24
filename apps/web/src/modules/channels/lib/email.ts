@@ -34,7 +34,7 @@ export function buildEmailInboundUrl(publicUrl: string, token: string): string {
   return `${publicUrl.trim().replace(/\/+$/, "")}${EMAIL_INBOUND_PATH}${token}`;
 }
 
-/** `metadata.email` of an AI reply (draft, sending or sent), if any. */
+/** `metadata.email` of an AI or staff reply (draft, sending or sent), if any. */
 export function emailReplyOf(metadata: unknown): EmailReply | null {
   const email = (metadata as { email?: Record<string, unknown> } | null)?.email;
   const state = email?.state;

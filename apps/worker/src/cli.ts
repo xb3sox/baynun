@@ -2,6 +2,7 @@ import "@workspace/api/startup-guard";
 // Next: points DATABASE_URL at the unpooled URL before any client opens (#135).
 import "./database-url";
 import { setOtelServiceName } from "@workspace/api/lib/otel";
+import { recordWorkerHeartbeat } from "@workspace/api/worker-heartbeat";
 import { checkPgvectorVersion } from "@workspace/db/pgvector";
 import { db } from "@workspace/db/server";
 import { captureException, flush } from "@workspace/monitoring-web/server";
@@ -57,6 +58,7 @@ async function main() {
     drainTimeoutMs: drainTimeoutFromEnv(),
     closePool: () => db.$client.end({ timeout: 5 }),
     flushErrors: errorTracking.flush,
+    recordHeartbeat: recordWorkerHeartbeat,
   });
   logger.info({ exitCode }, "Baynun ingestion worker stopped");
   // A job stuck past the drain deadline would keep the process alive.

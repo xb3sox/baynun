@@ -162,6 +162,7 @@ const TABLES: Record<string, string> = {
   chatwoot_mapping: IDS_ONLY,
   conversation_label: IDS_ONLY,
   conversation_sla: IDS_ONLY,
+  deleted_usage: IDS_ONLY,
   helpdesk_ticket: IDS_ONLY,
   message_source: "quotes the workspace's knowledge",
   notification_read: IDS_ONLY,
@@ -175,6 +176,7 @@ const TABLES: Record<string, string> = {
   whatsapp_event_send: IDS_ONLY,
   whatsapp_opt_out: "ids and the keyword; goes with the contact",
   whatsapp_send_job: IDS_ONLY,
+  worker_heartbeat: IDS_ONLY,
   audit_event: "kept: append-only record, written without personal data",
   embedding_migration_stage: IDS_ONLY,
 
@@ -743,6 +745,7 @@ describe("Issue #1027: nothing of an erased contact is left", () => {
       "chatwoot_mapping.chatwoot_conversation_id",
       "chatwoot_mapping.chatwoot_inbox_id",
       "conversation_sla.policy_name",
+      "deleted_usage.period",
       "helpdesk_ticket.external_ticket_id",
       "quota_notice.period",
       "quota_notice.workspace_id",

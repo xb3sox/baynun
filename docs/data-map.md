@@ -85,6 +85,17 @@ measured against.
   bucket keeps old object versions after a delete; keep versioning off or
   add a lifecycle rule for `workspaces/*/conversations/`.
 
+### Usage kept after a delete (issue #1026)
+
+- A deleted conversation (retention sweep, contact erase, agent delete)
+  leaves one `deleted_usage` row per month the AI replied in: workspace,
+  UTC month, 0 or 1 conversations, credits. No text, no contact,
+  conversation, visitor or agent id, no exact time, so it is not personal
+  data: erase and retention leave it, and it is not in the export.
+- AI usage events (`ai_cost_event`) hold model, tokens and cost only. They
+  outlive the agent, without its id.
+- Both go with the workspace.
+
 ### Phone calls (issues #526, #529)
 
 - Transcript: each caller utterance and agent reply is a message of the
@@ -170,7 +181,7 @@ Kept on purpose:
   details, an untrusted email) connects it to them, and so does a segment
   that only has their name inside its own name. Staff can save the
   phone or email on the contact before the erase: it then counts as verified.
-- Not found either: rows whose chat was deleted before migration 0115 have no
+- Not found either: rows whose chat was deleted before migration 0117 have no
   contact id, so only a phone or email in their text finds them. A contact
   erased before #1027 answers `alreadyErased`; its leftovers are not searched
   again.

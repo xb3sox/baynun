@@ -170,14 +170,17 @@ Follow section 3 before replying.
 
 ### 14. Where is my data stored, and is it used to train AI? (`privacy-and-data`)
 
-- **EN:** Primary data is hosted in Saudi Arabia. Providers that process
-  data outside the Kingdom are listed on our sub-processors page. Under our
-  agreement with our AI provider, the questions and knowledge excerpts we
-  send are not used to train their models. Guide: `<link>`
-- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون
-  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين. وبموجب اتفاقنا
-  مع مزود الذكاء الاصطناعي، لا تُستخدم الأسئلة ومقتطفات المعرفة التي نرسلها
-  لتدريب نماذجه. الدليل: `<link>`
+- **EN:** We don't offer data hosting inside Saudi Arabia today, and we
+  haven't published where customer data is hosted yet. Some providers process
+  data outside the Kingdom; they are listed on our sub-processors page. Under
+  our agreement with OpenAI, our default AI provider, the questions and
+  knowledge excerpts we send are not used to train its models. Guide:
+  `<link>`
+- **AR:** لا نوفر استضافة البيانات داخل السعودية اليوم، ولم ننشر بعد مكان
+  استضافة بيانات العملاء. بعض المزودين يعالجون البيانات خارج المملكة، وهم
+  مذكورون في صفحة المعالجين الفرعيين. وبموجب اتفاقنا مع OpenAI، مزود الذكاء
+  الاصطناعي الافتراضي، لا تُستخدم الأسئلة ومقتطفات المعرفة التي نرسلها
+  لتدريب نماذجها. الدليل: `<link>`
 
 ### 15. A customer asked us to delete their data (`customer-data`)
 

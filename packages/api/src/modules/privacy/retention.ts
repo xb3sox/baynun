@@ -320,6 +320,7 @@ export async function sweepExpiredConversations(
       held = eligible.filter((id) => !deletable.includes(id) && !kept.has(id));
       if (deletable.length > 0) {
         await keepContactLinks(tx, chats);
+        // Never delete its messages first: the conversation's count (#1026) is lost.
         deletedRows.push(
           ...(await tx
             .delete(conversation)
