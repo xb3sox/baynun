@@ -141,12 +141,12 @@ The indigo band uses `--stage-indigo` with `--stage-indigo-ink`, flat, without t
 **Older surfaces, still in code.** They are not part of the approved direction. Do not
 use them in new work. #1056 and #1057 replace or remove them.
 
-| Surface                                     | Where it still runs                                 |
-| ------------------------------------------- | --------------------------------------------------- |
-| `.night`                                    | landing Saudi section, sign-in side panel           |
-| `--glow`                                    | agent avatar in the sample chats                    |
-| `.stage` lattice and grain, `stage-saffron` | landing scenes                                      |
-| `.paper`                                    | defined for light parts on the night; check for use |
+| Surface                    | Where it still runs                       |
+| -------------------------- | ----------------------------------------- |
+| `.night`                   | landing Saudi section, sign-in side panel |
+| `--glow`                   | agent avatar in the sample chats          |
+| `.stage` lattice and grain | landing closing band                      |
+| `stage-saffron`, `.paper`  | no use left in the web app                |
 
 Defined in `packages/ui/shared/src/styles/themes/brand.css`. Text directly on a
 `stage-saffron` pattern line falls to 4.33:1 in light, so keep only large or bold text there.
