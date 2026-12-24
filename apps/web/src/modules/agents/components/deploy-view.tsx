@@ -22,6 +22,15 @@ import { FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  Modal,
+  ModalClose,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@workspace/ui-web/modal";
 import { RadioGroup, RadioGroupItem } from "@workspace/ui-web/radio-group";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
@@ -37,6 +46,7 @@ import { toast } from "@workspace/ui-web/toast";
 import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
+import { isolate } from "~/modules/common/records/format";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
@@ -49,8 +59,10 @@ import {
   buildHostedChatUrl,
   DEPLOY_CHANNELS,
   deployChannelFromHash,
+  isDomainAllowed,
   isValidDomain,
   normalizeDomainInput,
+  siteDomain,
 } from "../lib/deploy";
 import {
   addAgentDomain,
@@ -59,6 +71,7 @@ import {
   fetchAgentDomains,
   removeAgentDomain,
 } from "../lib/domains-api";
+import { fetchSources, sourcesKey } from "../lib/knowledge-api";
 import {
   DEFAULT_PRE_CHAT_SETTING,
   hasEnabledField,
@@ -72,9 +85,11 @@ import { DeployChannelsCard } from "./deploy-channels-card";
 import { IdentityVerificationCard } from "./identity-verification-card";
 
 import type { DeployChannel } from "../lib/deploy";
-import type { DomainErrorKey } from "../lib/domains-api";
+import type { AllowedDomains, DomainErrorKey } from "../lib/domains-api";
 import type { PreChatKey, PreChatSetting } from "../lib/pre-chat";
 import type { ReactNode } from "react";
+
+type AllowedDomain = AllowedDomains["domains"][number];
 
 const GUIDES = [
   "html",
@@ -120,12 +135,40 @@ export function CodeBlock({ code, label }: { code: string; label: string }) {
   );
 }
 
+const agentDomainsQuery = (orgId: string, agentId: string) => ({
+  queryKey: agentDomainsKey(orgId, agentId),
+  enabled: !!orgId && !!agentId,
+  queryFn: () => fetchAgentDomains(orgId, agentId),
+});
+
+/**
+ * Without an allowed address the widget is refused on every site (#1051).
+ * `site` is the address to add, when the agent has read the owner's website.
+ */
+function useMissingAddress(orgId: string, agentId: string) {
+  const domains = useQuery(agentDomainsQuery(orgId, agentId));
+  const isMissing = domains.data?.domains.length === 0;
+  const sources = useQuery({
+    queryKey: sourcesKey(orgId, agentId),
+    enabled: isMissing,
+    queryFn: () => fetchSources(orgId, agentId),
+  });
+  if (!isMissing) return { isMissing, site: null };
+  const seedUrl = sources.data?.find(({ type }) => type === "url")?.metadata
+    ?.seedUrl;
+  return {
+    isMissing,
+    site: typeof seedUrl === "string" ? siteDomain(seedUrl) : null,
+  };
+}
+
 function WidgetStatus({ orgId, agentId }: { orgId: string; agentId: string }) {
   const { t, i18n } = useTranslation("dashboard");
   const query = useQuery(widgetActivityQuery(orgId, agentId));
 
   const last = query.data?.lastConversationAt ?? null;
   const embed = query.data?.embed ?? null;
+  const { isMissing, site } = useMissingAddress(orgId, agentId);
 
   return (
     <div className="flex flex-col gap-3">
@@ -140,7 +183,15 @@ function WidgetStatus({ orgId, agentId }: { orgId: string; agentId: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <div>
-              {embed ? (
+              {isMissing ? (
+                <Badge variant="warning">
+                  {site
+                    ? t("agents.deploy.statusAddressMissingNamed", {
+                        domain: isolate(site),
+                      })
+                    : t("agents.deploy.statusAddressMissing")}
+                </Badge>
+              ) : embed ? (
                 <Badge variant="success">
                   {t("agents.deploy.statusLive", {
                     domain: embedDomain(embed.origin),
@@ -160,11 +211,13 @@ function WidgetStatus({ orgId, agentId }: { orgId: string; agentId: string }) {
               )}
             </div>
             <p className="text-muted-foreground text-sm">
-              {embed
-                ? t("agents.deploy.statusLiveHint")
-                : last
-                  ? t("agents.deploy.statusDetectedHint")
-                  : t("agents.deploy.statusNotDetectedHint")}
+              {isMissing
+                ? t("agents.deploy.statusAddressMissingHint")
+                : embed
+                  ? t("agents.deploy.statusLiveHint")
+                  : last
+                    ? t("agents.deploy.statusDetectedHint")
+                    : t("agents.deploy.statusNotDetectedHint")}
             </p>
           </div>
           <Button
@@ -184,33 +237,32 @@ function WidgetStatus({ orgId, agentId }: { orgId: string; agentId: string }) {
   );
 }
 
-function DomainsCard({
+/** The addresses the widget may open on: the step before the code (#1051). */
+function AllowedAddresses({
   orgId,
   agentId,
   canEdit,
-  roleKnown,
 }: {
   orgId: string;
   agentId: string;
   canEdit: boolean;
-  roleKnown: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
-  const [value, setValue] = useState("");
+  // Null until the owner types: the field then offers the site they added.
+  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<DomainErrorKey | null>(null);
+  const [removing, setRemoving] = useState<AllowedDomain | null>(null);
+  const { site } = useMissingAddress(orgId, agentId);
+  const value = typed ?? site ?? "";
   const queryKey = agentDomainsKey(orgId, agentId);
 
-  const query = useQuery({
-    queryKey,
-    enabled: !!orgId && !!agentId,
-    queryFn: () => fetchAgentDomains(orgId, agentId),
-  });
+  const query = useQuery(agentDomainsQuery(orgId, agentId));
 
   const addMutation = useMutation({
     mutationFn: (domain: string) => addAgentDomain(orgId, agentId, domain),
     onSuccess: async () => {
-      setValue("");
+      setTyped(null);
       setError(null);
       toast.add({ title: t("agents.deploy.domainAdded"), type: "success" });
       await queryClient.invalidateQueries({ queryKey });
@@ -224,6 +276,7 @@ function DomainsCard({
     mutationFn: (domainId: string) =>
       removeAgentDomain(orgId, agentId, domainId),
     onSuccess: async () => {
+      setRemoving(null);
       toast.add({ title: t("agents.deploy.domainRemoved"), type: "success" });
       await queryClient.invalidateQueries({ queryKey });
     },
@@ -251,100 +304,155 @@ function DomainsCard({
   const errorId = "deploy-domain-error";
 
   return (
-    <Card>
-      <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-heading font-semibold">
-          {t("agents.deploy.domainsTitle")}
-        </h3>
-        <CardDescription>
-          {t("agents.deploy.domainsDescription")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
-        {query.isPending ? (
-          <Skeleton className="h-16 w-full" />
-        ) : query.isError ? (
-          <ErrorRow
-            message={t("agents.deploy.loadError")}
-            onRetry={() => void query.refetch()}
-          />
-        ) : query.data.domains.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("agents.deploy.domainsEmpty")}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {query.data.domains.map((item) => (
-              <li
-                key={item.id}
-                className="bg-muted/60 flex items-center justify-between gap-3 rounded-lg p-2 ps-3"
-              >
-                <code dir="ltr" className="font-mono text-sm break-all">
-                  {item.domain}
-                </code>
-                {canEdit && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("agents.deploy.removeDomain", {
-                      domain: item.domain,
-                    })}
-                    disabled={removeMutation.isPending}
-                    onClick={() => removeMutation.mutate(item.id)}
-                  >
-                    <Icons.Trash aria-hidden="true" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="flex flex-col gap-4">
+      <p className="text-muted-foreground text-sm">
+        {t("agents.deploy.domainsDescription")}
+      </p>
+      {query.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : query.isError ? (
+        <ErrorRow
+          message={t("agents.deploy.loadError")}
+          onRetry={() => void query.refetch()}
+        />
+      ) : query.data.domains.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {t("agents.deploy.domainsEmpty")}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {query.data.domains.map((item) => (
+            <li
+              key={item.id}
+              className="bg-muted/60 flex items-center justify-between gap-3 rounded-lg p-2 ps-3"
+            >
+              <code dir="ltr" className="font-mono text-sm break-all">
+                {item.domain}
+              </code>
+              {canEdit && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("agents.deploy.removeDomain", {
+                    domain: item.domain,
+                  })}
+                  onClick={() => setRemoving(item)}
+                >
+                  <Icons.Trash aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
-        {canEdit ? (
-          <form onSubmit={submit} noValidate className="flex flex-col gap-2">
-            <Label htmlFor="deploy-domain">
-              {t("agents.deploy.domainLabel")}
-            </Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                id="deploy-domain"
-                dir="ltr"
-                inputMode="url"
-                autoComplete="off"
-                value={value}
-                placeholder={t("agents.deploy.domainPlaceholder")}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  setError(null);
-                }}
-              />
-              <Button type="submit" disabled={addMutation.isPending}>
-                {addMutation.isPending
-                  ? t("agents.deploy.addingDomain")
-                  : t("agents.deploy.addDomain")}
+      {canEdit ? (
+        <form onSubmit={submit} noValidate className="flex flex-col gap-2">
+          <Label htmlFor="deploy-domain">
+            {t("agents.deploy.domainLabel")}
+          </Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="deploy-domain"
+              dir="ltr"
+              inputMode="url"
+              autoComplete="off"
+              value={value}
+              placeholder={t("agents.deploy.domainPlaceholder")}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setError(null);
+              }}
+            />
+            <Button type="submit" disabled={addMutation.isPending}>
+              {addMutation.isPending
+                ? t("agents.deploy.addingDomain")
+                : t("agents.deploy.addDomain")}
+            </Button>
+          </div>
+          {error && (
+            <p id={errorId} role="alert" className="text-destructive text-sm">
+              {t(`agents.deploy.${error}`)}
+            </p>
+          )}
+          <p className="text-muted-foreground text-xs">
+            {t("agents.deploy.domainsHint")}
+          </p>
+        </form>
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          {t("agents.deploy.domainsReadOnly")}
+        </p>
+      )}
+      <RemoveAddressDialog
+        address={removing?.domain ?? null}
+        others={(query.data?.domains ?? [])
+          .filter((item) => item.id !== removing?.id)
+          .map((item) => item.domain)}
+        pending={removeMutation.isPending}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && removeMutation.mutate(removing.id)}
+      />
+    </div>
+  );
+}
+
+/** Says what removing an address does before it is removed. */
+function RemoveAddressDialog({
+  address,
+  others,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  /** The address to remove; null while closed. */
+  address: string | null;
+  /** The addresses that stay in the list. */
+  others: readonly string[];
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation(["dashboard", "common"]);
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !pending) onClose();
+  };
+  const domain = address ? isolate(address) : "";
+  return (
+    <Modal
+      open={address !== null}
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
+      <ModalContent>
+        <ModalHeader>
+          <ModalTitle>
+            {t("agents.deploy.removeDomainTitle", { domain })}
+          </ModalTitle>
+          <ModalDescription>
+            {address && isDomainAllowed(others, address)
+              ? t("agents.deploy.removeDomainCovered", { domain })
+              : t("agents.deploy.removeDomainBody", { domain })}
+          </ModalDescription>
+        </ModalHeader>
+        <ModalFooter>
+          <ModalClose
+            render={
+              <Button type="button" variant="outline" disabled={pending}>
+                {t("common:cancel")}
               </Button>
-            </div>
-            {error && (
-              <p id={errorId} role="alert" className="text-destructive text-sm">
-                {t(`agents.deploy.${error}`)}
-              </p>
-            )}
-            <p className="text-muted-foreground text-xs">
-              {t("agents.deploy.domainsHint")}
-            </p>
-          </form>
-        ) : (
-          roleKnown && (
-            <p className="text-muted-foreground text-sm">
-              {t("agents.deploy.domainsReadOnly")}
-            </p>
-          )
-        )}
-      </CardContent>
-    </Card>
+            }
+          />
+          <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+            {pending && <Spinner aria-hidden />}
+            {t("agents.deploy.removeDomainConfirm")}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }
 
@@ -699,6 +807,7 @@ export function DeployView({ agentId }: { agentId: string }) {
         agentId={agentId}
         snippet={snippet}
         hostedUrl={hostedUrl}
+        canEdit={canEdit}
       />
 
       <section className="flex flex-col gap-4">
@@ -710,12 +819,6 @@ export function DeployView({ agentId }: { agentId: string }) {
             {t("agents.deploy.stepper.customizeDescription")}
           </p>
         </div>
-        <DomainsCard
-          orgId={orgId}
-          agentId={agentId}
-          canEdit={canEdit}
-          roleKnown={!permission.isLoading}
-        />
         <AppearanceCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
         <PreChatFormCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
         <CountryAccessCard orgId={orgId} agentId={agentId} canEdit={canEdit} />
@@ -725,17 +828,22 @@ export function DeployView({ agentId }: { agentId: string }) {
   );
 }
 
-/** Choose channel, then copy what it needs, then check it works. */
+/**
+ * Choose channel, then copy what it needs, then check it works. A website
+ * also needs its address allowed, before the code.
+ */
 function DeployStepper({
   orgId,
   agentId,
   snippet,
   hostedUrl,
+  canEdit,
 }: {
   orgId: string;
   agentId: string;
   snippet: string;
   hostedUrl: string;
+  canEdit: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   // Rendered only on the client (the view waits for the origin), so the
@@ -743,15 +851,40 @@ function DeployStepper({
   const [channel, setChannel] = useState<DeployChannel>(() =>
     deployChannelFromHash(window.location.hash),
   );
+  const isWebsite = channel === "website";
+  const { isMissing } = useMissingAddress(orgId, agentId);
 
   return (
     <ol aria-label={t("agents.deploy.stepper.label")} className="flex flex-col">
       <DeployStep number={1} title={t("agents.deploy.stepper.choose")}>
         <ChannelPicker value={channel} onChange={setChannel} />
       </DeployStep>
-      <DeployStep number={2} title={t("agents.deploy.stepper.copy")}>
-        {channel === "website" ? (
-          <PlatformGuides snippet={snippet} />
+      {isWebsite && (
+        <DeployStep
+          number={2}
+          title={t("agents.deploy.stepper.allow")}
+          isCurrent={isMissing}
+        >
+          <AllowedAddresses orgId={orgId} agentId={agentId} canEdit={canEdit} />
+        </DeployStep>
+      )}
+      <DeployStep
+        number={isWebsite ? 3 : 2}
+        title={t("agents.deploy.stepper.copy")}
+      >
+        {isWebsite ? (
+          <>
+            {isMissing && (
+              <Alert variant="primary">
+                <Icons.TriangleAlert aria-hidden="true" />
+                <AlertTitle>{t("agents.deploy.copyMissingTitle")}</AlertTitle>
+                <AlertDescription>
+                  {t("agents.deploy.copyMissingBody")}
+                </AlertDescription>
+              </Alert>
+            )}
+            <PlatformGuides snippet={snippet} />
+          </>
         ) : channel === "link" ? (
           <div className="flex flex-col gap-3">
             <p className="text-muted-foreground text-sm">
@@ -805,8 +938,12 @@ function DeployStepper({
           </div>
         )}
       </DeployStep>
-      <DeployStep number={3} title={t("agents.deploy.stepper.verify")} last>
-        {channel === "website" ? (
+      <DeployStep
+        number={isWebsite ? 4 : 3}
+        title={t("agents.deploy.stepper.verify")}
+        last
+      >
+        {isWebsite ? (
           <WidgetStatus orgId={orgId} agentId={agentId} />
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -826,15 +963,21 @@ function DeployStep({
   number,
   title,
   last = false,
+  isCurrent = false,
   children,
 }: {
   number: number;
   title: string;
   last?: boolean;
+  /** The step still to do before the next ones can work. */
+  isCurrent?: boolean;
   children: ReactNode;
 }) {
   return (
-    <li className="relative flex gap-4">
+    <li
+      aria-current={isCurrent ? "step" : undefined}
+      className="relative flex gap-4"
+    >
       <div className="flex flex-col items-center">
         <span
           aria-hidden="true"
