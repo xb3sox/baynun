@@ -154,7 +154,7 @@
   }
 
   .evidence[data-place="inbox"] .evidence-record .evidence-line {
-    font-size: 1.375rem;
+    font-size: var(--text-record-inbox);
   }
 
   /* No source: question, reply, record; the record widens under both. */
@@ -263,7 +263,7 @@
 
     .evidence:is([data-place="section"], [data-place="no-source"])
       .evidence-line {
-      font-size: 1.25rem;
+      font-size: var(--text-title);
     }
 
     .evidence:is([data-place="section"], [data-place="no-source"])
@@ -354,7 +354,7 @@
     }
 
     .evidence[data-place="inbox"] .evidence-record .evidence-line {
-      font-size: 1.125rem;
+      font-size: var(--text-message);
     }
 
     .evidence[data-place="inbox"] .evidence-record::before {
@@ -420,6 +420,12 @@
         calc(var(--evidence-delay) + var(--evidence-time) - 150ms) backwards;
     }
 
+    /* On the site the last underline grows in as the line arrives. */
+    .evidence:not([data-place="inbox"]) .evidence-record mark {
+      animation: evidence-land 250ms ease-out
+        calc(var(--evidence-delay) + var(--evidence-time) - 50ms) backwards;
+    }
+
     .evidence-record::before {
       animation: evidence-drop var(--evidence-time) var(--evidence-ease)
         var(--evidence-delay) backwards;
@@ -437,6 +443,12 @@
 @keyframes evidence-draw {
   from {
     transform: scaleX(0);
+  }
+}
+
+@keyframes evidence-land {
+  from {
+    box-shadow: inset 0 0 0 var(--evidence-color);
   }
 }
 

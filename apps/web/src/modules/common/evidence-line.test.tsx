@@ -87,6 +87,8 @@ describe("evidence line", () => {
     expect(css).toContain("cubic-bezier(0.4, 0, 0.2, 1)");
     expect(css).toContain("--evidence-time: 550ms");
     expect(css).toContain("--evidence-time: 500ms");
+    // The token-drift gate takes sizes from the scale only.
+    expect(css).not.toMatch(/font-size: *[\d.]/);
     // Only logical sides: a physical one would not turn in Arabic.
     expect(css).not.toMatch(/^\s*(left|right|margin-left|margin-right):/m);
     expect(css).toMatch(/forced-colors: active[^}]*text-decoration: underline/);
