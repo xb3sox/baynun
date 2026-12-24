@@ -13,7 +13,7 @@ import { Rich } from "./rich";
 const ROWS = [
   { id: "waiting", icon: Icons.Headset, isWaiting: true, hasLink: true },
   { id: "question", icon: Icons.MessageCircleQuestion },
-  { id: "appointment", icon: Icons.ClockFading, hasLink: true },
+  { id: "appointment", icon: Icons.ClockFading },
   { id: "lead", icon: Icons.UserRoundPlus, hasLink: true },
 ] as const satisfies readonly {
   id: string;

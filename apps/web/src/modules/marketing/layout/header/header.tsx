@@ -60,8 +60,8 @@ export const Header = ({
             </TurboLink>
           )}
           {/* The short label where space is tight (BRAND §1.2). Below 360 px,
-              and below 432 px in English, where the words are longer, the
-              opening's own button, right under the header, does the job. */}
+              and below 432 px in English, where the words are longer, it
+              is in the menu, and on the home page also in the opening. */}
           <CtaButton
             className={buttonVariants({
               className:

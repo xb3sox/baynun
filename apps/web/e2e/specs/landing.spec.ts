@@ -269,6 +269,9 @@ for (const {
       await form.getByRole("button", { name: join, exact: true }).click();
       await expect(page.getByText(failed)).toBeVisible();
       await expect(field).toHaveValue("noor@example.com");
+      await expect(
+        form.getByRole("button", { name: join, exact: true }),
+      ).toBeFocused();
     });
 
     test("without JavaScript the waitlist gives an address to write to", async ({

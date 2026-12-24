@@ -110,8 +110,7 @@
           "message": "I'd like a <lead>fitting</lead> <turn/><kept>today at 2</kept>",
           "relation": "Her request shows in the dashboard:",
           "kind": "New appointment requests",
-          "record": "<kept>2:00 pm</kept> · Reem · <kept>fitting</kept>",
-          "open": "Open appointments"
+          "record": "<kept>Jan 12, 2:00 pm</kept> · Reem · <kept>fitting</kept>"
         },
         "lead": {
           "name": "Khalid",
