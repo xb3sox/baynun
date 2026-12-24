@@ -123,8 +123,9 @@ Not claimed (no evidence yet): encryption of all data at rest, data residency,
 penetration tests, uptime SLAs, any certification.
 
 Data residency: owner decision 2026-12-19 (#121, #911). Marketing, help and
-legal copy names no hosting country or region until production and backups
-are confirmed; it says the location isn't published yet and to contact us.
+legal copy and the support replies in `docs/runbooks` (#1034) name no hosting
+country or region until production and backups are confirmed; they say the
+location isn't published yet.
 `apps/web/src/config/claims.test.ts` fails on a hosting-location claim while
 `dataResidency` is off.
 

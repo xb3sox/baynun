@@ -233,3 +233,39 @@ describe("hosting location in help and legal copy (#911)", () => {
     },
   );
 });
+
+/** The hosting-location claims in a Markdown text, wrapped lines joined. */
+const hostingClaims = (text: string) =>
+  text
+    .replace(/\r?\n(?!\s*(?:\r?\n|[-*]\s|[#|>]|\d+\.))\s*/g, " ")
+    // Google's own name for the staging region, not a claim to customers.
+    .replaceAll("me-central2 (Dammam)", "me-central2")
+    .split("\n")
+    .filter((line) => CLAIM_PATTERNS.dataResidency.test(line));
+
+/**
+ * #1034: support replies are copied from `docs/runbooks`, so they follow the
+ * same rule. Wrapped lines are joined first: a claim may span two of them.
+ */
+describe("hosting location in runbooks (#1034)", () => {
+  const runbooks = new URL("../../../../docs/runbooks/", import.meta.url);
+
+  it
+    .skipIf(claims.dataResidency)
+    .each(readdirSync(runbooks).filter((file) => file.endsWith(".md")))(
+    "%s claims no hosting location",
+    (file) => {
+      expect(
+        hostingClaims(readFileSync(new URL(file, runbooks), "utf8")),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    "- **EN:** Primary data is hosted in Saudi Arabia. Providers that process\n  data outside the Kingdom are listed on our sub-processors page.",
+    "- **EN:** Primary data is hosted in\n  Saudi Arabia.",
+    "- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون\n  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين.",
+  ])("fails on the old support answer: %s", (answer) => {
+    expect(hostingClaims(answer)).toHaveLength(1);
+  });
+});
