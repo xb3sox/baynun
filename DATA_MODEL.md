@@ -30,14 +30,14 @@ organization
 
 ### Exceptions
 
-| Kind                                 | Example                                      | Rule                                                                                                                   |
-| :----------------------------------- | :------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| Child without `workspace_id`         | `message`, `message_source`, `agent_version` | Join the parent and filter on its `workspace_id` before any read or write                                              |
-| `workspace_id` without a foreign key | `audit_event`, `message_credit`              | On purpose: the record must outlive the workspace                                                                      |
-| Nullable `workspace_id`              | `trial_redemption`, `ai_margin_alert`        | The row stays after the workspace is deleted, or can apply to the whole platform                                       |
-| Billing and tax by reference id      | `customer`, `payment_attempt`, `tax_invoice` | `reference_id` holds the workspace or user id: filter on it. `subscription` and `order` are reached through `customer` |
-| Identity tables                      | `member`, `invitation`, `team`               | Same rule, but the column is `organization_id` (Better Auth)                                                           |
-| Platform tables                      | `user`, `rate_limit_bucket`, `health_digest` | No workspace. Never return them from a workspace route without an explicit check                                       |
+| Kind                                 | Example                                                          | Rule                                                                                                                   |
+| :----------------------------------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| Child without `workspace_id`         | `message`, `message_source`, `agent_version`                     | Join the parent and filter on its `workspace_id` before any read or write                                              |
+| `workspace_id` without a foreign key | `audit_event`, `message_credit`                                  | On purpose: the record must outlive the workspace                                                                      |
+| Nullable `workspace_id`              | `trial_redemption`, `ai_margin_alert`                            | The row stays after the workspace is deleted, or can apply to the whole platform                                       |
+| Billing and tax by reference id      | `customer`, `payment_attempt`, `tax_invoice`                     | `reference_id` holds the workspace or user id: filter on it. `subscription` and `order` are reached through `customer` |
+| Identity tables                      | `member`, `invitation`, `team`                                   | Same rule, but the column is `organization_id` (Better Auth)                                                           |
+| Platform tables                      | `user`, `rate_limit_bucket`, `health_digest`, `worker_heartbeat` | No workspace. Never return them from a workspace route without an explicit check                                       |
 
 Tests that guard this: [`TESTING.md`](TESTING.md) section 3.
 
