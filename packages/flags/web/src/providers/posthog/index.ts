@@ -1,6 +1,7 @@
 import { PostHogWebProvider } from "@posthog/openfeature-web-provider";
 import { posthog } from "posthog-js";
-import * as z from "zod";
+
+import { postHogPrivacyOptions } from "@workspace/shared/telemetry";
 
 import { env } from "./env";
 
@@ -12,11 +13,13 @@ const ensurePostHog = () => {
   }
 
   posthog.init(env.NEXT_PUBLIC_POSTHOG_KEY, {
+    ...postHogPrivacyOptions,
     api_host: env.NEXT_PUBLIC_POSTHOG_HOST,
-    autocapture: false,
-    capture_pageview: false,
-    disable_external_dependency_loading: true,
-    disable_session_recording: true,
+    // Flags need the /flags request, which skips `before_send`: keep no first
+    // address or referrer for it to send.
+    advanced_disable_flags: false,
+    save_referrer: false,
+    save_campaign_params: false,
     opt_out_capturing_by_default: true,
     opt_out_persistence_by_default: true,
   });
@@ -30,18 +33,7 @@ export const strategy = {
     const client = ensurePostHog();
 
     if (context?.targetingKey) {
-      const traits: Record<string, string> = {};
-      const email = z.string().safeParse(context.email);
-      const name = z.string().safeParse(context.name);
-
-      if (email.success) {
-        traits.email = email.data;
-      }
-      if (name.success) {
-        traits.name = name.data;
-      }
-
-      client.identify(context.targetingKey, traits);
+      client.identify(context.targetingKey);
       return;
     }
 

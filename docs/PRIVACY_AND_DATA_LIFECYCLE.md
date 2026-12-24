@@ -63,6 +63,16 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 | **Chat Transcripts**     | Customer Conversation | Legitimate Interest / Consent | Answering inquiries, training agent grounding    |
 | **Operator Credentials** | Admin Identity        | Contractual Obligation        | Workspace access control and authentication      |
 
+### 2.1 Product analytics and error reports
+
+PostHog runs in the browser only after measurement consent. Every PostHog client, browser and server, shares the options and the `before_send` step in `packages/shared/src/telemetry/index.ts`:
+
+- **Never sent:** message text, names, emails, page titles, console output, breadcrumbs, session recordings and automatic click capture.
+- **People:** identified by user id only.
+- **Addresses:** the hash and every query parameter except `utm_*` are removed. Demo, webhook and reset tokens in the path, and any long random id, become `[redacted]`.
+- **Errors:** the type and stack are sent, the message is not (it can quote a failed query's values). Read the message in the server logs. Worker errors keep their sanitized log message.
+- **No remote control:** PostHog's remote settings, feature flags and scripts are not loaded, so a project setting cannot turn capture on.
+
 ---
 
 ## 3. Data Subject Rights & Lifecycle Management
