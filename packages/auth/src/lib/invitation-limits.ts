@@ -1,5 +1,12 @@
-import { and, count, eq, gt } from "@workspace/db";
-import { invitation, member } from "@workspace/db/schema";
+import { and, count, eq, gt, inArray, sql } from "@workspace/db";
+import {
+  invitation,
+  member,
+  organization,
+  session,
+  team,
+  teamMember,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { InvitationStatus, MemberRole } from "../types";
@@ -9,8 +16,13 @@ import { getOrganizationMembershipLimit } from "./server";
 /** Workspaces one account may own while sign-up is invite-only (#1030). */
 const INVITE_ONLY_MAX_WORKSPACES = 3;
 
-const countMembers = async (organizationId: string) => {
-  const [row] = await db
+type Executor = Pick<typeof db, "select">;
+
+const countMembers = async (
+  organizationId: string,
+  executor: Executor = db,
+) => {
+  const [row] = await executor
     .select({ n: count() })
     .from(member)
     .where(eq(member.organizationId, organizationId));
@@ -26,14 +38,30 @@ export const getInvitationLimit = async (organizationId: string) => {
   return Math.max(0, limit - members);
 };
 
+/** One at a time per workspace; the lock still lets rows refer to it. */
+const lockWorkspace = (executor: Executor, organizationId: string) =>
+  executor
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for("no key update");
+
 /**
- * Whether more invitations are open than the plan has places. Checked again
- * once one is stored.
+ * Cancels a stored invitation when members and open invitations no longer fit
+ * the plan. True when it did.
  */
-export const isOverInvitationLimit = async (organizationId: string) => {
-  const [limit, [open]] = await Promise.all([
-    getInvitationLimit(organizationId),
-    db
+export const cancelInvitationOverLimit = async ({
+  id,
+  organizationId,
+}: {
+  id: string;
+  organizationId: string;
+}) => {
+  const limit = await getOrganizationMembershipLimit(organizationId);
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, organizationId);
+    const members = await countMembers(organizationId, tx);
+    const [open] = await tx
       .select({ n: count() })
       .from(invitation)
       .where(
@@ -42,9 +70,69 @@ export const isOverInvitationLimit = async (organizationId: string) => {
           eq(invitation.status, InvitationStatus.PENDING),
           gt(invitation.expiresAt, new Date()),
         ),
-      ),
-  ]);
-  return (open?.n ?? 0) > limit;
+      );
+    if (members + (open?.n ?? 0) <= limit) return false;
+    await tx
+      .update(invitation)
+      .set({ status: InvitationStatus.CANCELED })
+      .where(eq(invitation.id, id));
+    return true;
+  });
+};
+
+/**
+ * Takes back an accepted invitation when the workspace now has more members
+ * than its plan allows: the invitation is open again. True when it did.
+ */
+export const undoMemberOverLimit = async ({
+  invitationId,
+  member: { id, organizationId, userId },
+}: {
+  invitationId: string;
+  member: { id: string; organizationId: string; userId: string };
+}) => {
+  const limit = await getOrganizationMembershipLimit(organizationId);
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, organizationId);
+    if ((await countMembers(organizationId, tx)) <= limit) return false;
+
+    await tx.delete(member).where(eq(member.id, id));
+    const teams = tx
+      .select({ id: team.id })
+      .from(team)
+      .where(eq(team.organizationId, organizationId));
+    const left = await tx
+      .delete(teamMember)
+      .where(
+        and(eq(teamMember.userId, userId), inArray(teamMember.teamId, teams)),
+      )
+      .returning({ teamId: teamMember.teamId });
+    if (left.length > 0) {
+      await tx
+        .update(team)
+        .set({ memberCount: sql`greatest(${team.memberCount} - 1, 0)` })
+        .where(
+          inArray(
+            team.id,
+            left.map(({ teamId }) => teamId),
+          ),
+        );
+    }
+    await tx
+      .update(session)
+      .set({ activeOrganizationId: null, activeTeamId: null })
+      .where(
+        and(
+          eq(session.userId, userId),
+          eq(session.activeOrganizationId, organizationId),
+        ),
+      );
+    await tx
+      .update(invitation)
+      .set({ status: InvitationStatus.PENDING })
+      .where(eq(invitation.id, invitationId));
+    return true;
+  });
 };
 
 const countOwnedWorkspaces = async (userId: string) => {

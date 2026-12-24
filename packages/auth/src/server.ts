@@ -31,11 +31,11 @@ import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
 import { keepAlive } from "./lib/background";
 import { breachedPassword } from "./lib/breached-password";
 import { onExistingUserSignUp } from "./lib/existing-signup";
+import { resendInvitationAfterHook } from "./lib/invitation-email";
 import {
   getInvitationLimit,
   hasReachedWorkspaceLimit,
 } from "./lib/invitation-limits";
-import { createInviteToken, INVITE_TOKEN_PARAM } from "./lib/invite-token";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
 import {
   getOrganizationMembershipLimit,
@@ -67,19 +67,6 @@ import {
 const anonymousPlugin = (env.AUTH_ANONYMOUS
   ? [anonymous()]
   : []) as unknown as [ReturnType<typeof anonymous>];
-
-/**
- * The workspace invitation link. It carries the invite token (#1030), so it
- * is built from the configured app URL and not from the request; without that
- * setting it is the link of the request, with no token.
- */
-const getInvitationUrl = (email: string, request?: Request) => {
-  const appUrl = process.env.URL?.trim();
-  if (!appUrl) return getUrl({ request });
-  const url = new URL("/auth/join", appUrl);
-  url.searchParams.set(INVITE_TOKEN_PARAM, createInviteToken(email));
-  return url;
-};
 
 export const auth = betterAuth({
   appName: "Baynun",
@@ -184,6 +171,7 @@ export const auth = betterAuth({
   hooks: {
     before: twoFactorPolicyBeforeHook,
     after: createAuthMiddleware(async (ctx) => {
+      await resendInvitationAfterHook(ctx);
       if (ctx.path !== "/organization/leave") {
         return;
       }
@@ -256,25 +244,6 @@ export const auth = betterAuth({
       invitationLimit: ({ organization }) =>
         getInvitationLimit(organization.id),
       organizationLimit: (user) => hasReachedWorkspaceLimit(user.id),
-      sendInvitationEmail: async (
-        { invitation, inviter, organization },
-        request,
-      ) => {
-        const url = getInvitationUrl(invitation.email, request);
-        url.searchParams.set("invitationId", invitation.id);
-        url.searchParams.set("email", invitation.email);
-
-        return sendEmail({
-          to: invitation.email,
-          template: EmailTemplate.ORGANIZATION_INVITATION,
-          locale: getLocaleFromRequest(request),
-          variables: {
-            url: url.toString(),
-            inviter: inviter.user.name,
-            organization: organization.name,
-          },
-        });
-      },
       ac,
       roles,
       // Inbox teams (issue #478): owners/admins create teams and add members.

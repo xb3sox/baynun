@@ -73,6 +73,10 @@ export const authRouter = new Hono().on(["GET", "POST"], "*", async (c) => {
             }
           : json
         : {}),
+      // The path limits answer in English and with no code.
+      ...(res.status === HttpStatusCode.TOO_MANY_REQUESTS && !json?.code
+        ? { code: "auth:error.code.tooManyAttempts", message: undefined }
+        : {}),
       headers: errorHeaders,
     },
   );

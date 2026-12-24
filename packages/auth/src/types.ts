@@ -227,6 +227,8 @@ const ERROR_MESSAGES = {
   CHANGE_EMAIL_DISABLED: "auth:error.credentials.email.changeDisabled",
   EMAIL_NOT_VERIFIED: "auth:error.credentials.email.notVerified",
   SIGNUP_CHECK_FAILED: "auth:error.signupCheckFailed",
+  INVITATION_EMAIL_LIMIT_REACHED:
+    "organization:error.invitation.emailLimitReached",
   PASSWORD_COMPROMISED: "auth:error.credentials.password.compromised",
   UNABLE_TO_CREATE_SESSION: "auth:error.session.creation",
   COULD_NOT_CREATE_SESSION: "auth:error.session.creation",
@@ -272,7 +274,8 @@ const ERROR_MESSAGES = {
   SESSION_REQUIRED: "auth:error.session.required",
 } as const satisfies Record<
   | Exclude<AuthErrorCode, keyof typeof BASE_ERROR_CODES>
-  | typeof SIGNUP_CHECK_FAILED,
+  | typeof SIGNUP_CHECK_FAILED
+  | "INVITATION_EMAIL_LIMIT_REACHED",
   TranslationKey
 > &
   Partial<Record<keyof typeof BASE_ERROR_CODES, TranslationKey>>;

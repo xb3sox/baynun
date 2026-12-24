@@ -14,10 +14,13 @@ import { auth, createInviteToken } from "@workspace/auth/server";
 import { BillingPlan, PLAN_ENTITLEMENTS } from "@workspace/billing";
 import { and, eq, inArray, like, or } from "@workspace/db";
 import {
+  account,
   invitation,
   member,
   organization,
   session,
+  team,
+  teamMember,
   user,
   waitlistEntry,
 } from "@workspace/db/schema";
@@ -614,6 +617,19 @@ describe("password sign-up needs the link from the invitation email", () => {
     expect((await signIn(email, PASSWORD)).status).toBe(200);
   });
 
+  it("keeps one password when sign-ups arrive together", async () => {
+    const { email, userId } = await startUnproven("unproven-together");
+
+    await Promise.all(
+      Array.from({ length: 6 }, () => signUpWithPassword(email)),
+    );
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(6));
+
+    expect(
+      await db.select().from(account).where(eq(account.userId, userId)),
+    ).toHaveLength(1);
+  });
+
   it("changes nothing on a repeated sign-up without the token", async () => {
     const { email } = await startUnproven("unproven-stranger");
 
@@ -769,6 +785,130 @@ describe("limits while sign-up is invite-only", () => {
     expect((await openInvitations(workspace.id)).length).toBeLessThan(
       FREE_MEMBERS,
     );
+  });
+
+  it("fills the free places and emails only those invitations, once", async () => {
+    const workspace = await setUpWorkspace("mail-burst");
+    const emails = Array.from({ length: 8 }, (_, index) =>
+      emailFor(`mail-burst-${index}`),
+    );
+
+    const answers = await Promise.all(
+      emails.map(async (email) => ({
+        email,
+        status: (await invite(workspace, email)).status,
+      })),
+    );
+
+    const accepted = answers
+      .filter(({ status }) => status === 200)
+      .map(({ email }) => email);
+    const open = await openInvitations(workspace.id);
+    expect(open).toHaveLength(FREE_MEMBERS - 1);
+    expect(accepted.sort()).toEqual(open.map(({ email }) => email).sort());
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(accepted.length));
+    expect(mail.sent.map(({ to }) => to).sort()).toEqual(accepted);
+  });
+
+  it("sends a resend once, up to a daily limit per address", async () => {
+    const workspace = await setUpWorkspace("resend");
+    const email = emailFor("resend-mate");
+    expect((await invite(workspace, email)).status).toBe(200);
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+    const again = await invite(workspace, email, { resend: true });
+    expect(again.status).toBe(200);
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(2));
+    const [first, second] = mail.sent.map(
+      ({ variables }) => new URL(variables.url ?? "").searchParams,
+    );
+    expect(second?.get("invitationId")).toBe(first?.get("invitationId"));
+
+    const answers = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        invite(workspace, email, { resend: true }),
+      ),
+    );
+
+    const refused = answers.filter(({ status }) => status === 429);
+    expect(refused).toHaveLength(7);
+    expect(Number(refused[0]?.headers.get("retry-after"))).toBeGreaterThan(0);
+    const messages = await Promise.all(
+      refused.map(
+        async (res) => ((await res.json()) as { message: string }).message,
+      ),
+    );
+    expect(messages[0]).toBe(
+      "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one.",
+    );
+    await vi.waitFor(() => expect(mail.sent).toHaveLength(5));
+    expect(await openInvitations(workspace.id)).toHaveLength(1);
+  });
+
+  it("counts an address across cancelled invitations", async () => {
+    const workspace = await setUpWorkspace("reinvite");
+    const email = emailFor("reinvite-mate");
+    const statuses: number[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      statuses.push((await invite(workspace, email)).status);
+      await db
+        .update(invitation)
+        .set({ status: "canceled" })
+        .where(eq(invitation.organizationId, workspace.id));
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
+  it("keeps the member limit when invitations are accepted together", async () => {
+    const { id } = await setUpWorkspace("accept");
+    const teamId = crypto.randomUUID();
+    await db.insert(team).values({
+      id: teamId,
+      name: "T",
+      organizationId: id,
+      createdAt: new Date(),
+    });
+    // Left over from a larger plan: more open invitations than places.
+    const mates = await Promise.all(
+      Array.from({ length: 4 }, async (_, index) => {
+        const label = `accept-${index}`;
+        const userId = await insertUser(label);
+        const cookie = cookiesOf(await signInWithOtp(emailFor(label)));
+        const invitationId = crypto.randomUUID();
+        await inviteToWorkspace(emailFor(label), {
+          id: invitationId,
+          organizationId: id,
+          teamId,
+        });
+        return { userId, cookie, invitationId };
+      }),
+    );
+
+    const answers = await Promise.all(
+      mates.map(({ cookie, invitationId }) =>
+        post("/organization/accept-invitation", { invitationId }, cookie),
+      ),
+    );
+
+    const members = await db
+      .select()
+      .from(member)
+      .where(eq(member.organizationId, id));
+    expect(members).toHaveLength(FREE_MEMBERS);
+    expect(answers.filter(({ status }) => status === 200)).toHaveLength(
+      FREE_MEMBERS - 1,
+    );
+    expect(await openInvitations(id)).toHaveLength(4 - (FREE_MEMBERS - 1));
+    expect(
+      await db.select().from(teamMember).where(eq(teamMember.teamId, teamId)),
+    ).toHaveLength(FREE_MEMBERS - 1);
+    expect(
+      await db
+        .select()
+        .from(session)
+        .where(eq(session.activeOrganizationId, id)),
+    ).toHaveLength(FREE_MEMBERS - 1);
+    const [row] = await db.select().from(team).where(eq(team.id, teamId));
+    expect(row?.memberCount).toBe(FREE_MEMBERS - 1);
   });
 
   it("puts the token in the invitation email, not in the answer", async () => {

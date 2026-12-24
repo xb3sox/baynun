@@ -179,9 +179,10 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
 - **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
 - **Social sign-in** counts an invitation only when the provider has verified the email.
 - **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited. Signing in with an unconfirmed email sends the confirmation link again.
-- **Growth limits:** an account may own 3 workspaces while sign-up is invite-only. Always: members plus open invitations stay within the plan's member limit.
+- **Growth limits:** an account may own 3 workspaces while sign-up is invite-only. Always: a new invitation is refused when members plus open invitations fill the plan's member limit, and accepting one is refused when members already do. After a trial ends or a downgrade, members and open invitations above the new limit stay as they are; people can join again once there is a free place.
+- **Invitation emails:** a workspace sends at most 5 a day to one address and 100 a day in total (UTC days), resends included; one IP address can send 30 invite requests in 10 minutes. The limits are in `packages/auth/src/lib/rate-limit.ts`.
 - **If the invitation lookup fails,** sign-up stays closed with a "try again" message (`SIGNUP_CHECK_FAILED`).
-- **Limits:** a store that leaves the waitlist loses its invitation. A store that signs up and then changes its account email could use the first address again while its entry is still on the list. Waitlist invitations are not written to an audit log.
+- **Limits:** a store that leaves the waitlist loses its invitation. One waitlist invitation can be used again: after a store changes its account email, the first address can create another account while its entry is still on the list. Each new account also starts its own free trial. Waitlist invitations are not written to an audit log.
 
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
 

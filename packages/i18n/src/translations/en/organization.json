@@ -291,7 +291,8 @@
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan."
+      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan.",
+      "emailLimitReached": "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",
