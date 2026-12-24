@@ -129,7 +129,7 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 
 ## Landing page
 
-The approved order, built in #1057. Copy: [BRAND.md](./BRAND.md#12-message).
+Built in #1057, in `apps/web/src/modules/marketing/home/`. Copy: [BRAND.md](./BRAND.md#12-message).
 
 1. **Header:** logo, links, language, sign in, "Request an invite".
 2. **Opening:** headline, text, two buttons, then the picture: four customer messages
@@ -140,7 +140,9 @@ The approved order, built in #1057. Copy: [BRAND.md](./BRAND.md#12-message).
 5. **Prices:** ruled rows, not cards. Wording follows
    [MARKETING_HONESTY.md](./MARKETING_HONESTY.md#prices-without-online-payment-121).
 6. **Questions.**
-7. **Closing** indigo band with the button, then the footer.
+7. **Invite form** (`#waitlist`). Every "Request an invite" button on the marketing pages leads
+   here, whether sign-up is open or invite-only. Signed-in visitors get the dashboard instead.
+8. **Closing** indigo band with the button, then the footer.
 
 Rules:
 
@@ -166,10 +168,11 @@ When and how to use it: [BRAND.md](./BRAND.md#44-the-evidence-line).
 - When the message wraps and the kept words are not on its last line, the fall starts at
   the foot of the bubble, under the start of those words. It never crosses the text.
 
-Not built yet, so do not use the component for these parts of the guide:
+Not in the component. The landing page draws the first three for itself, in
+`home/landing.module.css`; move them here when a second page needs them:
 
-- **Several fields from one message:** every kept phrase shares one run and one record.
-  Separate drops into separate fields are missing.
+- **Several fields from one message:** in the component, every kept phrase shares one run
+  and one record.
 - **The whole conversation:** the elbow from the first message past the replies.
 - **The closing band:** the last phrase running into the button.
 - **Words after the last kept one outside the inbox:** `hasWordsAfter` works only with
@@ -177,21 +180,8 @@ Not built yet, so do not use the component for these parts of the guide:
 
 ## Brand surfaces
 
-The indigo band uses `--stage-indigo` with `--stage-indigo-ink`, flat, without the
-`.stage` pattern.
-
-**Older surfaces, still in code.** They are not part of the approved direction. Do not
-use them in new work. #1057 removes them.
-
-| Surface                    | Where it still runs                       |
-| -------------------------- | ----------------------------------------- |
-| `.night`                   | landing Saudi section, sign-in side panel |
-| `--glow`                   | agent avatar in the sample chats          |
-| `.stage` lattice and grain | landing closing band                      |
-| `stage-saffron`, `.paper`  | no use left in the web app                |
-
-Defined in `packages/ui/shared/src/styles/themes/brand.css`. Text directly on a
-`stage-saffron` pattern line falls to 4.33:1 in light, so keep only large or bold text there.
+The indigo band uses `--stage-indigo` with `--stage-indigo-ink`, flat. The older night, glow
+and pattern surfaces are gone (#1057); do not bring them back.
 
 ## Focus
 

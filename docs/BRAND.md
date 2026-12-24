@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page follows it (#1057). The inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -352,16 +352,14 @@ Emails use Segoe UI, then Arial, from the reader's device. The widget uses the d
 
 **Images and video.** Made by the team from the product or from code in this repo. No separate licence is recorded.
 
-| File                                                    | Size                                  | Source                                                               |
-| ------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
-| `apps/web/src/assets/og/og-ar.png`                      | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                |
-| English share image                                     | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                  |
-| `apps/web/public/media/product-demo{,-dark}.{mp4,webm}` | 960 × 540, 20 s                       | recorded from the app: [product-video.md](./design/product-video.md) |
-| `apps/web/public/media/product-demo{,-dark}.webp`       | 960 × 540                             | still from the same recording                                        |
-| `docs/design/product-video-{15,30}.mp4`                 | 1080 × 1920, 15 and 30 s              | same recording, social cuts                                          |
-| `docs/design/mirsal-landing/*.webp` (10)                | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                  |
-| `docs/archive/design/audit-2026-12/*.webp` (28)         | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                  |
-| `apps/web/e2e/__screenshots__/**/*.png` (96)            | 390 and 1440 px screens               | written by the screenshot tests; not brand images                    |
+| File                                            | Size                                  | Source                                                               |
+| ----------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| `apps/web/src/assets/og/og-ar.png`              | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                |
+| English share image                             | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                  |
+| `docs/design/product-video-{15,30}.mp4`         | 1080 × 1920, 15 and 30 s              | recorded from the app: [product-video.md](./design/product-video.md) |
+| `docs/design/mirsal-landing/*.webp` (10)        | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                  |
+| `docs/archive/design/audit-2026-12/*.webp` (28) | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                  |
+| `apps/web/e2e/__screenshots__/**/*.png` (96)    | 390 and 1440 px screens               | written by the screenshot tests; not brand images                    |
 
 The 12 images under `.agents/skills/` belong to a third-party agent skill and are not brand assets.
 
