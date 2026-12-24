@@ -81,6 +81,22 @@ const findUser = async (email: string) => {
   return row;
 };
 
+const createAdmin = async (label: string) => {
+  const email = await signUp(label);
+  await openLink(email, "confirm-email");
+  await db.update(user).set({ role: "admin" }).where(eq(user.email, email));
+  return email;
+};
+
+/** The session cookie of a password sign-in. */
+const signInAs = async (email: string) => {
+  const response = await call("/sign-in/email", { email, password: PASSWORD });
+  return response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+};
+
 beforeEach(() => {
   mail.failWelcome = false;
 });
@@ -172,20 +188,8 @@ describe("welcome email", () => {
   });
 
   it("never goes to an account an admin confirmed", async () => {
-    const adminEmail = await signUp("admin");
-    await openLink(adminEmail, "confirm-email");
-    await db
-      .update(user)
-      .set({ role: "admin" })
-      .where(eq(user.email, adminEmail));
-    const signIn = await call("/sign-in/email", {
-      email: adminEmail,
-      password: PASSWORD,
-    });
-    const cookie = signIn.headers
-      .getSetCookie()
-      .map((value) => value.split(";")[0])
-      .join("; ");
+    const adminEmail = await createAdmin("admin");
+    const cookie = await signInAs(adminEmail);
 
     const email = await signUp("admin-confirmed");
     const { id } = await findUser(email);
@@ -200,6 +204,35 @@ describe("welcome email", () => {
     // Nor at the person's own next change.
     const ctx = await auth.$context;
     await ctx.internalAdapter.updateUser(id, { name: "Renamed" });
+    expect(welcomes(email)).toHaveLength(0);
+  });
+
+  it("never goes to an account an admin created", async () => {
+    const cookie = await signInAs(await createAdmin("creator"));
+    const email = emailFor("admin-created");
+    const response = await call(
+      "/admin/create-user",
+      { email, password: PASSWORD, name: "Created", role: "user" },
+      { cookie },
+    );
+    expect(response.status).toBe(200);
+
+    const { id } = await findUser(email);
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.updateUser(id, { emailVerified: true });
+    expect(welcomes(email)).toHaveLength(0);
+  });
+
+  it("does not break sign-up when the database refuses its row", async () => {
+    const insert = db.insert.bind(db);
+    const spy = vi.spyOn(db, "insert").mockImplementation((table) => {
+      if ((table as unknown) === verification) throw new Error("db down");
+      return insert(table);
+    });
+    const email = await signUp("db-down").finally(() => spy.mockRestore());
+    const confirmed = await openLink(email, "confirm-email");
+    expect(confirmed.status).toBeLessThan(400);
+    expect((await findUser(email)).emailVerified).toBe(true);
     expect(welcomes(email)).toHaveLength(0);
   });
 

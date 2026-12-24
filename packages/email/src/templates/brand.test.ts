@@ -175,6 +175,8 @@ describe("values from people", () => {
       expect(evil.html).toContain("&lt;bold&gt;x&lt;/bold&gt;");
       expect(evil.html).toContain("&lt;img src=x onerror=alert(1)&gt;");
       expect(evil.html).not.toContain("<bold");
+      // Nor turned into the template's own bold.
+      expect(evil.html).not.toMatch(/<strong[^>]*>x<\/strong>/);
       // An override in a name must not reverse the text after it.
       expect(evil.html).not.toContain("\u202E");
       expect(evil.subject).not.toMatch(/[\r\n]/);
