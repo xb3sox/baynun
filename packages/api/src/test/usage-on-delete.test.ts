@@ -14,6 +14,7 @@ import {
   message,
   organization,
   user,
+  whatsappEventSend,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -28,6 +29,7 @@ import {
   getWorkspaceQuotaUsage,
 } from "../modules/billing/entitlements";
 import { sweepExpiredConversations } from "../modules/privacy/retention";
+import { eraseEventSends } from "../modules/whatsapp/event-templates";
 
 vi.mock("@workspace/storage/server", async (original) => ({
   ...(await original<object>()),
@@ -127,18 +129,50 @@ const usageAt = async (workspaceId: string, now = NOW) => {
 };
 
 /** Lets a statement reach the lock it has to wait for. */
-const untilBlocked = async () => {
+const untilBlocked = async (waiting = 1) => {
   await vi.waitFor(
     async () => {
       const [row] = await db.execute<{ n: number }>(
         sql`select count(*)::int as n from pg_stat_activity
           where datname = current_database() and wait_event_type = 'Lock'`,
       );
-      expect(row?.n).toBeGreaterThan(0);
+      expect(row?.n).toBeGreaterThanOrEqual(waiting);
     },
     { timeout: 5_000, interval: 20 },
   );
 };
+
+/** A reply a store event queued in each thread, and the event keys. */
+async function createEventSends(workspaceId: string, threads: string[]) {
+  const eventKeys: string[] = [];
+  for (const thread of threads) {
+    const [row] = await db
+      .insert(message)
+      .values(reply(thread, null))
+      .returning({ id: message.id });
+    const eventKey = `usage:${crypto.randomUUID()}`;
+    await db.insert(whatsappEventSend).values({
+      workspaceId,
+      event: "order_created",
+      eventKey,
+      status: "queued",
+      messageId: row!.id,
+    });
+    eventKeys.push(eventKey);
+  }
+  return eventKeys;
+}
+
+const eraseSends = (eventKeys: string[]) =>
+  eraseEventSends(
+    { eventKeys },
+    {
+      action: "integration.shopify_data_erased",
+      resourceType: "integration",
+      resourceId: "shop",
+      diff: {},
+    },
+  );
 
 beforeAll(async () => {
   const email = `usage-${RUN_ID}@example.com`;
@@ -397,5 +431,84 @@ describe("Issue #1026: usage survives deletes", () => {
       sql`select 1 from deleted_usage where workspace_id = ${ws.id}`,
     );
     expect(kept).toHaveLength(0);
+  });
+
+  // Before the fix each of these ended in a deadlock (40P01): the store event
+  // erase held a message, or a conversation, the other delete wanted.
+  it("erases store event messages while their conversation is deleted", async () => {
+    const ws = await createWorkspace();
+    const thread = await createThread(ws);
+    const eventKeys = await createEventSends(ws.id, [thread]);
+    let erasing: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(eq(conversation.id, thread))
+        .for("update");
+      erasing = eraseSends(eventKeys);
+      erasing.catch(() => undefined);
+      await untilBlocked();
+      await tx.delete(conversation).where(eq(conversation.id, thread));
+    });
+    await erasing;
+    expect(await usageAt(ws.id)).toEqual({ credits: 1, conversations: 0 });
+  });
+
+  it("erases store event messages while their agent is deleted", async () => {
+    const ws = await createWorkspace();
+    const threads = [await createThread(ws), await createThread(ws)].sort();
+    const eventKeys = await createEventSends(ws.id, threads);
+    let erasing: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: agent.id })
+        .from(agent)
+        .where(eq(agent.id, ws.agentId))
+        .for("update");
+      // A cascade that reached the last conversation first.
+      await tx.delete(conversation).where(eq(conversation.id, threads[1]!));
+      erasing = eraseSends(eventKeys);
+      erasing.catch(() => undefined);
+      await untilBlocked();
+      await tx.delete(agent).where(eq(agent.id, ws.agentId));
+    });
+    await erasing;
+    expect(await usageAt(ws.id)).toEqual({ credits: 2, conversations: 0 });
+  });
+
+  it("erases store event messages while their contact is erased", async () => {
+    const ws = await createWorkspace();
+    const [person] = await db
+      .insert(contact)
+      .values({ workspaceId: ws.id, name: "Sara" })
+      .returning({ id: contact.id });
+    // Stored in the reverse of id order; another transaction holds the middle
+    // one until both erases wait.
+    const ids = ["c", "b", "a"].map((part) => `${part}-${crypto.randomUUID()}`);
+    for (const id of ids) {
+      await createThread(ws, { id, contactId: person!.id });
+    }
+    const eventKeys = await createEventSends(ws.id, ids);
+    let both: Promise<[Response, unknown]> | undefined;
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(eq(conversation.id, ids[1]!))
+        .for("update");
+      const contactErase = call(
+        "POST",
+        `/api/organizations/${ws.id}/privacy/contacts/${person!.id}/erase`,
+        { confirm: person!.id },
+      );
+      await untilBlocked();
+      both = Promise.all([contactErase, eraseSends(eventKeys)]);
+      both.catch(() => undefined);
+      await untilBlocked(2);
+    });
+    const [res] = await both!;
+    expect(res.status).toBe(200);
+    expect(await usageAt(ws.id)).toEqual({ credits: 3, conversations: 0 });
   });
 });
