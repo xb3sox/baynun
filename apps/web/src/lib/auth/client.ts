@@ -1,4 +1,4 @@
-import { ac, roles } from "@workspace/auth";
+import { ac, roles, SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
 import {
   createAuthClient,
   passkeyClient,
@@ -15,6 +15,8 @@ import {
 } from "@workspace/auth/client/web";
 import { ExecutionSide, Platform } from "@workspace/shared/constants";
 
+import { SIGNUP_REFUSED_PATH } from "~/modules/auth/lib/invite-only";
+
 import envConfig from "../../../env.client";
 
 import type { auth } from "@workspace/auth/server";
@@ -25,6 +27,13 @@ export const authClient = createAuthClient({
       "x-client-platform": `${Platform.WEB}-${ExecutionSide.CLIENT}`,
     },
     throw: true,
+    // Invite-only sign-up (#1030): a code, One Tap or guest sign-in that would
+    // make an uninvited account goes to the waitlist, as a provider's does.
+    onError: ({ error }) => {
+      if (error.code === SIGNUP_INVITE_REQUIRED) {
+        window.location.assign(SIGNUP_REFUSED_PATH);
+      }
+    },
   },
   plugins: [
     anonymousClient(),

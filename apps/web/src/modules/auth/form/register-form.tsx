@@ -14,7 +14,7 @@ import {
   registerSchema,
 } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
+import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input, PasswordInput } from "@workspace/ui-web/input";
@@ -36,10 +36,16 @@ import { auth } from "../lib/api";
 interface RegisterFormProps {
   readonly redirectTo?: string;
   readonly email?: string;
+  /** Invite-only sign-up (#1030): the answer must fit the uninvited too. */
+  readonly isInviteOnly?: boolean;
 }
 
 export const RegisterForm = memo<RegisterFormProps>(
-  ({ redirectTo = pathsConfig.dashboard.user.index, email }) => {
+  ({
+    redirectTo = pathsConfig.dashboard.user.index,
+    email,
+    isInviteOnly = false,
+  }) => {
     const { t } = useTranslation(["common", "auth"]);
 
     const form = useForm({
@@ -72,9 +78,23 @@ export const RegisterForm = memo<RegisterFormProps>(
               strokeWidth={1.2}
             />
             <h2 className="text-center text-2xl font-semibold tracking-tight">
-              {t("register.success.title")}
+              {isInviteOnly
+                ? t("auth:register.inviteOnly.sent.title")
+                : t("register.success.title")}
             </h2>
-            <p className="text-center">{t("register.success.description")}</p>
+            <p className="text-center">
+              {isInviteOnly
+                ? t("auth:register.inviteOnly.sent.description")
+                : t("register.success.description")}
+            </p>
+            {isInviteOnly && (
+              <TurboLink
+                href={pathsConfig.auth.register}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                {t("auth:register.inviteOnly.join")}
+              </TurboLink>
+            )}
           </motion.div>
         ) : (
           <motion.form

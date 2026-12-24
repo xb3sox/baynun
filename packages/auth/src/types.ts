@@ -66,6 +66,12 @@ const InvitationStatus = {
 type InvitationStatus =
   (typeof InvitationStatus)[keyof typeof InvitationStatus];
 
+/**
+ * Error code when invite-only sign-up refuses a new account (issue #1030).
+ * The web app shows the waitlist for it.
+ */
+const SIGNUP_INVITE_REQUIRED = "SIGNUP_INVITE_REQUIRED";
+
 const VerificationType = {
   MAGIC_LINK: "magic-link",
   DELETE_ACCOUNT: "delete-account",
@@ -277,6 +283,7 @@ export {
   MemberRole,
   UserRole,
   InvitationStatus,
+  SIGNUP_INVITE_REQUIRED,
   VerificationType,
 };
 

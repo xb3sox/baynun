@@ -330,5 +330,6 @@ export {
   getDefaultCannedResponses,
   seedDefaultCannedResponses,
 } from "./lib/canned-defaults";
+export { isInviteOnlySignup } from "./lib/invite-only";
 export { CLIENT_IP_HEADER } from "./lib/rate-limit";
 export { eraseUserSignupAttribution } from "./lib/signup-attribution";

@@ -5,12 +5,15 @@ import {
   decodeFirstTouch,
   readSignupAnswer,
 } from "../../lib/attribution";
+import { enforceSignupInvitation } from "../../lib/invite-only";
 import { saveSignupAttribution } from "../../lib/signup-attribution";
 import { generateName } from "../../lib/utils";
 import { DatabaseHooks } from "../types";
 
 export const create = {
-  before: async (user) => {
+  before: async (user, ctx) => {
+    await enforceSignupInvitation(user, ctx?.path);
+
     const name = user.name?.trim() || generateName(user.email);
 
     return {

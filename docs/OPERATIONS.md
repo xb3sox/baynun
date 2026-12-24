@@ -170,6 +170,16 @@ The two templates (`.env.example`, `apps/web/.env.example`) document every varia
 
 Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth providers) are validated by their own presets only when set.
 
+**Invite-only sign-up** (`AUTH_INVITE_ONLY`, optional, read by the web app at start): while it is on, a new account needs an invited waitlist entry or a pending, unexpired workspace invitation for the same email (#1030). Everyone else gets the waitlist.
+
+- **Default:** unset means on when `NODE_ENV=production` (staging too) and off in development and tests. Only `true` and `false` are accepted.
+- **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation.
+- **Invite a store:** Admin → Waitlist → **Invite**, on an entry whose email is confirmed. It sends the invitation email. A workspace owner or admin invites teammates from the team settings as before; that also lets the teammate create an account.
+- **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
+- **Social sign-in** counts an invitation only when the provider has verified the email.
+- **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited.
+- **Limits:** a store that leaves the waitlist loses its invitation. A store that signs up and then changes its account email could use the first address again while its entry is still on the list. Waitlist invitations are not written to an audit log.
+
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
 
 - **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `refund.created`, `refund.updated`, `refund.failed` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
