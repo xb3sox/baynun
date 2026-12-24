@@ -13,6 +13,7 @@ import {
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardDescription, CardHeader } from "@workspace/ui-web/card";
@@ -711,7 +712,11 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
   return (
     <div
-      className="flex h-dvh min-h-[22rem] w-full flex-col"
+      className={cn(
+        "flex w-full flex-col",
+        // The form is taller than a phone: the page scrolls, not the chat.
+        needsPreChat ? "min-h-dvh" : "h-dvh min-h-[22rem]",
+      )}
       style={readBrandTheme(agent.branding?.primaryColor)}
     >
       {/* Slim full-width bar: the business, then the chat fills the page. */}
@@ -758,7 +763,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         </div>
       </header>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-3 pb-3 sm:px-6">
+      <div
+        data-slot="hosted-chat-body"
+        className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-3 pb-3 sm:px-6"
+      >
         <div
           role="status"
           hidden={handling !== "waiting" && handling !== "human"}

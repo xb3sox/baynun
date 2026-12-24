@@ -252,6 +252,18 @@ html:root[data-theme] {
   --consent-auth-reserve: 19rem;
   /* The same at lg+, where the card is wider and shorter. */
   --consent-auth-reserve-lg: 17rem;
+  /* Under the hosted chat's header, above its content. */
+  --consent-chat-reserve: 17.75rem;
+  /* Above the demo page, and below every other public page. */
+  --consent-page-reserve: 19rem;
+}
+
+@media (width >= 40rem) {
+  /* From 40rem the card has one fixed width and is shorter. */
+  html:root[data-theme] {
+    --consent-chat-reserve: 14.75rem;
+    --consent-page-reserve: 17rem;
+  }
 }
 
 /* c15t sets `outline: none` on its legal links: give them the app's solid
@@ -303,15 +315,104 @@ html:root[data-theme] {
   }
 }
 
-/* On phones, pin first-visit consent to the top of the dashboard and the
-   hosted chat, so it never covers the chat composer. An overlay, not a row
-   in the flow: the banner mounts after hydration, and a row pushed the whole
-   chat down (CLS 0.35 on the hosted chat, #97). */
+/* The card fades in. In the placements below it is absolute, so without a
+   layer of its own the fade repaints the page, and the card's late text counts
+   as the largest contentful paint (5.7 s on the hosted chat). Fixed placements
+   get a layer from the browser. */
+html:has(
+    [data-consent-placement="chat"] [data-slot="hosted-chat-body"],
+    [data-consent-placement="demo"]
+  )
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  will-change: opacity;
+}
+
+/* Hosted chat (#1052): the card sits under the chat's header, over the
+   greeting, so the message box and email field are free at any width. An
+   overlay: the card mounts after hydration, and content pushed by it is a
+   layout shift (0.2-0.37 measured on phones, #97). */
+html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  position: absolute;
+  inset-block: 3.5rem auto;
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+@media (width >= 40rem) {
+  html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-block-start: 3rem;
+    width: fit-content;
+  }
+}
+
+/* The conversation starts below the card, and keyboard focus on a suggestion
+   moves the suggestions out from under it (WCAG 2.4.11). */
+html:has([data-testid="consent-banner-root"][data-variant="floating"])
+  [data-consent-placement="chat"]
+  [data-slot="hosted-chat-body"]:is(
+    :has([data-slot="message-scroller"]),
+    :has([data-slot="hosted-empty"] :focus-visible)
+  ) {
+  padding-block-start: var(--consent-chat-reserve);
+}
+
+/* No room for the card above the email field (a phone on its side): the chat
+   starts below the card and the page scrolls. */
+@media (height < 34rem) {
+  html:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-consent-placement="chat"]
+    [data-slot="hosted-chat-body"] {
+    padding-block-start: var(--consent-chat-reserve);
+  }
+}
+
+/* The pre-chat form starts under the header, so the card goes after it, at
+   the end of the page. */
+html:has([data-consent-placement="chat"] [data-consent-pre-chat]) {
+  position: relative;
+
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-block: auto 0;
+  }
+
+  &:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-consent-placement="chat"]
+    [data-slot="hosted-chat-body"] {
+    padding-block: 0.75rem var(--consent-page-reserve);
+  }
+}
+
+/* The demo page scrolls with a chat inside it: the card goes above it all. */
+html:has([data-consent-placement="demo"])
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  position: absolute;
+  inset-block: 0 auto;
+}
+
+html:has([data-testid="consent-banner-root"][data-variant="floating"])
+  [data-consent-placement="demo"]
+  > main {
+  padding-block-start: var(--consent-page-reserve);
+}
+
+/* Every other public page keeps the card at the bottom of the window. Focus
+   scrolls clear of it, and the last links have room to (WCAG 2.4.11). */
+html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
+    :has([data-consent-placement])
+  ) {
+  scroll-padding-block-end: var(--consent-page-reserve);
+
+  body {
+    padding-block-end: var(--consent-page-reserve);
+  }
+}
+
+/* On phones, pin first-visit consent to the top of the dashboard, so it never
+   covers the inbox composer. */
 @media (width < 40rem) {
-  html:has(
-      [data-consent-placement="dashboard"],
-      [data-consent-placement="chat"]
-    )
+  html:has([data-consent-placement="dashboard"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     position: fixed;
     inset-block: 0 auto;
