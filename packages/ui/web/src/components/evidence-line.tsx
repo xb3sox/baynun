@@ -84,7 +84,10 @@ function EvidenceLine({
         <span className="sr-only">{relation}</span>
         {record}
       </div>
-      {detail ? <div className="evidence-detail">{detail}</div> : null}
+      {/* Without a source it also joins the record to the footer. */}
+      {detail || place === "no-source" ? (
+        <div className="evidence-detail">{detail}</div>
+      ) : null}
       {footer ? <div className="evidence-footer">{footer}</div> : null}
     </div>
   );

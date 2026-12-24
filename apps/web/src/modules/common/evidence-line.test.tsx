@@ -80,6 +80,24 @@ describe("evidence line", () => {
     );
   });
 
+  it("keeps the record in one piece when there is no detail", () => {
+    expect(draw({ place: "no-source", footer: "Add" })).toContain(
+      'class="evidence-detail"',
+    );
+    expect(draw()).not.toContain("evidence-detail");
+  });
+
+  it("draws the fall from the bubble's foot, not from a line of text", () => {
+    const falls = css.slice(
+      css.indexOf("[data-falls] .evidence-message mark"),
+      css.indexOf("(width < 1280px)"),
+    );
+    // Anchored to the mark, the run crosses the next line of the message.
+    expect(falls).not.toMatch(/inset-block-start/);
+    expect(falls).not.toMatch(/mark \{\s*position: relative/);
+    expect(falls).toMatch(/inset-block-end: calc\(/);
+  });
+
   it("moves only when motion is welcome, and mirrors with the page", () => {
     const gate = css.indexOf("(prefers-reduced-motion: no-preference)");
     expect(gate).toBeGreaterThan(0);

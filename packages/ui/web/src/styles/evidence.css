@@ -43,8 +43,13 @@
   }
 
   .evidence-line {
-    /* Browsers round it to whole pixels: 3 below 24 px text, 4 from there. */
-    --evidence-bleed: clamp(3px, round(0.15em, 1px), 4px);
+    /* Browsers round it to whole pixels: 3 below 24 px text, 4 up to 32 px,
+       then about 0.15em (text enlarged to 200%). */
+    --evidence-bleed: max(
+      3px,
+      min(round(0.15em, 1px), 4px),
+      round(0.15em - 0.4px, 1px)
+    );
     position: relative;
     width: fit-content;
     max-width: 100%;
@@ -193,8 +198,12 @@
   }
 
   @media (width >= 1024px) {
-    /* Words follow the last kept one: the line drops out of the bubble under
-       each kept word and runs below it, so nothing else is ruled. */
+    /* Words follow the last kept one: the line falls out of the bubble under
+       the start of each kept word and runs below it, so nothing else is ruled.
+       It hangs on the bubble's foot, not on the mark: a message may wrap, and
+       words on a line above the last one must not send it through the text
+       below them. Only its place along the line comes from the mark (no
+       inline inset, so it stays where the words start). */
     .evidence[data-place="inbox"][data-falls] {
       margin-block-end: var(--evidence-fall);
     }
@@ -203,32 +212,29 @@
       margin-block-end: calc(var(--evidence-fall) * -1);
     }
 
-    .evidence[data-falls] .evidence-message mark {
-      position: relative;
-    }
-
-    .evidence[data-falls] .evidence-message mark::after {
+    /* From the underline of the last line down to the record's own. */
+    .evidence[data-falls] .evidence-message mark::before {
       content: "";
       position: absolute;
-      inset-block-start: 100%;
-      inset-inline-start: 0;
-      inline-size: var(--evidence-rule);
-      block-size: calc(var(--evidence-fall) - 1px);
-      background: var(--evidence-color);
-    }
-
-    /* The run starts under the first kept word, not at the bubble's edge. */
-    .evidence[data-falls] .evidence-message mark:first-of-type::before {
-      content: "";
-      position: absolute;
-      inset-block-start: calc(
-        100% + var(--evidence-fall) - var(--evidence-rule)
+      inset-block-end: calc(
+        var(--evidence-foot) - var(--evidence-drop) - var(--evidence-fall)
       );
-      inset-inline-start: 0;
-      inline-size: 100cqi;
-      block-size: var(--evidence-rule);
-      background: var(--evidence-color);
+      inline-size: 0;
+      block-size: calc(var(--evidence-fall) + 1px);
+      border: 0 solid var(--evidence-color);
+      border-inline-start-width: var(--evidence-rule);
       transform-origin: var(--evidence-from) 50%;
+    }
+
+    /* The run starts under the first kept word, not at the bubble's edge, and
+       leaves on the page's end side also when the words read the other way
+       (English on an Arabic page). So its margins and borders turn with
+       --dir, the page, not with the words. */
+    .evidence[data-falls] .evidence-message mark:first-of-type::before {
+      inline-size: 100cqi;
+      margin: 0 min(0px, var(--dir) * -100cqi) 0 min(0px, var(--dir) * 100cqi);
+      border-width: 0 max(0px, var(--dir) * -1 * var(--evidence-rule))
+        var(--evidence-rule) max(0px, var(--dir) * var(--evidence-rule));
     }
 
     .evidence[data-falls] .evidence-message .evidence-line::after {
