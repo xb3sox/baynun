@@ -64,6 +64,17 @@ const { list, stripeStub } = vi.hoisted(() => ({
     /** Added to what Stripe would charge (a wrong price or coupon). */
     drift: 0,
     costs: new Map<string, number>(),
+    /** The call Stripe does not answer in time. */
+    timeout: null as null | "list" | "expire" | "retrieve",
+    /** Request options of the list, expire and retrieve calls. */
+    options: [] as unknown[],
+    limited: (call: "list" | "expire" | "retrieve", options: unknown) => {
+      stripeStub.options.push(options);
+      if (stripeStub.timeout !== call) return;
+      throw Object.assign(new Error("Request aborted due to timeout"), {
+        type: "StripeConnectionError",
+      });
+    },
   },
 }));
 
@@ -116,28 +127,38 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
           await stripeStub.onCreate?.();
           return { ...session, url: `https://checkout.test/${session.id}` };
         },
-        list: ({ customer, status }: { customer?: string; status?: string }) =>
-          list(
+        list: (
+          { customer, status }: { customer?: string; status?: string },
+          options?: unknown,
+        ) => {
+          stripeStub.limited("list", options);
+          return list(
             stripeStub.sessions.filter(
               (s) =>
                 (!customer || s.customer === customer) &&
                 (!status || s.status === status),
             ),
-          ),
-        expire: (id: string) => {
+          );
+        },
+        expire: async (id: string, _params?: unknown, options?: unknown) => {
+          stripeStub.limited("expire", options);
           const session = stripeStub.sessions.find((s) => s.id === id);
           // Stripe refuses to expire a session that is not open.
           if (session?.status !== "open") {
-            return Promise.reject(new Error("session is not open"));
+            throw Object.assign(new Error("session is not open"), {
+              type: "StripeInvalidRequestError",
+            });
           }
           session.status = "expired";
-          return Promise.resolve(session);
+          return session;
         },
       },
     },
     subscriptions: {
-      retrieve: (id: string) =>
-        Promise.resolve(stripeStub.subscriptions.get(id)),
+      retrieve: async (id: string, _params?: unknown, options?: unknown) => {
+        stripeStub.limited("retrieve", options);
+        return stripeStub.subscriptions.get(id);
+      },
     },
     invoices: { list: () => list([]) },
   };
@@ -414,6 +435,8 @@ beforeEach(async () => {
   await db.delete(foundingSeat);
   stripeStub.onCreate = null;
   stripeStub.drift = 0;
+  stripeStub.timeout = null;
+  stripeStub.options = [];
 });
 
 afterEach(() => {
@@ -665,6 +688,54 @@ describe("granting and taking back a seat (#1033)", () => {
     expect((await seatOf(org))?.startsAt).not.toBeNull();
   });
 
+  it.each(["list", "expire", "retrieve"] as const)(
+    "Stripe not answering (%s) keeps the seat and tells the admin so",
+    async (call) => {
+      const org = await createOrg(`slow-${call}`);
+      await grant(org);
+      await checkout(org, FOUNDING);
+      if (call === "retrieve") payAtStripe((await sessionsOf(org))[0]!);
+      stripeStub.timeout = call;
+      const res = await withdraw(org);
+      expect(res.status).toBe(502);
+      expect(await codeOf(res)).toBe("billing:error.foundingCheckoutOpen");
+      expect(await statusOf(org)).toMatchObject({ isGranted: true, taken: 1 });
+      expect(await audits(org)).toHaveLength(1);
+    },
+  );
+
+  it("taking back waits only briefly for Stripe: the seat is locked meanwhile", async () => {
+    const org = await createOrg("brief");
+    await grant(org);
+    await checkout(org, FOUNDING);
+    await checkout(org, FOUNDING);
+    payAtStripe((await sessionsOf(org))[1]!);
+    stripeStub.options = [];
+    await withdraw(org);
+    await grant(org);
+    // Lists of open and complete sessions, and the paid subscription.
+    expect(stripeStub.options).toHaveLength(3);
+    const open = await createOrg("brief-open");
+    await grant(open);
+    await checkout(open, FOUNDING);
+    stripeStub.options.length = 3;
+    expect((await withdraw(open)).status).toBe(200);
+    expect(stripeStub.options).toHaveLength(6);
+    for (const options of stripeStub.options) {
+      expect(options).toEqual({ timeout: 5_000, maxNetworkRetries: 0 });
+    }
+  });
+
+  it("a seat the store reserved itself is not staff's to take back", async () => {
+    const org = await createOrg("own", ["own"]);
+    expect((await checkout(org, FOUNDING)).status).toBe(200);
+    const res = await withdraw(org);
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe("billing:error.foundingNotGranted");
+    expect(await seatOf(org)).toMatchObject({ startsAt: null });
+    expect((await sessionsOf(org)).map((s) => s.status)).toEqual(["open"]);
+  });
+
   it("a seat taken back while a checkout opens: no founding link is given out", async () => {
     const org = await createOrg("mid");
     await grant(org);
@@ -716,9 +787,6 @@ describe("granting and taking back a seat (#1033)", () => {
     const org = await createOrg("deleted");
     await grant(org);
     await db.delete(organization).where(eq(organization.id, org));
-    await db
-      .update(foundingSeat)
-      .set({ reservedAt: new Date(Date.now() - 26 * HOUR_MS) });
     await fillSeats(0);
     expect(await seatCount()).toBe(50);
     const heir = await createOrg("heir");
@@ -839,6 +907,30 @@ describe("a granted seat on Moyasar (#1033)", () => {
     sim.refund(payment.id, TOTAL);
     expect((await webhook(payment.id, "payment_refunded")).status).toBe(200);
     expect(await seatCount()).toBe(0);
+  });
+
+  it("a seat taken back while the invoice opens: it is cancelled, no link given", async () => {
+    const org = await createOrg("m-mid");
+    await grant(org);
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      const res = await sim.fetch(...args);
+      // As if the withdrawal listed the open invoices just before this one.
+      await db.delete(foundingSeat).where(eq(foundingSeat.workspaceId, org));
+      return res;
+    });
+    try {
+      await expect(buy(org, TOTAL)).rejects.toMatchObject({
+        status: 409,
+        code: "billing:error.priceChanged",
+      });
+    } finally {
+      vi.stubGlobal("fetch", sim.fetch);
+    }
+    const [attempt] = await attemptsOf(org);
+    expect(attempt).toMatchObject({ founding: true, status: "failed" });
+    expect(sim.invoices.get(attempt!.providerInvoiceId!)?.status).toBe(
+      "canceled",
+    );
   });
 
   it("refuses an amount other than the one shown, with nothing written", async () => {

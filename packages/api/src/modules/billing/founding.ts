@@ -106,7 +106,13 @@ export const withdrawFoundingSeat = async ({
     try {
       await closeFoundingCheckouts(workspaceId);
     } catch (error) {
-      if (error instanceof HttpException) throw error;
+      // Paid meanwhile. Anything else, a timeout too: it may still be open.
+      if (
+        error instanceof HttpException &&
+        error.status === HttpStatusCode.CONFLICT
+      ) {
+        throw error;
+      }
       logger.error(
         `founding checkouts of ${workspaceId} not closed: ${String(error)}`,
       );

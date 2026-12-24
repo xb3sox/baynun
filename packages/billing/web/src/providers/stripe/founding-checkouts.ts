@@ -51,6 +51,12 @@ export const bindStripeFounding = async (
 };
 
 /**
+ * The caller holds the seat's row and the workspace's audit chain while
+ * these calls run: each gives up soon, once (per-request SDK options).
+ */
+const BRIEF = { timeout: 5_000, maxNetworkRetries: 0 };
+
+/**
  * Expires the open founding sessions, then looks for a paid one whose
  * webhook has not started the seat yet. In this order: a session paid
  * meanwhile cannot be expired and shows up as complete.
@@ -62,16 +68,15 @@ export const closeFoundingCheckouts: BillingProviderStrategy["closeFoundingCheck
     });
     for (const { externalId } of customers) {
       const sessions = (status: "open" | "complete") =>
-        stripe().checkout.sessions.list({
-          customer: externalId,
-          status,
-          limit: 100,
-        });
+        stripe().checkout.sessions.list(
+          { customer: externalId, status, limit: 100 },
+          BRIEF,
+        );
       for await (const session of sessions("open")) {
         if (session.metadata?.[FOUNDING_METADATA_KEY]) {
           await stripe()
-            .checkout.sessions.expire(session.id)
-            .catch(() => refusePaymentInProgress());
+            .checkout.sessions.expire(session.id, undefined, BRIEF)
+            .catch(refuseIfNotOpen);
         }
       }
       for await (const session of sessions("complete")) {
@@ -81,7 +86,7 @@ export const closeFoundingCheckouts: BillingProviderStrategy["closeFoundingCheck
             ? session.subscription
             : session.subscription?.id;
         const status = id
-          ? (await stripe().subscriptions.retrieve(id)).status
+          ? (await stripe().subscriptions.retrieve(id, undefined, BRIEF)).status
           : null;
         // An earlier founding subscription that is over does not count.
         if (status !== "canceled" && status !== "incomplete_expired") {
@@ -90,6 +95,18 @@ export const closeFoundingCheckouts: BillingProviderStrategy["closeFoundingCheck
       }
     }
   };
+
+/** Stripe expires only an open session; no answer says nothing about it. */
+const refuseIfNotOpen = (error: unknown): never => {
+  if (
+    error instanceof Error &&
+    "type" in error &&
+    error.type === "StripeInvalidRequestError"
+  ) {
+    return refusePaymentInProgress();
+  }
+  throw error;
+};
 
 const refusePaymentInProgress = (): never => {
   throw new HttpException(HttpStatusCode.CONFLICT, {
