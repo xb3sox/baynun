@@ -8,7 +8,7 @@ import { Logo } from "~/modules/common/wordmark";
 
 import styles from "./inbox-picture.module.css";
 import { AgentBubble, CustomerBubble, Sample } from "./primitives";
-import { Rich } from "./rich";
+import { PLAIN, Rich } from "./rich";
 
 const VIEWS = [
   { id: "waiting", count: 2 },
@@ -291,24 +291,11 @@ const Conversation = async () => {
           <By who={agent} at="12:31" />
           <AgentBubble>{t("marketing:landing.steps.chat.ask")}</AgentBubble>
         </div>
-        <div className={styles.joined}>
+        <div className={styles.message}>
           <By who={customer} at="12:33" />
-          <EvidenceLine
-            place="inbox"
-            hasWordsAfter
-            relation={t("marketing:landing.inbox.nameAndOrder")}
-            message={<Rich k="landing.steps.chat.details" />}
-            record={
-              <>
-                <p className={styles.label}>
-                  {t("marketing:landing.inbox.nameAndOrder")}
-                </p>
-                <p className="evidence-line">
-                  <Rich k="landing.inbox.record" />
-                </p>
-              </>
-            }
-          />
+          <CustomerBubble>
+            <Rich k="landing.steps.chat.details" components={PLAIN} />
+          </CustomerBubble>
         </div>
         <div className={cn(styles.message, styles.reply)}>
           <By who={agent} at="12:33" />
@@ -319,7 +306,6 @@ const Conversation = async () => {
           <EvidenceLine
             place="inbox"
             tone="warning"
-            index={1}
             relation={t("marketing:landing.inbox.since")}
             message={<Rich k="landing.steps.chat.person" />}
             record={

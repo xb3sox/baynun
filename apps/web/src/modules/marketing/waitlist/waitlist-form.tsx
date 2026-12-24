@@ -58,7 +58,10 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
   }));
 
   const onSubmit = async (data: JoinWaitlistInput) => {
-    const { error } = await joinWaitlistAction(data, i18n.language);
+    // The call itself can fail too: no connection, or a server error.
+    const { error } = await joinWaitlistAction(data, i18n.language).catch(
+      () => ({ error: t("error.general") }),
+    );
     if (error) {
       toast.add({ title: error, type: "error" });
       throw new Error(error);

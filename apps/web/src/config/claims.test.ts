@@ -442,7 +442,24 @@ describe("landing abilities (#1057)", () => {
       ([, title]) => title,
     );
     expect(titles.some((title) => title?.includes(test))).toBe(true);
+    // A proof that does not run proves nothing.
+    expect(source).not.toMatch(/\b(?:describe|it|test)\.(?:skip|only|todo)\b/);
   });
+
+  it.each(["ar", "en"] as const)(
+    "names the groups of the sample panel as the dashboard does (%s)",
+    (locale) => {
+      const { rows } = (read(locale).landing as Tree).picture as {
+        rows: Record<string, { kind: string }>;
+      };
+      const panel = (read(locale, "dashboard").home as Tree)
+        .attention as Record<string, string>;
+      expect(rows.question?.kind).toBe(panel.unanswered);
+      // An unanswered request is not yet an appointment (#1054).
+      expect(rows.appointment?.kind).toBe(panel.appointmentRequests);
+      expect(rows.lead?.kind).toBe(panel.newLeads);
+    },
+  );
 
   it("shows only plan features that every plan has today", () => {
     const features = abilities.flatMap(({ feature }) => feature ?? []);

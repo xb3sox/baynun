@@ -24,7 +24,6 @@ type RichKey =
   | "landing.hero.title"
   | `landing.picture.rows.${"waiting" | "question" | "appointment" | "lead"}.message`
   | `landing.picture.rows.${"question" | "appointment" | "lead"}.record`
-  | "landing.inbox.record"
   | "landing.answers.record"
   | `landing.steps.chat.${"details" | "person"}`
   | "landing.steps.record"

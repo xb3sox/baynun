@@ -81,6 +81,7 @@ const cases = [
       "اختر منصة المتجر.",
       "وافق على تلقي الرسائل لنتمكن من إرسال الدعوة.",
     ],
+    failed: "تعذّر إكمال الطلب. حاول مرة أخرى.",
   },
   {
     locale: "en",
@@ -97,6 +98,7 @@ const cases = [
       "Choose your store platform.",
       "Agree to receive emails so we can send your invite.",
     ],
+    failed: "We couldn’t complete your request. Try again.",
   },
 ] as const;
 
@@ -110,6 +112,7 @@ for (const {
   email,
   join,
   errors,
+  failed,
 } of cases) {
   // Own test without the shared beforeEach: the watcher must see the first
   // document load of a fresh context.
@@ -224,6 +227,40 @@ for (const {
       await expect(field).toBeFocused();
       await expect(form.getByRole("alert")).toHaveText([...errors]);
       await expect(page.getByTestId("waitlist-success")).toHaveCount(0);
+    });
+
+    test("a request that fails says so and keeps the answers", async ({
+      page,
+    }) => {
+      await page.route("**/*", (route) =>
+        route.request().method() === "POST" &&
+        route.request().headers()["next-action"]
+          ? route.fulfill({ status: 500, body: "" })
+          : route.fallback(),
+      );
+      await page.goto(`${localized(pathsConfig.index, locale)}#waitlist`);
+      const form = page.locator("#waitlist form");
+      const field = form.getByLabel(email, { exact: true });
+      await field.fill("noor@example.com");
+      await form.locator('input[type="url"]').fill("mystore.example");
+      await form.getByRole("combobox").first().click();
+      await page.getByRole("option").first().click();
+      await form.getByRole("checkbox").click();
+      await form.getByRole("button", { name: join, exact: true }).click();
+      await expect(page.getByText(failed)).toBeVisible();
+      await expect(field).toHaveValue("noor@example.com");
+    });
+
+    test("without JavaScript the waitlist gives an address to write to", async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ javaScriptEnabled: false });
+      const page = await context.newPage();
+      await page.goto(localized(pathsConfig.index, locale));
+      await expect(
+        page.locator('#waitlist noscript a[href^="mailto:"]'),
+      ).toBeVisible();
+      await context.close();
     });
 
     test("the main button works from another marketing page", async ({

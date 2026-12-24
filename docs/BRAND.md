@@ -89,7 +89,7 @@ On a phone:
 
 1. customers waiting for a person
 2. questions the agent could not answer
-3. today's appointments
+3. new appointment requests, and today's confirmed appointments
 4. new leads to contact
 
 **Section headlines**
@@ -101,7 +101,7 @@ On a phone:
 | يتبع الخطوات التي كتبتها                    | It follows the steps you wrote                                |
 | يخبر العميل حين لا يجد إجابة، ثم تضيفها أنت | It tells the customer when it has no answer. Then you add it. |
 
-**Before publishing this message:** the live AI model (#136), the worker (#1037), appointment requests on every plan (#1032) and the owner's written claims approval (#121) must be in place. The panel shows only today's appointments until #1054.
+**Before publishing this message:** the live AI model (#136), the worker (#1037), appointment requests on every plan (#1032) and the owner's written claims approval (#121) must be in place.
 
 ## 2. Never say
 

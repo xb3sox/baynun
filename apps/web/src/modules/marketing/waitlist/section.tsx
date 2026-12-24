@@ -1,8 +1,10 @@
 import { HEARD_FROM_OPTIONS } from "@workspace/auth";
 
-import { getTranslation } from "~/lib/i18n";
+import { getLocale, getTranslation } from "~/lib/i18n";
 
+import env from "../../../../env.config";
 import { Container, SectionTitle } from "../home/primitives";
+import { getCompanyIdentity } from "../layout/footer/company";
 import { LazyWaitlistForm } from "./lazy-waitlist-form";
 
 /**
@@ -15,6 +17,8 @@ export const Waitlist = async () => {
     getTranslation({ ns: "marketing" }),
     getTranslation({ ns: "auth" }),
   ]);
+
+  const { supportEmail } = getCompanyIdentity(env, await getLocale());
 
   const heardFrom = {
     label: tAuth("register.heardFrom.label"),
@@ -37,6 +41,21 @@ export const Waitlist = async () => {
           <p className="text-muted-foreground text-lg text-pretty">
             {t("waitlist.description")}
           </p>
+          {supportEmail && (
+            // The form is built in the browser: without JavaScript this is the way in.
+            <noscript>
+              <p>
+                {t("waitlist.noScript")}{" "}
+                <a
+                  href={`mailto:${supportEmail}`}
+                  dir="ltr"
+                  className="text-primary font-medium underline underline-offset-4"
+                >
+                  {supportEmail}
+                </a>
+              </p>
+            </noscript>
+          )}
         </div>
         <LazyWaitlistForm heardFrom={heardFrom} />
       </Container>

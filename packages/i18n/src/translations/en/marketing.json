@@ -109,7 +109,7 @@
           "name": "Reem",
           "message": "I'd like a <lead>fitting</lead> <turn/><kept>today at 2</kept>",
           "relation": "Her request shows in the dashboard:",
-          "kind": "Today's appointments",
+          "kind": "New appointment requests",
           "record": "<kept>2:00 pm</kept> · Reem · <kept>fitting</kept>",
           "open": "Open appointments"
         },
@@ -130,8 +130,6 @@
       "since": "6 minutes ago",
       "returnTag": "Return",
       "agent": "Agent",
-      "nameAndOrder": "Name and order number",
-      "record": "<kept>Sara</kept> · <kept>1042</kept>",
       "customer": "Sara",
       "time": "{{time}} pm",
       "note": "Checking we have the right size before the exchange.",
@@ -409,6 +407,7 @@
     "label": "Waitlist",
     "title": "Join the beta waitlist",
     "description": "We are inviting Saudi stores in small batches. Leave your email and store and we will send your invite.",
+    "noScript": "The form needs JavaScript. Write to us instead at",
     "form": {
       "email": "Work email",
       "storeUrl": "Store URL",
