@@ -184,7 +184,7 @@ function WidgetStatus({ orgId, agentId }: { orgId: string; agentId: string }) {
           <div className="flex flex-col gap-1">
             <div>
               {isMissing ? (
-                <Badge variant="warning">
+                <Badge variant="outline">
                   {site
                     ? t("agents.deploy.statusAddressMissingNamed", {
                         domain: isolate(site),
@@ -875,7 +875,7 @@ function DeployStepper({
         {isWebsite ? (
           <>
             {isMissing && (
-              <Alert variant="primary">
+              <Alert>
                 <Icons.TriangleAlert aria-hidden="true" />
                 <AlertTitle>{t("agents.deploy.copyMissingTitle")}</AlertTitle>
                 <AlertDescription>
