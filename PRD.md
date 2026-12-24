@@ -108,7 +108,7 @@ flowchart TD
 ### 4.5 Pillar 5: Human Support Escalation (Chatwoot)
 
 - Bidirectional integration with Chatwoot Community Edition via REST API and inbound webhooks.
-- Handoff starts when the customer asks for a person, or on negative sentiment if the workspace turns that setting on (off by default). A missing answer alone does not start it.
+- Handoff starts when the customer asks for a person, when a flow the workspace built reaches a handoff step, or on negative sentiment if the workspace turns that setting on (off by default). A missing answer alone does not start it.
 - Full conversation history transferred to Chatwoot inbox as private notes.
 - Human support replies streamed seamlessly into the visitor's active widget session.
 

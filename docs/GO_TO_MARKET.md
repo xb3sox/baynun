@@ -7,15 +7,15 @@ Purpose: ICP, pricing, launch dates and launch plan (the one place for these fac
 
 ## 1. ICP and positioning
 
-|                    |                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Who**            | Owners of Saudi businesses with 1 to 20 people whose customers already use their website.                                            |
-| **First invites**  | Online stores, then salons and other service businesses.                                                                             |
-| **Later**          | Clinics, once counsel has answered. Stores that depend on Salla, Zid or WhatsApp, once those work.                                   |
-| **Pain**           | The same questions every day, contact details lost in chats, and no clear view of who is waiting.                                    |
-| **Message**        | Headline, promise and proof: [BRAND.md §1.2](./BRAND.md#12-message). What we never say: [§2](./BRAND.md#2-never-say).                |
-| **One-liner (AR)** | بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.                                            |
-| **One-liner (EN)** | Baynun is an AI agent for your website. It answers your customers and takes their appointment requests, and your team confirms them. |
+|                    |                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Who**            | Owners of Saudi businesses with 1 to 20 people whose customers already use their website.                                                                       |
+| **First invites**  | Online stores, then salons and other service businesses.                                                                                                        |
+| **Later**          | Clinics, once counsel has answered. Stores that depend on Salla, Zid or WhatsApp, once those work.                                                              |
+| **Pain**           | The same questions every day, contact details lost in chats, and no clear view of who is waiting.                                                               |
+| **Message**        | Headline, promise and proof: [BRAND.md §1.2](./BRAND.md#12-message). What we never say: [§2](./BRAND.md#2-never-say).                                           |
+| **One-liner (AR)** | بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.                                                                       |
+| **One-liner (EN)** | An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one. |
 
 **Objections**
 

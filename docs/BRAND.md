@@ -67,15 +67,23 @@ The shared parts (#1056), landing page (#1057), inbox (#1058), emails (#1059) an
 
 **Under the headline**
 
-> على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها.
+> على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا إجابة، وطلبات المواعيد، والعملاء المحتملين الجدد.
 >
-> On your website, it can save a mobile number, take an appointment request, follow the return steps you wrote and answer from the information you add.
+> On your website, it can save a mobile number, take an appointment request, follow the return steps you wrote and answer from the information you add. Your dashboard shows customers waiting for a person, unanswered questions, appointment requests and new leads.
 
 On a phone:
 
 > يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات التي أضفتها.
 >
 > It can save a mobile number, take appointment requests and answer from what you add.
+
+**Other approved lines**
+
+| Where                         | Arabic                                                                                    | English                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One-liner; search description | بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم. | An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one. |
+| Page title                    | بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك                                                | Baynun: AI customer agent for your website                                                                                                                      |
+| Share image                   | وكيل ذكي على موقعك: يجيب، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد                         | An AI agent for your website: it answers, and it can save a mobile number and take an appointment request                                                       |
 
 **Proof:** the home panel «بانتظار متابعتك» / "Needs your attention" shows four groups:
 
@@ -114,6 +122,13 @@ Claims need proof first: [MARKETING_HONESTY.md](./MARKETING_HONESTY.md) and `app
 | A bare وكيل the first time                                              | وكيل ذكي first, then الوكيل                                                                                                                     |
 | طلب or طلب جديد for an appointment                                      | طلب موعد. The bare word reads as a purchase                                                                                                     |
 | صفحتك الرئيسية for the dashboard                                        | لوحة التحكم                                                                                                                                     |
+
+Also never:
+
+- «والقرار لك» as a headline, or «اتباع خطواتك»
+- «قريبًا» or «الآن» about when a person will reply
+- that similar questions are grouped
+- that an answer is matched to a phrase in its source
 
 More banned words: [7.5](#75-banned-buzzwords).
 
@@ -258,7 +273,7 @@ Everything is `primary`. The thin line is always 2 px.
 - from the agent's reply to a source: we do not know which phrase came from where
 - under words the product did not save
 - as a divider, a link style, a heading ornament or a loading bar
-- in the logo, emails, the customer's chat or the widget
+- in the logo, or where no team record sits beside the chat, such as the widget
 - across another line
 
 One exception: on the closing band, the last phrase of the closing line runs into the button, in paper on indigo.
@@ -287,7 +302,7 @@ One exception: on the closing band, the last phrase of the closing line runs int
 
 ### 4.6 Icons, images and motion
 
-- **Icons:** lucide only, 20 px, at its default stroke (1.67 px at that size). 15 to 18 px beside small text. Arrows and send mirror in Arabic; checks, clocks and logos do not. Every icon-only button has a name.
+- **Icons:** lucide only, except company logos such as Google on sign-in (§5). Size: 20 px, at the default stroke (1.67 px at that size). 15 to 18 px beside small text. Arrows and send mirror in Arabic; checks, clocks and logos do not. Every icon-only button has a name.
 - **Images:** the product, with Arabic sample data. The site may redraw a product screen in HTML if it matches the product; label it مثال توضيحي / "Example". Social posts use real captures only ([8.4](#84-product-visuals)).
 - **Never:** stock photos, 3D shapes, sparkles, robots, invented logos, or gradients and patterns as decoration.
 - **Sample people:** made-up names, and phone numbers with hidden digits: `05• ••• 1234`.
@@ -527,18 +542,18 @@ shoppers, not store owners.
 | Snapchat  | Saudi followers, day to day                       | Saudi dialect, the most casual, still polite | Stories: behind the scenes, quick tests of the agent                |
 | LinkedIn  | Agencies, partners and business buyers            | MSA; plain English                           | Longer posts: what we built, why, and what we learned               |
 
-| Channel   | Say                                                                                                                                                | Do not say                                                         | Why                                                           |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| X         | الوكيل يرد على عملائك من صفحات متجرك ويبيّن المصدر. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما يخمّن، والعميل يقدر يطلب موظف.           | ذكاء اصطناعي سحري يرد على كل شي بدقة 100%                          | Banned words (§7.5); an absolute promise                      |
-| X         | وش أكثر سؤال يوصلك من عملائك بعد نص الليل؟                                                                                                         | أفضل بوت خدمة عملاء في السعودية                                    | A superlative we cannot prove; بوت for the product (§6)       |
-| Instagram | 3 أسئلة توصلك من عملائك كل يوم، وكيف يرد عليها الوكيل من صفحات متجرك                                                                               | يثق بنا أكثر من 500 متجر                                           | A usage number without proof (`hasCustomerProof`)             |
-| Instagram | جرّبناه على أسئلة الشحن والاسترجاع. هذي الردود مثل ما طلعت، ببيانات تجريبية.                                                                       | متوفر الحين على واتساب للأعمال                                     | Not live yet (`whatsappLive`)                                 |
-| TikTok    | الساعة 2 الفجر وعميلك يسأل عن الاسترجاع. خلني أوريك وش يرد الوكيل.                                                                                 | يشتغل لحاله وما يحتاجك أبدًا                                       | "Full autonomy" (§7.5); the business stays in control (§3)    |
-| TikTok    | عندك سؤال يتكرر كل يوم؟ أضفه مع جوابه مرة وحدة، والوكيل يرد فيه على عملائك.                                                                        | عملاؤنا يقولون: مبيعاتي تضاعفت                                     | An invented testimonial and result (`hasCustomerProof`, §7.5) |
-| Snapchat  | اليوم نجرّب الوكيل على أسئلة متجر عطور. تابعونا.                                                                                                   | جديد: ادفع بمدى وأبل باي داخل بَيْنُون                             | Not live yet (`paymentsLive`)                                 |
-| Snapchat  | سألناه سؤال ما له جواب في صفحات المتجر. شوفوا وش قال.                                                                                              | ما يغلط أبدًا                                                      | Banned words (§7.5)                                           |
-| LinkedIn  | لماذا يقول وكيل بَيْنُون «لم أجد معلومة موثّقة عن ذلك»؟ لأن إجابة خاطئة واحدة قد تكلّف المتجر عميلًا.                                              | منصة متوافقة مع نظام حماية البيانات الشخصية                        | Compliance wording without a legal review (`pdplReviewed`)    |
-| LinkedIn  | We built Baynun for Saudi stores whose customers ask the same questions late at night. Here is what we learned testing it on shipping and returns. | Revolutionary native Arabic AI, trusted by hundreds of businesses. | Banned words (§7.5); customer proof (`hasCustomerProof`)      |
+| Channel   | Say                                                                                                                                            | Do not say                                                         | Why                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| X         | الوكيل يرد على عملائك من صفحات متجرك. وإذا ما لقى الجواب في صفحاتك، يقول إنه ما لقاه بدل ما يخمّن، والعميل يقدر يطلب موظف.                     | ذكاء اصطناعي سحري يرد على كل شي بدقة 100%                          | Banned words (§7.5); an absolute promise                      |
+| X         | وش أكثر سؤال يوصلك من عملائك؟                                                                                                                  | أفضل بوت خدمة عملاء في السعودية                                    | A superlative we cannot prove; بوت for the product (§6)       |
+| Instagram | 3 أسئلة توصلك من عملائك كل يوم، وكيف يرد عليها الوكيل من صفحات متجرك                                                                           | يثق بنا أكثر من 500 متجر                                           | A usage number without proof (`hasCustomerProof`)             |
+| Instagram | جرّبناه على أسئلة الشحن والاسترجاع. هذي الردود مثل ما طلعت، ببيانات تجريبية.                                                                   | متوفر الحين على واتساب للأعمال                                     | Not live yet (`whatsappLive`)                                 |
+| TikTok    | عميلك يسأل عن الاسترجاع؟ خلني أوريك وش يرد الوكيل.                                                                                             | يشتغل لحاله وما يحتاجك أبدًا                                       | "Full autonomy" (§7.5); the business stays in control (§3)    |
+| TikTok    | عندك سؤال يتكرر كل يوم؟ أضفه مع جوابه مرة وحدة، والوكيل يرد فيه على عملائك.                                                                    | عملاؤنا يقولون: مبيعاتي تضاعفت                                     | An invented testimonial and result (`hasCustomerProof`, §7.5) |
+| Snapchat  | اليوم نجرّب الوكيل على أسئلة متجر عطور. تابعونا.                                                                                               | جديد: ادفع بمدى وأبل باي داخل بَيْنُون                             | Not live yet (`paymentsLive`)                                 |
+| Snapchat  | سألناه سؤال ما له جواب في صفحات المتجر. شوفوا وش قال.                                                                                          | ما يغلط أبدًا                                                      | Banned words (§7.5)                                           |
+| LinkedIn  | لماذا يقول وكيل بَيْنُون «لم أجد معلومة موثّقة عن ذلك»؟ لأن إجابة خاطئة واحدة قد تكلّف المتجر عميلًا.                                          | منصة متوافقة مع نظام حماية البيانات الشخصية                        | Compliance wording without a legal review (`pdplReviewed`)    |
+| LinkedIn  | We built Baynun for Saudi stores whose customers ask the same questions every day. Here is what we learned testing it on shipping and returns. | Revolutionary native Arabic AI, trusted by hundreds of businesses. | Banned words (§7.5); customer proof (`hasCustomerProof`)      |
 
 ### 8.3 Claims
 
