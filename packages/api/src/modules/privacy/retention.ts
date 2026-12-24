@@ -280,6 +280,7 @@ export async function sweepExpiredConversations(
       );
       const deletable = lockedIds.filter((id) => !kept.has(id));
       if (deletable.length > 0) {
+        // Never delete its messages first: the conversation's count (#1026) is lost.
         deletedRows.push(
           ...(await tx
             .delete(conversation)

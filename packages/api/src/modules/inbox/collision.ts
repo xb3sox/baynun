@@ -9,7 +9,7 @@ import { message } from "@workspace/db/schema";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
-import { mergedThreadIds } from "./thread";
+import { mergedThreadIds } from "./merged-threads";
 
 import type { AuditTx } from "../audit/service";
 import type { db } from "@workspace/db/server";

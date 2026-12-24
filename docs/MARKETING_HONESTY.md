@@ -42,6 +42,7 @@ the claim (#121). Only PDPL wording has a flag (`pdplReviewed`):
 | `pdplReviewed`     | `false` | Security note saying a legal review checked personal-data handling against the PDPL                                                                 | A written legal review of personal-data handling against the Saudi PDPL, filed under `docs/`                 | None                                                                                                                |
 | `hasCustomerProof` | `false` | Any customer logos, quotes, ratings or usage numbers (none exist yet)                                                                               | Real customers' written consent to be named, and the quote, logo or number on file                           | None: the landing shows no customers and labels its demo as sample data                                             |
 | `dataResidency`    | `false` | Any hosting country or region in marketing, help or legal copy                                                                                      | Production and backups confirmed in the named location (#121)                                                | None: FAQ `residency`, help `privacy-and-data` and the legal drafts say the location isn't published yet            |
+| `orderStatusLive`  | `false` | "Salla order status" on the Starter and Growth plan cards, the plan comparison and the billing page                                                 | The Salla app live for customers (#98), order status answered from a real store end to end                   | None: the Salla app is not live for customers                                                                       |
 
 ## Prices without online payment (#121)
 
@@ -123,8 +124,9 @@ Not claimed (no evidence yet): encryption of all data at rest, data residency,
 penetration tests, uptime SLAs, any certification.
 
 Data residency: owner decision 2026-12-19 (#121, #911). Marketing, help and
-legal copy names no hosting country or region until production and backups
-are confirmed; it says the location isn't published yet and to contact us.
+legal copy and the support replies in `docs/runbooks` (#1034) name no hosting
+country or region until production and backups are confirmed; they say the
+location isn't published yet.
 `apps/web/src/config/claims.test.ts` fails on a hosting-location claim while
 `dataResidency` is off.
 

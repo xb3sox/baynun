@@ -37,6 +37,7 @@ Newest first. A later line overrides an earlier one on the same topic; the earli
 
 | Date       | Decision                                                                              | Status   | Record                                                                         |
 | ---------- | ------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| 2026-12-24 | Usage survives deletes: triggers keep the counts of deleted content                   | Proposed | [ADR-023](./decisions/ADR-023-usage-survives-delete.md)                        |
 | 2026-12-18 | Adopt the 2026-12-18 design system (supersedes brand B colour and type of 2026-12-01) | Accepted | [ADR-022](./decisions/ADR-022-design-system-2026-12-18.md)                     |
 | 2026-12-11 | Durable workflow engine (DBOS) deferred; keep the SKIP LOCKED workers                 | Deferred | [ADR-021](./decisions/ADR-021-durable-workflow-engine.md)                      |
 | 2026-12-10 | Arabic handoff and refusal calibration                                                | Proposed | [ADR-018](./decisions/ADR-018-arabic-handoff-and-refusal-calibration.md)       |

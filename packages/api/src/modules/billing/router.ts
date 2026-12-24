@@ -33,7 +33,6 @@ import { recordBillingAudit } from "./audit";
 import { cancelSubscription, getCancelOptions } from "./cancel";
 import { countActiveCredits, creditsRemaining } from "./credits";
 import {
-  countMonthlyConversations,
   getOpenRenewal,
   getWorkspaceQuotaUsage,
   resolveBillingStatus,
@@ -113,14 +112,12 @@ export const billingRouter = new Hono()
         quotaUsage,
         activeCredits,
         renewal,
-        conversations,
         whatsappFees,
       ] = await Promise.all([
         resolveWorkspaceEntitlements(workspaceId),
         getWorkspaceQuotaUsage(workspaceId),
         countActiveCredits(workspaceId),
         getOpenRenewal(workspaceId),
-        countMonthlyConversations(workspaceId),
         getWorkspaceWhatsAppFees(workspaceId),
       ]);
       const billing = await resolveBillingStatus(customers, plan);
@@ -128,7 +125,6 @@ export const billingRouter = new Hono()
       // the plan allowance is spent first (#413).
       const usage = {
         ...quotaUsage,
-        monthlyConversationsUsed: conversations.used,
         activeCredits,
         creditsRemaining: creditsRemaining({
           used: quotaUsage.monthlyMessagesUsed,
