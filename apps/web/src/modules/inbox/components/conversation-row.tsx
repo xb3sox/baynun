@@ -25,6 +25,7 @@ export function ConversationRow({
   href,
   now,
   selected,
+  hasLeft = false,
   checked,
   onCheckedChange,
 }: {
@@ -33,6 +34,8 @@ export function ConversationRow({
   now: number;
   href: string;
   selected: boolean;
+  /** Only its place is kept: the server no longer lists it (#1058). */
+  hasLeft?: boolean;
   /** Bulk selection (issue #517): a checkbox shows only while selecting. */
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
@@ -42,9 +45,11 @@ export function ConversationRow({
   const unread = conversation.unreadCount;
   const preview = conversation.lastMessage?.content ?? t("inbox.noMessages");
   const labels = conversation.labels;
-  const waiting = handlingStateOf(conversation.status) === "waiting";
+  const waiting =
+    !hasLeft && handlingStateOf(conversation.status) === "waiting";
   // How long the customer waits, which is also the order of these rows.
-  const since = conversation.waitingSince ?? conversation.lastMessageAt;
+  const since =
+    (waiting ? conversation.waitingSince : null) ?? conversation.lastMessageAt;
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
@@ -125,7 +130,13 @@ export function ConversationRow({
               presence, unread count. */}
           <div className="flex min-w-0 items-center gap-2">
             <ChannelIcon channel={conversation.channel} />
-            <HandlingStatus status={conversation.status} />
+            {hasLeft ? (
+              <span className="text-muted-foreground text-sm">
+                {t("inbox.order.left")}
+              </span>
+            ) : (
+              <HandlingStatus status={conversation.status} />
+            )}
             {conversation.customStatus ? (
               <LabelChip
                 name={conversation.customStatus.name}

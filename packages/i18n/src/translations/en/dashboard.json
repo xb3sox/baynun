@@ -2575,8 +2575,11 @@
     "waitingSentence": "Waiting for a teammate",
     "emptyWaitingTitle": "Nothing waiting for you",
     "order": {
-      "changed": "The list has changed. Its new order waits until you update it.",
-      "update": "Update the order"
+      "changed": "The list has changed and will update in a moment.",
+      "update": "Update the order",
+      "waiting": "A customer is waiting. Show now",
+      "waitingChanged": "A customer is waiting. The list will show them in a moment.",
+      "left": "Moved from here"
     }
   },
   "records": {

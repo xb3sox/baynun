@@ -10,6 +10,35 @@ export interface HeldOrder<T extends Row> {
   rows: T[];
   /** The server's order differs from what is shown. */
   isStale: boolean;
+  /** Shown rows the server no longer lists: their content is out of date. */
+  gone: ReadonlySet<string>;
+}
+
+/**
+ * The rows of all loaded pages. A row that changed place between two loads
+ * (a customer taken over) is in both: it keeps its first place, with the
+ * content of the later, fresher page.
+ */
+export function joinPages<T extends Row>(pages: readonly T[][]): T[] {
+  const rows = new Map<string, T>();
+  for (const row of pages.flat()) rows.set(row.id, row);
+  return [...rows.values()];
+}
+
+/**
+ * Whether the shown rows keep a waiting customer from the reader: missing, or
+ * below someone who does not wait.
+ */
+export function hidesWaiting<T extends Row>(
+  shown: readonly T[],
+  next: readonly T[],
+  isWaiting: (row: T) => boolean,
+): boolean {
+  const firstOther = shown.findIndex((row) => !isWaiting(row));
+  return next.filter(isWaiting).some((row) => {
+    const place = shown.findIndex(({ id }) => id === row.id);
+    return place === -1 || (firstOther !== -1 && place > firstOther);
+  });
 }
 
 /**
@@ -30,11 +59,14 @@ export function holdOrder<T extends Row>(
   ];
   return {
     rows,
+    gone: new Set([...known].filter((id) => !latest.has(id))),
     isStale:
       rows.length !== next.length ||
       rows.some((row, index) => row.id !== next[index]?.id),
   };
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 const isSame = <T>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((item, index) => item === b[index]);
@@ -48,7 +80,7 @@ export function useHeldOrder<T extends Row>(
   const order =
     isHolding && shown.listKey === listKey
       ? holdOrder(shown.rows, next)
-      : { rows: next, isStale: false };
+      : { rows: next, isStale: false, gone: NONE };
   if (shown.listKey !== listKey || !isSame(shown.rows, order.rows)) {
     setShown({ listKey, rows: order.rows });
   }
