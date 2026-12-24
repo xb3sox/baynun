@@ -106,7 +106,7 @@ export const aiCostEvent = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     // Cleared, not cascaded, when the agent is deleted: spend is never given
-    // back (trigger `ai_cost_event_agent_deleted`, migration 0115).
+    // back (trigger `ai_cost_event_agent_deleted`, migration 0116).
     agentId: text().references(() => agent.id, { onDelete: "cascade" }),
     model: text().notNull(),
     promptTokens: integer().notNull(),
@@ -131,7 +131,7 @@ export const aiCostEvent = pgTable(
 /**
  * Usage of deleted conversations and messages (issue #1026), so deleting
  * content never gives quota back: the monthly counts add it to the live rows
- * (`countMonthlyUsage`). Written only by database triggers (migration 0115),
+ * (`countMonthlyUsage`). Written only by database triggers (migration 0116),
  * whichever path deletes. Counts per workspace and UTC month, nothing else:
  * no text, and no contact, conversation, agent or exact time, so contact
  * erase leaves it alone. It goes with the workspace.
@@ -225,6 +225,19 @@ export const rateLimitBucket = pgTable(
     index("rate_limit_bucket_expires_at_idx").on(t.expiresAt),
   ],
 );
+
+/**
+ * When a background worker last reported that every loop is moving (#1036).
+ * One row (`id` = `worker`) that every worker instance overwrites about once
+ * a minute, so it holds the newest beat of any healthy instance and needs no
+ * cleanup. `GET /api/worker-health` reads it. Platform-wide: no workspace or
+ * personal data.
+ */
+export const workerHeartbeat = pgTable("worker_heartbeat", {
+  id: text().primaryKey(),
+  /** Database clock, so worker and web clocks never need to agree. */
+  beatAt: timestamp({ withTimezone: true }).notNull(),
+});
 
 export const auditEventRelations = relations(auditEvent, ({ one }) => ({
   workspace: one(organization, {

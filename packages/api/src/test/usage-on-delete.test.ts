@@ -1,6 +1,6 @@
 /**
  * Issue #1026: deleting content never gives quota or AI spend back, and never
- * counts it twice. Migration 0115 keeps the counts of what is deleted.
+ * counts it twice. Migration 0116 keeps the counts of what is deleted.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 

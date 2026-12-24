@@ -369,6 +369,8 @@ const GLOBAL_TABLES = [
   // Founding-50 seats (#689): a seat number, the plan and dates, and the
   // holding workspace, set null when it is deleted (the seat stays taken).
   "founding_seat",
+  // When any background worker last beat (#1036): one row, only a time.
+  "worker_heartbeat",
 ];
 
 type Ws = "a" | "b";
