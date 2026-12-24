@@ -17,6 +17,6 @@ const TYPE_ROLES = [
 ];
 
 /** Merges class names; of two text sizes, a type role included, the last wins. */
-export const cn: CnFunction = createCn({
+export const cn: CnFunction = /* @__PURE__ */ createCn({
   extend: { classGroups: { "font-size": [{ type: TYPE_ROLES }] } },
 });
