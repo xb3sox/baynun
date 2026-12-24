@@ -31,6 +31,8 @@ export async function stubSiteAndApi(
     preChat: boolean;
     site?: string;
     voice?: boolean;
+    /** The agent's saved appearance, as the config endpoint returns it. */
+    branding?: Record<string, unknown>;
     onTranscribe?: (route: Route) => Promise<void>;
     onStream?: (route: Route) => Promise<boolean>;
     onRead?: (route: Route) => Promise<boolean>;
@@ -65,6 +67,7 @@ export async function stubSiteAndApi(
               ? { fields: [{ key: "name", required: true }] }
               : null,
             voice: options.voice === true,
+            branding: options.branding,
           },
         },
       });

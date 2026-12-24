@@ -13,11 +13,11 @@ TypeScript source for `apps/web/public/widget.js`, the script customers embed.
 | Attribute (optional) | Values                  | Default                                                   |
 | -------------------- | ----------------------- | --------------------------------------------------------- |
 | `data-lang`          | `ar`, `en`              | host page `<html lang>`, then browser language, then `ar` |
-| `data-theme`         | `light`, `dark`, `auto` | `auto` (follows `prefers-color-scheme`)                   |
+| `data-theme`         | `light`, `dark`, `auto` | the agent's saved appearance, then `light`                |
 | `data-host`          | API origin              | the script's own origin                                   |
 
 `window.BaynunWidgetConfig = { agentId, host, lang, theme }` works too (the
-attributes win). The agent's `branding` from `/api/widget/:id/config` sets the
+attributes win). `auto` follows the device's `prefers-color-scheme`. The agent's `branding` from `/api/widget/:id/config` sets the
 launcher side (`bottom-left` = inline start, so it mirrors in RTL), the brand
 colour (text colour is picked for contrast) and the "Powered by" line.
 

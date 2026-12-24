@@ -56,6 +56,7 @@ interface PublicAgent {
     primaryColor?: unknown;
     avatarUrl?: unknown;
     position?: unknown;
+    theme?: unknown;
     showPoweredBy?: unknown;
   };
   suggestedPrompts?: unknown;
@@ -285,7 +286,7 @@ function boot() {
       {
         dir: dirOf(lang),
         lang,
-        "data-t": toTheme(attr("theme") ?? embed.theme),
+        "data-t": toTheme(attr("theme"), embed.theme, branding.theme),
       },
     );
     if (isHexColor(branding.primaryColor)) {
