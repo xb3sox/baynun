@@ -196,6 +196,7 @@ describe("@workspace/worker Background Ingestion Worker", () => {
       telegramOutbox: null,
       emailOutbox: null,
       slaSweepDeps: null,
+      handoffEmailDeps: null,
       metaOutboxIntervalMs: 1,
       metaOutbox: async () => {
         metaPasses += 1;
