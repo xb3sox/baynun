@@ -262,15 +262,20 @@ export async function sweepExpiredConversations(
     const eligible = candidateIds.filter((id) => !fileFailed.has(id));
     const deletedRows: { id: string; workspaceId: string }[] = [];
     if (eligible.length > 0) {
-      const owners = await lockChatContacts(
-        tx,
-        inArray(conversation.id, eligible),
+      // A contact being erased or merged keeps its chats for the next pass:
+      // waiting for it would hold up every workspace.
+      const owners = new Map(
+        (
+          await lockChatContacts(tx, inArray(conversation.id, eligible), {
+            skipLocked: true,
+          })
+        ).map((chat) => [chat.conversationId, chat.contactId]),
       );
       const locked = await tx
         .select({ id: conversation.id })
         .from(conversation)
         .innerJoin(organization, eq(organization.id, conversation.workspaceId))
-        .where(and(inArray(conversation.id, eligible), expired))
+        .where(and(inArray(conversation.id, [...owners.keys()]), expired))
         .for("update", { of: conversation, skipLocked: true });
       const lockedIds = locked.map((row) => row.id);
       // A file added since the files were deleted keeps its thread.
@@ -294,11 +299,13 @@ export async function sweepExpiredConversations(
         tx,
         inArray(conversation.id, lockedIds),
       );
-      const deletable = lockedIds.filter(
-        (id) => !kept.has(id) && currentOwners.get(id) === owners.get(id),
+      const chats = currentOwners.filter(
+        ({ conversationId, contactId }) =>
+          !kept.has(conversationId) && owners.get(conversationId) === contactId,
       );
+      const deletable = chats.map((chat) => chat.conversationId);
       if (deletable.length > 0) {
-        await keepContactLinks(tx, inArray(conversation.id, deletable));
+        await keepContactLinks(tx, chats);
         deletedRows.push(
           ...(await tx
             .delete(conversation)

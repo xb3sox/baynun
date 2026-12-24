@@ -102,9 +102,11 @@ measured against.
 
 - Contact erase — `POST /api/organizations/:id/privacy/contacts/:contactId/erase`
   (owners and admins, verified email, body `{ confirm: contactId }`):
-  stored attachment files first, then the rows below in one transaction. A
-  failure changes no row and can be retried; a repeat answers
-  `alreadyErased`. Audited as `contact.erased` (counts only).
+  stored attachment files first, then the rows below in one transaction. The
+  rows are the only record of the files, so this order never leaves a file
+  nothing points to. A storage failure (502) or a failed transaction changes
+  no row; files already deleted stay deleted and a retry finishes the erase.
+  A repeat answers `alreadyErased`. Audited as `contact.erased` (counts only).
 - Workspace erase — Better Auth `/organization/delete` (owners): every
   stored object under the workspace's prefixes, then `workspace.erased` and
   the organization row (every workspace-scoped table cascades). Audit,
@@ -114,35 +116,36 @@ measured against.
 
 A row is the contact's when it is linked to the contact, or to one of their
 conversations, leads or bookings. A row left with **no** link (its chat was
-deleted) is theirs when its text holds their phone or email as a whole
-value: `+966512345678` is not found in `+9665123456789`. Details a visitor
-typed themselves count only when nobody else in the workspace has them. Only
-the contact's own workspace is searched.
+deleted) is theirs when its text holds the contact's own verified phone or
+email (the phone on the contact, or its trusted email) as a whole value:
+`+966512345678` is not found in `+9665123456789`. Details a visitor only
+typed never count: they may be a stranger's. Only the contact's own workspace
+is searched.
 
-| Table                         | What happens                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------ |
-| `contact`                     | deleted; notes, memory, opt-outs, mission and campaign rows cascade                        |
-| `conversation`                | deleted; messages, attachments, translations, feedback, analysis, labels and links cascade |
-| `lead`, `appointment_request` | deleted                                                                                    |
-| `notification`                | deleted                                                                                    |
-| `tool_invocation`             | deleted (arguments, result, error)                                                         |
-| `outbox_event`                | deleted: the bodies of outbound webhooks, delivered or not                                 |
-| `unresolved_inquiry`          | deleted when the contact asked it last (the stored sample is theirs)                       |
-| `contact_segment`             | deleted when its name or filter holds their name, phone or email                           |
-| `salla_store_event`           | deleted by phone or email                                                                  |
-| `abandoned_cart`              | phone, name and cart link blanked; a waiting reminder is cancelled, totals stay            |
-| `voice_call`                  | the customer's number becomes `erased`; duration and cost stay                             |
+| Table                         | What happens                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `contact`                     | deleted; notes, memory, opt-outs, mission and campaign rows cascade                                  |
+| `conversation`                | deleted; messages, attachments, translations, feedback, analysis, labels and links cascade           |
+| `lead`, `appointment_request` | deleted                                                                                              |
+| `notification`                | deleted                                                                                              |
+| `tool_invocation`             | deleted (arguments, result, error)                                                                   |
+| `outbox_event`                | deleted: the bodies of outbound webhooks, delivered or not                                           |
+| `unresolved_inquiry`          | deleted when the contact asked it last (the stored sample is theirs)                                 |
+| `contact_segment`             | deleted when its name or filter holds their phone or email, or its search term is exactly their name |
+| `salla_store_event`           | deleted by their verified phone or email                                                             |
+| `abandoned_cart`              | phone, name and cart link blanked; a waiting reminder is cancelled, totals stay                      |
+| `voice_call`                  | the customer's number becomes `erased`; duration and cost stay                                       |
 
 Kept on purpose:
 
-| Store                                     | Why                                                                                      |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `audit_event`                             | append-only record; it holds ids and counts, never the contact's details                 |
-| `data_source`, `document_chunk`           | knowledge the store published, including a question staff answered as a Q&A              |
-| Staff-written settings, templates, macros | the store's own content                                                                  |
-| Another contact's chat, tool call or lead | that person's data, even when it mentions this contact                                   |
-| Baynun billing, tax and account records   | they concern the store and its staff, not its customers                                  |
-| `webhook_delivery`, `rate_limit_bucket`   | no contact text: a delivery id with a hash of the body; IP addresses and ids for minutes |
+| Store                                     | Why                                                                                                                                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audit_event`                             | append-only record; it holds ids and counts, never the contact's name, phone, email or words. `lead.captured` events written by the widget before #1027 also hold the visitor's IP address and browser, and stay |
+| `data_source`, `document_chunk`           | knowledge the store published, including a question staff answered as a Q&A                                                                                                                                      |
+| Staff-written settings, templates, macros | the store's own content                                                                                                                                                                                          |
+| Another contact's chat, tool call or lead | that person's data, even when it mentions this contact                                                                                                                                                           |
+| Baynun billing, tax and account records   | they concern the store and its staff, not its customers                                                                                                                                                          |
+| `webhook_delivery`, `rate_limit_bucket`   | no contact text: a delivery id with a hash of the body; IP addresses and ids for minutes                                                                                                                         |
 
 - Opt-outs (`whatsapp_opt_out`, `channel_opt_out`, `voice_opt_out`) are not
   kept: they hold only ids and go with the contact. If the person writes
@@ -157,6 +160,11 @@ Kept on purpose:
   details or became a contact has no owner, so what it left behind is found
   only by a phone or email in the text. In rows with no link, a number of
   another country than Saudi Arabia is matched only with its country code.
+- Kept when unsure: an order, cart, call, lead or other row with no link to
+  the contact stays when only a phone or email the visitor typed (a lead's
+  details, an untrusted email) connects it to them, and so does a segment
+  that only has their name inside its own name. Staff can save the
+  phone or email on the contact before the erase: it then counts as verified.
 - Not found either: rows whose chat was deleted before migration 0115 have no
   contact id, so only a phone or email in their text finds them. A contact
   erased before #1027 answers `alreadyErased`; its leftovers are not searched

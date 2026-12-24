@@ -5,7 +5,7 @@
  * bodies only name its id. Before the conversation goes, its contact's id is
  * written on those rows.
  */
-import { and, asc, eq, inArray, isNull, sql } from "@workspace/db";
+import { and, asc, eq, inArray, isNull, or, sql } from "@workspace/db";
 import {
   appointmentRequest,
   contact,
@@ -18,7 +18,7 @@ import {
 } from "@workspace/db/schema";
 
 import type { AuditTx } from "../audit/service";
-import type { SQL } from "@workspace/db";
+import type { AnyColumn, SQL } from "@workspace/db";
 
 /**
  * Channels whose visitor id is one browser's own, made by Baynun's widget or
@@ -26,8 +26,25 @@ import type { SQL } from "@workspace/db";
  */
 export const VISITOR_CHANNELS = ["widget", "hosted"] as const;
 
-/** The conversation id in a webhook body (JSON from `enqueueWebhookEvent`). */
-export const outboxConversationId = sql`(${outboxEvent.body}::jsonb #>> '{data,conversationId}')`;
+/** Escapes Postgres refuses in JSON: half an emoji, and the NUL character. */
+const BAD_ESCAPE = String.raw`\\u(0000|d[89a-f][0-9a-f]{2})`;
+const REPLACEMENT = String.raw`\\ufffd`;
+
+/**
+ * The `data` of a webhook body, as `jsonb`. Older bodies can hold an escape
+ * Postgres refuses (`enqueueWebhookEvent` now replaces it): it is swapped
+ * for one of the same length first, so one bad body stops neither the
+ * retention sweep nor an erase.
+ */
+export const webhookData = (body: SQL) =>
+  sql`((case when position(${String.raw`\u`} in ${body}) > 0 then regexp_replace(${body}, ${BAD_ESCAPE}, ${REPLACEMENT}, 'g') else ${body} end)::jsonb -> 'data')`;
+
+export interface ChatContact {
+  conversationId: string;
+  workspaceId: string;
+  /** Null: nobody known. */
+  contactId: string | null;
+}
 
 /**
  * The contact each conversation of `scope` belongs to, by the rules of a
@@ -60,121 +77,143 @@ function chatContacts(tx: AuditTx, scope: SQL) {
 /**
  * Share-locks the contacts of these conversations and returns whose each is.
  * Call it before locking the conversations: a contact erase locks its
- * contact first, so the other order can deadlock with it.
+ * contact first, so the other order can deadlock with it. With `skipLocked`
+ * a contact held by an erase or a merge is not waited for, and its
+ * conversations are left out of the result.
  */
 export async function lockChatContacts(
   tx: AuditTx,
   scope: SQL,
-): Promise<Map<string, string | null>> {
+  options: { skipLocked?: boolean } = {},
+): Promise<ChatContact[]> {
   const owners = await readChatContacts(tx, scope);
   const chats = chatContacts(tx, scope).as("chats");
-  await tx
+  const locked = await tx
     .select({ id: contact.id })
     .from(contact)
     .where(inArray(contact.id, tx.select({ id: chats.contactId }).from(chats)))
     .orderBy(asc(contact.id))
-    .for("key share");
-  return owners;
+    .for("key share", options.skipLocked ? { skipLocked: true } : {});
+  const lockedIds = new Set(locked.map((row) => row.id));
+  return owners.filter(
+    ({ contactId }) => contactId === null || lockedIds.has(contactId),
+  );
 }
 
 export async function readChatContacts(
   tx: AuditTx,
   scope: SQL,
-): Promise<Map<string, string | null>> {
-  const rows = await chatContacts(tx, scope);
-  return new Map(rows.map((row) => [row.conversationId, row.contactId]));
+): Promise<ChatContact[]> {
+  return chatContacts(tx, scope);
 }
 
 /**
- * Writes the contact on everything that outlives the conversations of
- * `scope`, right before they are deleted in the same transaction. A
- * conversation of no known contact leaves nothing to write.
+ * Writes the contact on everything that outlives these conversations, right
+ * before they are deleted in the same transaction. A conversation of no
+ * known contact leaves nothing to write. Reads only their workspaces' rows.
  */
-export async function keepContactLinks(tx: AuditTx, scope: SQL): Promise<void> {
-  const chats = chatContacts(tx, scope).as("chats");
+export async function keepContactLinks(
+  tx: AuditTx,
+  owners: readonly ChatContact[],
+): Promise<void> {
+  const known = owners.filter(({ contactId }) => contactId !== null);
+  if (known.length === 0) return;
+  // One parameter, however many chats an agent had.
+  const chats = sql`jsonb_to_recordset(${JSON.stringify(known)}::jsonb) as chats("conversationId" text, "workspaceId" text, "contactId" text)`;
+  const chatId = sql`chats."conversationId"`;
+  const chatWorkspace = sql`chats."workspaceId"`;
+  const chatContact = sql`chats."contactId"`;
+  const inWorkspaces = (column: AnyColumn) =>
+    and(
+      inArray(column, [...new Set(known.map((chat) => chat.workspaceId))]),
+      eq(column, chatWorkspace),
+    );
 
   await tx
     .update(conversation)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(conversation.parentConversationId, chats.conversationId),
-        eq(conversation.workspaceId, chats.workspaceId),
+        eq(conversation.parentConversationId, chatId),
+        inWorkspaces(conversation.workspaceId),
         isNull(conversation.contactId),
       ),
     );
   await tx
     .update(lead)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(lead.conversationId, chats.conversationId),
-        eq(lead.workspaceId, chats.workspaceId),
+        eq(lead.conversationId, chatId),
+        inWorkspaces(lead.workspaceId),
         isNull(lead.contactId),
       ),
     );
-  // A notification points at the chat, or at a lead or booking made in it.
+  // A notification points at the chat, or at a lead or booking made in it
+  // (unless that one is another contact's).
   for (const about of [lead, appointmentRequest] as const) {
     await tx
       .update(notification)
-      .set({
-        contactId: sql`coalesce(${about.contactId}, ${chats.contactId})`,
-      })
-      .from(about)
+      .set({ contactId: chatContact })
+      .from(chats)
       .innerJoin(
-        chats,
+        about,
         and(
-          eq(about.conversationId, chats.conversationId),
-          eq(about.workspaceId, chats.workspaceId),
+          eq(about.conversationId, chatId),
+          eq(about.workspaceId, chatWorkspace),
+          or(isNull(about.contactId), eq(about.contactId, chatContact)),
         ),
       )
       .where(
         and(
           eq(notification.resourceRef, about.id),
-          eq(notification.workspaceId, about.workspaceId),
+          inWorkspaces(notification.workspaceId),
         ),
       );
   }
   await tx
     .update(notification)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(notification.resourceRef, chats.conversationId),
-        eq(notification.workspaceId, chats.workspaceId),
+        eq(notification.resourceRef, chatId),
+        inWorkspaces(notification.workspaceId),
       ),
     );
   await tx
     .update(toolInvocation)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(toolInvocation.conversationId, chats.conversationId),
-        eq(toolInvocation.workspaceId, chats.workspaceId),
+        eq(toolInvocation.conversationId, chatId),
+        inWorkspaces(toolInvocation.workspaceId),
       ),
     );
   await tx
     .update(outboxEvent)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(outboxConversationId, chats.conversationId),
-        eq(outboxEvent.workspaceId, chats.workspaceId),
+        inWorkspaces(outboxEvent.workspaceId),
+        eq(
+          sql`${webhookData(sql`${outboxEvent.body}`)} ->> 'conversationId'`,
+          chatId,
+        ),
       ),
     );
   await tx
     .update(unresolvedInquiry)
-    .set({ contactId: sql`${chats.contactId}` })
+    .set({ contactId: chatContact })
     .from(chats)
     .where(
       and(
-        eq(unresolvedInquiry.lastConversationId, chats.conversationId),
-        eq(unresolvedInquiry.workspaceId, chats.workspaceId),
+        eq(unresolvedInquiry.lastConversationId, chatId),
+        inWorkspaces(unresolvedInquiry.workspaceId),
       ),
     );
 }

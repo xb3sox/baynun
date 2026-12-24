@@ -254,13 +254,21 @@ export async function enqueueWebhookEvent(
   if (endpoints.length === 0) return { eventId, enqueued: 0 };
 
   const createdAt = input.now ?? new Date();
-  const body = JSON.stringify({
-    id: eventId,
-    type: input.type,
-    createdAt: createdAt.toISOString(),
-    workspaceId: input.workspaceId,
-    data: input.data,
-  });
+  const body = JSON.stringify(
+    {
+      id: eventId,
+      type: input.type,
+      createdAt: createdAt.toISOString(),
+      workspaceId: input.workspaceId,
+      data: input.data,
+    },
+    // Text cut inside an emoji leaves half of it, which strict JSON readers
+    // (Postgres `jsonb`, some receivers) refuse.
+    (_key, value: unknown) =>
+      typeof value === "string"
+        ? value.replace(/\p{Surrogate}/gu, "\uFFFD")
+        : value,
+  );
   await executor.insert(outboxEvent).values(
     endpoints.map((endpoint) => ({
       workspaceId: input.workspaceId,

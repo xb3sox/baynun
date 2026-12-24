@@ -94,7 +94,11 @@ import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
 import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
-import { keepContactLinks, lockChatContacts } from "../privacy/contact-links";
+import {
+  keepContactLinks,
+  lockChatContacts,
+  readChatContacts,
+} from "../privacy/contact-links";
 import {
   agentSourcesPrefix,
   pathsWithin,
@@ -1563,7 +1567,7 @@ export const agentsRouter = new Hono()
         );
         if (itsChats) {
           await lockChatContacts(tx, itsChats);
-          await keepContactLinks(tx, itsChats);
+          await keepContactLinks(tx, await readChatContacts(tx, itsChats));
         }
         const [removed] = await tx
           .delete(agent)

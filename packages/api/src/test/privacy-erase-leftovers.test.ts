@@ -12,7 +12,16 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { and, eq, getTableName, inArray, is, sql, Table } from "@workspace/db";
+import {
+  and,
+  eq,
+  getTableName,
+  like,
+  inArray,
+  is,
+  sql,
+  Table,
+} from "@workspace/db";
 import * as schema from "@workspace/db/schema";
 import {
   abandonedCart,
@@ -49,6 +58,11 @@ import { db } from "@workspace/db/server";
 
 import { recordUnresolvedInquiry } from "../modules/chat/service";
 import { mergeContacts } from "../modules/contacts/service";
+import {
+  contactIdentifiers,
+  couldMention,
+  mentions,
+} from "../modules/privacy/contact-identifiers";
 import { sweepExpiredConversations } from "../modules/privacy/retention";
 import { eraseContact } from "../modules/privacy/service";
 import { enqueueApiReply } from "../modules/webhooks/outbox";
@@ -244,7 +258,9 @@ const NEEDLES = [
 ];
 
 /** Every row of the database that holds one of the needles, by table. */
-async function scan(): Promise<Record<string, string[]>> {
+async function scan(
+  needles: readonly string[] = NEEDLES,
+): Promise<Record<string, string[]>> {
   const tables = await db.execute<{ name: string }>(sql`
     select distinct c.table_name as name
     from information_schema.columns c
@@ -258,7 +274,7 @@ async function scan(): Promise<Record<string, string[]>> {
     const rows = await db.execute<{ row: string }>(sql`
       select to_jsonb(t)::text as row from ${sql.identifier(name)} t
       where ${sql.join(
-        NEEDLES.map(
+        needles.map(
           (needle) => sql`position(${needle} in lower(to_jsonb(t)::text)) > 0`,
         ),
         sql` or `,
@@ -599,6 +615,7 @@ async function seedPerson(ws: Workspace, person: Person): Promise<string> {
       name: person.name,
       phone: e164(person),
       email: person.email,
+      emailTrusted: true,
       visitorId: visitorOf(person),
       channel: "widget",
     })
@@ -677,6 +694,40 @@ describe("Issue #1027: nothing of an erased contact is left", () => {
     expect(Object.keys(TABLES).sort()).toEqual(tables.sort());
   });
 
+  it("knows every other text column of the tables said to hold ids only", async () => {
+    const idsOnly = Object.keys(TABLES).filter(
+      (name) => TABLES[name] === IDS_ONLY,
+    );
+    const columns = await db.execute<{ name: string }>(sql`
+      select table_name || '.' || column_name as name
+      from information_schema.columns
+      where table_schema = 'public'
+        and data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY')
+        and column_name !~ '(^|_)id$'
+        and table_name in (${sql.join(
+          idsOnly.map((name) => sql`${name}`),
+          sql`, `,
+        )})
+      order by 1`);
+
+    expect(columns.map((row) => row.name)).toEqual([
+      "abandoned_cart_setting.updated_by",
+      "ai_cost_event.model",
+      "ai_margin_alert.kind",
+      "ai_margin_alert.period",
+      "automation_event.last_error",
+      "automation_event.rule_chain",
+      "automation_rule_run.results",
+      "challenge_review.reviewed_by",
+      "conversation_sla.policy_name",
+      "quota_notice.period",
+      "whatsapp_campaign_recipient.skip_reason",
+      "whatsapp_event_send.event_key",
+      "whatsapp_event_send.reason",
+      "whatsapp_send_job.last_error",
+    ]);
+  });
+
   it("finds the contact in every table that can hold their text", async () => {
     const found = await scan();
     const added = Object.keys(found).filter(
@@ -726,6 +777,33 @@ describe("Issue #1027: nothing of an erased contact is left", () => {
 
     expect(result.erased).toMatchObject({ conversations: 2 });
     expect(await scan()).toEqual(neighbours);
+  });
+});
+
+describe("Issue #1027: the search in Postgres", () => {
+  const odd = "o'neil-a.b+c_{d}|e/f$^*?~@my-shop.com";
+
+  it.each([
+    "+966512345678",
+    "0512345678",
+    "+966 (0)51-234-5678",
+    "٠٥١٢٣٤٥٦٧٨",
+    "\u202A+966 51 234 5678\u202C",
+    "?p=%2B966512345678&x=1",
+    `to ${odd.toUpperCase()}.`,
+    `?m=${encodeURIComponent(odd)}`,
+    `?m=${encodeURIComponent(odd).toLowerCase()}`,
+  ])("finds what the exact check accepts: %s", async (text) => {
+    const wanted = contactIdentifiers({
+      phones: ["+966512345678"],
+      emails: [odd],
+    });
+    const [row] = await db.execute<{ found: boolean }>(
+      sql`select ${couldMention(sql`${text}::text`, wanted)} as found`,
+    );
+
+    expect(mentions(text, wanted)).toBe(true);
+    expect(row?.found).toBe(true);
   });
 });
 
@@ -788,6 +866,80 @@ describe("Issue #1027: whose rows an erase takes", () => {
     expect(await scan()).toEqual(neighbours);
   });
 
+  it("never takes a stranger's unlinked rows by details the visitor typed", async () => {
+    // Known only from a form, an order, a cart, a call: no contact of theirs.
+    const stranger: Person = {
+      tag: "stranger",
+      name: `Stranger ${RUN_ID}`,
+      national: `56${DIGITS.slice(2)}1`.slice(0, 9),
+      email: `stranger-${RUN_ID}@example.com`,
+      words: `stranger words ${RUN_ID}`,
+    };
+    await db.insert(lead).values({
+      workspaceId: a.id,
+      agentId: a.agentId,
+      visitorId: visitorOf(stranger),
+      name: stranger.name,
+      phone: e164(stranger),
+      email: stranger.email,
+    });
+    await seedUnlinkedCopies(a, stranger);
+    const needles = [stranger.national, stranger.email, stranger.name];
+    const before = await scan(needles.map((value) => value.toLowerCase()));
+    expect(Object.keys(before).sort()).toEqual([
+      "abandoned_cart",
+      "contact_segment",
+      "lead",
+      "notification",
+      "outbox_event",
+      "salla_store_event",
+      "tool_invocation",
+      "unresolved_inquiry",
+      "voice_call",
+    ]);
+    const typist = await seedVisitor("borrower", stranger.email);
+    await db.insert(lead).values({
+      workspaceId: a.id,
+      agentId: a.agentId,
+      visitorId: typist.visitorId,
+      contactId: typist.contactId,
+      phone: e164(stranger),
+      email: stranger.email,
+    });
+
+    await erase(typist.contactId);
+
+    expect(await scan(needles.map((value) => value.toLowerCase()))).toEqual(
+      before,
+    );
+  });
+
+  it("deletes a segment for the person's own name, not for a name in it", async () => {
+    const segment = (name: string, q?: string) =>
+      db
+        .insert(contactSegment)
+        .values({ workspaceId: a.id, name, filter: q ? { q } : {} })
+        .returning({ id: contactSegment.id });
+    const [kept] = await segment("Mohammed Ali follow-up", "Mohammed Ali");
+    const [named] = await segment("VIP");
+    const [generic] = await segment("VIP customers");
+    const [own] = await segment("Follow-up", " mohammed ");
+
+    await erase((await seedVisitor("Mohammed")).contactId);
+    await erase((await seedVisitor("VIP")).contactId);
+
+    const left = (
+      await db
+        .select({ id: contactSegment.id })
+        .from(contactSegment)
+        .where(eq(contactSegment.workspaceId, a.id))
+    ).map((row) => row.id);
+    expect(left).toEqual(
+      expect.arrayContaining([kept!.id, named!.id, generic!.id]),
+    );
+    expect(left).not.toContain(own!.id);
+  });
+
   it("leaves a question to the person who asked it last", async () => {
     const question = `do you open on friday ${RUN_ID}?`;
     const first = await seedVisitor("first");
@@ -831,6 +983,114 @@ describe("Issue #1027: whose rows an erase takes", () => {
     await erase(kept.contactId);
 
     expect(await inquiriesLike(question)).toHaveLength(0);
+  });
+});
+
+const isThere = async (id: string) =>
+  (
+    await db
+      .select({ id: conversation.id })
+      .from(conversation)
+      .where(eq(conversation.id, id))
+  ).length === 1;
+
+const halfEmojiEvents = async () =>
+  (
+    await db
+      .select({ eventId: outboxEvent.eventId })
+      .from(outboxEvent)
+      .where(like(outboxEvent.eventId, "evt_half_%"))
+  ).map((row) => row.eventId);
+
+describe("Issue #1027: retention beside an erase", () => {
+  const oldChat = async (ws: Workspace, contactId: string | null) => {
+    const [chat] = await db
+      .insert(conversation)
+      .values({
+        workspaceId: ws.id,
+        agentId: ws.agentId,
+        contactId,
+        visitorId: `beside-${RUN_ID}`,
+        lastMessageAt: OLD,
+      })
+      .returning();
+    return chat!.id;
+  };
+
+  it("leaves the chats of a contact being erased to the next pass", async () => {
+    const [held] = await db
+      .insert(contact)
+      .values({ workspaceId: a.id, name: "Held" })
+      .returning();
+    const heldChat = await oldChat(a, held!.id);
+    const otherChat = await oldChat(a, null);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: contact.id })
+        .from(contact)
+        .where(eq(contact.id, held!.id))
+        .for("update");
+      expect((await sweep(a)).deleted).toBe(1);
+    });
+
+    expect(await isThere(otherChat)).toBe(false);
+    expect(await isThere(heldChat)).toBe(true);
+    expect((await sweep(a)).deleted).toBe(1);
+  });
+
+  it("is not stopped by a webhook body with half an emoji", async () => {
+    const [person] = await db
+      .insert(contact)
+      .values({ workspaceId: a.id, name: "Emoji" })
+      .returning();
+    const chatId = await oldChat(a, person!.id);
+    const half = "hi \u{1F600}".slice(0, 4);
+    const body = (data: Record<string, unknown>) => ({
+      workspaceId: a.id,
+      endpointId: a.endpointId,
+      eventId: `evt_half_${String(data.conversationId)}`,
+      type: "message.created" as const,
+      body: JSON.stringify({
+        data: { ...data, text: half, typed: "\\ud83d \u0000" },
+      }),
+    });
+    await db
+      .insert(outboxEvent)
+      .values([
+        body({ conversationId: chatId }),
+        body({ conversationId: "gone-emoji" }),
+      ]);
+
+    expect((await sweep(a)).deleted).toBe(1);
+    await eraseContact({
+      workspaceId: a.id,
+      contactId: person!.id,
+      actor: ACTOR,
+    });
+
+    expect(await halfEmojiEvents()).toEqual(["evt_half_gone-emoji"]);
+  });
+
+  it("queues webhook text that Postgres can read as JSON", async () => {
+    await enqueueApiReply({
+      workspaceId: a.id,
+      agentId: a.agentId,
+      conversationId: null,
+      messageId: null,
+      text: `whole \u{1F600} half ${"\u{1F600}".slice(0, 1)}`,
+    });
+
+    const [event] = await db
+      .select({ text: sql`${outboxEvent.body}::jsonb #>> '{data,text}'` })
+      .from(outboxEvent)
+      .where(
+        and(
+          eq(outboxEvent.workspaceId, a.id),
+          like(outboxEvent.body, "%whole%"),
+        ),
+      );
+    expect(event?.text).toBe("whole \u{1F600} half \u{FFFD}");
   });
 });
 

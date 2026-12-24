@@ -4,7 +4,7 @@
  * rows in SQL (it may match too much), `mentions` decides (whole numbers
  * and addresses only, so `+966512345678` never matches `+9665123456789`).
  */
-import { or, sql } from "@workspace/db";
+import { sql } from "@workspace/db";
 
 import {
   canonicalPhone,
@@ -18,8 +18,8 @@ export interface ContactIdentifier {
   kind: "phone" | "email";
   /** The value as the contact or lead stores it. */
   value: string;
-  /** What `couldMention` looks for: bare digits, or the lower-cased email. */
-  needles: string[];
+  /** A Postgres regexp for `couldMention`: at least what `pattern` finds. */
+  search: string;
   pattern: RegExp;
 }
 
@@ -31,16 +31,18 @@ const DIGIT = `[0-9${ARABIC_INDIC}${EXTENDED_ARABIC_INDIC}]`;
 /** What people and formatters put between the digits of one number. */
 const GAP =
   "[\\s\\-./()\\u2010-\\u2015\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]{0,3}";
+/** Matches at least what `GAP` does, for Postgres. */
+const SQL_GAP = "[^0-9A-Za-z]{0,3}";
 /** Starts a value although it ends in letters or digits: `%20`, `%2B`. */
 const URL_ESCAPE = "(?<=%[0-9a-f]{2})";
 
-const digitsOf = (value: string) =>
+const digitsOf = (value: string, gap = GAP) =>
   Array.from(value)
     .map(
       (digit) =>
         `[${digit}${ARABIC_INDIC[Number(digit)]}${EXTENDED_ARABIC_INDIC[Number(digit)]}]`,
     )
-    .join(GAP);
+    .join(gap);
 
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -72,7 +74,7 @@ function phoneIdentifier(value: string): ContactIdentifier | null {
   return {
     kind: "phone",
     value,
-    needles: [national],
+    search: digitsOf(national, SQL_GAP),
     pattern: new RegExp(`(?:${forms.join("|")})(?!${DIGIT})`, "iu"),
   };
 }
@@ -83,17 +85,17 @@ function emailIdentifier(value: string): ContactIdentifier | null {
   if (at < 1 || at === email.length - 1) return null;
   const local = email.slice(0, at);
   const domain = email.slice(at + 1);
-  const encoded = encodeURIComponent(email).toLowerCase();
   const locals = [
     ...new Set([local, encodeURIComponent(local).toLowerCase()]),
   ].map(escapeRegExp);
+  const address = `(?:${locals.join("|")})(?:@|%40)${escapeRegExp(domain)}`;
   return {
     kind: "email",
     value,
-    needles: [...new Set([email, encoded, email.replace("@", "%40")])],
+    search: address,
     // An escaped line break (`\n`) in stored JSON is not part of the address.
     pattern: new RegExp(
-      `(?:(?<![\\p{L}\\p{N}._%+\\-])|(?<=\\\\[nrt])|${URL_ESCAPE})(?:${locals.join("|")})(?:@|%40)${escapeRegExp(domain)}(?![\\p{L}\\p{N}\\-]|\\.[\\p{L}\\p{N}])`,
+      `(?:(?<![\\p{L}\\p{N}._%+\\-])|(?<=\\\\[nrt])|${URL_ESCAPE})${address}(?![\\p{L}\\p{N}\\-]|\\.[\\p{L}\\p{N}])`,
       "iu",
     ),
   };
@@ -121,29 +123,16 @@ export function mentions(
   return text !== null && identifiers.some(({ pattern }) => pattern.test(text));
 }
 
-/** Whether a text names someone: the whole name, not part of a longer word. */
-export function mentionsName(text: string, name: string): boolean {
-  return new RegExp(
-    `(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`,
-    "iu",
-  ).test(text);
-}
-
-/** SQL that is true for every text `mentions` accepts (and some others). */
+/**
+ * SQL that is true for every text `mentions` accepts (and some others). It
+ * reads the whole text, so give it only the rows that can be deleted.
+ */
 export function couldMention(
   text: SQL,
   identifiers: readonly ContactIdentifier[],
 ): SQL {
-  const digits = sql`regexp_replace(translate(${text}, ${ARABIC_INDIC + EXTENDED_ARABIC_INDIC}, '01234567890123456789'), '[^0-9]', '', 'g')`;
-  return (
-    or(
-      ...identifiers.flatMap(({ kind, needles }) =>
-        needles.map((needle) =>
-          kind === "phone"
-            ? sql`position(${needle} in ${digits}) > 0`
-            : sql`position(${needle} in lower(${text})) > 0`,
-        ),
-      ),
-    ) ?? sql`false`
-  );
+  // One regexp, so a long text is read once.
+  return identifiers.length > 0
+    ? sql`${text} ~ ${`(?i)${identifiers.map(({ search }) => search).join("|")}`}`
+    : sql`false`;
 }

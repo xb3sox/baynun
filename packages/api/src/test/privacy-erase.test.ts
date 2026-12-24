@@ -1706,7 +1706,13 @@ async function seedTargetContact(
   // Captured in the widget, so the contact keeps the widget's visitor id.
   const [person] = await db
     .insert(contact)
-    .values({ workspaceId, ...TARGET, visitorId, channel: "widget" })
+    .values({
+      workspaceId,
+      ...TARGET,
+      emailTrusted: true,
+      visitorId,
+      channel: "widget",
+    })
     .returning();
   const contactId = person!.id;
   t(contact, contactId);

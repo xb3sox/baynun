@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  contactIdentifiers,
-  mentions,
-  mentionsName,
-} from "./contact-identifiers";
+import { contactIdentifiers, mentions } from "./contact-identifiers";
 
 const phone = (value: string) =>
   contactIdentifiers({ phones: [value], emails: [] });
@@ -75,17 +71,11 @@ describe("contact identifiers in stored text (#1027)", () => {
     },
   );
 
-  it("reads every character an address or a name may have as itself", () => {
+  it("reads every character an address may have as itself", () => {
     const odd = "o'neil-a.b+c_{d}|e/f$^*?~@my-shop.com";
 
     expect(mentions(`to ${odd}`, email(odd))).toBe(true);
     expect(mentions(`to ${odd.replace("a.b", "axb")}`, email(odd))).toBe(false);
     expect(mentions(encodeURIComponent(odd), email(odd))).toBe(true);
-    expect(mentionsName("VIP: Al-Ali (Co.)", "al-ali (co.)")).toBe(true);
-  });
-
-  it("finds a name as a whole word only", () => {
-    expect(mentionsName("VIP: ali", "Ali")).toBe(true);
-    expect(mentionsName("Khalid", "Ali")).toBe(false);
   });
 });
