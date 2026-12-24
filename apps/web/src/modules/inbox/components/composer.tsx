@@ -16,6 +16,7 @@ import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
+import { InputGroup, InputGroupTextarea } from "@workspace/ui-web/input-group";
 import { Label } from "@workspace/ui-web/label";
 import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
@@ -476,9 +477,9 @@ export function Composer({
             ) : null}
             {/* One box: canned replies, the text, the reply's extras and send.
                 It grows with the text; narrow screens wrap the extras. */}
-            <div
+            <InputGroup
               className={cn(
-                "border-input bg-background has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:outline-ring flex flex-wrap items-end gap-1 rounded-lg border p-1 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-solid",
+                "flex-wrap items-end gap-1 rounded-lg p-1",
                 note && "border-warning bg-warning-tint border-dashed",
               )}
             >
@@ -495,7 +496,7 @@ export function Composer({
                   <Icons.Slash aria-hidden />
                 </Button>
               )}
-              <Textarea
+              <InputGroupTextarea
                 ref={textareaRef}
                 dir="auto"
                 value={draft}
@@ -525,7 +526,7 @@ export function Composer({
                     : t("inbox.composer.replyPlaceholder")
                 }
                 rows={1}
-                className="max-h-40 min-h-10 min-w-0 flex-1 basis-40 resize-none border-0 bg-transparent px-2 focus-visible:outline-none max-md:min-h-11"
+                className="max-h-40 min-h-10 min-w-0 basis-40 px-2 max-md:min-h-11"
               />
               {canTranslate && !note ? (
                 <Button
@@ -575,7 +576,7 @@ export function Composer({
                 />
                 {note ? t("inbox.composer.addNote") : t("inbox.composer.send")}
               </Button>
-            </div>
+            </InputGroup>
           </>
         )}
       </Container>
