@@ -1,8 +1,8 @@
 /*
  * Baynun brand tokens that are not generated colours (#60; design system
  * approved 2026-12-18, #271/#873). Colour tokens come from colors/baynun.ts via
- * variables.css; this file adds the display face, the highlight, elevation,
- * the night band and the landing stages. Unlayered on purpose, so it wins
+ * variables.css; this file adds the display face, the type scale, the
+ * highlight, elevation and the indigo band. Unlayered on purpose, so it wins
  * over the generated `@layer theme` values. See docs/DESIGN.md.
  */
 
@@ -33,31 +33,16 @@
   --leading-h2: 1.15;
   /* Two-tone headline continuation (ink lead, highlight continuation). */
   --brand-highlight: oklch(0.349 0.155 276.5);
-  /* Glow (Mirsal, #271): the brighter indigo for dark surfaces only (the
-     night stage and band). Same in both themes, because the night is.
-     Glow on night 8.03:1, glow-foreground on glow 7.48:1. */
-  --glow: oklch(0.75 0.133 283.2);
-  --glow-foreground: oklch(0.243 0.16 269.7);
-  /* The highlight inside the night band: the glow (one accent, #271). */
-  --brand-highlight-night: var(--glow);
   /* Flat, border-led elevation: a hairline for raised cards, a hairline ring
-     only (no drop) for popovers, the widget and stage cards. */
+     only (no drop) for popovers and the widget. */
   --elevation-sm: 0 1px 0 0
     color-mix(in oklab, var(--foreground) 6%, transparent);
   --elevation-lg: 0 0 0 1px
     color-mix(in oklab, var(--foreground) 8%, transparent);
 
-  /* Landing stages: saturated panels behind product scenes only; the page
-     chrome stays neutral. Text never sits on a stage except the stage
-     caption tokens below (each pair is AA, see DESIGN.md). */
-  /* The `saffron` stage is the warning-tint family (ADR-022): no saffron hue
-     remains; the token names stay so components keep working. */
+  /* The flat indigo band: the inbox picture and the closing line (BRAND §4.1). */
   --stage-indigo: oklch(0.349 0.155 276.5);
   --stage-indigo-ink: oklch(0.97 0.007 88.6);
-  --stage-saffron: #f5ede0;
-  --stage-saffron-ink: #8a5a1a;
-  /* One motion vocabulary (landing): the curve is --ease-baynun. */
-  --rise: 0.75rem;
   --dir: 1;
   /* Modal scrim: one value, readable on both themes (#875). */
   --scrim: oklch(0 0 0 / 0.4);
@@ -143,9 +128,7 @@
  */
 :root,
 .light,
-.dark,
-.night,
-.paper {
+.dark {
   /* A waiting row, an internal note. */
   --warning-tint: color-mix(in srgb, var(--warning) 10%, var(--background));
   /* The outline of a product panel; decorative, never a control's edge. */
@@ -155,160 +138,6 @@
 :root.dark {
   --brand-highlight: oklch(0.75 0.133 283.2);
   --stage-indigo: oklch(0.278 0.109 278);
-  --stage-saffron: #33270f;
-  --stage-saffron-ink: #e2b56e;
-}
-
-/*
- * The night band: a constant ink-navy surface in both themes (owner decision,
- * #271; Mirsal values, docs/archive/design/audit-2026-12.md). It follows the dark
- * token roles so every component inside renders as it does in dark mode,
- * with the glow as primary; add the `dark` class next to `night` so `dark:`
- * utilities apply too.
- */
-.night {
-  color-scheme: dark;
-  --background: oklch(0.192 0.004 286);
-  --foreground: oklch(0.97 0.007 88.6);
-  --card: oklch(0.228 0.008 285.8);
-  --card-foreground: oklch(0.97 0.007 88.6);
-  --popover: oklch(0.262 0.009 285.7);
-  --popover-foreground: oklch(0.97 0.007 88.6);
-  --primary: var(--glow);
-  --primary-foreground: var(--glow-foreground);
-  --secondary: oklch(0.304 0.011 285.7);
-  --secondary-foreground: oklch(0.97 0.007 88.6);
-  --muted: oklch(0.228 0.008 285.8);
-  --muted-foreground: oklch(0.736 0.011 81.8);
-  --accent: oklch(0.298 0.093 280);
-  --accent-foreground: oklch(0.868 0.068 285.8);
-  --warning: oklch(0.798 0.103 77.8);
-  --warning-foreground: oklch(0.248 0.041 81.3);
-  --success: oklch(0.782 0.083 162.3);
-  --success-foreground: oklch(0.232 0.031 162.2);
-  --info: oklch(0.75 0.133 283.2);
-  --info-foreground: oklch(0.243 0.16 269.7);
-  --ai: oklch(0.278 0.084 280.4);
-  --ai-foreground: oklch(0.868 0.068 285.8);
-  --border: oklch(0.287 0.011 285.7);
-  --input: oklch(0.58 0.014 285.7);
-  --ring: var(--glow);
-  --brand-highlight: var(--brand-highlight-night);
-  background-color: var(--background);
-  color: var(--foreground);
-}
-
-/*
- * Paper: a light product surface placed on the night (the hero's chat
- * widget, #271). It pins the light token values so the widget reads as it
- * does on a customer's site in both themes. Its children sit inside the
- * night's `.dark`, so use tokens there, never `dark:` utilities.
- */
-.paper {
-  color-scheme: light;
-  --background: oklch(0.97 0.007 88.6);
-  --foreground: oklch(0.192 0.004 286);
-  --card: oklch(0.97 0.007 88.6);
-  --card-foreground: oklch(0.192 0.004 286);
-  --popover: oklch(0.97 0.007 88.6);
-  --popover-foreground: oklch(0.192 0.004 286);
-  --primary: oklch(0.349 0.155 276.5);
-  --primary-foreground: oklch(0.97 0.007 88.6);
-  --secondary: oklch(0.926 0.013 86.8);
-  --secondary-foreground: oklch(0.192 0.004 286);
-  --muted: oklch(0.95 0.01 87.5);
-  --muted-foreground: oklch(0.466 0.012 81.8);
-  --accent: oklch(0.944 0.015 290.3);
-  --accent-foreground: oklch(0.349 0.155 276.5);
-  --success: oklch(0.447 0.067 162);
-  --success-foreground: oklch(0.97 0.007 88.6);
-  --warning: oklch(0.509 0.099 69.3);
-  --warning-foreground: oklch(0.97 0.007 88.6);
-  --destructive: oklch(0.506 0.193 27.7);
-  --destructive-foreground: oklch(0.97 0.007 88.6);
-  --info: oklch(0.349 0.155 276.5);
-  --info-foreground: oklch(0.97 0.007 88.6);
-  --ai: oklch(0.944 0.015 290.3);
-  --ai-foreground: oklch(0.349 0.155 276.5);
-  --border: oklch(0.899 0.013 82.4);
-  --input: oklch(0.6 0.016 82.8);
-  --ring: oklch(0.349 0.155 276.5);
-  --brand-highlight: oklch(0.349 0.155 276.5);
-  background-color: var(--card);
-  color: var(--card-foreground);
-}
-
-/*
- * Stage surface: a saturated panel with a fine 8-fold lattice (two hairline
- * grids, one turned 45°, which meet as eight-point stars) and a light grain
- * of offset dots. CSS only, no images; direction-agnostic. Set the colour
- * with `stage-indigo` or `stage-saffron`.
- */
-.stage {
-  --stage: var(--stage-indigo);
-  --stage-line: color-mix(in oklab, white 13%, transparent);
-  --stage-grain: color-mix(in oklab, white 7%, transparent);
-  position: relative;
-  isolation: isolate;
-  background-color: var(--stage);
-  color: var(--stage-indigo-ink);
-}
-
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: inherit;
-  background-image:
-    radial-gradient(var(--stage-grain) 0.6px, transparent 0.8px),
-    radial-gradient(var(--stage-grain) 0.6px, transparent 0.8px),
-    linear-gradient(var(--stage-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--stage-line) 1px, transparent 1px),
-    repeating-linear-gradient(
-      45deg,
-      transparent 0 calc(2.828rem - 1px),
-      var(--stage-line) calc(2.828rem - 1px) 2.828rem
-    ),
-    repeating-linear-gradient(
-      -45deg,
-      transparent 0 calc(2.828rem - 1px),
-      var(--stage-line) calc(2.828rem - 1px) 2.828rem
-    );
-  background-size:
-    5px 5px,
-    7px 7px,
-    4rem 4rem,
-    4rem 4rem,
-    auto,
-    auto;
-  background-position:
-    0 0,
-    2px 3px,
-    -1px -1px,
-    -1px -1px,
-    0 0,
-    0 0;
-  /* Fade the lattice towards the centre so the product card stays quiet. */
-  mask-image: radial-gradient(
-    ellipse 85% 80% at 50% 50%,
-    color-mix(in oklab, black 35%, transparent),
-    black
-  );
-}
-
-.stage-saffron {
-  --stage: var(--stage-saffron);
-  --stage-line: color-mix(in oklab, var(--stage-saffron-ink) 12%, transparent);
-  --stage-grain: color-mix(in oklab, var(--stage-saffron-ink) 9%, transparent);
-  color: var(--stage-saffron-ink);
-}
-
-@media (forced-colors: active) {
-  .stage::before {
-    display: none;
-  }
 }
 
 /* Headings sit at 600 unless a type role says otherwise (type-h1 and type-h2
