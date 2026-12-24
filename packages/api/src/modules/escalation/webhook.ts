@@ -360,7 +360,7 @@ export function createEscalationRouter(webhookSecret?: string) {
           messageContent: string;
         } | null = null;
 
-        let hasEmailReply = false;
+        let isEmailThread = false;
         const trimmedContent = data.content?.trim();
         if (
           data.event === "message_created" &&
@@ -370,19 +370,21 @@ export function createEscalationRouter(webhookSecret?: string) {
         ) {
           // An email customer gets the reply itself, in their thread, once
           // this commits; anyone else at most a notification.
-          const email =
-            locked?.channel === "email"
-              ? await staffReplyEnvelope(tx, mapping.conversationId)
-              : null;
+          isEmailThread = locked?.channel === "email";
+          const email = isEmailThread
+            ? await staffReplyEnvelope(
+                tx,
+                mapping.workspaceId,
+                mapping.conversationId,
+              )
+            : null;
           await tx.insert(message).values({
             conversationId: mapping.conversationId,
             senderType: "human",
             content: trimmedContent,
-            ...(email
-              ? { deliveryStatus: "pending" as const, metadata: { email } }
-              : {}),
+            ...(isEmailThread ? { deliveryStatus: "pending" as const } : {}),
+            ...(email ? { metadata: { email } } : {}),
           });
-          hasEmailReply = email !== null;
 
           const [conv] = await tx
             .select({
@@ -393,7 +395,7 @@ export function createEscalationRouter(webhookSecret?: string) {
             .where(eq(conversation.id, mapping.conversationId))
             .limit(1);
 
-          if (conv && !hasEmailReply && isSubscribedEmail(conv.escalatedTo)) {
+          if (conv && !isEmailThread && isSubscribedEmail(conv.escalatedTo)) {
             emailNotification = {
               convId: conv.id,
               workspaceId: mapping.workspaceId,
@@ -455,7 +457,7 @@ export function createEscalationRouter(webhookSecret?: string) {
         return {
           deduplicated: false as const,
           emailNotification,
-          hasEmailReply,
+          isEmailThread,
         };
       });
 
@@ -463,7 +465,7 @@ export function createEscalationRouter(webhookSecret?: string) {
         return c.json({ deduplicated: true, deliveryId: data.id }, 200);
       }
 
-      if (txResult.hasEmailReply) {
+      if (txResult.isEmailThread) {
         // A failed send is settled on the message; the worker sends what a
         // crash leaves behind.
         await deliverPendingChannelReplies({

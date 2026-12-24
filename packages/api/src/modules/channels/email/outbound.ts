@@ -13,7 +13,17 @@
  *
  * Free of the chat stack: the worker loads this file.
  */
-import { and, asc, desc, eq, isNull, lt, or, sql } from "@workspace/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "@workspace/db";
 import {
   conversation,
   dbClockUtc,
@@ -25,6 +35,7 @@ import { sendRawEmail } from "@workspace/email/server";
 import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
+import { mergedThreadIds } from "../../inbox/merged-threads";
 import { isMailboxProviderError } from "./mailbox/providers";
 import { mailboxSenderFor } from "./mailbox/send";
 import { replySubject } from "./parse";
@@ -97,19 +108,28 @@ export function replyEnvelope(
 
 /**
  * The envelope of a staff reply: it answers the customer's newest email of
- * this conversation (an auto-responder's only when there is no other). Null
- * when the conversation holds no email.
+ * the thread staff see, merged email conversations included (an
+ * auto-responder's only when there is no other). Null when it holds no email.
  */
 export async function staffReplyEnvelope(
   executor: AuditTx | typeof db,
+  workspaceId: string,
   conversationId: string,
 ): Promise<EmailReplyMetadata | null> {
+  const threadIds = await mergedThreadIds(
+    executor,
+    workspaceId,
+    conversationId,
+  );
   const [row] = await executor
     .select({ metadata: message.metadata })
     .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
     .where(
       and(
-        eq(message.conversationId, conversationId),
+        inArray(message.conversationId, threadIds),
+        eq(conversation.workspaceId, workspaceId),
+        eq(conversation.channel, "email"),
         eq(message.senderType, "visitor"),
         sql`${message.metadata} -> 'email' ->> 'messageId' is not null`,
       ),
@@ -321,6 +341,11 @@ const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
 /** SMTP failures that end a send before the message is handed over. */
 const REFUSED_CODES = new Set(["EAUTH", "EENVELOPE", "EDNS", "ETLS"]);
 
+/** A mailbox whose access was revoked: no retry works until it reconnects. */
+function isRevoked(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "invalid_grant";
+}
+
 /**
  * Whether the email certainly did not go out: the server answered with an
  * error, or was never reached. Anything else (a timeout, a dropped
@@ -328,10 +353,7 @@ const REFUSED_CODES = new Set(["EAUTH", "EENVELOPE", "EDNS", "ETLS"]);
  */
 function isRefused(error: unknown): boolean {
   if (isMailboxProviderError(error)) {
-    return (
-      error.code === "invalid_grant" ||
-      (error.status !== null && error.status >= 400 && error.status < 500)
-    );
+    return error.status !== null && error.status >= 400 && error.status < 500;
   }
   const { code, responseCode, syscall } = (error ?? {}) as {
     code?: unknown;
@@ -398,7 +420,11 @@ async function sendStaffReplyEmail(
   try {
     await transmitEmailReply(claimed, send);
   } catch (error) {
-    const code = isRefused(error) ? "refused" : "delivery_unconfirmed";
+    const code = isRevoked(error)
+      ? "channel_disconnected"
+      : isRefused(error)
+        ? "refused"
+        : "delivery_unconfirmed";
     logger.warn(
       { messageId, code, errorName: (error as Error)?.name },
       "Staff email reply was not sent",
@@ -481,7 +507,8 @@ export async function deliverPendingEmailReplies(
     }
     // No email to answer, or stored before staff replies were emailed: too
     // late to send unasked, so staff see it did not go out and may retry.
-    const hasRecipient = (await staffReplyEnvelope(db, conv.id)) !== null;
+    const hasRecipient =
+      (await staffReplyEnvelope(db, input.workspaceId, conv.id)) !== null;
     await db
       .update(message)
       .set(failWith(hasRecipient ? "stale_pending" : "no_recipient"))

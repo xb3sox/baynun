@@ -329,7 +329,7 @@ async function sendCannedReply(
 
   const email =
     row.channel === "email"
-      ? await staffReplyEnvelope(ctx.tx, ctx.conversationId)
+      ? await staffReplyEnvelope(ctx.tx, ctx.workspaceId, ctx.conversationId)
       : null;
   const [saved] = await ctx.tx
     .insert(message)

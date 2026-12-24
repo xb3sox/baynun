@@ -213,7 +213,7 @@ async function applyEvent(
       // Telegram, Meta and email are pushed once this commits).
       const email =
         locked.channel === "email"
-          ? await staffReplyEnvelope(tx, ticket.conversationId)
+          ? await staffReplyEnvelope(tx, row.workspaceId, ticket.conversationId)
           : null;
       const [saved] = await tx
         .insert(message)

@@ -35,6 +35,7 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { withoutRuleLabel } from "../analysis/settings";
@@ -66,12 +67,9 @@ import {
   ROUTABLE_STATUSES,
   STORED_READ_CHANNELS,
 } from "./guards";
+import { threadConversationIds } from "./merged-threads";
 import { attachSla } from "./sla";
-import {
-  enrichThreadMessages,
-  threadConversationIds,
-  ticketLinks,
-} from "./thread";
+import { enrichThreadMessages, ticketLinks } from "./thread";
 import {
   messageTranslationsFor,
   storeReplyOriginal,
@@ -1620,7 +1618,7 @@ export async function sendStaffReply(
 
     const email =
       row.channel === "email"
-        ? await staffReplyEnvelope(tx, conversationId)
+        ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
     const metadata = {
       ...(hasExtras ? { telegram: extras } : {}),
@@ -1688,24 +1686,36 @@ export async function sendStaffReply(
  * Pushes a just-stored or re-queued reply when its conversation is a
  * Telegram, Messenger, Instagram or email thread (after the transaction: the
  * send is a network call), and returns the message as it now stands. Other
- * channels: returned as is.
+ * channels: returned as is. Never throws: the reply is stored, and an error
+ * would make staff send it again while the worker still sends this one.
  */
 export async function pushChannelReply(
   actor: InboxActor,
   saved: MessageRow,
 ): Promise<MessageRow> {
   if (saved.deliveryStatus !== "pending") return saved;
-  const pushed = await deliverPendingChannelReplies({
-    workspaceId: actor.workspaceId,
-    conversationId: saved.conversationId,
-  });
-  if (!pushed) return saved;
-  const [fresh] = await db
-    .select()
-    .from(message)
-    .where(eq(message.id, saved.id))
-    .limit(1);
-  return fresh ?? saved;
+  try {
+    const pushed = await deliverPendingChannelReplies({
+      workspaceId: actor.workspaceId,
+      conversationId: saved.conversationId,
+    });
+    if (!pushed) return saved;
+    const [fresh] = await db
+      .select()
+      .from(message)
+      .where(eq(message.id, saved.id))
+      .limit(1);
+    return fresh ?? saved;
+  } catch (error) {
+    logger.error(
+      {
+        errorName: error instanceof Error ? error.name : "unknown",
+        messageId: saved.id,
+      },
+      "Pushing a staff reply failed; the worker finishes it",
+    );
+    return saved;
+  }
 }
 
 /**
@@ -1797,7 +1807,7 @@ export async function retryMessageSend(
     // Stored without one before staff replies were emailed.
     const email =
       isStaffEmail && !msg.hasEmail
-        ? await staffReplyEnvelope(tx, conversationId)
+        ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
     const [updated] = await tx
       .update(message)

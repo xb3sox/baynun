@@ -29,6 +29,7 @@ import {
   contact,
   conversation,
   emailChannel,
+  emailMailbox,
   message,
   organization,
   user,
@@ -65,7 +66,29 @@ const spy = vi.hoisted(() => ({
   mailError: null as Error | null,
   /** Runs inside each platform send, before it is accepted. */
   onMail: null as (() => Promise<void>) | null,
+  /** The next claim of a reply fails, as on a database error. */
+  failNextClaim: false,
 }));
+
+vi.mock("../modules/channels/email/mailbox/send", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../modules/channels/email/mailbox/send")
+    >();
+  return {
+    ...actual,
+    // Read inside the claim's transaction.
+    mailboxSenderFor: async (
+      ...args: Parameters<typeof actual.mailboxSenderFor>
+    ) => {
+      if (spy.failNextClaim) {
+        spy.failNextClaim = false;
+        throw new Error("Connection terminated unexpectedly");
+      }
+      return actual.mailboxSenderFor(...args);
+    },
+  };
+});
 
 vi.mock("@workspace/email/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/email/server")>()),
@@ -1088,10 +1111,10 @@ describe("Staff replies on an email conversation are emailed", () => {
   const questionId = (label: string) => `<${label}-${RUN_ID}@mail.example.com>`;
   const customerOf = (label: string) => `${label}-${RUN_ID}@customer.example`;
   /** A customer's email whose conversation waits for a teammate. */
-  const ask = async (label: string) => {
+  const ask = async (label: string, from = customerOf(label)) => {
     const { conversationId } = await json<{ conversationId: string }>(
       postInbound(inbox.token, {
-        from: customerOf(label),
+        from,
         subject: `Delivery ${label}`,
         text: "Do you deliver on Friday?",
         messageId: questionId(label),
@@ -1133,6 +1156,7 @@ describe("Staff replies on an email conversation are emailed", () => {
     spy.mail.length = 0;
     spy.mailError = null;
     spy.onMail = null;
+    spy.failNextClaim = false;
   });
 
   it("sends exactly one email in the customer's thread, and their answer comes back to it", async () => {
@@ -1339,6 +1363,92 @@ describe("Staff replies on an email conversation are emailed", () => {
     expect(answer.conversationId).toBe(conversationId);
   });
 
+  it("keeps a stored reply queued when its push fails, so staff do not send it again", async () => {
+    const conversationId = await ask("push-fails");
+    spy.failNextClaim = true;
+    const { message: saved } = await json<{
+      message: { id: string; deliveryStatus: string };
+    }>(reply(teammate, conversationId), 201);
+    expect(saved.deliveryStatus).toBe("pending");
+    expect(spy.mail).toHaveLength(0);
+
+    // The worker finishes it.
+    await db
+      .update(message)
+      .set({ createdAt: sql`${message.createdAt} - interval '1 minute'` })
+      .where(eq(message.id, saved.id));
+    await sweepEmailOutbox({ workspaceId: orgE });
+    await sweepEmailOutbox({ workspaceId: orgE });
+    expect(spy.mail).toHaveLength(1);
+    expect((await rowOf(saved.id)).deliveryStatus).toBe("sent");
+  });
+
+  it("answers the newest email of the whole thread after a merge", async () => {
+    const from = customerOf("merge");
+    const target = await ask("merge-a", from);
+    const source = await ask("merge-b", from);
+    await json(
+      call(
+        lead,
+        "POST",
+        `${conversationPath(target)}/merge`,
+        { sourceConversationId: source },
+        appRouter,
+      ),
+      200,
+    );
+    // The customer writes again in the merged conversation.
+    const again = await json<{ conversationId: string }>(
+      postInbound(inbox.token, {
+        from,
+        subject: "Re: Delivery merge-b",
+        text: "Any news?",
+        messageId: questionId("merge-b-2"),
+        inReplyTo: questionId("merge-b"),
+      }),
+      200,
+    );
+    expect(again.conversationId).toBe(source);
+    await json(reply(teammate, target), 201);
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: from,
+      subject: "Re: Delivery merge-b",
+      inReplyTo: questionId("merge-b-2"),
+    });
+  });
+
+  it("says the inbox is disconnected when its mailbox was revoked", async () => {
+    const conversationId = await ask("revoked");
+    await db.insert(emailMailbox).values({
+      workspaceId: orgE,
+      emailChannelId: inbox.id,
+      provider: "gmail",
+      accountEmail: address,
+      accountId: address,
+      tokensEncrypted: "revoked",
+      accessTokenExpiresAt: new Date(),
+      scope: "mail",
+      status: "disabled",
+      disabledReason: "token_revoked",
+    });
+    try {
+      const { message: saved } = await json<{ message: unknown }>(
+        reply(teammate, conversationId),
+        201,
+      );
+      expect(saved).toMatchObject({
+        deliveryStatus: "failed",
+        metadata: { deliveryError: { code: "channel_disconnected" } },
+      });
+      expect(spy.mail).toHaveLength(0);
+    } finally {
+      await db
+        .delete(emailMailbox)
+        .where(eq(emailMailbox.emailChannelId, inbox.id));
+    }
+  });
+
   it("marks a reply stored before email had a sender as not sent, without sending it late", async () => {
     const conversationId = await ask("legacy");
     const [old] = await db
@@ -1477,6 +1587,32 @@ describe("Staff replies on an email conversation are emailed", () => {
       text: "Reply written in Chatwoot",
       inReplyTo: questionId("chatwoot"),
     });
+
+    // No email to answer: it shows as failed, never as sent.
+    await db
+      .update(message)
+      .set({ metadata: null })
+      .where(
+        and(
+          eq(message.conversationId, conversationId),
+          eq(message.senderType, "visitor"),
+        ),
+      );
+    await json(post("lost", { content: "Nobody to email" }), 200);
+    const [lost] = await db
+      .select()
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, conversationId),
+          eq(message.content, "Nobody to email"),
+        ),
+      );
+    expect(lost).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "no_recipient" } },
+    });
+    expect(spy.mail).toHaveLength(1);
   });
 
   it("a macro's reply is emailed too", async () => {
