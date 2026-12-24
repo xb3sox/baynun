@@ -5,10 +5,12 @@
  * `quota_notice` (unique per workspace, period and threshold) before it is
  * sent, so racing turns send it at most once, whichever limit they saw. The
  * period is the UTC month plus the limits, so a new month, and a plan or
- * credit change within one, starts with no claims. If every send fails, the
- * claim is released so a later turn retries.
+ * credit change within one, starts with no claims. Credits at 100% have a claim
+ * of their own: they stop every reply, also after an email that only new
+ * conversations stopped. If every send fails, the claim is released so a
+ * later turn retries.
  */
-import { and, eq, inArray } from "@workspace/db";
+import { inArray } from "@workspace/db";
 import { quotaNotice } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
@@ -170,17 +172,20 @@ export async function notifyQuotaThresholds(
   }
 
   const period = quotaPeriod(quota);
+  // Used-up credits stop every reply, used-up conversations only new ones: an
+  // owner told about the second must still hear about the first.
+  const isEveryReplyStopped = kind === "credits" && threshold === 100;
   const claimed = await db
     .insert(quotaNotice)
     .values(
       QUOTA_THRESHOLDS.filter((t) => t <= threshold).map((t) => ({
         workspaceId,
-        period,
+        period: isEveryReplyStopped && t === 100 ? `${period}:credits` : period,
         threshold: t,
       })),
     )
     .onConflictDoNothing()
-    .returning({ threshold: quotaNotice.threshold });
+    .returning({ id: quotaNotice.id, threshold: quotaNotice.threshold });
   if (!claimed.some((row) => row.threshold === threshold)) return null;
 
   const locale = i18nConfig.defaultLocale;
@@ -209,13 +214,9 @@ export async function notifyQuotaThresholds(
   }
 
   await db.delete(quotaNotice).where(
-    and(
-      eq(quotaNotice.workspaceId, workspaceId),
-      eq(quotaNotice.period, period),
-      inArray(
-        quotaNotice.threshold,
-        claimed.map((row) => row.threshold),
-      ),
+    inArray(
+      quotaNotice.id,
+      claimed.map((row) => row.id),
     ),
   );
   throw new Error(

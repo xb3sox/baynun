@@ -281,7 +281,8 @@ export const messageCredit = pgTable(
  * Monthly quota emails sent (#414): one row per workspace, period and
  * threshold percent (80, 100). The period is the UTC month and the limits the
  * email was about (`YYYY-MM:<credits>/<conversations>`, #1028), so a raised
- * limit warns again; rows from before that hold the month alone. The unique
+ * limit warns again; rows from before that hold the month alone, and the email
+ * that credits ran out ends in `:credits`. The unique
  * key makes each email at most once per period, even when turns race.
  */
 export const quotaNotice = pgTable(

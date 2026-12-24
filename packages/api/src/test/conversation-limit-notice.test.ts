@@ -341,6 +341,52 @@ describe("Issue #1028: the warning follows the closer limit", () => {
   });
 });
 
+describe("Issue #1028: new conversations stop first, then every reply", () => {
+  const used = (credits: number) => ({
+    used: credits,
+    limit: 100,
+    conversationsUsed: 50,
+    conversationLimit: 50,
+    hasHigherPlan: true,
+    checkedAt: JUNE,
+  });
+
+  it("emails again when the credits run out too, once", async () => {
+    const { id } = await createWorkspace();
+    await notifyQuotaThresholds({ workspaceId: id, quota: used(85) });
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        notifyQuotaThresholds({ workspaceId: id, quota: used(100) }),
+      ),
+    );
+
+    expect(
+      mail.sent.map(({ template, variables }) => [template, variables.kind]),
+    ).toEqual([
+      ["quota-reached", "conversations"],
+      ["quota-reached", "credits"],
+    ]);
+  });
+
+  it("keeps the first email's claim when the second cannot be sent", async () => {
+    const { id } = await createWorkspace();
+    await notifyQuotaThresholds({ workspaceId: id, quota: used(85) });
+    await expect(
+      notifyQuotaThresholds(
+        { workspaceId: id, quota: used(100) },
+        { send: () => Promise.reject(new Error("mail is down")) },
+      ),
+    ).rejects.toThrow("claim released");
+    await notifyQuotaThresholds({ workspaceId: id, quota: used(85) });
+    await notifyQuotaThresholds({ workspaceId: id, quota: used(100) });
+
+    expect(mail.sent.map(({ variables }) => variables.kind)).toEqual([
+      "conversations",
+      "credits",
+    ]);
+  });
+});
+
 describe("Issue #1028: limits that change or do not apply", () => {
   it("a trial warns at the trial's limit, then at the Free limit once it ended", async () => {
     const ws = await createWorkspace(new Date("2032-06-20T00:00:00Z"));
