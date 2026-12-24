@@ -2461,8 +2461,7 @@
       "heading": "المصادر",
       "sourceLabel": "المصدر {{index}}: {{name}}",
       "page": "ص {{page}}",
-      "quoted": "المقطع المقتبس",
-      "none": "بلا مصدر محفوظ"
+      "quoted": "المقطع المقتبس"
     },
     "teams": {
       "filterLabel": "تصفية حسب الفريق",

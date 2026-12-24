@@ -196,9 +196,6 @@ export function MessageItem({
         {sources ? <AnswerSources sources={sources} /> : null}
         <MessageFooter className="gap-2 tabular-nums">
           <time dateTime={message.createdAt}>{time}</time>
-          {sources?.length === 0 ? (
-            <span>{t("inbox.sources.none")}</span>
-          ) : null}
           {message.deliveryStatus === "pending" &&
           isStaffReply &&
           emailReply?.state !== "sending" ? (

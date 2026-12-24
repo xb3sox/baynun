@@ -182,18 +182,22 @@ Not built yet, so do not use the component for these parts of the guide:
 - **Order:** the server puts waiting customers first, longest wait on top. The wait starts
   at the latest handoff message (`WAIT_START_SYSTEM_MESSAGES`), or when the conversation
   began if there is none. Pins only order the rest.
-- **Notices never cover the reply box**: while a conversation is open, toasts sit above it,
-  so a failed send can be tried again at once.
-- **Rows keep their place** while the pointer or the keyboard focus is in the list
-  (`useHeldOrder`). New text shows at once; "Update the order" applies the new places.
-- **Header:** one 64 px row. The main action stays visible, two more from 1280 px, and the
-  rest is in the menu. The record column (316 px) is inline from 1440 px, a sheet below.
+- **Notices never cover the reply box**: toasts sit above it (`--composer-height`), so a
+  failed send can be tried again at once. Offline, a phone's open conversation starts
+  below the notice (`--offline-height`).
+- **Rows keep their place** while the pointer moves or keys are used in the list, and 5
+  seconds after (`useHeldOrder`). Opening a row ends it. New text shows at once. A button
+  under the list applies the new places, and says when a customer is waiting.
+- **Header:** one 64 px row; larger text may wrap it. The way back to the list is there in
+  every state (`ThreadBar`): loading, error, not found, no permission.
+  The main action stays visible, two more from 1280 px, and the rest is in the menu. The
+  record column (316 px) is inline from 1440 px, a sheet below.
 - **Phone:** an open conversation hides the dashboard's top bar, so messages get at least
   60% of the screen. The same test thread shows 5 whole messages at 390 px (2 before) and
   4 at 1440 px (3 before), with the larger text.
 - **Status:** `HandlingStatus`, a word in the status colour with an icon, not a badge.
-- **Sources:** a pill for each stored passage or web page. An AI answer without one says
-  "No source saved".
+- **Sources:** a pill for each stored passage or web page. An AI answer without one has
+  no pill and no label.
 
 ## Brand surfaces
 

@@ -2441,8 +2441,7 @@
       "heading": "Sources",
       "sourceLabel": "Source {{index}}: {{name}}",
       "page": "p. {{page}}",
-      "quoted": "Quoted passage",
-      "none": "No source saved"
+      "quoted": "Quoted passage"
     },
     "teams": {
       "filterLabel": "Filter by team",
