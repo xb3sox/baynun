@@ -24,6 +24,7 @@ locals {
     "WhatsApp outbox sweep failed",
     "Baynun worker loop crashed",
     "Unhandled promise rejection in worker",
+    "Worker loop stuck; heartbeat withheld",
   ]
   worker_error_match = join(" OR ", [for l in local.worker_error_lines : "\"${l}\""])
   worker_logs        = "resource.type = \"cloud_run_worker_pool\" AND resource.labels.worker_pool_name = \"${local.name}-worker\""

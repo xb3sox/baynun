@@ -8,13 +8,13 @@ During an incident, start with the [incident response runbook](runbooks/incident
 
 ## 1. Observability Stack & Telemetry
 
-| Signal    | Where it goes                                                                                   | Turn it on                                                  |
-| :-------- | :---------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
-| Logs      | stdout and stderr                                                                               | Always; `LOG_FORMAT=json` writes one JSON object per line   |
-| AI traces | Any OTLP/HTTP collector, sent in batches, plus a log line per span                              | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` |
-| Errors    | PostHog, from web, API and worker                                                               | `NEXT_PUBLIC_POSTHOG_KEY`                                   |
-| Health    | `GET /api/health` (process), `GET /api/ready` (database)                                        | Always                                                      |
-| Alerts    | On Google Cloud: uptime, 5xx, database, worker errors and heartbeat (`infra/gcp/monitoring.tf`) | Applied with Terraform                                      |
+| Signal    | Where it goes                                                                                                                                   | Turn it on                                                  |
+| :-------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| Logs      | stdout and stderr                                                                                                                               | Always; `LOG_FORMAT=json` writes one JSON object per line   |
+| AI traces | Any OTLP/HTTP collector, sent in batches, plus a log line per span                                                                              | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` |
+| Errors    | PostHog, from web, API and worker                                                                                                               | `NEXT_PUBLIC_POSTHOG_KEY`                                   |
+| Health    | `GET /api/health` (process), `GET /api/ready` (database), `GET /api/worker-health` (worker; [monitor setup](runbooks/go-live.md#uptime-alerts)) | Always                                                      |
+| Alerts    | On Google Cloud: uptime, 5xx, database, worker errors and heartbeat (`infra/gcp/monitoring.tf`)                                                 | Applied with Terraform                                      |
 
 Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
