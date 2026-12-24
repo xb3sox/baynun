@@ -6,6 +6,7 @@ import { Bubble, BubbleContent } from "@workspace/ui-web/bubble";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Chip } from "@workspace/ui-web/chip";
 import { EmptyState } from "@workspace/ui-web/empty-state";
+import { InputGroupButton } from "@workspace/ui-web/input-group";
 import { SourcePill } from "@workspace/ui-web/source-pill";
 
 /** BRAND.md §4.5: the look every shared part draws. */
@@ -48,6 +49,19 @@ describe("buttons", () => {
     expect(classes(buttonVariants({ variant: "band", size: "band" }))).toEqual(
       expect.arrayContaining(["h-16", "max-md:h-14", "hover:bg-accent"]),
     );
+  });
+});
+
+describe("button in a field", () => {
+  it("can be 44 px on phones when its caller asks", () => {
+    // Hosted chat's send button. A phone-only size would win over size-11.
+    const markup = renderToStaticMarkup(
+      <InputGroupButton size="icon-sm" className="size-11">
+        {LABEL}
+      </InputGroupButton>,
+    );
+    expect(markup).toContain("size-11");
+    expect(markup).not.toMatch(/max-md:(size|h|w)-/);
   });
 });
 

@@ -70,13 +70,13 @@ function InputGroupAddon({
 
 const inputGroupButtonVariants = cva("flex items-center gap-2 text-sm", {
   variants: {
+    // 36 px on phones, as a minimum, so a caller can still ask for 44 px.
     size: {
-      xs: "h-7 gap-1 rounded-sm px-1.5 max-md:h-9 max-md:min-h-9 [&>svg:not([class*='size-'])]:size-3.5",
+      xs: "h-7 gap-1 rounded-sm px-1.5 max-md:min-h-9 [&>svg:not([class*='size-'])]:size-3.5",
       sm: "",
       "icon-xs":
-        "size-7 rounded-sm p-0 has-[>svg]:p-0 max-md:size-9 max-md:min-h-9 max-md:min-w-9",
-      "icon-sm":
-        "size-8 p-0 has-[>svg]:p-0 max-md:size-9 max-md:min-h-9 max-md:min-w-9",
+        "size-7 rounded-sm p-0 has-[>svg]:p-0 max-md:min-h-9 max-md:min-w-9",
+      "icon-sm": "size-8 p-0 has-[>svg]:p-0 max-md:min-h-9 max-md:min-w-9",
     },
   },
   defaultVariants: {
