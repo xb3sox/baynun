@@ -50,7 +50,7 @@ describe("ChatMessage", () => {
     expect(bubble?.className).toContain("*:data-[slot=bubble-content]:bg-ai");
     const content = host.querySelector("[data-slot=bubble-content]");
     expect(content?.className).toContain(
-      "group-data-[align=start]/bubble:rounded-es-sm",
+      "group-data-[align=start]/bubble:bubble-corner-start",
     );
     expect(content?.className).not.toMatch(/rounded-(bl|br|tl|tr)/);
   });

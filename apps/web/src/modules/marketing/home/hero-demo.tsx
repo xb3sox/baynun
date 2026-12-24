@@ -26,7 +26,7 @@ export const Customer = ({
   scene?: string;
 }) => (
   <li data-at data-scene={scene} style={at(ms)} className="flex justify-end">
-    <p className="bg-secondary text-secondary-foreground max-w-[85%] rounded-2xl rounded-ee-md px-3.5 py-2 text-sm">
+    <p className="bg-secondary text-secondary-foreground rounded-bubble bubble-corner-end max-w-[85%] px-3.5 py-2 text-sm">
       <span className="sr-only">{label}: </span>
       <bdi dir="auto" lang={lang}>
         {text}
@@ -58,7 +58,7 @@ export const Agent = ({
     style={at(ms)}
     className="flex flex-col items-start gap-1.5"
   >
-    <div className="bg-ai text-ai-foreground relative max-w-[88%] rounded-2xl rounded-es-md px-3.5 py-2 text-sm">
+    <div className="bg-ai text-ai-foreground rounded-bubble bubble-corner-start relative max-w-[88%] px-3.5 py-2 text-sm">
       <span className="sr-only">{label}: </span>
       <span
         data-thinking

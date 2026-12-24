@@ -8,7 +8,6 @@ import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
   Card,
@@ -16,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui-web/card";
+import { Chip } from "@workspace/ui-web/chip";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   InputGroup,
@@ -41,6 +41,7 @@ import {
   SheetTitle,
 } from "@workspace/ui-web/sheet";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 import { Switch } from "@workspace/ui-web/switch";
 
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
@@ -48,6 +49,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { agentBehaviourQuery } from "../behaviour/behaviour";
 import { useApiErrorText } from "../hooks/use-api-error-text";
 import { apiErrorFromChatError } from "../lib/api-error";
+import { citationLabel } from "../lib/hosted-chat";
 import { correctionDraft } from "../lib/playground";
 import { ChatMessage, ChatReplyAnnouncer, lastReply } from "./chat-message";
 import { KnowledgeQaTab } from "./knowledge-qa-tab";
@@ -391,16 +393,13 @@ export function PlaygroundView({
                       <ul className="flex flex-wrap justify-center gap-2">
                         {suggestions.map((question) => (
                           <li key={question}>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
+                            <Chip
                               dir="auto"
-                              className="h-auto min-h-9 rounded-full px-4 text-start whitespace-normal"
+                              className="max-w-full text-start whitespace-normal"
                               onClick={() => submit(question)}
                             >
                               {question}
-                            </Button>
+                            </Chip>
                           </li>
                         ))}
                       </ul>
@@ -435,32 +434,22 @@ export function PlaygroundView({
                           <ChatMessage
                             text={text}
                             align={isUser ? "end" : "start"}
-                            variant={isUser ? "muted" : "ai"}
+                            variant={isUser ? "secondary" : "ai"}
                             markdown={!isUser}
                             streaming={!isUser}
                           />
                           {!isUser && msgSources.length > 0 && (
                             <div className="mt-2 flex flex-wrap gap-2">
                               {msgSources.map((src) => (
-                                <Button
+                                <SourcePill
                                   key={src.id}
-                                  type="button"
-                                  size="sm"
-                                  variant={
-                                    selectedCitation?.id === src.id
-                                      ? "default"
-                                      : "outline"
-                                  }
+                                  name={src.sourceName ?? ""}
+                                  aria-label={citationLabel(src, (page) =>
+                                    t("agents.hostedCitationPage", { page }),
+                                  )}
+                                  aria-pressed={selectedCitation?.id === src.id}
                                   onClick={() => selectCitation(src)}
-                                >
-                                  <bdi>{`[${src.citationIndex}]`}</bdi>
-                                  <bdi>{src.sourceName ?? ""}</bdi>
-                                  {src.pageNumber ? (
-                                    <Badge variant="secondary" className="ms-1">
-                                      {`p.${src.pageNumber}`}
-                                    </Badge>
-                                  ) : null}
-                                </Button>
+                                />
                               ))}
                             </div>
                           )}

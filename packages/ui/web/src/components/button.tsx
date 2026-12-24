@@ -6,37 +6,43 @@ import { cn } from "@workspace/ui";
 import type { VariantProps } from "class-variance-authority";
 
 const buttonVariants = cva(
-  "focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 group/button inline-flex shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-md bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-[3px] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-']):not([class*='w-']):not([class*='h-'])]:size-4",
+  "focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 group/button inline-flex shrink-0 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-md bg-clip-padding text-base font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-[3px] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-']):not([class*='w-']):not([class*='h-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--primary)_85%,var(--foreground))]",
+          "bg-primary text-primary-foreground hover:bg-primary-hover font-semibold",
         outline:
-          "bg-background hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-accent aria-expanded:text-accent-foreground border shadow-xs",
+          "border-input hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground border bg-transparent",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+          "hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
+          "bg-destructive text-destructive-foreground font-semibold hover:bg-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
         // The quiet danger-zone button: destructive ink on the page, no fill.
         "destructive-outline":
-          "bg-background text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive dark:bg-input/30 aria-expanded:bg-destructive/10 border shadow-xs",
+          "text-destructive border-destructive hover:bg-destructive/10 hover:text-destructive aria-expanded:bg-destructive/10 border bg-transparent",
         link: "text-primary underline-offset-4 hover:underline",
+        // The one button on the indigo band: paper, with a paper focus ring.
+        band: "bg-background text-primary hover:bg-accent focus-visible:outline-background dark:bg-foreground dark:text-primary-foreground dark:hover:bg-accent-foreground dark:focus-visible:outline-foreground font-semibold",
       },
       size: {
         default:
-          "h-10 px-4 py-2 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
-        xs: "h-7 gap-1.5 rounded-[min(var(--radius-md),8px)] px-3 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-9 gap-1.5 rounded-[min(var(--radius-md),10px)] px-3.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5",
-        lg: "h-11 px-6 has-data-[icon=inline-end]:pe-4 has-data-[icon=inline-start]:ps-4",
-        icon: "size-10",
+          "h-10 px-4 py-2 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 max-md:min-h-11",
+        // For dense rows only: 32 px on a computer, 44 px on phones.
+        xs: "h-8 gap-1.5 px-3 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 max-md:min-h-11 [&_svg:not([class*='size-'])]:size-3",
+        // Same height as the default, with less padding and smaller text.
+        sm: "h-10 gap-1.5 px-3.5 text-sm in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 max-md:min-h-11",
+        // The public site.
+        lg: "h-12 px-6 has-data-[icon=inline-end]:pe-4 has-data-[icon=inline-start]:ps-4",
+        band: "h-16 px-8 max-md:h-14",
+        icon: "size-10 max-md:min-h-11 max-md:min-w-11",
         "icon-xs":
-          "size-7 rounded-[min(var(--radius-md),8px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3",
+          "size-8 in-data-[slot=button-group]:rounded-md max-md:min-h-11 max-md:min-w-11 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":
-          "size-8 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md",
-        "icon-lg": "size-11",
+          "size-10 in-data-[slot=button-group]:rounded-md max-md:min-h-11 max-md:min-w-11",
+        "icon-lg": "size-12",
       },
     },
     defaultVariants: {

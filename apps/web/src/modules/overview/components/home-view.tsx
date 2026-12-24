@@ -8,9 +8,9 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@workspace/ui-web/accordion";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
+import { Count } from "@workspace/ui-web/count";
 import { Icons } from "@workspace/ui-web/icons";
 import { Progress } from "@workspace/ui-web/progress";
 
@@ -723,9 +723,7 @@ function NeedsYou({
           {t("home.attention.title")}
         </h2>
         {total > 0 && (
-          <Badge variant="secondary" className="tabular-nums">
-            {formatCount(total, locale)}
-          </Badge>
+          <Count tone="secondary">{formatCount(total, locale)}</Count>
         )}
       </div>
       {open.length === 0 ? (
@@ -779,9 +777,7 @@ function NeedsYouSection({
       >
         {group.icon}
         <span className="min-w-0">{group.title}</span>
-        <span className="bg-muted text-muted-foreground rounded-full px-2 text-xs tabular-nums">
-          {formatCount(group.count, locale)}
-        </span>
+        <Count tone="secondary">{formatCount(group.count, locale)}</Count>
       </h3>
       <ul className="-mx-2 flex flex-col">
         {group.items.map((item) => (

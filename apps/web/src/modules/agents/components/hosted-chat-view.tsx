@@ -34,11 +34,13 @@ import {
   MessageScrollerViewport,
 } from "@workspace/ui-web/message-scroller";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 
 import { pathsConfig } from "~/config/paths";
 
 import { withDeadline } from "../../../../widget/src/deadline";
 import {
+  citationLabel,
   createLatestGate,
   createRetryTarget,
   createWriteClock,
@@ -909,37 +911,23 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                       const isSelected =
                                         selectedCitation?.id === src.id;
                                       return (
-                                        <Button
+                                        <SourcePill
                                           key={src.id}
-                                          type="button"
-                                          size="xs"
-                                          data-slot="source-chip"
-                                          // The Mirsal source pill (#271): a
-                                          // book, then [n] and the name.
-                                          className="max-w-full rounded-full"
+                                          name={src.sourceName ?? ""}
+                                          aria-label={citationLabel(
+                                            src,
+                                            (page) =>
+                                              t("agents.hostedCitationPage", {
+                                                page,
+                                              }),
+                                          )}
                                           aria-pressed={isSelected}
-                                          variant={
-                                            isSelected ? "default" : "outline"
-                                          }
                                           onClick={() =>
                                             setSelectedCitation(
                                               isSelected ? null : src,
                                             )
                                           }
-                                        >
-                                          <Icons.BookOpen aria-hidden />
-                                          <bdi className="tabular-nums">{`[${src.citationIndex}]`}</bdi>
-                                          <bdi className="truncate">
-                                            {src.sourceName ?? ""}
-                                          </bdi>
-                                          {src.pageNumber ? (
-                                            <span className="opacity-80">
-                                              {t("agents.hostedCitationPage", {
-                                                page: src.pageNumber,
-                                              })}
-                                            </span>
-                                          ) : null}
-                                        </Button>
+                                        />
                                       );
                                     })}
                                   </div>

@@ -13,6 +13,21 @@ const messageSourceSchema = z.object({
 
 export type CitationSource = z.infer<typeof messageSourceSchema>;
 
+/**
+ * The accessible name of a source pill. The pill draws only the name, so the
+ * index and the page, which tell two pills of one file apart, live here.
+ */
+export const citationLabel = (
+  source: Pick<CitationSource, "citationIndex" | "sourceName" | "pageNumber">,
+  formatPage: (page: number) => string,
+) =>
+  [
+    `[${source.citationIndex}] ${source.sourceName ?? ""}`.trim(),
+    source.pageNumber == null ? null : formatPage(source.pageNumber),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
 const quickReplySchema = z.object({
   id: z.string(),
   label: z.string().min(1),
