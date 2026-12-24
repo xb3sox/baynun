@@ -31,7 +31,7 @@ interface FoundingSeatProps {
 const stateOf = (seat: FoundingSeatState) => {
   if (seat.isUsed) return "used";
   if (seat.isPaying) return "paying";
-  if (seat.isGranted) return "granted";
+  if (seat.isGranted) return seat.isOpen ? "granted" : "expired";
   if (!seat.isOpen) return "closed";
   if (seat.isReserved) return "reserved";
   return seat.taken >= seat.limit ? "full" : "none";

@@ -144,6 +144,15 @@ describe("FoundingSeat (#1033)", () => {
     await act(async () => root.unmount());
   });
 
+  it("a grant not paid before the deadline reads expired, and can be taken back", async () => {
+    read.mockResolvedValue({ ...none, isGranted: true, isOpen: false });
+    const { host, root } = await render();
+    expect(host.textContent).toContain("founding.state.expired");
+    expect(host.textContent).not.toContain("founding.state.granted");
+    expect(button("founding.withdraw.action")).toHaveLength(1);
+    await act(async () => root.unmount());
+  });
+
   it("explains a refusal and reads the seat again", async () => {
     read.mockResolvedValue(none);
     grant.mockRejectedValue(

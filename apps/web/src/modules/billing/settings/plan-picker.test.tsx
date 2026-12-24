@@ -288,6 +288,7 @@ const offer = (
   isFounding: boolean,
 ) => ({
   reason,
+  isLostOnCancel: true,
   months: 24,
   planId: reason === "used" ? "starter" : null,
   endsAt: reason === "used" ? "2028-12-24T00:00:00.000Z" : null,
@@ -308,6 +309,11 @@ const choose = (host: HTMLElement) =>
     host
       .querySelector<HTMLButtonElement>("[data-testid='billing-plan'] button")
       ?.click(),
+  );
+
+const currencyButton = (host: HTMLElement, key: string) =>
+  [...host.querySelectorAll("button")].find((el) =>
+    el.textContent?.endsWith(key),
   );
 
 describe("PlanPicker with the server's prices (#1033)", () => {
@@ -387,6 +393,84 @@ describe("PlanPicker with the server's prices (#1033)", () => {
     expect(refresh).toHaveBeenCalledOnce();
     expect(push).not.toHaveBeenCalled();
     await act(async () => root.unmount());
+  });
+
+  const refuseTotal = () =>
+    checkout.mockRejectedValueOnce(
+      new Error("refused", {
+        cause: {
+          code: "billing:error.paymentUnavailable",
+          message: "refused",
+          timestamp: "now",
+          path: "/api",
+        },
+      }),
+    );
+
+  it("a payment we can't take says so once: contact us instead of trying again", async () => {
+    refuseTotal();
+    const { host, root } = await render({ offer: offer("none", false) });
+    document.body.append(host);
+    await choose(host);
+    const alert = host.querySelector("[role='alert']");
+    expect(alert?.textContent).toContain("error.paymentUnavailable");
+    expect(alert?.querySelector("a")?.getAttribute("href")).toBe("/contact");
+    expect(document.activeElement).toBe(alert);
+    // Only SAR is offered here, so there is no other currency to name.
+    expect(alert?.textContent).not.toContain("payInUsd");
+    // No second try at the same plan, and no reload that changes nothing.
+    const [starter] = host.querySelectorAll("[data-testid='billing-plan']");
+    expect(starter?.querySelector("button")).toBeNull();
+    expect(starter?.querySelector("a")?.getAttribute("href")).toBe("/contact");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it("names paying in USD only when the page can switch to it", async () => {
+    refuseTotal();
+    const { host, root } = await render({
+      plans: [
+        ...getPricingPlans(),
+        ...getPricingPlans(undefined, undefined, Currency.USD),
+      ],
+    });
+    await choose(host);
+    expect(host.querySelector("[role='alert']")?.textContent).toContain(
+      "payInUsd",
+    );
+    await act(async () => currencyButton(host, "currencyUsd")?.click());
+    // The USD price was not refused.
+    expect(host.querySelector("[role='alert']")).toBeNull();
+    refuseTotal();
+    await choose(host);
+    expect(host.querySelector("[role='alert']")?.textContent).not.toContain(
+      "payInUsd",
+    );
+    await act(async () => currencyButton(host, "currencySar")?.click());
+    expect(host.querySelector("[role='alert']")?.textContent).not.toContain(
+      "payInUsd",
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("a seat not paid yet names the deadline and what cancelling loses", async () => {
+    const { host, root } = await render({ offer: offer("granted", true) });
+    const text = host.querySelector(
+      "[data-testid='founding-reason']",
+    )?.textContent;
+    // From the offer's config: 1 February 2027, Riyadh.
+    expect(text).toContain('"date":"February 1, 2027"');
+    expect(text).toContain("founding.lostOnCancel");
+    await act(async () => root.unmount());
+
+    // A provider that keeps the price after a cancel does not say it.
+    const kept = await render({
+      offer: { ...offer("granted", true), isLostOnCancel: false },
+    });
+    expect(kept.host.textContent).not.toContain("founding.lostOnCancel");
+    await act(async () => kept.root.unmount());
   });
 
   it("without the server's prices, checkout still carries the amount shown", async () => {

@@ -82,6 +82,7 @@ export const quotePlansWith = async (
     months: FOUNDING_OFFER.months,
     planId: isUsed ? seat.planId : null,
     endsAt: isUsed ? seat.endsAt : null,
+    isLostOnCancel: !discountsUsedSeat,
     quotes,
   };
 };

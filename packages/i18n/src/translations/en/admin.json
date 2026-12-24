@@ -149,6 +149,7 @@
         "state": {
           "none": "No seat. This store pays the list price.",
           "granted": "Granted, not paid yet. This store sees the founding price at checkout.",
+          "expired": "Granted, but not paid before the founding offer ended. This store now pays the list price.",
           "reserved": "This store's open checkout holds a seat for up to a day. Grant it to keep the seat until the store pays.",
           "used": "Paid. The founding price covers the {{plan}} plan until {{date}}. The seat is free again only after the subscription is canceled and fully refunded.",
           "paying": "This store already pays for a plan, so it can't use a seat.",

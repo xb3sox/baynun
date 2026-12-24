@@ -205,6 +205,7 @@ interface Status {
 interface Offer {
   reason: string;
   months: number;
+  isLostOnCancel: boolean;
   quotes: {
     variantId: string;
     net: number;
@@ -499,6 +500,10 @@ describe("a granted seat at Stripe checkout (#1033)", () => {
     expect(seat?.startsAt).not.toBeNull();
     expect(await seatCount()).toBe(1);
     expect(await statusOf(org)).toMatchObject({ isUsed: true, taken: 1 });
+
+    // What the page says before paying: coming back is at list price.
+    expect(offer.isLostOnCancel).toBe(true);
+    expect(await quoteOf(org)).toMatchObject({ isFounding: false });
   });
 
   it("an ungranted workspace sees the list price and why, and pays it", async () => {
@@ -1060,8 +1065,10 @@ describe("a granted seat on Moyasar (#1033)", () => {
     await buy(org);
     const [first] = await attemptsOf(org);
     await webhook(sim.pay(first!.providerInvoiceId!).id);
-    const { reason, quotes } = await moyasar.quotePlans(org);
+    const { reason, quotes, isLostOnCancel } = await moyasar.quotePlans(org);
     expect(reason).toBe("used");
+    // Moyasar gives a new checkout of the plan the founding price again.
+    expect(isLostOnCancel).toBe(false);
     for (const variantId of [
       STARTER_SAR,
       "starter-year-sar",

@@ -126,6 +126,8 @@ export interface PlanQuotes {
   /** The plan and end of a seat already paid. */
   planId: string | null;
   endsAt: Date | null;
+  /** A store that cancels and subscribes again pays the list price. */
+  isLostOnCancel: boolean;
   quotes: PlanQuote[];
 }
 
