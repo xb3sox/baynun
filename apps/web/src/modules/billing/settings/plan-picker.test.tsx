@@ -10,7 +10,8 @@ import { getPricingPlans } from "~/modules/billing/pricing/plans";
 
 import { PlanPicker } from "./plan-picker";
 
-const { checkout, push, toast } = vi.hoisted(() => ({
+const { checkout, push, refresh, toast } = vi.hoisted(() => ({
+  refresh: vi.fn<() => void>(),
   toast: vi.fn<(toast: { title: string; type: string }) => void>(),
   checkout: vi.fn<(data: unknown) => Promise<{ url: string }>>(() =>
     Promise.resolve({ url: "https://checkout.moyasar.com/invoices/inv_1" }),
@@ -44,7 +45,7 @@ vi.mock("~/modules/common/turbo-link", () => ({
     <a href={href}>{children as string}</a>
   ),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const render = async ({
   canCheckout = true,
@@ -52,7 +53,9 @@ const render = async ({
   currentPlanId,
   plans = getPricingPlans(),
   defaultCurrency,
+  offer,
 }: {
+  offer?: Parameters<typeof PlanPicker>[0]["offer"];
   canCheckout?: boolean;
   isFoundingOpen?: boolean;
   currentPlanId?: BillingPlan;
@@ -72,6 +75,7 @@ const render = async ({
           canCheckout={canCheckout}
           isFoundingOpen={isFoundingOpen}
           currentPlanId={currentPlanId}
+          offer={offer}
         />
       </QueryClientProvider>,
     ),
@@ -92,6 +96,7 @@ const periodButton = (host: HTMLElement, key: string) =>
 afterEach(() => {
   checkout.mockClear();
   push.mockClear();
+  refresh.mockClear();
   toast.mockClear();
 });
 
@@ -273,6 +278,123 @@ describe("PlanPicker in USD (#902)", () => {
   it("offers no currency switch when only one currency is given", async () => {
     const { host, root } = await render();
     expect(host.textContent).not.toContain("settings.plans.currencyUsd");
+    await act(async () => root.unmount());
+  });
+});
+
+/** `/billing/founding` as the API returns it. */
+const offer = (
+  reason: "granted" | "none" | "full" | "closed" | "used",
+  isFounding: boolean,
+) => ({
+  reason,
+  months: 24,
+  planId: reason === "used" ? "starter" : null,
+  endsAt: reason === "used" ? "2028-12-24T00:00:00.000Z" : null,
+  quotes: getPricingPlans().flatMap((plan) =>
+    [
+      { variantId: plan.variantIds.month, cost: plan.monthly },
+      { variantId: plan.variantIds.year ?? "", cost: plan.yearly ?? 0 },
+    ].map(({ variantId, cost }) => {
+      const net = isFounding ? cost / 2 : cost;
+      const vat = Math.round(net * 0.15);
+      return { variantId, net, vat, total: net + vat, isFounding };
+    }),
+  ),
+});
+
+const choose = (host: HTMLElement) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>("[data-testid='billing-plan'] button")
+      ?.click(),
+  );
+
+describe("PlanPicker with the server's prices (#1033)", () => {
+  it("a granted store sees the founding price, VAT, total, lock and what follows", async () => {
+    const { host, root } = await render({ offer: offer("granted", true) });
+    const [starter] = plansIn(host);
+    expect(starter).toContain('pricePerMonth {"amount":"74.50"}');
+    expect(starter).toContain('payNow {"total":"85.68","vat":"11.18"}');
+    expect(starter).toContain('founding.locked {"months":24}');
+    expect(starter).toContain("founding.then");
+    expect(starter).toContain('{\\"amount\\":\\"149.00\\"}');
+    expect(host.textContent).toContain("founding.granted");
+
+    // The amount shown goes along, so the server can refuse another one.
+    await choose(host);
+    expect(checkout.mock.calls[0]?.[0]).toMatchObject({
+      json: { variant: { id: "starter-month-sar" }, shownTotal: 8_568 },
+    });
+    await act(async () => root.unmount());
+  });
+
+  it.each(["none", "full", "closed"] as const)(
+    "an ungranted store sees the list price and why: %s",
+    async (reason) => {
+      const { host, root } = await render({ offer: offer(reason, false) });
+      const [starter] = plansIn(host);
+      expect(starter).toContain('pricePerMonth {"amount":"149.00"}');
+      expect(starter).toContain('payNow {"total":"171.35","vat":"22.35"}');
+      expect(starter).not.toContain("founding.locked");
+      expect(host.textContent).toContain(`founding.${reason}`);
+      await choose(host);
+      expect(checkout.mock.calls[0]?.[0]).toMatchObject({
+        json: { shownTotal: 17_135 },
+      });
+      await act(async () => root.unmount());
+    },
+  );
+
+  it("only a store that can still get a seat is told how to ask for one", async () => {
+    for (const [reason, links] of [
+      ["none", 1],
+      ["full", 0],
+      ["closed", 0],
+      ["granted", 0],
+    ] as const) {
+      const { host, root } = await render({ offer: offer(reason, false) });
+      expect(host.querySelectorAll("a[href='/contact']")).toHaveLength(links);
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("a used seat names its plan and end", async () => {
+    const { host, root } = await render({ offer: offer("used", false) });
+    expect(host.textContent).toContain(
+      'founding.used {"plan":"plan.starter.name","date":',
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("a changed price is explained and the prices are read again", async () => {
+    checkout.mockRejectedValueOnce(
+      new Error("refused", {
+        cause: {
+          code: "billing:error.priceChanged",
+          message: "refused",
+          timestamp: "now",
+          path: "/api",
+        },
+      }),
+    );
+    const { host, root } = await render({ offer: offer("granted", true) });
+    await choose(host);
+    expect(toast).toHaveBeenCalledWith({
+      title: "billing:error.priceChanged",
+      type: "error",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
+  it("without the server's prices, checkout still carries the amount shown", async () => {
+    const { host, root } = await render();
+    await choose(host);
+    expect(checkout.mock.calls[0]?.[0]).toMatchObject({
+      json: { shownTotal: 17_135 },
+    });
     await act(async () => root.unmount());
   });
 });
