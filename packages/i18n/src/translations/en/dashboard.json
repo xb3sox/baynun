@@ -406,6 +406,10 @@
     "escalatedBanner": "Connected to human support. Messages here go directly to our team.",
     "escalateError": "Unable to connect to support right now.",
     "hostedWaitingBanner": "The team has your request. Replies will appear here.",
+    "hostedNew": "New conversation",
+    "hostedNewConfirm": "Start a new conversation? This one will be removed from this device.",
+    "hostedNewStart": "Start new",
+    "hostedNewKeep": "Keep this one",
     "hostedTeamMember": "Team member",
     "hostedEmailLabel": "Your email",
     "hostedEmailPlaceholder": "Email (optional)",
@@ -2042,6 +2046,7 @@
       "loadingOlder": "Loading...",
       "error": "Unable to load messages",
       "queued": "Queued for delivery",
+      "notSeen": "Not seen yet",
       "failed": "Not delivered",
       "notFoundTitle": "Conversation not found",
       "notFoundDescription": "It may have been deleted, or the link is wrong."

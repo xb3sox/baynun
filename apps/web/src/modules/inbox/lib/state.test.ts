@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  TELEGRAM_THREAD,
   actionsFor,
   composerModeFor,
   contactLabel,
@@ -10,12 +11,12 @@ import {
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
+  isUnseenByVisitor,
   metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
   systemEventKey,
-  TELEGRAM_THREAD,
   telegramFailureReasonKey,
   threadActionLayout,
   viewCountLabel,
@@ -391,5 +392,39 @@ describe("viewCountLabel", () => {
     expect(viewCountLabel(0)).toBe("0");
     expect(viewCountLabel(99)).toBe("99");
     expect(viewCountLabel(100)).toBe("99+");
+  });
+});
+
+describe("isUnseenByVisitor (#1025)", () => {
+  const reply = {
+    id: "s1",
+    senderType: "human",
+    deliveryStatus: "sent",
+    metadata: null,
+  };
+  const visitor = { ...reply, id: "v1", senderType: "visitor" };
+
+  it("is true for a staff reply the website or hosted chat has not loaded", () => {
+    expect(isUnseenByVisitor(reply, "widget", [visitor, reply])).toBe(true);
+    expect(isUnseenByVisitor(reply, "hosted", [visitor, reply])).toBe(true);
+  });
+
+  it("is false once loaded, or once the visitor wrote again", () => {
+    const read = { ...reply, deliveryStatus: "read" };
+    expect(isUnseenByVisitor(read, "widget", [visitor, read])).toBe(false);
+    // Replies sent before this was recorded: the answer shows they were seen.
+    expect(isUnseenByVisitor(reply, "widget", [reply, visitor])).toBe(false);
+  });
+
+  it("says nothing where it is not known", () => {
+    expect(isUnseenByVisitor(reply, "email", [reply])).toBe(false);
+    expect(isUnseenByVisitor(reply, "whatsapp", [reply])).toBe(false);
+    const ai = { ...reply, senderType: "agent" };
+    expect(isUnseenByVisitor(ai, "widget", [ai])).toBe(false);
+    const emailed = {
+      ...reply,
+      metadata: { appointmentNotice: { channel: "email" } },
+    };
+    expect(isUnseenByVisitor(emailed, "widget", [emailed])).toBe(false);
   });
 });

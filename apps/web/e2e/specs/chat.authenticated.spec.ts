@@ -1,3 +1,4 @@
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 import { fillWhenHydrated } from "../helpers/hydration";
@@ -69,6 +70,139 @@ for (const { name, viewport } of VIEWPORTS) {
   });
 }
 
+/**
+ * Issue #1025: closing the tab does not lose the conversation. The visitor
+ * reopens the link on the same device and reads the team's answer; staff see
+ * whether they did. "New conversation" forgets it (shared devices).
+ */
+test("a visitor reopens the hosted link and finds the team's reply", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const runId = `${Date.now().toString(36)}-reopen`;
+  const dashboard = new DashboardPage(page);
+  await dashboard.goto();
+  await dashboard.waitForReady();
+  const slug = await dashboard.createOrganization(`E2E Reopen ${runId}`);
+  const origin = new URL(page.url()).origin;
+  const orgId = await organizationId(page, slug);
+  const headers = { origin };
+  const api = `/api/organizations/${orgId}`;
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  const ANSWER = "معك سارة من المتجر، كيف أساعدك؟";
+
+  try {
+    const created = await page.request.post(`${api}/agents`, {
+      data: { name: "مساعد بينون", slug: `chat-${runId}` },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+    const { agent } = (await created.json()) as { agent: { id: string } };
+    const published = await page.request.post(
+      `${api}/agents/${agent.id}/releases`,
+      { data: {}, headers },
+    );
+    expect(published.ok()).toBe(true);
+    const link = `/ar/chat/${slug}/chat-${runId}`;
+
+    // Ask for a person, then close the tab.
+    const first = await context.newPage();
+    await first.goto(link);
+    await declineConsent(first);
+    const ask = first.getByRole("button", { name: t("agents.talkToHuman") });
+    await fillWhenHydrated(
+      first,
+      first.getByRole("textbox", { name: t("agents.hostedMessageLabel") }),
+      "مسودة",
+      first.getByRole("button", { name: t("agents.sendMessage") }),
+    );
+    const [escalation] = await Promise.all([
+      first.waitForResponse((res) => res.url().endsWith("/escalate")),
+      ask.click(),
+    ]);
+    expect(escalation.ok()).toBe(true);
+    const conversationId = /conversations\/([^/]+)\/escalate/.exec(
+      escalation.url(),
+    )?.[1];
+    expect(conversationId).toBeTruthy();
+    await expect(
+      first.getByText(t("agents.hostedWaitingBanner")),
+    ).toBeVisible();
+    await first.close();
+
+    // Staff answer: the inbox says the visitor has not seen it.
+    const reply = await page.request.post(
+      `${api}/inbox/conversations/${conversationId}/messages`,
+      { data: { content: ANSWER }, headers },
+    );
+    expect(reply.ok(), await reply.text()).toBe(true);
+    await page.goto(`/en/dashboard/${slug}/inbox/${conversationId}`);
+    const notSeen = page.getByText(translator("en")("inbox.thread.notSeen"));
+    await expect(notSeen).toBeVisible({ timeout: 60_000 });
+
+    // The same device opens the link again: the same conversation.
+    const again = await context.newPage();
+    await again.goto(link);
+    await expect(again.getByText(ANSWER)).toBeVisible({ timeout: 30_000 });
+    await expect(
+      again.getByText(t("agents.hostedSuggestedContact"), { exact: true }),
+    ).toBeVisible();
+    expect(again.url()).not.toContain(conversationId);
+    await expect(notSeen).toBeHidden({ timeout: 30_000 });
+
+    // Another device (or browser profile) gets nothing from the link.
+    const stranger = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const other = await stranger.newPage();
+    await other.goto(link);
+    await expect(
+      other.getByRole("heading", { name: t("agents.hostedGreeting") }),
+    ).toBeVisible();
+    await expect(other.getByText(ANSWER)).toBeHidden();
+    await stranger.close();
+
+    // A shared device: start over, and the link no longer brings it back.
+    await again.getByRole("button", { name: t("agents.hostedNew") }).click();
+    await expect(again.getByText(ANSWER)).toBeVisible();
+    await again.setViewportSize({ width: 390, height: 844 });
+    const { violations } = await new AxeBuilder({ page: again })
+      .include("main")
+      .analyze();
+    expect(violations).toEqual([]);
+    await again
+      .getByRole("button", { name: t("agents.hostedNewStart") })
+      .click();
+    await expect(again.getByText(ANSWER)).toBeHidden();
+    await again.reload();
+    await expect(
+      again.getByRole("heading", { name: t("agents.hostedGreeting") }),
+    ).toBeVisible();
+    await expect(again.getByText(ANSWER)).toBeHidden();
+  } finally {
+    await context.close();
+    await page.request
+      .post("/api/auth/organization/delete", {
+        data: { organizationId: orgId },
+        headers,
+      })
+      .catch(() => undefined);
+  }
+});
+
+/**
+ * Choose once in each fresh browser context. A background banner handler can
+ * steal focus from the composer or race the next tab.
+ */
+const declineConsent = async (visitor: Page) => {
+  const consent = visitor.getByTestId("consent-banner-root");
+  await consent.getByRole("button", { name: /رفض/ }).click();
+  await expect(consent).toBeHidden();
+};
+
 const visitorJourney = async (
   browser: Browser,
   viewport: { width: number; height: number },
@@ -92,11 +226,7 @@ const visitorJourney = async (
         startupRequests.push(pathname);
     });
     await visitor.goto(path);
-    // Choose once in this fresh browser context. A background banner
-    // handler can steal focus from the composer or race the next tab.
-    const consent = visitor.getByTestId("consent-banner-root");
-    await consent.getByRole("button", { name: /رفض/ }).click();
-    await expect(consent).toBeHidden();
+    await declineConsent(visitor);
 
     await expect(visitor.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(
@@ -157,9 +287,15 @@ const visitorJourney = async (
     }
 
     expect(health.documentLoads()).toBe(1);
-    // A quick question is independent of the visitor's unfinished draft.
-    const quick = await context.newPage();
+    // A quick question is independent of the visitor's unfinished draft. A
+    // new visitor: in this browser context the conversation would come back.
+    const quickContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      viewport,
+    });
+    const quick = await quickContext.newPage();
     await quick.goto(path);
+    await declineConsent(quick);
     const unfinished = quick.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
@@ -188,11 +324,16 @@ const visitorJourney = async (
     await promptResponse.finished();
     await expect(unfinished).toHaveValue("مسودة خاصة");
     await expect(unfinished).toBeFocused();
-    await quick.close();
+    await quickContext.close();
 
     // A new visitor can request a person before asking the AI a question.
-    const first = await context.newPage();
+    const firstContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      viewport,
+    });
+    const first = await firstContext.newPage();
     await first.goto(path);
+    await declineConsent(first);
     const draft = first.getByRole("textbox", {
       name: t("agents.hostedMessageLabel"),
     });
@@ -249,6 +390,7 @@ const visitorJourney = async (
     await expect(
       first.getByText(t("agents.hostedSuggestedContact"), { exact: true }),
     ).toBeVisible();
+    await firstContext.close();
   } finally {
     await context.close();
   }

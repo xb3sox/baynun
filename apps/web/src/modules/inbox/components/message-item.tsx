@@ -63,6 +63,7 @@ export function MessageItem({
   onApprove,
   collision = false,
   onReviewCollision,
+  notSeen = false,
 }: {
   message: InboxMessage;
   organizationId: string;
@@ -80,6 +81,8 @@ export function MessageItem({
   /** Someone else replied since the thread opened: the approval waits. */
   collision?: boolean;
   onReviewCollision?: () => void;
+  /** A staff reply the visitor's chat has not loaded yet. */
+  notSeen?: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const [openSource, setOpenSource] = useState<MessageSource | null>(null);
@@ -209,6 +212,7 @@ export function MessageItem({
           message.senderType === "human" ? (
             <span>{t("inbox.thread.queued")}</span>
           ) : null}
+          {notSeen ? <span>{t("inbox.thread.notSeen")}</span> : null}
           {message.deliveryStatus === "failed" ? (
             <span className="text-destructive">{t("inbox.thread.failed")}</span>
           ) : null}

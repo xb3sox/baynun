@@ -508,6 +508,33 @@ export function retryActionFor(
     : "retry";
 }
 
+/**
+ * A staff reply the visitor's chat has not loaded yet (issue #1025). Known on
+ * the website widget and the hosted chat only, and not for an appointment
+ * notice that went out by email. A later message from the visitor means the
+ * chat was open, also for replies sent before this was recorded.
+ */
+export function isUnseenByVisitor(
+  message: {
+    id: string;
+    senderType: string;
+    deliveryStatus: string;
+    metadata: unknown;
+  },
+  channel: string,
+  thread: readonly { id: string; senderType: string }[],
+): boolean {
+  if (channel !== "widget" && channel !== "hosted") return false;
+  if (message.senderType !== "human" || message.deliveryStatus !== "sent")
+    return false;
+  const notice = (
+    message.metadata as { appointmentNotice?: { channel?: unknown } } | null
+  )?.appointmentNotice;
+  if (notice?.channel === "email") return false;
+  const index = thread.findIndex((item) => item.id === message.id);
+  return !thread.slice(index + 1).some((item) => item.senderType === "visitor");
+}
+
 /** Template preview: filled values replace `{{n}}`, empty ones stay visible. */
 export function renderTemplatePreview(body: string, values: string[]): string {
   return body.replace(/\{\{\s*(\d+)\s*\}\}/g, (whole, n: string) => {

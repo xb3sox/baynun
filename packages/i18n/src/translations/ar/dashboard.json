@@ -406,6 +406,10 @@
     "escalatedBanner": "تم تحويلك إلى الدعم البشري. الرسائل هنا تصل مباشرة إلى فريقنا.",
     "escalateError": "تعذّر الاتصال بالدعم حاليًا.",
     "hostedWaitingBanner": "وصل طلبك إلى الفريق. سيظهر الرد هنا.",
+    "hostedNew": "محادثة جديدة",
+    "hostedNewConfirm": "هل تريد بدء محادثة جديدة؟ ستُزال هذه المحادثة من هذا الجهاز.",
+    "hostedNewStart": "ابدأ من جديد",
+    "hostedNewKeep": "الاحتفاظ بها",
     "hostedTeamMember": "أحد أعضاء الفريق",
     "hostedEmailLabel": "بريدك الإلكتروني",
     "hostedEmailPlaceholder": "البريد الإلكتروني (اختياري)",
@@ -2058,6 +2062,7 @@
       "loadingOlder": "جارٍ التحميل...",
       "error": "تعذّر تحميل الرسائل",
       "queued": "في قائمة الإرسال",
+      "notSeen": "لم يطّلع عليه الزائر بعد",
       "failed": "لم تصل",
       "notFoundTitle": "المحادثة غير موجودة",
       "notFoundDescription": "ربما تم حذفها أو أن الرابط غير صحيح."

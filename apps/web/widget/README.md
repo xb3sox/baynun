@@ -61,19 +61,27 @@ differs from the source, so always commit both.
   Styles go in a constructed stylesheet (`adoptedStyleSheets`), with a single
   `<style>` in the shadow root as the fallback. Inline sizes use the CSSOM.
   No fonts or third-party requests: only the configured API origin.
-- **Loading:** the config request runs when the browser is idle; nothing else
-  runs and the panel is not built until the launcher is clicked.
+- **Loading:** the config request runs when the browser is idle. The panel is
+  not built until the launcher is clicked. A visitor with a stored
+  conversation costs one more small request (see Session).
 - **Messages:** the limited markdown the agent returns is built as DOM nodes;
   links are `http`, `https`, `mailto` or `tel` only, with
   `rel="noopener noreferrer" target="_blank"`. Every block has `dir="auto"` and
   bubbles use `unicode-bidi: isolate` for mixed Arabic/English/numbers.
 - **Session:** conversation id and visitor token in `localStorage`
   (`baynun_session_<agentId>`), dropped after 30 idle days or when the server
-  answers 401/404. Staff replies arrive by polling the messages endpoint only
+  answers 401/404. Staff replies arrive by polling the messages endpoint
   while the panel is open and visible (5 s, backing off to 30 s; 10 s while
   a teammate is asked for or answering). The banner follows the
   conversation status: `waiting` (a teammate was asked for), `human_handling`
   / `escalated` (a teammate answers).
+- **Closed chat (#1025):** the launcher shows the number of staff replies the
+  visitor has not seen, and says so in its name and once to screen readers.
+  The count comes from `GET …/conversations/:id/unread` (no message text): 5 s
+  after a page load or a close, then again only while a person is asked for or
+  answering, from 5 s up to one request a minute. A hidden tab, an offline
+  device or a refused token stops it. Loading the messages with the panel open
+  and visible marks them as seen in the inbox; other reads send `seen=0`.
 - **CSAT:** once the team resolves the conversation (`closed`), the panel asks
   "Did we help?" with two `aria-pressed` buttons; the answer is stored on the
   conversation (`POST …/conversations/:id/csat`) and comes back on reload.
@@ -86,6 +94,7 @@ differs from the source, so always commit both.
 | Text on assistant bubble           | 15.58 | 12.90 |
 | Text on staff bubble               | 15.58 | 12.90 |
 | Button text on indigo (user, send) | 11.02 | 7.48  |
+| Number on the unread mark          | 5.93  | 10.84 |
 | Muted text on card (footer)        | 6.39  | 7.26  |
 | Muted text on assistant bubble     | 5.90  | 6.00  |
 | Warning banner text on card        | 5.42  | 8.95  |
