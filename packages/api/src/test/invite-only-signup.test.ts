@@ -34,6 +34,7 @@ import { appRouter } from "../index";
 const mail = vi.hoisted(() => {
   // Read once when the auth server loads, so set before any import.
   vi.stubEnv("AUTH_INVITE_ONLY", "true");
+  vi.stubEnv("URL", "http://localhost:3000");
   vi.stubEnv("AUTH_ANONYMOUS", "true");
   vi.stubEnv("GOOGLE_CLIENT_ID", "invite-only-test-client");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "invite-only-test-secret");

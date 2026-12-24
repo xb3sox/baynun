@@ -1,4 +1,4 @@
-import { afterAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createInviteToken } from "@workspace/auth/server";
 import { eq, inArray } from "@workspace/db";
@@ -14,6 +14,12 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import {
+  memoryRateLimitStore,
+  resetRateLimiterStore,
+  setRateLimitStoreForTest,
+  setTrustedProxyProviderForTest,
+} from "../modules/abuse/rate-limiter";
 import {
   claimDemoBotForUser,
   createPublicDemoBot,
@@ -42,7 +48,15 @@ const EMAIL = `demo-invited-${RUN_ID}@example.com`;
 const tokens: string[] = [];
 const organizationIds: string[] = [];
 
+beforeAll(() => {
+  resetRateLimiterStore();
+  setRateLimitStoreForTest(memoryRateLimitStore);
+  setTrustedProxyProviderForTest("forwarded");
+});
+
 afterAll(async () => {
+  setRateLimitStoreForTest(null);
+  setTrustedProxyProviderForTest(null);
   const demos = await db
     .select({ agentId: demoBot.agentId })
     .from(demoBot)
@@ -96,7 +110,9 @@ const createReadyDemo = async (label: string) => {
     {
       storeUrl: `${label}-${RUN_ID}.test`,
       locale: "ar",
-      headers: new Headers(),
+      headers: new Headers({
+        "x-forwarded-for": `198.51.100.${tokens.length + 1}`,
+      }),
     },
     {
       deps: {
