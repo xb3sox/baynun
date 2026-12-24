@@ -15,6 +15,7 @@ const { handler } = vi.hoisted(() => ({
 vi.mock("@workspace/auth/server", () => ({
   auth: { handler },
   CLIENT_IP_HEADER: "x-baynun-client-ip",
+  runWithWaitUntil: (_waitUntil: unknown, run: () => unknown) => run(),
 }));
 
 const app = new Hono<{ Variables: { locale: string } }>()
