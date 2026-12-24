@@ -24,8 +24,9 @@ import type { TrialIdentity } from "./trial-identity";
  * `shopify_connection` (all proven by OAuth at connect); a live WhatsApp
  * number is re-verified with Graph using its stored token.
  *
- * Only inserts `store_identity` rows (`recordStoreIdentities`): never the
- * trial claim, so no trial ends and no redemption is written. Idempotent:
+ * Only inserts `store_identity` rows and gives a granted seat without an
+ * identity one of them (`recordStoreIdentities`, #1033): never the trial
+ * claim, so no trial ends and no redemption is written. Idempotent:
  * a recorded identity is kept, and a recorded WhatsApp number is not asked
  * of Graph again. Logs and returns counts only, never ids or tokens.
  */
