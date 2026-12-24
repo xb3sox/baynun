@@ -121,7 +121,7 @@ Production and test mode need the same prices, coupons and webhook settings.
 
 Checkout finds each price by its `lookup_key`, which is the catalog variant id (`packages/billing/shared/src/config/index.ts`). Create one recurring price per row in test mode and live mode, under the plan's product, with that lookup key. Annual = 10 x monthly. USD prices get no tax (Brngt LLC is not VAT-registered); SAR prices are before 15% VAT.
 
-**SAR VAT is not settled (#1042).** The Billing page shows SAR totals with VAT (SAR 171.35 for Starter), but the app does not ask Stripe to add it, so a price of 149.00 SAR charges 149.00. Checkout from that page refuses when the two totals differ (#1033): SAR checkout stays refused until the owner decides how VAT is charged in Stripe. USD is not affected.
+**SAR VAT is not settled (#1042).** The Billing page shows SAR totals with VAT (SAR 171.35 for Starter), but the app does not ask Stripe to add it, so a price of 149.00 SAR charges 149.00. Checkout from that page refuses when the two totals differ, and tells the store to contact us or choose USD (#1033): SAR checkout stays refused until the owner decides how VAT is charged in Stripe. USD is not affected.
 
 | Lookup key          | Amount     | Interval |
 | ------------------- | ---------- | -------- |
