@@ -36,6 +36,7 @@ const MAX_PASS_MS = {
   ingestion: LONG_MAX_PASS_MS,
   "whatsapp-outbox": DEFAULT_MAX_PASS_MS,
   "notice-emails": LONG_MAX_PASS_MS,
+  "handoff-emails": LONG_MAX_PASS_MS,
   webhooks: DEFAULT_MAX_PASS_MS,
   "conversation-analysis": DEFAULT_MAX_PASS_MS,
   "inbox-automation": DEFAULT_MAX_PASS_MS,
