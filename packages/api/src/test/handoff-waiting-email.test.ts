@@ -3,7 +3,16 @@
  * nobody replied for a few minutes. Real database and the real handoff
  * transitions; the mail provider is a recording fake.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { and, eq, inArray, isNotNull, sql } from "@workspace/db";
 import {
@@ -168,13 +177,17 @@ async function handOff(
   return id;
 }
 
-const reply = (conversationId: string) =>
+const reply = (
+  conversationId: string,
+  values: Partial<typeof message.$inferInsert> = {},
+) =>
   db.insert(message).values({
     conversationId,
     senderType: "human",
     senderRef: staff1,
     content: "Hello, I am looking into it",
     createdAt: sql`clock_timestamp()`,
+    ...values,
   });
 
 function recorder(fail?: (email: HandoffEmail) => Error | null) {
@@ -205,6 +218,14 @@ const endPause = (conversationId: string) =>
 const refused = () =>
   Object.assign(new Error("mailbox busy"), { responseCode: 451 });
 
+/** A nodemailer timeout: they all share this code and command. */
+const timeout = (timeoutType: string) =>
+  Object.assign(new Error("Timeout"), {
+    code: "ETIMEDOUT",
+    command: "CONN",
+    timeoutType,
+  });
+
 beforeAll(async () => {
   [a, b] = await Promise.all([createWorkspace("a"), createWorkspace("b")]);
   [owner, admin, staff1, staff2, ownerB] = await Promise.all([
@@ -225,6 +246,10 @@ beforeEach(async () => {
   await db
     .delete(conversation)
     .where(inArray(conversation.workspaceId, orgIds));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 afterAll(async () => {
@@ -303,6 +328,30 @@ describe("Issue #1050: a customer is waiting", () => {
     const mail = recorder();
     await mail.sweep();
     expect(mail.sent).toEqual([]);
+  });
+
+  it("does not count a campaign message as a reply", async () => {
+    const id = await handOff({ assignedUserId: staff1 });
+    await reply(id, { metadata: { campaignId: "campaign" } });
+    const mail = recorder();
+    await mail.sweep();
+    expect(mail.to()).toEqual([emailOf(staff1)]);
+  });
+
+  it("counts an appointment notice: staff acted on the request", async () => {
+    const id = await handOff({ assignedUserId: staff1 });
+    await reply(id, { metadata: { appointmentNotice: { key: "k" } } });
+    const mail = recorder();
+    await mail.sweep();
+    expect(mail.sent).toEqual([]);
+  });
+
+  it("does not count a reply that never reached the customer", async () => {
+    const id = await handOff({ assignedUserId: staff1 });
+    await reply(id, { deliveryStatus: "failed" });
+    const mail = recorder();
+    await mail.sweep();
+    expect(mail.to()).toEqual([emailOf(staff1)]);
   });
 
   it("still emails whoever took the conversation over and never replied", async () => {
@@ -516,6 +565,67 @@ describe("Issue #1050: a send that fails", () => {
     for (let i = 0; i < HANDOFF_EMAIL_MAX_ATTEMPTS + 2; i += 1) {
       failed += (await down.sweep()).failed;
       await endPause(never);
+    }
+    expect(failed).toBe(HANDOFF_EMAIL_MAX_ATTEMPTS);
+  });
+
+  it.each(["CONNECT_TIMEOUT", "GREETING_TIMEOUT"])(
+    "tries again when the mail server stalled before taking the email (%s)",
+    async (timeoutType) => {
+      const id = await handOff({ assignedUserId: staff1 });
+      await recorder(() => timeout(timeoutType)).sweep();
+      await endPause(id);
+      const mail = recorder();
+      await mail.sweep();
+      expect(mail.to()).toEqual([emailOf(staff1)]);
+    },
+  );
+
+  it("does not try again when the connection stalled in the middle", async () => {
+    const id = await handOff({ assignedUserId: staff1 });
+    await recorder(() => timeout("SOCKET_TIMEOUT")).sweep();
+    await endPause(id);
+    const mail = recorder();
+    await mail.sweep();
+    expect(mail.sent).toEqual([]);
+  });
+
+  it("keeps a handoff it could not prepare, up to a limit, and sends the rest", async () => {
+    const bad = await handOff({ assignedUserId: staff1 }, 7);
+    await handOff({ assignedUserId: staff2 });
+    const RealUrl = URL;
+    const breakUrl = () =>
+      vi.stubGlobal(
+        "URL",
+        new Proxy(RealUrl, {
+          construct: (target, [path, base]: [string, string?]) => {
+            if (path.includes(bad)) throw new TypeError("Invalid URL");
+            return new target(path, base);
+          },
+        }),
+      );
+    breakUrl();
+    const mail = recorder();
+    expect(await mail.sweep()).toEqual({ sent: 1, failed: 1, skipped: 0 });
+    expect(mail.to()).toEqual([emailOf(staff2)]);
+
+    vi.unstubAllGlobals();
+    await endPause(bad);
+    await mail.sweep();
+    expect(mail.sent).toHaveLength(2);
+
+    await db
+      .update(message)
+      .set({
+        nextAttemptAt: sql`now() at time zone 'utc'`,
+        deliveryAttempts: 0,
+      })
+      .where(eq(message.conversationId, bad));
+    breakUrl();
+    let failed = 0;
+    for (let i = 0; i < HANDOFF_EMAIL_MAX_ATTEMPTS + 2; i += 1) {
+      failed += (await mail.sweep()).failed;
+      await endPause(bad);
     }
     expect(failed).toBe(HANDOFF_EMAIL_MAX_ATTEMPTS);
   });

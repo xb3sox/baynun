@@ -341,6 +341,13 @@ const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
 /** SMTP failures that end a send before the message is handed over. */
 const REFUSED_CODES = new Set(["EAUTH", "EENVELOPE", "EDNS", "ETLS"]);
 
+/**
+ * Nodemailer timeouts before any mail is handed over. Its code (`ETIMEDOUT`)
+ * and command (`CONN`) do not tell them from a stall in the middle of a send
+ * (`SOCKET_TIMEOUT`).
+ */
+const REFUSED_TIMEOUTS = new Set(["CONNECT_TIMEOUT", "GREETING_TIMEOUT"]);
+
 /** A mailbox whose access was revoked: no retry works until it reconnects. */
 function isRevoked(error: unknown): boolean {
   return isMailboxProviderError(error) && error.code === "invalid_grant";
@@ -348,21 +355,23 @@ function isRevoked(error: unknown): boolean {
 
 /**
  * Whether the email certainly did not go out: the server answered with an
- * error, or was never reached. Anything else (a timeout, a dropped
- * connection) may have been delivered.
+ * error, or was never reached. Anything else (a timeout once connected, a
+ * dropped connection) may have been delivered.
  */
 export function isRefused(error: unknown): boolean {
   if (isMailboxProviderError(error)) {
     return error.status !== null && error.status >= 400 && error.status < 500;
   }
-  const { code, responseCode, syscall } = (error ?? {}) as {
+  const { code, responseCode, syscall, timeoutType } = (error ?? {}) as {
     code?: unknown;
     responseCode?: unknown;
     syscall?: unknown;
+    timeoutType?: unknown;
   };
   return (
     (typeof responseCode === "number" && responseCode >= 400) ||
     (typeof code === "string" && REFUSED_CODES.has(code)) ||
+    (typeof timeoutType === "string" && REFUSED_TIMEOUTS.has(timeoutType)) ||
     syscall === "connect"
   );
 }

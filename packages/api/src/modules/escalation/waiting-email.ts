@@ -6,8 +6,9 @@
  * `next_attempt_at` is set in that transaction, so every handoff has its own
  * entry and one stored before this shipped has none. It is never `pending`,
  * so no message outbox picks it up. A pass claims an entry (SKIP LOCKED) by
- * clearing the time before it sends: a second worker, or a restart after a
- * crash, never sends it again. Mail has no idempotency key, so only a send
+ * clearing the time before it sends (the emails are prepared in the same
+ * transaction): a second worker, or a restart after a crash, never sends it
+ * again. Mail has no idempotency key, so only a send
  * the mail server surely refused is tried again; a crash in the middle of a
  * send loses that email rather than sending two.
  */
@@ -32,11 +33,12 @@ import { isRefused } from "../channels/email/outbound";
 import { SLA_QUEUE_STATUSES } from "../inbox/sla";
 import { QUEUE_EXIT_SYSTEM_MESSAGES } from "./system-messages";
 
+import type { AuditTx } from "../audit/service";
 import type { SQL } from "@workspace/db";
 import type { EmailVariables } from "@workspace/email";
 
 export const HANDOFF_EMAIL_MAX_ATTEMPTS = 5;
-/** Wait after the first refused send; doubles after each. */
+/** Wait after the first failed try; doubles after each. */
 const RETRY_BASE_MS = 2 * 60_000;
 /** An older handoff (a long worker outage) is not emailed any more. */
 const MAX_AGE_MS = 24 * 60 * 60_000;
@@ -67,9 +69,7 @@ export interface HandoffEmailResult {
   skipped: number;
 }
 
-interface ClaimedHandoff {
-  markerId: string;
-  attempt: number;
+interface DueHandoff {
   workspaceId: string;
   slug: string;
   agent: string;
@@ -77,21 +77,43 @@ interface ClaimedHandoff {
   conversationId: string;
 }
 
+interface ClaimedHandoff {
+  markerId: string;
+  attempt: number;
+  /** Null when they could not be prepared: tried again later. */
+  emails: HandoffEmail[] | null;
+}
+
 const sendTemplate = async (email: HandoffEmail) => {
   await sendEmail({ ...email, template: "handoff-waiting" });
 };
+
+/**
+ * The oldest activity still emailed. `now()`, not `clock_timestamp()`: that
+ * one is volatile, so it can never be an index condition.
+ */
+const oldest = sql`(now() at time zone 'utc') - make_interval(secs => ${MAX_AGE_MS / 1000})`;
 
 /** The database clock (UTC) `ms` from now. */
 const fromNow = (ms: number) =>
   sql`${dbClockUtc()} + make_interval(secs => ${ms / 1000})`;
 
+/** When to try again after a failed attempt; null once the tries are used. */
+const nextTryAfter = (attempt: number) =>
+  attempt < HANDOFF_EMAIL_MAX_ATTEMPTS
+    ? fromNow(RETRY_BASE_MS * 2 ** (attempt - 1))
+    : null;
+
 /**
  * Claims the handoff due longest that still waits: its conversation has
  * been in the human queue since, with no staff reply in the thread (that of
- * the conversation it was merged into included).
+ * the conversation it was merged into included). A campaign message is no
+ * reply, nor is one that failed to reach the customer; an appointment notice
+ * is, since only a staff action on the request sends one.
  */
 async function claimHandoff(
   workspaceId: string | undefined,
+  base: string,
 ): Promise<ClaimedHandoff | null> {
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -119,15 +141,18 @@ async function claimHandoff(
           inArray(conversation.status, [...SLA_QUEUE_STATUSES]),
           // Internal work: nobody answers a customer on a child ticket.
           isNull(conversation.parentConversationId),
-          // A handoff is activity, so this index skips older conversations.
-          gt(conversation.lastMessageAt, fromNow(-MAX_AGE_MS)),
-          gt(message.createdAt, fromNow(-MAX_AGE_MS)),
+          // A handoff is activity: the `last_message_at` index leaves only
+          // the conversations of the last day to read.
+          gt(conversation.lastMessageAt, oldest),
+          gt(message.createdAt, oldest),
           eq(message.senderType, "system"),
           sql`${message.nextAttemptAt} <= ${dbClockUtc()}`,
           sql`not exists (select 1 from ${message} later
             where later.conversation_id in (${conversation.id}, ${conversation.mergedIntoId})
               and later.created_at > ${message.createdAt}
-              and (later.sender_type = 'human'
+              and ((later.sender_type = 'human'
+                  and later.delivery_status <> 'failed'
+                  and not coalesce(later.metadata ? 'campaignId', false))
                 or (later.sender_type = 'system'
                   and ${inArray(sql`later.content`, [...QUEUE_EXIT_SYSTEM_MESSAGES])})))`,
         ),
@@ -136,13 +161,26 @@ async function claimHandoff(
       .limit(1)
       .for("update", { of: message, skipLocked: true });
     if (!row) return null;
-    const { attempts, ...handoff } = row;
+    const { attempts, markerId, ...handoff } = row;
     const attempt = attempts + 1;
+    // A savepoint: an error here fails this handoff only, and keeps it due.
+    const emails = await tx
+      .transaction((sp) => emailsFor(sp, handoff, base))
+      .catch((error: unknown) => {
+        logger.warn(
+          { attempt, errorName: (error as Error)?.name },
+          "Handoff email could not be prepared",
+        );
+        return null;
+      });
     await tx
       .update(message)
-      .set({ nextAttemptAt: null, deliveryAttempts: attempt })
-      .where(eq(message.id, row.markerId));
-    return { ...handoff, attempt };
+      .set({
+        nextAttemptAt: emails ? null : nextTryAfter(attempt),
+        deliveryAttempts: attempt,
+      })
+      .where(eq(message.id, markerId));
+    return { markerId, attempt, emails };
   });
 }
 
@@ -151,9 +189,9 @@ async function claimHandoff(
  * group with anyone who can open the conversation (a verified member of the
  * workspace, not banned).
  */
-async function recipientsOf(handoff: ClaimedHandoff) {
+async function recipientsOf(tx: AuditTx, handoff: DueHandoff) {
   const { workspaceId } = handoff;
-  const [thread] = await db
+  const [thread] = await tx
     .select({
       assignedUserId: conversation.assignedUserId,
       teamId: conversation.teamId,
@@ -168,7 +206,7 @@ async function recipientsOf(handoff: ClaimedHandoff) {
     .limit(1);
 
   const activeMembers = (group: SQL | undefined) =>
-    db
+    tx
       .select({
         email: user.email,
         inboxLanguage: member.inboxLanguage,
@@ -195,7 +233,7 @@ async function recipientsOf(handoff: ClaimedHandoff) {
   if (thread?.teamId) {
     const members = await activeMembers(
       exists(
-        db
+        tx
           .select({ id: teamMember.id })
           .from(teamMember)
           .innerJoin(team, eq(team.id, teamMember.teamId))
@@ -222,13 +260,13 @@ const localeOf = (recipient: {
     LOCALES.some((locale) => locale === value),
   ) ?? i18nConfig.defaultLocale;
 
-async function emailHandoff(
-  handoff: ClaimedHandoff,
+/** One email per recipient, ready to send. */
+async function emailsFor(
+  tx: AuditTx,
+  handoff: DueHandoff,
   base: string,
-  send: (email: HandoffEmail) => Promise<void>,
-): Promise<keyof HandoffEmailResult> {
-  const recipients = await recipientsOf(handoff);
-  if (recipients.length === 0) return "skipped";
+): Promise<HandoffEmail[]> {
+  const recipients = await recipientsOf(tx, handoff);
   const variables = {
     url: new URL(
       `/dashboard/${encodeURIComponent(handoff.slug)}/inbox/${encodeURIComponent(handoff.conversationId)}`,
@@ -236,37 +274,44 @@ async function emailHandoff(
     ).toString(),
     agent: handoff.agent,
   };
-  const results = await Promise.allSettled(
-    recipients.map((recipient) =>
-      send({ to: recipient.email, locale: localeOf(recipient), variables }),
-    ),
-  );
+  return recipients.map((recipient) => ({
+    to: recipient.email,
+    locale: localeOf(recipient),
+    variables,
+  }));
+}
+
+async function emailHandoff(
+  { markerId, attempt, emails }: ClaimedHandoff,
+  send: (email: HandoffEmail) => Promise<void>,
+): Promise<keyof HandoffEmailResult> {
+  if (!emails) return "failed";
+  if (emails.length === 0) return "skipped";
+  const results = await Promise.allSettled(emails.map((email) => send(email)));
   const errors = results.flatMap((result) =>
     result.status === "rejected" ? [result.reason as unknown] : [],
   );
   if (errors.length === 0) return "sent";
 
   // Again only when it surely reached nobody.
-  const isRetried =
-    errors.length === results.length &&
-    errors.every(isRefused) &&
-    handoff.attempt < HANDOFF_EMAIL_MAX_ATTEMPTS;
+  const retryAt =
+    errors.length === results.length && errors.every(isRefused)
+      ? nextTryAfter(attempt)
+      : null;
   logger.warn(
     {
       failed: errors.length,
       recipients: results.length,
-      attempt: handoff.attempt,
-      isRetried,
+      attempt,
+      isRetried: retryAt !== null,
     },
     "Handoff email failed",
   );
-  if (isRetried) {
+  if (retryAt) {
     await db
       .update(message)
-      .set({
-        nextAttemptAt: fromNow(RETRY_BASE_MS * 2 ** (handoff.attempt - 1)),
-      })
-      .where(eq(message.id, handoff.markerId));
+      .set({ nextAttemptAt: retryAt })
+      .where(eq(message.id, markerId));
   }
   return errors.length < results.length ? "sent" : "failed";
 }
@@ -284,9 +329,9 @@ export async function sweepHandoffEmails(
     deps.appUrl === undefined ? process.env.URL?.trim() || null : deps.appUrl;
   if (!base || !(deps.isConfigured ?? isEmailConfigured)()) return result;
   for (let i = 0; i < SWEEP_BATCH; i += 1) {
-    const handoff = await claimHandoff(options.workspaceId);
+    const handoff = await claimHandoff(options.workspaceId, base);
     if (!handoff) break;
-    result[await emailHandoff(handoff, base, deps.send ?? sendTemplate)] += 1;
+    result[await emailHandoff(handoff, deps.send ?? sendTemplate)] += 1;
   }
   return result;
 }
