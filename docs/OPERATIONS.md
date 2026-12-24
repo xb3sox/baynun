@@ -180,7 +180,7 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
   - The store then sees its founding price, VAT, total and the 24-month lock on its Billing page. A store with no seat sees the list price and a link to ask for one.
   - A store that already has a checkout open keeps that checkout's list price, and can still pay it. After granting, ask the store to close it, reload Billing and choose the plan again, before it pays: the new checkout closes the old one.
   - A grant is worth something only until the offer ends (`FOUNDING_OFFER.signBefore`). After that the card says it expired and the store pays the list price.
-  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not answer within 5 seconds the seat is kept and the card says so: try again in a minute.
+  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
   - The store identity it proves (before or after the grant) is written on the seat, so the store cannot get a second seat from a new workspace. If that identity is on another seat already, payment still works and the log says `founding seats ... belong to one store`.
   - With Stripe, a store that cancels and subscribes again later pays the list price, and the Billing page says so before it pays.
   - Refused: all 50 seats are taken, the offer has ended, the store already pays for a plan, or the same connected store holds a seat in another workspace.

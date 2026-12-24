@@ -66,6 +66,8 @@ const { list, stripeStub } = vi.hoisted(() => ({
     costs: new Map<string, number>(),
     /** The call Stripe does not answer in time. */
     timeout: null as null | "list" | "expire" | "retrieve",
+    /** How long closing one checkout takes. */
+    expireMs: 0,
     /** Request options of the list, expire and retrieve calls. */
     options: [] as unknown[],
     limited: (call: "list" | "expire" | "retrieve", options: unknown) => {
@@ -142,6 +144,9 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
         },
         expire: async (id: string, _params?: unknown, options?: unknown) => {
           stripeStub.limited("expire", options);
+          if (stripeStub.expireMs) {
+            await new Promise((done) => setTimeout(done, stripeStub.expireMs));
+          }
           const session = stripeStub.sessions.find((s) => s.id === id);
           // Stripe refuses to expire a session that is not open.
           if (session?.status !== "open") {
@@ -435,6 +440,7 @@ beforeEach(async () => {
   stripeStub.onCreate = null;
   stripeStub.drift = 0;
   stripeStub.timeout = null;
+  stripeStub.expireMs = 0;
   stripeStub.options = [];
 });
 
@@ -725,9 +731,37 @@ describe("granting and taking back a seat (#1033)", () => {
     expect((await withdraw(open)).status).toBe(200);
     expect(stripeStub.options).toHaveLength(6);
     for (const options of stripeStub.options) {
-      expect(options).toEqual({ timeout: 5_000, maxNetworkRetries: 0 });
+      const { timeout, maxNetworkRetries } = options as {
+        timeout: number;
+        maxNetworkRetries: number;
+      };
+      expect(maxNetworkRetries).toBe(0);
+      expect(timeout).toBeGreaterThan(0);
+      expect(timeout).toBeLessThanOrEqual(8_000);
     }
   });
+
+  it("several slow checkouts share one deadline: the seat is kept", async () => {
+    const org = await createOrg("slow-many");
+    await grant(org);
+    await checkout(org, FOUNDING);
+    const [first] = await sessionsOf(org);
+    for (let extra = 0; extra < 4; extra += 1) {
+      stripeStub.sessions.push({ ...first!, id: `cs_${crypto.randomUUID()}` });
+    }
+    // Each answers well in time, all five together do not.
+    stripeStub.expireMs = 3_000;
+    const startedAt = Date.now();
+    const res = await withdraw(org);
+    expect(Date.now() - startedAt).toBeLessThan(10_000);
+    expect(res.status).toBe(502);
+    expect(await codeOf(res)).toBe("billing:error.foundingCheckoutOpen");
+    expect(await statusOf(org)).toMatchObject({ isGranted: true });
+    // Nothing more is closed for a withdrawal that was refused.
+    await new Promise((done) => setTimeout(done, 3_500));
+    const open = (await sessionsOf(org)).filter((s) => s.status === "open");
+    expect(open).toHaveLength(2);
+  }, 30_000);
 
   it("a seat the store reserved itself is not staff's to take back", async () => {
     const org = await createOrg("own", ["own"]);

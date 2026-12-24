@@ -51,50 +51,73 @@ export const bindStripeFounding = async (
 };
 
 /**
- * The caller holds the seat's row and the workspace's audit chain while
- * these calls run: each gives up soon, once (per-request SDK options).
+ * The caller holds the seat's row and the workspace's audit chain while the
+ * calls to Stripe run, so all of them together get this long.
  */
-const BRIEF = { timeout: 5_000, maxNetworkRetries: 0 };
+const CLOSE_TIMEOUT_MS = 8_000;
+
+const tooSlow = () => new Error("Stripe did not close the checkouts in time");
+
+export const closeFoundingCheckouts: BillingProviderStrategy["closeFoundingCheckouts"] =
+  async (referenceId) => {
+    const deadline = Date.now() + CLOSE_TIMEOUT_MS;
+    let timer: NodeJS.Timeout | undefined;
+    // The SDK's timeout is per request, and one list can take several.
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(tooSlow()), CLOSE_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([closeBefore(deadline, referenceId), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
 /**
  * Expires the open founding sessions, then looks for a paid one whose
  * webhook has not started the seat yet. In this order: a session paid
- * meanwhile cannot be expired and shows up as complete.
+ * meanwhile cannot be expired and shows up as complete. Starts no request
+ * after the deadline, when the caller has already given up.
  */
-export const closeFoundingCheckouts: BillingProviderStrategy["closeFoundingCheckouts"] =
-  async (referenceId) => {
-    const customers = await getCustomersByReferenceId(referenceId, {
-      provider: BillingProvider.STRIPE,
-    });
-    for (const { externalId } of customers) {
-      const sessions = (status: "open" | "complete") =>
-        stripe().checkout.sessions.list(
-          { customer: externalId, status, limit: 100 },
-          BRIEF,
-        );
-      for await (const session of sessions("open")) {
-        if (session.metadata?.[FOUNDING_METADATA_KEY]) {
-          await stripe()
-            .checkout.sessions.expire(session.id, undefined, BRIEF)
-            .catch(refuseIfNotOpen);
-        }
-      }
-      for await (const session of sessions("complete")) {
-        if (!session.metadata?.[FOUNDING_METADATA_KEY]) continue;
-        const id =
-          typeof session.subscription === "string"
-            ? session.subscription
-            : session.subscription?.id;
-        const status = id
-          ? (await stripe().subscriptions.retrieve(id, undefined, BRIEF)).status
-          : null;
-        // An earlier founding subscription that is over does not count.
-        if (status !== "canceled" && status !== "incomplete_expired") {
-          refusePaymentInProgress();
-        }
+const closeBefore = async (deadline: number, referenceId: string) => {
+  const inTime = () => {
+    const timeout = deadline - Date.now();
+    if (timeout <= 0) throw tooSlow();
+    return { timeout, maxNetworkRetries: 0 };
+  };
+  const customers = await getCustomersByReferenceId(referenceId, {
+    provider: BillingProvider.STRIPE,
+  });
+  for (const { externalId } of customers) {
+    const sessions = (status: "open" | "complete") =>
+      stripe().checkout.sessions.list(
+        { customer: externalId, status, limit: 100 },
+        inTime(),
+      );
+    for await (const session of sessions("open")) {
+      if (session.metadata?.[FOUNDING_METADATA_KEY]) {
+        await stripe()
+          .checkout.sessions.expire(session.id, undefined, inTime())
+          .catch(refuseIfNotOpen);
       }
     }
-  };
+    for await (const session of sessions("complete")) {
+      if (!session.metadata?.[FOUNDING_METADATA_KEY]) continue;
+      const id =
+        typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id;
+      const status = id
+        ? (await stripe().subscriptions.retrieve(id, undefined, inTime()))
+            .status
+        : null;
+      // An earlier founding subscription that is over does not count.
+      if (status !== "canceled" && status !== "incomplete_expired") {
+        refusePaymentInProgress();
+      }
+    }
+  }
+};
 
 /** Stripe expires only an open session; no answer says nothing about it. */
 const refuseIfNotOpen = (error: unknown): never => {
