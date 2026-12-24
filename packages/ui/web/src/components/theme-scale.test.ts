@@ -38,6 +38,35 @@ describe("type scale", () => {
   });
 });
 
+/** What `@theme inline` holds is written into the classes, never on :root. */
+describe("theme blocks", () => {
+  const block = (head: string) =>
+    globalsCss.split(`${head} {`)[1]?.split("\n}")[0] ?? "";
+  const [inline, plain] = [block("@theme inline"), block("\n@theme")];
+
+  it.each(["xs", "2xs", "3xs"])("emits --text-%s on :root", (size) => {
+    // The token-drift gate reads the scale from the page (e2e/ux-gates.ts).
+    expect(token(plain, `text-${size}`)).toBe("0.8125rem");
+    expect(token(inline, `text-${size}`)).toBeUndefined();
+  });
+
+  it.each(["sm", "bubble", "bubble-corner"])(
+    "emits --radius-%s on :root",
+    (corner) => {
+      expect(token(plain, `radius-${corner}`)).toBeDefined();
+      expect(token(inline, `radius-${corner}`)).toBeUndefined();
+    },
+  );
+
+  it("mixes the hover colour where it is used, so a brand colour counts", () => {
+    // Hosted chat sets --primary on its own element, below :root.
+    expect(token(inline, "color-primary-hover")).toMatch(
+      /^color-mix\(.*var\(--primary\)\)$/,
+    );
+    expect(brandCss).not.toContain("--primary-hover");
+  });
+});
+
 describe("corners", () => {
   it("are 6 px by default, also after the theme provider mounts", () => {
     expect(token(globalsCss, "radius")).toBe("0.375rem");

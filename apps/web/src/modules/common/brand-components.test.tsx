@@ -51,6 +51,29 @@ describe("buttons", () => {
   });
 });
 
+describe("chat bubble", () => {
+  it("takes a text size from its caller", () => {
+    const own = renderToStaticMarkup(<BubbleContent>{LABEL}</BubbleContent>);
+    const small = renderToStaticMarkup(
+      <BubbleContent className="text-sm">{LABEL}</BubbleContent>,
+    );
+    expect(own).toContain("type-message");
+    expect(small).toContain("text-sm");
+    expect(small).not.toContain("type-message");
+  });
+});
+
+describe("forced colours", () => {
+  it.each(["default", "secondary", "destructive", "band"] as const)(
+    "draws an edge around the filled %s button",
+    (variant) => {
+      expect(classes(buttonVariants({ variant }))).toContain(
+        "forced-colors:border",
+      );
+    },
+  );
+});
+
 describe("tags, chips and the source pill", () => {
   it("draws a tag 22 px tall with a control edge and 4 px corners", () => {
     const tag = classes(badgeVariants({ variant: "outline" }));

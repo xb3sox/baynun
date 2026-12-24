@@ -72,12 +72,17 @@ const brandCss = readFileSync(
   "utf8",
 );
 
-/** The colour a `color-mix(in srgb, A n%, B)` token in brand.css draws. */
+const globalsCss = readFileSync(
+  new URL("../../../shared/src/styles/globals.css", import.meta.url),
+  "utf8",
+);
+
+/** The colour a `color-mix(in srgb, A n%, B)` token draws. */
 const mixedToken = (token: string, mode: keyof typeof themes.baynun) => {
   const [, top = "", share = "", bottom = ""] =
     new RegExp(
-      String.raw`--${token}:\s*color-mix\(\s*in srgb,\s*([^\s]+) (\d+)%,\s*([^\s]+)\s*\)`,
-    ).exec(brandCss) ?? [];
+      String.raw`--(?:color-)?${token}:\s*color-mix\(\s*in srgb,\s*([^\s]+) (\d+)%,\s*([^\s]+)\s*\)`,
+    ).exec(`${brandCss}${globalsCss}`) ?? [];
   const color = (value: string): Rgb => {
     if (value.startsWith("#")) {
       return fromHex(value);

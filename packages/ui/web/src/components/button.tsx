@@ -10,22 +10,23 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // Filled ones draw an edge in forced colours, where fills go.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-hover font-semibold",
+          "bg-primary text-primary-foreground hover:bg-primary-hover font-semibold forced-colors:border",
         outline:
           "border-input hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground border bg-transparent",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground forced-colors:border",
         ghost:
           "hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground font-semibold hover:bg-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
+          "bg-destructive text-destructive-foreground font-semibold hover:bg-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))] forced-colors:border",
         // The quiet danger-zone button: destructive ink on the page, no fill.
         "destructive-outline":
           "text-destructive border-destructive hover:bg-destructive/10 hover:text-destructive aria-expanded:bg-destructive/10 border bg-transparent",
         link: "text-primary underline-offset-4 hover:underline",
         // The one button on the indigo band: paper, with a paper focus ring.
-        band: "bg-background text-primary hover:bg-accent focus-visible:outline-background dark:bg-foreground dark:text-primary-foreground dark:hover:bg-accent-foreground dark:focus-visible:outline-foreground font-semibold",
+        band: "bg-background text-primary hover:bg-accent focus-visible:outline-background dark:bg-foreground dark:text-primary-foreground dark:hover:bg-accent-foreground dark:focus-visible:outline-foreground font-semibold forced-colors:border",
       },
       size: {
         default:

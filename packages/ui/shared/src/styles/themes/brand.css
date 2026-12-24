@@ -150,7 +150,6 @@
   --warning-tint: color-mix(in srgb, var(--warning) 10%, var(--background));
   /* The outline of a product panel; decorative, never a control's edge. */
   --panel-edge: color-mix(in srgb, var(--input) 60%, var(--background));
-  --primary-hover: color-mix(in srgb, #f7f5f0 10%, var(--primary));
 }
 
 :root.dark {

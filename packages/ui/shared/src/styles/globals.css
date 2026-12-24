@@ -58,23 +58,21 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-primary-hover: var(--primary-hover);
+  /* 10% paper over the main colour. Mixed here, not in brand.css, so it follows
+     a --primary set on an element below :root (a customer's brand colour). */
+  --color-primary-hover: color-mix(in srgb, #f7f5f0 10%, var(--primary));
   --color-warning-tint: var(--warning-tint);
   --color-panel-edge: var(--panel-edge);
   --color-glow: var(--glow);
   --color-glow-foreground: var(--glow-foreground);
 
-  /* Every size is the one radius; sm (tags, menu items) is 4 px. */
-  --radius-sm: min(var(--radius), 4px);
+  /* Every size is the one radius. */
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
   --radius-xl: var(--radius);
   --radius-2xl: var(--radius);
   --radius-3xl: var(--radius);
   --radius-4xl: var(--radius);
-  /* Chat bubbles: 14 px, 3 px at the top on the speaker's side. */
-  --radius-bubble: 14px;
-  --radius-bubble-corner: 3px;
 
   /* Two shadow levels only, ink-tinted: sm for raised cards, lg for popovers
      and the widget. Borders do most of the separation. */
@@ -86,9 +84,20 @@
   /* Display face for headings (Albert Sans; see themes/brand.css). */
   --font-heading: var(--heading-face);
 
+  --text-base--line-height: var(--leading-text);
+}
+
+/* Values of their own, not `inline`: the token-drift gate reads the scale from
+   :root. */
+@theme {
+  /* Tags and menu items. */
+  --radius-sm: min(var(--radius), 4px);
+  /* Chat bubbles: 14 px, 3 px at the top on the speaker's side. */
+  --radius-bubble: 14px;
+  --radius-bubble-corner: 3px;
+
   /* Text sizes (BRAND §4.2). 13 px is the floor: the smaller names keep
      working and draw at the floor. */
-  --text-base--line-height: var(--leading-text);
   --text-sm--line-height: 1.5;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
@@ -161,4 +170,19 @@
 @utility type-message {
   font-size: var(--text-message);
   line-height: 1.6;
+}
+
+/* Fills go in forced colours, so a selected chip or source pill takes the
+   system's own selection colours. */
+@media (forced-colors: active) {
+  :is([data-slot="chip"], [data-slot="source-pill"])[aria-pressed="true"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+
+    & svg {
+      color: inherit;
+    }
+  }
 }
