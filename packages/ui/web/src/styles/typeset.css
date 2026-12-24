@@ -474,6 +474,18 @@
         [data-not-typeset] *
       )
     ),
+  /* The Markdown renderer wraps each block in its own direction. */
+  .typeset
+    > :where(:first-child)
+    > :where([dir]:first-child)
+    > :where(:first-child):not(
+      :where(
+        .not-typeset,
+        [data-not-typeset],
+        .not-typeset *,
+        [data-not-typeset] *
+      )
+    ),
   .typeset
     :where(
       li > :first-child,
