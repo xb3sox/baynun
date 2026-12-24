@@ -38,7 +38,10 @@ import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { RenewalNotice } from "~/modules/billing/settings/renewal-notice";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
 import { TopUpPacks } from "~/modules/billing/settings/top-up-packs";
-import { UsageMeters } from "~/modules/billing/settings/usage-meters";
+import {
+  UsageMeters,
+  UsageUnavailable,
+} from "~/modules/billing/settings/usage-meters";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { SegmentLoading } from "~/modules/common/states/segment-loading";
 
@@ -215,7 +218,7 @@ async function BillingSections({
         referenceType={BillingReference.ORGANIZATION}
       />
       {planPicker}
-      {usageMeters}
+      {usageMeters ?? <UsageUnavailable />}
       {topUpPacks}
       <OrdersList
         referenceId={organizationId}

@@ -1,19 +1,26 @@
 /**
- * Monthly quota emails (#414). Owners and admins get one email when the
- * workspace reaches 80% of its monthly AI quota and one more at 100%. Each
- * threshold is claimed in `quota_notice` (unique per workspace, UTC month
- * and threshold) before it is sent, so racing turns send it at most once,
- * and a new UTC month starts with no claims. If every send fails, the claim
- * is released so a later turn retries.
+ * Monthly quota emails (#414, #1028). Owners and admins get one email when
+ * the workspace reaches 80% of a monthly limit (AI credits or conversations,
+ * whichever is closer) and one more at 100%. Each threshold is claimed in
+ * `quota_notice` (unique per workspace, period and threshold) before it is
+ * sent, so racing turns send it at most once, whichever limit they saw. The
+ * period is the UTC month plus the limits, so a new month, and a plan or
+ * credit change within one, starts with no claims. If every send fails, the
+ * claim is released so a later turn retries.
  */
 import { and, eq, inArray } from "@workspace/db";
 import { quotaNotice } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
-import { config as i18nConfig } from "@workspace/i18n";
+import { config as i18nConfig, formatDate } from "@workspace/i18n";
 import { logger } from "@workspace/shared/logger";
 
+import { marginPeriod } from "../admin/margins/calc";
+import { creditPeriodEnd } from "./credits";
 import { billingPageUrl, billingRecipients } from "./price-change";
+
+import type { checkWorkspaceChatQuota } from "./entitlements";
+import type { QuotaKind } from "@workspace/email";
 
 /** Percent of the monthly limit that triggers an email, ascending. */
 export const QUOTA_THRESHOLDS = [80, 100] as const;
@@ -24,16 +31,28 @@ interface QuotaEmail {
   to: string;
   locale: string;
   threshold: QuotaThreshold;
-  variables: { url: string; used: string; limit: string };
+  variables: {
+    url: string;
+    kind: QuotaKind;
+    used: string;
+    limit: string;
+    resetsOn: string;
+    hasHigherPlan: boolean;
+  };
 }
 
 export interface QuotaNoticeInput {
   workspaceId: string;
-  /** Credits used this UTC month (`countMonthlyUsage`). */
-  used: number;
-  /** The enforced monthly limit (plan allowance + active credits). */
-  limit: number;
-  now?: Date;
+  /** The enforced check itself, so the email and the limit cannot differ. */
+  quota: Pick<
+    Awaited<ReturnType<typeof checkWorkspaceChatQuota>>,
+    | "used"
+    | "limit"
+    | "conversationsUsed"
+    | "conversationLimit"
+    | "hasHigherPlan"
+    | "checkedAt"
+  >;
 }
 
 export interface QuotaNoticeDependencies {
@@ -43,9 +62,19 @@ export interface QuotaNoticeDependencies {
   isConfigured?: () => boolean;
 }
 
-/** The UTC month `at` falls in, as `YYYY-MM`: the quota period key. */
-export const quotaPeriod = (at: Date) =>
-  `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
+/**
+ * The claim's period: the UTC month `YYYY-MM` and the limits in force. An
+ * owner who was warned and then upgraded must be warned again before the new
+ * limit, so a changed limit starts its own claims.
+ */
+export const quotaPeriod = ({
+  checkedAt,
+  limit,
+  conversationLimit,
+}: Pick<
+  QuotaNoticeInput["quota"],
+  "checkedAt" | "limit" | "conversationLimit"
+>) => `${marginPeriod(checkedAt)}:${limit}/${conversationLimit ?? "none"}`;
 
 /** The highest threshold `used` has reached, or null below the first. */
 export function reachedThreshold(
@@ -60,33 +89,72 @@ export function reachedThreshold(
   return reached;
 }
 
-const sendTemplate = async ({ threshold, ...email }: QuotaEmail) => {
-  if (threshold === 100) {
-    await sendEmail({
-      to: email.to,
-      locale: email.locale,
-      template: "quota-reached",
-      variables: { url: email.variables.url },
-    });
-    return;
+interface ReachedLimit {
+  kind: QuotaKind;
+  used: number;
+  limit: number;
+  threshold: QuotaThreshold;
+}
+
+/**
+ * The limit an email is about: the one past the highest threshold, then the
+ * one with the larger share used. When both are used up (or tie) it is the
+ * credits: they stop every reply, conversations only the new ones.
+ */
+export function closestReachedLimit({
+  used,
+  limit,
+  conversationsUsed,
+  conversationLimit,
+}: Pick<
+  QuotaNoticeInput["quota"],
+  "used" | "limit" | "conversationsUsed" | "conversationLimit"
+>): ReachedLimit | null {
+  const credits = reachedThreshold(used, limit);
+  const conversations =
+    conversationLimit === null
+      ? null
+      : reachedThreshold(conversationsUsed, conversationLimit);
+  if (
+    conversations &&
+    conversationLimit !== null &&
+    (!credits ||
+      conversations > credits ||
+      (conversations === credits &&
+        credits < 100 &&
+        conversationsUsed * limit > used * conversationLimit))
+  ) {
+    return {
+      kind: "conversations",
+      used: conversationsUsed,
+      limit: conversationLimit,
+      threshold: conversations,
+    };
   }
-  await sendEmail({ ...email, template: "quota-warning" });
-};
+  return credits ? { kind: "credits", used, limit, threshold: credits } : null;
+}
+
+const sendTemplate = ({ threshold, ...email }: QuotaEmail) =>
+  sendEmail({
+    ...email,
+    template: threshold === 100 ? "quota-reached" : "quota-warning",
+  });
 
 /**
  * Emails the workspace's billing owners when usage has reached a threshold
- * not yet emailed this UTC month. Crossing both at once sends only the 100%
+ * not yet emailed this period. Crossing both at once sends only the 100%
  * email (and claims 80% too). Returns the threshold emailed, if any.
  */
 export async function notifyQuotaThresholds(
-  { workspaceId, used, limit, now = new Date() }: QuotaNoticeInput,
+  { workspaceId, quota }: QuotaNoticeInput,
   {
     send = sendTemplate,
     isConfigured = isEmailConfigured,
   }: QuotaNoticeDependencies = {},
 ): Promise<QuotaThreshold | null> {
-  const threshold = reachedThreshold(used, limit);
-  if (!threshold) return null;
+  const reached = closestReachedLimit(quota);
+  if (!reached) return null;
+  const { kind, used, limit, threshold } = reached;
   if (!isConfigured()) {
     logger.warn(
       `[billing] email is not configured; quota ${threshold}% notice for ${workspaceId} not sent`,
@@ -101,7 +169,7 @@ export async function notifyQuotaThresholds(
     return null;
   }
 
-  const period = quotaPeriod(now);
+  const period = quotaPeriod(quota);
   const claimed = await db
     .insert(quotaNotice)
     .values(
@@ -118,8 +186,11 @@ export async function notifyQuotaThresholds(
   const locale = i18nConfig.defaultLocale;
   const variables = {
     url,
+    kind,
     used: used.toLocaleString("en-US"),
     limit: limit.toLocaleString("en-US"),
+    resetsOn: formatDate(creditPeriodEnd(quota.checkedAt), locale, "UTC"),
+    hasHigherPlan: quota.hasHigherPlan,
   };
   const recipients = await billingRecipients(workspaceId);
   const results = await Promise.allSettled(
