@@ -42,7 +42,15 @@ const mail = vi.hoisted(() => {
   vi.stubEnv("GOOGLE_CLIENT_ID", "invite-only-test-client");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "invite-only-test-secret");
   return {
-    sent: [] as { to: string; variables: { url?: string; otp?: string } }[],
+    sent: [] as {
+      to: string;
+      variables: {
+        url?: string;
+        otp?: string;
+        inviter?: string;
+        organization?: string;
+      };
+    }[],
     /** The mail server never answers. */
     isStuck: false,
   };
@@ -822,6 +830,13 @@ describe("limits while sign-up is invite-only", () => {
       ({ variables }) => new URL(variables.url ?? "").searchParams,
     );
     expect(second?.get("invitationId")).toBe(first?.get("invitationId"));
+    const names = mail.sent.map(({ variables }) => ({
+      inviter: variables.inviter,
+      organization: variables.organization,
+    }));
+    expect(names[0]?.inviter).toBeTruthy();
+    expect(names[0]?.organization).toBe("resend");
+    expect(names[1]).toEqual(names[0]);
 
     const answers = await Promise.all(
       Array.from({ length: 10 }, () =>
