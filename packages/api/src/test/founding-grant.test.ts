@@ -19,7 +19,9 @@ import {
 import { auth } from "@workspace/auth/server";
 import { and, count, desc, eq, inArray, like } from "@workspace/db";
 import {
+  agent,
   auditEvent,
+  channelConnection,
   customer,
   foundingSeat,
   member as memberTable,
@@ -879,6 +881,35 @@ describe("a granted seat remembers its store (#1033)", () => {
       );
     },
   );
+
+  it("the backfill gives a granted seat a WhatsApp number recorded before", async () => {
+    const { backfillStoreIdentities } =
+      await import("../modules/billing/store-identity-backfill");
+    const { hashTrialIdentity } =
+      await import("../modules/billing/trial-identity");
+    const org = await createOrg("id-known");
+    await grant(org);
+    const phoneNumberId = `known-${RUN_ID}`;
+    const identityHash = hashTrialIdentity({
+      kind: "whatsapp",
+      id: phoneNumberId,
+    });
+    await db.insert(storeIdentity).values({ workspaceId: org, identityHash });
+    const [row] = await db
+      .insert(agent)
+      .values({ workspaceId: org, name: "Known", slug: phoneNumberId })
+      .returning({ id: agent.id });
+    await db.insert(channelConnection).values({
+      workspaceId: org,
+      agentId: row!.id,
+      status: "connected",
+      phoneNumberId,
+    });
+    expect(
+      await backfillStoreIdentities({ workspaceIds: [org] }),
+    ).toMatchObject({ recorded: 0, alreadyRecorded: 1 });
+    expect((await seatOf(org))?.identityHash).toBe(identityHash);
+  });
 
   it("an identity on another seat stops neither the payment nor the connect", async () => {
     const holder = await createOrg("id-holder", ["id-shared"]);

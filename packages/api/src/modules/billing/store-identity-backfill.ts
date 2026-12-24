@@ -1,3 +1,4 @@
+import { fillSeatIdentity } from "@workspace/billing-web/server";
 import { and, eq, inArray, like } from "@workspace/db";
 import {
   channelConnection,
@@ -140,6 +141,10 @@ export async function backfillStoreIdentities(
       )
       .limit(1);
     if (known) {
+      // Recorded before its seat was granted, or before seats took one.
+      await executor.transaction((tx) =>
+        fillSeatIdentity(tx, connection.workspaceId),
+      );
       result.alreadyRecorded += 1;
       continue;
     }
