@@ -413,7 +413,8 @@ export interface WorkerLoopOptions {
   noticeEmailIntervalMs?: number;
   noticeEmailDeps?: NoticeEmailDependencies;
   handoffEmailIntervalMs?: number;
-  handoffEmailDeps?: HandoffEmailDependencies;
+  /** Null turns the "a customer is waiting" emails off (tests). */
+  handoffEmailDeps?: HandoffEmailDependencies | null;
   webhookIntervalMs?: number;
   webhookDeps?: WebhookDeliveryDeps;
   telegramOutboxIntervalMs?: number;
@@ -1619,6 +1620,8 @@ export async function runMailboxPushLoop(
 export async function runHandoffEmailLoop(
   options: WorkerLoopOptions,
 ): Promise<number> {
+  const deps = options.handoffEmailDeps;
+  if (deps === null) return 0;
   const intervalMs =
     options.handoffEmailIntervalMs ?? DEFAULT_HANDOFF_EMAIL_INTERVAL_MS;
   let sent = 0;
@@ -1630,7 +1633,7 @@ export async function runHandoffEmailLoop(
     try {
       const result = await sweepHandoffEmails(
         { workspaceId: options.workspaceId },
-        options.handoffEmailDeps,
+        deps,
       );
       sent += result.sent;
       if (result.sent + result.failed + result.skipped > 0) {
