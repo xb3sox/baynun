@@ -579,7 +579,7 @@ interface NeedsYouItem {
   label: string;
   /** Secondary text after the label: the agent, the service. */
   meta?: string | null;
-  /** A time shown before the label (today's appointments). */
+  /** A time shown before the label (appointments). */
   time?: { iso: string; text: string } | null;
   href: string;
 }
@@ -596,8 +596,8 @@ interface NeedsYouGroup {
 
 /**
  * Everything waiting on a person today (issue #291), most urgent first:
- * handoffs, unanswered questions, today's appointments, new leads, then
- * failed sends and sources. Each row opens the record it names.
+ * handoffs, unanswered questions, today's appointments, new appointment
+ * requests, new leads, then failed sends and sources. Each row opens the record it names.
  */
 function NeedsYou({
   t,
@@ -620,6 +620,7 @@ function NeedsYou({
     unanswered,
     newLeads,
     todayAppointments,
+    appointmentRequests,
   } = overview.attention;
   const visitor = t("home.attention.visitor");
   const iconClass = "text-muted-foreground size-4";
@@ -663,6 +664,30 @@ function NeedsYou({
         time: {
           iso: item.startsAt,
           text: formatTime(item.startsAt, locale, item.timezone),
+        },
+        href: paths.inbox.conversation(item.conversationId),
+      })),
+      more: {
+        href: paths.appointments,
+        label: t("home.attention.openAppointments"),
+      },
+    },
+    {
+      id: "appointmentRequests",
+      title: t("home.attention.appointmentRequests"),
+      icon: <Icons.ClockFading aria-hidden className={iconClass} />,
+      count: appointmentRequests.count,
+      items: appointmentRequests.items.map((item) => ({
+        key: item.id,
+        label:
+          item.contactName ?? item.service ?? t("home.attention.appointment"),
+        // Without a read time, the customer's own words for it.
+        meta: item.startsAt
+          ? item.contactName && item.service
+          : (item.requestedTimeText ?? (item.contactName && item.service)),
+        time: item.startsAt && {
+          iso: item.startsAt,
+          text: formatTime(item.startsAt, locale, item.timezone, true),
         },
         href: paths.inbox.conversation(item.conversationId),
       })),
@@ -798,9 +823,11 @@ function NeedsYouSection({
                   {item.time.text}
                 </time>
               )}
-              <span className="min-w-0 truncate">
-                <bdi dir="auto">{item.label}</bdi>
-              </span>
+              {/* On the clipped box itself: a Latin name on an Arabic page
+                  clips at its own end, not its start. */}
+              <bdi dir="auto" className="min-w-0 truncate">
+                {item.label}
+              </bdi>
               {item.meta && (
                 <span className="text-muted-foreground max-w-[40%] flex-none truncate text-xs">
                   <bdi dir="auto">{item.meta}</bdi>
@@ -835,10 +862,16 @@ function NeedsYouSection({
   );
 }
 
-/** A time of day in the given IANA zone. */
-function formatTime(value: string, locale: string, timeZone: string) {
+/** A time of day in the given IANA zone, with its day when asked. */
+function formatTime(
+  value: string,
+  locale: string,
+  timeZone: string,
+  withDay = false,
+) {
   return new Intl.DateTimeFormat(locale, {
     numberingSystem: "latn",
+    ...(withDay && { day: "numeric", month: "short" }),
     hour: "numeric",
     minute: "2-digit",
     timeZone,

@@ -581,6 +581,7 @@ async function getAttention(workspaceId: string, now: Date) {
     unanswered,
     newLeads,
     todayAppointments,
+    appointmentRequests,
   ] = await Promise.all([
     db
       .select({
@@ -707,7 +708,8 @@ async function getAttention(workspaceId: string, now: Date) {
       .where(and(eq(lead.workspaceId, workspaceId), eq(lead.status, "new")))
       .orderBy(desc(lead.createdAt), desc(lead.id))
       .limit(ATTENTION_LIMIT),
-    // Issue #291: appointments still on around today (filtered below).
+    // Issue #291: agreed appointments around today (filtered below). One
+    // the team has not answered yet is under the requests instead.
     db
       .select({
         id: appointmentRequest.id,
@@ -736,17 +738,53 @@ async function getAttention(workspaceId: string, now: Date) {
       .where(
         and(
           eq(appointmentRequest.workspaceId, workspaceId),
-          inArray(appointmentRequest.status, [
-            "requested",
-            "confirmed",
-            "rescheduled",
-          ]),
+          inArray(appointmentRequest.status, ["confirmed", "rescheduled"]),
           sql`${appointmentTime} >= ${nearFrom.toISOString()}::timestamptz`,
           sql`${appointmentTime} < ${nearUntil.toISOString()}::timestamptz`,
         ),
       )
       .orderBy(appointmentTime, appointmentRequest.id)
       .limit(NEAR_APPOINTMENTS_LIMIT),
+    // Issue #1054: requests for any day that nobody has answered. Times still
+    // ahead first (soonest first), then no time, then times that passed
+    // (latest first), so old ones never push out one the team can still keep.
+    db
+      .select({
+        id: appointmentRequest.id,
+        conversationId: appointmentRequest.conversationId,
+        service: appointmentRequest.service,
+        startsAt: appointmentRequest.requestedAt,
+        requestedTimeText: appointmentRequest.requestedTimeText,
+        timezone: appointmentRequest.timezone,
+        workspaceTimeZone: organization.timeZone,
+        contactName: contact.name,
+        total,
+      })
+      .from(appointmentRequest)
+      .leftJoin(
+        organization,
+        eq(organization.id, appointmentRequest.workspaceId),
+      )
+      .leftJoin(
+        contact,
+        and(
+          eq(contact.id, appointmentRequest.contactId),
+          eq(contact.workspaceId, workspaceId),
+        ),
+      )
+      .where(
+        and(
+          eq(appointmentRequest.workspaceId, workspaceId),
+          eq(appointmentRequest.status, "requested"),
+        ),
+      )
+      .orderBy(
+        sql`case when ${appointmentRequest.requestedAt} >= ${now.toISOString()}::timestamptz then ${appointmentRequest.requestedAt} end asc nulls last`,
+        sql`${appointmentRequest.requestedAt} desc nulls first`,
+        desc(appointmentRequest.createdAt),
+        desc(appointmentRequest.id),
+      )
+      .limit(ATTENTION_LIMIT),
   ]);
   return {
     waiting: withTotal(waiting),
@@ -755,6 +793,12 @@ async function getAttention(workspaceId: string, now: Date) {
     unanswered: withTotal(unanswered),
     newLeads: withTotal(newLeads),
     todayAppointments: appointmentsToday(todayAppointments, now),
+    appointmentRequests: withTotal(
+      appointmentRequests.map(({ workspaceTimeZone, ...row }) => ({
+        ...row,
+        timezone: resolveTimeZone(row.timezone, workspaceTimeZone),
+      })),
+    ),
   };
 }
 
