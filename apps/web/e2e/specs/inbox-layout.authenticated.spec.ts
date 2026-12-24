@@ -138,6 +138,10 @@ for (const { locale } of MATRIX_LOCALES) {
           t("inbox.actions.resolve"),
         ];
 
+        // The conversation loads first; a cold server can take a while.
+        await expect(button(t("inbox.actions.takeover"))).toBeVisible({
+          timeout: 20_000,
+        });
         await tabTo(page, button(t("inbox.actions.takeover")), {
           fromStart: true,
         });
