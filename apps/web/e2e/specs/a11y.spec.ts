@@ -89,7 +89,7 @@ for (const { locale } of MATRIX_LOCALES) {
   }
 }
 
-const HERO_CTA = { ar: "أنشئ وكيلك", en: "Create your agent" } as const;
+const HERO_CTA = { ar: "اطلب دعوة للانضمام", en: "Request an invite" } as const;
 const MAX_TABS = 40;
 
 for (const { locale } of MATRIX_LOCALES) {

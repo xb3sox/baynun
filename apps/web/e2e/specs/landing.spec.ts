@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
-import { pinTheme } from "../helpers/a11y";
 import { watchPageHealth } from "../helpers/page-health";
 
 import type { Page, Route } from "@playwright/test";
@@ -70,98 +69,47 @@ const cases = [
   {
     locale: "ar",
     dir: "rtl",
-    videoTitle: "من سياسة التوصيل إلى إجابة الوكيل",
-    play: "شغّل الفيديو",
-    pause: "أوقف الفيديو مؤقتًا",
-    h1: "إجابات من متجرك، بلغة عملائك",
-    cta: "أنشئ وكيلك",
-    faq: "هل يعمل على واتساب؟",
-    answer: "ليس بعد.",
-    privacyFaq: "كيف تتعاملون مع بياناتي؟",
-    privacyLink: "سياسة الخصوصية",
-    tabs: ["التدريب", "الإجابة", "التحويل", "العملاء المحتملون"],
-    lead: "عميل محتمل جديد",
-    soon: "قريبًا",
+    h1: "وكيل ذكي يردّ على عملائك، ويضع أمامك ما ينتظر متابعتك",
+    cta: "اطلب دعوة للانضمام",
+    faq: "هل يؤكد الوكيل المواعيد بنفسه؟",
+    answer: "يسجّل طلب الموعد، ثم يؤكده فريقك",
+    email: "بريد العمل",
+    join: "انضم إلى القائمة",
+    errors: [
+      "أدخل بريدًا إلكترونيًا صحيحًا.",
+      "أدخل رابط متجرك، مثل mystore.com.",
+      "اختر منصة المتجر.",
+      "وافق على تلقي الرسائل لنتمكن من إرسال الدعوة.",
+    ],
   },
   {
     locale: "en",
     dir: "ltr",
-    videoTitle: "From a delivery policy to an agent’s answer",
-    play: "Play video",
-    pause: "Pause video",
-    h1: "Your answers, their language.",
-    cta: "Create your agent",
-    faq: "Does it work on WhatsApp?",
-    answer: "Not yet.",
-    privacyFaq: "How do you handle my data?",
-    privacyLink: "privacy policy",
-    tabs: ["Train", "Answer", "Hand off", "Leads"],
-    lead: "New lead",
-    soon: "Coming soon",
+    h1: "Your AI agent replies to customers. You see what needs you.",
+    cta: "Request an invite",
+    faq: "Does the agent confirm appointments itself?",
+    answer: "It takes the request, then your team confirms it",
+    email: "Work email",
+    join: "Join the waitlist",
+    errors: [
+      "Enter a valid email address.",
+      "Enter your store's address, such as mystore.com.",
+      "Choose your store platform.",
+      "Agree to receive emails so we can send your invite.",
+    ],
   },
 ] as const;
-
-/** Control: whether this browser plays the clip on a page without our code. */
-const canPlayBareVideo = async (page: Page, demo: string) => {
-  const bare = await page.context().newPage();
-  await bare.route("**/bare-video", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<video preload="none" muted playsinline><source src="${demo}.mp4" /><source src="${demo}.webm" /></video>`,
-    }),
-  );
-  await bare.goto(new URL("/bare-video", page.url()).href, {
-    waitUntil: "domcontentloaded",
-  });
-  const isPlaying = await bare.locator("video").evaluate(async (node) => {
-    const video = node as HTMLVideoElement;
-    void video.play().catch(() => {});
-    const deadline = performance.now() + 5000;
-    while (video.currentTime === 0 && performance.now() < deadline)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    return video.currentTime > 0;
-  });
-  await bare.close();
-  return isPlaying;
-};
-
-test("system theme changes reset the demo to the matching poster", async ({
-  page,
-}) => {
-  await page.addInitScript(() => localStorage.setItem("theme", "system"));
-  await page.goto(localized(pathsConfig.index, "en"));
-  // After the load: Playwright's Firefox drops the emulation on navigation.
-  await page.emulateMedia({ colorScheme: "dark" });
-  const video = page.locator("#product-demo");
-  await expect(video).toHaveAttribute(
-    "poster",
-    "/media/product-demo-dark.webp",
-  );
-  const play = page.getByRole("button", { name: "Play video", exact: true });
-  await play.click();
-  await expect(video).toHaveAttribute("src", /product-demo-dark\.(mp4|webm)$/);
-  await page.emulateMedia({ colorScheme: "light" });
-  await expect(video).toHaveAttribute("poster", "/media/product-demo.webp");
-  await expect(video).toHaveJSProperty("paused", true);
-  await expect(video).not.toHaveAttribute("src");
-  await expect(play).toBeVisible();
-});
 
 for (const {
   locale,
   dir,
-  videoTitle,
-  play,
-  pause,
   h1,
   cta,
   faq,
   answer,
-  privacyFaq,
-  privacyLink,
-  tabs,
-  lead,
-  soon,
+  email,
+  join,
+  errors,
 } of cases) {
   // Own test without the shared beforeEach: the watcher must see the first
   // document load of a fresh context.
@@ -174,70 +122,6 @@ for (const {
     await page.waitForLoadState("networkidle");
     expect(health.documentLoads()).toBe(1);
     expect(health.errors).toEqual([]);
-  });
-
-  test(`/${locale} reduced motion keeps the poster until keyboard playback`, async ({
-    page,
-    browserName,
-  }) => {
-    // Exercise both saved overrides against the opposite system preference.
-    const theme = locale === "ar" ? "dark" : "light";
-    const demo =
-      theme === "dark" ? "/media/product-demo-dark" : "/media/product-demo";
-    await pinTheme(page, theme);
-    await page.emulateMedia({
-      reducedMotion: "reduce",
-      colorScheme: theme === "dark" ? "light" : "dark",
-    });
-    const requests: string[] = [];
-    page.on("request", (request) => {
-      const path = new URL(request.url()).pathname;
-      if (path.startsWith("/media/product-demo")) {
-        requests.push(path);
-      }
-    });
-    await page.goto(localized(pathsConfig.index, locale));
-    const video = page.locator("video");
-    // The themed video replaces the empty server one on hydration.
-    await expect(video).toHaveAttribute("poster", `${demo}.webp`);
-    await video.scrollIntoViewIfNeeded();
-    await expect(video).toHaveAccessibleName(videoTitle);
-    await expect(video).toHaveJSProperty("paused", true);
-    const control = page.getByRole("button", { name: play, exact: true });
-    await page.locator("[data-preset]").last().focus();
-    await page.keyboard.press("Tab");
-    await expect(control).toBeFocused();
-    await expect.poll(() => requests).toEqual([`${demo}.webp`]);
-    await expect(video).not.toHaveAttribute("src");
-    await page.keyboard.press("Enter");
-    await expect(video).toHaveAttribute(
-      "src",
-      new RegExp(`^${demo}\\.(mp4|webm)$`),
-    );
-    await expect(video).toHaveJSProperty("paused", false);
-    if (await canPlayBareVideo(page, demo)) {
-      // WebKit holds a clip at 0 while it is wholly off screen.
-      await video.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-        .toBeGreaterThan(0);
-      expect(requests.slice(1).length).toBeGreaterThan(0);
-      for (const path of requests.slice(1))
-        expect([`${demo}.webm`, `${demo}.mp4`]).toContain(path);
-    } else {
-      // Only Playwright's WebKit may lack a media backend.
-      expect(browserName).toBe("webkit");
-      test.info().annotations.push({
-        type: "no media backend",
-        description: "This browser cannot play the clip on an empty page.",
-      });
-    }
-    await expect(video).toHaveJSProperty("muted", true);
-    await expect(video).toHaveJSProperty("loop", true);
-    await expect(page.getByRole("button", { name: pause })).toBeFocused();
-    await page.keyboard.press("Space");
-    await expect(video).toHaveJSProperty("paused", true);
-    await expect(control).toBeFocused();
   });
 
   // #299: WebKit has no scroll anchoring, so a web font that swaps in after
@@ -309,142 +193,60 @@ for (const {
       await page.goto(localized(pathsConfig.index, locale));
     });
 
-    test("renders the localized hero with a sign-up CTA", async ({ page }) => {
+    test("renders the localized opening", async ({ page }) => {
       await expect(page.locator("html")).toHaveAttribute("dir", dir);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
 
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toHaveCount(1);
       await expect(heading).toHaveText(h1);
+    });
 
-      // The hero owns the ambient loop, even without reduced motion.
-      await expect(page.locator("#product-demo")).toHaveJSProperty(
-        "paused",
-        true,
-      );
-      await expect(
-        page.locator("#product-demo[src], #product-demo source"),
-      ).toHaveCount(0);
-
+    // The invite form takes the request whether sign-up is open or
+    // invite-only (#1057).
+    test("the main button leads to the invite form, which says what is missing", async ({
+      page,
+    }) => {
       const hero = page.getByRole("region", { name: h1 });
       const primary = hero.getByRole("link", { name: cta, exact: true });
       await expect(primary).toHaveAttribute(
         "href",
-        localized(pathsConfig.auth.register, locale),
+        `${localized(pathsConfig.index, locale)}#waitlist`,
       );
-
-      // What happened after the click, for the failure message (a WebKit
-      // flake left the URL unchanged: was anything requested at all?).
-      const register = localized(pathsConfig.auth.register, locale);
-      const events: string[] = [];
-      page.on("request", (request) => {
-        if (request.url().includes(register)) {
-          events.push(
-            `request ${request.resourceType()} ${request.isNavigationRequest() ? "nav" : "fetch"} ${request.url()}`,
-          );
-        }
-      });
-      page.on("requestfailed", (request) => {
-        if (request.url().includes(register)) {
-          events.push(`failed ${request.failure()?.errorText ?? ""}`);
-        }
-      });
-      page.on("response", (response) => {
-        if (response.url().includes(register)) {
-          events.push(`response ${response.status()}`);
-        }
-      });
-      page.on("framenavigated", (frame) => {
-        if (frame === page.mainFrame()) events.push(`navigated ${frame.url()}`);
-      });
-      page.on("pageerror", (error) =>
-        events.push(`pageerror ${error.message}`),
-      );
-      const hydrated = await primary.evaluate((element) =>
-        Object.keys(element).some((key) => key.startsWith("__reactProps")),
-      );
-
       await primary.click();
-      try {
-        await expect(page).toHaveURL(new RegExp(`${register}$`));
-      } catch (error) {
-        throw new Error(
-          `${error instanceof Error ? error.message : String(error)}\nReact props on the link before the click: ${hydrated}; after it: ${events.join(" | ") || "nothing"}`,
-          { cause: error },
-        );
-      }
+      await expect(page).toHaveURL(/#waitlist$/);
+      await expectClearOfHeader(page, "waitlist");
+
+      const form = page.locator("#waitlist form");
+      await form.getByRole("button", { name: join, exact: true }).click();
+      const field = form.getByLabel(email, { exact: true });
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toBeFocused();
+      await expect(form.getByRole("alert")).toHaveText([...errors]);
+      await expect(page.getByTestId("waitlist-success")).toHaveCount(0);
+    });
+
+    test("the main button works from another marketing page", async ({
+      page,
+    }) => {
+      await page.goto(localized(pathsConfig.marketing.pricing, locale));
+      await page.locator(`header a[href$="#waitlist"]:visible`).first().click();
+      await expect(page).toHaveURL(
+        new RegExp(`${localized(pathsConfig.index, locale)}#waitlist$`),
+      );
+      await expectClearOfHeader(page, "waitlist");
     });
 
     test("FAQ answers open and close from the keyboard", async ({ page }) => {
-      const question = page.getByRole("button", { name: faq });
-      const answerText = page.getByText(answer, { exact: false });
+      const question = page.locator("#faq summary", { hasText: faq });
+      const answerText = page.locator("#faq").getByText(answer);
 
-      await expect(question).toHaveAttribute("aria-expanded", "false");
       await expect(answerText).toBeHidden();
-
       await question.focus();
       await page.keyboard.press("Enter");
-      await expect(question).toHaveAttribute("aria-expanded", "true");
       await expect(answerText).toBeVisible();
-
       await page.keyboard.press("Enter");
-      await expect(question).toHaveAttribute("aria-expanded", "false");
       await expect(answerText).toBeHidden();
-    });
-
-    test("the server-rendered FAQ links its answer to the privacy policy", async ({
-      page,
-    }) => {
-      const question = page.getByRole("button", { name: privacyFaq });
-      // A click before React hydrates the question is lost (WebKit, #971).
-      await expect(async () => {
-        if ((await question.getAttribute("aria-expanded")) !== "true")
-          await question.click();
-        await expect(question).toHaveAttribute("aria-expanded", "true", {
-          timeout: 1000,
-        });
-      }).toPass({ timeout: 20_000 });
-      await expect(
-        page.locator("#faq").getByRole("link", { name: privacyLink }),
-      ).toHaveAttribute(
-        "href",
-        localized(pathsConfig.marketing.legal("privacy-policy"), locale),
-      );
-    });
-
-    // #279: one tab list over the product windows, keyboard-operable in
-    // both directions; every panel is server-rendered.
-    test("feature tabs swap the product window from the keyboard", async ({
-      page,
-    }) => {
-      const section = page.locator("#how-it-works");
-      const list = section.getByRole("tablist");
-      await list.scrollIntoViewIfNeeded();
-      await expect(list.getByRole("tab")).toHaveText([...tabs]);
-
-      const first = list.getByRole("tab", { name: tabs[0] });
-      const last = list.getByRole("tab", { name: tabs[3] });
-      await expect(first).toHaveAttribute("aria-selected", "true");
-      await expect(section.getByText(lead)).toBeHidden();
-
-      await first.focus();
-      await page.keyboard.press("End");
-      await expect(last).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(last).toHaveAttribute("aria-selected", "true");
-      await expect(section.getByText(lead)).toBeVisible();
-
-      // The "next" arrow follows the reading direction.
-      await page.keyboard.press("Home");
-      await page.keyboard.press(dir === "rtl" ? "ArrowLeft" : "ArrowRight");
-      const answerTab = list.getByRole("tab", { name: tabs[1] });
-      await expect(answerTab).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(answerTab).toHaveAttribute("aria-selected", "true");
-      // WhatsApp stays "coming soon" until the claim is live (#112).
-      await expect(
-        section.getByRole("tabpanel").getByText(soon, { exact: true }),
-      ).toBeVisible();
     });
 
     // Sections below the hero render lazily (content-visibility: auto); hash
@@ -454,8 +256,8 @@ for (const {
       context,
     }) => {
       // Desktop header link.
-      await page.locator(`header a[href$="#how-it-works"]`).first().click();
-      await expectClearOfHeader(page, "how-it-works");
+      await page.locator(`header a[href$="#how"]`).first().click();
+      await expectClearOfHeader(page, "how");
 
       // Phone: through the hamburger menu.
       await page.setViewportSize({ width: 375, height: 812 });
