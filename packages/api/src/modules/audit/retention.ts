@@ -1,3 +1,4 @@
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
 import { deleteObject, listObjects } from "@workspace/storage/server";
 
 /** How long an exported audit file is kept (#996). */
@@ -59,6 +60,15 @@ export const deleteExpiredAuditExports = async (
     }
   }
   if (errors.length > 0) {
+    // The worker logs only an error's name, so the counts are logged here.
+    logger.warn(
+      {
+        failed: errors.length,
+        expired: expired.length,
+        ...safeErrorSummary(errors[0]),
+      },
+      "Some expired audit exports were not deleted",
+    );
     throw new Error(
       `${errors.length} of ${expired.length} expired audit exports were not deleted`,
       { cause: errors[0] },

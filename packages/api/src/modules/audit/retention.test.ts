@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@workspace/storage/server", () => ({
-  deleteObject: () => Promise.reject(new Error("not used")),
-  listObjects: () => Promise.reject(new Error("not used")),
+const realStorage = vi.hoisted(() => ({
+  deleteObject: vi.fn<(input: { path: string }) => Promise<void>>(),
+  listObjects:
+    vi.fn<(input: { prefix: string }) => Promise<{ paths: string[] }>>(),
 }));
+vi.mock("@workspace/storage/server", () => realStorage);
+
+import { logger } from "@workspace/shared/logger";
 
 import {
   AUDIT_EXPORT_RETENTION_DAYS,
@@ -63,10 +67,29 @@ describe("audit export retention (#996)", () => {
     const stuck = exportPath("a", cutoff - 2 * DAY);
     const fine = exportPath("b", cutoff - DAY);
     const store = fakeStorage([stuck, fine], [stuck]);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
 
     await expect(deleteExpiredAuditExports(NOW, store)).rejects.toThrow(
       "1 of 2 expired audit exports were not deleted",
     );
     expect([...store.objects]).toEqual([stuck]);
+    expect(warn).toHaveBeenCalledWith(
+      { failed: 1, expired: 2, errorName: "Error" },
+      expect.any(String),
+    );
+    warn.mockRestore();
+  });
+
+  it("uses the workspace storage by default, under the export folder only", async () => {
+    const old = exportPath("gone-workspace", cutoff - DAY);
+    const recent = exportPath("gone-workspace", NOW.getTime() - DAY);
+    realStorage.listObjects.mockResolvedValue({ paths: [old, recent] });
+    realStorage.deleteObject.mockResolvedValue(undefined);
+
+    expect(await deleteExpiredAuditExports(NOW)).toBe(1);
+    expect(realStorage.listObjects).toHaveBeenCalledWith({
+      prefix: "audit-exports/",
+    });
+    expect(realStorage.deleteObject.mock.calls).toEqual([[{ path: old }]]);
   });
 });
