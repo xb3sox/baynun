@@ -20,9 +20,11 @@ export type CitationSource = z.infer<typeof messageSourceSchema>;
 export const citationLabel = (
   source: Pick<CitationSource, "citationIndex" | "sourceName" | "pageNumber">,
   formatPage: (page: number) => string,
+  /** Stands in for a source without a name, in the pill as well. */
+  fallbackName: string,
 ) =>
   [
-    `[${source.citationIndex}] ${source.sourceName ?? ""}`.trim(),
+    `[${source.citationIndex}] ${source.sourceName ?? fallbackName}`,
     source.pageNumber == null ? null : formatPage(source.pageNumber),
   ]
     .filter(Boolean)

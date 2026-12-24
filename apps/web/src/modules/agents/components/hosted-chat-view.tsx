@@ -913,13 +913,17 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                       return (
                                         <SourcePill
                                           key={src.id}
-                                          name={src.sourceName ?? ""}
+                                          name={
+                                            src.sourceName ??
+                                            t("inbox.sources.heading")
+                                          }
                                           aria-label={citationLabel(
                                             src,
                                             (page) =>
                                               t("agents.hostedCitationPage", {
                                                 page,
                                               }),
+                                            t("inbox.sources.heading"),
                                           )}
                                           aria-pressed={isSelected}
                                           onClick={() =>

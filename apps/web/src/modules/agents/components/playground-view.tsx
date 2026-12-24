@@ -443,9 +443,14 @@ export function PlaygroundView({
                               {msgSources.map((src) => (
                                 <SourcePill
                                   key={src.id}
-                                  name={src.sourceName ?? ""}
-                                  aria-label={citationLabel(src, (page) =>
-                                    t("agents.hostedCitationPage", { page }),
+                                  name={
+                                    src.sourceName ?? t("inbox.sources.heading")
+                                  }
+                                  aria-label={citationLabel(
+                                    src,
+                                    (page) =>
+                                      t("agents.hostedCitationPage", { page }),
+                                    t("inbox.sources.heading"),
                                   )}
                                   aria-pressed={selectedCitation?.id === src.id}
                                   onClick={() => selectCitation(src)}
