@@ -6,8 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DeployView } from "./deploy-view";
 
+import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
+// The real client reads the public env, which unit tests do not have.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) =>
