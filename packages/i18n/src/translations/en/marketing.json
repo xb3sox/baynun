@@ -1,10 +1,10 @@
 {
   "product": {
     "title": "Baynun",
-    "description": "Baynun is an Arabic-first AI agent for customer service. It answers visitors on your website from your own content and can show the sources behind its answers. It is designed to say so when your content doesn't cover a question, and your team can step in and take over a conversation."
+    "description": "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one."
   },
   "cta": {
-    "button": "Start free"
+    "button": "Request an invite"
   },
   "contact": {
     "label": "Contact",
@@ -71,75 +71,164 @@
     "signUp": "Create account"
   },
   "landing": {
-    "example": "Illustrative example",
+    "example": "Example",
     "meta": {
-      "title": "Arabic AI customer service agent for your website",
-      "description": "Create an AI agent from your website link. It answers your customers in Arabic and English from your own content, can show its sources, and your team can step in and take over a conversation."
+      "title": "Baynun: AI customer agent for your website",
+      "description": "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one."
+    },
+    "share": {
+      "title": "An AI agent for your website: it answers, and it can save a mobile number and take an appointment request"
     },
     "hero": {
-      "eyebrow": "AI customer service, Arabic first",
-      "title": "Your answers, their language.",
-      "primaryCta": "Create your agent",
-      "secondaryCta": "See how it works",
-      "trust": {
-        "free": "Free plan",
-        "noCard": "No card required",
-        "languages": "Arabic and English",
-        "noCode": "No coding"
-      },
-      "lede": "Baynun’s AI answers in Arabic and English from your store’s content. Customers see the source. Your team can step in anytime.",
-      "example": "Sample store conversation"
+      "title": "<line>Your AI agent replies to customers.</line> <line>You see <yours>what needs you.</yours></line>",
+      "lede": "On your website, it can save a mobile number, take an appointment request, follow the return steps you wrote and answer from the information you add. Your dashboard shows customers waiting for a person, unanswered questions, appointment requests and new leads.",
+      "ledeShort": "It can save a mobile number, take appointment requests and answer from what you add.",
+      "primaryCta": "Request an invite",
+      "secondaryCta": "See how it works"
     },
-    "demo": {
-      "label": "Sample chat with a store agent",
-      "agentName": "Al Reef Store",
-      "aiChip": "AI agent",
-      "online": "Answers from the store's website",
-      "customer": "Customer",
-      "q1": "How long does delivery to Riyadh take, and is there a fee?",
-      "a1": "Delivery in Riyadh takes 1–2 days. It costs SAR 20 and is free on orders over SAR 300.",
-      "source": "Source",
-      "sourceName": "Shipping policy",
-      "q2": "Can you gift-wrap it and add a card with my name?",
-      "a2": "I couldn’t find that in the store’s information. You can ask for a team member.",
-      "q3": "Can I talk to a person?",
-      "handoff": "Waiting for the team. Automatic replies are paused.",
-      "caption": "Interactive example with sample data",
-      "thinking": "Checking the store's content",
-      "replay": "Replay the example",
-      "try": "Choose a sample question",
-      "presets": {
-        "delivery": "Delivery time",
-        "gift": "Gift wrapping",
-        "person": "Talk to a person"
-      },
-      "pause": "Pause the example",
-      "play": "Play the example"
-    },
-    "grounded": {
-      "panel": "Knowledge sources",
-      "sources": {
-        "site": "Website pages",
-        "shipping": "Shipping and returns policy",
-        "faq": "Product FAQ (PDF)"
-      },
-      "ready": "Ready"
-    },
-    "inbox": {
+    "picture": {
+      "shop": "Al Reef Store",
+      "title": "Needs your attention",
       "rows": {
-        "two": {
-          "name": "Guest",
-          "preview": "Do you have this in size L?"
+        "waiting": {
+          "name": "Sara",
+          "message": "Can I <turn/><kept>talk to a person?</kept>",
+          "relation": "She asked for a person, so she shows in the dashboard:",
+          "kind": "Waiting for a teammate",
+          "record": "Sara",
+          "open": "Open the inbox"
         },
-        "three": {
-          "name": "Fahad",
-          "preview": "Thanks, that's clear."
+        "question": {
+          "name": "Visitor",
+          "message": "<kept>Do you gift-wrap?</kept>",
+          "relation": "The agent found no answer, so the question shows in the dashboard:",
+          "kind": "Questions your agent could not answer",
+          "record": "<kept>Do you gift-wrap?</kept>"
+        },
+        "appointment": {
+          "name": "Reem",
+          "message": "I'd like a <lead>fitting</lead> <turn/><kept>today at 2</kept>",
+          "relation": "Her request shows in the dashboard:",
+          "kind": "Today's appointments",
+          "record": "<kept>2:00 pm</kept> · Reem · <kept>fitting</kept>",
+          "open": "Open appointments"
+        },
+        "lead": {
+          "name": "Khalid",
+          "message": "I'm <lead>Khalid</lead>, on <turn/><kept><phone>05• ••• 5678</phone></kept>",
+          "relation": "His name and number show in the dashboard:",
+          "kind": "New leads to contact",
+          "record": "<kept>Khalid</kept> · <kept><phone>05• ••• 5678</phone></kept>",
+          "open": "Open leads"
         }
       }
     },
-    "handoff": {
-      "inbox": "Your team's inbox",
-      "customerName": "Noura"
+    "inbox": {
+      "title": "The whole conversation is in your inbox",
+      "label": "Example: the inbox, Sara's conversation, waiting for a teammate",
+      "waiting": "Waiting for a teammate",
+      "since": "6 minutes ago",
+      "returnTag": "Return",
+      "agent": "Agent",
+      "nameAndOrder": "Name and order number",
+      "record": "<kept>Sara</kept> · <kept>1042</kept>",
+      "customer": "Sara",
+      "time": "{{time}} pm",
+      "note": "Checking we have the right size before the exchange.",
+      "noteBy": "Internal note, a team member",
+      "rows": {
+        "lama": {
+          "name": "Lama Alotaibi",
+          "when": "14 min ago",
+          "text": "I want to exchange the abaya. Can I talk to someone?"
+        },
+        "sara": {
+          "name": "Sara",
+          "when": "6 min ago",
+          "text": "Can I talk to a person?"
+        },
+        "reem": {
+          "name": "Reem",
+          "when": "22 min ago",
+          "text": "We have your appointment request. The team will confirm the time."
+        },
+        "khalid": {
+          "name": "Khalid",
+          "when": "40 min ago",
+          "text": "Thanks, we have your details and the team will contact you."
+        },
+        "visitor": {
+          "name": "Visitor",
+          "when": "1 hour ago",
+          "text": "Sorry, I couldn't find that in the available sources."
+        },
+        "nouf": {
+          "name": "Nouf Alqahtani",
+          "when": "Yesterday",
+          "text": "Delivery in Riyadh takes one to two days."
+        },
+        "amal": {
+          "name": "Amal Aldosari",
+          "when": "Yesterday",
+          "text": "Thanks, the new size fits."
+        }
+      }
+    },
+    "answers": {
+      "title": "It answers from what you add",
+      "body": "Add your website pages, your files and your common questions. The source's name shows with the answer.",
+      "source": "Shipping policy",
+      "quote": "Delivery inside Riyadh takes one to two days and costs SAR 20. Delivery is free on orders over SAR 300.",
+      "question": "How long does delivery to Riyadh take, and is there a fee?",
+      "answer": "Delivery in Riyadh takes one to two days. It costs SAR 20 and is free on orders over SAR 300.",
+      "record": "<kept>The whole conversation is in your inbox</kept>"
+    },
+    "booking": {
+      "title": "It takes the appointment request. Your team confirms.",
+      "body": "It notes the service and the time, and saves the name and mobile number if the customer writes them. No appointment is set until your team confirms it.",
+      "example": "Example: a salon",
+      "relation": "From the customer's words, the agent recorded:",
+      "message": {
+        "ask": "I'd like a",
+        "service": "haircut",
+        "time": "on Thursday at 4:30 pm.",
+        "name": "It's",
+        "phone": "on"
+      },
+      "customer": "Noura",
+      "request": {
+        "kind": "New appointment request",
+        "time": "Thursday 4:30 pm",
+        "check": "Time read by the agent. Check it against the message.",
+        "confirm": "Confirm"
+      },
+      "lead": "New lead",
+      "reply": "Thanks, we have your details and the team will contact you. Your appointment request is received. The team will confirm the time with you."
+    },
+    "steps": {
+      "title": "It follows the steps you wrote",
+      "body": "You write what the agent asks when someone wants to return an item, such as the order number and the item's condition. The decision stays with your team.",
+      "chat": {
+        "reason": "I got the wrong size and want to return it.",
+        "ask": "What is your name and order number? Is the item in its original condition?",
+        "details": "<kept>Sara</kept>, order <kept>1042</kept>, and I haven't used it.",
+        "saved": "Thank you. The details are saved in this conversation, and the store's team decides on the return. You can ask for a person.",
+        "person": "Can I <kept>talk to a person?</kept>",
+        "paused": "Waiting for the team. Automatic replies are paused."
+      },
+      "record": "<kept>The whole conversation, from the first message</kept>",
+      "reply": "Hi Sara, this is Fahad from the store. I read the conversation, and we will exchange the size for you."
+    },
+    "gaps": {
+      "title": "It tells the customer when it has no answer. Then you add it.",
+      "body": "The agent is set up to say so and log the question. Write the answer once, and it joins the information the agent answers from.",
+      "reply": "Sorry, I couldn't find that in the available sources.",
+      "relation": "The question is logged in the dashboard:",
+      "kind": "Unanswered questions",
+      "times": "Asked 4 times",
+      "answerLabel": "Your answer:",
+      "answer": "Yes, gift wrapping costs SAR 15.",
+      "add": "Add to knowledge"
     },
     "pricing": {
       "title": "Simple pricing in riyals",
@@ -170,6 +259,8 @@
       "savings_other": "{{count}} months free",
       "conversations_one": "{{formatted}} conversation a month",
       "conversations_other": "{{formatted}} conversations a month",
+      "replies_one": "{{formatted}} AI reply a month",
+      "replies_other": "{{formatted}} AI replies a month",
       "members_one": "{{formatted}} team member",
       "members_other": "Up to {{formatted}} team members",
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
@@ -191,73 +282,32 @@
     },
     "faq": {
       "title": "Before you start",
-      "more": "Didn't find your answer?",
-      "moreLink": "Contact us",
       "items": {
-        "price": {
-          "q": "How much does it cost?",
-          "a": "Start free without a card. <contact>Contact us</contact> to activate a paid plan. Online payment isn’t available yet.",
-          "aLive": "Start free without a card. To upgrade, choose your plan and pay online from your dashboard."
+        "handoff": {
+          "q": "Can a customer talk to a person?",
+          "a": "Yes, they can ask at any time in the conversation. Automatic replies stop, and your team continues with the whole conversation in front of them."
         },
-        "arabic": {
-          "q": "Does it understand Arabic dialects?",
-          "a": "The agent replies in Arabic and English. We haven’t published results by dialect, so test questions in your customers’ own words."
-        },
-        "tone": {
-          "q": "How do I set the tone?",
-          "a": "Choose a language in agent settings. Describe the tone you want, add an example reply and test it in the Playground."
-        },
-        "unknown": {
-          "q": "What if the agent doesn't know the answer?",
-          "a": "The agent is instructed to say when it can’t verify an answer. Customers can ask for a person. AI can make mistakes, so test replies before publishing."
+        "booking": {
+          "q": "Does the agent confirm appointments itself?",
+          "a": "No. It takes the request, then your team confirms it, changes the time or declines it."
         },
         "wrong": {
-          "q": "What if it gives a wrong answer?",
-          "a": "Check the cited source. Correct the content or update the instructions, then try the same question again. Your team can reply from the inbox."
-        },
-        "sources": {
-          "q": "Where does the agent learn about my business?",
-          "a": "Add web pages and PDFs within your plan limits. You can update or remove sources."
-        },
-        "data": {
-          "q": "How do you handle my data?",
-          "a": "Start with our <policy>privacy policy</policy> and the <security>security page</security>, and <contact>contact us</contact> with any question they don't answer."
-        },
-        "residency": {
-          "q": "Where is my data kept?",
-          "a": "We don't offer data hosting inside Saudi Arabia today, and we haven't published where customer data is hosted yet. Our <policy>privacy policy</policy> describes how we handle it today. If keeping data in a specific country is a requirement for you, <contact>contact us</contact> before you rely on Baynun for it."
-        },
-        "pdpl": {
-          "q": "What about Saudi Arabia's Personal Data Protection Law (PDPL)?",
-          "a": "Our review against the PDPL isn't finished, so we don't make any PDPL claim yet. Read our <policy>privacy policy</policy>, and if you need answers for your own data-protection review, <contact>contact us</contact>."
-        },
-        "setup": {
-          "q": "Do I need a developer to set it up?",
-          "a": "Add your website, test the agent and publish it. Allow your domain, then paste the embed code or send it to whoever manages your site."
+          "q": "What if the agent gets something wrong?",
+          "a": "It can make mistakes. Test it with your customers' questions before you add it to your website. Your team can take over a conversation at any time."
         },
         "whatsapp": {
-          "q": "Does it work on WhatsApp?",
-          "a": "Not yet. WhatsApp hasn't launched; today the agent runs on your website.",
-          "aLive": "Yes, with manual setup on WhatsApp Business. There is no one-click connection to Meta: you bring your own Meta app credentials and paste the webhook details into your Meta developer app. Live customer messages only work after Meta has verified your business."
-        },
-        "handoff": {
-          "q": "Can my team reply themselves?",
-          "a": "Yes. Take over a conversation in the inbox to pause automatic replies. Hand it back to the agent when you’re ready."
-        },
-        "export": {
-          "q": "Can I export or delete my data?",
-          "a": "Workspace owners can download a data archive or export one inbox conversation as CSV or JSON. To request deletion, <contact>contact us</contact>."
+          "q": "Does it work on WhatsApp or with Salla?",
+          "a": "No, not yet. It works on your website, and through a chat link you send to customers.",
+          "aLive": "Yes, with manual setup on WhatsApp Business. There is no one-click connection to Meta: you bring your own Meta app credentials and paste the webhook details into your Meta developer app. Live customer messages only work after Meta has verified your business. The Salla connection isn't available yet."
         }
       }
     },
     "final": {
-      "title": "Test your agent before you publish",
-      "subtitle": "Add your website and ask a question your customers often ask.",
-      "cta": "Try it on your website",
-      "secondary": "Contact us"
+      "title": "Baynun answers customers on your website and takes their appointment requests. <kept>Your team confirms each one.</kept>",
+      "cta": "Request invite"
     },
     "footer": {
-      "tagline": "Answers from your sources, with your team ready to step in.",
+      "tagline": "An AI agent for your customers. Your team takes it from there.",
       "product": "Product",
       "account": "Account",
       "company": {
@@ -267,100 +317,6 @@
         "address": "Address",
         "support": "Support"
       }
-    },
-    "video": {
-      "title": "From a delivery policy to an agent’s answer",
-      "body": "Watch an agent cite the delivery policy, then see a teammate reply to another customer. The interface is shown in Arabic.",
-      "play": "Play video",
-      "pause": "Pause video"
-    },
-    "features": {
-      "title": "From your website to your first chat",
-      "body": "Add your sources, test the answers and see how your team takes over.",
-      "tabsLabel": "What Baynun does",
-      "tabs": {
-        "train": {
-          "label": "Train",
-          "title": "Start with your website",
-          "body": "Add a link or a PDF, then check the answers before you publish.",
-          "windowLabel": "Example: knowledge sources being read and the embed code",
-          "field": "Your website",
-          "codeLabel": "Embed code"
-        },
-        "answer": {
-          "label": "Answer",
-          "title": "Show the source behind an answer",
-          "body": "The agent can cite a source and flag questions it doesn’t cover.",
-          "windowLabel": "Example: a dialect question answered with its source, and a question the sources don't cover",
-          "dialect": "Gulf dialect",
-          "q": "كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟",
-          "a": "Delivery in Riyadh takes 1–2 days. It costs SAR 20 and is free on orders over SAR 300.",
-          "gloss": "Answer based on the shipping policy.",
-          "unsureQ": "Do you deliver to Bahrain?"
-        },
-        "handoff": {
-          "label": "Hand off",
-          "title": "Pick up where the agent left off",
-          "body": "When a customer asks for a person, automatic replies pause and the conversation appears in your inbox.",
-          "windowLabel": "Example: a customer asks for a person and the conversation waits in your team's inbox",
-          "a": "I’ve passed this to the team. Someone will reply here."
-        },
-        "leads": {
-          "label": "Leads",
-          "title": "Follow up on customer requests",
-          "body": "The agent can save contact details and record appointment requests. Your team confirms each appointment.",
-          "windowLabel": "Example lead and appointment request captured from chat",
-          "lead": {
-            "title": "New lead",
-            "name": "Khalid",
-            "phone": "+966 5• ••• 1234",
-            "interest": "Teeth whitening",
-            "from": "From the website chat"
-          },
-          "appointment": {
-            "title": "Appointment request",
-            "when": "Tomorrow at 5:30 pm",
-            "service": "Teeth whitening consultation"
-          },
-          "chat": {
-            "q": "I'm Khalid. I'd like a teeth whitening consultation tomorrow at 5:30 pm. My number is ⁦+966 5• ••• 1234⁩.",
-            "a": "Thanks, Khalid. We’ve received your request and will contact you to confirm the appointment."
-          },
-          "uxClinicName": "Al Reef Clinic"
-        }
-      },
-      "channels": {
-        "label": "Channels",
-        "website": "Website chat",
-        "whatsapp": "WhatsApp",
-        "available": "Available now",
-        "soon": "Coming soon"
-      }
-    },
-    "security": {
-      "title": "For stores in Saudi Arabia",
-      "body": "See prices in riyals and choose where your agent appears.",
-      "items": {
-        "riyals": {
-          "title": "Plans in riyals"
-        },
-        "isolation": {
-          "title": "Separate workspaces",
-          "body": "Each workspace has its own conversations, sources and leads."
-        },
-        "domains": {
-          "title": "Only on your sites",
-          "body": "The chat widget runs only on domains you allow."
-        },
-        "whatsapp": {
-          "title": "WhatsApp",
-          "body": "Website chat is available now. WhatsApp is coming soon.",
-          "bodyLive": "The agent also answers on WhatsApp, with manual setup on WhatsApp Business."
-        }
-      },
-      "note": "For questions about your data or Saudi privacy law, contact us or",
-      "noteLive": "A legal review has checked how Baynun handles personal data against the Saudi PDPL. Questions about your data? Contact us, or",
-      "link": "read the privacy policy"
     }
   },
   "security": {
@@ -469,6 +425,12 @@
       "success": {
         "title": "Check your inbox",
         "description": "We sent you a link to confirm your email. Your place is saved once you confirm."
+      },
+      "errors": {
+        "email": "Enter a valid email address.",
+        "storeUrl": "Enter your store's address, such as mystore.com.",
+        "platform": "Choose your store platform.",
+        "consent": "Agree to receive emails so we can send your invite."
       }
     },
     "confirm": {

@@ -95,7 +95,7 @@ describe("llms.txt (#591)", () => {
     const live = buildLlmsTxt({ ...input, pricesPublished: true });
     expect(live).toContain("Prices in SAR before 15% VAT");
     expect(live).toContain(
-      "Online payment isn't open yet: start free, or contact us to start a paid plan: https://baynun.example/en/contact",
+      "Online payment isn't open yet: request an invite for the free plan (https://baynun.example/en#waitlist), or contact us to start a paid plan: https://baynun.example/en/contact",
     );
     expect(live).not.toMatch(/pay online/i);
     expect(live).toContain("- Free: free; 50 conversations a month");

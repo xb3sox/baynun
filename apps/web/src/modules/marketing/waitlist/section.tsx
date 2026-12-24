@@ -29,9 +29,9 @@ export const Waitlist = async () => {
     <section
       id="waitlist"
       aria-labelledby="waitlist-title"
-      className="scroll-mt-20 py-16 sm:py-20"
+      className="scroll-mt-20 pb-20 lg:pb-26"
     >
-      <Container className="reveal grid gap-8 md:grid-cols-2 md:gap-12">
+      <Container className="grid gap-8 md:grid-cols-2 md:gap-12">
         <div className="flex flex-col gap-3">
           <SectionTitle id="waitlist-title" text={t("waitlist.title")} />
           <p className="text-muted-foreground text-lg text-pretty">

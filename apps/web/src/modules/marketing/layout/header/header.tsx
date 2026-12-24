@@ -22,7 +22,7 @@ import { Navigation } from "./navigation/navigation";
 import type { Session } from "~/lib/auth/client";
 
 const links = [
-  { label: "marketing:nav.how", href: `${pathsConfig.index}#how-it-works` },
+  { label: "marketing:nav.how", href: `${pathsConfig.index}#how` },
   { label: "marketing:nav.pricing", href: pathsConfig.marketing.pricing },
   { label: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
   { label: "marketing:contact.label", href: pathsConfig.marketing.contact },
@@ -35,34 +35,43 @@ export const Header = ({
 }) => {
   const { t } = useTranslation(["common", "marketing"]);
   return (
-    <header className="bg-background/80 sticky inset-0 top-(--banner-height,0px) z-40 w-full py-3 backdrop-blur-sm">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 max-[22rem]:px-2 sm:px-6 lg:px-8">
+    <header className="bg-background sticky inset-0 top-(--banner-height,0px) z-40 w-full">
+      <div className="mx-auto flex h-16 w-full max-w-330 items-center gap-2 px-5 max-[22rem]:px-2 sm:px-10 lg:h-19 lg:gap-10">
         <TurboLink
           href={pathsConfig.index}
-          className="flex min-h-10 shrink-0 items-center"
+          className="flex min-h-11 shrink-0 items-center"
         >
           <Logo name={t("common:wordmark")} />
         </TurboLink>
 
         <Navigation links={links} />
 
-        <div className="group/actions flex items-center justify-center lg:gap-2">
+        <div className="group/actions ms-auto flex items-center justify-center gap-1">
           <LanguageLink />
           {initialSession?.session ? null : (
             <TurboLink
               href={pathsConfig.auth.login}
               className={buttonVariants({
                 variant: "ghost",
-                // The open sheet has its own sign-in action in the focus trap.
-                className:
-                  "max-sm:px-2 group-has-[[data-slot=sheet-trigger][aria-expanded=true]]/actions:invisible",
+                className: "h-11 max-lg:hidden",
               })}
             >
               {t("marketing:nav.signIn")}
             </TurboLink>
           )}
+          {/* The short label where space is tight (BRAND §1.2). Below 22rem the
+              opening's own button, right under the header, does the job. */}
           <CtaButton
-            className="hidden lg:inline-flex"
+            className={buttonVariants({
+              className: "h-11 max-[22rem]:hidden lg:hidden",
+            })}
+            initialSession={initialSession}
+            label={t("marketing:landing.final.cta")}
+          />
+          <CtaButton
+            className={buttonVariants({
+              className: "ms-2 h-11 max-lg:hidden",
+            })}
             initialSession={initialSession}
           />
           <MobileNavigation links={links} initialSession={initialSession} />

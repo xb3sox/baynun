@@ -114,7 +114,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
               aria-invalid={fieldState.invalid}
               placeholder={t("marketing:contact.form.email.placeholder")}
             />
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.email")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -140,7 +144,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
               aria-invalid={fieldState.invalid}
               placeholder={t("marketing:waitlist.form.storeUrlPlaceholder")}
             />
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.storeUrl")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -176,7 +184,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
                 ))}
               </SelectContent>
             </Select>
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.platform")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -235,7 +247,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
                 {t("marketing:waitlist.form.consent")}
               </FieldLabel>
             </div>
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.consent")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
