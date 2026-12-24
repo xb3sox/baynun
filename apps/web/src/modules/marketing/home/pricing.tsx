@@ -59,7 +59,7 @@ export const Pricing = async () => {
           {plans.map((plan) => (
             <li key={plan.id} className={cn(styles.axis, styles.plan)}>
               <div className={styles.planHead}>
-                <h3 className="text-[1.75rem] leading-snug">{tb(plan.name)}</h3>
+                <h3 className="text-2xl leading-snug">{tb(plan.name)}</h3>
                 {IS_PRICING_PUBLISHED ? (
                   <PlanPrice plan={plan} locale={locale} t={t} />
                 ) : null}

@@ -166,8 +166,13 @@ test.describe("mobile (375px)", () => {
       await page.goto(localized("/", locale));
       const trigger = page.locator("header [data-slot='sheet-trigger']");
       await expect(trigger).toBeVisible();
+      // Where space is tight the header keeps one action, the invite; sign-in
+      // is in the sheet (#1057).
+      await expect(
+        page.locator('header a[href$="#waitlist"]:visible'),
+      ).toHaveCount(1);
       const signIn = page.locator('header a[href$="/auth/login"]');
-      await expect(signIn).toBeVisible();
+      await expect(signIn).toBeHidden();
       await trigger.focus();
       await page.keyboard.press("Enter");
 
@@ -217,7 +222,6 @@ test.describe("mobile (375px)", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
       await expect(trigger).toBeFocused();
-      await expect(signIn).toBeVisible();
     });
   }
 });

@@ -220,7 +220,7 @@
   overflow: clip;
   border: 1px solid var(--panel-edge);
   border-radius: var(--radius);
-  font-size: 1.75rem;
+  font-size: 1.5rem;
   font-weight: 500;
   line-height: 1.75;
   text-wrap: pretty;
@@ -308,7 +308,7 @@
   justify-content: space-between;
   margin-block-start: 76px;
   padding-inline: var(--inset);
-  font-size: 2.17rem;
+  font-size: 2rem;
 }
 
 /* "It's" is shorter than اسمي, so the records sit closer in English. */
@@ -596,7 +596,7 @@
 .price {
   color: var(--foreground);
   font-family: var(--heading-face);
-  font-size: 3.25rem;
+  font-size: 3rem;
   font-weight: 600;
   line-height: 1.15;
 }
@@ -733,7 +733,7 @@
   }
 
   .picture {
-    --text-quote: 2.35vw;
+    --text-quote: 1.5rem;
     --text-record: 1.25rem;
   }
 
@@ -748,7 +748,7 @@
   .drops {
     --inset: 24px;
     --over: calc(3.8em - 66px);
-    font-size: calc((100vw - 128px) / 34);
+    font-size: 1.5rem;
   }
 
   .drops:lang(en) {
@@ -888,10 +888,11 @@
   .drops {
     grid-template-rows: auto 56px auto auto auto;
     margin-block-start: 44px;
+    font-size: 1.125rem;
   }
 
   .field {
-    font-size: 0.9em;
+    font-size: 1rem;
   }
 
   .field mark {
@@ -917,7 +918,7 @@
 
   .check {
     padding-block: 20px 16px;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
   }
 
   .whole {
@@ -1025,6 +1026,14 @@
     margin-block-start: 28px;
   }
 
+  .drops {
+    font-size: 1rem;
+  }
+
+  .field {
+    font-size: 0.875rem;
+  }
+
   .shop {
     font-size: 0.8125rem;
     line-height: 1.4;
@@ -1040,7 +1049,7 @@
   }
 
   .panelTitle h2:lang(en) {
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
   }
 
   .panelCount {
@@ -1139,7 +1148,7 @@
   }
 
   .field {
-    font-size: 1.1875rem;
+    font-size: 1.125rem;
   }
 
   .field mark {
@@ -1198,7 +1207,7 @@
   }
 
   .price {
-    font-size: 2.75rem;
+    font-size: 2.25rem;
   }
 }
 
