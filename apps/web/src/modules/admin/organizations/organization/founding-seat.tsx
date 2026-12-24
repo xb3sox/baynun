@@ -92,12 +92,12 @@ export const FoundingSeat = ({ id }: FoundingSeatProps) => {
     <section
       aria-labelledby="founding-seat-title"
       data-testid="founding-seat"
-      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4"
+      className="flex w-full flex-wrap items-center justify-between gap-4 rounded-lg border p-4"
     >
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-        <h3 id="founding-seat-title" className="text-sm font-medium">
+        <h2 id="founding-seat-title" className="text-sm font-medium">
           {t("organizations.organization.founding.title")}
-        </h3>
+        </h2>
         {seat && state ? (
           <div aria-live="polite" className="flex flex-col gap-1">
             <p className="text-sm">
