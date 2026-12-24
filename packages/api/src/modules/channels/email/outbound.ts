@@ -1,0 +1,570 @@
+/**
+ * Emails a stored reply: the claim, headers and record every email reply
+ * shares, and the staff replies' outbox.
+ *
+ * An AI draft goes out through `sendEmailReply` (service.ts) once approved.
+ * A staff reply is stored `pending` with its email envelope
+ * (`metadata.email`, state `draft` until it is claimed) and sent once its
+ * transaction commits, or by the worker's sweep when that send never ran. It
+ * is settled `sent`, or `failed` with `metadata.deliveryError`, the shape the
+ * inbox shows and retries. Mail has no idempotency key, so a send whose
+ * outcome is unknown is never re-sent automatically: it fails as
+ * `delivery_unconfirmed` for staff to decide, and keeps its Message-ID.
+ *
+ * Free of the chat stack: the worker loads this file.
+ */
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "@workspace/db";
+import {
+  conversation,
+  dbClockUtc,
+  emailChannel,
+  message,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { sendRawEmail } from "@workspace/email/server";
+import { logger } from "@workspace/shared/logger";
+import { generateId } from "@workspace/shared/utils";
+
+import { mergedThreadIds } from "../../inbox/merged-threads";
+import { isMailboxProviderError } from "./mailbox/providers";
+import { mailboxSenderFor } from "./mailbox/send";
+import { replySubject } from "./parse";
+
+import type { AuditTx } from "../../audit/service";
+import type { InboundEmail } from "./parse";
+
+/** What a stored reply knows about its email (in `message.metadata.email`). */
+export interface EmailReplyMetadata {
+  state: "draft" | "sending" | "sent";
+  channelId: string;
+  to: string;
+  subject: string;
+  inReplyTo: string | null;
+  references: string[];
+  messageId?: string;
+  approvedBy?: string;
+  sentAt?: string;
+  /** A staff reply's claim, on the database clock. */
+  sendingAt?: string;
+  lastError?: string;
+}
+
+export interface EmailSender {
+  (email: {
+    to: string;
+    subject: string;
+    text: string;
+    messageId: string;
+    inReplyTo?: string;
+    references?: string[];
+    replyTo: string;
+  }): Promise<void>;
+}
+
+const defaultSender: EmailSender = (email) => sendRawEmail(email);
+
+/** A claim older than this belongs to a send that died midway. */
+const STALE_CLAIM_MS = 5 * 60 * 1000;
+/** Pending replies older than this with no send are the sweep's. */
+const SWEEP_UNCLAIMED_AFTER_MS = 30 * 1000;
+const SWEEP_BATCH = 50;
+const MAX_REPLIES_PER_PUSH = 20;
+
+/** Provider id of an email in one inbox: Message-IDs are not unique globally. */
+export function emailProviderKey(channelId: string, messageId: string): string {
+  return `email:${channelId}:${messageId}`;
+}
+
+/** A new Message-ID on the support address's domain. */
+export function newMessageId(supportAddress: string): string {
+  const domain = supportAddress.split("@")[1] ?? "localhost";
+  return `<${generateId()}@${domain}>`;
+}
+
+/** The envelope of a reply that answers `email`. */
+export function replyEnvelope(
+  channelId: string,
+  email: Pick<InboundEmail, "from" | "subject" | "messageId" | "references">,
+): EmailReplyMetadata {
+  return {
+    state: "draft",
+    channelId,
+    to: email.from,
+    subject: replySubject(email.subject),
+    inReplyTo: email.messageId,
+    references: [...email.references, email.messageId].slice(-50),
+  };
+}
+
+/**
+ * The envelope of a staff reply: it answers the customer's newest email of
+ * the thread staff see, merged email conversations included (an
+ * auto-responder's only when there is no other). Null when it holds no email.
+ */
+export async function staffReplyEnvelope(
+  executor: AuditTx | typeof db,
+  workspaceId: string,
+  conversationId: string,
+): Promise<EmailReplyMetadata | null> {
+  const threadIds = await mergedThreadIds(
+    executor,
+    workspaceId,
+    conversationId,
+  );
+  const [row] = await executor
+    .select({ metadata: message.metadata })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        inArray(message.conversationId, threadIds),
+        eq(conversation.workspaceId, workspaceId),
+        eq(conversation.channel, "email"),
+        eq(message.senderType, "visitor"),
+        sql`${message.metadata} -> 'email' ->> 'messageId' is not null`,
+      ),
+    )
+    .orderBy(
+      sql`coalesce(${message.metadata} -> 'email' ->> 'autoSubmitted', 'false') = 'true'`,
+      desc(message.createdAt),
+      desc(message.id),
+    )
+    .limit(1);
+  const email = row?.metadata?.email as
+    | (Pick<InboundEmail, "from" | "subject" | "messageId" | "references"> & {
+        channelId: string;
+      })
+    | undefined;
+  return email ? replyEnvelope(email.channelId, email) : null;
+}
+
+export interface ClaimedEmailReply {
+  ok: true;
+  id: string;
+  content: string;
+  meta: EmailReplyMetadata;
+  emailMessageId: string;
+  replyTo: string;
+  mailboxSender: EmailSender | null;
+  /** The claim's stamp (staff replies). */
+  sendingAt: string | undefined;
+}
+
+export interface UnclaimedEmailReply {
+  ok: false;
+  reason: "not_found" | "channel_disabled" | "not_pending";
+}
+
+/**
+ * Claims one stored reply for sending (`draft` → `sending`), so whoever else
+ * tries sends nothing. An approval names its approver; a staff reply keeps
+ * one Message-ID across retries, stored before the send so the customer's
+ * answer finds the thread even if recording `sent` is lost.
+ */
+export async function claimEmailReply(input: {
+  workspaceId: string;
+  messageId: string;
+  senderType: "agent" | "human";
+  /** Staff-edited text; the stored text is sent as is otherwise. */
+  content?: string;
+  approvedBy?: string;
+  /** Runs in the claim's transaction, before the claim; throws to refuse. */
+  beforeClaim?: (tx: AuditTx, conversationId: string) => Promise<void>;
+}): Promise<ClaimedEmailReply | UnclaimedEmailReply> {
+  const [row] = await db
+    .select({
+      id: message.id,
+      conversationId: message.conversationId,
+      content: message.content,
+      metadata: message.metadata,
+      channelAddress: emailChannel.address,
+      channelStatus: emailChannel.status,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .innerJoin(
+      emailChannel,
+      and(
+        eq(emailChannel.workspaceId, conversation.workspaceId),
+        sql`${emailChannel.id} = ${message.metadata} -> 'email' ->> 'channelId'`,
+      ),
+    )
+    .where(
+      and(
+        eq(message.id, input.messageId),
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(message.senderType, input.senderType),
+        eq(message.deliveryStatus, "pending"),
+      ),
+    )
+    .limit(1);
+  const meta = row?.metadata?.email as EmailReplyMetadata | undefined;
+  if (!row || !meta) return { ok: false, reason: "not_found" };
+  if (row.channelStatus === "disabled") {
+    return { ok: false, reason: "channel_disabled" };
+  }
+
+  const isStaffReply = input.senderType === "human";
+  const content = input.content?.trim() || row.content;
+  const emailMessageId =
+    (isStaffReply ? meta.messageId : undefined) ??
+    newMessageId(row.channelAddress);
+  const approvedBy = input.approvedBy;
+  const sending = sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`;
+  return db.transaction(async (tx) => {
+    // The inbox, held until the claim commits: a mailbox disconnect (which
+    // pauses the inbox) runs wholly before or after this, so the sender is
+    // never chosen from a half-disconnected inbox (#523).
+    const [channelNow] = await tx
+      .select({ status: emailChannel.status })
+      .from(emailChannel)
+      .where(eq(emailChannel.id, meta.channelId))
+      .for("share");
+    if (!channelNow || channelNow.status === "disabled") {
+      return { ok: false, reason: "channel_disabled" } as const;
+    }
+    // A connected Gmail / Outlook mailbox sends as itself.
+    const mailboxSender = await mailboxSenderFor(meta.channelId, {}, tx);
+    await input.beforeClaim?.(tx, row.conversationId);
+    const [claimed] = await tx
+      .update(message)
+      .set({
+        content,
+        ...(isStaffReply
+          ? {
+              providerMessageId: emailProviderKey(
+                meta.channelId,
+                emailMessageId,
+              ),
+              metadata: sql`jsonb_set(jsonb_set(${sending}, '{email,messageId}', ${JSON.stringify(emailMessageId)}::jsonb), '{email,sendingAt}', to_jsonb(clock_timestamp()))`,
+            }
+          : {
+              metadata: approvedBy
+                ? sql`jsonb_set(${sending}, '{email,approvedBy}', ${JSON.stringify(approvedBy)}::jsonb)`
+                : sending,
+            }),
+      })
+      .where(
+        and(
+          eq(message.id, row.id),
+          eq(message.deliveryStatus, "pending"),
+          sql`${message.metadata} -> 'email' ->> 'state' = 'draft'`,
+        ),
+      )
+      .returning({ metadata: message.metadata });
+    if (!claimed) return { ok: false, reason: "not_pending" } as const;
+    return {
+      ok: true,
+      id: row.id,
+      content,
+      meta,
+      emailMessageId,
+      replyTo: row.channelAddress,
+      mailboxSender,
+      sendingAt: (claimed.metadata?.email as EmailReplyMetadata | undefined)
+        ?.sendingAt,
+    } as const;
+  });
+}
+
+/** Sends a claimed reply with its threading headers. Throws when refused. */
+export async function transmitEmailReply(
+  { meta, ...claimed }: ClaimedEmailReply,
+  fallback: EmailSender = defaultSender,
+): Promise<void> {
+  const send = claimed.mailboxSender ?? fallback;
+  await send({
+    to: meta.to,
+    subject: meta.subject,
+    text: claimed.content,
+    messageId: claimed.emailMessageId,
+    inReplyTo: meta.inReplyTo ?? undefined,
+    references: meta.references.length > 0 ? meta.references : undefined,
+    replyTo: claimed.replyTo,
+  });
+}
+
+/** Records a transmitted reply as `sent`. */
+export async function recordEmailReplySent(
+  { id, meta, emailMessageId }: ClaimedEmailReply,
+  approvedBy?: string,
+): Promise<void> {
+  const sent: EmailReplyMetadata = {
+    ...meta,
+    state: "sent",
+    messageId: emailMessageId,
+    sentAt: new Date().toISOString(),
+    ...(approvedBy ? { approvedBy } : {}),
+  };
+  delete sent.lastError;
+  await db
+    .update(message)
+    .set({
+      deliveryStatus: "sent",
+      // The customer's answer threads back through this id.
+      providerMessageId: emailProviderKey(meta.channelId, emailMessageId),
+      // It went out, even if the sweep gave this send up meanwhile.
+      metadata: sql`(coalesce(${message.metadata}, '{}'::jsonb) - 'deliveryError') || ${JSON.stringify({ email: sent })}::jsonb`,
+    })
+    .where(eq(message.id, id));
+}
+
+// ---------------------------------------------------------------------------
+// Staff replies
+// ---------------------------------------------------------------------------
+
+type EmailFailureCode =
+  | "refused"
+  | "delivery_unconfirmed"
+  | "channel_disconnected"
+  | "no_recipient"
+  | "stale_pending";
+
+const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
+  refused: "The mail server refused the email",
+  delivery_unconfirmed: "The mail server never confirmed the email",
+  channel_disconnected: "The email inbox of this conversation is not connected",
+  no_recipient: "This conversation has no email to answer",
+  stale_pending: "This reply was stored but never emailed",
+};
+
+/** SMTP failures that end a send before the message is handed over. */
+const REFUSED_CODES = new Set(["EAUTH", "EENVELOPE", "EDNS", "ETLS"]);
+
+/** A mailbox whose access was revoked: no retry works until it reconnects. */
+function isRevoked(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "invalid_grant";
+}
+
+/**
+ * Whether the email certainly did not go out: the server answered with an
+ * error, or was never reached. Anything else (a timeout, a dropped
+ * connection) may have been delivered.
+ */
+function isRefused(error: unknown): boolean {
+  if (isMailboxProviderError(error)) {
+    return error.status !== null && error.status >= 400 && error.status < 500;
+  }
+  const { code, responseCode, syscall } = (error ?? {}) as {
+    code?: unknown;
+    responseCode?: unknown;
+    syscall?: unknown;
+  };
+  return (
+    (typeof responseCode === "number" && responseCode >= 400) ||
+    (typeof code === "string" && REFUSED_CODES.has(code)) ||
+    syscall === "connect"
+  );
+}
+
+/** Metadata of a failed reply: its error, and the claim released. */
+function failWith(code: EmailFailureCode) {
+  const deliveryError = {
+    code,
+    message: FAILURE_MESSAGES[code],
+    at: new Date().toISOString(),
+  };
+  const released = sql`case when ${message.metadata} ? 'email' then jsonb_set(${message.metadata} #- '{email,sendingAt}', '{email,state}', '"draft"'::jsonb) else coalesce(${message.metadata}, '{}'::jsonb) end`;
+  return {
+    deliveryStatus: "failed" as const,
+    metadata: sql`(${released}) || ${JSON.stringify({ deliveryError })}::jsonb`,
+  };
+}
+
+const claimStamp = sql`${message.metadata} -> 'email' ->> 'sendingAt'`;
+const unclaimed = sql`(${claimStamp}) is null`;
+const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_interval(secs => ${STALE_CLAIM_MS / 1000})`;
+
+/**
+ * A staff reply still to be emailed. Never a note or an AI draft (it waits
+ * for approval), nor an appointment notice: that has its own email outbox.
+ */
+const pendingStaffReply = and(
+  eq(message.senderType, "human"),
+  eq(message.deliveryStatus, "pending"),
+  isNull(message.nextAttemptAt),
+  sql`(${message.metadata} -> 'appointmentNotice') is null`,
+);
+
+/** Emails one pending staff reply; false when someone else has it. */
+async function sendStaffReplyEmail(
+  workspaceId: string,
+  messageId: string,
+  send?: EmailSender,
+): Promise<boolean> {
+  const claimed = await claimEmailReply({
+    workspaceId,
+    messageId,
+    senderType: "human",
+  });
+  if (!claimed.ok) {
+    if (claimed.reason === "not_pending") return false;
+    // Disabled, or the inbox is gone.
+    const failed = await db
+      .update(message)
+      .set(failWith("channel_disconnected"))
+      .where(and(eq(message.id, messageId), pendingStaffReply, unclaimed))
+      .returning({ id: message.id });
+    return failed.length > 0;
+  }
+  try {
+    await transmitEmailReply(claimed, send);
+  } catch (error) {
+    const code = isRevoked(error)
+      ? "channel_disconnected"
+      : isRefused(error)
+        ? "refused"
+        : "delivery_unconfirmed";
+    logger.warn(
+      { messageId, code, errorName: (error as Error)?.name },
+      "Staff email reply was not sent",
+    );
+    await db
+      .update(message)
+      .set(failWith(code))
+      .where(
+        and(
+          eq(message.id, messageId),
+          pendingStaffReply,
+          sql`${claimStamp} = ${claimed.sendingAt ?? ""}`,
+        ),
+      );
+    return true;
+  }
+  try {
+    await recordEmailReplySent(claimed);
+  } catch (error) {
+    // The email went out: an error here would make staff send it again. The
+    // claim stays, and the sweep asks them to check before any re-send.
+    logger.error(
+      { messageId, errorName: (error as Error)?.name },
+      "Staff email reply was sent but not recorded",
+    );
+  }
+  return true;
+}
+
+/**
+ * Emails the conversation's pending staff replies when it is an email thread
+ * (false otherwise, nothing done). Called after the commit that stored them.
+ */
+export async function deliverPendingEmailReplies(
+  input: {
+    workspaceId: string;
+    conversationId: string;
+    /** Stops between replies (worker shutdown). */
+    signal?: AbortSignal;
+  },
+  deps: { send?: EmailSender } = {},
+): Promise<boolean> {
+  const [conv] = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.id, input.conversationId),
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(conversation.channel, "email"),
+      ),
+    )
+    .limit(1);
+  if (!conv) return false;
+
+  const ofThread = and(eq(message.conversationId, conv.id), pendingStaffReply);
+  const interrupted = await db
+    .update(message)
+    .set(failWith("delivery_unconfirmed"))
+    .where(and(ofThread, staleClaim))
+    .returning({ id: message.id });
+  let isSettled = interrupted.length > 0;
+
+  const due = await db
+    .select({ id: message.id, metadata: message.metadata })
+    .from(message)
+    .where(and(ofThread, unclaimed))
+    .orderBy(asc(message.createdAt), asc(message.id))
+    .limit(MAX_REPLIES_PER_PUSH);
+  for (const reply of due) {
+    if (input.signal?.aborted) break;
+    if (reply.metadata?.email) {
+      const sent = await sendStaffReplyEmail(
+        input.workspaceId,
+        reply.id,
+        deps.send,
+      );
+      isSettled = sent || isSettled;
+      continue;
+    }
+    // No email to answer, or stored before staff replies were emailed: too
+    // late to send unasked, so staff see it did not go out and may retry.
+    const hasRecipient =
+      (await staffReplyEnvelope(db, input.workspaceId, conv.id)) !== null;
+    await db
+      .update(message)
+      .set(failWith(hasRecipient ? "stale_pending" : "no_recipient"))
+      .where(and(eq(message.id, reply.id), pendingStaffReply, unclaimed));
+    isSettled = true;
+  }
+  return isSettled;
+}
+
+/**
+ * Settles staff replies no request is left to send: the process died after
+ * the commit, or in the middle of a send. The worker runs this on an
+ * interval. Returns the conversations handled.
+ */
+export async function sweepEmailOutbox(
+  input: { workspaceId?: string; signal?: AbortSignal } = {},
+): Promise<{ conversations: number }> {
+  const due = await db
+    .selectDistinct({
+      workspaceId: conversation.workspaceId,
+      conversationId: conversation.id,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        eq(conversation.channel, "email"),
+        input.workspaceId
+          ? eq(conversation.workspaceId, input.workspaceId)
+          : undefined,
+        pendingStaffReply,
+        or(
+          and(
+            unclaimed,
+            lt(
+              message.createdAt,
+              sql`${dbClockUtc()} - make_interval(secs => ${SWEEP_UNCLAIMED_AFTER_MS / 1000})`,
+            ),
+          ),
+          staleClaim,
+        ),
+      ),
+    )
+    .limit(SWEEP_BATCH);
+  for (const target of due) {
+    if (input.signal?.aborted) break;
+    try {
+      await deliverPendingEmailReplies({ ...target, signal: input.signal });
+    } catch (error) {
+      // One thread's failure must not hold back the others. Error name
+      // only: no content or addresses.
+      logger.warn(
+        { errorName: error instanceof Error ? error.name : "unknown" },
+        "Email outbox sweep: send failed",
+      );
+    }
+  }
+  return { conversations: due.length };
+}

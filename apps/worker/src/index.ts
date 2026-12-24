@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { processDueAbandonedCarts } from "@workspace/api/abandoned-carts";
 import { runAiMarginAlertPass } from "@workspace/api/ai-margin-alerts";
 import { sweepNoticeEmails } from "@workspace/api/appointment-email-outbox";
+import { deleteExpiredAuditExports } from "@workspace/api/audit-retention";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/api/billing-provider";
 import { runWinBackPass } from "@workspace/api/billing-win-back";
 import {
@@ -12,6 +13,7 @@ import {
   isConversationAnalysisEnabled,
 } from "@workspace/api/conversation-analysis";
 import { deleteExpiredDemoBots } from "@workspace/api/demo-retention";
+import { sweepEmailOutbox } from "@workspace/api/email-outbox";
 import { runHealthDigestPass } from "@workspace/api/health-digest";
 import {
   AUTOMATION_BATCH_SIZE,
@@ -111,6 +113,8 @@ const DEFAULT_MISSION_INTERVAL_MS = 15_000;
 const DEFAULT_VOICE_CAMPAIGN_INTERVAL_MS = 15_000;
 /** One Messenger and Instagram outbox sweep (replies no push sends) this often. */
 const DEFAULT_META_OUTBOX_INTERVAL_MS = 30_000;
+/** One email outbox sweep (staff replies no request sends) this often. */
+const DEFAULT_EMAIL_OUTBOX_INTERVAL_MS = 30_000;
 /** One Gmail watch / Graph subscription renewal pass this often (#523). */
 const DEFAULT_MAILBOX_PUSH_INTERVAL_MS = 15 * 60_000;
 /** One Moyasar reconciliation pass this often (each pass is one small batch). */
@@ -436,6 +440,11 @@ export interface WorkerLoopOptions {
    * sweep; null turns it off. Default as for the waitlist sweep.
    */
   demoSweep?: (() => Promise<number>) | null;
+  /**
+   * Deletes stored audit exports past their retention period (#996), in the
+   * retention sweep; null turns it off. Default as for the waitlist sweep.
+   */
+  auditExportSweep?: (() => Promise<number>) | null;
   weeklyReportIntervalMs?: number;
   /** Overrides for the weekly email report; null turns it off. */
   weeklyReportDeps?: WeeklyReportDependencies | null;
@@ -448,6 +457,9 @@ export interface WorkerLoopOptions {
   metaOutboxIntervalMs?: number;
   /** One Messenger and Instagram outbox sweep; null turns it off. */
   metaOutbox?: (() => Promise<{ conversations: number }>) | null;
+  emailOutboxIntervalMs?: number;
+  /** One email outbox sweep (staff replies); null turns it off. */
+  emailOutbox?: (() => Promise<{ conversations: number }>) | null;
   mailboxPushIntervalMs?: number;
   /**
    * One mailbox push renewal pass (#523); null turns it off. Default: runs
@@ -546,6 +558,7 @@ export async function startWorkerLoop(
         runVoiceCampaignLoop(loopOptions),
         runTelegramOutboxLoop(loopOptions),
         runMetaOutboxLoop(loopOptions),
+        runEmailOutboxLoop(loopOptions),
         runMailboxPushLoop(loopOptions),
         runAiMarginAlertLoop(loopOptions),
         runHealthDigestLoop(loopOptions),
@@ -1118,9 +1131,10 @@ export async function runSourceScheduleLoop(
 /**
  * Conversation retention (issue #76): each pass deletes one batch of
  * conversations past their workspace's retention window, stored files
- * first, then waitlist entries unconfirmed after 30 days (#582) and demo
- * bots unclaimed after 14 days (#580). A full batch runs the next pass at once. Several worker instances
- * may run it: conversations are locked with SKIP LOCKED.
+ * first, then waitlist entries unconfirmed after 30 days (#582), demo bots
+ * unclaimed after 14 days (#580) and audit exports past their period (#996).
+ * A full batch runs the next pass at once. Several worker instances may run
+ * it: conversations are locked with SKIP LOCKED.
  */
 export async function runRetentionSweepLoop(
   options: WorkerLoopOptions,
@@ -1144,6 +1158,12 @@ export async function runRetentionSweepLoop(
     {
       name: "Demo bot",
       run: platformSweep(options.demoSweep, () => deleteExpiredDemoBots()),
+    },
+    {
+      name: "Audit export",
+      run: platformSweep(options.auditExportSweep, () =>
+        deleteExpiredAuditExports(),
+      ),
     },
   ];
   let deleted = 0;
@@ -1378,6 +1398,52 @@ export async function runMetaOutboxLoop(
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Meta outbox sweep failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitWithSignal(intervalMs, options.signal);
+  }
+
+  return swept;
+}
+
+/**
+ * Email outbox: staff replies on email threads are sent by the request that
+ * stored them. Each pass sends the ones whose request died first, and fails
+ * those cut off mid-send for staff to decide. Several worker instances may
+ * run it: every send is claimed.
+ */
+export async function runEmailOutboxLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  if (options.emailOutbox === null) return 0;
+  const sweep =
+    options.emailOutbox ??
+    (() =>
+      sweepEmailOutbox({
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      }));
+  const intervalMs =
+    options.emailOutboxIntervalMs ?? DEFAULT_EMAIL_OUTBOX_INTERVAL_MS;
+  let swept = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    try {
+      const result = await sweep();
+      swept += result.conversations;
+      if (result.conversations > 0) {
+        // Counts only: no ids or content.
+        logger.info(result, "Email outbox swept");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Email outbox sweep failed");
     }
     if (
       options.maxIterations !== undefined &&

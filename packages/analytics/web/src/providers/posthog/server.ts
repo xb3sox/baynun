@@ -1,5 +1,7 @@
 import { PostHog } from "posthog-node";
 
+import { scrubTelemetryEvent } from "@workspace/shared/telemetry";
+
 import { env } from "./env";
 
 import type { AnalyticsProviderServerStrategy } from "@workspace/analytics";
@@ -16,6 +18,7 @@ const getClient = () => {
 
   client = new PostHog(env.NEXT_PUBLIC_POSTHOG_KEY, {
     host: env.NEXT_PUBLIC_POSTHOG_HOST,
+    before_send: scrubTelemetryEvent,
   });
 
   return client;
