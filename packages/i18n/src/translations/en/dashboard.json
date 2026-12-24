@@ -459,7 +459,7 @@
         "dark": "Dark",
         "auto": "Match the visitor’s device"
       },
-      "themeHint": "For the chat on your website. A data-theme value in your embed code overrides this choice.",
+      "themeHint": "For the chat on your site. If your embed code sets the theme itself, that choice is used.",
       "positionLabel": "Corner",
       "positions": {
         "bottom-right": "Bottom right",
