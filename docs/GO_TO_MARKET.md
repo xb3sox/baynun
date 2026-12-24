@@ -29,6 +29,7 @@ Purpose: ICP, pricing, launch dates and launch plan (the one place for these fac
 ## 2. Pricing
 
 - Free / Starter SAR 149 / Growth SAR 449 (decided in #350, 2026-12-06). At launch each plan also has a USD price for visitors outside Saudi Arabia (#839, 2026-12-15). The plan is a conversation quota with a soft cap (#106).
+- Starter is sold on its limits: 500 conversations a month and 5 members. Appointment requests are on every plan (#1032, 2026-12-24).
 - **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
 - Show the VAT treatment clearly on the pricing page (#115).
 
