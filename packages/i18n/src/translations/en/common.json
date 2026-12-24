@@ -382,20 +382,21 @@
   "lifecycleEmail": {
     "footer": {
       "support": "Questions? Write to us at",
-      "help": "Help centre"
+      "help": "Help centre",
+      "tagline": "An AI agent for your customers. Your team takes it from there."
     },
     "welcome": {
-      "subject": "Your Baynun workspace is ready",
-      "preview": "Add a source so your agent can start answering.",
-      "heading": "Your workspace is ready",
-      "body": "Add your website link or a file so your agent can answer customers from it. Then publish it on your site.",
-      "cta": "Add a source"
+      "subject": "Your Baynun account is ready",
+      "preview": "Your AI agent answers from what you add.",
+      "heading": "Your account is ready",
+      "body": "Baynun is an AI customer agent for your website. It answers from the information you add, and your dashboard shows what needs you. Start with your website link or a file, and test the agent before you publish it.",
+      "cta": "Open the dashboard"
     },
     "trialEnding": {
       "subject": "Your Baynun trial ends soon",
-      "preview": "Choose a plan to keep automatic replies on.",
+      "preview": "Choose a plan to keep your current limits.",
       "heading": "Your trial ends on {{date}}",
-      "body": "After that date, automatic replies pause until you choose a plan. Your sources and conversations stay saved.",
+      "body": "After that date your workspace moves to the Free plan and its lower limits, unless you choose a plan. Your sources and conversations stay saved.",
       "cta": "Choose a plan"
     },
     "quotaWarning": {
@@ -413,10 +414,10 @@
       "cta": "Upgrade plan"
     },
     "handoffWaiting": {
-      "subject": "A customer is waiting for a team member",
-      "preview": "A conversation was handed off to your team.",
-      "heading": "A customer is waiting for a team member",
-      "body": "The agent \"{{agent}}\" handed a conversation to your team. The customer is waiting for a reply.",
+      "subject": "A customer is waiting for your team",
+      "preview": "Open the conversation and continue from there.",
+      "heading": "A customer is waiting for your team",
+      "body": "A conversation with the agent \"{{agent}}\" is waiting for a reply from your team. You will find everything written so far in it.",
       "cta": "Open conversation"
     },
     "paymentFailed": {
@@ -488,7 +489,7 @@
       "conversations": "Conversations: {{count}} (the week before: {{previous}})",
       "resolutionRate": "Resolution rate: {{rate}}",
       "noResolutionRate": "Resolution rate: no conversations this week",
-      "handedOff": "Handed to your team: {{count}}",
+      "handedOff": "Conversations passed on to your team: {{count}}",
       "unanswered": "Questions the agent could not answer: {{count}}",
       "topicsHeading": "Top topics",
       "noTopics": "No analysed topics this week.",
@@ -498,7 +499,7 @@
     },
     "aiMarginAlert": {
       "subject": "AI margin alert",
-      "preview": "AI costs are eating into revenue in {{period}}.",
+      "preview": "AI costs to review for {{period}}.",
       "heading": "AI margin alert: {{period}}",
       "intro": "These workspaces are below the {{threshold}} gross margin this month (UTC), after AI and WhatsApp costs:",
       "workspace": "{{name}}: margin {{margin}}, revenue {{revenue}}, costs {{cost}}",
@@ -522,34 +523,34 @@
       "unsubscribe": "Leave the waitlist",
       "confirm": {
         "subject": "Confirm your place on the Baynun waitlist",
-        "preview": "One click and you are on the list.",
+        "preview": "Confirm your email to join the list.",
         "heading": "Confirm your email",
-        "body": "You asked to join the Baynun waitlist. Confirm your email so we can tell you when your beta invite is ready.",
+        "body": "Baynun is open to invited stores only for now. Confirm your email, and we will write to you when your invitation is ready.",
         "note": "If you did not ask for this, ignore this email and you will not hear from us again.",
         "cta": "Confirm my email"
       },
       "invite": {
-        "subject": "Your Baynun beta invite is ready",
-        "preview": "Create your account and connect your store.",
-        "heading": "Your beta invite is here",
-        "body": "You are one of the first stores we are inviting to Baynun. Create your account and connect your store to get started.",
+        "subject": "Your invitation to Baynun is ready",
+        "preview": "Create your account and add your website link.",
+        "heading": "Your invitation is ready",
+        "body": "Baynun is an AI customer agent for your website, open to invited stores only for now. Create your account, add your website link, and test the agent before you publish it.",
         "note": "The link opens signup with your email already filled in.",
         "cta": "Create my account"
       },
       "launch": {
-        "subject": "Baynun is now open to every store",
-        "preview": "Create your account and connect your store.",
-        "heading": "Baynun is live",
-        "body": "Thank you for waiting with us. Baynun is now open: create your account and let your agent answer your customers in Arabic.",
+        "subject": "Baynun is live for invited stores",
+        "preview": "Your place on the waitlist is kept.",
+        "heading": "Baynun is live for invited stores",
+        "body": "Baynun is open to invited stores only for now. If you have an invitation, create your account with this email address. If not, your place on the waitlist is kept, and we will write to you when your invitation is ready.",
         "note": "You get this email because you joined the Baynun waitlist.",
         "cta": "Create my account"
       }
     },
     "winBack": {
-      "subject": "Your Baynun assistant is ready when you are",
-      "preview": "Your workspace and knowledge are still here.",
-      "heading": "Come back to Baynun",
-      "body": "You canceled your Baynun plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
+      "subject": "Your Baynun workspace is still here",
+      "preview": "Your agents and sources are saved.",
+      "heading": "Your workspace is still here",
+      "body": "You canceled your Baynun plan two weeks ago. Your workspace, agents and sources are saved. Choose a plan if you want its limits back.",
       "note": "This is the only email we send about your cancellation.",
       "cta": "See plans",
       "unsubscribe": "Stop these emails"

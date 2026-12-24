@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+
+import { BRAND } from "@workspace/shared/constants";
+
+import { EmailTemplate } from "../types";
+import { fixtures } from "./fixtures";
+import { getTemplate } from "./index";
+
+/**
+ * Every email against docs/BRAND.md (issue #1059): one logo in the email's
+ * language, the approved voice, and values from people that stay text.
+ */
+
+const LOCALES = [
+  { locale: "ar", dir: "rtl", align: "right", name: BRAND.nameAr },
+  { locale: "en", dir: "ltr", align: "left", name: BRAND.name },
+] as const;
+
+const ALL = Object.values(EmailTemplate);
+
+/** A store writes to its own customer here: not a Baynun email. */
+const UNBRANDED = new Set<EmailTemplate>([EmailTemplate.APPOINTMENT_NOTICE]);
+/** Their wording belongs to #1028. */
+const QUOTA = new Set<EmailTemplate>([
+  EmailTemplate.QUOTA_WARNING,
+  EmailTemplate.QUOTA_REACHED,
+]);
+const VOICE = ALL.filter((id) => !QUOTA.has(id));
+
+const render = (id: EmailTemplate, locale: string) =>
+  getTemplate({ id, locale, variables: fixtures[id] });
+
+const images = (html: string) => html.match(/<img\b[^>]*>/g) ?? [];
+
+/** BRAND §2, §3, §6 and §7.5, as far as a pattern can hold them. */
+const NEVER = {
+  en: /[!]|\bassistants?\b|\bhand(ed|s|ing)?[ -]?(off|to|a)\b|escalat|organi[sz]ation|\bbeta\b|magic|seamless|revolution|guarantee|in minutes|instant|24\/7|every store|open to all|nothing to worry|sorry to see|whatsapp|shopify|salla|connect your store/i,
+  ar: /[!！]|مساعدك|تسليم|سلّم|منظمة|مؤسسة|النسخة التجريبية|سحري|ثوري|مضمون|خلال دقائق فقط|لكل المتاجر|لا داعي للقلق|يؤسفنا|عفو|بوت|دردشة|واتساب|سلة|زد|اربط متجرك|أهلًا|قريبًا سيرد/u,
+} as const;
+
+describe.each(LOCALES)("brand in $locale", ({ locale, dir, align, name }) => {
+  it.each(ALL)("%s has one logo, in its language", async (id) => {
+    const { html } = await render(id, locale);
+    if (UNBRANDED.has(id)) {
+      expect(images(html)).toEqual([]);
+      return;
+    }
+    const [logo, ...more] = images(html);
+    expect(more).toEqual([]);
+    expect(logo).toContain(
+      `src="https://app.baynun.example/images/logo-${locale}.png"`,
+    );
+    // Images blocked: the name shows, in the email's language.
+    expect(logo).toContain(`alt="${name}"`);
+  });
+
+  it.each(ALL)("%s sets direction inside the body too", async (id) => {
+    const { html } = await render(id, locale);
+    const body = html.slice(html.indexOf("<body"));
+    // Webmail drops <html> and <body>, so the card carries them itself.
+    expect(body.slice(body.indexOf(">") + 1)).toMatch(
+      new RegExp(`<\\w+[^>]*dir="${dir}"[^>]*text-align:${align}`),
+    );
+    expect(html).toMatch(new RegExp(`<html[^>]*lang="${locale}"`));
+  });
+
+  it.each(ALL)("%s is ready for dark mode", async (id) => {
+    const { html } = await render(id, locale);
+    expect(html).toContain('name="color-scheme" content="light dark"');
+    expect(html).toContain("prefers-color-scheme:dark");
+  });
+
+  it.each(ALL)("%s opens with its preview line", async (id) => {
+    const { html } = await render(id, locale);
+    const preview = html.indexOf("data-skip-in-text");
+    expect(preview).toBeGreaterThan(0);
+    const logo = html.indexOf("<img");
+    if (logo > 0) expect(preview).toBeLessThan(logo);
+  });
+
+  it.each(ALL)("%s never letter-spaces words", async (id) => {
+    const { html } = await render(id, locale);
+    const spaced = html.match(/<(\w+)[^>]*letter-spacing:[^>]*>/g) ?? [];
+    // Only the digits of the sign-in code.
+    expect(spaced.filter((tag) => !tag.startsWith("<code"))).toEqual([]);
+  });
+
+  it.each(VOICE)("%s follows the voice", async (id) => {
+    const { subject, text } = await render(id, locale);
+    // The admins' margin alert names the cost of the WhatsApp channel.
+    const words =
+      id === EmailTemplate.AI_MARGIN_ALERT
+        ? subject
+        : text.replace(/https?:\/\/\S+/g, "");
+    expect(`${subject}\n${words}`).not.toMatch(NEVER[locale]);
+    expect(subject.length).toBeLessThanOrEqual(60);
+    expect(`${subject}${text}`).not.toMatch(/\{\{|\}\}|undefined/);
+  });
+
+  it.each([
+    EmailTemplate.WAITLIST_CONFIRM,
+    EmailTemplate.WAITLIST_INVITE,
+    EmailTemplate.WAITLIST_LAUNCH,
+  ])("%s says invited stores only", async (id) => {
+    const { text } = await render(id, locale);
+    expect(text).toMatch(
+      locale === "ar" ? /للمتاجر المدعوة فقط/ : /open to invited stores only/,
+    );
+  });
+
+  it("welcomes with what Baynun is, and promises no workspace", async () => {
+    const { subject, text } = await render(EmailTemplate.WELCOME, locale);
+    expect(text).toContain(
+      locale === "ar"
+        ? "وكيل ذكي لخدمة العملاء"
+        : "AI customer agent for your website",
+    );
+    expect(`${subject}${text}`).not.toMatch(/workspace|مساحة/);
+  });
+});
+
+describe("values from people", () => {
+  const EVIL =
+    '</strong><bold>x</bold><img src=x onerror=alert(1)><a href="https://evil.example">y</a>\u202E\r\nz';
+  const hostile = {
+    [EmailTemplate.ORGANIZATION_INVITATION]: {
+      ...fixtures[EmailTemplate.ORGANIZATION_INVITATION],
+      inviter: EVIL,
+      organization: EVIL,
+    },
+    [EmailTemplate.CHANGE_EMAIL]: {
+      ...fixtures[EmailTemplate.CHANGE_EMAIL],
+      newEmail: EVIL,
+    },
+    [EmailTemplate.HANDOFF_WAITING]: {
+      ...fixtures[EmailTemplate.HANDOFF_WAITING],
+      agent: EVIL,
+    },
+    [EmailTemplate.SECURITY_ALERT]: {
+      ...fixtures[EmailTemplate.SECURITY_ALERT],
+      device: EVIL,
+    },
+    [EmailTemplate.WEEKLY_REPORT]: {
+      ...fixtures[EmailTemplate.WEEKLY_REPORT],
+      workspace: EVIL,
+      topics: [EVIL],
+    },
+    [EmailTemplate.CONTACT_FORM]: {
+      ...fixtures[EmailTemplate.CONTACT_FORM],
+      name: EVIL,
+      email: EVIL,
+      message: EVIL,
+    },
+    [EmailTemplate.AI_MARGIN_ALERT]: {
+      ...fixtures[EmailTemplate.AI_MARGIN_ALERT],
+      workspaces: [{ name: EVIL, margin: "1%", revenue: "$1", cost: "$1" }],
+    },
+    [EmailTemplate.HEALTH_DIGEST]: {
+      ...fixtures[EmailTemplate.HEALTH_DIGEST],
+      workspaces: [{ name: EVIL, score: 1, reasons: [] }],
+    },
+    [EmailTemplate.APPOINTMENT_NOTICE]: { body: EVIL },
+  };
+  const ids = Object.keys(hostile) as (keyof typeof hostile)[];
+
+  describe.each(LOCALES)("$locale", ({ locale }) => {
+    it.each(ids)("%s keeps them as text", async (id) => {
+      const evil = await getTemplate({ id, locale, variables: hostile[id] });
+
+      expect(images(evil.html).length).toBeLessThanOrEqual(1);
+      expect(evil.html).not.toContain('href="https://evil.example"');
+      expect(evil.html).toContain("&lt;bold&gt;x&lt;/bold&gt;");
+      expect(evil.html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+      expect(evil.html).not.toContain("<bold");
+      // An override in a name must not reverse the text after it.
+      expect(evil.html).not.toContain("\u202E");
+      expect(evil.subject).not.toMatch(/[\r\n]/);
+    });
+  });
+
+  it.each([
+    [EmailTemplate.HANDOFF_WAITING, "Al Reef Store"],
+    [EmailTemplate.ORGANIZATION_INVITATION, "Al Reef Store"],
+    [EmailTemplate.WEEKLY_REPORT, "Al Reef Store"],
+    [EmailTemplate.HEALTH_DIGEST, "Al Reef Store"],
+    [EmailTemplate.AI_MARGIN_ALERT, "Noor Boutique"],
+    [EmailTemplate.SECURITY_ALERT, "Chrome on macOS"],
+    [EmailTemplate.CHANGE_EMAIL, "new.owner@example.com"],
+  ] as const)(
+    "%s keeps the direction of a Latin name in Arabic",
+    async (id, value) => {
+      const { html, text } = await render(id, "ar");
+      expect(html).toContain(`\u2068${value}\u2069`);
+      expect(text).toContain(`\u2068${value}\u2069`);
+    },
+  );
+});
+
+describe("codes and amounts inside Arabic", () => {
+  it("keep their left-to-right order", async () => {
+    const margins = await getTemplate({
+      id: EmailTemplate.AI_MARGIN_ALERT,
+      locale: "ar",
+      variables: fixtures[EmailTemplate.AI_MARGIN_ALERT],
+    });
+    const health = await getTemplate({
+      id: EmailTemplate.HEALTH_DIGEST,
+      locale: "ar",
+      variables: fixtures[EmailTemplate.HEALTH_DIGEST],
+    });
+
+    for (const value of ["2026-12", "$26.40", "$17.95", "$1,240.00"]) {
+      expect(margins.text).toContain(`\u2066${value}\u2069`);
+    }
+    expect(health.text).toContain("\u20662026-W50\u2069");
+  });
+
+  it("lets an appointment message set its own direction", async () => {
+    const { html } = await getTemplate({
+      id: EmailTemplate.APPOINTMENT_NOTICE,
+      locale: "ar",
+      variables: fixtures[EmailTemplate.APPOINTMENT_NOTICE],
+    });
+    expect(html).toMatch(/<p[^>]*dir="auto"/);
+  });
+});

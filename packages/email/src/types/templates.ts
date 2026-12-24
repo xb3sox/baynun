@@ -153,6 +153,8 @@ export type EmailTemplate = (typeof EmailTemplate)[keyof typeof EmailTemplate];
 export type EmailVariables = AuthEmailVariables &
   LifecycleEmailVariables & {
     [EmailTemplate.CONTACT_FORM]: {
+      /** The site the form was sent from; sources the logo. */
+      url: string;
       name: string;
       email: string;
       message: string;
