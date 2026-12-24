@@ -84,7 +84,9 @@ for (const { locale } of MATRIX_LOCALES) {
         type: "message area",
         description: `${locale} ${height}px`,
       });
-      expect(height).toBeGreaterThanOrEqual(PHONE.height * 0.6);
+      expect(height, `${locale} message area`).toBeGreaterThanOrEqual(
+        PHONE.height * 0.6,
+      );
     });
   });
 
@@ -294,6 +296,18 @@ test("the header is one row at every width, with a very long name", async ({
       for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 844 });
         await expect(header).toHaveCSS("height", "64px");
+        // The status and the time are read in full from 390 px.
+        if (width >= 390 && conversationId === longest) {
+          const cut = await header
+            .getByText("Waiting for")
+            .evaluateAll((words) =>
+              words
+                .map((word) => word.closest(".truncate") ?? word)
+                .filter((line) => line.scrollWidth > line.clientWidth + 1)
+                .map((line) => line.textContent),
+            );
+          expect({ width, cut }).toEqual({ width, cut: [] });
+        }
         const { overflows, outside } = await header.evaluate((element) => {
           const box = element.getBoundingClientRect();
           return {
@@ -378,5 +392,46 @@ test("waiting customers come first, and no row moves under the pointer", async (
     await expect.poll(names).toEqual(["سارة", "Omar", "مؤسسة", "Lina"]);
     await expect(update).toHaveCount(0);
     await expect(list.getByRole("link").first()).toBeFocused();
+  });
+});
+
+// The click leaves the focus on the row. That alone must not hide who waits.
+test("a new waiting customer comes to the top while a conversation is read", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(DESKTOP);
+  await withWorkspace(page, "reading", async ({ id, agentId, routes }) => {
+    await seedInboxQueue({ workspaceId: id, agentId });
+    await page.goto(localized(routes.inbox.index));
+    const rows = page
+      .getByRole("list", { name: "Conversations" })
+      .getByRole("link");
+    await expect(rows).toHaveCount(4, { timeout: 20_000 });
+    await rows.nth(2).click();
+    await page.getByRole("log").hover();
+    await seedContactConversation({
+      workspaceId: id,
+      agentId,
+      name: "Huda Customer",
+      phone: "+966507654321",
+      email: "huda@example.com",
+    });
+    await expect(rows).toHaveCount(5, { timeout: 40_000 });
+    // The newest of the three waiting.
+    await expect(rows.nth(2)).toContainText("Huda Customer");
+    await expect(
+      page.getByRole("button", { name: "Update the order" }),
+    ).toHaveCount(0);
+  });
+});
+
+test("an empty waiting view says when customers appear there", async ({
+  page,
+}) => {
+  await withWorkspace(page, "empty", async ({ routes }) => {
+    await page.goto(localized(routes.inbox.index));
+    await page.getByRole("button", { name: /^Waiting for human/ }).click();
+    await expect(page.getByText("Nothing waiting for you")).toBeVisible();
   });
 });

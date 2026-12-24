@@ -1,3 +1,5 @@
+import * as z from "zod";
+
 import { isAppointmentNotice } from "./state";
 
 export interface AnswerSource {
@@ -53,14 +55,19 @@ export function answerSourcesOf(message: AnswerMessage): AnswerSource[] | null {
   return [...passages, ...pages];
 }
 
-function webPagesOf(metadata: unknown): { url: string; title: string }[] {
-  const stored = (metadata as { webSources?: unknown } | null)?.webSources;
-  if (!Array.isArray(stored)) return [];
-  return stored.flatMap((entry: unknown) => {
-    const { url, title } = (entry ?? {}) as { url?: unknown; title?: unknown };
-    if (typeof url !== "string" || !URL.canParse(url)) return [];
-    // The page is linked, so only web addresses.
-    if (!/^https?:$/.test(new URL(url).protocol)) return [];
-    return [{ url, title: typeof title === "string" ? title.trim() : "" }];
+/** One cited page, as the chat service stores it. */
+const webSourceSchema = z.object({
+  // The page is linked, so only web addresses.
+  url: z.url({ protocol: /^https?$/ }),
+  title: z.string().trim().catch(""),
+});
+const webSourcesSchema = z.object({ webSources: z.array(z.unknown()) });
+
+function webPagesOf(metadata: unknown): z.infer<typeof webSourceSchema>[] {
+  const stored = webSourcesSchema.safeParse(metadata);
+  if (!stored.success) return [];
+  return stored.data.webSources.flatMap((entry) => {
+    const page = webSourceSchema.safeParse(entry);
+    return page.success ? [page.data] : [];
   });
 }

@@ -159,7 +159,7 @@ export function ThreadHeader({
             ref={titleRef}
             tabIndex={-1}
             dir="auto"
-            className="min-w-0 truncate text-[1.0625rem] leading-normal font-semibold outline-none lg:text-xl"
+            className="type-title min-w-0 truncate outline-none"
           >
             {name}
           </h2>
@@ -176,7 +176,11 @@ export function ThreadHeader({
         <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
           <HandlingStatus
             status={conversation.status}
-            className="max-w-full shrink-0 text-xs"
+            className={cn(
+              "max-w-full shrink-0 text-xs",
+              // The word and the time need the room of the icon.
+              conversation.waitingSince && "max-[90rem]:[&>svg]:hidden",
+            )}
             detail={
               conversation.waitingSince ? (
                 <time dateTime={conversation.waitingSince}>
@@ -184,6 +188,7 @@ export function ThreadHeader({
                     conversation.waitingSince,
                     i18n.language,
                     now,
+                    "narrow",
                   )}
                 </time>
               ) : isHandledByMember ? (
@@ -195,10 +200,12 @@ export function ThreadHeader({
           >
             {conversation.waitingSince ? (
               <>
-                <span className="max-xl:hidden">
+                <span className="max-[90rem]:hidden">
                   {t("inbox.waitingSentence")}
                 </span>
-                <span className="xl:hidden">{t("inbox.handling.waiting")}</span>
+                <span className="min-[90rem]:hidden">
+                  {t("inbox.handling.waiting")}
+                </span>
               </>
             ) : undefined}
           </HandlingStatus>
@@ -234,7 +241,7 @@ export function ThreadHeader({
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
-            <span className="contents max-sm:hidden">
+            <span className="contents max-sm:hidden xl:max-[90rem]:hidden">
               {actionItems[layout.primary].icon}
             </span>
             {actionItems[layout.primary].label}
@@ -250,7 +257,9 @@ export function ThreadHeader({
             disabled={busy}
             onClick={actionItems[key].run}
           >
-            {actionItems[key].icon}
+            <span className="contents max-[90rem]:hidden">
+              {actionItems[key].icon}
+            </span>
             {actionItems[key].label}
           </Button>
         ))}

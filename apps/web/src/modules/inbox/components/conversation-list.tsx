@@ -151,7 +151,9 @@ export function ConversationList({
     [query.data],
   );
   const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
-  // While the pointer or the focus is in the list, no row changes place (#1058).
+  // No row changes place while the pointer or the keyboard is in the list
+  // (#1058). The focus a click leaves on a row does not count: the teammate
+  // reads the conversation, and a new waiting customer must show at once.
   const [hasPointer, setHasPointer] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
   const { rows, isStale, release } = useHeldOrder(latestRows, {
@@ -429,10 +431,8 @@ export function ConversationList({
         className="relative min-h-0 flex-1 overflow-y-auto"
         onPointerEnter={() => setHasPointer(true)}
         onPointerLeave={() => setHasPointer(false)}
-        onFocus={() => setHasFocus(true)}
-        onBlur={(event) =>
-          setHasFocus(event.currentTarget.contains(event.relatedTarget))
-        }
+        onFocus={(event) => setHasFocus(event.target.matches(":focus-visible"))}
+        onBlur={() => setHasFocus(false)}
       >
         {query.isError ? (
           <Notice

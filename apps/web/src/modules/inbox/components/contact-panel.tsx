@@ -122,6 +122,15 @@ function ContactDetails({
           conversation={conversation}
           canManage={canManage}
         />
+        {conversation.channel === "chatwoot" ? (
+          <p className="text-muted-foreground text-sm">
+            {t("inbox.chatwootHint")}
+          </p>
+        ) : conversation.status === "escalated" ? (
+          <p className="text-muted-foreground text-sm">
+            {t("inbox.externalHint")}
+          </p>
+        ) : null}
         <SlaBadge sla={conversation.sla} detailed />
         {conversation.procedure ? (
           <ProcedureBadge procedure={conversation.procedure} />
