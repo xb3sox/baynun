@@ -107,6 +107,7 @@ export const CLAIM_PATTERNS: Record<ClaimFlag, RegExp> = {
   hasCustomerProof:
     /trusted by|testimonial|customers say|\d[\d,]*\+? (?:businesses|companies|customers)|يثق ب|عملاؤنا يقولون|شهادات العملاء/i,
   dataResidency:
-    /\b(?:is|are) hosted (?:in|inside|within)\b|\bhosted in (?:Saudi Arabia|the Kingdom|KSA)\b|\bDammam\b|تُستضاف[^.؟\n]*(?:داخل|في) (?:المملكة|السعودية)|مستضافة (?:داخل|في) (?:المملكة|السعودية)|الدمام|\|\s*(?:Saudi Arabia|KSA|السعودية)[^|\n]*\|\s*$/im,
-  orderStatusLive: /\border status\b|حالة (?:ال)?طلب/i,
+    /\b(?:is|are) hosted (?:in|inside|within)\b|\bhosted in (?:Saudi Arabia|the Kingdom|KSA)\b|\b(?:stored|kept|resides?) (?:in|inside|within) (?:Saudi Arabia|the Kingdom|KSA)\b|\bDammam\b|(?:تُ?ستضاف|تُ?خزَّ?ن|تُ?حفظ|مخزنة|محفوظة)[^.؟\n]*(?:داخل|في) (?:المملكة|السعودية)|مستضافة (?:داخل|في) (?:المملكة|السعودية)|الدمام|\|\s*(?:Saudi Arabia|KSA|السعودية)[^|\n]*\|\s*$/im,
+  orderStatusLive:
+    /\border (?:status|lookup|tracking)\b|(?:حالة|تتبع) (?:ال)?طلب/i,
 };

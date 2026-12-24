@@ -316,6 +316,9 @@ describe("hosting location in runbooks (#1034)", () => {
   it.each([
     "- **EN:** Primary data is hosted in Saudi Arabia. Providers that process\n  data outside the Kingdom are listed on our sub-processors page.",
     "- **EN:** Primary data is hosted in\n  Saudi Arabia.",
+    "- **EN:** Your data is stored in Saudi Arabia.",
+    "- **AR:** تستضاف بياناتك في السعودية.",
+    "- **AR:** بياناتك مخزنة داخل المملكة.",
     "- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون\n  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين.",
   ])("fails on the old support answer: %s", (answer) => {
     expect(hostingClaims(answer)).toHaveLength(1);
