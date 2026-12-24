@@ -2,6 +2,8 @@ import { findPlanById } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { getShownFeatures } from "~/modules/billing/pricing/plans";
+
 import type { BillingPlan } from "@workspace/billing";
 
 export const FeaturesList = ({ planId }: { planId: BillingPlan }) => {
@@ -15,7 +17,7 @@ export const FeaturesList = ({ planId }: { planId: BillingPlan }) => {
 
   return (
     <div className="grid grid-cols-2 gap-2">
-      {plan.features.map((feature) => {
+      {getShownFeatures(plan.features).map((feature) => {
         const featureKey = `feature.${feature
           .toLowerCase()
           .replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
