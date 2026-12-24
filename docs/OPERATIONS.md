@@ -262,3 +262,13 @@ The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a buil
 - **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
 - **Business hours:** it is sent at any hour. There is no setting to turn it off.
 - **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).
+
+## 9. Welcome email
+
+Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the worker.
+
+- **When:** once per person, when their email address is first confirmed. Google, magic link and one-time code confirm it at sign-up.
+- **Once:** an unconfirmed sign-up leaves a `verification` row, `welcome-email:<user id>`, for 30 days. The confirmation that deletes the row sends the email, so requests at the same moment send one.
+- **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
+- **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
+- **Needs:** email configured. The link uses `URL`, else the address of the request.
