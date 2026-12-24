@@ -392,7 +392,7 @@ Coordinate the two recovery points. Rows point at object keys: a database newer 
 
 What is wired today (checked in code):
 
-- **PostHog** is the only active monitoring provider (`packages/monitoring/web/src/providers/index.ts` and `server.ts` export PostHog). It captures unhandled browser errors and rejections, Next.js server request errors (`apps/web/instrumentation.ts` → `onRequestError`) and API exceptions that the error handler maps to a 5xx (`packages/api/src/utils/on-error.ts`); a route that returns a 5xx response itself is not captured.
+- **PostHog** is the only active monitoring provider (`packages/monitoring/web/src/providers/index.ts` and `server.ts` export PostHog). It captures unhandled browser errors and rejections, Next.js server request errors (`apps/web/instrumentation.ts` → `onRequestError`) and API exceptions that the error handler maps to a 5xx (`packages/api/src/utils/on-error.ts`); a route that returns a 5xx response itself is not captured. Reports hold the error type and stack, never the message ([what is sent](../PRIVACY_AND_DATA_LIFECYCLE.md#21-product-analytics-and-error-reports)): read the message in the logs.
 - It is **off when `NEXT_PUBLIC_POSTHOG_KEY` is unset or empty** (made optional in #249). The production guard does not check it, so a deployment without the key starts normally and reports nothing. That is why G8 is a manual gate.
 - `NEXT_PUBLIC_POSTHOG_HOST` defaults to `https://us.i.posthog.com`; set it to the region the owner chooses (EU or self-hosted may matter for data residency, #135). It is a `NEXT_PUBLIC_` value, so it is baked in at **build** time as well as read at runtime: set both before `next build`.
 - **Sentry** code exists in `packages/monitoring/web/src/providers/sentry/` but is not selected, and its variables are not in `turbo.json`. Using Sentry instead of PostHog is a code change (switch the provider exports and add `NEXT_PUBLIC_SENTRY_DSN` to `turbo.json`), not a setting.
@@ -400,7 +400,7 @@ What is wired today (checked in code):
 
 Pass evidence for G8 (links or screenshots from PostHog error tracking):
 
-1. **Browser:** from the console on a staging page, `setTimeout(() => { throw new Error("go-live G8 test") })`.
+1. **Browser:** from the console on a staging page, `setTimeout(() => { throw new RangeError("go-live G8 test") })`, after accepting analytics cookies. It shows up as `RangeError` with the message removed.
 2. **Server:** an API exception on staging. There is no test-error route; the simplest trigger is during the restore drill (G5) or a planned maintenance window on staging: make the database unreachable for a moment and call a database-backed route such as `GET /api/widget/<agentId>/config`, which then fails with a 500 through the API error handler.
 3. **Worker:** a worker error on staging, for example a Moyasar reconciliation pass with a revoked test key in staging, or a database outage as in step 2 (the worker logs `Baynun worker loop crashed` or a pass failure). The exception shows up in PostHog with `service: worker` and no message bodies, tokens or customer data.
 4. **Alert:** a PostHog alert on new errors or error spikes, routed to a human.
