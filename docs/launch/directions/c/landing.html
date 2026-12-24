@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك</title>
+<meta name="description" content="وكيل ذكي على موقعك يجيب عملاءك من المعلومات التي أضفتها، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد. وفريقك يؤكد كل موعد ويتابع مع العميل.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap">
+<style>
+/* Grey block = the customer. Thin outline = the agent. Solid black = someone on the team.
+   Brick = something waits for a person. It fills the team's side twice, in the opening and where
+   a customer asks for a person; elsewhere it is only the seam or an edge, and the page rests on white.
+   A line that crosses the seam keeps its height: grey before the seam, white after it. */
+:root {
+  --ink: #111111;
+  --ink-2: #565654;
+  --paper: #ffffff;
+  --shell: #f5f5f3;
+  --block: #eaeae7;
+  --line: #d9d9d6;
+  --edge: #82827f;
+  --brick: #cc3719;
+  --on-brick: #ffffff;
+  --pad: clamp(20px, 5vw, 72px);
+  --in: 28px;
+  --round: 24px;
+  --h: clamp(54px, min(5.2vw, 9.4svh), 104px);
+  /* The seam sits in the word space after «ويضع أمامك» (6.53em wide) */
+  --seam: calc(var(--pad) + 6.7 * var(--h));
+  --font: "Alexandria", "Readex Pro", "Segoe UI", Tahoma, "Geeza Pro", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1, h2, h3 { font-weight: 800; text-wrap: balance; }
+a { color: inherit; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+b { font-weight: 700; }
+bdi { white-space: nowrap; }
+svg { display: block; flex: none; }
+.ico { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.skip { position: absolute; inset-block-start: -100px; inset-inline-start: 16px; z-index: 9; background: var(--ink); color: #fff; padding: 12px 20px; }
+.skip:focus { inset-block-start: 16px; }
+#main:focus { outline: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-block-size: 56px; padding: 6px 30px; background: var(--ink); color: #fff; font-weight: 700; font-size: 18px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s; }
+.btn:hover { background: #3a3a38; }
+/* A button inside an example is part of the picture: no hover, not a call to action */
+.mock { display: inline-flex; align-items: center; justify-content: center; min-block-size: 46px; padding: 4px 22px; border: 1px solid var(--edge); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.btn-line { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.btn-line:hover { background: var(--ink); color: #fff; }
+.link { display: inline-flex; align-items: center; gap: 10px; min-block-size: 48px; font-weight: 600; text-decoration: underline; white-space: nowrap; }
+.link:hover { text-decoration-thickness: 3px; }
+.eg { color: var(--ink-2); font-size: 15px; font-weight: 400; white-space: nowrap; }
+
+/* ---------- Header ---------- */
+.head { display: flex; align-items: center; gap: clamp(20px, 3vw, 44px); min-block-size: 80px; padding-inline: var(--pad); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-block-size: 44px; font-weight: 700; font-size: 24px; line-height: 1; text-decoration: none; }
+.brand svg { inline-size: 36px; block-size: 36px; }
+.head nav, .head-b { display: flex; align-items: center; gap: clamp(14px, 2vw, 30px); white-space: nowrap; }
+.head-b { margin-inline-start: auto; }
+.head nav a, .head-b a:not(.btn) { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 16px; font-weight: 500; text-decoration: none; }
+.head a:not(.btn):not(.brand):hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.head .btn { min-block-size: 46px; padding-inline: 22px; font-size: 16px; }
+.head-m { display: none; }
+.menu summary { display: grid; place-items: center; inline-size: 48px; block-size: 48px; cursor: pointer; list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary .ico { inline-size: 26px; block-size: 26px; }
+.menu ul { position: absolute; z-index: 5; inset-block-start: 62px; inset-inline: 0; padding: 8px var(--pad) 28px; background: #fff; border-block-end: 2px solid var(--ink); }
+.menu ul a { display: flex; align-items: center; min-block-size: 56px; font-weight: 600; font-size: 20px; text-decoration: none; border-block-end: 1px solid var(--line); }
+.menu[open] .m-open, .menu:not([open]) :is(.m-close, ul) { display: none; }
+
+/* ---------- The seam: white on one side, brick on the other ---------- */
+.seam { position: relative; isolation: isolate; display: grid; grid-template-columns: var(--seam) minmax(0, 1fr); }
+.seam::before { content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline: var(--seam) 0; background: var(--brick); }
+.w { padding-inline-start: var(--pad); }
+.t { padding-inline: var(--in) var(--pad); color: var(--on-brick); }
+
+/* One customer line and what it becomes */
+.cross { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 8px; }
+.cross > li, .pass { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.said { margin-inline-start: var(--pad); padding: 14px var(--in); background: var(--block); border-start-start-radius: var(--round); }
+.got { margin-inline: -1px var(--pad); padding: 14px var(--in); background: #fff; color: var(--ink); }
+
+/* ---------- Opening ---------- */
+h1 { display: grid; grid-template-columns: var(--seam) minmax(0, 1fr); padding-block-start: clamp(20px, 5svh, 56px); font-size: var(--h); line-height: 1.26; }
+h1 span { white-space: nowrap; }
+h1 .l1 { grid-column: 1 / -1; padding-inline-start: var(--pad); padding-block-end: .35em; }
+h1 .l2 { padding-inline-start: var(--pad); padding-block: .12em .14em; }
+h1 .l3 { padding-inline-start: var(--in); padding-block: .12em .14em; background: var(--brick); color: var(--on-brick); }
+.pic-h { display: flex; align-items: baseline; gap: 14px; padding-block: 8px 12px; line-height: 1.6; }
+.pic-h b, .pic-h h2 { font-weight: 700; font-size: 21px; line-height: 1.6; }
+.pic { padding-block-end: 22px; }
+.pic .cross > li { min-block-size: clamp(52px, 7svh, 76px); }
+.pic .said, .pic .got { display: flex; align-items: center; padding-block: 10px; line-height: 1.6; }
+.pic .said { font-size: clamp(15.5px, 1.3vw, 20px); }
+.pic .said i { flex: none; min-inline-size: 2.9em; font-style: normal; color: var(--ink-2); }
+.pic .got { gap: 16px; font-size: clamp(16px, 1.36vw, 21px); }
+.pic .got b { flex: 0 0 19em; font-weight: 800; white-space: nowrap; }
+.pic .got span { font-weight: 500; white-space: nowrap; }
+.say { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px clamp(40px, 6vw, 96px); padding: clamp(20px, 3.4svh, 36px) var(--pad) 0; }
+.say p { max-inline-size: 46em; font-size: clamp(16px, 1.25vw, 19px); line-height: 1.75; text-wrap: pretty; }
+.say .short { display: none; }
+.act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px clamp(14px, 2vw, 28px); }
+
+/* ---------- Sections ---------- */
+h2 { font-size: clamp(32px, 3.6vw, 64px); line-height: 1.45; }
+.body { font-size: clamp(17px, 1.4vw, 21px); line-height: 1.75; text-wrap: pretty; }
+.chat { display: flex; flex-direction: column; gap: 16px; font-size: clamp(17px, 1.5vw, 23px); line-height: 1.7; }
+.cust { align-self: flex-start; padding: 16px var(--in); background: var(--block); border-start-start-radius: var(--round); }
+.agent { align-self: flex-end; border: 1px solid var(--edge); background: var(--paper); padding: 16px 26px; }
+.pill { display: inline-flex; align-items: center; gap: 10px; min-block-size: 40px; margin-block-start: 14px; padding-block: 4px; padding-inline: 18px 20px; border: 1px solid var(--edge); border-radius: 22px; font-size: 16px; font-weight: 600; line-height: 1.5; }
+
+/* 1. Nothing waits here, so nothing is brick */
+.one { padding: clamp(104px, 11vw, 176px) var(--pad) clamp(56px, 6.5vw, 104px); }
+.one-b { display: grid; grid-template: "text chat" 1fr "kept chat" auto / minmax(0, 4fr) minmax(0, 8fr); gap: 32px 0; margin-block-start: clamp(32px, 4vw, 60px); }
+.one .body { grid-area: text; padding-inline-end: clamp(40px, 6vw, 96px); }
+.one .chat { grid-area: chat; font-size: clamp(18px, 1.75vw, 28px); }
+.first { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.one .agent { max-inline-size: 90%; padding: 24px 32px 28px; }
+.kept { grid-area: kept; align-self: end; display: flex; align-items: center; gap: 14px; margin-inline-end: clamp(20px, 3vw, 48px); padding-block: 18px 0; border-block-start: 1px solid var(--ink); font-size: clamp(17px, 1.3vw, 20px); font-weight: 600; line-height: 1.6; }
+
+/* 2. One message, two rows. The seam is a line here: nobody is kept waiting in the chat */
+.two { --k: clamp(32px, 3.6vw, 64px); --seam: calc(var(--pad) + 10.05 * var(--k)); padding-block: clamp(56px, 6.5vw, 104px); }
+.two::before { display: none; }
+.two > h2 { grid-column: 1 / -1; padding-inline: var(--pad); font-size: var(--k); }
+.two .body { grid-column: 1 / -1; max-inline-size: calc(2 * var(--pad) + 36em); padding-block-start: 12px; padding-inline: var(--pad); text-wrap: balance; }
+.two .eg { grid-column: 1; padding-block: clamp(28px, 3.4vw, 52px) 14px; }
+/* One message, and each sentence stands level with the row it becomes */
+.two .pass { grid-template-rows: auto auto; }
+.two .said { grid-row: span 2; display: grid; grid-template-rows: subgrid; padding: 0 var(--in); font-size: clamp(20px, 2vw, 34px); line-height: 1.7; }
+.two .said span { align-self: center; padding-block: 16px; text-wrap: balance; }
+.two .got { grid-column: 2; margin-inline-start: 0; padding: 26px var(--in); background: var(--shell); border-inline-start: 8px solid var(--brick); }
+.two .got + .got { box-shadow: inset 0 1px 0 var(--line); }
+.two h3 { font-size: clamp(21px, 1.7vw, 28px); line-height: 1.5; }
+.fact { font-size: clamp(18px, 1.4vw, 22px); font-weight: 500; }
+.check { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-block-start: 14px; }
+.check p { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--ink-2); }
+.check .mock { background: #fff; min-inline-size: 116px; }
+.two .reply { padding-block-start: 16px; padding-inline: calc(var(--pad) + 40px) 24px; }
+.two .reply .agent { font-size: clamp(17px, 1.3vw, 20px); }
+
+/* 3. The chat goes down, reaches the team, and the team answers back across the seam */
+.three { --seam: 61%; padding-block-start: clamp(56px, 6.5vw, 104px); }
+.three::before { display: none; }
+.three > h2 { grid-column: 1 / -1; padding-inline: var(--pad); }
+.three > .chat { margin-block-start: clamp(28px, 3.4vw, 52px); padding-inline-start: var(--pad); padding-block-end: 28px; }
+.three .chat .cust, .three .chat .agent { max-inline-size: 86%; }
+.three .chat .agent, .three .first { margin-inline-end: 40px; }
+.three > .body { margin-block-start: clamp(28px, 3.4vw, 52px); padding-inline: var(--in) var(--pad); }
+.turn { grid-column: 1 / -1; padding-block: 40px; row-gap: 0; }
+.turn .said { display: flex; align-items: center; font-weight: 700; font-size: clamp(24px, 2.3vw, 36px); line-height: 1.5; }
+.turn .got { padding-block: 20px; }
+.turn .got h3 { font-size: clamp(22px, 1.9vw, 30px); line-height: 1.5; }
+.turn .stop { padding-block-start: 14px; font-size: 17px; color: var(--ink-2); }
+.turn .whole { padding-block-start: 14px; font-size: 18px; font-weight: 500; }
+.team { grid-column: 1 / -1; justify-self: end; margin-block-start: 36px; margin-inline: var(--pad); padding: 28px 32px; background: var(--ink); color: #fff; font-size: clamp(19px, 1.95vw, 32px); line-height: 1.7; text-wrap: balance; }
+
+/* 4. The question drops into the team's record, edge to edge, and only its edge is brick */
+.four { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 clamp(40px, 6vw, 104px); padding: clamp(104px, 11vw, 176px) var(--pad) clamp(56px, 6.5vw, 104px); }
+.four h2 span { display: block; text-wrap: balance; }
+.four .body { margin-block-start: 16px; }
+.four .chat { gap: 16px; }
+.four .agent { margin-inline-start: 40px; }
+.four .cust { font-size: clamp(20px, 2vw, 34px); font-weight: 700; line-height: 1.5; }
+.rec { margin-block-start: 24px; border: 1px solid var(--edge); border-inline-start: 8px solid var(--brick); }
+.rec-h { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 24px; padding: 22px var(--in); }
+.rec-h h3 { font-size: clamp(21px, 1.7vw, 28px); line-height: 1.5; }
+.rec-h .fact { grid-row: 2; }
+.times { color: var(--ink-2); font-size: 16px; }
+.add { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding: 18px var(--in); border-block-start: 1px solid var(--line); background: var(--shell); }
+.add p { font-size: clamp(17px, 1.3vw, 20px); }
+.add .mock { background: #fff; }
+
+/* ---------- Prices ---------- */
+.pricing { padding: clamp(88px, 10vw, 152px) var(--pad) clamp(64px, 7vw, 104px); }
+.pricing .note { margin-block-start: 10px; font-size: 18px; }
+.plans { margin-block-start: clamp(36px, 4.4vw, 64px); }
+.plans > li { display: grid; grid-template-columns: 1.1fr 1.3fr 1.7fr auto; align-items: center; gap: 12px 40px; padding-block: 24px; border-block-start: 1px solid var(--ink); }
+.plans > li:last-child { border-block-end: 1px solid var(--ink); }
+.plans h3 { font-size: clamp(24px, 2.1vw, 34px); }
+.plans li li { font-size: 18px; }
+.price { display: flex; align-items: baseline; gap: 14px; }
+.price b { font-weight: 800; font-size: clamp(56px, 5.6vw, 96px); line-height: 1.1; }
+.price span { font-size: 18px; white-space: nowrap; }
+.all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 36px; margin-block-start: 26px; font-size: 18px; }
+.all h3 { font-size: 20px; }
+.all li { display: flex; align-items: center; gap: 10px; }
+.all ul { display: flex; flex-wrap: wrap; gap: 8px 32px; }
+
+/* ---------- Questions ---------- */
+.faq { display: grid; grid-template-columns: minmax(0, 36%) minmax(0, 1fr); gap: 32px clamp(32px, 5vw, 72px); padding: clamp(64px, 7vw, 104px) var(--pad) clamp(96px, 11vw, 168px); }
+.faq summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-block-size: 88px; cursor: pointer; list-style: none; font-weight: 700; font-size: clamp(20px, 1.8vw, 27px); line-height: 1.5; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq details { border-block-end: 1px solid var(--ink); }
+.faq summary .ico { inline-size: 28px; block-size: 28px; }
+.faq details[open] .v { display: none; }
+.faq details p { max-inline-size: 36em; padding-block-end: 30px; font-size: 18px; text-wrap: pretty; }
+
+/* ---------- Your turn to write: the customer's block, at page size ---------- */
+.end { padding: clamp(88px, 9vw, 144px) var(--pad); background: var(--block); border-start-start-radius: clamp(64px, 11vw, 176px); }
+.end h2 { max-inline-size: 21em; font-size: clamp(28px, 3.6vw, 64px); line-height: 1.55; text-wrap: pretty; }
+.end .btn { margin-block-start: 36px; }
+
+.foot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px 40px; padding: 48px var(--pad); }
+.foot p { margin-block-start: 8px; font-size: 16px; }
+.foot ul { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.foot li a { display: inline-flex; align-items: center; min-block-size: 44px; min-inline-size: 44px; font-size: 16px; text-decoration: none; }
+.foot li a:hover { text-decoration: underline; }
+
+/* ---------- Motion: a line passes the seam and turns white ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .pic .got { animation: pass .55s cubic-bezier(.3, .7, .1, 1) both; animation-delay: calc(.35s + var(--n, 0) * .22s); }
+  .cross > :nth-child(2) { --n: 1; }
+  .cross > :nth-child(3) { --n: 2; }
+  .cross > :nth-child(4) { --n: 3; }
+  @supports (animation-timeline: view()) {
+    .turn .got { animation: pass linear both; animation-timeline: view(); animation-range: entry 60% cover 34%; }
+    .team { animation: back linear both; animation-timeline: view(); animation-range: entry 60% cover 34%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+@keyframes pass { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes back { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* The four rows keep one height on small laptops too */
+@media (min-width: 1121px) and (max-width: 1250px) { .pic .said { padding-inline: 20px; font-size: 15px; } .pic .said i { min-inline-size: 2.6em; } }
+
+/* ---------- Low laptops: the invite stays on the first screen ---------- */
+@media (min-width: 1121px) and (max-height: 800px) { h1 { padding-block-start: 14px; } .say { padding-block-start: 20px; } }
+
+/* ---------- Narrower screens ---------- */
+@media (max-width: 1120px) {
+  :root { --h: 5.4vw; --in: 22px; }
+  .head { justify-content: space-between; min-block-size: 64px; }
+  .head nav, .head-b { display: none; }
+  .head-m { display: flex; align-items: center; gap: 6px; margin-inline-end: -10px; }
+  .head-m .btn { min-block-size: 44px; padding-inline: 18px; }
+  h1 { padding-block-start: 28px; }
+  .one-b { grid-template: "text" "chat" "kept" / minmax(0, 1fr); gap: 24px; }
+  .one .body { padding: 0; }
+  .kept { margin: 0; }
+  .two { --k: 5vw; }
+  .four { grid-template-columns: 1fr; }
+  .four .chat { margin-block-start: 32px; }
+  .three { --seam: 56%; }
+  .three > .body { grid-row: 2; grid-column: 1 / -1; padding-inline: var(--pad); margin-block-start: 12px; }
+  .three > .chat { grid-column: 1 / -1; padding-inline-end: var(--pad); }
+  .three .chat .agent, .three .first { margin-inline-end: 0; }
+  .plans > li { grid-template-columns: 1fr 1fr; }
+  .plans .btn { justify-self: end; }
+  .faq { display: block; }
+  .faq h2 { margin-block-end: 16px; }
+  .foot { grid-template-columns: 1fr; }
+}
+@media (min-width: 961px) and (max-width: 1120px) { .act { flex-direction: column; align-items: flex-start; } }
+@media (max-width: 960px) {
+  .pic .got { display: block; align-content: center; }
+  .pic .got b, .pic .got span { display: block; white-space: normal; }
+  .say { grid-template-columns: 1fr; gap: 18px; }
+  .say p { font-size: 18px; }
+}
+@media (max-width: 680px) {
+  :root { --seam: 46.5%; --in: 12px; --round: 18px; }
+  .head { min-block-size: 58px; }
+  h1 { display: block; font-size: min(9.6vw, 45px); line-height: 1.45; padding: 4px 0 0; }
+  h1 .l1, h1 .l2, h1 .l3 { display: block; padding-inline: var(--pad); }
+  h1 .l1 { padding-block: 0; }
+  h1 .l2 { padding-block: 0 .1em; }
+  h1 .l1 span { display: block; margin-block-start: .17em; }
+  h1 .l3 { padding-block: .02em .08em; background: var(--brick); color: var(--on-brick); }
+  .pic-h { padding-block: 4px 7px; }
+  .pic-h b, .pic-h h2 { font-size: 15px; }
+  .pic-h.w b { display: none; }
+  .pic .eg { font-size: 13px; }
+  .cross { row-gap: 6px; }
+  .pic { padding-block-end: 10px; }
+  .pic .said .v { display: none; }
+  .pic .cross > li { min-block-size: 0; }
+  .pic .said, .pic .got { font-size: 14px; line-height: 1.6; padding-block: 9px; }
+  .pic .said { display: block; align-content: center; }
+  .pic .said i { display: block; font-size: 13px; line-height: 1.5; }
+  .got { margin-inline-end: 0; }
+  .say p.long { display: none; }
+  .say { gap: 12px; padding-block-start: 12px; }
+  .say .short { display: block; font-size: 16.5px; line-height: 1.7; }
+  .act .btn { flex: 1; padding-inline: 16px; }
+  .first { flex-direction: column-reverse; gap: 8px; }
+  .cust { padding-inline: 18px; }
+  .agent { padding: 14px 18px; }
+  .one .cust, .three .chat .cust { max-inline-size: 94%; }
+  .one .agent { max-inline-size: 94%; padding: 16px 20px 20px; }
+  .one-b { margin-block-start: 12px; }
+  .two { display: block; }
+  .two > h2 { font-size: min(8.4vw, 38px); }
+  .two h2 span { display: block; }
+  .two .eg { padding-block: 24px 8px; }
+  /* The seam turns: the message sits on top of what it becomes */
+  .two .pass { display: block; }
+  .two .said { display: block; margin-inline: var(--pad); padding: 18px 20px 20px; }
+  .two .said span { padding: 0; }
+  .two .got { margin-inline: var(--pad); padding: 18px 16px 20px; }
+  .two .reply { padding-inline: calc(var(--pad) + 21px) var(--pad); }
+  .turn { padding-block: 24px; }
+  .turn .said { font-size: 20px; }
+  .turn .got { padding-block: 14px; }
+  .turn .got h3 { font-size: 17px; }
+  .turn .stop, .turn .whole { font-size: 15px; line-height: 1.65; }
+  .turn .stop { padding-inline-end: 12px; }
+  .team { margin-inline: 0; margin-inline-start: var(--pad); margin-block-start: 24px; padding: 18px 20px; }
+  .four .agent { margin-inline-start: 21px; }
+  .rec-h, .add { padding-inline: 16px; }
+  .add .mock { inline-size: 100%; }
+  .plans > li { grid-template-columns: 1fr auto; gap: 10px 16px; padding-block: 22px; }
+  .plans > li > ul { grid-row: 3; grid-column: 1; }
+  .plans h3 { grid-column: 1 / -1; font-size: 26px; }
+  .price { grid-column: 1 / -1; grid-row: 2; }
+  .plans .btn { grid-row: 3; align-self: end; padding-inline: 20px; font-size: 17px; min-block-size: 52px; }
+  .end .btn { inline-size: 100%; }
+}
+@media (max-width: 359px) { .head { gap: 8px; } .head-m { gap: 0; margin-inline-end: -8px; } .head-m .btn { padding-inline: 12px; font-size: 15px; } .brand { font-size: 21px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">انتقل إلى المحتوى</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="10 10 80 80"><path fill="var(--ink)" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="var(--brick)" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13l2-8h12l2 8v6H4zM4 13h5l1 3h4l1-3h5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5.500l3.500 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+</svg>
+<header class="head">
+  <a class="brand" href="#"><svg aria-hidden="true"><use href="#mark"/></svg>بينون</a>
+  <nav aria-label="التنقل الرئيسي"><a href="#how">كيف يعمل</a><a href="#pricing">الأسعار</a><a href="#faq">الأسئلة الشائعة</a><a href="#">تواصل معنا</a></nav>
+  <div class="head-b"><a href="#" lang="en" dir="ltr">English</a><a href="#">تسجيل الدخول</a><a class="btn" href="#">اطلب دعوة للانضمام</a></div>
+  <div class="head-m">
+    <a class="btn" href="#">اطلب دعوة</a>
+    <details class="menu"><summary aria-label="القائمة"><svg class="ico m-open" aria-hidden="true"><use href="#i-menu"/></svg><svg class="ico m-close" aria-hidden="true"><use href="#i-x"/></svg></summary>
+      <ul><li><a href="#how">كيف يعمل</a></li><li><a href="#pricing">الأسعار</a></li><li><a href="#faq">الأسئلة الشائعة</a></li><li><a href="#">تواصل معنا</a></li><li><a href="#">تسجيل الدخول</a></li><li><a href="#" lang="en" dir="ltr" style="justify-content:flex-end">English</a></li></ul>
+    </details>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<section class="open" aria-labelledby="h1">
+  <h1 id="h1"><span class="l1">وكيل ذكي يردّ <span>على عملائك،</span></span> <span class="l2">ويضع أمامك</span> <span class="l3">ما ينتظر متابعتك</span></h1>
+  <div class="pic seam">
+    <p class="pic-h w"><b>متجر الريف</b><span class="eg">مثال توضيحي</span></p>
+    <div class="pic-h t"><h2>بانتظار متابعتك</h2></div>
+    <ol class="cross">
+      <li><p class="said"><i>سارة</i><span>أبي <b>أكلم موظف</b></span></p><p class="got"><b>بانتظار أحد من الفريق</b><span>سارة</span></p></li>
+      <li><p class="said"><i class="v">زائر</i><span><b>عندكم تغليف هدايا؟</b></span></p><p class="got"><b>أسئلة لم يجد وكيلك إجابتها</b><span>عندكم تغليف هدايا؟</span></p></li>
+      <li><p class="said"><i class="v">ريم</i><span>أبي موعد <b>قياس عباية</b> <b>اليوم الساعة&nbsp;<bdi>2</bdi></b></span></p><p class="got"><b>مواعيد اليوم</b><span><bdi>2:00 م</bdi> · ريم · قياس عباية</span></p></li>
+      <li><p class="said"><i class="v">زائر</i><span>أنا <b>خالد</b>، تواصلوا معي على <b><bdi dir="ltr">05• ••• 5678</bdi></b></span></p><p class="got"><b>عملاء محتملون جدد بانتظار التواصل</b><span>خالد · <bdi dir="ltr">05• ••• 5678</bdi></span></p></li>
+    </ol>
+  </div>
+  <div class="say">
+    <p class="long">على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا إجابة، وطلبات المواعيد، والعملاء المحتملين الجدد.</p>
+    <p class="short">يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات التي أضفتها.</p>
+    <div class="act"><a class="btn" href="#">اطلب دعوة للانضمام</a><a class="link" href="#how">شاهد كيف يعمل<svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></a></div>
+  </div>
+</section>
+
+<section class="one" id="how" aria-labelledby="s1">
+  <h2 id="s1">يردّ من المعلومات التي أضفتها</h2>
+  <div class="one-b">
+    <p class="body">أضف صفحات موقعك وملفاتك والأسئلة المتكررة. يظهر اسم المصدر مع الإجابة.</p>
+    <div class="chat">
+      <div class="first"><p class="cust">كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟</p><span class="eg">مثال توضيحي</span></div>
+      <div class="agent"><p>يصلك الطلب في الرياض خلال يوم أو يومين. التوصيل بـ<bdi>20 ر.س</bdi>، ومجاني للطلبات فوق <bdi>300 ر.س</bdi>.</p><span class="pill"><svg class="ico" aria-hidden="true"><use href="#i-doc"/></svg>سياسة الشحن</span></div>
+    </div>
+    <p class="kept"><svg class="ico" aria-hidden="true"><use href="#i-inbox"/></svg>المحادثة كاملة في صندوق الوارد</p>
+  </div>
+</section>
+
+<section class="two seam" aria-labelledby="s2">
+  <h2 id="s2"><span>يسجّل طلب الموعد،</span> <span>وفريقك يؤكده</span></h2>
+  <p class="body">يسجّل الخدمة والوقت، ويحفظ الاسم ورقم الجوال إذا كتبهما العميل. لا يثبت أي موعد حتى يؤكده فريقك.</p>
+  <p class="w eg">مثال توضيحي: صالون</p>
+  <div class="pass">
+    <p class="said"><span>أبي موعد <b>قص شعر</b> يوم <b>الخميس</b> الساعة <b>4:30</b> العصر.</span> <span>اسمي <b>نورة</b> ورقمي <b><bdi dir="ltr">05• ••• 1234</bdi></b></span></p>
+    <div class="got"><h3>طلب موعد جديد</h3><p class="fact">نورة · قص شعر · الخميس <bdi>4:30 م</bdi></p><div class="check"><p><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>وقت قرأه الوكيل، راجعه مع رسالة العميل</p><span class="mock">تأكيد</span></div></div>
+    <div class="got"><h3>عميل محتمل جديد</h3><p class="fact">نورة · <bdi dir="ltr">05• ••• 1234</bdi></p></div>
+  </div>
+  <div class="reply"><p class="agent">شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا. استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</p></div>
+</section>
+
+<section class="three seam" aria-labelledby="s3">
+  <h2 id="s3">يتبع الخطوات التي كتبتها</h2>
+  <div class="chat">
+    <div class="first"><p class="cust">وصلني المقاس غلط، وأبي أرجّع القطعة.</p><span class="eg">مثال توضيحي</span></div>
+    <p class="agent">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p>
+    <p class="cust">سارة، رقم الطلب <bdi>1042</bdi>، وما استخدمته.</p>
+    <p class="agent">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p>
+  </div>
+  <p class="body">تكتب أنت ما يسأل عنه الوكيل عند طلب الإرجاع، مثل رقم الطلب وحالة المنتج. القرار يبقى لفريقك.</p>
+  <div class="turn seam">
+    <div class="pass"><p class="said">أبي أكلم موظف</p><div class="got"><h3>بانتظار أحد من الفريق</h3><p class="fact">سارة</p></div></div>
+    <p class="w stop">بانتظار رد الفريق. توقفت الردود الآلية.</p>
+    <p class="t whole">المحادثة كاملة من أول رسالة</p>
+    <p class="team">أهلًا سارة، معك فهد من المتجر. قرأت المحادثة، وسنستبدل لك المقاس.</p>
+  </div>
+</section>
+
+<section class="four" aria-labelledby="s4">
+  <div><h2 id="s4"><span>يخبر العميل حين لا يجد إجابة،</span> <span>ثم تضيفها أنت</span></h2><p class="body">الوكيل مُعدّ ليقول ذلك ويسجّل السؤال. اكتب الإجابة مرة واحدة، فتُضاف إلى المعلومات التي يردّ منها.</p></div>
+  <div>
+    <div class="chat"><div class="first"><p class="cust">عندكم تغليف هدايا؟</p><span class="eg">مثال توضيحي</span></div><p class="agent">عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</p></div>
+    <div class="rec">
+      <div class="rec-h"><h3>أسئلة بلا إجابة</h3><p class="fact">عندكم تغليف هدايا؟</p><p class="times">سُئل <bdi>4</bdi> مرات</p></div>
+      <div class="add"><p>إجابتك: <b>نعم، تغليف الهدايا بـ<bdi>15 ر.س</bdi>.</b></p><span class="mock">إضافة إلى المعرفة</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing" aria-labelledby="pr-h">
+  <h2 id="pr-h">أسعار واضحة بالريال</h2>
+  <p class="note">الأسعار بالريال قبل الضريبة.</p>
+  <ul class="plans">
+    <li><h3>المجانية</h3><ul><li><bdi>50</bdi> محادثة شهريًا</li><li>حتى عضوين في الفريق</li><li><bdi>100</bdi> رد ذكي شهريًا</li></ul><p class="price"><b>0</b><span>ر.س</span></p><a class="btn btn-line" href="#" aria-label="اطلب دعوة، الخطة المجانية">اطلب دعوة</a></li>
+    <li><h3>المبتدئة</h3><ul><li><bdi>500</bdi> محادثة شهريًا</li><li>حتى <bdi>5</bdi> أعضاء في الفريق</li></ul><p class="price"><b>149</b><span>ر.س / شهريًا</span></p><a class="btn btn-line" href="#" aria-label="اطلب دعوة، الخطة المبتدئة">اطلب دعوة</a></li>
+    <li><h3>النمو</h3><ul><li><bdi>2,000</bdi> محادثة شهريًا</li><li>حتى <bdi>15</bdi> عضوًا في الفريق</li></ul><p class="price"><b>449</b><span>ر.س / شهريًا</span></p><a class="btn btn-line" href="#" aria-label="اطلب دعوة، خطة النمو">اطلب دعوة</a></li>
+  </ul>
+  <div class="all"><h3>ما تتضمنه كل خطة</h3><ul><li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>نافذة محادثة في موقعك</li><li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>إجابات مع المصادر</li><li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>طلبات المواعيد</li></ul></div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="fq-h">
+  <h2 id="fq-h">قبل أن تبدأ</h2>
+  <div>
+    <details open><summary>هل يستطيع العميل التحدّث مع موظف؟<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>نعم، يمكنه طلب ذلك في أي وقت خلال المحادثة. تتوقف الردود الآلية، ويتابع فريقك ومعه المحادثة كاملة.</p></details>
+    <details><summary>هل يؤكد الوكيل المواعيد بنفسه؟<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>لا. يسجّل طلب الموعد، ثم يؤكده فريقك أو يغيّر وقته أو يعتذر عنه.</p></details>
+    <details><summary>ماذا لو أخطأ الوكيل؟<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>قد يخطئ. اختبره بأسئلة عملائك قبل أن تضيفه إلى موقعك، ويمكن لفريقك تولّي المحادثة في أي وقت.</p></details>
+    <details><summary>هل يعمل على واتساب أو مع منصة سلة؟<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>لا، ليس حاليًا. يعمل على موقعك، وعبر رابط محادثة ترسله إلى عملائك.</p></details>
+  </div>
+</section>
+
+<section class="end" aria-labelledby="end-h">
+  <h2 id="end-h">بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.</h2>
+  <a class="btn" href="#">اطلب دعوة للانضمام</a>
+</section>
+</main>
+<footer class="foot">
+  <div><a class="brand" href="#"><svg aria-hidden="true"><use href="#mark"/></svg>بينون</a><p>وكيل ذكي يخدم عملاءك، وفريقك يُكمل ما بدأه.</p></div>
+  <nav aria-label="روابط أسفل الصفحة"><ul><li><a href="#">سياسة الخصوصية</a></li><li><a href="#">الشروط والأحكام</a></li><li><a href="#">مركز المساعدة</a></li><li><a href="#">الأمان</a></li></ul></nav>
+</footer>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", (e) => e.target.closest("a") && (menu.open = false));
+addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; menu.firstElementChild.focus(); } });
+</script>
+</body></html>

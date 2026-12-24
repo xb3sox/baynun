@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك</title>
+<meta name="description" content="وكيل ذكي على موقعك يجيب عملاءك من المعلومات التي أضفتها، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد. وفريقك يؤكد كل موعد ويتابع مع العميل.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Markazi+Text:wght@400..700&family=Noto+Sans+Arabic:wght@400..600&family=Noto+Sans:wght@400..600&display=swap">
+<!-- Digits for the three prices only -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400..500&text=0123456789&display=swap">
+<style>
+:root {
+  --paper: #fcfdfd;
+  --margin: #e9f1ee;
+  --agent: #eff3f4;
+  --ink: #0f1718;
+  --ink-2: #4a5859;
+  --line: #d3dddb;
+  --control: #7a8a8c;
+  --green: #0e4b3b;
+  --green-tint: #d3e7df;
+  --hl: #c9e7db;
+  --ochre: #8a5200;
+  --ochre-dot: #b06e10;
+  --ochre-hl: #f7e2b8;
+
+  --text: "Markazi Text", "Noto Naskh Arabic", "Geeza Pro", "Times New Roman", serif;
+  --ui: "Noto Sans", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --num: "Newsreader", "Markazi Text", Georgia, serif;
+
+  /* The grid: the customer's side, a gap the lines cross, the team's margin */
+  --pad: 1rem;
+  --gap: 1.375rem;
+  --m: min(11.375rem, 47vw);
+  --o: 0rem;   /* how far a panel stands out of the margin column */
+  --in: .75rem; /* a panel's own padding */
+  --h2: clamp(2.375rem, 9.8vw, 3.5rem);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.75 var(--ui); }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2 { font-family: var(--text); text-wrap: balance; }
+p { text-wrap: pretty; }
+h1 { font-weight: 600; font-size: min(3.75rem, 10.7vw); line-height: 1.14; }
+h1 span { display: block; }
+h1 span span { display: inline-block; }
+h2 { font-weight: 500; font-size: var(--h2); line-height: 1.14; }
+h3 { font: 600 1rem/1.5 var(--ui); }
+a { color: inherit; text-underline-offset: .3em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+svg.i { inline-size: 1.25rem; block-size: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+bdi, .u { white-space: nowrap; }
+/* Beside the display face, figures stay in the interface face, brought down to its size */
+.big bdi, .paper .p bdi, .msg bdi { font: 400 .78em/1 var(--ui); }
+.skip { position: absolute; inset-inline-start: 1rem; inset-block-start: -4rem; z-index: 9; background: var(--green); color: #fff; padding: .75rem 1.25rem; border-radius: 8px; }
+.skip:focus { inset-block-start: 1rem; }
+
+.page { position: relative; overflow-x: clip; }
+.row { padding-inline: var(--pad); }
+section { padding-block-start: 5.5rem; }
+.body { max-inline-size: 38rem; margin-block-start: .75rem; font-size: 1.125rem; color: var(--ink-2); }
+.eg { color: var(--ink-2); font-size: .9375rem; line-height: 1.5; }
+.eg b { font-weight: 600; color: var(--ink); margin-inline-end: .4rem; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-block-size: 3.125rem; padding: .5rem 1.4rem; border-radius: 8px; border: 1px solid transparent; font: 600 1.0625rem/1.4 var(--ui); text-decoration: none; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+.btn-1 { background: var(--green); color: #fff; }
+.btn-1:hover { background: #08382b; }
+.btn-2 { border-color: var(--control); background: #fff; }
+.btn-2:hover { border-color: var(--ink); }
+.btn-inv { background: #fff; color: var(--green); }
+.btn-inv:hover { background: var(--green-tint); }
+.btn-inv:focus-visible { outline-color: #fff; }
+.btn-s { min-block-size: 2.75rem; padding-inline: 1.125rem; font-size: 1rem; }
+.lnk { display: inline-flex; align-items: center; min-block-size: 2.75rem; color: var(--green); font-weight: 600; }
+.lnk:hover { text-decoration-thickness: 2px; }
+
+/* Header */
+.brand { display: inline-flex; align-items: center; gap: .6rem; min-block-size: 2.75rem; text-decoration: none; font: 600 1.5rem/1 var(--ui); }
+.brand svg { inline-size: 2rem; block-size: 2rem; }
+.head { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-block: .5rem; }
+.head nav.wide, .head .acts { display: none; }
+.head nav a, .acts a:not(.btn) { display: inline-flex; align-items: center; min-block-size: 2.75rem; text-decoration: none; font-size: 1rem; }
+.head nav a:hover, .acts a:not(.btn):hover { text-decoration: underline; }
+.fold { margin-inline-start: auto; }
+.fold summary { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; list-style: none; cursor: pointer; border-radius: 8px; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold nav { position: absolute; inset-inline: 0; inset-block-start: 100%; background: var(--paper); border-block: 1px solid var(--line); padding: .5rem var(--pad) 1rem; }
+.fold:not([open]) nav { display: none; }
+.fold nav a { display: flex; min-block-size: 3rem; }
+.phone-cta { order: 3; }
+
+/* Opening */
+.open { padding-block-start: .5rem; }
+.lede { font-size: 1rem; line-height: 1.65; margin-block-start: .6rem; }
+.lede .long { display: none; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin-block-start: .8rem; }
+
+/* Who is speaking: the customer is outlined, the agent is filled, the team is green */
+.ask, .reply { inline-size: fit-content; max-inline-size: 100%; border-radius: 14px; padding: .5rem .9rem .55rem; font-size: 1.0625rem; line-height: 1.6; }
+.ask { background: #fff; border: 1px solid #bccac8; border-start-start-radius: 4px; }
+.reply { background: var(--agent); border-end-start-radius: 4px; }
+/* The words the team receives carry the same marker on both sides */
+mark { background: var(--hl); color: inherit; border-radius: .22em; padding-inline: .16em; margin-inline: -.03em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.hot mark { background: var(--ochre-hl); }
+
+/* The line: from the customer's words to the edge of the panel where they land */
+.lead { --c: var(--green); position: relative; flex: 1; min-inline-size: .75rem; block-size: 7px; margin-inline: .35rem calc(-1 * (var(--gap) - var(--o)) - 4px); pointer-events: none; z-index: 1; }
+.hot .lead { --c: var(--ochre-dot); }
+.lead::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: 3px; inline-size: 100%; block-size: 1px; background: var(--c); }
+.lead::after { content: ""; position: absolute; inset-inline-end: 0; inset-block-start: 0; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--c); }
+
+/* The margin holds panels from the dashboard. On a phone they run off the outer edge. */
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 36px -28px rgb(15 40 34 / .45); }
+.t { display: flex; align-items: center; gap: .5rem; font: 600 1rem/1.45 var(--ui); }
+.t svg { color: var(--green); }
+.t.hot { color: var(--ochre); }
+.t.hot svg { color: var(--ochre-dot); }
+.v { font-size: 1.0625rem; line-height: 1.6; }
+.fake { display: inline-flex; align-items: center; justify-content: center; min-block-size: 2.5rem; padding-inline: 1.1rem; border-radius: 8px; background: var(--green); color: #fff; font: 600 1rem/1.4 var(--ui); white-space: nowrap; }
+.hint { color: var(--ink-2); font-size: .9375rem; line-height: 1.5; }
+
+/* The picture: two columns at every width, so each request stands level with where it went */
+.pic { position: relative; margin-block-start: 1rem; padding-inline: var(--pad); padding-block-end: 1rem; display: grid; grid-template-columns: minmax(0, 1fr) var(--m); column-gap: var(--gap); }
+.pic::before, .pic::after { content: ""; grid-column: 2; }
+.pic::before { grid-row: 1 / 3; background: var(--margin); margin-inline: calc(var(--gap) / -2) -50vw; margin-block-end: -1rem; }
+.pic::after { grid-row: 1 / 3; margin-inline: calc(-1 * var(--o)) calc(-1 * var(--pad)); background: #fff; border: 1px solid var(--line); border-inline-end: 0; border-start-start-radius: 14px; border-end-start-radius: 14px; margin-block-start: .5rem; }
+.pic .eg, .pic .ph { grid-row: 1; position: relative; z-index: 1; block-size: 3rem; padding-block-start: .5rem; display: flex; align-items: center; }
+.pic .ph { grid-column: 2; gap: .5rem; padding-inline-start: var(--in); }
+.pic .ph h2 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; }
+.total, .t .c { min-inline-size: 1.5rem; padding-inline: .35rem; border-radius: 99px; background: var(--margin); text-align: center; font-size: .8125rem; line-height: 1.5rem; font-weight: 600; color: var(--ink); }
+.pic .eg { font-size: .8125rem; white-space: nowrap; }
+.pic ol { grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 1; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) var(--m); column-gap: var(--gap); align-items: center; }
+.said { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-block: .65rem; }
+.said b { grid-column: 1 / -1; font: 600 .8125rem/1.4 var(--ui); margin-block-end: .1rem; }
+.said .ask { font-size: .9375rem; line-height: 1.5; padding: .3rem .6rem .35rem; }
+.got { align-self: stretch; display: flex; flex-direction: column; justify-content: center; margin-inline: calc(-1 * var(--o)) calc(-1 * var(--pad)); padding: .4rem var(--in); border-block-start: 1px solid var(--line); }
+.got .t { font-size: .8125rem; gap: .35rem; align-items: start; }
+.got .t svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.got .t .c { display: none; }
+.got .v { font-size: .9375rem; line-height: 1.55; }
+
+@media (max-width: 359.98px) {
+  .said .ask, .got .v { font-size: .8125rem; }
+  .said .ask { padding-inline: .5rem; }
+  .got .t { font-size: .75rem; }
+  .pic .eg { font-size: .75rem; line-height: 1.4; white-space: normal; }
+  .pic .eg b { display: block; margin: 0; }
+  .pic .eg { display: block; }
+  .pic .ph h2 { font-size: 1.1875rem; }
+}
+
+/* 1. Answers: set large, and the page they came from */
+.talk { margin-block-start: 1.75rem; display: grid; gap: .9rem; }
+.talk .big { font: 400 1.875rem/1.45 var(--text); padding: .6rem 1.1rem .9rem; }
+.talk .ask { font-size: 1.125rem; }
+.pill { display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--control); background: #fff; border-radius: 99px; padding: .3rem 1rem .35rem .85rem; font-weight: 600; font-size: 1rem; line-height: 1.6; white-space: nowrap; }
+.pill svg { color: var(--green); }
+.src { position: relative; display: flex; align-items: center; }
+.paper { position: relative; }
+.paper .t, .paper .p { padding-inline: 1.15rem; }
+.paper .t { padding-block: .75rem; }
+.paper .p { padding-block: 0 1.1rem; font: 400 1.4375rem/1.6 var(--text); }
+.paper .t.foot { border-block-start: 1px solid var(--line); }
+
+/* 2. One message, read line by line into a request */
+.slip { margin-block-start: 1.75rem; }
+.slip .eg { margin-block-end: .6rem; }
+.msg { background: #fff; border: 1px solid #bccac8; border-radius: 16px; border-start-start-radius: 4px; padding: .7rem 1.1rem 1rem; font: 400 1.75rem/1.5 var(--text); inline-size: fit-content; }
+.msg span.l { display: block; }
+.msg .lead { display: none; }
+.cards { position: relative; margin-block-start: 1.5rem; display: grid; gap: .75rem; }
+.cards .panel { padding: .8rem 1.15rem 1rem; }
+.cards .v { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.3rem; }
+.cards .t + .v { margin-block-start: .3rem; }
+.after { margin-block-start: 1.25rem; margin-inline-start: auto; max-inline-size: 92%; }
+
+/* 3. The steps you wrote: the chat as the customer has it, the team's side beside it */
+.chat { margin-block-start: 1.75rem; }
+.chat .top { display: flex; align-items: center; gap: .4rem; font-weight: 600; font-size: .9375rem; margin-block-end: .75rem; }
+.chat .top span { font-weight: 400; color: var(--ink-2); }
+.chat ol { display: grid; gap: .8rem; }
+.chat .ask, .chat .reply, .chat .staff { max-inline-size: 88%; }
+.chat .reply, .chat .staff { margin-inline-start: auto; }
+.chat .staff { inline-size: fit-content; background: var(--green-tint); border-radius: 14px; border-end-end-radius: 4px; border-end-start-radius: 14px; padding: .5rem .9rem .55rem; font-size: 1.0625rem; line-height: 1.6; }
+.chat .stop { display: flex; align-items: center; justify-content: center; gap: .55rem; color: var(--ochre); font-weight: 600; font-size: .9375rem; line-height: 1.6; }
+.chat .stop::before { content: ""; flex: none; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--ochre-dot); }
+.chat .lead { display: none; }
+.note { position: relative; }
+.note.panel { padding: .8rem 1.15rem 1rem; }
+.note ol.do { display: grid; gap: .1rem; counter-reset: s; margin-block-start: .4rem; }
+.note ol.do li { counter-increment: s; display: flex; align-items: baseline; gap: .6rem; line-height: 1.9; }
+.note ol.do li::before { content: counter(s); inline-size: 1.4rem; text-align: center; border-radius: 6px; background: var(--margin); font-size: .8125rem; line-height: 1.4rem; font-weight: 600; }
+.note .act { display: flex; align-items: center; justify-content: space-between; margin-block-start: .4rem; }
+
+/* 4. No answer yet: here the team writes, so its colour takes the whole band */
+.loop { --agent: #dbe6e2; background: var(--margin); margin-block-start: 5.5rem; padding-block: 4.5rem; }
+.loop h2 span { display: block; }
+.loop .c { display: grid; gap: .75rem; }
+.loop .eg { margin-block: 1.75rem .1rem; }
+.q { display: flex; align-items: center; }
+.edit { margin-block-start: 1.5rem; padding: .9rem 1.15rem 1.25rem; }
+.edit .t .hint { margin-inline-start: auto; font-weight: 400; }
+.edit .big { font-size: 1.125rem; margin-block-start: .6rem; }
+.edit .label { margin-block: 1rem .4rem; font-weight: 600; font-size: 1rem; line-height: 1.5; }
+.edit .field { border: 1px solid var(--control); border-radius: 10px; padding: .6rem .9rem .75rem; min-block-size: 5.5rem; }
+.edit .fake { margin-block-start: 1rem; }
+
+/* On a phone a panel folds under its line and runs off the outer edge */
+@media (max-width: 719.98px) {
+  .cards .panel, .paper, .note.panel, .note.plain, .edit { margin-inline: 1.75rem calc(-1 * var(--pad)); border-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; box-shadow: none; }
+  .note.plain { border: 1px solid var(--line); border-inline-end: 0; border-start-start-radius: 14px; border-end-start-radius: 14px; background: var(--margin); padding: .7rem 1.15rem; }
+  .cards .panel, .paper, .note.panel { background: #fff; }
+  .chat .note { margin-block-start: 1.1rem; }
+  .loop .q .lead { display: none; }
+  .drop { position: relative; }
+  .drop::before, .drop::after { content: ""; position: absolute; inset-inline-start: 1.4rem; background: var(--c, var(--green)); }
+  .drop::before { inset-block-start: calc(-1 * var(--h, 1.1rem)); block-size: var(--h, 1.1rem); inline-size: 1px; }
+  .drop::after { inset-block-start: -4px; inline-size: 7px; block-size: 7px; border-radius: 50%; margin-inline-start: -3px; }
+  .hot .drop { --c: var(--ochre-dot); }
+  .paper.drop, .talk .drop { --h: .9rem; }
+  .cards.drop { --h: 1.5rem; }
+  .cards.drop::before, .cards.drop::after { inset-inline-start: 3.15rem; }
+  .src .lead { display: none; }
+}
+
+/* Prices as a ledger: every plan carries its own button */
+.plans { margin-block-start: 2rem; }
+.plan { border-block-start: 1px solid var(--line); padding-block: 1.5rem 1.6rem; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .6rem 1rem; }
+.plan h3 { font: 500 2.125rem/1.2 var(--text); }
+.plan .amt { font: 400 1.0625rem/1 var(--ui); display: flex; align-items: baseline; gap: .5rem; color: var(--ink-2); }
+.plan .amt .n { font: 400 3.375rem/1 var(--num); color: var(--ink); }
+.plan ul { grid-column: 1 / -1; line-height: 1.9; }
+.plan .btn { grid-column: 1 / -1; justify-self: start; }
+.under { border-block-start: 1px solid var(--line); padding-block-start: 1rem; color: var(--ink-2); }
+
+/* Questions: each answer opens under its own question */
+.faq .list { margin-block-start: 1.5rem; }
+.faq details { border-block-start: 1px solid var(--line); }
+.faq details:last-child { border-block-end: 1px solid var(--line); }
+.faq summary { display: flex; align-items: center; gap: 1rem; min-block-size: 4.25rem; padding-block: .75rem; font: 500 1.625rem/1.3 var(--text); cursor: pointer; list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary svg { margin-inline-start: auto; color: var(--green); transition: rotate .2s; }
+.faq details[open] summary svg { rotate: 45deg; }
+.faq summary:hover { color: var(--green); }
+.faq .ans { padding-block: 0 1.4rem; color: var(--ink-2); max-inline-size: 44rem; }
+
+/* Closing band */
+.end { position: relative; background: var(--green); color: #fff; margin-block-start: 6rem; padding-block: 4.25rem; }
+.end h2 { font-size: clamp(2.125rem, 8.6vw, 3.5rem); line-height: 1.3; }
+.end .aside { margin-block-start: 1.75rem; }
+
+footer { padding-block: 3rem; }
+footer p { color: var(--ink-2); margin-block-start: .5rem; }
+footer ul { margin-block-start: 1.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+footer li a { display: inline-flex; align-items: center; min-block-size: 2.75rem; min-inline-size: 2.75rem; text-decoration: none; }
+footer li a:hover { text-decoration: underline; }
+
+/* From a tablet up, the margin stands beside whatever it belongs to, and only there */
+@media (min-width: 720px) {
+  :root { --pad: max(2.5rem, (100vw - 81rem) / 2); --gap: 3.5rem; --m: 16.5rem; --o: 1rem; --in: 1rem; --main: (100vw - 2 * var(--pad) - var(--m) - var(--gap)); --h2: 2.75rem; }
+  h1 { font-size: 9vw; }
+  .btn { min-block-size: 3.25rem; }
+  .btn-s { min-block-size: 2.75rem; }
+  .lede .long { display: block; }
+  .lede .short { display: none; }
+  .open .txt { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 2.5rem; align-items: start; margin-block-start: .75rem; }
+  .cta { flex-direction: column; margin: .9rem 0 0; gap: .1rem; }
+
+  .panel { margin-inline: calc(-1 * var(--o)); }
+  .tint { display: grid; grid-template-columns: minmax(0, 1fr) var(--m); column-gap: var(--gap); }
+  .tint::before { content: ""; grid-column: 2; grid-row: 1 / -1; background: var(--margin); margin-inline: calc(var(--gap) / -2) -50vw; }
+  .tint > * { grid-column: 1; }
+
+  .pic { margin-block-start: 2rem; padding-block-end: 0; }
+  .pic::before { margin-block-end: 0; }
+  .pic::after { margin-inline: calc(-1 * var(--o)); margin-block: 1.25rem 1.75rem; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 36px -28px rgb(15 40 34 / .45); }
+  .pic .eg, .pic .ph { block-size: 4.5rem; padding-block-start: 1.25rem; }
+  .pic .eg { font-size: .9375rem; }
+  .pic .ph { padding-inline: 0; justify-content: space-between; }
+  .pic .ph h2 { font-size: 1.625rem; }
+  .pic ol { padding-block-end: 1.75rem; }
+  .pair { min-block-size: 5.25rem; }
+  .said { padding-block: .5rem; }
+  .said .ask { font-size: 1.0625rem; padding: .5rem 1rem .55rem; }
+  .got { margin-inline: calc(-1 * var(--o)); }
+  .got .t { font-size: .9375rem; gap: .5rem; align-items: center; }
+  .got .t svg { inline-size: 1.25rem; block-size: 1.25rem; }
+  .got .v { font-size: 1.0625rem; line-height: 1.7; }
+
+  .top2 { display: grid; gap: .25rem; }
+
+  /* 1. The line leaves the source's name and climbs the edge of the margin to the page itself */
+  .talk { margin-block-start: 2.5rem; grid-template-rows: auto auto 1fr auto; row-gap: 1rem; padding-block: 0; }
+  .talk::before { margin-block: 0; }
+  .talk .eg { grid-row: 1; block-size: 2.5rem; align-self: end; display: flex; align-items: end; }
+  .talk .ask { grid-row: 2; }
+  .talk .big { grid-row: 3; font-size: clamp(1.875rem, 3.3vw, 2.75rem); line-height: 1.4; padding: .7rem 1.4rem 1.1rem; }
+  .talk .src { grid-row: 4; margin-block-end: 1.75rem; }
+  .talk .src .lead { margin-inline: .6rem calc(var(--gap) / -2); block-size: 14px; translate: 0 -7px; border: 1px solid var(--green); border-block-start: 0; border-inline-start: 0; border-end-end-radius: 12px; }
+  .talk .src .lead::before, .talk .src .lead::after { display: none; }
+  .paper { grid-column: 2 !important; grid-row: 1 / -1; align-self: stretch; margin-block: 1.75rem; display: flex; flex-direction: column; }
+  .paper::before { content: ""; position: absolute; inset-inline-start: calc(var(--gap) / -2 + var(--o) - 1px); inset-block: 1.75rem calc(1.4rem + 10px); inline-size: calc(var(--gap) / 2 - var(--o)); border: 1px solid var(--green); border-block-end: 0; border-inline-end: 0; border-start-start-radius: 12px; }
+  .paper::after { content: ""; position: absolute; inset-inline-start: -4px; inset-block-start: calc(1.75rem - 3px); inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--green); }
+  .paper .t, .paper .p { padding-inline: var(--in); }
+  .paper .t { min-block-size: 3.5rem; }
+  .paper .p { flex: 1; font-size: 1.5rem; }
+
+  /* 2 */
+  .slip { --p: 4rem; margin-block-start: 2.5rem; grid-template-rows: 1.75rem 3rem auto 1.75rem auto; }
+  .slip::before { grid-row: 1 / 5; }
+  .slip .eg { grid-row: 2; margin: 0; align-self: center; }
+  .msg { grid-row: 3; position: relative; inline-size: auto; align-self: start; background: none; border: 0; padding: 0; font-size: min(2.75rem, var(--main) / 13); line-height: 1; }
+  .msg::before { content: ""; position: absolute; inset-block: -.2rem; inset-inline-start: 0; inline-size: min(100%, 12.6em); background: #fff; border: 1px solid #bccac8; border-radius: 18px; border-start-start-radius: 5px; }
+  .msg span.l { position: relative; display: flex; align-items: center; block-size: var(--p); padding-inline-start: 1.35rem; white-space: nowrap; }
+  .msg span.l:nth-child(3) { margin-block-start: 4.375rem; }
+  .msg .lead { display: block; margin-inline-start: .9rem; }
+  .cards { grid-column: 2 !important; grid-row: 2 / 4; margin: 0; gap: .625rem; }
+  .cards .panel { padding: 0 var(--in); }
+  .cards .panel:first-child { block-size: calc(3rem + 2 * var(--p) + 1rem); }
+  .cards .t { block-size: 3rem; border-block-end: 1px solid var(--line); margin-inline: calc(-1 * var(--in)); padding-inline: var(--in); }
+  .cards .panel + .panel .t { block-size: 2.75rem; }
+  .cards .v { block-size: var(--p); font-size: 1.1875rem; }
+  .cards .t + .v { margin: 0; }
+  .cards .v + .hint { margin-block-start: -.95rem; font-size: .875rem; }
+  .after { grid-row: 5; margin: 1.5rem auto 0 0; }
+
+  /* 3 */
+  .steps { margin-block-start: 2.5rem; }
+  .steps::before { margin-block: 0; }
+  .chat { margin: 1.75rem 0; background: #fff; border: 1px solid var(--line); border-radius: 18px; }
+  .chat .top { justify-content: space-between; margin: 0; padding: .8rem 1.25rem; border-block-end: 1px solid var(--line); font-size: 1rem; }
+  .chat .top span { font-size: .9375rem; }
+  .chat > ol { padding: 1.25rem 1.25rem 1.5rem; gap: .9rem; }
+  .chat li { position: relative; }
+  .chat .line { display: flex; align-items: center; }
+  .chat .ask, .chat .reply, .chat .staff { max-inline-size: 84%; }
+  .chat .lead { display: block; margin-inline: .5rem calc(-1.25rem - 1px - var(--gap) + var(--o) - 4px); }
+  .chat .line .reply { margin-inline-start: auto; }
+  .chat .line .reply + .lead { flex: none; inline-size: calc(1.25rem + 1px + var(--gap) - var(--o) + 4px - .5rem); }
+  .chat .note { position: absolute; inset-inline-start: calc(100% + 1.25rem + 1px + var(--gap) - var(--o)); inline-size: calc(var(--m) + 2 * var(--o)); margin: 0; }
+  .note.panel { inset-block-start: calc(50% - 1.5rem); padding: 0 var(--in) .9rem; }
+  .note.panel .t:first-child { block-size: 3rem; border-block-end: 1px solid var(--line); margin-inline: calc(-1 * var(--in)); padding-inline: var(--in); }
+  .note.plain { inset-block-start: calc(50% - .75rem); padding-inline: var(--in); }
+  .note.plain .t { line-height: 1.5rem; }
+
+  /* 4 */
+  .loop { margin-block-start: 7rem; padding-block: 6rem; }
+  .loop .two { --m: 19.5rem; display: grid; grid-template-columns: minmax(0, 1fr) var(--m); column-gap: var(--gap); margin-block-start: 2.5rem; }
+  .loop .c { grid-template-rows: 3rem 4rem auto; gap: 0; align-content: start; }
+  .loop .eg { margin: 0; align-self: center; }
+  .loop .c .reply { margin-block-start: .5rem; margin-inline-start: auto; }
+  .loop .ask, .loop .reply { font-size: 1.125rem; }
+  .edit { margin-block: 0; padding: 0 var(--in) 1.5rem; }
+  .edit .t { block-size: 3rem; border-block-end: 1px solid var(--line); margin-inline: calc(-1 * var(--in)); padding-inline: var(--in); }
+  .edit .big { block-size: 4rem; display: flex; align-items: center; margin: 0; font-size: 1.1875rem; }
+  .edit .label { margin-block-start: 0; }
+  .edit .field { min-block-size: 4.75rem; font-size: 1.125rem; }
+
+  .plan { grid-template-columns: 1fr 1.35fr auto; align-items: center; padding-block: 1.75rem; }
+  .plan ul { grid-column: 1 / 3; grid-row: 2; display: grid; grid-template-columns: 1fr 1.35fr; column-gap: 1rem; }
+  .plan .btn { grid-column: 3; grid-row: 1 / 3; }
+  .faq summary { min-block-size: 5rem; font-size: 1.875rem; }
+  .end { padding-block: 5.5rem; }
+  footer .row { display: flex; justify-content: space-between; align-items: start; gap: 3rem; }
+  footer ul { margin: 0; }
+}
+
+@media (min-width: 1024px) {
+  :root { --gap: 4.5rem; --m: 19rem; --o: 1.25rem; --in: 1.25rem; --h2: min(4rem, var(--main) / 10.6); }
+  h1 { font-size: min(5.5rem, var(--main) / 9.7); }
+  h1 > span { white-space: nowrap; }
+  section { padding-block-start: 8rem; }
+
+  .fold, .phone-cta.btn { display: none; }
+  .head { padding-block: .85rem; }
+  .head .main { display: flex; align-items: center; gap: 2.5rem; }
+  .head nav.wide { display: flex; gap: 1.6rem; }
+  .head .acts { display: flex; align-items: center; gap: 1.5rem; }
+
+  /* The heading takes the main column and its explanation the margin's, so nothing stands beside a blank */
+  .open, .top2 { display: grid; grid-template-columns: minmax(0, 1fr) var(--m); column-gap: var(--gap); }
+  .open { padding-block-start: 1.75rem; align-items: start; }
+  .open .txt { display: block; margin: 0; }
+  .open .lede { font-size: 1rem; line-height: 1.7; margin-block-start: .75rem; }
+  .cta { flex-flow: row nowrap; gap: 1.25rem; margin-block-start: 1.1rem; }
+  .cta > * { font-size: 1rem; white-space: nowrap; }
+  .cta .btn { padding-inline: 1.125rem; }
+  .top2 { align-items: last baseline; }
+  .top2 .body { margin: 0; font-size: 1.0625rem; }
+
+  .pic { margin-block-start: 2.25rem; }
+  .pair { min-block-size: 6rem; }
+  .said { grid-template-columns: 4rem auto minmax(0, 1fr); }
+  .said b { grid-column: 1; font-size: 1rem; margin: 0; }
+  .said .ask { font-size: 1.1875rem; padding: .6rem 1.15rem .7rem; }
+  .said .lead { margin-inline-start: .75rem; }
+  .got .t .c { display: block; margin-inline-start: auto; }
+
+  .talk .ask { font-size: 1.25rem; padding: .6rem 1.2rem .7rem; }
+  .slip { --p: 4.25rem; }
+  .loop .two { --m: 27rem; }
+
+  .plan { grid-template-columns: 1fr 1.3fr 2fr auto; column-gap: 1.5rem; }
+  .plan h3 { font-size: 2.375rem; }
+  .plan .amt .n { font-size: 4rem; }
+  .plan ul { grid-column: auto; grid-row: auto; grid-template-columns: 1fr 1fr; }
+  .plan .btn { grid-column: auto; grid-row: auto; }
+  .faq summary { font-size: 2.125rem; min-block-size: 5.5rem; }
+  .faq .ans { margin-block-start: -.4rem; padding-block-end: 1.75rem; }
+  .end .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 3rem; align-items: center; }
+  .end .aside { margin: 0; }
+  .end { margin-block-start: 8rem; padding-block: 6.5rem; }
+  footer { padding-block: 4rem 4.5rem; }
+}
+@media (min-width: 1240px) {
+  :root { --m: 22rem; --gap: 6rem; --pad: max(4.5rem, (100vw - 81rem) / 2); --o: 1.5rem; --in: 1.5rem; }
+  .loop .two { --m: 33rem; }
+  .cta > * { font-size: 1.0625rem; }
+  .cta .btn { padding-inline: 1.25rem; }
+  .paper .p { font-size: 1.8125rem; line-height: 1.5; }
+}
+/* A short laptop screen still opens on the whole picture */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .head { padding-block: .5rem; }
+  .open { padding-block-start: .5rem; }
+  .open .lede { font-size: .9375rem; }
+  .pic { margin-block-start: 1rem; }
+  .pic .eg, .pic .ph { block-size: 4rem; padding-block-start: 1rem; }
+  .pic::after { margin-block: 1rem 1rem; }
+  .pic ol { padding-block-end: 1rem; }
+  .pair { min-block-size: 5.125rem; }
+}
+
+/* Once, on arrival: each line runs from the customer's words and its row lands in the panel */
+@media (prefers-reduced-motion: no-preference) {
+  .pair { --d: calc(.3s + var(--i) * .28s); }
+  .pair .lead::before { animation: along .45s cubic-bezier(.3, .7, .2, 1) var(--d) both; }
+  .pair .lead::after, .got > * { animation: land .35s ease-out calc(var(--d) + .35s) both; }
+  @media (min-width: 720px) {
+    @supports (animation-timeline: view()) {
+      .msg, .chat .line, .loop .q { view-timeline: --l block; }
+      .msg .lead::before, .chat .lead::before, .loop .lead::before { animation: along linear both; animation-timeline: --l; animation-range: entry 0% entry 100%; }
+    }
+  }
+}
+@keyframes along { from { inline-size: 0; } }
+@keyframes land { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="10 10 80 80"><path fill="var(--ink)" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="var(--green)" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></symbol>
+  <symbol id="book" viewBox="0 0 20 20"><path d="M10 5.2C8.3 3.9 5.9 3.5 2.8 3.7v11.6c3.1-.2 5.5.2 7.2 1.5 1.7-1.3 4.1-1.7 7.2-1.5V3.7C14.1 3.5 11.7 3.9 10 5.2zM10 5.2v11.6"/></symbol>
+  <symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="menu" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></symbol>
+  <symbol id="inbox" viewBox="0 0 20 20"><path d="M3 11.5 5.2 4h9.6L17 11.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4"/></symbol>
+  <symbol id="person" viewBox="0 0 20 20"><path d="M3.5 11.5V10a6.5 6.5 0 0 1 13 0v1.5M3.5 11h2.2v4.5H4.5a1 1 0 0 1-1-1zM16.5 11h-2.2v4.5h1.2a1 1 0 0 0 1-1zM16.5 14.5c0 1.7-1.3 2.7-3.5 2.7h-1.5"/></symbol>
+  <symbol id="ask" viewBox="0 0 20 20"><path d="M17 9.6c0 3.6-3.1 6.5-7 6.5-1 0-2-.2-2.9-.6L3.2 16.8l1.2-3.4A6.2 6.2 0 0 1 3 9.6c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5z"/><path d="M8.2 7.9c.1-1 .8-1.6 1.8-1.6s1.8.7 1.8 1.6c0 1.2-1.8 1.3-1.8 2.6M10 12.7h.01"/></symbol>
+  <symbol id="cal" viewBox="0 0 20 20"><path d="M3.2 4.8h13.6v12H3.2zM3.2 8.6h13.6M6.8 2.8v3.5M13.2 2.8v3.5"/></symbol>
+  <symbol id="steps" viewBox="0 0 20 20"><path d="M8.5 5H17M8.5 10H17M8.5 15H17M3 5l1 1 1.800-2M3 10l1 1 1.800-2M3 15l1 1 1.800-2"/></symbol>
+  <symbol id="lead" viewBox="0 0 20 20"><circle cx="8.5" cy="6.8" r="3.2"/><path d="M2.5 16.8c.6-3.3 2.9-5 6-5s5.4 1.7 6 5M15.5 6.5v5M13 9h5"/></symbol>
+</svg>
+<a class="skip" href="#main">تجاوز إلى المحتوى</a>
+<div class="page">
+
+<header class="row head">
+  <div class="main">
+    <a class="brand" href="#main"><svg aria-hidden="true"><use href="#mark"/></svg>بينون</a>
+    <nav class="wide" aria-label="الرئيسية">
+      <a href="#how">كيف يعمل</a><a href="#pricing">الأسعار</a><a href="#faq">الأسئلة الشائعة</a><a href="#contact">تواصل معنا</a>
+    </nav>
+  </div>
+  <div class="acts">
+    <a href="#" lang="en" dir="ltr">English</a><a href="#">تسجيل الدخول</a><a class="btn btn-1 btn-s" href="#">اطلب دعوة</a>
+  </div>
+  <details class="fold">
+    <summary aria-label="القائمة"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></summary>
+    <nav aria-label="القائمة">
+      <a href="#how">كيف يعمل</a><a href="#pricing">الأسعار</a><a href="#faq">الأسئلة الشائعة</a><a href="#contact">تواصل معنا</a><a href="#" lang="en" dir="ltr" style="justify-content:flex-end">English</a><a href="#">تسجيل الدخول</a>
+    </nav>
+  </details>
+  <a class="btn btn-1 btn-s phone-cta" href="#">اطلب دعوة</a>
+</header>
+
+<main id="main">
+
+<div class="hero">
+  <div class="row open">
+    <h1><span>وكيل ذكي يردّ على عملائك، </span><span>ويضع أمامك <span>ما ينتظر متابعتك</span></span></h1>
+    <div class="txt">
+      <div class="lede">
+        <p class="long">على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا إجابة، وطلبات المواعيد، والعملاء المحتملين الجدد.</p>
+        <p class="short">يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات التي أضفتها.</p>
+      </div>
+      <div class="cta"><a class="btn btn-1" href="#">اطلب دعوة للانضمام</a><a class="lnk" href="#how">شاهد كيف يعمل</a></div>
+    </div>
+  </div>
+
+  <div class="pic">
+    <p class="eg"><b>متجر الريف</b> مثال توضيحي</p>
+    <div class="ph"><h2>بانتظار متابعتك</h2><span class="total" aria-hidden="true">4</span></div>
+    <ol>
+      <li class="pair hot" style="--i:0">
+        <div class="said"><b>سارة</b><p class="ask"><mark>أبي أكلم موظف</mark></p><i class="lead"></i></div>
+        <div class="got"><h3 class="t hot"><svg class="i" aria-hidden="true"><use href="#person"/></svg>بانتظار أحد من الفريق<span class="c" aria-hidden="true">1</span></h3><p class="v">سارة</p></div>
+      </li>
+      <li class="pair" style="--i:1">
+        <div class="said"><b>زائر</b><p class="ask"><mark>عندكم تغليف هدايا؟</mark></p><i class="lead"></i></div>
+        <div class="got"><h3 class="t"><svg class="i" aria-hidden="true"><use href="#ask"/></svg>أسئلة لم يجد وكيلك إجابتها<span class="c" aria-hidden="true">1</span></h3><p class="v"><mark>عندكم تغليف هدايا؟</mark></p></div>
+      </li>
+      <li class="pair" style="--i:2">
+        <div class="said"><b>ريم</b><p class="ask">أبي موعد <mark>قياس عباية</mark> <mark>اليوم <span class="u">الساعة <bdi>2</bdi></span></mark></p><i class="lead"></i></div>
+        <div class="got"><h3 class="t"><svg class="i" aria-hidden="true"><use href="#cal"/></svg>مواعيد اليوم<span class="c" aria-hidden="true">1</span></h3><p class="v"><mark><span class="u"><bdi>2:00</bdi> م</span></mark> · ريم · <mark>قياس عباية</mark></p></div>
+      </li>
+      <li class="pair" style="--i:3">
+        <div class="said"><b>خالد</b><p class="ask">أنا <mark>خالد</mark>، تواصلوا معي على <mark><bdi dir="ltr">05• ••• 5678</bdi></mark></p><i class="lead"></i></div>
+        <div class="got"><h3 class="t"><svg class="i" aria-hidden="true"><use href="#lead"/></svg>عملاء محتملون جدد بانتظار التواصل<span class="c" aria-hidden="true">1</span></h3><p class="v"><mark>خالد</mark> · <mark><bdi dir="ltr">05• ••• 5678</bdi></mark></p></div>
+      </li>
+    </ol>
+  </div>
+</div>
+
+<section id="how" aria-labelledby="s1">
+  <div class="row top2"><h2 id="s1">يردّ من المعلومات التي أضفتها</h2><p class="body">أضف صفحات موقعك وملفاتك والأسئلة المتكررة. يظهر اسم المصدر مع الإجابة.</p></div>
+  <div class="row tint talk">
+    <p class="eg"><b>متجر الريف</b> مثال توضيحي</p>
+    <p class="ask">كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟</p>
+    <p class="reply big">يصلك الطلب في الرياض خلال يوم أو يومين. التوصيل <span class="u">بـ<bdi>20</bdi> ر.س،</span> ومجاني للطلبات فوق <span class="u"><bdi>300</bdi> ر.س.</span></p>
+    <div class="src"><p class="pill"><svg class="i" aria-hidden="true"><use href="#book"/></svg>سياسة الشحن</p><i class="lead"></i></div>
+    <aside class="panel paper drop" aria-label="ما يراه الفريق">
+      <h3 class="t"><svg class="i" aria-hidden="true"><use href="#book"/></svg>سياسة الشحن</h3>
+      <p class="p">التوصيل داخل الرياض خلال يوم إلى يومين بتكلفة <span class="u"><bdi>20</bdi> ر.س.</span> التوصيل مجاني للطلبات فوق <span class="u"><bdi>300</bdi> ر.س.</span></p>
+      <p class="t foot"><svg class="i" aria-hidden="true"><use href="#inbox"/></svg>المحادثة كاملة في صندوق الوارد</p>
+    </aside>
+  </div>
+</section>
+
+<section aria-labelledby="s2">
+  <div class="row top2"><h2 id="s2">يسجّل طلب الموعد، وفريقك يؤكده</h2><p class="body">يسجّل الخدمة والوقت، ويحفظ الاسم ورقم الجوال إذا كتبهما العميل. لا يثبت أي موعد حتى يؤكده فريقك.</p></div>
+  <div class="row tint slip">
+    <p class="eg">مثال توضيحي: صالون</p>
+    <p class="msg"><span class="l"><span>أبي موعد <mark>قص شعر</mark></span><i class="lead"></i></span> <span class="l"><span>يوم <mark>الخميس</mark> الساعة <mark><bdi>4:30</bdi> العصر</mark>.</span><i class="lead"></i></span> <span class="l"><span>اسمي <mark>نورة</mark></span><i class="lead"></i></span> <span class="l"><span>ورقمي <mark><bdi dir="ltr">05• ••• 1234</bdi></mark></span><i class="lead"></i></span></p>
+    <div class="cards drop">
+      <div class="panel">
+        <h3 class="t"><svg class="i" aria-hidden="true"><use href="#cal"/></svg>طلب موعد جديد · نورة</h3>
+        <p class="v"><mark>قص شعر</mark><span class="fake">تأكيد</span></p>
+        <p class="v"><span><mark>الخميس</mark> <mark><bdi>4:30</bdi> م</mark></span></p>
+        <p class="hint">وقت قرأه الوكيل، راجعه مع رسالة العميل</p>
+      </div>
+      <div class="panel">
+        <h3 class="t"><svg class="i" aria-hidden="true"><use href="#lead"/></svg>عميل محتمل جديد</h3>
+        <p class="v"><mark>نورة</mark></p>
+        <p class="v"><mark><bdi dir="ltr">05• ••• 1234</bdi></mark></p>
+      </div>
+    </div>
+    <p class="reply after">شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا. استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</p>
+  </div>
+</section>
+
+<section aria-labelledby="s3">
+  <div class="row top2"><h2 id="s3">يتبع الخطوات التي كتبتها</h2><p class="body">تكتب أنت ما يسأل عنه الوكيل عند طلب الإرجاع، مثل رقم الطلب وحالة المنتج. القرار يبقى لفريقك.</p></div>
+  <div class="row tint steps">
+    <div class="chat">
+      <p class="top">متجر الريف <span>مثال توضيحي</span></p>
+      <ol>
+        <li class="line"><p class="ask">وصلني المقاس غلط، وأبي أرجّع القطعة.</p><i class="lead"></i>
+          <aside class="note plain drop" aria-label="ما يراه الفريق من أول رسالة"><p class="t"><svg class="i" aria-hidden="true"><use href="#inbox"/></svg>المحادثة كاملة من أول رسالة</p></aside></li>
+        <li class="line"><p class="reply">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p><i class="lead"></i>
+          <aside class="note panel drop" aria-label="الخطوات التي كتبتها"><p class="t"><svg class="i" aria-hidden="true"><use href="#steps"/></svg>الخطوات التي كتبتها</p>
+            <ol class="do"><li>الاسم</li><li>رقم الطلب</li><li>حالة المنتج</li></ol></aside></li>
+        <li><p class="ask">سارة، رقم الطلب <bdi>1042</bdi>، وما استخدمته.</p></li>
+        <li><p class="reply">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p></li>
+        <li class="line hot"><p class="ask"><mark>أبي أكلم موظف</mark></p><i class="lead"></i>
+          <aside class="note panel drop" aria-label="ما يراه الفريق عند طلب موظف"><p class="t hot"><svg class="i" aria-hidden="true"><use href="#person"/></svg>بانتظار أحد من الفريق</p><p class="v act">سارة<span class="fake">تولّي المحادثة</span></p></aside></li>
+        <li><p class="stop">بانتظار رد الفريق. توقفت الردود الآلية.</p></li>
+        <li><p class="staff">أهلًا سارة، معك فهد من المتجر. قرأت المحادثة، وسنستبدل لك المقاس.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="loop" aria-labelledby="s4">
+  <div class="row top2"><h2 id="s4"><span>يخبر العميل حين لا يجد إجابة، </span><span>ثم تضيفها أنت</span></h2><p class="body">الوكيل مُعدّ ليقول ذلك ويسجّل السؤال. اكتب الإجابة مرة واحدة، فتُضاف إلى المعلومات التي يردّ منها.</p></div>
+  <div class="row two">
+    <div class="c">
+      <p class="eg"><b>متجر الريف</b> مثال توضيحي</p>
+      <div class="q"><p class="ask"><mark>عندكم تغليف هدايا؟</mark></p><i class="lead"></i></div>
+      <p class="reply">عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</p>
+    </div>
+    <div class="edit panel drop">
+      <h3 class="t"><svg class="i" aria-hidden="true"><use href="#ask"/></svg>أسئلة بلا إجابة<span class="hint">سُئل <bdi>4</bdi> مرات</span></h3>
+      <p class="big"><mark>عندكم تغليف هدايا؟</mark></p>
+      <p class="label">إجابتك</p>
+      <p class="field">نعم، تغليف الهدايا <span class="u">بـ<bdi>15</bdi> ر.س.</span></p>
+      <span class="fake">إضافة إلى المعرفة</span>
+    </div>
+  </div>
+</section>
+
+<section id="pricing" aria-labelledby="price-h">
+  <div class="row">
+    <h2 id="price-h">أسعار واضحة بالريال</h2>
+    <div class="plans">
+      <article class="plan"><h3>المجانية</h3><p class="amt"><bdi class="n">0</bdi> ر.س</p>
+        <ul><li><bdi>50</bdi> محادثة شهريًا</li><li>حتى عضوين في الفريق</li><li>طلبات المواعيد</li><li><bdi>100</bdi> رد ذكي شهريًا</li></ul><a class="btn btn-1 btn-s" href="#">اطلب دعوة</a></article>
+      <article class="plan"><h3>المبتدئة</h3><p class="amt"><bdi class="n">149</bdi> ر.س / شهريًا</p>
+        <ul><li><bdi>500</bdi> محادثة شهريًا</li><li>حتى <bdi>5</bdi> أعضاء في الفريق</li><li>طلبات المواعيد</li></ul><a class="btn btn-2 btn-s" href="#">اطلب دعوة</a></article>
+      <article class="plan"><h3>النمو</h3><p class="amt"><bdi class="n">449</bdi> ر.س / شهريًا</p>
+        <ul><li><bdi>2,000</bdi> محادثة شهريًا</li><li>حتى <bdi>15</bdi> عضوًا في الفريق</li><li>طلبات المواعيد</li></ul><a class="btn btn-2 btn-s" href="#">اطلب دعوة</a></article>
+      <p class="under" id="contact">الأسعار لا تشمل ضريبة القيمة المضافة. لتفعيل خطة مدفوعة، <a class="lnk" href="#">تواصل معنا</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="faq" aria-labelledby="faq-h">
+  <div class="row">
+    <h2 id="faq-h">قبل أن تبدأ</h2>
+    <div class="list">
+    <details open><summary><span>هل يستطيع العميل التحدّث مع موظف؟</span><svg class="i" aria-hidden="true"><use href="#plus"/></svg></summary>
+      <p class="ans">نعم، يمكنه طلب ذلك في أي وقت خلال المحادثة. تتوقف الردود الآلية، ويتابع فريقك ومعه المحادثة كاملة.</p></details>
+    <details><summary><span>هل يؤكد الوكيل المواعيد بنفسه؟</span><svg class="i" aria-hidden="true"><use href="#plus"/></svg></summary>
+      <p class="ans">لا. يسجّل طلب الموعد، ثم يؤكده فريقك أو يغيّر وقته أو يعتذر عنه.</p></details>
+    <details><summary><span>ماذا لو أخطأ الوكيل؟</span><svg class="i" aria-hidden="true"><use href="#plus"/></svg></summary>
+      <p class="ans">قد يخطئ. اختبره بأسئلة عملائك قبل أن تضيفه إلى موقعك، ويمكن لفريقك تولّي المحادثة في أي وقت.</p></details>
+    <details><summary><span>هل يعمل على واتساب أو مع منصة سلة؟</span><svg class="i" aria-hidden="true"><use href="#plus"/></svg></summary>
+      <p class="ans">لا، ليس حاليًا. يعمل على موقعك، وعبر رابط محادثة ترسله إلى عملائك.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="end" aria-labelledby="end-h">
+  <div class="row">
+    <h2 id="end-h">بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.</h2>
+    <div class="aside"><a class="btn btn-inv" href="#">اطلب دعوة للانضمام</a></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="row">
+    <div><a class="brand" href="#main"><svg aria-hidden="true"><use href="#mark"/></svg>بينون</a><p>وكيل ذكي يخدم عملاءك، وفريقك يُكمل ما بدأه.</p></div>
+    <ul><li><a href="#">سياسة الخصوصية</a></li><li><a href="#">الشروط والأحكام</a></li><li><a href="#">مركز المساعدة</a></li><li><a href="#">الأمان</a></li></ul>
+  </div>
+</footer>
+</div>
+<script>
+const fold = document.querySelector(".fold");
+fold.addEventListener("click", (e) => e.target.closest("a") && (fold.open = false));
+addEventListener("keydown", (e) => { if (e.key === "Escape" && fold.open) { fold.open = false; fold.querySelector("summary").focus(); } });
+</script>
+</body>
+</html>
