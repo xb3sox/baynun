@@ -1,458 +1,1940 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>صندوق الوارد | بينون</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<style>
-/* Tokens: the approved Baynun palette, unchanged. */
-:root {
-  --paper: #F7F5F0; --sheet: #F1EEE7; --sheet-deep: #EAE6DD;
-  --ink: #141416; --soft: #5D5952;
-  --hairline: #E2DDD4; --control: #858076;
-  --indigo: #2B2788; --tint: #ECEBF6;
-  --warning: #8A5A1A; --warning-tint: color-mix(in srgb, var(--warning) 10%, var(--paper));
-  --radius: 6px;
-  --arabic: "IBM Plex Sans Arabic", "Segoe UI", "SF Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
-  --latin: "Commissioner", var(--arabic);
-  --margin: 316px; --pad: 24px; --rule: 2px; --mark: 3px; --drop: 4px; --fall: 22px; --reach: 100vw;
-}
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.6 var(--arabic); overflow-wrap: break-word; }
-h1, h2, p, ul, ol, blockquote { margin: 0; padding: 0; }
-ul, ol { list-style: none; }
-a { color: inherit; text-decoration: none; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button, summary, select { cursor: pointer; }
-summary { list-style: none; }
-summary::-webkit-details-marker { display: none; }
-bdi, time { white-space: nowrap; }
-.n { font-family: var(--latin); font-variant-numeric: tabular-nums; }
-.icon { display: block; flex: none; inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; border-radius: var(--radius); }
-.skip { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 9; padding: 10px 16px; background: var(--ink); color: var(--paper); border-radius: var(--radius); transform: translateY(-80px); }
-.skip:focus { transform: none; }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>صندوق الوارد | بينون</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      /* Tokens: the approved Baynun palette, unchanged. */
+      :root {
+        --paper: #f7f5f0;
+        --sheet: #f1eee7;
+        --sheet-deep: #eae6dd;
+        --ink: #141416;
+        --soft: #5d5952;
+        --hairline: #e2ddd4;
+        --control: #858076;
+        --indigo: #2b2788;
+        --tint: #ecebf6;
+        --warning: #8a5a1a;
+        --warning-tint: color-mix(in srgb, var(--warning) 10%, var(--paper));
+        --radius: 6px;
+        --arabic:
+          "IBM Plex Sans Arabic", "Segoe UI", "SF Arabic", "Noto Sans Arabic",
+          Tahoma, sans-serif;
+        --latin: "Commissioner", var(--arabic);
+        --margin: 316px;
+        --pad: 24px;
+        --rule: 2px;
+        --mark: 3px;
+        --drop: 4px;
+        --fall: 22px;
+        --reach: 100vw;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 1rem/1.6 var(--arabic);
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      p,
+      ul,
+      ol,
+      blockquote {
+        margin: 0;
+        padding: 0;
+      }
+      ul,
+      ol {
+        list-style: none;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      summary,
+      select {
+        cursor: pointer;
+      }
+      summary {
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      bdi,
+      time {
+        white-space: nowrap;
+      }
+      .n {
+        font-family: var(--latin);
+        font-variant-numeric: tabular-nums;
+      }
+      .icon {
+        display: block;
+        flex: none;
+        inline-size: 20px;
+        block-size: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .hidden {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      :focus-visible {
+        outline: 2px solid var(--indigo);
+        outline-offset: 2px;
+        border-radius: var(--radius);
+      }
+      .skip {
+        position: absolute;
+        inset-block-start: 8px;
+        inset-inline-start: 8px;
+        z-index: 9;
+        padding: 10px 16px;
+        background: var(--ink);
+        color: var(--paper);
+        border-radius: var(--radius);
+        transform: translateY(-80px);
+      }
+      .skip:focus {
+        transform: none;
+      }
 
-.tool { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; padding: 0; border: 0; border-radius: var(--radius); background: none; }
-.tool:hover, .quiet:hover, .workspace:hover { background: var(--sheet-deep); }
-.quiet { min-block-size: 40px; padding: 0 12px; border: 0; border-radius: var(--radius); background: none; font-weight: 500; }
-.quiet[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 40px; padding: 0 16px; border: 1px solid var(--control); border-radius: var(--radius); background: none; font-weight: 500; white-space: nowrap; }
-.button:hover { background: var(--sheet-deep); }
-.primary { border-color: var(--indigo); background: var(--indigo); color: var(--paper); font-weight: 600; }
-.primary:hover { background: color-mix(in srgb, var(--indigo) 90%, var(--paper)); }
-.tag { display: inline-flex; align-items: center; block-size: 22px; padding-inline: 7px; border: 1px solid var(--control); border-radius: 4px; font-size: .8125rem; font-weight: 600; line-height: 1; }
+      .tool {
+        display: grid;
+        place-items: center;
+        flex: none;
+        inline-size: 40px;
+        block-size: 40px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius);
+        background: none;
+      }
+      .tool:hover,
+      .quiet:hover,
+      .workspace:hover {
+        background: var(--sheet-deep);
+      }
+      .quiet {
+        min-block-size: 40px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--radius);
+        background: none;
+        font-weight: 500;
+      }
+      .quiet[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-block-size: 40px;
+        padding: 0 16px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        background: none;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .button:hover {
+        background: var(--sheet-deep);
+      }
+      .primary {
+        border-color: var(--indigo);
+        background: var(--indigo);
+        color: var(--paper);
+        font-weight: 600;
+      }
+      .primary:hover {
+        background: color-mix(in srgb, var(--indigo) 90%, var(--paper));
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        block-size: 22px;
+        padding-inline: 7px;
+        border: 1px solid var(--control);
+        border-radius: 4px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
 
-/* Shell */
-.app { display: grid; grid-template: 56px minmax(0, 1fr) / 212px minmax(0, 1fr); block-size: 100dvh; }
-.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding-inline: 20px 12px; background: var(--sheet); border-block-end: 1px solid var(--hairline); }
-.brand { display: flex; align-items: center; gap: 8px; min-block-size: 44px; font-size: 1.25rem; font-weight: 600; }
-.brand svg { inline-size: 26px; block-size: 26px; }
-.app .menu-button { display: none; }
-.workspace { display: flex; align-items: center; gap: 6px; min-block-size: 40px; margin-inline-start: 92px; padding: 0 12px; border: 0; border-radius: var(--radius); background: none; font-weight: 600; }
-.find { display: flex; align-items: center; gap: 10px; inline-size: 320px; min-block-size: 40px; margin-inline-start: auto; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--paper); color: var(--soft); text-align: start; }
-.find span { flex: 1; }
-.find kbd { font-size: .8125rem; }
-.top-end { display: flex; margin-inline-start: 8px; }
+      /* Shell */
+      .app {
+        display: grid;
+        grid-template: 56px minmax(0, 1fr) / 212px minmax(0, 1fr);
+        block-size: 100dvh;
+      }
+      .top {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-inline: 20px 12px;
+        background: var(--sheet);
+        border-block-end: 1px solid var(--hairline);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-block-size: 44px;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      .brand svg {
+        inline-size: 26px;
+        block-size: 26px;
+      }
+      .app .menu-button {
+        display: none;
+      }
+      .workspace {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: 40px;
+        margin-inline-start: 92px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--radius);
+        background: none;
+        font-weight: 600;
+      }
+      .find {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        inline-size: 320px;
+        min-block-size: 40px;
+        margin-inline-start: auto;
+        padding: 0 12px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        background: var(--paper);
+        color: var(--soft);
+        text-align: start;
+      }
+      .find span {
+        flex: 1;
+      }
+      .find kbd {
+        font-size: 0.8125rem;
+      }
+      .top-end {
+        display: flex;
+        margin-inline-start: 8px;
+      }
 
-.nav { display: block; position: static; inline-size: auto; block-size: auto; max-block-size: none; margin: 0; padding: 16px 12px; border: 0; border-inline-end: 1px solid var(--hairline); background: var(--sheet); color: inherit; overflow-y: auto; }
-.nav a, .nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding-inline: 10px; border-radius: var(--radius); }
-.nav a:hover, .nav summary:hover { background: var(--sheet-deep); }
-.nav .here { font-weight: 600; }
-.nav .label { flex: 1; }
-.nav .turn { margin-inline-start: auto; }
-.nav .turn { inline-size: 16px; block-size: 16px; }
-.nav details[open] .turn { transform: rotate(180deg); }
-.nav .hot { display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding-inline: 6px; border-radius: 11px; background: var(--warning); color: var(--paper); font-size: .8125rem; font-weight: 600; line-height: 1; }
-.sub { margin-block-end: 8px; }
-.nav .sub a { min-block-size: 34px; padding-inline-start: 40px; font-size: .9375rem; }
-.nav .sub [aria-current] { background: var(--sheet-deep); font-weight: 600; }
-.nav .sub .n { font-size: .875rem; }
-.nav .sub .hot { background: none; color: var(--warning); font-weight: 700; padding: 0; min-inline-size: 0; }
+      .nav {
+        display: block;
+        position: static;
+        inline-size: auto;
+        block-size: auto;
+        max-block-size: none;
+        margin: 0;
+        padding: 16px 12px;
+        border: 0;
+        border-inline-end: 1px solid var(--hairline);
+        background: var(--sheet);
+        color: inherit;
+        overflow-y: auto;
+      }
+      .nav a,
+      .nav summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-block-size: 40px;
+        padding-inline: 10px;
+        border-radius: var(--radius);
+      }
+      .nav a:hover,
+      .nav summary:hover {
+        background: var(--sheet-deep);
+      }
+      .nav .here {
+        font-weight: 600;
+      }
+      .nav .label {
+        flex: 1;
+      }
+      .nav .turn {
+        margin-inline-start: auto;
+      }
+      .nav .turn {
+        inline-size: 16px;
+        block-size: 16px;
+      }
+      .nav details[open] .turn {
+        transform: rotate(180deg);
+      }
+      .nav .hot {
+        display: grid;
+        place-items: center;
+        min-inline-size: 22px;
+        block-size: 22px;
+        padding-inline: 6px;
+        border-radius: 11px;
+        background: var(--warning);
+        color: var(--paper);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
+      .sub {
+        margin-block-end: 8px;
+      }
+      .nav .sub a {
+        min-block-size: 34px;
+        padding-inline-start: 40px;
+        font-size: 0.9375rem;
+      }
+      .nav .sub [aria-current] {
+        background: var(--sheet-deep);
+        font-weight: 600;
+      }
+      .nav .sub .n {
+        font-size: 0.875rem;
+      }
+      .nav .sub .hot {
+        background: none;
+        color: var(--warning);
+        font-weight: 700;
+        padding: 0;
+        min-inline-size: 0;
+      }
 
-main { display: grid; grid-template-columns: 344px minmax(0, 1fr); min-block-size: 0; }
+      main {
+        display: grid;
+        grid-template-columns: 344px minmax(0, 1fr);
+        min-block-size: 0;
+      }
 
-/* List: people who wait are loud, everything the agent handles is quiet. */
-.list { display: flex; flex-direction: column; min-block-size: 0; border-inline-end: 1px solid var(--hairline); }
-.list-head { display: flex; align-items: center; min-block-size: 64px; padding-inline: 20px 8px; }
-.list-head h2 { margin-inline-end: auto; font-size: 1.25rem; font-weight: 600; }
-.filters { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 0 12px 14px; border-block-end: 1px solid var(--hairline); }
-.field, .choose { position: relative; display: flex; align-items: center; min-block-size: 40px; border: 1px solid var(--control); border-radius: var(--radius); }
-.field { gap: 8px; padding-inline: 10px; }
-.field input { inline-size: 100%; min-inline-size: 0; min-block-size: 38px; border: 0; background: none; outline: 0; }
-.field:focus-within, .box:focus-within { outline: 2px solid var(--indigo); outline-offset: 1px; }
-::placeholder { color: var(--soft); opacity: 1; }
-.field .icon { color: var(--soft); }
-.choose select { appearance: none; inline-size: 100%; min-block-size: 38px; padding-inline: 12px 32px; border: 0; border-radius: var(--radius); background: none; }
-.choose .icon { position: absolute; inset-inline-end: 10px; inline-size: 16px; block-size: 16px; pointer-events: none; }
-.choose-view { display: none; }
+      /* List: people who wait are loud, everything the agent handles is quiet. */
+      .list {
+        display: flex;
+        flex-direction: column;
+        min-block-size: 0;
+        border-inline-end: 1px solid var(--hairline);
+      }
+      .list-head {
+        display: flex;
+        align-items: center;
+        min-block-size: 64px;
+        padding-inline: 20px 8px;
+      }
+      .list-head h2 {
+        margin-inline-end: auto;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      .filters {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        padding: 0 12px 14px;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .field,
+      .choose {
+        position: relative;
+        display: flex;
+        align-items: center;
+        min-block-size: 40px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+      }
+      .field {
+        gap: 8px;
+        padding-inline: 10px;
+      }
+      .field input {
+        inline-size: 100%;
+        min-inline-size: 0;
+        min-block-size: 38px;
+        border: 0;
+        background: none;
+        outline: 0;
+      }
+      .field:focus-within,
+      .box:focus-within {
+        outline: 2px solid var(--indigo);
+        outline-offset: 1px;
+      }
+      ::placeholder {
+        color: var(--soft);
+        opacity: 1;
+      }
+      .field .icon {
+        color: var(--soft);
+      }
+      .choose select {
+        appearance: none;
+        inline-size: 100%;
+        min-block-size: 38px;
+        padding-inline: 12px 32px;
+        border: 0;
+        border-radius: var(--radius);
+        background: none;
+      }
+      .choose .icon {
+        position: absolute;
+        inset-inline-end: 10px;
+        inline-size: 16px;
+        block-size: 16px;
+        pointer-events: none;
+      }
+      .choose-view {
+        display: none;
+      }
 
-.rows { flex: 1; overflow-y: auto; }
-.row { position: relative; display: flex; border-block-end: 1px solid var(--hairline); }
-.row a { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 11px 20px; }
-.row a:hover { background: var(--sheet); }
-.row a:focus-visible { outline-offset: -3px; }
-.who { font-weight: 500; }
-.row time { justify-self: end; color: var(--soft); font-size: .8125rem; }
-.preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; color: var(--soft); font-size: .9375rem; }
-.state { display: inline-flex; align-items: center; justify-self: end; gap: 6px; color: var(--soft); font-size: .8125rem; }
-.state .icon { inline-size: 15px; block-size: 15px; }
-.unread { justify-self: end; display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; border-radius: 11px; background: var(--indigo); color: var(--paper); font-size: .8125rem; font-weight: 600; line-height: 1; }
-.is-waiting { background: var(--warning-tint); }
-.is-waiting a { padding-block: 14px; }
-.is-waiting a:hover { background: var(--sheet-deep); }
-.is-waiting .who { font-size: 1.0625rem; font-weight: 700; }
-.is-waiting time { color: var(--ink); font-weight: 500; }
-.is-waiting .preview { -webkit-line-clamp: 2; grid-column: 1 / -1; color: var(--ink); }
-.is-waiting .unread { grid-area: 3 / 2; }
-.is-open .state { grid-column: 1 / -1; }
-.is-waiting .state, .is-open .state { grid-row: 3; justify-self: start; margin-block-start: 4px; color: var(--warning); font-size: .9375rem; font-weight: 600; }
-.is-waiting.is-open { background: var(--tint); }
-.is-waiting::before, .is-open::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--indigo); }
-/* One signal per meaning: amber says she waits, lavender says this row is open. */
-.is-waiting::before, .is-waiting .unread { background: var(--warning); }
-.is-waiting.is-open a:hover { background: none; }
-.is-open .preview { grid-column: 1 / -1; color: var(--ink); }
-.is-open .tag { margin-inline: 4px; color: var(--ink); }
-.pick { display: none; align-items: center; padding-inline-start: 16px; }
-.pick input { inline-size: 20px; block-size: 20px; margin: 0; accent-color: var(--indigo); }
-.picking .pick { display: flex; }
+      .rows {
+        flex: 1;
+        overflow-y: auto;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .row a {
+        flex: 1;
+        min-inline-size: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 12px;
+        align-items: baseline;
+        padding: 11px 20px;
+      }
+      .row a:hover {
+        background: var(--sheet);
+      }
+      .row a:focus-visible {
+        outline-offset: -3px;
+      }
+      .who {
+        font-weight: 500;
+      }
+      .row time {
+        justify-self: end;
+        color: var(--soft);
+        font-size: 0.8125rem;
+      }
+      .preview {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 1;
+        overflow: hidden;
+        color: var(--soft);
+        font-size: 0.9375rem;
+      }
+      .state {
+        display: inline-flex;
+        align-items: center;
+        justify-self: end;
+        gap: 6px;
+        color: var(--soft);
+        font-size: 0.8125rem;
+      }
+      .state .icon {
+        inline-size: 15px;
+        block-size: 15px;
+      }
+      .unread {
+        justify-self: end;
+        display: grid;
+        place-items: center;
+        min-inline-size: 22px;
+        block-size: 22px;
+        border-radius: 11px;
+        background: var(--indigo);
+        color: var(--paper);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
+      .is-waiting {
+        background: var(--warning-tint);
+      }
+      .is-waiting a {
+        padding-block: 14px;
+      }
+      .is-waiting a:hover {
+        background: var(--sheet-deep);
+      }
+      .is-waiting .who {
+        font-size: 1.0625rem;
+        font-weight: 700;
+      }
+      .is-waiting time {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .is-waiting .preview {
+        -webkit-line-clamp: 2;
+        grid-column: 1 / -1;
+        color: var(--ink);
+      }
+      .is-waiting .unread {
+        grid-area: 3 / 2;
+      }
+      .is-open .state {
+        grid-column: 1 / -1;
+      }
+      .is-waiting .state,
+      .is-open .state {
+        grid-row: 3;
+        justify-self: start;
+        margin-block-start: 4px;
+        color: var(--warning);
+        font-size: 0.9375rem;
+        font-weight: 600;
+      }
+      .is-waiting.is-open {
+        background: var(--tint);
+      }
+      .is-waiting::before,
+      .is-open::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 4px;
+        background: var(--indigo);
+      }
+      /* One signal per meaning: amber says she waits, lavender says this row is open. */
+      .is-waiting::before,
+      .is-waiting .unread {
+        background: var(--warning);
+      }
+      .is-waiting.is-open a:hover {
+        background: none;
+      }
+      .is-open .preview {
+        grid-column: 1 / -1;
+        color: var(--ink);
+      }
+      .is-open .tag {
+        margin-inline: 4px;
+        color: var(--ink);
+      }
+      .pick {
+        display: none;
+        align-items: center;
+        padding-inline-start: 16px;
+      }
+      .pick input {
+        inline-size: 20px;
+        block-size: 20px;
+        margin: 0;
+        accent-color: var(--indigo);
+      }
+      .picking .pick {
+        display: flex;
+      }
 
-/* Conversation: one header over the thread and the margin that shows what the team has. */
-.conversation { display: grid; grid-template: 64px minmax(0, 1fr) auto / minmax(0, 1fr) var(--margin); min-block-size: 0; }
-.about { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-inline: var(--pad) 16px; border-block-end: 1px solid var(--hairline); }
-.back { display: none; }
-.person { min-inline-size: 0; margin-inline-end: auto; }
-.person h2 { display: flex; align-items: center; gap: 8px; font-size: 1.1875rem; font-weight: 600; line-height: 1.4; }
-.person p { display: flex; gap: 14px; color: var(--soft); font-size: .875rem; line-height: 1.4; }
-.since { display: none; color: var(--soft); font-size: .875rem; font-weight: 400; }
-.person .waiting { color: var(--warning); font-weight: 600; }
-.actions { display: flex; align-items: center; gap: 8px; }
-.more { position: relative; }
-.more summary { border-radius: var(--radius); }
-.more ul { position: absolute; z-index: 3; inset-block-start: 46px; inset-inline-end: 0; inline-size: 224px; padding: 6px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--paper); }
-.more li button { display: flex; align-items: center; gap: 8px; inline-size: 100%; min-block-size: 44px; padding: 0 12px; border: 0; border-radius: 4px; background: none; text-align: start; }
-.more li button:hover { background: var(--sheet-deep); }
-.more .narrow { display: none; }
+      /* Conversation: one header over the thread and the margin that shows what the team has. */
+      .conversation {
+        display: grid;
+        grid-template: 64px minmax(0, 1fr) auto / minmax(0, 1fr) var(--margin);
+        min-block-size: 0;
+      }
+      .about {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-inline: var(--pad) 16px;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .back {
+        display: none;
+      }
+      .person {
+        min-inline-size: 0;
+        margin-inline-end: auto;
+      }
+      .person h2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 1.1875rem;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .person p {
+        display: flex;
+        gap: 14px;
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 1.4;
+      }
+      .since {
+        display: none;
+        color: var(--soft);
+        font-size: 0.875rem;
+        font-weight: 400;
+      }
+      .person .waiting {
+        color: var(--warning);
+        font-weight: 600;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .more {
+        position: relative;
+      }
+      .more summary {
+        border-radius: var(--radius);
+      }
+      .more ul {
+        position: absolute;
+        z-index: 3;
+        inset-block-start: 46px;
+        inset-inline-end: 0;
+        inline-size: 224px;
+        padding: 6px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        background: var(--paper);
+      }
+      .more li button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        inline-size: 100%;
+        min-block-size: 44px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        text-align: start;
+      }
+      .more li button:hover {
+        background: var(--sheet-deep);
+      }
+      .more .narrow {
+        display: none;
+      }
 
-.thread { grid-column: 1 / -1; overflow-y: auto; }
-.thread ol { position: relative; z-index: 0; display: flex; flex-direction: column; gap: 16px; min-block-size: 100%; padding-block: 18px 20px; overflow-x: clip; }
-.thread ol::before { content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; inline-size: var(--margin); background: var(--sheet); border-inline-start: 1px solid var(--hairline); }
-.msg { position: relative; margin-inline-end: var(--margin); padding-inline: var(--pad); font-size: 1.125rem; line-height: 1.6; }
-.by { margin-block-end: 4px; color: var(--soft); font-size: .875rem; line-height: 20px; }
-.by time { margin-inline-start: 8px; }
-.text { inline-size: fit-content; max-inline-size: 27em; padding: 9px 18px 10px; border-radius: 14px; text-wrap: pretty; }
-.customer .text { background: var(--sheet-deep); border-start-start-radius: 3px; }
-.agent { inline-size: fit-content; margin-inline-start: auto; }
-.agent .text { background: var(--tint); border-start-end-radius: 3px; }
+      .thread {
+        grid-column: 1 / -1;
+        overflow-y: auto;
+      }
+      .thread ol {
+        position: relative;
+        z-index: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-block-size: 100%;
+        padding-block: 18px 20px;
+        overflow-x: clip;
+      }
+      .thread ol::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-block: 0;
+        inset-inline-end: 0;
+        inline-size: var(--margin);
+        background: var(--sheet);
+        border-inline-start: 1px solid var(--hairline);
+      }
+      .msg {
+        position: relative;
+        margin-inline-end: var(--margin);
+        padding-inline: var(--pad);
+        font-size: 1.125rem;
+        line-height: 1.6;
+      }
+      .by {
+        margin-block-end: 4px;
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 20px;
+      }
+      .by time {
+        margin-inline-start: 8px;
+      }
+      .text {
+        inline-size: fit-content;
+        max-inline-size: 27em;
+        padding: 9px 18px 10px;
+        border-radius: 14px;
+        text-wrap: pretty;
+      }
+      .customer .text {
+        background: var(--sheet-deep);
+        border-start-start-radius: 3px;
+      }
+      .agent {
+        inline-size: fit-content;
+        margin-inline-start: auto;
+      }
+      .agent .text {
+        background: var(--tint);
+        border-start-end-radius: 3px;
+      }
 
-/* The line starts under the words she wrote and ends under the same words in the margin.
+      /* The line starts under the words she wrote and ends under the same words in the margin.
    Shadows and inline boxes on the text itself: it follows wrapping, zoom and scrolling. */
-mark { background: none; color: inherit; padding-block-end: var(--drop); box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--indigo); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-/* Words follow the last kept one here, so the line leaves by dropping out of the bubble below each
+      mark {
+        background: none;
+        color: inherit;
+        padding-block-end: var(--drop);
+        box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--indigo);
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      /* Words follow the last kept one here, so the line leaves by dropping out of the bubble below each
    kept word, runs clear of the sentence, and meets the record. Nothing she wrote besides them is ruled. */
-.falls { position: relative; }
-.falls mark { position: relative; }
-.falls mark::after { content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: 0; inline-size: var(--rule); block-size: calc(var(--fall) - 1px); background: var(--indigo); }
-.falls::after { content: ""; position: absolute; inset-block-start: calc(100% + var(--drop) + var(--fall) - var(--rule)); inset-inline-start: 0; block-size: var(--rule); inline-size: var(--reach); background: var(--indigo); transform-origin: 100% 50%; }
-.joined { display: grid; grid-template-columns: minmax(0, 1fr) var(--margin); align-items: end; margin-inline-end: 0; padding-inline-end: 0; }
-.joined .by { grid-column: 1; }
-.joined .text { grid-area: 2 / 1; line-height: 1.5; padding-block: 10px 13px; }
-.joined .n, .lands .n { line-height: 1; }
-.tail::after { content: ""; position: relative; inset-block-start: var(--drop); display: inline-block; vertical-align: text-bottom; block-size: var(--rule); inline-size: var(--reach); margin-inline-end: calc(var(--reach) * -1); background: var(--indigo); transform-origin: 100% 50%; }
-.lands { grid-area: 1 / 2 / 3 / 3; align-self: end; position: relative; z-index: 1; padding-inline: var(--pad) 16px; padding-block-end: 13px; border-inline-start: 1px solid var(--hairline); background: var(--sheet); }
-.lands .line { position: relative; inline-size: fit-content; font-size: 1.375rem; font-weight: 600; line-height: 1.5; }
-.lands .line::before { content: ""; position: absolute; inset-inline-start: calc(var(--pad) * -1 - 1px); inset-block-end: calc(var(--drop) * -1); inline-size: calc(var(--pad) + 1px); block-size: var(--rule); background: var(--indigo); }
-.joined:has(.falls) { margin-block-end: 12px; }
-.joined:has(.falls) .lands { margin-block-end: calc(var(--fall) * -1); }
-.field-name { color: var(--soft); font-size: .875rem; line-height: 1.5; }
-.lands .waits { color: var(--soft); font-size: .875rem; line-height: 1.5; }
-.lands .waits + .line { color: var(--warning); font-size: 1.125rem; }
-.msg:has(.facts) { position: static; }
-.facts { position: absolute; inset-block-start: 18px; inset-inline-end: 0; inline-size: var(--margin); padding-inline: var(--pad) 16px; font-size: .9375rem; }
-.facts h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; line-height: 24px; }
-.facts dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
-.facts dt { color: var(--soft); }
-.facts dd { margin: 0; }
-.facts-do { display: flex; gap: 8px; margin-block-start: 10px; }
-.facts-do .button { min-block-size: 36px; padding-inline: 12px; }
+      .falls {
+        position: relative;
+      }
+      .falls mark {
+        position: relative;
+      }
+      .falls mark::after {
+        content: "";
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline-start: 0;
+        inline-size: var(--rule);
+        block-size: calc(var(--fall) - 1px);
+        background: var(--indigo);
+      }
+      .falls::after {
+        content: "";
+        position: absolute;
+        inset-block-start: calc(100% + var(--drop) + var(--fall) - var(--rule));
+        inset-inline-start: 0;
+        block-size: var(--rule);
+        inline-size: var(--reach);
+        background: var(--indigo);
+        transform-origin: 100% 50%;
+      }
+      .joined {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--margin);
+        align-items: end;
+        margin-inline-end: 0;
+        padding-inline-end: 0;
+      }
+      .joined .by {
+        grid-column: 1;
+      }
+      .joined .text {
+        grid-area: 2 / 1;
+        line-height: 1.5;
+        padding-block: 10px 13px;
+      }
+      .joined .n,
+      .lands .n {
+        line-height: 1;
+      }
+      .tail::after {
+        content: "";
+        position: relative;
+        inset-block-start: var(--drop);
+        display: inline-block;
+        vertical-align: text-bottom;
+        block-size: var(--rule);
+        inline-size: var(--reach);
+        margin-inline-end: calc(var(--reach) * -1);
+        background: var(--indigo);
+        transform-origin: 100% 50%;
+      }
+      .lands {
+        grid-area: 1 / 2 / 3 / 3;
+        align-self: end;
+        position: relative;
+        z-index: 1;
+        padding-inline: var(--pad) 16px;
+        padding-block-end: 13px;
+        border-inline-start: 1px solid var(--hairline);
+        background: var(--sheet);
+      }
+      .lands .line {
+        position: relative;
+        inline-size: fit-content;
+        font-size: 1.375rem;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+      .lands .line::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: calc(var(--pad) * -1 - 1px);
+        inset-block-end: calc(var(--drop) * -1);
+        inline-size: calc(var(--pad) + 1px);
+        block-size: var(--rule);
+        background: var(--indigo);
+      }
+      .joined:has(.falls) {
+        margin-block-end: 12px;
+      }
+      .joined:has(.falls) .lands {
+        margin-block-end: calc(var(--fall) * -1);
+      }
+      .field-name {
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .lands .waits {
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .lands .waits + .line {
+        color: var(--warning);
+        font-size: 1.125rem;
+      }
+      .msg:has(.facts) {
+        position: static;
+      }
+      .facts {
+        position: absolute;
+        inset-block-start: 18px;
+        inset-inline-end: 0;
+        inline-size: var(--margin);
+        padding-inline: var(--pad) 16px;
+        font-size: 0.9375rem;
+      }
+      .facts h3 {
+        margin: 0 0 6px;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 24px;
+      }
+      .facts dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 16px;
+        margin: 0;
+      }
+      .facts dt {
+        color: var(--soft);
+      }
+      .facts dd {
+        margin: 0;
+      }
+      .facts-do {
+        display: flex;
+        gap: 8px;
+        margin-block-start: 10px;
+      }
+      .facts-do .button {
+        min-block-size: 36px;
+        padding-inline: 12px;
+      }
 
-.handover p { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: .9375rem; font-weight: 500; }
-.handover time { color: var(--soft); font-weight: 400; }
-.handover p { color: var(--warning); font-weight: 600; }
-.dot { display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--ink); color: var(--paper); }
-.dot .icon { inline-size: 18px; block-size: 18px; }
-.note { inline-size: fit-content; margin-inline-start: auto; }
-.note .text { text-wrap: pretty; padding: 10px 18px; border: 1px dashed var(--warning); border-radius: var(--radius); background: var(--warning-tint); }
+      .handover p {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-size: 0.9375rem;
+        font-weight: 500;
+      }
+      .handover time {
+        color: var(--soft);
+        font-weight: 400;
+      }
+      .handover p {
+        color: var(--warning);
+        font-weight: 600;
+      }
+      .dot {
+        display: grid;
+        place-items: center;
+        inline-size: 32px;
+        block-size: 32px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .dot .icon {
+        inline-size: 18px;
+        block-size: 18px;
+      }
+      .note {
+        inline-size: fit-content;
+        margin-inline-start: auto;
+      }
+      .note .text {
+        text-wrap: pretty;
+        padding: 10px 18px;
+        border: 1px dashed var(--warning);
+        border-radius: var(--radius);
+        background: var(--warning-tint);
+      }
 
-/* Composer */
-.composer { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 16px; padding: 12px var(--pad) 16px; border-block-start: 1px solid var(--hairline); }
-.mode { display: flex; gap: 4px; }
-.mode label { position: relative; display: inline-flex; align-items: center; min-block-size: 32px; padding-inline: 10px; border-radius: var(--radius); color: var(--soft); font-weight: 500; cursor: pointer; }
-.mode input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.mode label:has(:checked) { background: var(--sheet-deep); color: var(--ink); font-weight: 600; }
-.mode label:has(:focus-visible) { outline: 2px solid var(--indigo); }
-.hint { justify-self: end; color: var(--soft); font-size: .875rem; text-wrap: balance; }
-.if-note { display: none; }
-.composer:has(#as-note:checked) .if-note { display: inline; }
-.composer:has(#as-note:checked) .if-reply { display: none; }
-.composer:has(#as-note:checked) .box { background: var(--warning-tint); border-style: dashed; }
-.box { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 4px; padding: 5px; border: 1px solid var(--control); border-radius: var(--radius); }
-.box textarea { flex: 1; min-inline-size: 0; min-block-size: 40px; max-block-size: 160px; padding: 7px 8px; border: 0; background: none; outline: 0; resize: none; field-sizing: content; }
-.box .tool .n { font-size: 1.125rem; font-weight: 600; }
-.rate { padding: 16px var(--pad); border-block-start: 1px solid var(--hairline); border-inline-start: 1px solid var(--hairline); }
-.rate p { font-size: .9375rem; }
-.rate div { display: flex; gap: 8px; margin-block-start: 10px; }
-.rate .button { flex: 1; padding-inline: 8px; }
-.rate .icon { inline-size: 18px; block-size: 18px; }
+      /* Composer */
+      .composer {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        gap: 10px 16px;
+        padding: 12px var(--pad) 16px;
+        border-block-start: 1px solid var(--hairline);
+      }
+      .mode {
+        display: flex;
+        gap: 4px;
+      }
+      .mode label {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 32px;
+        padding-inline: 10px;
+        border-radius: var(--radius);
+        color: var(--soft);
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .mode input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .mode label:has(:checked) {
+        background: var(--sheet-deep);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .mode label:has(:focus-visible) {
+        outline: 2px solid var(--indigo);
+      }
+      .hint {
+        justify-self: end;
+        color: var(--soft);
+        font-size: 0.875rem;
+        text-wrap: balance;
+      }
+      .if-note {
+        display: none;
+      }
+      .composer:has(#as-note:checked) .if-note {
+        display: inline;
+      }
+      .composer:has(#as-note:checked) .if-reply {
+        display: none;
+      }
+      .composer:has(#as-note:checked) .box {
+        background: var(--warning-tint);
+        border-style: dashed;
+      }
+      .box {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        padding: 5px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+      }
+      .box textarea {
+        flex: 1;
+        min-inline-size: 0;
+        min-block-size: 40px;
+        max-block-size: 160px;
+        padding: 7px 8px;
+        border: 0;
+        background: none;
+        outline: 0;
+        resize: none;
+        field-sizing: content;
+      }
+      .box .tool .n {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .rate {
+        padding: 16px var(--pad);
+        border-block-start: 1px solid var(--hairline);
+        border-inline-start: 1px solid var(--hairline);
+      }
+      .rate p {
+        font-size: 0.9375rem;
+      }
+      .rate div {
+        display: flex;
+        gap: 8px;
+        margin-block-start: 10px;
+      }
+      .rate .button {
+        flex: 1;
+        padding-inline: 8px;
+      }
+      .rate .icon {
+        inline-size: 18px;
+        block-size: 18px;
+      }
 
-@media (prefers-reduced-motion: no-preference) {
-  .tail::after { animation: draw .5s .2s cubic-bezier(.4, 0, .2, 1) backwards; }
-  .msg:nth-of-type(5) .tail::after { animation-delay: .5s; }
-  @keyframes draw { from { transform: scaleX(0); } }
-}
+      @media (prefers-reduced-motion: no-preference) {
+        .tail::after {
+          animation: draw 0.5s 0.2s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+        }
+        .msg:nth-of-type(5) .tail::after {
+          animation-delay: 0.5s;
+        }
+        @keyframes draw {
+          from {
+            transform: scaleX(0);
+          }
+        }
+      }
 
-@media (max-width: 1239px) {
-  :root { --margin: 280px; }
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .app .menu-button { display: grid; }
-  .top { padding-inline-start: 8px; }
-  .workspace { margin-inline-start: 12px; }
-  .nav:not(:popover-open) { display: none; }
-  .nav:popover-open { position: fixed; inset: 0; inset-inline-end: auto; inline-size: 280px; block-size: 100dvh; }
-  .nav::backdrop { background: rgb(20 20 22 / .4); }
-  .nav a, .nav summary, .nav .sub a { min-block-size: 44px; }
-  main { grid-template-columns: 320px minmax(0, 1fr); }
-  .choose-view { display: flex; grid-column: 1; }
-  .field { grid-column: 1 / -1; }
-  .filters { grid-template-columns: 1fr 1fr; }
-  .wide { display: none; }
-  .more .narrow { display: block; }
-  .more .rate-item { display: none; }
-}
+      @media (max-width: 1239px) {
+        :root {
+          --margin: 280px;
+        }
+        .app {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .app .menu-button {
+          display: grid;
+        }
+        .top {
+          padding-inline-start: 8px;
+        }
+        .workspace {
+          margin-inline-start: 12px;
+        }
+        .nav:not(:popover-open) {
+          display: none;
+        }
+        .nav:popover-open {
+          position: fixed;
+          inset: 0;
+          inset-inline-end: auto;
+          inline-size: 280px;
+          block-size: 100dvh;
+        }
+        .nav::backdrop {
+          background: rgb(20 20 22 / 0.4);
+        }
+        .nav a,
+        .nav summary,
+        .nav .sub a {
+          min-block-size: 44px;
+        }
+        main {
+          grid-template-columns: 320px minmax(0, 1fr);
+        }
+        .choose-view {
+          display: flex;
+          grid-column: 1;
+        }
+        .field {
+          grid-column: 1 / -1;
+        }
+        .filters {
+          grid-template-columns: 1fr 1fr;
+        }
+        .wide {
+          display: none;
+        }
+        .more .narrow {
+          display: block;
+        }
+        .more .rate-item {
+          display: none;
+        }
+      }
 
-/* No room for a margin: the saved words sit under her message and the line runs down to them. */
-@media (max-width: 1023px) {
-  :root { --margin: 0px; --pad: 16px; --rail: 24px; }
-  .conversation { grid-template-columns: minmax(0, 1fr); }
-  .thread:focus-visible { outline-offset: -3px; }
-  .rate, .facts, .more-about, .wide-only { display: none; }
-  .since { display: inline; }
-  .more .rate-item { display: block; border-block-start: 1px solid var(--hairline); }
-  .thread ol::before, .tail::after, .falls::after, .falls mark::after { display: none; }
-  .hint { justify-self: start; grid-column: 1 / -1; grid-row: 3; }
-  .joined { display: block; padding-inline-end: var(--pad); }
-  .joined:has(.falls), .joined:has(.falls) .lands { margin-block-end: 0; }
-  .joined .lands { border: 0; inline-size: fit-content; margin-block-start: 8px; margin-inline-start: var(--rail); padding: 6px 16px 11px; background: var(--sheet); border-radius: var(--radius); }
-  .lands .line { font-size: 1.125rem; }
-  .lands .line::before { display: none; }
-  .lands::before { content: ""; position: absolute; inset-block: -9px calc(50% - 1px); inset-inline-start: calc(var(--rail) / -2); inline-size: calc(var(--rail) / 2); border: 0 solid var(--indigo); border-inline-start-width: var(--rule); border-block-end-width: var(--rule); }
-  .joined .lands-state { display: none; }
-  .joined:has(.lands-state) mark { box-shadow: none; }
-}
+      /* No room for a margin: the saved words sit under her message and the line runs down to them. */
+      @media (max-width: 1023px) {
+        :root {
+          --margin: 0px;
+          --pad: 16px;
+          --rail: 24px;
+        }
+        .conversation {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .thread:focus-visible {
+          outline-offset: -3px;
+        }
+        .rate,
+        .facts,
+        .more-about,
+        .wide-only {
+          display: none;
+        }
+        .since {
+          display: inline;
+        }
+        .more .rate-item {
+          display: block;
+          border-block-start: 1px solid var(--hairline);
+        }
+        .thread ol::before,
+        .tail::after,
+        .falls::after,
+        .falls mark::after {
+          display: none;
+        }
+        .hint {
+          justify-self: start;
+          grid-column: 1 / -1;
+          grid-row: 3;
+        }
+        .joined {
+          display: block;
+          padding-inline-end: var(--pad);
+        }
+        .joined:has(.falls),
+        .joined:has(.falls) .lands {
+          margin-block-end: 0;
+        }
+        .joined .lands {
+          border: 0;
+          inline-size: fit-content;
+          margin-block-start: 8px;
+          margin-inline-start: var(--rail);
+          padding: 6px 16px 11px;
+          background: var(--sheet);
+          border-radius: var(--radius);
+        }
+        .lands .line {
+          font-size: 1.125rem;
+        }
+        .lands .line::before {
+          display: none;
+        }
+        .lands::before {
+          content: "";
+          position: absolute;
+          inset-block: -9px calc(50% - 1px);
+          inset-inline-start: calc(var(--rail) / -2);
+          inline-size: calc(var(--rail) / 2);
+          border: 0 solid var(--indigo);
+          border-inline-start-width: var(--rule);
+          border-block-end-width: var(--rule);
+        }
+        .joined .lands-state {
+          display: none;
+        }
+        .joined:has(.lands-state) mark {
+          box-shadow: none;
+        }
+      }
 
-@media (max-width: 719px) {
-  main { grid-template-columns: minmax(0, 1fr); }
-  .app:not(:has(.list:target)) { grid-template-rows: minmax(0, 1fr); }
-  .app:not(:has(.list:target)) .top, .app:not(:has(.list:target)) .list { display: none; }
-  .app:has(.list:target) .conversation { display: none; }
-  .tool, .quiet, .button, .mode label { min-block-size: 44px; }
-  .tool { inline-size: 44px; block-size: 44px; }
-  .brand span, .find kbd { display: none; }
-  .find span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .find { justify-content: center; inline-size: 44px; min-block-size: 44px; padding: 0; border: 0; background: none; color: inherit; }
-  .workspace { min-block-size: 44px; }
-  .top-end { margin-inline-start: 0; }
-  .list { border: 0; }
-  .pick { justify-content: center; min-inline-size: 52px; padding: 0; }
-  .picking .row a { padding-inline-start: 4px; }
-  .field, .choose { min-block-size: 46px; }
-  .field input, .choose select, .box textarea { min-block-size: 44px; }
-  .box textarea { padding-block: 9px; }
-  .brand { min-inline-size: 44px; justify-content: center; }
-  .conversation { grid-template-rows: 64px minmax(0, 1fr) auto; }
-  .thread ol { gap: 10px; padding-block: 10px 12px; }
-  .by { margin-block-end: 3px; }
-  .msg { font-size: 1rem; }
-  .text { padding-inline: 15px; }
-  .about { gap: 4px; padding-inline: 4px; }
-  .back { display: grid; }
-  .person h2 { font-size: 1.0625rem; }
-  .person .tag { display: none; }
-  .actions { gap: 0; }
-  .actions .button { padding-inline: 14px; }
-  .composer { gap: 6px 8px; padding-block: 8px 12px; }
-}
+      @media (max-width: 719px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .app:not(:has(.list:target)) {
+          grid-template-rows: minmax(0, 1fr);
+        }
+        .app:not(:has(.list:target)) .top,
+        .app:not(:has(.list:target)) .list {
+          display: none;
+        }
+        .app:has(.list:target) .conversation {
+          display: none;
+        }
+        .tool,
+        .quiet,
+        .button,
+        .mode label {
+          min-block-size: 44px;
+        }
+        .tool {
+          inline-size: 44px;
+          block-size: 44px;
+        }
+        .brand span,
+        .find kbd {
+          display: none;
+        }
+        .find span {
+          position: absolute;
+          inline-size: 1px;
+          block-size: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        .find {
+          justify-content: center;
+          inline-size: 44px;
+          min-block-size: 44px;
+          padding: 0;
+          border: 0;
+          background: none;
+          color: inherit;
+        }
+        .workspace {
+          min-block-size: 44px;
+        }
+        .top-end {
+          margin-inline-start: 0;
+        }
+        .list {
+          border: 0;
+        }
+        .pick {
+          justify-content: center;
+          min-inline-size: 52px;
+          padding: 0;
+        }
+        .picking .row a {
+          padding-inline-start: 4px;
+        }
+        .field,
+        .choose {
+          min-block-size: 46px;
+        }
+        .field input,
+        .choose select,
+        .box textarea {
+          min-block-size: 44px;
+        }
+        .box textarea {
+          padding-block: 9px;
+        }
+        .brand {
+          min-inline-size: 44px;
+          justify-content: center;
+        }
+        .conversation {
+          grid-template-rows: 64px minmax(0, 1fr) auto;
+        }
+        .thread ol {
+          gap: 10px;
+          padding-block: 10px 12px;
+        }
+        .by {
+          margin-block-end: 3px;
+        }
+        .msg {
+          font-size: 1rem;
+        }
+        .text {
+          padding-inline: 15px;
+        }
+        .about {
+          gap: 4px;
+          padding-inline: 4px;
+        }
+        .back {
+          display: grid;
+        }
+        .person h2 {
+          font-size: 1.0625rem;
+        }
+        .person .tag {
+          display: none;
+        }
+        .actions {
+          gap: 0;
+        }
+        .actions .button {
+          padding-inline: 14px;
+        }
+        .composer {
+          gap: 6px 8px;
+          padding-block: 8px 12px;
+        }
+      }
 
-@media (max-width: 359px) { .since { display: none; } .person h2 { white-space: nowrap; } }
-</style>
-</head>
-<body>
-<svg class="hidden" aria-hidden="true"><symbol id="home" viewBox="0 0 20 20"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5V12h-4v4.5H3.5z"/></symbol><symbol id="inbox" viewBox="0 0 20 20"><path d="M3 11.5 5 4h10l2 7.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4"/></symbol><symbol id="people" viewBox="0 0 20 20"><circle cx="7.5" cy="7" r="2.8"/><path d="M2.5 16c.4-3 2.4-4.5 5-4.5s4.6 1.5 5 4.5M12.8 4.5a2.7 2.7 0 0 1 0 5M14.5 11.8c1.8.5 2.8 1.9 3 4.2"/></symbol><symbol id="bot" viewBox="0 0 20 20"><rect x="3.5" y="7" width="13" height="9" rx="2"/><path d="M10 7V4M8 4h4M7.5 11v1.2M12.5 11v1.2"/></symbol><symbol id="chart" viewBox="0 0 20 20"><path d="M3.5 16.5h13M5.5 13.5V10M10 13.5V5M14.5 13.5V8"/></symbol><symbol id="gear" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.8v2.4M10 14.8v2.4M2.8 10h2.4M14.8 10h2.4M4.9 4.9l1.7 1.7M13.4 13.4l1.7 1.7M4.9 15.1l1.7-1.7M13.4 6.6l1.7-1.7"/></symbol><symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></symbol><symbol id="bell" viewBox="0 0 20 20"><path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1H4.3zM8.5 16.8h3"/></symbol><symbol id="person" viewBox="0 0 20 20"><circle cx="10" cy="6.8" r="3.3"/><path d="M3.8 17c.5-3.6 3-5.3 6.2-5.3s5.7 1.7 6.2 5.3"/></symbol><symbol id="down" viewBox="0 0 20 20"><path d="m5.5 8 4.5 4.5L14.5 8"/></symbol><symbol id="updown" viewBox="0 0 20 20"><path d="m6.5 8 3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></symbol><symbol id="back" viewBox="0 0 20 20"><path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5"/></symbol><symbol id="dots" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.6"/></symbol><symbol id="menu" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></symbol><symbol id="tune" viewBox="0 0 20 20"><path d="M3 6.5h7M14 6.5h3M3 13.5h3M10 13.5h7"/><circle cx="12" cy="6.5" r="2"/><circle cx="8" cy="13.5" r="2"/></symbol><symbol id="chat" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></symbol><symbol id="globe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M3.2 10h13.6M10 3.2c2.4 2 2.4 11.6 0 13.6M10 3.2c-2.4 2-2.4 11.6 0 13.6"/></symbol><symbol id="up" viewBox="0 0 20 20"><path d="M7 9v7.5H4V9zM7 9l3-5.5c1.3 0 2 .9 1.8 2.2L11.4 8h4.2c.9 0 1.5.8 1.3 1.7l-1.2 5.5c-.2.8-.8 1.3-1.6 1.3H7"/></symbol><symbol id="thumbdown" viewBox="0 0 20 20"><path d="M7 11V3.5H4V11zM7 11l3 5.5c1.3 0 2-.9 1.8-2.2L11.4 12h4.2c.9 0 1.5-.8 1.3-1.7l-1.2-5.5c-.2-.8-.8-1.3-1.6-1.3H7"/></symbol></svg>
-<a class="skip" href="#conversation">انتقل إلى المحادثة</a>
-<div class="app">
-<header class="top">
-  <button class="tool menu-button" type="button" popovertarget="nav" aria-label="القائمة"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
-  <a class="brand" href="#home" aria-label="بينون"><svg viewBox="10 10 80 80" aria-hidden="true"><path fill="#141416" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="#2B2788" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></svg><span>بينون</span></a>
-  <button class="workspace" type="button" aria-label="مساحة العمل: متجر الريف">متجر الريف<svg class="icon" aria-hidden="true"><use href="#updown"/></svg></button>
-  <button class="find" type="button" aria-keyshortcuts="Control+K"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><span>بحث</span> <kbd class="n" dir="ltr">Ctrl K</kbd></button>
-  <div class="top-end">
-    <button class="tool" type="button" aria-label="الإشعارات"><svg class="icon" aria-hidden="true"><use href="#bell"/></svg></button>
-    <button class="tool" type="button" aria-label="الحساب"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></button>
-  </div>
-</header>
+      @media (max-width: 359px) {
+        .since {
+          display: none;
+        }
+        .person h2 {
+          white-space: nowrap;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="hidden" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 20 20">
+        <path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5V12h-4v4.5H3.5z" />
+      </symbol>
+      <symbol id="inbox" viewBox="0 0 20 20">
+        <path d="M3 11.5 5 4h10l2 7.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4" />
+      </symbol>
+      <symbol id="people" viewBox="0 0 20 20">
+        <circle cx="7.5" cy="7" r="2.8" />
+        <path
+          d="M2.5 16c.4-3 2.4-4.5 5-4.5s4.6 1.5 5 4.5M12.8 4.5a2.7 2.7 0 0 1 0 5M14.5 11.8c1.8.5 2.8 1.9 3 4.2"
+        />
+      </symbol>
+      <symbol id="bot" viewBox="0 0 20 20">
+        <rect x="3.5" y="7" width="13" height="9" rx="2" />
+        <path d="M10 7V4M8 4h4M7.5 11v1.2M12.5 11v1.2" />
+      </symbol>
+      <symbol id="chart" viewBox="0 0 20 20">
+        <path d="M3.5 16.5h13M5.5 13.5V10M10 13.5V5M14.5 13.5V8" />
+      </symbol>
+      <symbol id="gear" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="2.5" />
+        <path
+          d="M10 2.8v2.4M10 14.8v2.4M2.8 10h2.4M14.8 10h2.4M4.9 4.9l1.7 1.7M13.4 13.4l1.7 1.7M4.9 15.1l1.7-1.7M13.4 6.6l1.7-1.7"
+        />
+      </symbol>
+      <symbol id="search" viewBox="0 0 20 20">
+        <circle cx="9" cy="9" r="5" />
+        <path d="m13 13 3.5 3.5" />
+      </symbol>
+      <symbol id="bell" viewBox="0 0 20 20">
+        <path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1H4.3zM8.5 16.8h3" />
+      </symbol>
+      <symbol id="person" viewBox="0 0 20 20">
+        <circle cx="10" cy="6.8" r="3.3" />
+        <path d="M3.8 17c.5-3.6 3-5.3 6.2-5.3s5.7 1.7 6.2 5.3" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 20 20">
+        <path d="m5.5 8 4.5 4.5L14.5 8" />
+      </symbol>
+      <symbol id="updown" viewBox="0 0 20 20">
+        <path d="m6.5 8 3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 20 20">
+        <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />
+      </symbol>
+      <symbol id="dots" viewBox="0 0 20 20">
+        <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.6" />
+      </symbol>
+      <symbol id="menu" viewBox="0 0 20 20">
+        <path d="M3 6h14M3 10h14M3 14h14" />
+      </symbol>
+      <symbol id="tune" viewBox="0 0 20 20">
+        <path d="M3 6.5h7M14 6.5h3M3 13.5h3M10 13.5h7" />
+        <circle cx="12" cy="6.5" r="2" />
+        <circle cx="8" cy="13.5" r="2" />
+      </symbol>
+      <symbol id="chat" viewBox="0 0 20 20">
+        <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" />
+      </symbol>
+      <symbol id="globe" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="6.8" />
+        <path
+          d="M3.2 10h13.6M10 3.2c2.4 2 2.4 11.6 0 13.6M10 3.2c-2.4 2-2.4 11.6 0 13.6"
+        />
+      </symbol>
+      <symbol id="up" viewBox="0 0 20 20">
+        <path
+          d="M7 9v7.5H4V9zM7 9l3-5.5c1.3 0 2 .9 1.8 2.2L11.4 8h4.2c.9 0 1.5.8 1.3 1.7l-1.2 5.5c-.2.8-.8 1.3-1.6 1.3H7"
+        />
+      </symbol>
+      <symbol id="thumbdown" viewBox="0 0 20 20">
+        <path
+          d="M7 11V3.5H4V11zM7 11l3 5.5c1.3 0 2-.9 1.8-2.2L11.4 12h4.2c.9 0 1.5-.8 1.3-1.7l-1.2-5.5c-.2-.8-.8-1.3-1.6-1.3H7"
+        />
+      </symbol>
+    </svg>
+    <a class="skip" href="#conversation">انتقل إلى المحادثة</a>
+    <div class="app">
+      <header class="top">
+        <button
+          class="tool menu-button"
+          type="button"
+          popovertarget="nav"
+          aria-label="القائمة"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#menu" /></svg>
+        </button>
+        <a class="brand" href="#home" aria-label="بينون"
+          ><svg viewBox="10 10 80 80" aria-hidden="true">
+            <path
+              fill="#141416"
+              d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+            />
+            <path
+              fill="#2B2788"
+              d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+            /></svg
+          ><span>بينون</span></a
+        >
+        <button
+          class="workspace"
+          type="button"
+          aria-label="مساحة العمل: متجر الريف"
+        >
+          متجر الريف<svg class="icon" aria-hidden="true">
+            <use href="#updown" />
+          </svg>
+        </button>
+        <button class="find" type="button" aria-keyshortcuts="Control+K">
+          <svg class="icon" aria-hidden="true"><use href="#search" /></svg
+          ><span>بحث</span> <kbd class="n" dir="ltr">Ctrl K</kbd>
+        </button>
+        <div class="top-end">
+          <button class="tool" type="button" aria-label="الإشعارات">
+            <svg class="icon" aria-hidden="true"><use href="#bell" /></svg>
+          </button>
+          <button class="tool" type="button" aria-label="الحساب">
+            <svg class="icon" aria-hidden="true"><use href="#person" /></svg>
+          </button>
+        </div>
+      </header>
 
-<nav class="nav" id="nav" popover aria-label="التنقل الرئيسي">
-  <ul>
-    <li><a href="#home"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>الرئيسية</a></li>
-    <li><a href="#list" class="here"><svg class="icon" aria-hidden="true"><use href="#inbox"/></svg><span class="label">صندوق الوارد</span><bdi class="n hot">2</bdi></a>
-      <ul class="sub" aria-label="عروض المحادثات"><li><a href="#list"><span class="label">بانتظار موظف</span><bdi class="n hot">2</bdi></a></li><li><a href="#list" aria-current="true"><span class="label">كل المفتوحة</span><bdi class="n">7</bdi></a></li><li><a href="#list"><span class="label">المسندة لي</span><bdi class="n">1</bdi></a></li><li><a href="#list"><span class="label">غير مسندة</span><bdi class="n">6</bdi></a></li><li><a href="#list"><span class="label">المغلقة</span><bdi class="n">10</bdi></a></li></ul></li>
-    <li><details><summary><svg class="icon" aria-hidden="true"><use href="#people"/></svg>العملاء<svg class="icon turn" aria-hidden="true"><use href="#down"/></svg></summary>
-      <ul class="sub"><li><a href="#contacts">جهات الاتصال</a></li><li><a href="#leads">العملاء المحتملون</a></li><li><a href="#bookings">المواعيد</a></li><li><a href="#tasks">المهام</a></li></ul></details></li>
-    <li><a href="#agents"><svg class="icon" aria-hidden="true"><use href="#bot"/></svg>الوكلاء</a></li>
-    <li><a href="#analytics"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>التحليلات</a></li>
-    <li><a href="#settings"><svg class="icon" aria-hidden="true"><use href="#gear"/></svg>الإعدادات</a></li>
-  </ul>
-</nav>
-
-<main>
-<h1 class="hidden">صندوق الوارد</h1>
-<section class="list" id="list" aria-labelledby="list-title">
-  <div class="list-head">
-    <h2 id="list-title">صندوق الوارد</h2>
-    <button class="quiet" type="button" id="select" aria-pressed="false">تحديد</button>
-    <button class="tool" type="button" aria-label="إعدادات صندوق الوارد"><svg class="icon" aria-hidden="true"><use href="#tune"/></svg></button>
-  </div>
-  <div class="filters">
-    <label class="field"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><span class="hidden">البحث في المحادثات</span><input type="search" placeholder="ابحث في المحادثات"></label>
-    <label class="choose choose-view"><span class="hidden">عروض المحادثات</span><select><option>بانتظار موظف (2)</option><option selected>كل المفتوحة (7)</option><option>المسندة لي (1)</option><option>غير مسندة (6)</option><option>المغلقة (10)</option></select><svg class="icon" aria-hidden="true"><use href="#down"/></svg></label>
-    <label class="choose"><span class="hidden">تصفية حسب الوسم</span><select><option>كل الوسوم</option><option>إرجاع</option><option>قياس</option></select><svg class="icon" aria-hidden="true"><use href="#down"/></svg></label>
-  </div>
-  <ul class="rows">
-    <li class="row is-waiting"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع لمى العتيبي</span></label><a href="#conversation">
-      <span class="who">لمى العتيبي</span><time>قبل <bdi><bdi class="n">14</bdi> دقيقة</bdi></time>
-      <span class="preview">أبي أبدّل العباية، ممكن أكلم موظف؟</span><span class="unread"><span class="hidden">غير مقروءة: </span><bdi class="n">2</bdi></span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>بانتظار موظف</span></a></li>
-    <li class="row is-waiting is-open"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع سارة</span></label><a href="#conversation" aria-current="true">
-      <span class="who">سارة</span><time>قبل <bdi><bdi class="n">6</bdi> دقائق</bdi></time>
-      <span class="preview">أبي أكلم موظف</span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>بانتظار موظف<span class="tag">إرجاع</span></span></a></li>
-    <li class="row"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع ريم</span></label><a href="#conversation">
-      <span class="who">ريم</span><time>قبل <bdi><bdi class="n">22</bdi> دقيقة</bdi></time>
-      <span class="preview">استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>الوكيل</span></a></li>
-    <li class="row"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع خالد</span></label><a href="#conversation">
-      <span class="who">خالد</span><time>قبل <bdi><bdi class="n">40</bdi> دقيقة</bdi></time>
-      <span class="preview">شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</span>
-      <span class="state"><svg class="icon" role="img" aria-label="صفحة المحادثة"><use href="#globe"/></svg>الوكيل</span></a></li>
-    <li class="row"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع زائر</span></label><a href="#conversation">
-      <span class="who">زائر</span><time>قبل ساعة</time>
-      <span class="preview">عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>الوكيل</span></a></li>
-    <li class="row"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع نوف القحطاني</span></label><a href="#conversation">
-      <span class="who">نوف القحطاني</span><time>أمس</time>
-      <span class="preview">يصلك الطلب في الرياض خلال يوم أو يومين.</span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>الوكيل</span></a></li>
-    <li class="row"><label class="pick"><input type="checkbox"><span class="hidden">تحديد المحادثة مع أمل الدوسري</span></label><a href="#conversation">
-      <span class="who">أمل الدوسري</span><time>أمس</time>
-      <span class="preview">شكرًا، المقاس الجديد مناسب.</span>
-      <span class="state"><svg class="icon" role="img" aria-label="محادثة الموقع"><use href="#chat"/></svg>أحد أعضاء الفريق</span></a></li>
-  </ul>
-</section>
-
-<section class="conversation" id="conversation" aria-labelledby="customer">
-  <header class="about">
-    <a class="tool back" href="#list" aria-label="العودة إلى المحادثات"><svg class="icon" aria-hidden="true"><use href="#back"/></svg></a>
-    <div class="person">
-      <h2 id="customer">سارة <span class="tag">إرجاع</span><span class="since">منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span></h2>
-      <p><span class="waiting">بانتظار أحد من الفريق<span class="wide-only"> منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span></span><span class="more-about">غير مسندة</span><span class="more-about">محادثة الموقع</span></p>
-    </div>
-    <div class="actions" role="group" aria-label="إجراءات المحادثة">
-      <button class="button primary" type="button">تولّي المحادثة</button>
-      <button class="button wide" type="button">إعادتها للوكيل</button>
-      <button class="button wide" type="button">إغلاق المحادثة</button>
-      <details class="more"><summary class="tool" aria-label="المزيد من الإجراءات"><svg class="icon" aria-hidden="true"><use href="#dots"/></svg></summary>
+      <nav class="nav" id="nav" popover aria-label="التنقل الرئيسي">
         <ul>
-          <li class="narrow"><button type="button">إعادتها للوكيل</button></li>
-          <li class="narrow"><button type="button">إغلاق المحادثة</button></li>
-          <li><button type="button">بيانات العميل</button></li>
-          <li><button type="button">إسناد</button></li>
-          <li><button type="button">تعديل الوسوم</button></li>
-          <li><button type="button">تنفيذ إجراء سريع</button></li>
-          <li class="narrow rate-item"><button type="button"><svg class="icon" aria-hidden="true"><use href="#up"/></svg>تعامل جيد</button><button type="button"><svg class="icon" aria-hidden="true"><use href="#thumbdown"/></svg>تعامل سيئ</button></li>
-        </ul></details>
-    </div>
-  </header>
+          <li>
+            <a href="#home"
+              ><svg class="icon" aria-hidden="true"><use href="#home" /></svg
+              >الرئيسية</a
+            >
+          </li>
+          <li>
+            <a href="#list" class="here"
+              ><svg class="icon" aria-hidden="true"><use href="#inbox" /></svg
+              ><span class="label">صندوق الوارد</span
+              ><bdi class="n hot">2</bdi></a
+            >
+            <ul class="sub" aria-label="عروض المحادثات">
+              <li>
+                <a href="#list"
+                  ><span class="label">بانتظار موظف</span
+                  ><bdi class="n hot">2</bdi></a
+                >
+              </li>
+              <li>
+                <a href="#list" aria-current="true"
+                  ><span class="label">كل المفتوحة</span
+                  ><bdi class="n">7</bdi></a
+                >
+              </li>
+              <li>
+                <a href="#list"
+                  ><span class="label">المسندة لي</span
+                  ><bdi class="n">1</bdi></a
+                >
+              </li>
+              <li>
+                <a href="#list"
+                  ><span class="label">غير مسندة</span><bdi class="n">6</bdi></a
+                >
+              </li>
+              <li>
+                <a href="#list"
+                  ><span class="label">المغلقة</span><bdi class="n">10</bdi></a
+                >
+              </li>
+            </ul>
+          </li>
+          <li>
+            <details>
+              <summary>
+                <svg class="icon" aria-hidden="true"><use href="#people" /></svg
+                >العملاء<svg class="icon turn" aria-hidden="true">
+                  <use href="#down" />
+                </svg>
+              </summary>
+              <ul class="sub">
+                <li><a href="#contacts">جهات الاتصال</a></li>
+                <li><a href="#leads">العملاء المحتملون</a></li>
+                <li><a href="#bookings">المواعيد</a></li>
+                <li><a href="#tasks">المهام</a></li>
+              </ul>
+            </details>
+          </li>
+          <li>
+            <a href="#agents"
+              ><svg class="icon" aria-hidden="true"><use href="#bot" /></svg
+              >الوكلاء</a
+            >
+          </li>
+          <li>
+            <a href="#analytics"
+              ><svg class="icon" aria-hidden="true"><use href="#chart" /></svg
+              >التحليلات</a
+            >
+          </li>
+          <li>
+            <a href="#settings"
+              ><svg class="icon" aria-hidden="true"><use href="#gear" /></svg
+              >الإعدادات</a
+            >
+          </li>
+        </ul>
+      </nav>
 
-  <div class="thread" tabindex="0" role="region" aria-label="الرسائل"><ol>
-    <li class="msg customer">
-      <p class="by">سارة <time><bdi><bdi class="n">12:31</bdi> م</bdi></time></p>
-      <p class="text">وصلني المقاس غلط، وأبي أرجّع القطعة.</p>
-      <div class="facts"><h3>بيانات العميل</h3><dl><dt>القناة</dt><dd>محادثة الموقع</dd><dt>مسندة إلى</dt><dd>غير مسندة</dd><dt>الوسوم</dt><dd><span class="tag">إرجاع</span></dd></dl><div class="facts-do"><button class="button" type="button">إسناد</button><button class="button" type="button">تعديل الوسوم</button></div></div>
-    </li>
-    <li class="msg agent">
-      <p class="by">الوكيل <time><bdi><bdi class="n">12:31</bdi> م</bdi></time></p>
-      <p class="text">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p>
-    </li>
-    <li class="msg customer joined">
-      <p class="by">سارة <time><bdi><bdi class="n">12:33</bdi> م</bdi></time></p>
-      <p class="text"><span class="falls"><mark>سارة</mark>، رقم الطلب <mark><bdi class="n">1042</bdi></mark>، وما استخدمته.</span></p>
-      <div class="lands"><p class="field-name">الاسم ورقم الطلب</p><p class="line"><mark>سارة</mark> · <mark><bdi class="n">1042</bdi></mark></p></div>
-    </li>
-    <li class="msg agent">
-      <p class="by">الوكيل <time><bdi><bdi class="n">12:33</bdi> م</bdi></time></p>
-      <p class="text">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p>
-    </li>
-    <li class="msg customer joined">
-      <p class="by">سارة <time><bdi><bdi class="n">12:34</bdi> م</bdi></time></p>
-      <p class="text"><span class="tail">أبي <mark>أكلم موظف</mark></span></p>
-      <div class="lands lands-state"><p class="waits">منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></p><p class="line"><mark>بانتظار أحد من الفريق</mark></p></div>
-    </li>
-    <li class="msg handover"><p>بانتظار رد الفريق. توقفت الردود الآلية. <time><bdi><bdi class="n">12:34</bdi> م</bdi></time></p></li>
-    <li class="msg note">
-      <p class="by">ملاحظة داخلية، أحد أعضاء الفريق <time><bdi><bdi class="n">12:37</bdi> م</bdi></time></p>
-      <p class="text">نتأكد من المقاس المطلوب قبل الاستبدال.</p>
-    </li>
-  </ol></div>
+      <main>
+        <h1 class="hidden">صندوق الوارد</h1>
+        <section class="list" id="list" aria-labelledby="list-title">
+          <div class="list-head">
+            <h2 id="list-title">صندوق الوارد</h2>
+            <button
+              class="quiet"
+              type="button"
+              id="select"
+              aria-pressed="false"
+            >
+              تحديد
+            </button>
+            <button
+              class="tool"
+              type="button"
+              aria-label="إعدادات صندوق الوارد"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#tune" /></svg>
+            </button>
+          </div>
+          <div class="filters">
+            <label class="field"
+              ><svg class="icon" aria-hidden="true"><use href="#search" /></svg
+              ><span class="hidden">البحث في المحادثات</span
+              ><input type="search" placeholder="ابحث في المحادثات"
+            /></label>
+            <label class="choose choose-view"
+              ><span class="hidden">عروض المحادثات</span
+              ><select>
+                <option>بانتظار موظف (2)</option>
+                <option selected>كل المفتوحة (7)</option>
+                <option>المسندة لي (1)</option>
+                <option>غير مسندة (6)</option>
+                <option>المغلقة (10)</option></select
+              ><svg class="icon" aria-hidden="true"><use href="#down" /></svg
+            ></label>
+            <label class="choose"
+              ><span class="hidden">تصفية حسب الوسم</span
+              ><select>
+                <option>كل الوسوم</option>
+                <option>إرجاع</option>
+                <option>قياس</option></select
+              ><svg class="icon" aria-hidden="true"><use href="#down" /></svg
+            ></label>
+          </div>
+          <ul class="rows">
+            <li class="row is-waiting">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع لمى العتيبي</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">لمى العتيبي</span
+                ><time
+                  >قبل <bdi><bdi class="n">14</bdi> دقيقة</bdi></time
+                >
+                <span class="preview">أبي أبدّل العباية، ممكن أكلم موظف؟</span
+                ><span class="unread"
+                  ><span class="hidden">غير مقروءة: </span
+                  ><bdi class="n">2</bdi></span
+                >
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >بانتظار موظف</span
+                ></a
+              >
+            </li>
+            <li class="row is-waiting is-open">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع سارة</span
+                ></label
+              ><a href="#conversation" aria-current="true">
+                <span class="who">سارة</span
+                ><time
+                  >قبل <bdi><bdi class="n">6</bdi> دقائق</bdi></time
+                >
+                <span class="preview">أبي أكلم موظف</span>
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >بانتظار موظف<span class="tag">إرجاع</span></span
+                ></a
+              >
+            </li>
+            <li class="row">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع ريم</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">ريم</span
+                ><time
+                  >قبل <bdi><bdi class="n">22</bdi> دقيقة</bdi></time
+                >
+                <span class="preview"
+                  >استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</span
+                >
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >الوكيل</span
+                ></a
+              >
+            </li>
+            <li class="row">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع خالد</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">خالد</span
+                ><time
+                  >قبل <bdi><bdi class="n">40</bdi> دقيقة</bdi></time
+                >
+                <span class="preview"
+                  >شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</span
+                >
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="صفحة المحادثة">
+                    <use href="#globe" /></svg
+                  >الوكيل</span
+                ></a
+              >
+            </li>
+            <li class="row">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع زائر</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">زائر</span><time>قبل ساعة</time>
+                <span class="preview"
+                  >عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</span
+                >
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >الوكيل</span
+                ></a
+              >
+            </li>
+            <li class="row">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع نوف القحطاني</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">نوف القحطاني</span><time>أمس</time>
+                <span class="preview"
+                  >يصلك الطلب في الرياض خلال يوم أو يومين.</span
+                >
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >الوكيل</span
+                ></a
+              >
+            </li>
+            <li class="row">
+              <label class="pick"
+                ><input type="checkbox" /><span class="hidden"
+                  >تحديد المحادثة مع أمل الدوسري</span
+                ></label
+              ><a href="#conversation">
+                <span class="who">أمل الدوسري</span><time>أمس</time>
+                <span class="preview">شكرًا، المقاس الجديد مناسب.</span>
+                <span class="state"
+                  ><svg class="icon" role="img" aria-label="محادثة الموقع">
+                    <use href="#chat" /></svg
+                  >أحد أعضاء الفريق</span
+                ></a
+              >
+            </li>
+          </ul>
+        </section>
 
-  <form class="composer">
-    <div class="mode" role="radiogroup" aria-label="نوع الرسالة">
-      <label><input type="radio" name="mode" id="as-reply" checked>رد للعميل</label>
-      <label><input type="radio" name="mode" id="as-note">ملاحظة داخلية</label>
+        <section
+          class="conversation"
+          id="conversation"
+          aria-labelledby="customer"
+        >
+          <header class="about">
+            <a class="tool back" href="#list" aria-label="العودة إلى المحادثات"
+              ><svg class="icon" aria-hidden="true"><use href="#back" /></svg
+            ></a>
+            <div class="person">
+              <h2 id="customer">
+                سارة <span class="tag">إرجاع</span
+                ><span class="since"
+                  >منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span
+                >
+              </h2>
+              <p>
+                <span class="waiting"
+                  >بانتظار أحد من الفريق<span class="wide-only">
+                    منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span
+                  ></span
+                ><span class="more-about">غير مسندة</span
+                ><span class="more-about">محادثة الموقع</span>
+              </p>
+            </div>
+            <div class="actions" role="group" aria-label="إجراءات المحادثة">
+              <button class="button primary" type="button">
+                تولّي المحادثة
+              </button>
+              <button class="button wide" type="button">إعادتها للوكيل</button>
+              <button class="button wide" type="button">إغلاق المحادثة</button>
+              <details class="more">
+                <summary class="tool" aria-label="المزيد من الإجراءات">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#dots" />
+                  </svg>
+                </summary>
+                <ul>
+                  <li class="narrow">
+                    <button type="button">إعادتها للوكيل</button>
+                  </li>
+                  <li class="narrow">
+                    <button type="button">إغلاق المحادثة</button>
+                  </li>
+                  <li><button type="button">بيانات العميل</button></li>
+                  <li><button type="button">إسناد</button></li>
+                  <li><button type="button">تعديل الوسوم</button></li>
+                  <li><button type="button">تنفيذ إجراء سريع</button></li>
+                  <li class="narrow rate-item">
+                    <button type="button">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#up" /></svg
+                      >تعامل جيد</button
+                    ><button type="button">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#thumbdown" /></svg
+                      >تعامل سيئ
+                    </button>
+                  </li>
+                </ul>
+              </details>
+            </div>
+          </header>
+
+          <div class="thread" tabindex="0" role="region" aria-label="الرسائل">
+            <ol>
+              <li class="msg customer">
+                <p class="by">
+                  سارة
+                  <time
+                    ><bdi><bdi class="n">12:31</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">وصلني المقاس غلط، وأبي أرجّع القطعة.</p>
+                <div class="facts">
+                  <h3>بيانات العميل</h3>
+                  <dl>
+                    <dt>القناة</dt>
+                    <dd>محادثة الموقع</dd>
+                    <dt>مسندة إلى</dt>
+                    <dd>غير مسندة</dd>
+                    <dt>الوسوم</dt>
+                    <dd><span class="tag">إرجاع</span></dd>
+                  </dl>
+                  <div class="facts-do">
+                    <button class="button" type="button">إسناد</button
+                    ><button class="button" type="button">تعديل الوسوم</button>
+                  </div>
+                </div>
+              </li>
+              <li class="msg agent">
+                <p class="by">
+                  الوكيل
+                  <time
+                    ><bdi><bdi class="n">12:31</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">
+                  ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟
+                </p>
+              </li>
+              <li class="msg customer joined">
+                <p class="by">
+                  سارة
+                  <time
+                    ><bdi><bdi class="n">12:33</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">
+                  <span class="falls"
+                    ><mark>سارة</mark>، رقم الطلب
+                    <mark><bdi class="n">1042</bdi></mark
+                    >، وما استخدمته.</span
+                  >
+                </p>
+                <div class="lands">
+                  <p class="field-name">الاسم ورقم الطلب</p>
+                  <p class="line">
+                    <mark>سارة</mark> · <mark><bdi class="n">1042</bdi></mark>
+                  </p>
+                </div>
+              </li>
+              <li class="msg agent">
+                <p class="by">
+                  الوكيل
+                  <time
+                    ><bdi><bdi class="n">12:33</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">
+                  شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من
+                  يقرّر الإرجاع. يمكنك طلب موظف.
+                </p>
+              </li>
+              <li class="msg customer joined">
+                <p class="by">
+                  سارة
+                  <time
+                    ><bdi><bdi class="n">12:34</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">
+                  <span class="tail">أبي <mark>أكلم موظف</mark></span>
+                </p>
+                <div class="lands lands-state">
+                  <p class="waits">
+                    منذ <bdi><bdi class="n">6</bdi> دقائق</bdi>
+                  </p>
+                  <p class="line"><mark>بانتظار أحد من الفريق</mark></p>
+                </div>
+              </li>
+              <li class="msg handover">
+                <p>
+                  بانتظار رد الفريق. توقفت الردود الآلية.
+                  <time
+                    ><bdi><bdi class="n">12:34</bdi> م</bdi></time
+                  >
+                </p>
+              </li>
+              <li class="msg note">
+                <p class="by">
+                  ملاحظة داخلية، أحد أعضاء الفريق
+                  <time
+                    ><bdi><bdi class="n">12:37</bdi> م</bdi></time
+                  >
+                </p>
+                <p class="text">نتأكد من المقاس المطلوب قبل الاستبدال.</p>
+              </li>
+            </ol>
+          </div>
+
+          <form class="composer">
+            <div class="mode" role="radiogroup" aria-label="نوع الرسالة">
+              <label
+                ><input type="radio" name="mode" id="as-reply" checked />رد
+                للعميل</label
+              >
+              <label
+                ><input type="radio" name="mode" id="as-note" />ملاحظة
+                داخلية</label
+              >
+            </div>
+            <p class="hint">
+              <span class="if-reply"
+                >عند الإرسال تتولّى المحادثة وتتوقف الردود الآلية.</span
+              ><span class="if-note">يراها فريقك فقط.</span>
+            </p>
+            <div class="box">
+              <button
+                class="tool"
+                type="button"
+                aria-label="الردود الجاهزة"
+                title="الردود الجاهزة"
+              >
+                <bdi class="n" aria-hidden="true">/</bdi>
+              </button>
+              <textarea
+                rows="1"
+                aria-label="اكتب ردك"
+                placeholder="اكتب ردك"
+              ></textarea>
+              <button class="button primary" type="button">
+                <span class="if-reply">إرسال الرد</span
+                ><span class="if-note">حفظ الملاحظة</span>
+              </button>
+            </div>
+          </form>
+          <div class="rate" role="group" aria-labelledby="rate-label">
+            <p id="rate-label">قيّم تعامل الذكاء الاصطناعي</p>
+            <div>
+              <button class="button" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#up" /></svg
+                >تعامل جيد</button
+              ><button class="button" type="button">
+                <svg class="icon" aria-hidden="true">
+                  <use href="#thumbdown" /></svg
+                >تعامل سيئ
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-    <p class="hint"><span class="if-reply">عند الإرسال تتولّى المحادثة وتتوقف الردود الآلية.</span><span class="if-note">يراها فريقك فقط.</span></p>
-    <div class="box">
-      <button class="tool" type="button" aria-label="الردود الجاهزة" title="الردود الجاهزة"><bdi class="n" aria-hidden="true">/</bdi></button>
-      <textarea rows="1" aria-label="اكتب ردك" placeholder="اكتب ردك"></textarea>
-      <button class="button primary" type="button"><span class="if-reply">إرسال الرد</span><span class="if-note">حفظ الملاحظة</span></button>
-    </div>
-  </form>
-  <div class="rate" role="group" aria-labelledby="rate-label">
-    <p id="rate-label">قيّم تعامل الذكاء الاصطناعي</p>
-    <div><button class="button" type="button"><svg class="icon" aria-hidden="true"><use href="#up"/></svg>تعامل جيد</button><button class="button" type="button"><svg class="icon" aria-hidden="true"><use href="#thumbdown"/></svg>تعامل سيئ</button></div>
-  </div>
-</section>
-</main>
-</div>
-<script>
-// Open on the latest message, as the inbox does.
-const thread = document.querySelector(".thread");
-document.fonts.ready.then(() => { thread.scrollTop = thread.scrollHeight; });
-const select = document.getElementById("select");
-select.addEventListener("click", () => select.setAttribute("aria-pressed", String(document.querySelector(".list").classList.toggle("picking"))));
-const reply = document.querySelector(".box textarea");
-document.querySelector(".mode").addEventListener("change", () => {
-  const label = document.getElementById("as-note").checked ? "اكتب ملاحظتك" : "اكتب ردك";
-  reply.placeholder = label;
-  reply.setAttribute("aria-label", label);
-});
-const more = document.querySelector(".more");
-document.addEventListener("click", (e) => { if (!more.contains(e.target)) more.open = false; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { more.open = false; more.firstElementChild.focus(); } });
-</script>
-</body>
+    <script>
+      // Open on the latest message, as the inbox does.
+      const thread = document.querySelector(".thread");
+      document.fonts.ready.then(() => {
+        thread.scrollTop = thread.scrollHeight;
+      });
+      const select = document.getElementById("select");
+      select.addEventListener("click", () =>
+        select.setAttribute(
+          "aria-pressed",
+          String(document.querySelector(".list").classList.toggle("picking")),
+        ),
+      );
+      const reply = document.querySelector(".box textarea");
+      document.querySelector(".mode").addEventListener("change", () => {
+        const label = document.getElementById("as-note").checked
+          ? "اكتب ملاحظتك"
+          : "اكتب ردك";
+        reply.placeholder = label;
+        reply.setAttribute("aria-label", label);
+      });
+      const more = document.querySelector(".more");
+      document.addEventListener("click", (e) => {
+        if (!more.contains(e.target)) more.open = false;
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && more.open) {
+          more.open = false;
+          more.firstElementChild.focus();
+        }
+      });
+    </script>
+  </body>
 </html>

@@ -1,827 +1,3723 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك</title>
-<meta name="description" content="وكيل ذكي على موقعك يجيب عملاءك من المعلومات التي أضفتها، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد. وفريقك يؤكد كل موعد ويتابع مع العميل.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@500;600&family=Commissioner:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<style>
-/* Tokens: the approved Baynun palette, unchanged. */
-:root {
-  --paper: #F7F5F0; --sheet: #F1EEE7; --sheet-deep: #EAE6DD;
-  --ink: #141416; --soft: #5D5952;
-  --hairline: #E2DDD4; --control: #858076;
-  --indigo: #2B2788; --tint: #ECEBF6;
-  --warning: #8A5A1A;
-  --radius: 6px;
-  --arabic: "IBM Plex Sans Arabic", "Segoe UI", "SF Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
-  --latin: "Commissioner", var(--arabic);
-  --display: "Albert Sans", var(--arabic);
-  --gutter: 20px;
-  --content: 1240px;
-  --edge: max(var(--gutter), calc((100vw - var(--content)) / 2));
-  --gap: 88px; --rule: 2px; --mark: 4px; --pad: 32px; --drop: 5px; --reach: 700px;
-  /* Physical side a line is drawn from: the customer's words. Flip to 0% in LTR. */
-  --from: 100%;
-}
-*, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.7 var(--arabic); overflow-wrap: break-word; }
-h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; }
-ul, ol { list-style: none; }
-h1, h2, h3 { font-weight: 600; line-height: 1.3; text-wrap: balance; }
-a { color: inherit; text-decoration: none; }
-svg { display: block; flex: none; }
-.icon { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-bdi { white-space: nowrap; }
-.n { font-family: var(--latin); font-variant-numeric: tabular-nums; font-weight: inherit; }
-h1 .n, h2 .n, .words .n, .price .n { font-family: var(--display); }
-.wrap { padding-inline: var(--edge); }
-:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; border-radius: var(--radius); }
-.skip { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 5; padding: 10px 16px; background: var(--ink); color: var(--paper); border-radius: var(--radius); transform: translateY(-80px); }
-.skip:focus { transform: none; }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك</title>
+    <meta
+      name="description"
+      content="وكيل ذكي على موقعك يجيب عملاءك من المعلومات التي أضفتها، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد. وفريقك يؤكد كل موعد ويتابع مع العميل."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@500;600&family=Commissioner:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      /* Tokens: the approved Baynun palette, unchanged. */
+      :root {
+        --paper: #f7f5f0;
+        --sheet: #f1eee7;
+        --sheet-deep: #eae6dd;
+        --ink: #141416;
+        --soft: #5d5952;
+        --hairline: #e2ddd4;
+        --control: #858076;
+        --indigo: #2b2788;
+        --tint: #ecebf6;
+        --warning: #8a5a1a;
+        --radius: 6px;
+        --arabic:
+          "IBM Plex Sans Arabic", "Segoe UI", "SF Arabic", "Noto Sans Arabic",
+          Tahoma, sans-serif;
+        --latin: "Commissioner", var(--arabic);
+        --display: "Albert Sans", var(--arabic);
+        --gutter: 20px;
+        --content: 1240px;
+        --edge: max(var(--gutter), calc((100vw - var(--content)) / 2));
+        --gap: 88px;
+        --rule: 2px;
+        --mark: 4px;
+        --pad: 32px;
+        --drop: 5px;
+        --reach: 700px;
+        /* Physical side a line is drawn from: the customer's words. Flip to 0% in LTR. */
+        --from: 100%;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 1.0625rem/1.7 var(--arabic);
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol,
+      dl,
+      dd,
+      figure,
+      blockquote {
+        margin: 0;
+        padding: 0;
+      }
+      ul,
+      ol {
+        list-style: none;
+      }
+      h1,
+      h2,
+      h3 {
+        font-weight: 600;
+        line-height: 1.3;
+        text-wrap: balance;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      svg {
+        display: block;
+        flex: none;
+      }
+      .icon {
+        inline-size: 20px;
+        block-size: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      bdi {
+        white-space: nowrap;
+      }
+      .n {
+        font-family: var(--latin);
+        font-variant-numeric: tabular-nums;
+        font-weight: inherit;
+      }
+      h1 .n,
+      h2 .n,
+      .words .n,
+      .price .n {
+        font-family: var(--display);
+      }
+      .wrap {
+        padding-inline: var(--edge);
+      }
+      :focus-visible {
+        outline: 2px solid var(--indigo);
+        outline-offset: 3px;
+        border-radius: var(--radius);
+      }
+      .skip {
+        position: absolute;
+        inset-block-start: 8px;
+        inset-inline-start: 8px;
+        z-index: 5;
+        padding: 10px 16px;
+        background: var(--ink);
+        color: var(--paper);
+        border-radius: var(--radius);
+        transform: translateY(-80px);
+      }
+      .skip:focus {
+        transform: none;
+      }
 
-.button { display: inline-flex; align-items: center; justify-content: center; min-block-size: 48px; padding: 4px 24px; border: 1px solid transparent; border-radius: var(--radius); font-weight: 600; line-height: 1.5; white-space: nowrap; transition: background-color .15s, border-color .15s; }
-.button-primary { background: var(--indigo); color: var(--paper); }
-.button-primary:hover { background: color-mix(in srgb, var(--indigo) 90%, var(--paper)); }
-.button-line { border-color: var(--control); }
-.button-line:hover { background: var(--sheet-deep); }
-.button-small { min-block-size: 40px; padding-inline: 18px; font-size: 1rem; }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-block-size: 48px;
+        padding: 4px 24px;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        font-weight: 600;
+        line-height: 1.5;
+        white-space: nowrap;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .button-primary {
+        background: var(--indigo);
+        color: var(--paper);
+      }
+      .button-primary:hover {
+        background: color-mix(in srgb, var(--indigo) 90%, var(--paper));
+      }
+      .button-line {
+        border-color: var(--control);
+      }
+      .button-line:hover {
+        background: var(--sheet-deep);
+      }
+      .button-small {
+        min-block-size: 40px;
+        padding-inline: 18px;
+        font-size: 1rem;
+      }
 
-/* Header */
-.top { display: flex; align-items: center; gap: 8px; block-size: 76px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; min-block-size: 44px; font-size: 1.375rem; font-weight: 600; }
-.brand svg { inline-size: 30px; block-size: 30px; }
-.top nav { margin-inline-start: 40px; }
-.top nav ul { display: flex; gap: 4px; }
-.top nav a, .top-end > a:not(.button) { display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 12px; border-radius: var(--radius); }
-.top nav a:hover, .top-end > a:not(.button):hover { background: var(--sheet-deep); }
-.top-end { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
-.top-end .button { margin-inline-start: 8px; }
-.menu { display: none; }
+      /* Header */
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        block-size: 76px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-block-size: 44px;
+        font-size: 1.375rem;
+        font-weight: 600;
+      }
+      .brand svg {
+        inline-size: 30px;
+        block-size: 30px;
+      }
+      .top nav {
+        margin-inline-start: 40px;
+      }
+      .top nav ul {
+        display: flex;
+        gap: 4px;
+      }
+      .top nav a,
+      .top-end > a:not(.button) {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 44px;
+        padding-inline: 12px;
+        border-radius: var(--radius);
+      }
+      .top nav a:hover,
+      .top-end > a:not(.button):hover {
+        background: var(--sheet-deep);
+      }
+      .top-end {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-inline-start: auto;
+      }
+      .top-end .button {
+        margin-inline-start: 8px;
+      }
+      .menu {
+        display: none;
+      }
 
-/* THE LINE. Only the words that were kept are underlined. The line runs on from the last of
+      /* THE LINE. Only the words that were kept are underlined. The line runs on from the last of
    them, and ends under the same words in what the team sees. Every part is a shadow
    or an inline box on the text itself, so it follows wrapping and zoom unmeasured.
    At line-height 1.5 this typeface fills its line box, so both ends share one bottom. */
-.line { position: relative; line-height: 1.5; }
-.line .n, .drops .n { line-height: 1; }
-mark { background: none; color: inherit; padding-block-end: var(--drop); box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--indigo); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.tail::after { content: ""; position: relative; inset-block-start: var(--drop); display: inline-block; vertical-align: text-bottom; block-size: var(--rule); inline-size: var(--reach); margin-inline-end: calc(var(--reach) * -1); background: var(--indigo); transform-origin: var(--from) 50%; }
-/* The last stretch, from the panel's edge to its first word. */
-.arrive::before { content: ""; position: absolute; inset-inline-start: calc(var(--pad) * -1); inset-block-end: calc(var(--drop) * -1); inline-size: var(--pad); block-size: var(--rule); background: var(--indigo); transform-origin: var(--from) 50%; }
+      .line {
+        position: relative;
+        line-height: 1.5;
+      }
+      .line .n,
+      .drops .n {
+        line-height: 1;
+      }
+      mark {
+        background: none;
+        color: inherit;
+        padding-block-end: var(--drop);
+        box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--indigo);
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .tail::after {
+        content: "";
+        position: relative;
+        inset-block-start: var(--drop);
+        display: inline-block;
+        vertical-align: text-bottom;
+        block-size: var(--rule);
+        inline-size: var(--reach);
+        margin-inline-end: calc(var(--reach) * -1);
+        background: var(--indigo);
+        transform-origin: var(--from) 50%;
+      }
+      /* The last stretch, from the panel's edge to its first word. */
+      .arrive::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: calc(var(--pad) * -1);
+        inset-block-end: calc(var(--drop) * -1);
+        inline-size: var(--pad);
+        block-size: var(--rule);
+        background: var(--indigo);
+        transform-origin: var(--from) 50%;
+      }
 
-/* Opening */
-.opening { padding-block: 14px 0; overflow-x: clip; }
-.axis { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); column-gap: var(--gap); }
-h1 { font-size: 4.75rem; line-height: 1.42; font-weight: 700; }
-h1 > span { display: block; }
-.yours { color: var(--indigo); }
-.lede { font-size: 1.0625rem; text-wrap: pretty; }
-.lede-short { display: none; }
-.pitch { margin-block-start: 8px; align-items: start; }
-.start { display: flex; flex-wrap: wrap; gap: 12px; padding-block-start: 6px; }
+      /* Opening */
+      .opening {
+        padding-block: 14px 0;
+        overflow-x: clip;
+      }
+      .axis {
+        display: grid;
+        grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+        column-gap: var(--gap);
+      }
+      h1 {
+        font-size: 4.75rem;
+        line-height: 1.42;
+        font-weight: 700;
+      }
+      h1 > span {
+        display: block;
+      }
+      .yours {
+        color: var(--indigo);
+      }
+      .lede {
+        font-size: 1.0625rem;
+        text-wrap: pretty;
+      }
+      .lede-short {
+        display: none;
+      }
+      .pitch {
+        margin-block-start: 8px;
+        align-items: start;
+      }
+      .start {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-block-start: 6px;
+      }
 
-/* Hero picture: customers' own words, and the home panel those words fill.
+      /* Hero picture: customers' own words, and the home panel those words fill.
    The panel is one surface behind the rows, so each row still sits level with its message. */
-.picture { --team: calc((100% - var(--gap)) / 2.42); --rise: 22px; --foot: 26px; position: relative; isolation: isolate; margin-block-start: 48px; padding-block-end: var(--foot); }
-.picture::before { content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline: calc(var(--edge) * -1); background: var(--sheet-deep); }
-.picture::after { content: ""; position: absolute; z-index: 1; inset-block: calc(var(--rise) * -1) var(--foot); inset-inline-end: 0; inline-size: var(--team); border: 1px solid color-mix(in srgb, var(--control) 60%, var(--paper)); border-radius: var(--radius); background: var(--paper); }
-.picture .axis { grid-template-columns: minmax(0, 1fr) var(--team); }
-.shop { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 1rem; font-weight: 500; }
-.shop b { color: var(--ink); font-weight: 600; }
-.panel-title { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; block-size: 60px; margin: calc(var(--rise) * -1 + 1px) 1px 0; padding-inline: calc(var(--pad) - 1px); border-start-start-radius: 5px; border-start-end-radius: 5px; background: var(--tint); }
-.panel-title h2 { font-size: 1.375rem; font-weight: 700; }
-.count { display: inline-grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding-inline: 7px; border-radius: 11px; background: var(--sheet-deep); color: var(--soft); font-size: .875rem; font-weight: 600; line-height: 1; }
-.panel-title .count { min-inline-size: 28px; block-size: 28px; border-radius: 14px; background: var(--indigo); color: var(--paper); font-size: 1rem; }
-.words, .lands { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: 88px; padding-block: 14px 12px; }
-.words { position: relative; z-index: 0; flex-direction: row; justify-content: flex-start; align-items: flex-end; }
-.who { flex: none; inline-size: 92px; padding-block-end: 11px; color: var(--soft); font-size: 1rem; font-weight: 500; line-height: 1.5; font-style: normal; }
-.words .line { flex: 1; min-inline-size: 0; font-size: 2rem; font-weight: 500; }
-.bubble { display: inline-block; position: relative; }
-.bubble::before { content: ""; position: absolute; z-index: -1; inset-block: -5px -13px; inset-inline: -20px; background: var(--paper); border-radius: 14px; border-start-start-radius: 3px; }
-.lands { position: relative; z-index: 1; padding-inline: var(--pad); background: var(--tint); }
-.kind { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 1rem; font-weight: 500; line-height: 1.5; }
-.kind .icon { inline-size: 18px; block-size: 18px; }
-.kind-now { color: var(--warning); font-weight: 600; }
-.lands .line { align-self: flex-start; font-size: 1.5rem; font-weight: 600; }
-.lands .line .plain { font-weight: 400; }
-.pair { overflow-x: clip; }
-.picture .words, .picture .lands { padding-block-end: 17px; }
-.picture .lands { z-index: 2; background: none; }
-/* Here the last stretch hangs on the first word itself, so rounding cannot split it from the rule. */
-.picture .arrive::before { content: none; }
-.picture .arrive > :first-child { position: relative; }
-.picture .arrive > :first-child::before { content: ""; position: absolute; inset-inline-start: calc(var(--pad) * -1); inset-block-end: 0; inline-size: var(--pad); block-size: var(--rule); background: var(--indigo); transform-origin: var(--from) 50%; }
-/* Dividers open a group and never sit under its line, so two rules cannot stack. */
-.picture .pair + .pair .lands::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1px; border-block-start: 1px solid var(--hairline); }
-.picture .kind { color: var(--ink); font-weight: 500; }
-.picture .kind .icon { color: var(--soft); }
-.picture .kind-now, .picture .kind-now .icon { color: var(--warning); }
-.picture .kind-now { font-weight: 600; }
-/* Her name is the row she became, not words she wrote: the line reaches it but does not mark it. */
-.reached { padding-block-end: var(--drop); box-shadow: inset 0 calc(var(--rule) * -1) 0 var(--indigo); }
-.go { position: absolute; inset-inline-end: var(--pad); inset-block-end: 17px; display: flex; align-items: center; gap: 6px; color: var(--indigo); font-size: 1rem; font-weight: 500; line-height: 1.7; }
-.go .icon { inline-size: 16px; block-size: 16px; }
-.turn { display: none; }
+      .picture {
+        --team: calc((100% - var(--gap)) / 2.42);
+        --rise: 22px;
+        --foot: 26px;
+        position: relative;
+        isolation: isolate;
+        margin-block-start: 48px;
+        padding-block-end: var(--foot);
+      }
+      .picture::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-block: 0;
+        inset-inline: calc(var(--edge) * -1);
+        background: var(--sheet-deep);
+      }
+      .picture::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        inset-block: calc(var(--rise) * -1) var(--foot);
+        inset-inline-end: 0;
+        inline-size: var(--team);
+        border: 1px solid color-mix(in srgb, var(--control) 60%, var(--paper));
+        border-radius: var(--radius);
+        background: var(--paper);
+      }
+      .picture .axis {
+        grid-template-columns: minmax(0, 1fr) var(--team);
+      }
+      .shop {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+      }
+      .shop b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .panel-title {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        block-size: 60px;
+        margin: calc(var(--rise) * -1 + 1px) 1px 0;
+        padding-inline: calc(var(--pad) - 1px);
+        border-start-start-radius: 5px;
+        border-start-end-radius: 5px;
+        background: var(--tint);
+      }
+      .panel-title h2 {
+        font-size: 1.375rem;
+        font-weight: 700;
+      }
+      .count {
+        display: inline-grid;
+        place-items: center;
+        min-inline-size: 22px;
+        block-size: 22px;
+        padding-inline: 7px;
+        border-radius: 11px;
+        background: var(--sheet-deep);
+        color: var(--soft);
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1;
+      }
+      .panel-title .count {
+        min-inline-size: 28px;
+        block-size: 28px;
+        border-radius: 14px;
+        background: var(--indigo);
+        color: var(--paper);
+        font-size: 1rem;
+      }
+      .words,
+      .lands {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        min-block-size: 88px;
+        padding-block: 14px 12px;
+      }
+      .words {
+        position: relative;
+        z-index: 0;
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: flex-end;
+      }
+      .who {
+        flex: none;
+        inline-size: 92px;
+        padding-block-end: 11px;
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+        line-height: 1.5;
+        font-style: normal;
+      }
+      .words .line {
+        flex: 1;
+        min-inline-size: 0;
+        font-size: 2rem;
+        font-weight: 500;
+      }
+      .bubble {
+        display: inline-block;
+        position: relative;
+      }
+      .bubble::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-block: -5px -13px;
+        inset-inline: -20px;
+        background: var(--paper);
+        border-radius: 14px;
+        border-start-start-radius: 3px;
+      }
+      .lands {
+        position: relative;
+        z-index: 1;
+        padding-inline: var(--pad);
+        background: var(--tint);
+      }
+      .kind {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+        line-height: 1.5;
+      }
+      .kind .icon {
+        inline-size: 18px;
+        block-size: 18px;
+      }
+      .kind-now {
+        color: var(--warning);
+        font-weight: 600;
+      }
+      .lands .line {
+        align-self: flex-start;
+        font-size: 1.5rem;
+        font-weight: 600;
+      }
+      .lands .line .plain {
+        font-weight: 400;
+      }
+      .pair {
+        overflow-x: clip;
+      }
+      .picture .words,
+      .picture .lands {
+        padding-block-end: 17px;
+      }
+      .picture .lands {
+        z-index: 2;
+        background: none;
+      }
+      /* Here the last stretch hangs on the first word itself, so rounding cannot split it from the rule. */
+      .picture .arrive::before {
+        content: none;
+      }
+      .picture .arrive > :first-child {
+        position: relative;
+      }
+      .picture .arrive > :first-child::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: calc(var(--pad) * -1);
+        inset-block-end: 0;
+        inline-size: var(--pad);
+        block-size: var(--rule);
+        background: var(--indigo);
+        transform-origin: var(--from) 50%;
+      }
+      /* Dividers open a group and never sit under its line, so two rules cannot stack. */
+      .picture .pair + .pair .lands::before {
+        content: "";
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline: 1px;
+        border-block-start: 1px solid var(--hairline);
+      }
+      .picture .kind {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .picture .kind .icon {
+        color: var(--soft);
+      }
+      .picture .kind-now,
+      .picture .kind-now .icon {
+        color: var(--warning);
+      }
+      .picture .kind-now {
+        font-weight: 600;
+      }
+      /* Her name is the row she became, not words she wrote: the line reaches it but does not mark it. */
+      .reached {
+        padding-block-end: var(--drop);
+        box-shadow: inset 0 calc(var(--rule) * -1) 0 var(--indigo);
+      }
+      .go {
+        position: absolute;
+        inset-inline-end: var(--pad);
+        inset-block-end: 17px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--indigo);
+        font-size: 1rem;
+        font-weight: 500;
+        line-height: 1.7;
+      }
+      .go .icon {
+        inline-size: 16px;
+        block-size: 16px;
+      }
+      .turn {
+        display: none;
+      }
 
-/* The product, once, at its true size: the inbox from inbox.html with the same conversation, drawn inline.
+      /* The product, once, at its true size: the inbox from inbox.html with the same conversation, drawn inline.
    A full-width indigo band is its only frame. It is a picture: nothing in it takes focus. */
-.show { --wide: max(40px, calc((100vw - 1440px) / 2)); padding: 52px var(--wide) 64px; background: var(--indigo); color: var(--paper); }
-.show-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 32px; margin-block-end: 26px; }
-.show h2 { font-size: 3.5rem; }
-.show .sample { color: var(--paper); }
-.app { --record: 308px; --pad: 24px; --mark: 3px; --drop: 4px; --fall: 22px; --wtint: color-mix(in srgb, var(--warning) 10%, var(--paper)); position: relative; display: grid; grid-template: 56px minmax(0, 1fr) / 204px 328px minmax(0, 1fr); border-radius: var(--radius); overflow: clip; background: var(--paper); color: var(--ink); font-size: 1rem; line-height: 1.6; user-select: none; }
-.app .icon { stroke-width: 1.6; }
-.app .a-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 40px; padding: 0 16px; border: 1px solid var(--control); border-radius: var(--radius); font-weight: 500; line-height: 1.5; white-space: nowrap; }
-.app .a-main { border-color: var(--indigo); background: var(--indigo); color: var(--paper); font-weight: 600; }
-.app .a-tool { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; }
-.app .a-tag { display: inline-flex; align-items: center; block-size: 22px; padding-inline: 7px; border: 1px solid var(--control); border-radius: 4px; color: var(--ink); font-size: .8125rem; font-style: normal; font-weight: 600; line-height: 1; }
-.app .a-hot { display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; border-radius: 11px; background: var(--warning); color: var(--paper); font-size: .8125rem; font-weight: 600; line-height: 1; }
+      .show {
+        --wide: max(40px, calc((100vw - 1440px) / 2));
+        padding: 52px var(--wide) 64px;
+        background: var(--indigo);
+        color: var(--paper);
+      }
+      .show-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 4px 32px;
+        margin-block-end: 26px;
+      }
+      .show h2 {
+        font-size: 3.5rem;
+      }
+      .show .sample {
+        color: var(--paper);
+      }
+      .app {
+        --record: 308px;
+        --pad: 24px;
+        --mark: 3px;
+        --drop: 4px;
+        --fall: 22px;
+        --wtint: color-mix(in srgb, var(--warning) 10%, var(--paper));
+        position: relative;
+        display: grid;
+        grid-template: 56px minmax(0, 1fr) / 204px 328px minmax(0, 1fr);
+        border-radius: var(--radius);
+        overflow: clip;
+        background: var(--paper);
+        color: var(--ink);
+        font-size: 1rem;
+        line-height: 1.6;
+        user-select: none;
+      }
+      .app .icon {
+        stroke-width: 1.6;
+      }
+      .app .a-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-block-size: 40px;
+        padding: 0 16px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        font-weight: 500;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      .app .a-main {
+        border-color: var(--indigo);
+        background: var(--indigo);
+        color: var(--paper);
+        font-weight: 600;
+      }
+      .app .a-tool {
+        display: grid;
+        place-items: center;
+        flex: none;
+        inline-size: 40px;
+        block-size: 40px;
+      }
+      .app .a-tag {
+        display: inline-flex;
+        align-items: center;
+        block-size: 22px;
+        padding-inline: 7px;
+        border: 1px solid var(--control);
+        border-radius: 4px;
+        color: var(--ink);
+        font-size: 0.8125rem;
+        font-style: normal;
+        font-weight: 600;
+        line-height: 1;
+      }
+      .app .a-hot {
+        display: grid;
+        place-items: center;
+        min-inline-size: 22px;
+        block-size: 22px;
+        border-radius: 11px;
+        background: var(--warning);
+        color: var(--paper);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
 
-.a-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding-inline: 20px 12px; background: var(--sheet); border-block-end: 1px solid var(--hairline); }
-.a-logo { display: flex; align-items: center; gap: 8px; font-size: 1.25rem; font-weight: 600; }
-.a-logo svg { inline-size: 26px; block-size: 26px; }
-.a-shop { display: flex; align-items: center; gap: 6px; margin-inline-start: 86px; padding-inline: 12px; font-weight: 600; }
-.a-find { display: flex; align-items: center; gap: 10px; inline-size: 320px; block-size: 40px; margin-inline: auto 8px; padding-inline: 12px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--paper); color: var(--soft); }
-/* <bdi> of digits runs left to right, so its far side is its own inline end. */
-.a-find .n { margin-inline-end: auto; font-size: .8125rem; }
-.app .a-menu { display: none; }
+      .a-bar {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-inline: 20px 12px;
+        background: var(--sheet);
+        border-block-end: 1px solid var(--hairline);
+      }
+      .a-logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      .a-logo svg {
+        inline-size: 26px;
+        block-size: 26px;
+      }
+      .a-shop {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-inline-start: 86px;
+        padding-inline: 12px;
+        font-weight: 600;
+      }
+      .a-find {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        inline-size: 320px;
+        block-size: 40px;
+        margin-inline: auto 8px;
+        padding-inline: 12px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        background: var(--paper);
+        color: var(--soft);
+      }
+      /* <bdi> of digits runs left to right, so its far side is its own inline end. */
+      .a-find .n {
+        margin-inline-end: auto;
+        font-size: 0.8125rem;
+      }
+      .app .a-menu {
+        display: none;
+      }
 
-.a-nav { padding: 14px 12px; background: var(--sheet); border-inline-end: 1px solid var(--hairline); }
-.a-nav p { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding-inline: 10px; border-radius: var(--radius); }
-.a-nav .n { margin-inline-end: auto; }
-.a-nav .a-turn { inline-size: 16px; block-size: 16px; margin-inline-start: auto; }
-.a-nav .a-here { font-weight: 600; }
-.a-nav .a-in { min-block-size: 34px; padding-inline-start: 40px; font-size: .9375rem; }
-.a-nav .a-in + p:not(.a-in) { margin-block-start: 8px; }
-.a-nav .a-on { background: var(--sheet-deep); font-weight: 600; }
-.a-nav .a-few { color: var(--warning); font-weight: 700; }
+      .a-nav {
+        padding: 14px 12px;
+        background: var(--sheet);
+        border-inline-end: 1px solid var(--hairline);
+      }
+      .a-nav p {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-block-size: 40px;
+        padding-inline: 10px;
+        border-radius: var(--radius);
+      }
+      .a-nav .n {
+        margin-inline-end: auto;
+      }
+      .a-nav .a-turn {
+        inline-size: 16px;
+        block-size: 16px;
+        margin-inline-start: auto;
+      }
+      .a-nav .a-here {
+        font-weight: 600;
+      }
+      .a-nav .a-in {
+        min-block-size: 34px;
+        padding-inline-start: 40px;
+        font-size: 0.9375rem;
+      }
+      .a-nav .a-in + p:not(.a-in) {
+        margin-block-start: 8px;
+      }
+      .a-nav .a-on {
+        background: var(--sheet-deep);
+        font-weight: 600;
+      }
+      .a-nav .a-few {
+        color: var(--warning);
+        font-weight: 700;
+      }
 
-/* The list never sets the height: the conversation does. */
-.a-list { block-size: 0; min-block-size: 100%; overflow: clip; border-inline-end: 1px solid var(--hairline); }
-.a-list-head { display: flex; align-items: center; block-size: 64px; padding-inline: 20px 8px; font-weight: 500; }
-.a-list-head b { margin-inline-end: auto; font-size: 1.25rem; font-weight: 600; }
-.a-sift { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 0 12px 14px; border-block-end: 1px solid var(--hairline); }
-.a-sift p { display: flex; align-items: center; gap: 8px; block-size: 40px; padding-inline: 10px; border: 1px solid var(--control); border-radius: var(--radius); white-space: nowrap; }
-.a-sift p:first-child { color: var(--soft); }
-.a-sift .a-turn { inline-size: 16px; block-size: 16px; margin-inline-start: auto; }
-.a-sift .a-view { display: none; }
-.a-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-items: start; column-gap: 12px; align-items: baseline; padding: 11px 20px; border-block-end: 1px solid var(--hairline); }
-.a-row b { font-weight: 500; }
-.a-row time { justify-self: end; color: var(--soft); font-size: .8125rem; }
-.a-row .a-hot { justify-self: end; }
-.a-row span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-size: .9375rem; }
-.a-row i { display: flex; align-items: center; justify-self: end; gap: 6px; color: var(--soft); font-size: .8125rem; font-style: normal; white-space: nowrap; }
-.a-row i .icon { inline-size: 15px; block-size: 15px; }
-.a-waits { padding-block: 13px; background: var(--wtint); }
-.a-waits::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--warning); }
-.a-waits b { font-size: 1.0625rem; font-weight: 700; }
-.a-waits time { color: var(--ink); font-weight: 500; }
-.a-waits span { grid-column: 1 / -1; color: var(--ink); }
-.a-waits i { justify-self: start; margin-block-start: 4px; color: var(--warning); font-size: .9375rem; font-weight: 600; }
-.a-waits .a-tag { margin-inline-start: 4px; }
-.a-open { background: var(--tint); }
+      /* The list never sets the height: the conversation does. */
+      .a-list {
+        block-size: 0;
+        min-block-size: 100%;
+        overflow: clip;
+        border-inline-end: 1px solid var(--hairline);
+      }
+      .a-list-head {
+        display: flex;
+        align-items: center;
+        block-size: 64px;
+        padding-inline: 20px 8px;
+        font-weight: 500;
+      }
+      .a-list-head b {
+        margin-inline-end: auto;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      .a-sift {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        padding: 0 12px 14px;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .a-sift p {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        block-size: 40px;
+        padding-inline: 10px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        white-space: nowrap;
+      }
+      .a-sift p:first-child {
+        color: var(--soft);
+      }
+      .a-sift .a-turn {
+        inline-size: 16px;
+        block-size: 16px;
+        margin-inline-start: auto;
+      }
+      .a-sift .a-view {
+        display: none;
+      }
+      .a-row {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        justify-items: start;
+        column-gap: 12px;
+        align-items: baseline;
+        padding: 11px 20px;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .a-row b {
+        font-weight: 500;
+      }
+      .a-row time {
+        justify-self: end;
+        color: var(--soft);
+        font-size: 0.8125rem;
+      }
+      .a-row .a-hot {
+        justify-self: end;
+      }
+      .a-row span {
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--soft);
+        font-size: 0.9375rem;
+      }
+      .a-row i {
+        display: flex;
+        align-items: center;
+        justify-self: end;
+        gap: 6px;
+        color: var(--soft);
+        font-size: 0.8125rem;
+        font-style: normal;
+        white-space: nowrap;
+      }
+      .a-row i .icon {
+        inline-size: 15px;
+        block-size: 15px;
+      }
+      .a-waits {
+        padding-block: 13px;
+        background: var(--wtint);
+      }
+      .a-waits::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 4px;
+        background: var(--warning);
+      }
+      .a-waits b {
+        font-size: 1.0625rem;
+        font-weight: 700;
+      }
+      .a-waits time {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .a-waits span {
+        grid-column: 1 / -1;
+        color: var(--ink);
+      }
+      .a-waits i {
+        justify-self: start;
+        margin-block-start: 4px;
+        color: var(--warning);
+        font-size: 0.9375rem;
+        font-weight: 600;
+      }
+      .a-waits .a-tag {
+        margin-inline-start: 4px;
+      }
+      .a-open {
+        background: var(--tint);
+      }
 
-.a-talk { display: grid; grid-template: 64px minmax(0, 1fr) auto / minmax(0, 1fr) var(--record); min-inline-size: 0; }
-.a-about { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-inline: var(--pad) 16px; border-block-end: 1px solid var(--hairline); }
-.a-name { margin-inline-end: auto; }
-.a-name p { display: flex; align-items: center; gap: 14px; color: var(--soft); font-size: .875rem; line-height: 1.4; white-space: nowrap; }
-.a-name p:first-child { gap: 8px; }
-.a-name b { color: var(--ink); font-size: 1.1875rem; font-weight: 600; }
-.a-name strong { color: var(--warning); font-weight: 600; }
-.app .a-back, .a-name .a-since { display: none; }
+      .a-talk {
+        display: grid;
+        grid-template: 64px minmax(0, 1fr) auto / minmax(0, 1fr) var(--record);
+        min-inline-size: 0;
+      }
+      .a-about {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-inline: var(--pad) 16px;
+        border-block-end: 1px solid var(--hairline);
+      }
+      .a-name {
+        margin-inline-end: auto;
+      }
+      .a-name p {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 1.4;
+        white-space: nowrap;
+      }
+      .a-name p:first-child {
+        gap: 8px;
+      }
+      .a-name b {
+        color: var(--ink);
+        font-size: 1.1875rem;
+        font-weight: 600;
+      }
+      .a-name strong {
+        color: var(--warning);
+        font-weight: 600;
+      }
+      .app .a-back,
+      .a-name .a-since {
+        display: none;
+      }
 
-.a-thread { position: relative; grid-column: 1 / -1; display: flex; flex-direction: column; gap: 13px; padding-block: 14px 18px; overflow: clip; }
-.a-thread::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--record); background: var(--sheet); border-inline-start: 1px solid var(--hairline); }
-.a-msg { position: relative; margin-inline-end: var(--record); padding-inline: var(--pad); font-size: 1.125rem; }
-.a-by { margin-block-end: 3px; color: var(--soft); font-size: .875rem; line-height: 20px; }
-.a-by time { margin-inline-start: 8px; }
-.a-text { inline-size: fit-content; max-inline-size: 27em; padding: 8px 18px 9px; border-radius: 14px; text-wrap: pretty; }
-.a-hers .a-text { background: var(--sheet-deep); border-start-start-radius: 3px; }
-.a-its { inline-size: fit-content; margin-inline-start: auto; }
-.a-its .a-text { background: var(--tint); border-start-end-radius: 3px; }
-.a-joined { display: grid; grid-template-columns: minmax(0, 1fr) var(--record); align-items: end; margin-inline-end: 0; padding-inline-end: 0; }
-.a-joined .a-text { grid-area: 2 / 1; padding-block: 9px 13px; line-height: 1.5; }
-.a-joined .n { line-height: 1; }
-/* The record's own ground covers the rest of the line, so it stops at the last kept word. */
-.a-record { position: relative; z-index: 1; grid-area: 1 / 2 / 3 / 3; background: var(--sheet); border-inline-start: 1px solid var(--hairline); padding-inline: var(--pad) 16px; padding-block-end: 13px; }
-.a-record p { color: var(--soft); font-size: .875rem; line-height: 1.5; }
-.a-record .a-kept { position: relative; inline-size: fit-content; color: var(--ink); font-size: 1.5rem; font-weight: 600; white-space: nowrap; }
-.a-record .a-kept::before { content: ""; position: absolute; inset-inline-start: calc(var(--pad) * -1 - 1px); inset-block-end: calc(var(--drop) * -1); inline-size: calc(var(--pad) + 1px); block-size: var(--rule); background: var(--indigo); }
-.a-record .a-amber { color: var(--warning); font-size: 1.1875rem; }
-/* Words follow the last kept one: the line drops out of the bubble below each kept word and runs clear of the rest. */
-.a-falls, .a-falls mark { position: relative; }
-.a-falls mark::after { content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: 0; inline-size: var(--rule); block-size: calc(var(--fall) - 1px); background: var(--indigo); }
-.a-falls::after { content: ""; position: absolute; inset-block-start: calc(100% + var(--drop) + var(--fall) - var(--rule)); inset-inline-start: 0; inline-size: var(--reach); block-size: var(--rule); background: var(--indigo); }
-.a-joined:has(.a-falls) { margin-block-end: 12px; }
-.a-joined:has(.a-falls) .a-record { margin-block-end: calc(var(--fall) * -1); }
-.a-facts { position: absolute; z-index: 1; inset-block-start: 16px; inset-inline-end: 0; inline-size: var(--record); padding-inline: var(--pad) 16px; font-size: .9375rem; }
-.a-facts b { display: block; margin-block-end: 6px; font-size: 1rem; font-weight: 600; }
-.a-facts p { display: grid; grid-template-columns: 80px 1fr; min-block-size: 28px; align-items: center; justify-items: start; }
-.a-facts p span:first-child { color: var(--soft); }
-.a-facts div { display: flex; gap: 8px; margin-block-start: 10px; }
-.a-facts .a-btn { min-block-size: 36px; padding-inline: 12px; }
-.a-stop { display: flex; justify-content: center; gap: 10px; color: var(--warning); font-size: .9375rem; font-weight: 600; }
-.a-stop time { color: var(--soft); font-weight: 400; }
-.a-note .a-text { border: 1px dashed var(--warning); border-radius: var(--radius); background: var(--wtint); }
+      .a-thread {
+        position: relative;
+        grid-column: 1 / -1;
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        padding-block: 14px 18px;
+        overflow: clip;
+      }
+      .a-thread::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        inline-size: var(--record);
+        background: var(--sheet);
+        border-inline-start: 1px solid var(--hairline);
+      }
+      .a-msg {
+        position: relative;
+        margin-inline-end: var(--record);
+        padding-inline: var(--pad);
+        font-size: 1.125rem;
+      }
+      .a-by {
+        margin-block-end: 3px;
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 20px;
+      }
+      .a-by time {
+        margin-inline-start: 8px;
+      }
+      .a-text {
+        inline-size: fit-content;
+        max-inline-size: 27em;
+        padding: 8px 18px 9px;
+        border-radius: 14px;
+        text-wrap: pretty;
+      }
+      .a-hers .a-text {
+        background: var(--sheet-deep);
+        border-start-start-radius: 3px;
+      }
+      .a-its {
+        inline-size: fit-content;
+        margin-inline-start: auto;
+      }
+      .a-its .a-text {
+        background: var(--tint);
+        border-start-end-radius: 3px;
+      }
+      .a-joined {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--record);
+        align-items: end;
+        margin-inline-end: 0;
+        padding-inline-end: 0;
+      }
+      .a-joined .a-text {
+        grid-area: 2 / 1;
+        padding-block: 9px 13px;
+        line-height: 1.5;
+      }
+      .a-joined .n {
+        line-height: 1;
+      }
+      /* The record's own ground covers the rest of the line, so it stops at the last kept word. */
+      .a-record {
+        position: relative;
+        z-index: 1;
+        grid-area: 1 / 2 / 3 / 3;
+        background: var(--sheet);
+        border-inline-start: 1px solid var(--hairline);
+        padding-inline: var(--pad) 16px;
+        padding-block-end: 13px;
+      }
+      .a-record p {
+        color: var(--soft);
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .a-record .a-kept {
+        position: relative;
+        inline-size: fit-content;
+        color: var(--ink);
+        font-size: 1.5rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .a-record .a-kept::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: calc(var(--pad) * -1 - 1px);
+        inset-block-end: calc(var(--drop) * -1);
+        inline-size: calc(var(--pad) + 1px);
+        block-size: var(--rule);
+        background: var(--indigo);
+      }
+      .a-record .a-amber {
+        color: var(--warning);
+        font-size: 1.1875rem;
+      }
+      /* Words follow the last kept one: the line drops out of the bubble below each kept word and runs clear of the rest. */
+      .a-falls,
+      .a-falls mark {
+        position: relative;
+      }
+      .a-falls mark::after {
+        content: "";
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline-start: 0;
+        inline-size: var(--rule);
+        block-size: calc(var(--fall) - 1px);
+        background: var(--indigo);
+      }
+      .a-falls::after {
+        content: "";
+        position: absolute;
+        inset-block-start: calc(100% + var(--drop) + var(--fall) - var(--rule));
+        inset-inline-start: 0;
+        inline-size: var(--reach);
+        block-size: var(--rule);
+        background: var(--indigo);
+      }
+      .a-joined:has(.a-falls) {
+        margin-block-end: 12px;
+      }
+      .a-joined:has(.a-falls) .a-record {
+        margin-block-end: calc(var(--fall) * -1);
+      }
+      .a-facts {
+        position: absolute;
+        z-index: 1;
+        inset-block-start: 16px;
+        inset-inline-end: 0;
+        inline-size: var(--record);
+        padding-inline: var(--pad) 16px;
+        font-size: 0.9375rem;
+      }
+      .a-facts b {
+        display: block;
+        margin-block-end: 6px;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .a-facts p {
+        display: grid;
+        grid-template-columns: 80px 1fr;
+        min-block-size: 28px;
+        align-items: center;
+        justify-items: start;
+      }
+      .a-facts p span:first-child {
+        color: var(--soft);
+      }
+      .a-facts div {
+        display: flex;
+        gap: 8px;
+        margin-block-start: 10px;
+      }
+      .a-facts .a-btn {
+        min-block-size: 36px;
+        padding-inline: 12px;
+      }
+      .a-stop {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        color: var(--warning);
+        font-size: 0.9375rem;
+        font-weight: 600;
+      }
+      .a-stop time {
+        color: var(--soft);
+        font-weight: 400;
+      }
+      .a-note .a-text {
+        border: 1px dashed var(--warning);
+        border-radius: var(--radius);
+        background: var(--wtint);
+      }
 
-.a-write { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 16px; padding: 10px var(--pad) 16px; border-block-start: 1px solid var(--hairline); }
-.a-modes { display: flex; gap: 4px; color: var(--soft); font-weight: 500; }
-.a-modes span { padding: 3px 10px; border-radius: var(--radius); white-space: nowrap; }
-.a-modes span:first-child { background: var(--sheet-deep); color: var(--ink); font-weight: 600; }
-.a-hint { justify-self: end; color: var(--soft); font-size: .875rem; text-wrap: balance; }
-.a-box { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--control); border-radius: var(--radius); color: var(--soft); }
-.a-box .a-tool { color: var(--ink); font-size: 1.125rem; font-weight: 600; }
-.a-box .a-main { margin-inline-start: auto; }
-.a-rate { padding: 14px var(--pad); border-block-start: 1px solid var(--hairline); border-inline-start: 1px solid var(--hairline); font-size: .9375rem; }
-.a-rate div { display: flex; gap: 8px; margin-block-start: 8px; }
-.a-rate .a-btn { flex: 1; padding-inline: 8px; font-size: 1rem; }
-.a-rate .icon { inline-size: 18px; block-size: 18px; }
+      .a-write {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 10px var(--pad) 16px;
+        border-block-start: 1px solid var(--hairline);
+      }
+      .a-modes {
+        display: flex;
+        gap: 4px;
+        color: var(--soft);
+        font-weight: 500;
+      }
+      .a-modes span {
+        padding: 3px 10px;
+        border-radius: var(--radius);
+        white-space: nowrap;
+      }
+      .a-modes span:first-child {
+        background: var(--sheet-deep);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .a-hint {
+        justify-self: end;
+        color: var(--soft);
+        font-size: 0.875rem;
+        text-wrap: balance;
+      }
+      .a-box {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        color: var(--soft);
+      }
+      .a-box .a-tool {
+        color: var(--ink);
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .a-box .a-main {
+        margin-inline-start: auto;
+      }
+      .a-rate {
+        padding: 14px var(--pad);
+        border-block-start: 1px solid var(--hairline);
+        border-inline-start: 1px solid var(--hairline);
+        font-size: 0.9375rem;
+      }
+      .a-rate div {
+        display: flex;
+        gap: 8px;
+        margin-block-start: 8px;
+      }
+      .a-rate .a-btn {
+        flex: 1;
+        padding-inline: 8px;
+        font-size: 1rem;
+      }
+      .a-rate .icon {
+        inline-size: 18px;
+        block-size: 18px;
+      }
 
-/* Four things it does. One gutter runs down the page; the line crosses it differently each time. */
-section { scroll-margin-block-start: 24px; }
-h2 { font-size: 3.25rem; line-height: 1.32; font-weight: 700; }
-.body { margin-block-start: 14px; max-inline-size: 34em; font-size: 1.1875rem; text-wrap: pretty; }
-.said { inline-size: fit-content; max-inline-size: 100%; padding: 12px 20px; border-radius: 14px; font-size: 1.1875rem; line-height: 1.65; text-wrap: pretty; }
-.from-customer { background: var(--sheet-deep); border-start-start-radius: 3px; }
-.from-agent { margin-inline-start: auto; background: var(--tint); border-start-end-radius: 3px; }
-.chat { display: grid; gap: 12px; }
-.seen { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.sample { color: var(--soft); font-size: 1rem; font-weight: 500; }
+      /* Four things it does. One gutter runs down the page; the line crosses it differently each time. */
+      section {
+        scroll-margin-block-start: 24px;
+      }
+      h2 {
+        font-size: 3.25rem;
+        line-height: 1.32;
+        font-weight: 700;
+      }
+      .body {
+        margin-block-start: 14px;
+        max-inline-size: 34em;
+        font-size: 1.1875rem;
+        text-wrap: pretty;
+      }
+      .said {
+        inline-size: fit-content;
+        max-inline-size: 100%;
+        padding: 12px 20px;
+        border-radius: 14px;
+        font-size: 1.1875rem;
+        line-height: 1.65;
+        text-wrap: pretty;
+      }
+      .from-customer {
+        background: var(--sheet-deep);
+        border-start-start-radius: 3px;
+      }
+      .from-agent {
+        margin-inline-start: auto;
+        background: var(--tint);
+        border-start-end-radius: 3px;
+      }
+      .chat {
+        display: grid;
+        gap: 12px;
+      }
+      .seen {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 600;
+      }
+      .sample {
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+      }
 
-/* 1. A short chat. The line leaves her first message, passes the reply and ends in the inbox. */
-.answers { padding-block: 112px 104px; }
-.answers .axis > div:first-child { display: flex; flex-direction: column; }
-.source { flex: 1; margin-block-start: 36px; padding: 0 32px 28px; border: 1px solid color-mix(in srgb, var(--control) 60%, var(--paper)); border-radius: var(--radius); font-size: 1.75rem; font-weight: 500; line-height: 1.75; text-wrap: pretty; overflow: clip; }
-.source b { display: flex; align-items: center; gap: 10px; margin: 0 -32px 20px; padding: 13px 32px; background: var(--sheet-deep); font-size: 1.1875rem; font-weight: 600; }
-.axis > .sample { grid-column: 2; margin-block-start: 16px; }
-.kept { position: relative; }
-.kept::before { content: ""; position: absolute; inset-block: 29px 24px; inset-inline-start: -44px; inline-size: 44px; border: 0 solid var(--indigo); border-block-start-width: var(--rule); border-inline-start-width: var(--rule); }
-.kept { grid-template-rows: auto auto auto 1fr; gap: 10px; }
-.kept .said { font-size: 1.375rem; line-height: 1.6; }
-.kept .from-agent { margin-block-start: 6px; }
-.pill { display: flex; align-items: center; gap: 8px; inline-size: fit-content; min-block-size: 44px; margin-inline-start: auto; padding-inline: 16px 18px; border: 1px solid var(--control); border-radius: 22px; font-weight: 600; }
-.kept .seen { position: relative; align-self: end; margin-block-start: 22px; padding: 24px 28px; border-radius: var(--radius); background: var(--tint); font-size: 1.25rem; line-height: 1.5; }
-.kept mark { padding-block-end: 7px; }
-.kept .seen::before { content: ""; position: absolute; inset-inline-start: -44px; inset-block-end: 24px; inline-size: 102px; block-size: var(--rule); background: var(--indigo); }
+      /* 1. A short chat. The line leaves her first message, passes the reply and ends in the inbox. */
+      .answers {
+        padding-block: 112px 104px;
+      }
+      .answers .axis > div:first-child {
+        display: flex;
+        flex-direction: column;
+      }
+      .source {
+        flex: 1;
+        margin-block-start: 36px;
+        padding: 0 32px 28px;
+        border: 1px solid color-mix(in srgb, var(--control) 60%, var(--paper));
+        border-radius: var(--radius);
+        font-size: 1.75rem;
+        font-weight: 500;
+        line-height: 1.75;
+        text-wrap: pretty;
+        overflow: clip;
+      }
+      .source b {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 -32px 20px;
+        padding: 13px 32px;
+        background: var(--sheet-deep);
+        font-size: 1.1875rem;
+        font-weight: 600;
+      }
+      .axis > .sample {
+        grid-column: 2;
+        margin-block-start: 16px;
+      }
+      .kept {
+        position: relative;
+      }
+      .kept::before {
+        content: "";
+        position: absolute;
+        inset-block: 29px 24px;
+        inset-inline-start: -44px;
+        inline-size: 44px;
+        border: 0 solid var(--indigo);
+        border-block-start-width: var(--rule);
+        border-inline-start-width: var(--rule);
+      }
+      .kept {
+        grid-template-rows: auto auto auto 1fr;
+        gap: 10px;
+      }
+      .kept .said {
+        font-size: 1.375rem;
+        line-height: 1.6;
+      }
+      .kept .from-agent {
+        margin-block-start: 6px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        inline-size: fit-content;
+        min-block-size: 44px;
+        margin-inline-start: auto;
+        padding-inline: 16px 18px;
+        border: 1px solid var(--control);
+        border-radius: 22px;
+        font-weight: 600;
+      }
+      .kept .seen {
+        position: relative;
+        align-self: end;
+        margin-block-start: 22px;
+        padding: 24px 28px;
+        border-radius: var(--radius);
+        background: var(--tint);
+        font-size: 1.25rem;
+        line-height: 1.5;
+      }
+      .kept mark {
+        padding-block-end: 7px;
+      }
+      .kept .seen::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: -44px;
+        inset-block-end: 24px;
+        inline-size: 102px;
+        block-size: var(--rule);
+        background: var(--indigo);
+      }
 
-/* 2. One message, set as a sentence; each phrase drops into the field it fills. */
-.booking { padding-block: 104px; background: var(--sheet-deep); }
-.booking .axis { align-items: end; }
-.booking .body { margin: 0; padding-block-end: 8px; }
-.drops { --inset: 30px; --over: 56px; display: grid; grid-template-columns: repeat(7, auto); justify-content: space-between; column-gap: .3em; font-size: 2.17rem; margin-block-start: 76px; padding-inline: var(--inset); }
-.drops .w { grid-row: 1; font-size: 1em; font-weight: 500; line-height: 1.5; white-space: nowrap; }
-.drops .w-end { justify-self: end; }
-.drops .msg-bg { grid-area: 1 / 1 / 2 / -1; margin: -16px calc(var(--inset) * -1) -24px; background: var(--paper); border-radius: 14px; border-start-start-radius: 3px; }
-.drops .msg, .drops .record { display: contents; }
-.drops .w, .drops .f { position: relative; }
-.wire { grid-row: 2 / 5; margin-block: calc(var(--drop) - 1px) calc(var(--drop) * -1); inline-size: 0; border-inline-start: var(--rule) solid var(--indigo); transform-origin: 50% 0; z-index: 1; }
-.drops .rec-bg { background: var(--tint); border-radius: var(--radius); }
-.rec-1 .rec-bg { grid-area: 3 / 1 / 6 / 4; margin-inline: calc(var(--inset) * -1) calc(var(--over) * -1); }
-.rec-2 .rec-bg { grid-area: 3 / 5 / 5 / -1; margin-inline: calc(var(--inset) * -1); margin-block-end: -32px; }
-.drops .f { --pad: 14px; }
-.drops .kind { grid-row: 3; align-self: start; padding-block: 22px 8px; font-size: 1rem; white-space: nowrap; }
-.rec-2 .kind { padding-inline-start: 14px; }
-.drops .value { grid-row: 4; padding-inline-start: 14px; font-size: 1.5rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-.drops .value.arrive::before { inset-inline-start: 0; }
-.drops .name { padding-inline-start: 0; }
-.check { grid-area: 5 / 1 / 6 / 4; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 30px 24px; color: var(--soft); margin-inline-end: calc(var(--inset) - var(--over)); }
-.check > * { font-size: 1rem; }
-.check p { font-weight: 500; }
-/* Paper is the chat, tint is the team's record. The reply sits under the shorter panel and never widens the sentence's columns. */
-.drops .reply { grid-area: 5 / 5 / 6 / -1; background: var(--paper); align-self: start; contain: inline-size; inline-size: auto; max-inline-size: none; margin: 56px calc(var(--inset) * -1) -64px; }
-.drops { grid-template-rows: auto 78px auto auto auto; }
-.booking .sample { margin-block-start: 28px; }
+      /* 2. One message, set as a sentence; each phrase drops into the field it fills. */
+      .booking {
+        padding-block: 104px;
+        background: var(--sheet-deep);
+      }
+      .booking .axis {
+        align-items: end;
+      }
+      .booking .body {
+        margin: 0;
+        padding-block-end: 8px;
+      }
+      .drops {
+        --inset: 30px;
+        --over: 56px;
+        display: grid;
+        grid-template-columns: repeat(7, auto);
+        justify-content: space-between;
+        column-gap: 0.3em;
+        font-size: 2.17rem;
+        margin-block-start: 76px;
+        padding-inline: var(--inset);
+      }
+      .drops .w {
+        grid-row: 1;
+        font-size: 1em;
+        font-weight: 500;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      .drops .w-end {
+        justify-self: end;
+      }
+      .drops .msg-bg {
+        grid-area: 1 / 1 / 2 / -1;
+        margin: -16px calc(var(--inset) * -1) -24px;
+        background: var(--paper);
+        border-radius: 14px;
+        border-start-start-radius: 3px;
+      }
+      .drops .msg,
+      .drops .record {
+        display: contents;
+      }
+      .drops .w,
+      .drops .f {
+        position: relative;
+      }
+      .wire {
+        grid-row: 2 / 5;
+        margin-block: calc(var(--drop) - 1px) calc(var(--drop) * -1);
+        inline-size: 0;
+        border-inline-start: var(--rule) solid var(--indigo);
+        transform-origin: 50% 0;
+        z-index: 1;
+      }
+      .drops .rec-bg {
+        background: var(--tint);
+        border-radius: var(--radius);
+      }
+      .rec-1 .rec-bg {
+        grid-area: 3 / 1 / 6 / 4;
+        margin-inline: calc(var(--inset) * -1) calc(var(--over) * -1);
+      }
+      .rec-2 .rec-bg {
+        grid-area: 3 / 5 / 5 / -1;
+        margin-inline: calc(var(--inset) * -1);
+        margin-block-end: -32px;
+      }
+      .drops .f {
+        --pad: 14px;
+      }
+      .drops .kind {
+        grid-row: 3;
+        align-self: start;
+        padding-block: 22px 8px;
+        font-size: 1rem;
+        white-space: nowrap;
+      }
+      .rec-2 .kind {
+        padding-inline-start: 14px;
+      }
+      .drops .value {
+        grid-row: 4;
+        padding-inline-start: 14px;
+        font-size: 1.5rem;
+        font-weight: 600;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      .drops .value.arrive::before {
+        inset-inline-start: 0;
+      }
+      .drops .name {
+        padding-inline-start: 0;
+      }
+      .check {
+        grid-area: 5 / 1 / 6 / 4;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding-block: 30px 24px;
+        color: var(--soft);
+        margin-inline-end: calc(var(--inset) - var(--over));
+      }
+      .check > * {
+        font-size: 1rem;
+      }
+      .check p {
+        font-weight: 500;
+      }
+      /* Paper is the chat, tint is the team's record. The reply sits under the shorter panel and never widens the sentence's columns. */
+      .drops .reply {
+        grid-area: 5 / 5 / 6 / -1;
+        background: var(--paper);
+        align-self: start;
+        contain: inline-size;
+        inline-size: auto;
+        max-inline-size: none;
+        margin: 56px calc(var(--inset) * -1) -64px;
+      }
+      .drops {
+        grid-template-rows: auto 78px auto auto auto;
+      }
+      .booking .sample {
+        margin-block-start: 28px;
+      }
 
-/* 3. The whole conversation, from the first message, goes to the person who takes over. */
-.steps { padding-block: 112px 104px; }
-.steps .axis { grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr); grid-template-rows: auto 1fr auto; row-gap: 20px; }
-.steps .axis > .sample { grid-column: 1 / -1; margin-block-start: 0; }
-.gaps .axis > .sample { grid-column: 1 / -1; }
-.steps .words-side { grid-area: 1 / 1; }
-.steps .body { max-inline-size: 31em; }
-.whole { position: relative; grid-area: 1 / 2 / 4 / 3; align-content: space-between; gap: 14px; }
-.whole .said { padding: 14px 24px; font-size: 1.375rem; }
-.whole .paused { font-size: 1.1875rem; }
-.reach { grid-area: 1 / 2 / 3 / 3; margin: 32px 0 24px; margin-inline-start: calc(var(--gap) / -2); inline-size: calc(var(--gap) / 2); border: 0 solid var(--indigo); border-inline-start-width: var(--rule); border-block-start-width: var(--rule); }
-.paused { padding-inline-start: 4px; color: var(--warning); font-weight: 600; }
-.handed { grid-area: 2 / 1; align-self: end; padding: 20px 28px 24px; background: var(--tint); border-radius: var(--radius); }
-.handed .who-waits { font-size: 1.5rem; font-weight: 600; line-height: 1.5; }
-.handed .line { display: flex; align-items: flex-end; margin-block-start: 4px; font-size: 1.1875rem; font-weight: 500; }
-.handed .line::after { content: ""; flex: 1; margin-inline-end: calc(-28px - var(--gap) / 2 - var(--rule)); border-block-end: var(--rule) solid var(--indigo); }
-.person { display: flex; align-items: flex-start; gap: 14px; grid-area: 3 / 1; }
-.dot { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: 50%; background: var(--ink); color: var(--paper); }
-.dot .icon { inline-size: 24px; block-size: 24px; }
-.from-team { border: 1px solid var(--ink); border-start-start-radius: 3px; }
+      /* 3. The whole conversation, from the first message, goes to the person who takes over. */
+      .steps {
+        padding-block: 112px 104px;
+      }
+      .steps .axis {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr);
+        grid-template-rows: auto 1fr auto;
+        row-gap: 20px;
+      }
+      .steps .axis > .sample {
+        grid-column: 1 / -1;
+        margin-block-start: 0;
+      }
+      .gaps .axis > .sample {
+        grid-column: 1 / -1;
+      }
+      .steps .words-side {
+        grid-area: 1 / 1;
+      }
+      .steps .body {
+        max-inline-size: 31em;
+      }
+      .whole {
+        position: relative;
+        grid-area: 1 / 2 / 4 / 3;
+        align-content: space-between;
+        gap: 14px;
+      }
+      .whole .said {
+        padding: 14px 24px;
+        font-size: 1.375rem;
+      }
+      .whole .paused {
+        font-size: 1.1875rem;
+      }
+      .reach {
+        grid-area: 1 / 2 / 3 / 3;
+        margin: 32px 0 24px;
+        margin-inline-start: calc(var(--gap) / -2);
+        inline-size: calc(var(--gap) / 2);
+        border: 0 solid var(--indigo);
+        border-inline-start-width: var(--rule);
+        border-block-start-width: var(--rule);
+      }
+      .paused {
+        padding-inline-start: 4px;
+        color: var(--warning);
+        font-weight: 600;
+      }
+      .handed {
+        grid-area: 2 / 1;
+        align-self: end;
+        padding: 20px 28px 24px;
+        background: var(--tint);
+        border-radius: var(--radius);
+      }
+      .handed .who-waits {
+        font-size: 1.5rem;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+      .handed .line {
+        display: flex;
+        align-items: flex-end;
+        margin-block-start: 4px;
+        font-size: 1.1875rem;
+        font-weight: 500;
+      }
+      .handed .line::after {
+        content: "";
+        flex: 1;
+        margin-inline-end: calc(-28px - var(--gap) / 2 - var(--rule));
+        border-block-end: var(--rule) solid var(--indigo);
+      }
+      .person {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        grid-area: 3 / 1;
+      }
+      .dot {
+        flex: none;
+        display: grid;
+        place-items: center;
+        inline-size: 44px;
+        block-size: 44px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .dot .icon {
+        inline-size: 24px;
+        block-size: 24px;
+      }
+      .from-team {
+        border: 1px solid var(--ink);
+        border-start-start-radius: 3px;
+      }
 
-/* 4. The question it could not answer waits for you, in the customer's words. */
-.gaps { padding-block: 0 112px; }
-.gaps .axis { align-items: end; }
-.gaps .body { margin: 0; padding-block-end: 8px; }
-.gaps figure { margin-block-start: 52px; }
-.gaps .words { grid-area: 1 / 1; min-block-size: 0; padding-block: 0 5px; }
-.gaps .words .bubble::before { background: var(--sheet-deep); }
-.gaps .words .line { padding-inline-start: 20px; }
-.gaps .pair .lands, .gaps .lands { grid-area: 1 / 2; min-block-size: 0; padding-block: 24px 5px; border-radius: var(--radius) var(--radius) 0 0; }
-.gaps .reply { grid-area: 2 / 1; margin-block: 34px 28px; place-self: start; margin-inline-start: 56px; }
-.gaps .times { position: relative; z-index: 1; grid-area: 2 / 2; align-self: stretch; padding: 16px var(--pad) 0; background: var(--tint); color: var(--soft); font-weight: 500; }
-/* The panel widens under both columns: this is the part you do. */
-.answer { position: relative; z-index: 1; grid-area: 3 / 1 / 4 / 3; display: flex; align-items: center; gap: 20px; padding: 28px var(--pad); background: var(--tint); border-radius: 0 var(--radius) var(--radius) var(--radius); border-start-end-radius: 0; border-start-start-radius: var(--radius); }
-.field { flex: 1; padding: 12px 20px 14px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--paper); font-size: 1.5rem; font-weight: 500; line-height: 1.5; }
-.field span { display: block; color: var(--soft); font-size: 1rem; font-weight: 500; }
+      /* 4. The question it could not answer waits for you, in the customer's words. */
+      .gaps {
+        padding-block: 0 112px;
+      }
+      .gaps .axis {
+        align-items: end;
+      }
+      .gaps .body {
+        margin: 0;
+        padding-block-end: 8px;
+      }
+      .gaps figure {
+        margin-block-start: 52px;
+      }
+      .gaps .words {
+        grid-area: 1 / 1;
+        min-block-size: 0;
+        padding-block: 0 5px;
+      }
+      .gaps .words .bubble::before {
+        background: var(--sheet-deep);
+      }
+      .gaps .words .line {
+        padding-inline-start: 20px;
+      }
+      .gaps .pair .lands,
+      .gaps .lands {
+        grid-area: 1 / 2;
+        min-block-size: 0;
+        padding-block: 24px 5px;
+        border-radius: var(--radius) var(--radius) 0 0;
+      }
+      .gaps .reply {
+        grid-area: 2 / 1;
+        margin-block: 34px 28px;
+        place-self: start;
+        margin-inline-start: 56px;
+      }
+      .gaps .times {
+        position: relative;
+        z-index: 1;
+        grid-area: 2 / 2;
+        align-self: stretch;
+        padding: 16px var(--pad) 0;
+        background: var(--tint);
+        color: var(--soft);
+        font-weight: 500;
+      }
+      /* The panel widens under both columns: this is the part you do. */
+      .answer {
+        position: relative;
+        z-index: 1;
+        grid-area: 3 / 1 / 4 / 3;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 28px var(--pad);
+        background: var(--tint);
+        border-radius: 0 var(--radius) var(--radius) var(--radius);
+        border-start-end-radius: 0;
+        border-start-start-radius: var(--radius);
+      }
+      .field {
+        flex: 1;
+        padding: 12px 20px 14px;
+        border: 1px solid var(--control);
+        border-radius: var(--radius);
+        background: var(--paper);
+        font-size: 1.5rem;
+        font-weight: 500;
+        line-height: 1.5;
+      }
+      .field span {
+        display: block;
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+      }
 
-/* Pricing */
-.pricing { padding-block: 104px; background: var(--sheet-deep); }
-.plans { margin-block-start: 40px; }
-.plan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr); align-items: center; padding-block: 30px; border-block-start: 1px solid var(--control); }
-.plan:last-child { border-block-end: 1px solid var(--control); }
-.plan-head { display: grid; grid-template-columns: 2fr 3fr; align-items: baseline; }
-.plan h3 { font-size: 1.75rem; }
-.price > bdi { display: flex; align-items: baseline; gap: 10px; }
-.price { color: var(--soft); font-size: 1.125rem; font-weight: 500; }
-.price .n { font-size: 4.25rem; line-height: 1.1; font-weight: 600; color: var(--ink); }
-.plan-body { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.plan-body ul { flex: 1; display: grid; grid-template-columns: 10.5em 1fr; column-gap: 24px; font-size: 1.1875rem; }
-.plan-body li { line-height: 1.9; }
-.plan-body .button { min-inline-size: 144px; }
-.note { margin-block-start: 24px; color: var(--soft); font-weight: 500; }
+      /* Pricing */
+      .pricing {
+        padding-block: 104px;
+        background: var(--sheet-deep);
+      }
+      .plans {
+        margin-block-start: 40px;
+      }
+      .plan {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr);
+        align-items: center;
+        padding-block: 30px;
+        border-block-start: 1px solid var(--control);
+      }
+      .plan:last-child {
+        border-block-end: 1px solid var(--control);
+      }
+      .plan-head {
+        display: grid;
+        grid-template-columns: 2fr 3fr;
+        align-items: baseline;
+      }
+      .plan h3 {
+        font-size: 1.75rem;
+      }
+      .price > bdi {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .price {
+        color: var(--soft);
+        font-size: 1.125rem;
+        font-weight: 500;
+      }
+      .price .n {
+        font-size: 4.25rem;
+        line-height: 1.1;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .plan-body {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .plan-body ul {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 10.5em 1fr;
+        column-gap: 24px;
+        font-size: 1.1875rem;
+      }
+      .plan-body li {
+        line-height: 1.9;
+      }
+      .plan-body .button {
+        min-inline-size: 144px;
+      }
+      .note {
+        margin-block-start: 24px;
+        color: var(--soft);
+        font-weight: 500;
+      }
 
-/* Questions */
-.questions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr); padding-block: 112px; }
-.q { border-block-end: 1px solid var(--control); }
-.q summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-block-size: 72px; padding-block: 16px; font-size: 1.1875rem; font-weight: 600; line-height: 1.5; cursor: pointer; list-style: none; }
-.q:first-child summary { padding-block-start: 0; min-block-size: 56px; }
-.q summary::-webkit-details-marker { display: none; }
-.q summary .icon { transition: transform .2s; }
-.q[open] summary .icon { transform: rotate(45deg); }
-.q p { padding-block-end: 24px; text-wrap: pretty; }
+      /* Questions */
+      .questions {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr);
+        padding-block: 112px;
+      }
+      .q {
+        border-block-end: 1px solid var(--control);
+      }
+      .q summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        min-block-size: 72px;
+        padding-block: 16px;
+        font-size: 1.1875rem;
+        font-weight: 600;
+        line-height: 1.5;
+        cursor: pointer;
+        list-style: none;
+      }
+      .q:first-child summary {
+        padding-block-start: 0;
+        min-block-size: 56px;
+      }
+      .q summary::-webkit-details-marker {
+        display: none;
+      }
+      .q summary .icon {
+        transition: transform 0.2s;
+      }
+      .q[open] summary .icon {
+        transform: rotate(45deg);
+      }
+      .q p {
+        padding-block-end: 24px;
+        text-wrap: pretty;
+      }
 
-/* Closing band: the last line ends at the button. */
-.closing { background: var(--indigo); color: var(--paper); padding-block: 112px; }
-.closing :focus-visible { outline-color: var(--paper); }
-.closing .axis { align-items: end; }
-.closing h2 { overflow: clip; padding-block-end: 12px; padding-inline-end: var(--gap); margin-inline-end: calc(var(--gap) * -1); font-size: 2.875rem; line-height: 1.5; font-weight: 600; text-wrap: wrap; }
-.closing mark { box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--paper); }
-.closing .tail::after { background: var(--paper); }
-.closing .button { justify-self: start; background: var(--paper); color: var(--indigo); min-block-size: 64px; padding-inline: 36px; font-size: 1.1875rem; margin-block-end: -20px; }
-.closing .button:hover { background: var(--tint); }
+      /* Closing band: the last line ends at the button. */
+      .closing {
+        background: var(--indigo);
+        color: var(--paper);
+        padding-block: 112px;
+      }
+      .closing :focus-visible {
+        outline-color: var(--paper);
+      }
+      .closing .axis {
+        align-items: end;
+      }
+      .closing h2 {
+        overflow: clip;
+        padding-block-end: 12px;
+        padding-inline-end: var(--gap);
+        margin-inline-end: calc(var(--gap) * -1);
+        font-size: 2.875rem;
+        line-height: 1.5;
+        font-weight: 600;
+        text-wrap: wrap;
+      }
+      .closing mark {
+        box-shadow: inset 0 calc(var(--mark) * -1) 0 var(--paper);
+      }
+      .closing .tail::after {
+        background: var(--paper);
+      }
+      .closing .button {
+        justify-self: start;
+        background: var(--paper);
+        color: var(--indigo);
+        min-block-size: 64px;
+        padding-inline: 36px;
+        font-size: 1.1875rem;
+        margin-block-end: -20px;
+      }
+      .closing .button:hover {
+        background: var(--tint);
+      }
 
-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 40px; padding-block: 40px; color: var(--soft); font-size: 1rem; font-weight: 500; }
-footer .brand { color: var(--ink); }
-.foot-start { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; }
-footer ul { display: flex; flex-wrap: wrap; column-gap: 4px; margin-inline-end: -10px; }
-footer li a { display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 10px; border-radius: var(--radius); }
-footer li a:hover { color: var(--ink); background: var(--sheet-deep); }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 40px;
+        padding-block: 40px;
+        color: var(--soft);
+        font-size: 1rem;
+        font-weight: 500;
+      }
+      footer .brand {
+        color: var(--ink);
+      }
+      .foot-start {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 24px;
+      }
+      footer ul {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 4px;
+        margin-inline-end: -10px;
+      }
+      footer li a {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 44px;
+        padding-inline: 10px;
+        border-radius: var(--radius);
+      }
+      footer li a:hover {
+        color: var(--ink);
+        background: var(--sheet-deep);
+      }
 
-/* Pointing at a message or its row picks out the pair. */
-.pair mark { transition: background-color .15s; }
-.pair:hover .words mark { background: var(--tint); }
-.pair:hover .lands mark { background: var(--paper); }
-.picture .pair:hover .lands mark { background: var(--tint); }
+      /* Pointing at a message or its row picks out the pair. */
+      .pair mark {
+        transition: background-color 0.15s;
+      }
+      .pair:hover .words mark {
+        background: var(--tint);
+      }
+      .pair:hover .lands mark {
+        background: var(--paper);
+      }
+      .picture .pair:hover .lands mark {
+        background: var(--tint);
+      }
 
-@media (prefers-reduced-motion: no-preference) {
-  .picture .tail::after { animation: draw .55s cubic-bezier(.4, 0, .2, 1) backwards; animation-delay: calc(.35s + var(--i) * .22s); }
-  .picture .arrive > :first-child::before { animation: draw .12s linear backwards; animation-delay: calc(.75s + var(--i) * .22s); }
-  .picture .arrive mark { animation: land .25s ease-out backwards; animation-delay: calc(.85s + var(--i) * .22s); }
-  @keyframes draw { from { transform: scaleX(0); } }
-  @keyframes land { from { box-shadow: inset 0 0 0 var(--indigo); } }
-}
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } }
-@media (forced-colors: active) { mark { text-decoration: underline; } }
+      @media (prefers-reduced-motion: no-preference) {
+        .picture .tail::after {
+          animation: draw 0.55s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+          animation-delay: calc(0.35s + var(--i) * 0.22s);
+        }
+        .picture .arrive > :first-child::before {
+          animation: draw 0.12s linear backwards;
+          animation-delay: calc(0.75s + var(--i) * 0.22s);
+        }
+        .picture .arrive mark {
+          animation: land 0.25s ease-out backwards;
+          animation-delay: calc(0.85s + var(--i) * 0.22s);
+        }
+        @keyframes draw {
+          from {
+            transform: scaleX(0);
+          }
+        }
+        @keyframes land {
+          from {
+            box-shadow: inset 0 0 0 var(--indigo);
+          }
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+      @media (forced-colors: active) {
+        mark {
+          text-decoration: underline;
+        }
+      }
 
-@media (max-width: 1279px) {
-  :root { --gutter: 40px; --gap: 56px; --pad: 24px; }
-  h1 { font-size: 6vw; }
-  .go { display: none; }
-  .who { inline-size: 76px; }
-  .words .line { font-size: 2.35vw; }
-  .lands .line { font-size: 1.25rem; }
-  .kind { font-size: .9375rem; }
-  h2 { font-size: 2.625rem; }
-  .drops { --inset: 24px; --over: calc(3.8em - 66px); font-size: calc((100vw - 128px) / 34); }
-  .drops .kind { font-size: .875rem; }
-  .drops .value { font-size: 1.25rem; }
-  .plan-head { grid-template-columns: 1fr; row-gap: 4px; }
-  .closing h2 { font-size: 2.25rem; }
-  .field { font-size: 1.25rem; }
-  .show h2 { font-size: 3rem; }
-  .app { --record: 268px; --pad: 20px; }
-  .app .a-wide, .app .a-extra { display: none; }
-}
-/* The product drops its side menu before it squeezes the conversation. */
-@media (max-width: 1429px) {
-  .app { grid-template-columns: 296px minmax(0, 1fr); }
-  .a-nav { display: none; }
-  .app .a-menu { display: grid; }
-  .a-bar { padding-inline-start: 8px; }
-  .a-shop { margin-inline-start: 8px; }
-  .a-sift .a-view { display: flex; }
-  .a-sift { grid-template-columns: 1fr 1fr; }
-  .a-sift p:first-child { grid-column: 1 / -1; }
-}
-/* No room for the record beside the chat: it sits under her message, as in the inbox itself. */
-@media (max-width: 1099px) {
-  .app { --record: 0px; --rail: 24px; }
-  .a-talk { grid-template-columns: minmax(0, 1fr); }
-  .a-thread::before, .a-facts, .a-rate, .app .a-state, .app .a-long, .a-thread .tail::after, .app .a-falls::after, .app .a-falls mark::after, .a-record .a-kept::before { display: none; }
-  .a-name .a-since { display: inline; }
-  .a-joined:has(.a-state) mark { box-shadow: none; }
-  .a-joined { display: block; padding-inline-end: var(--pad); }
-  .a-joined:has(.a-falls), .a-joined:has(.a-falls) .a-record { margin-block-end: 0; }
-  .a-record { inline-size: fit-content; margin-block-start: 8px; margin-inline-start: var(--rail); padding: 6px 16px 12px; border: 0; border-radius: var(--radius); background: var(--sheet); }
-  .a-record::before { content: ""; position: absolute; inset-block: -9px calc(50% - 1px); inset-inline-start: calc(var(--rail) / -2); inline-size: calc(var(--rail) / 2); border: 0 solid var(--indigo); border-inline-start-width: var(--rule); border-block-end-width: var(--rule); }
-  .a-record .a-kept { font-size: 1.25rem; }
-  .a-hint { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
-}
+      @media (max-width: 1279px) {
+        :root {
+          --gutter: 40px;
+          --gap: 56px;
+          --pad: 24px;
+        }
+        h1 {
+          font-size: 6vw;
+        }
+        .go {
+          display: none;
+        }
+        .who {
+          inline-size: 76px;
+        }
+        .words .line {
+          font-size: 2.35vw;
+        }
+        .lands .line {
+          font-size: 1.25rem;
+        }
+        .kind {
+          font-size: 0.9375rem;
+        }
+        h2 {
+          font-size: 2.625rem;
+        }
+        .drops {
+          --inset: 24px;
+          --over: calc(3.8em - 66px);
+          font-size: calc((100vw - 128px) / 34);
+        }
+        .drops .kind {
+          font-size: 0.875rem;
+        }
+        .drops .value {
+          font-size: 1.25rem;
+        }
+        .plan-head {
+          grid-template-columns: 1fr;
+          row-gap: 4px;
+        }
+        .closing h2 {
+          font-size: 2.25rem;
+        }
+        .field {
+          font-size: 1.25rem;
+        }
+        .show h2 {
+          font-size: 3rem;
+        }
+        .app {
+          --record: 268px;
+          --pad: 20px;
+        }
+        .app .a-wide,
+        .app .a-extra {
+          display: none;
+        }
+      }
+      /* The product drops its side menu before it squeezes the conversation. */
+      @media (max-width: 1429px) {
+        .app {
+          grid-template-columns: 296px minmax(0, 1fr);
+        }
+        .a-nav {
+          display: none;
+        }
+        .app .a-menu {
+          display: grid;
+        }
+        .a-bar {
+          padding-inline-start: 8px;
+        }
+        .a-shop {
+          margin-inline-start: 8px;
+        }
+        .a-sift .a-view {
+          display: flex;
+        }
+        .a-sift {
+          grid-template-columns: 1fr 1fr;
+        }
+        .a-sift p:first-child {
+          grid-column: 1 / -1;
+        }
+      }
+      /* No room for the record beside the chat: it sits under her message, as in the inbox itself. */
+      @media (max-width: 1099px) {
+        .app {
+          --record: 0px;
+          --rail: 24px;
+        }
+        .a-talk {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .a-thread::before,
+        .a-facts,
+        .a-rate,
+        .app .a-state,
+        .app .a-long,
+        .a-thread .tail::after,
+        .app .a-falls::after,
+        .app .a-falls mark::after,
+        .a-record .a-kept::before {
+          display: none;
+        }
+        .a-name .a-since {
+          display: inline;
+        }
+        .a-joined:has(.a-state) mark {
+          box-shadow: none;
+        }
+        .a-joined {
+          display: block;
+          padding-inline-end: var(--pad);
+        }
+        .a-joined:has(.a-falls),
+        .a-joined:has(.a-falls) .a-record {
+          margin-block-end: 0;
+        }
+        .a-record {
+          inline-size: fit-content;
+          margin-block-start: 8px;
+          margin-inline-start: var(--rail);
+          padding: 6px 16px 12px;
+          border: 0;
+          border-radius: var(--radius);
+          background: var(--sheet);
+        }
+        .a-record::before {
+          content: "";
+          position: absolute;
+          inset-block: -9px calc(50% - 1px);
+          inset-inline-start: calc(var(--rail) / -2);
+          inline-size: calc(var(--rail) / 2);
+          border: 0 solid var(--indigo);
+          border-inline-start-width: var(--rule);
+          border-block-end-width: var(--rule);
+        }
+        .a-record .a-kept {
+          font-size: 1.25rem;
+        }
+        .a-hint {
+          grid-column: 1 / -1;
+          grid-row: 3;
+          justify-self: start;
+        }
+      }
 
+      /* Short laptop screens: the whole picture still fits the first screen. */
+      @media (min-width: 1280px) and (max-height: 820px) {
+        .top {
+          block-size: 68px;
+        }
+        .opening {
+          padding-block-start: 2px;
+        }
+        h1 {
+          font-size: 4rem;
+        }
+        .pitch {
+          margin-block-start: 6px;
+        }
+        .picture {
+          --rise: 16px;
+          --foot: 16px;
+          margin-block-start: 28px;
+        }
+        .panel-title {
+          block-size: 50px;
+        }
+        .words,
+        .lands {
+          min-block-size: 80px;
+        }
+        .picture .words,
+        .picture .lands {
+          padding-block: 10px 15px;
+        }
+        .go {
+          inset-block-end: 14px;
+        }
+        .words .line {
+          font-size: 1.875rem;
+        }
+      }
 
-/* Short laptop screens: the whole picture still fits the first screen. */
-@media (min-width: 1280px) and (max-height: 820px) {
-  .top { block-size: 68px; }
-  .opening { padding-block-start: 2px; }
-  h1 { font-size: 4rem; }
-  .pitch { margin-block-start: 6px; }
-  .picture { --rise: 16px; --foot: 16px; margin-block-start: 28px; }
-  .panel-title { block-size: 50px; }
-  .words, .lands { min-block-size: 80px; }
-  .picture .words, .picture .lands { padding-block: 10px 15px; }
-  .go { inset-block-end: 14px; }
-  .words .line { font-size: 1.875rem; }
-}
+      /* Narrow: the picture keeps its two sides; everything below stacks and the line runs down the start edge. */
+      @media (max-width: 939px) {
+        :root {
+          --rail: 24px;
+        }
+        .top {
+          block-size: 64px;
+        }
+        .top nav,
+        .top-end > a:not(.button) {
+          display: none;
+        }
+        .top-end {
+          margin-inline-end: -12px;
+        }
+        .button-small {
+          min-block-size: 44px;
+        }
+        .menu {
+          display: block;
+          position: relative;
+        }
+        .menu summary {
+          display: grid;
+          place-items: center;
+          inline-size: 44px;
+          block-size: 44px;
+          border-radius: var(--radius);
+          cursor: pointer;
+          list-style: none;
+        }
+        .menu summary::-webkit-details-marker {
+          display: none;
+        }
+        .menu ul {
+          position: absolute;
+          z-index: 4;
+          inset-block-start: 52px;
+          inset-inline-end: 0;
+          min-inline-size: 220px;
+          padding: 8px;
+          background: var(--paper);
+          border: 1px solid var(--control);
+          border-radius: var(--radius);
+        }
+        .menu li a {
+          display: flex;
+          align-items: center;
+          min-block-size: 48px;
+          padding-inline: 12px;
+        }
 
-/* Narrow: the picture keeps its two sides; everything below stacks and the line runs down the start edge. */
-@media (max-width: 939px) {
-  :root { --rail: 24px; }
-  .top { block-size: 64px; }
-  .top nav, .top-end > a:not(.button) { display: none; }
-  .top-end { margin-inline-end: -12px; }
-  .button-small { min-block-size: 44px; }
-  .menu { display: block; position: relative; }
-  .menu summary { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--radius); cursor: pointer; list-style: none; }
-  .menu summary::-webkit-details-marker { display: none; }
-  .menu ul { position: absolute; z-index: 4; inset-block-start: 52px; inset-inline-end: 0; min-inline-size: 220px; padding: 8px; background: var(--paper); border: 1px solid var(--control); border-radius: var(--radius); }
-  .menu li a { display: flex; align-items: center; min-block-size: 48px; padding-inline: 12px; }
+        .pitch,
+        .answers .axis,
+        .booking .axis,
+        .steps .axis,
+        .gaps .axis,
+        .plan,
+        .questions,
+        .closing .axis {
+          display: block;
+        }
+        .opening {
+          padding-block-start: 12px;
+        }
+        h1 {
+          font-size: clamp(2.125rem, 7.4vw, 3.5rem);
+        }
+        .start {
+          margin-block-start: 14px;
+          padding: 0;
+        }
+        .picture {
+          --gap: 28px;
+          --team: calc((100% - var(--gap)) * 0.45);
+          margin-block-start: 50px;
+        }
+        .picture .words {
+          padding-inline-end: 16px;
+        }
+        .picture .words .line {
+          font-size: 1rem;
+        }
+        .picture .who {
+          inline-size: 54px;
+          padding-block-end: 4px;
+        }
+        .picture .kind {
+          gap: 6px;
+          font-size: 0.875rem;
+        }
+        .picture .kind .count {
+          min-inline-size: 20px;
+          block-size: 20px;
+          padding-inline: 6px;
+          font-size: 0.8125rem;
+        }
 
-  .pitch, .answers .axis, .booking .axis, .steps .axis, .gaps .axis, .plan, .questions, .closing .axis { display: block; }
-  .opening { padding-block-start: 12px; }
-  h1 { font-size: clamp(2.125rem, 7.4vw, 3.5rem); }
-  .start { margin-block-start: 14px; padding: 0; }
-  .picture { --gap: 28px; --team: calc((100% - var(--gap)) * .45); margin-block-start: 50px; }
-  .picture .words { padding-inline-end: 16px; }
-  .picture .words .line { font-size: 1rem; }
-  .picture .who { inline-size: 54px; padding-block-end: 4px; }
-  .picture .kind { gap: 6px; font-size: .875rem; }
-  .picture .kind .count { min-inline-size: 20px; block-size: 20px; padding-inline: 6px; font-size: .8125rem; }
+        h2 {
+          font-size: 2.125rem;
+        }
+        .show {
+          --wide: 24px;
+          padding-block: 48px 56px;
+        }
+        .show-head {
+          margin-block-end: 24px;
+        }
+        .show h2 {
+          font-size: 2.5rem;
+        }
+        .app {
+          grid-template-columns: 280px minmax(0, 1fr);
+          --pad: 16px;
+        }
+        .a-find {
+          inline-size: 220px;
+        }
+        .body {
+          margin-block-start: 8px;
+          font-size: 1.0625rem;
+        }
+        .booking .body,
+        .gaps .body {
+          margin-block-start: 8px;
+          padding: 0;
+        }
+        .said {
+          font-size: 1.0625rem;
+          padding: 10px 16px;
+        }
 
-  h2 { font-size: 2.125rem; }
-  .show { --wide: 24px; padding-block: 48px 56px; }
-  .show-head { margin-block-end: 24px; }
-  .show h2 { font-size: 2.5rem; }
-  .app { grid-template-columns: 280px minmax(0, 1fr); --pad: 16px; }
-  .a-find { inline-size: 220px; }
-  .body { margin-block-start: 8px; font-size: 1.0625rem; }
-  .booking .body, .gaps .body { margin-block-start: 8px; padding: 0; }
-  .said { font-size: 1.0625rem; padding: 10px 16px; }
+        .answers {
+          padding-block: 80px;
+        }
+        .source {
+          margin-block-start: 24px;
+          padding: 0 18px 16px;
+          font-size: 1.25rem;
+        }
+        .source b {
+          margin: 0 -18px 12px;
+          padding: 9px 18px;
+          font-size: 1.0625rem;
+        }
+        .answers .sample,
+        .steps .sample,
+        .gaps .axis > .sample {
+          margin-block-start: 16px;
+          margin-inline-start: var(--rail);
+        }
+        .kept {
+          margin-block-start: 28px;
+          margin-inline-start: var(--rail);
+        }
+        .kept::before {
+          inset-block: 23px 18px;
+          inset-inline-start: calc(var(--rail) * -1);
+          inline-size: var(--rail);
+        }
+        .kept .said {
+          font-size: 1.0625rem;
+        }
+        .kept .seen {
+          margin-block-start: 8px;
+          padding: 16px 18px 18px;
+          font-size: 1.0625rem;
+        }
+        .kept .seen::before {
+          inset-inline-start: calc(var(--rail) * -1);
+          inset-block-end: 18px;
+          inline-size: calc(var(--rail) + 18px + 30px);
+        }
 
-  .answers { padding-block: 80px; }
-  .source { margin-block-start: 24px; padding: 0 18px 16px; font-size: 1.25rem; }
-  .source b { margin: 0 -18px 12px; padding: 9px 18px; font-size: 1.0625rem; }
-  .answers .sample, .steps .sample, .gaps .axis > .sample { margin-block-start: 16px; margin-inline-start: var(--rail); }
-  .kept { margin-block-start: 28px; margin-inline-start: var(--rail); }
-  .kept::before { inset-block: 23px 18px; inset-inline-start: calc(var(--rail) * -1); inline-size: var(--rail); }
-  .kept .said { font-size: 1.0625rem; }
-  .kept .seen { margin-block-start: 8px; padding: 16px 18px 18px; font-size: 1.0625rem; }
-  .kept .seen::before { inset-inline-start: calc(var(--rail) * -1); inset-block-end: 18px; inline-size: calc(var(--rail) + 18px + 30px); }
+        .booking {
+          padding-block: 72px;
+        }
+        .drops {
+          --over: max(4px, 3.8em - 66px);
+          margin-block-start: 44px;
+          grid-template-rows: auto 56px auto auto auto;
+        }
+        .drops .value {
+          padding-inline-start: 10px;
+          font-size: 0.9em;
+        }
+        .drops .value.name {
+          padding: 0;
+        }
+        /* Labels never widen the sentence's columns, and never run across a wire. */
+        .drops .kind {
+          inline-size: 4.6em;
+          padding-block: 14px 4px;
+          line-height: 1.4;
+          white-space: normal;
+        }
+        .rec-2 .kind {
+          inline-size: 6.5em;
+          padding-inline-start: 10px;
+        }
+        .drops .reply {
+          margin-block: 48px -48px;
+        }
+        .check {
+          padding-block: 20px 16px;
+        }
+        .check > * {
+          font-size: 0.9375rem;
+        }
 
-  .booking { padding-block: 72px; }
-  .drops { --over: max(4px, 3.8em - 66px); margin-block-start: 44px; grid-template-rows: auto 56px auto auto auto; }
-  .drops .value { padding-inline-start: 10px; font-size: .9em; }
-  .drops .value.name { padding: 0; }
-  /* Labels never widen the sentence's columns, and never run across a wire. */
-  .drops .kind { inline-size: 4.6em; padding-block: 14px 4px; line-height: 1.4; white-space: normal; }
-  .rec-2 .kind { inline-size: 6.5em; padding-inline-start: 10px; }
-  .drops .reply { margin-block: 48px -48px; }
-  .check { padding-block: 20px 16px; }
-  .check > * { font-size: .9375rem; }
+        .steps {
+          padding-block: 80px;
+        }
+        .whole {
+          margin-block-start: 28px;
+          margin-inline-start: var(--rail);
+          gap: 10px;
+        }
+        .reach {
+          display: none;
+        }
+        .whole .said {
+          padding: 10px 16px;
+          font-size: 1.0625rem;
+        }
+        .whole .paused {
+          font-size: 1.0625rem;
+        }
+        .whole::before {
+          content: "";
+          position: absolute;
+          inset-inline-start: calc(var(--rail) * -1);
+          inline-size: var(--rail);
+          inset-block: 24px -56px;
+          border: 0 solid var(--indigo);
+          border-inline-start-width: var(--rule);
+          border-block-width: var(--rule);
+        }
+        .handed {
+          position: relative;
+          margin-block-start: 20px;
+          margin-inline-start: var(--rail);
+          padding: 22px 18px 20px;
+        }
+        .handed .line::after {
+          display: none;
+        }
+        .handed .line {
+          font-size: 1.0625rem;
+        }
+        .handed .who-waits {
+          font-size: 1.25rem;
+        }
+        .handed mark {
+          box-shadow: none;
+        }
+        .person {
+          margin-block-start: 20px;
+          margin-inline-start: var(--rail);
+          gap: 10px;
+        }
 
-  .steps { padding-block: 80px; }
-  .whole { margin-block-start: 28px; margin-inline-start: var(--rail); gap: 10px; }
-  .reach { display: none; }
-  .whole .said { padding: 10px 16px; font-size: 1.0625rem; }
-  .whole .paused { font-size: 1.0625rem; }
-  .whole::before { content: ""; position: absolute; inset-inline-start: calc(var(--rail) * -1); inline-size: var(--rail); inset-block: 24px -56px; border: 0 solid var(--indigo); border-inline-start-width: var(--rule); border-block-width: var(--rule); }
-  .handed { position: relative; margin-block-start: 20px; margin-inline-start: var(--rail); padding: 22px 18px 20px; }
-  .handed .line::after { display: none; }
-  .handed .line { font-size: 1.0625rem; }
-  .handed .who-waits { font-size: 1.25rem; }
-  .handed mark { box-shadow: none; }
-  .person { margin-block-start: 20px; margin-inline-start: var(--rail); gap: 10px; }
+        .gaps {
+          padding-block: 0 80px;
+        }
+        .gaps figure {
+          position: relative;
+          display: block;
+          margin-block-start: 28px;
+          overflow: visible;
+        }
+        .gaps .words .line {
+          padding: 5px 16px 14px;
+          font-size: 1.25rem;
+        }
+        .gaps .bubble::before {
+          inset: -5px -16px -14px;
+        }
+        .gaps .tail::after,
+        .gaps .arrive::before {
+          display: none;
+        }
+        .gaps .reply {
+          position: relative;
+        }
+        .gaps .reply::before {
+          content: "";
+          position: absolute;
+          inset-block: -17px -21px;
+          inset-inline-start: calc(var(--rail) / -2 - 1px);
+          inline-size: var(--rule);
+          background: var(--indigo);
+        }
+        .gaps .lands::before {
+          content: "";
+          position: absolute;
+          inset-block-start: 0;
+          block-size: 27px;
+          inset-inline-start: calc(var(--rail) / -2 - 1px);
+          inline-size: calc(var(--rail) / 2 + 1px);
+          border: 0 solid var(--indigo);
+          border-inline-start-width: var(--rule);
+          border-block-end-width: var(--rule);
+        }
+        .gaps .reply {
+          margin: 10px 0 0;
+          margin-inline-start: var(--rail);
+        }
+        .gaps .pair .lands,
+        .gaps .lands {
+          position: relative;
+          overflow: visible;
+          margin-block-start: 20px;
+          margin-inline-start: var(--rail);
+          padding: 14px 18px 6px;
+        }
+        .gaps .lands .line {
+          font-size: 1.25rem;
+        }
+        .gaps .times {
+          margin-inline-start: var(--rail);
+          padding: 8px 18px 0;
+        }
+        .answer {
+          display: block;
+          margin-inline-start: var(--rail);
+          padding: 12px 18px 20px;
+          border-start-start-radius: 0;
+        }
+        .field {
+          font-size: 1.0625rem;
+          padding: 10px 14px 12px;
+        }
+        .answer .button {
+          margin-block-start: 12px;
+        }
 
-  .gaps { padding-block: 0 80px; }
-  .gaps figure { position: relative; display: block; margin-block-start: 28px; overflow: visible; }
-  .gaps .words .line { padding: 5px 16px 14px; font-size: 1.25rem; }
-  .gaps .bubble::before { inset: -5px -16px -14px; }
-  .gaps .tail::after, .gaps .arrive::before { display: none; }
-  .gaps .reply { position: relative; }
-  .gaps .reply::before { content: ""; position: absolute; inset-block: -17px -21px; inset-inline-start: calc(var(--rail) / -2 - 1px); inline-size: var(--rule); background: var(--indigo); }
-  .gaps .lands::before { content: ""; position: absolute; inset-block-start: 0; block-size: 27px; inset-inline-start: calc(var(--rail) / -2 - 1px); inline-size: calc(var(--rail) / 2 + 1px); border: 0 solid var(--indigo); border-inline-start-width: var(--rule); border-block-end-width: var(--rule); }
-  .gaps .reply { margin: 10px 0 0; margin-inline-start: var(--rail); }
-  .gaps .pair .lands, .gaps .lands { position: relative; overflow: visible; margin-block-start: 20px; margin-inline-start: var(--rail); padding: 14px 18px 6px; }
-  .gaps .lands .line { font-size: 1.25rem; }
-  .gaps .times { margin-inline-start: var(--rail); padding: 8px 18px 0; }
-  .answer { display: block; margin-inline-start: var(--rail); padding: 12px 18px 20px; border-start-start-radius: 0; }
-  .field { font-size: 1.0625rem; padding: 10px 14px 12px; }
-  .answer .button { margin-block-start: 12px; }
+        .pricing {
+          padding-block: 72px;
+        }
+        .plans {
+          margin-block-start: 32px;
+        }
+        .plan {
+          padding-block: 24px;
+        }
+        .price .n {
+          font-size: 3.5rem;
+        }
+        .plan-body {
+          gap: 12px;
+          margin-block-start: 12px;
+          align-items: flex-end;
+        }
+        .plan-body ul {
+          font-size: 1.0625rem;
+        }
+        .questions {
+          padding-block: 72px;
+        }
+        .faq {
+          margin-block-start: 24px;
+        }
+        .q:first-child summary {
+          min-block-size: 72px;
+        }
+        .closing {
+          padding-block: 72px;
+        }
+        .closing h2 {
+          margin: 0;
+          padding: 0 0 12px;
+          font-size: clamp(1.4rem, 7.1vw, 1.75rem);
+        }
+        .closing .tail::after {
+          display: none;
+        }
+        .closing mark {
+          white-space: nowrap;
+        }
+        .closing .button {
+          margin-block: 24px 0;
+          min-block-size: 56px;
+        }
+        footer {
+          padding-block: 32px;
+        }
+        footer ul {
+          margin-inline: -10px;
+        }
+      }
 
-  .pricing { padding-block: 72px; }
-  .plans { margin-block-start: 32px; }
-  .plan { padding-block: 24px; }
-  .price .n { font-size: 3.5rem; }
-  .plan-body { gap: 12px; margin-block-start: 12px; align-items: flex-end; }
-  .plan-body ul { font-size: 1.0625rem; }
-  .questions { padding-block: 72px; }
-  .faq { margin-block-start: 24px; }
-  .q:first-child summary { min-block-size: 72px; }
-  .closing { padding-block: 72px; }
-  .closing h2 { margin: 0; padding: 0 0 12px; font-size: clamp(1.4rem, 7.1vw, 1.75rem); }
-  .closing .tail::after { display: none; }
-  .closing mark { white-space: nowrap; }
-  .closing .button { margin-block: 24px 0; min-block-size: 56px; }
-  footer { padding-block: 32px; }
-  footer ul { margin-inline: -10px; }
-}
+      @media (max-width: 679px) {
+        .drops {
+          display: block;
+          margin-block-start: 28px;
+          padding: 0;
+          font-size: 1.25rem;
+        }
+        .drops .msg-bg,
+        .drops .wire,
+        .drops .rec-bg {
+          display: none;
+        }
+        .drops .msg {
+          display: block;
+          padding: 14px 18px 18px;
+          background: var(--paper);
+          border-radius: 14px;
+          border-start-start-radius: 3px;
+          line-height: 2.1;
+          font-weight: 500;
+        }
+        /* Her message wraps here: the kept words stay ruled, with room for the dots of the next line. */
+        .drops .msg mark {
+          padding-block-end: 2px;
+        }
+        .drops .w {
+          position: static;
+          font-size: inherit;
+          line-height: inherit;
+          white-space: normal;
+        }
+        .drops .record {
+          position: relative;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: baseline;
+          gap: 4px 18px;
+          margin-block-start: 20px;
+          margin-inline-start: var(--rail);
+          padding: 14px 18px 20px;
+          background: var(--tint);
+          border-radius: var(--radius);
+        }
+        .drops .record .kind {
+          inline-size: 100%;
+          padding: 0;
+          font-size: 1rem;
+        }
+        .drops .record .value {
+          padding: 0;
+          font-size: 1.1875rem;
+          line-height: 1.5;
+        }
+        .drops .record .arrive::before {
+          display: none;
+        }
+        .drops .reply {
+          contain: none;
+          inline-size: fit-content;
+          margin: 20px auto 0 0;
+          margin-inline: auto 0;
+        }
+        .check {
+          flex-wrap: wrap;
+          inline-size: 100%;
+          gap: 12px 20px;
+          margin: 0;
+          padding: 14px 0 0;
+        }
+        .record::before,
+        .record::after {
+          content: "";
+          position: absolute;
+          inset-inline-start: calc(var(--rail) / -2 - 1px);
+          background: var(--indigo);
+        }
+        .record::before {
+          inset-block-start: 25px;
+          inline-size: calc(var(--rail) / 2 + 1px);
+          block-size: var(--rule);
+        }
+        .record::after {
+          inset-block: -20px;
+          inline-size: var(--rule);
+        }
+        .rec-2::after {
+          inset-block-end: auto;
+          block-size: 47px;
+        }
+      }
 
-@media (max-width: 679px) {
-  .drops { display: block; margin-block-start: 28px; padding: 0; font-size: 1.25rem; }
-  .drops .msg-bg, .drops .wire, .drops .rec-bg { display: none; }
-  .drops .msg { display: block; padding: 14px 18px 18px; background: var(--paper); border-radius: 14px; border-start-start-radius: 3px; line-height: 2.1; font-weight: 500; }
-  /* Her message wraps here: the kept words stay ruled, with room for the dots of the next line. */
-  .drops .msg mark { padding-block-end: 2px; }
-  .drops .w { position: static; font-size: inherit; line-height: inherit; white-space: normal; }
-  .drops .record { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-block-start: 20px; margin-inline-start: var(--rail); padding: 14px 18px 20px; background: var(--tint); border-radius: var(--radius); }
-  .drops .record .kind { inline-size: 100%; padding: 0; font-size: 1rem; }
-  .drops .record .value { padding: 0; font-size: 1.1875rem; line-height: 1.5; }
-  .drops .record .arrive::before { display: none; }
-  .drops .reply { contain: none; inline-size: fit-content; margin: 20px auto 0 0; margin-inline: auto 0; }
-  .check { flex-wrap: wrap; inline-size: 100%; gap: 12px 20px; margin: 0; padding: 14px 0 0; }
-  .record::before, .record::after { content: ""; position: absolute; inset-inline-start: calc(var(--rail) / -2 - 1px); background: var(--indigo); }
-  .record::before { inset-block-start: 25px; inline-size: calc(var(--rail) / 2 + 1px); block-size: var(--rule); }
-  .record::after { inset-block: -20px; inline-size: var(--rule); }
-  .rec-2::after { inset-block-end: auto; block-size: 47px; }
-}
+      @media (max-width: 599px) {
+        :root {
+          --gutter: 20px;
+          --gap: 14px;
+          --pad: 12px;
+          --mark: 3px;
+          --drop: 3px;
+        }
+        .long,
+        .lede-full {
+          display: none;
+        }
+        .lede-short {
+          display: block;
+        }
+        h1 {
+          font-size: clamp(2rem, 9.7vw, 2.75rem);
+          line-height: 1.22;
+        }
+        .pitch {
+          margin-block-start: 8px;
+        }
+        .lede {
+          line-height: 1.6;
+        }
+        .start .button {
+          flex: 1;
+          padding-inline: 12px;
+        }
+        .plan-body ul {
+          display: block;
+        }
+        footer ul {
+          display: grid;
+          grid-template-columns: auto auto;
+          justify-content: start;
+          column-gap: 24px;
+        }
+      }
 
-@media (max-width: 599px) {
-  :root { --gutter: 20px; --gap: 14px; --pad: 12px; --mark: 3px; --drop: 3px; }
-  .long, .lede-full { display: none; }
-  .lede-short { display: block; }
-  h1 { font-size: clamp(2rem, 9.7vw, 2.75rem); line-height: 1.22; }
-  .pitch { margin-block-start: 8px; }
-  .lede { line-height: 1.6; }
-  .start .button { flex: 1; padding-inline: 12px; }
-  .plan-body ul { display: block; }
-  footer ul { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 24px; }
-}
-
-/* Phone picture: a message may take two lines, broken where the sense breaks. Only its last line
+      /* Phone picture: a message may take two lines, broken where the sense breaks. Only its last line
    carries the rule and runs on to the panel; a word kept on the line above is bold. */
-@media (max-width: 767px) {
-  .picture { --gap: 10px; --pad: 10px; --mark: 3px; --drop: 3px; --rise: 10px; --foot: 14px; --team: calc((100% - var(--gap)) * .54); margin-block-start: 28px; }
-  .turn { display: inline; }
-  .shop { flex-wrap: wrap; column-gap: 8px; font-size: .8125rem; }
-  .panel-title { block-size: 42px; }
-  .panel-title h2 { font-size: 1.0625rem; }
-  .panel-title .count { min-inline-size: 22px; block-size: 22px; padding-inline: 6px; font-size: .8125rem; }
-  .picture .kind .count { display: none; }
-  .words, .lands { min-block-size: 78px; }
-  .picture .words, .picture .lands { padding-block: 9px 13px; }
-  .words { flex-direction: column; align-items: flex-start; justify-content: flex-end; }
-  .picture .words { padding-inline-end: 0; }
-  .picture .who { inline-size: auto; padding: 0 0 5px; font-size: .8125rem; line-height: 1.3; }
-  .words .line { flex: none; padding-inline-start: 10px; font-size: 1rem; }
-  .picture .line, .picture .words .line { font-size: clamp(.8125rem, 3.85vw, 1.0625rem); white-space: nowrap; }
-  .words mark { font-weight: 600; }
-  .words .above { padding: 0; box-shadow: none; font-weight: 700; }
-  .bubble::before { inset: -4px -10px -8px; border-radius: 10px; border-start-start-radius: 2px; }
-  .picture .kind { font-size: .8125rem; line-height: 1.4; }
-  .picture .kind .icon { inline-size: 15px; block-size: 15px; align-self: flex-start; margin-block-start: 1px; }
-}
+      @media (max-width: 767px) {
+        .picture {
+          --gap: 10px;
+          --pad: 10px;
+          --mark: 3px;
+          --drop: 3px;
+          --rise: 10px;
+          --foot: 14px;
+          --team: calc((100% - var(--gap)) * 0.54);
+          margin-block-start: 28px;
+        }
+        .turn {
+          display: inline;
+        }
+        .shop {
+          flex-wrap: wrap;
+          column-gap: 8px;
+          font-size: 0.8125rem;
+        }
+        .panel-title {
+          block-size: 42px;
+        }
+        .panel-title h2 {
+          font-size: 1.0625rem;
+        }
+        .panel-title .count {
+          min-inline-size: 22px;
+          block-size: 22px;
+          padding-inline: 6px;
+          font-size: 0.8125rem;
+        }
+        .picture .kind .count {
+          display: none;
+        }
+        .words,
+        .lands {
+          min-block-size: 78px;
+        }
+        .picture .words,
+        .picture .lands {
+          padding-block: 9px 13px;
+        }
+        .words {
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: flex-end;
+        }
+        .picture .words {
+          padding-inline-end: 0;
+        }
+        .picture .who {
+          inline-size: auto;
+          padding: 0 0 5px;
+          font-size: 0.8125rem;
+          line-height: 1.3;
+        }
+        .words .line {
+          flex: none;
+          padding-inline-start: 10px;
+          font-size: 1rem;
+        }
+        .picture .line,
+        .picture .words .line {
+          font-size: clamp(0.8125rem, 3.85vw, 1.0625rem);
+          white-space: nowrap;
+        }
+        .words mark {
+          font-weight: 600;
+        }
+        .words .above {
+          padding: 0;
+          box-shadow: none;
+          font-weight: 700;
+        }
+        .bubble::before {
+          inset: -4px -10px -8px;
+          border-radius: 10px;
+          border-start-start-radius: 2px;
+        }
+        .picture .kind {
+          font-size: 0.8125rem;
+          line-height: 1.4;
+        }
+        .picture .kind .icon {
+          inline-size: 15px;
+          block-size: 15px;
+          align-self: flex-start;
+          margin-block-start: 1px;
+        }
+      }
 
-/* The phone inbox at its own reading size: one conversation, no shell. */
-@media (max-width: 719px) {
-  .show { --wide: 10px; padding-block: 40px 44px; }
-  .show-head { padding-inline: 10px; margin-block-end: 20px; }
-  .show h2 { font-size: clamp(1.5rem, 7.6vw, 2.25rem); }
-  .app { display: block; }
-  .a-bar, .a-list, .app .a-name .a-tag { display: none; }
-  .app .a-back { display: grid; }
-  .a-about { gap: 0; padding-inline: 2px; }
-  .app .a-tool { inline-size: 44px; block-size: 44px; }
-  .app .a-btn { min-block-size: 44px; padding-inline: 14px; }
-  .a-name b { font-size: 1.0625rem; }
-  .a-thread { gap: 10px; padding-block: 12px 14px; }
-  .a-msg { font-size: 1rem; }
-  .a-text { padding-inline: 15px; }
-  .a-modes span { padding-block: 9px; }
-  .a-write { gap: 6px 8px; padding-block: 8px 12px; }
-}
-@media (max-width: 359px) { .a-name .a-since { display: none; } .app .a-about .a-btn { padding-inline: 8px; } .app .a-about .a-tool { inline-size: 36px; } }
+      /* The phone inbox at its own reading size: one conversation, no shell. */
+      @media (max-width: 719px) {
+        .show {
+          --wide: 10px;
+          padding-block: 40px 44px;
+        }
+        .show-head {
+          padding-inline: 10px;
+          margin-block-end: 20px;
+        }
+        .show h2 {
+          font-size: clamp(1.5rem, 7.6vw, 2.25rem);
+        }
+        .app {
+          display: block;
+        }
+        .a-bar,
+        .a-list,
+        .app .a-name .a-tag {
+          display: none;
+        }
+        .app .a-back {
+          display: grid;
+        }
+        .a-about {
+          gap: 0;
+          padding-inline: 2px;
+        }
+        .app .a-tool {
+          inline-size: 44px;
+          block-size: 44px;
+        }
+        .app .a-btn {
+          min-block-size: 44px;
+          padding-inline: 14px;
+        }
+        .a-name b {
+          font-size: 1.0625rem;
+        }
+        .a-thread {
+          gap: 10px;
+          padding-block: 12px 14px;
+        }
+        .a-msg {
+          font-size: 1rem;
+        }
+        .a-text {
+          padding-inline: 15px;
+        }
+        .a-modes span {
+          padding-block: 9px;
+        }
+        .a-write {
+          gap: 6px 8px;
+          padding-block: 8px 12px;
+        }
+      }
+      @media (max-width: 359px) {
+        .a-name .a-since {
+          display: none;
+        }
+        .app .a-about .a-btn {
+          padding-inline: 8px;
+        }
+        .app .a-about .a-tool {
+          inline-size: 36px;
+        }
+      }
 
-@media (max-width: 359px) { .panel-title h2 { font-size: .875rem; white-space: nowrap; } }
+      @media (max-width: 359px) {
+        .panel-title h2 {
+          font-size: 0.875rem;
+          white-space: nowrap;
+        }
+      }
 
-@media (min-width: 600px) and (max-width: 939px) { .body, .said { text-wrap: balance; } }
-</style>
-</head>
-<body>
-<a class="skip" href="#main">انتقل إلى المحتوى</a>
-<header class="wrap top">
-  <a class="brand" href="#main"><svg viewBox="10 10 80 80" aria-hidden="true"><path fill="#141416" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="#2B2788" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></svg>بينون</a>
-  <nav aria-label="أقسام الصفحة"><ul>
-    <li><a href="#how">كيف يعمل</a></li><li><a href="#pricing">الأسعار</a></li><li><a href="#faq">الأسئلة الشائعة</a></li><li><a href="#contact">تواصل معنا</a></li>
-  </ul></nav>
-  <div class="top-end">
-    <a href="#en" lang="en" hreflang="en"><bdi class="n">English</bdi></a>
-    <a href="#login">تسجيل الدخول</a>
-    <a class="button button-primary button-small" href="#invite"><span>اطلب دعوة<span class="long"> للانضمام</span></span></a>
-    <details class="menu">
-      <summary aria-label="القائمة"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg></summary>
-      <ul>
-        <li><a href="#how">كيف يعمل</a></li><li><a href="#pricing">الأسعار</a></li><li><a href="#faq">الأسئلة الشائعة</a></li><li><a href="#contact">تواصل معنا</a></li><li><a href="#login">تسجيل الدخول</a></li><li><a href="#en" lang="en" hreflang="en"><bdi class="n">English</bdi></a></li>
-      </ul>
-    </details>
-  </div>
-</header>
-<main id="main">
-<section class="opening wrap">
-  <h1><span>وكيل ذكي يردّ على عملائك،</span> <span>ويضع أمامك <span class="yours">ما&nbsp;ينتظر متابعتك</span></span></h1>
-  <div class="axis pitch">
-    <p class="lede lede-full">على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا&nbsp;إجابة، وطلبات المواعيد، والعملاء المحتملين الجدد.</p>
-    <p class="lede lede-short">يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات التي أضفتها.</p>
-    <div class="start"><a class="button button-primary" href="#invite">اطلب دعوة للانضمام</a><a class="button button-line" href="#how">شاهد كيف يعمل</a></div>
-  </div>
-  <figure class="picture">
-    <div class="axis"><p class="shop"><b>متجر الريف</b> مثال توضيحي</p><div class="panel-title"><h2>بانتظار متابعتك</h2><bdi class="n count">4</bdi></div></div>
-    <ul>
-      <li class="pair axis" style="--i:0"><div class="words"><cite class="who">سارة</cite><p class="line"><span class="bubble tail">أبي <mark>أكلم موظف</mark></span></p></div>
-        <div class="lands"><p class="kind kind-now"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.8 11.5V10a6.2 6.2 0 0 1 12.4 0v1.5M3.8 11h1.7v4H4.8a1 1 0 0 1-1-1zM16.2 11h-1.7v4h.7a1 1 0 0 0 1-1zM16.2 14c0 2-1.6 2.8-4.2 2.8"/></svg>بانتظار أحد من الفريق<bdi class="n count">1</bdi></p><p class="line arrive"><span class="reached">سارة</span></p><span class="go">افتح صندوق الوارد<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4M8.500 5.500 4 10l4.500 4.500"/></svg></span></div></li>
-      <li class="pair axis" style="--i:1"><div class="words"><cite class="who">زائر</cite><p class="line"><span class="bubble tail"><mark>عندكم تغليف هدايا؟</mark></span></p></div>
-        <div class="lands"><p class="kind"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2zM8.4 7.9a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.1M10 12.2h.01"/></svg>أسئلة لم يجد وكيلك إجابتها<bdi class="n count">1</bdi></p><p class="line arrive"><mark>عندكم تغليف هدايا؟</mark></p></div></li>
-      <li class="pair axis" style="--i:2"><div class="words"><cite class="who">ريم</cite><p class="line"><span class="bubble tail">أبي موعد <mark class="above">قياس عباية</mark> <br class="turn"><mark>اليوم الساعة&nbsp;<bdi class="n">2</bdi></mark></span></p></div>
-        <div class="lands"><p class="kind"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5h13v11.5h-13zM3.5 8.8h13M7 3v3.4M13 3v3.4"/></svg>مواعيد اليوم<bdi class="n count">1</bdi></p><p class="line arrive"><mark><bdi><bdi class="n">2:00</bdi> م</bdi></mark><span class="plain"> · ريم · </span><mark>قياس عباية</mark></p><span class="go">افتح المواعيد<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4M8.500 5.500 4 10l4.500 4.500"/></svg></span></div></li>
-      <li class="pair axis" style="--i:3"><div class="words"><cite class="who">خالد</cite><p class="line"><span class="bubble tail">أنا <mark class="above">خالد</mark>، تواصلوا معي <br class="turn">على <mark><bdi class="n" dir="ltr">05• ••• 5678</bdi></mark></span></p></div>
-        <div class="lands"><p class="kind"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M2.6 16.5c.4-3.3 2.5-4.9 5.4-4.9 1.4 0 2.600.4 3.500 1.100M15 11.500v5M12.500 14h5"/></svg><span>عملاء محتملون جدد بانتظار التواصل</span><bdi class="n count">1</bdi></p><p class="line arrive"><mark>خالد</mark><span class="plain"> · </span><mark><bdi class="n" dir="ltr">05• ••• 5678</bdi></mark></p><span class="go">افتح العملاء المحتملين<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4M8.500 5.500 4 10l4.500 4.500"/></svg></span></div></li>
-    </ul>
-  </figure>
-</section>
-<section class="show" aria-labelledby="show-title">
-  <figure>
-    <div class="show-head"><h2 id="show-title">المحادثة كاملة في صندوق الوارد</h2><figcaption class="sample">مثال توضيحي</figcaption></div>
-    <div class="app" role="img" aria-label="مثال توضيحي: صندوق الوارد، محادثة سارة، بانتظار أحد من الفريق">
-      <div class="a-bar"><span class="a-tool a-menu"><svg class="icon" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></svg></span><span class="a-logo"><svg viewBox="10 10 80 80"><path fill="#141416" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="#2B2788" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></svg>بينون</span><span class="a-shop">متجر الريف<svg class="icon" viewBox="0 0 20 20"><path d="m6.5 8 3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></svg></span><span class="a-find"><svg class="icon" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>بحث<bdi class="n" dir="ltr">Ctrl K</bdi></span><span class="a-tool"><svg class="icon" viewBox="0 0 20 20"><path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1H4.3zM8.5 16.8h3"/></svg></span><span class="a-tool"><svg class="icon" viewBox="0 0 20 20"><circle cx="10" cy="6.8" r="3.3"/><path d="M3.8 17c.5-3.6 3-5.3 6.2-5.3s5.7 1.7 6.2 5.3"/></svg></span></div>
-      <div class="a-nav"><p><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5V12h-4v4.5H3.5z"/></svg>الرئيسية</p><p class="a-here"><svg class="icon" viewBox="0 0 20 20"><path d="M3 11.5 5 4h10l2 7.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4"/></svg>صندوق الوارد<bdi class="n a-hot">2</bdi></p><p class="a-in">بانتظار موظف<bdi class="n a-few">2</bdi></p><p class="a-in a-on">كل المفتوحة<bdi class="n">7</bdi></p><p class="a-in">المسندة لي<bdi class="n">1</bdi></p><p class="a-in">غير مسندة<bdi class="n">6</bdi></p><p class="a-in">المغلقة<bdi class="n">10</bdi></p><p><svg class="icon" viewBox="0 0 20 20"><circle cx="7.5" cy="7" r="2.8"/><path d="M2.5 16c.4-3 2.4-4.5 5-4.5s4.6 1.5 5 4.5M12.8 4.5a2.7 2.7 0 0 1 0 5M14.5 11.8c1.8.5 2.8 1.9 3 4.2"/></svg>العملاء<svg class="icon a-turn" viewBox="0 0 20 20"><path d="m5.500 12 4.500-4.500 4.500 4.500"/></svg></p><p class="a-in">جهات الاتصال</p><p class="a-in">العملاء المحتملون</p><p class="a-in">المواعيد</p><p class="a-in">المهام</p><p><svg class="icon" viewBox="0 0 20 20"><rect x="3.5" y="7" width="13" height="9" rx="2"/><path d="M10 7V4M8 4h4M7.5 11v1.2M12.5 11v1.2"/></svg>الوكلاء</p><p><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 16.5h13M5.5 13.5V10M10 13.5V5M14.5 13.5V8"/></svg>التحليلات</p><p><svg class="icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.8v2.4M10 14.8v2.4M2.8 10h2.4M14.8 10h2.4M4.9 4.9l1.7 1.7M13.4 13.4l1.7 1.7M4.9 15.1l1.7-1.7M13.4 6.6l1.7-1.7"/></svg>الإعدادات</p></div>
-      <div class="a-list">
-        <div class="a-list-head"><b>صندوق الوارد</b><span>تحديد</span><span class="a-tool"><svg class="icon" viewBox="0 0 20 20"><path d="M3 6.5h7M14 6.5h3M3 13.5h3M10 13.5h7"/><circle cx="12" cy="6.5" r="2"/><circle cx="8" cy="13.5" r="2"/></svg></span></div>
-        <div class="a-sift"><p><svg class="icon" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg>ابحث في المحادثات</p><p class="a-view"><bdi>كل المفتوحة (<bdi class="n">7</bdi>)</bdi><svg class="icon a-turn" viewBox="0 0 20 20"><path d="m5.5 8 4.5 4.5L14.5 8"/></svg></p><p>كل الوسوم<svg class="icon a-turn" viewBox="0 0 20 20"><path d="m5.5 8 4.5 4.5L14.5 8"/></svg></p></div>
-        <div class="a-row a-waits"><b>لمى العتيبي</b><time>قبل <bdi><bdi class="n">14</bdi> دقيقة</bdi></time><span>أبي أبدّل العباية، ممكن أكلم موظف؟</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>بانتظار موظف</i><bdi class="n a-hot">2</bdi></div>
-        <div class="a-row a-waits a-open"><b>سارة</b><time>قبل <bdi><bdi class="n">6</bdi> دقائق</bdi></time><span>أبي أكلم موظف</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>بانتظار موظف<em class="a-tag">إرجاع</em></i></div>
-        <div class="a-row"><b>ريم</b><time>قبل <bdi><bdi class="n">22</bdi> دقيقة</bdi></time><span>استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>الوكيل</i></div>
-        <div class="a-row"><b>خالد</b><time>قبل <bdi><bdi class="n">40</bdi> دقيقة</bdi></time><span>شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</span><i><svg class="icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M3.2 10h13.6M10 3.2c2.4 2 2.4 11.6 0 13.6M10 3.2c-2.4 2-2.4 11.6 0 13.6"/></svg>الوكيل</i></div>
-        <div class="a-row"><b>زائر</b><time>قبل ساعة</time><span>عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>الوكيل</i></div>
-        <div class="a-row"><b>نوف القحطاني</b><time>أمس</time><span>يصلك الطلب في الرياض خلال يوم أو يومين.</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>الوكيل</i></div>
-        <div class="a-row"><b>أمل الدوسري</b><time>أمس</time><span>شكرًا، المقاس الجديد مناسب.</span><i><svg class="icon" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z"/></svg>أحد أعضاء الفريق</i></div>
+      @media (min-width: 600px) and (max-width: 939px) {
+        .body,
+        .said {
+          text-wrap: balance;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">انتقل إلى المحتوى</a>
+    <header class="wrap top">
+      <a class="brand" href="#main"
+        ><svg viewBox="10 10 80 80" aria-hidden="true">
+          <path
+            fill="#141416"
+            d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+          />
+          <path
+            fill="#2B2788"
+            d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+          /></svg
+        >بينون</a
+      >
+      <nav aria-label="أقسام الصفحة">
+        <ul>
+          <li><a href="#how">كيف يعمل</a></li>
+          <li><a href="#pricing">الأسعار</a></li>
+          <li><a href="#faq">الأسئلة الشائعة</a></li>
+          <li><a href="#contact">تواصل معنا</a></li>
+        </ul>
+      </nav>
+      <div class="top-end">
+        <a href="#en" lang="en" hreflang="en"><bdi class="n">English</bdi></a>
+        <a href="#login">تسجيل الدخول</a>
+        <a class="button button-primary button-small" href="#invite"
+          ><span>اطلب دعوة<span class="long"> للانضمام</span></span></a
+        >
+        <details class="menu">
+          <summary aria-label="القائمة">
+            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M3 6h14M3 10h14M3 14h14" />
+            </svg>
+          </summary>
+          <ul>
+            <li><a href="#how">كيف يعمل</a></li>
+            <li><a href="#pricing">الأسعار</a></li>
+            <li><a href="#faq">الأسئلة الشائعة</a></li>
+            <li><a href="#contact">تواصل معنا</a></li>
+            <li><a href="#login">تسجيل الدخول</a></li>
+            <li>
+              <a href="#en" lang="en" hreflang="en"
+                ><bdi class="n">English</bdi></a
+              >
+            </li>
+          </ul>
+        </details>
       </div>
-      <div class="a-talk">
-        <div class="a-about"><span class="a-tool a-back"><svg class="icon" viewBox="0 0 20 20"><path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5"/></svg></span><div class="a-name"><p><b>سارة</b><span class="a-tag">إرجاع</span><span class="a-since">منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span></p><p><strong>بانتظار أحد من الفريق<span class="a-long"> منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span></strong><span class="a-extra">غير مسندة</span><span class="a-extra">محادثة الموقع</span></p></div><span class="a-btn a-main">تولّي المحادثة</span><span class="a-btn a-wide">إعادتها للوكيل</span><span class="a-btn a-wide">إغلاق المحادثة</span><span class="a-tool"><svg class="icon" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.6"/></svg></span></div>
-        <div class="a-thread">
-          <div class="a-facts"><b>بيانات العميل</b><p><span>القناة</span><span>محادثة الموقع</span></p><p><span>مسندة إلى</span><span>غير مسندة</span></p><p><span>الوسوم</span><span class="a-tag">إرجاع</span></p><div><span class="a-btn">إسناد</span><span class="a-btn">تعديل الوسوم</span></div></div>
-          <div class="a-msg a-hers"><p class="a-by">سارة <time><bdi><bdi class="n">12:31</bdi> م</bdi></time></p><p class="a-text">وصلني المقاس غلط، وأبي أرجّع القطعة.</p></div>
-          <div class="a-msg a-its"><p class="a-by">الوكيل <time><bdi><bdi class="n">12:31</bdi> م</bdi></time></p><p class="a-text">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p></div>
-          <div class="a-msg a-hers a-joined"><p class="a-by">سارة <time><bdi><bdi class="n">12:33</bdi> م</bdi></time></p><p class="a-text"><span class="a-falls"><mark>سارة</mark>، رقم الطلب <mark><bdi class="n">1042</bdi></mark>، وما استخدمته.</span></p><div class="a-record"><p>الاسم ورقم الطلب</p><p class="a-kept"><mark>سارة</mark> · <mark><bdi class="n">1042</bdi></mark></p></div></div>
-          <div class="a-msg a-its"><p class="a-by">الوكيل <time><bdi><bdi class="n">12:33</bdi> م</bdi></time></p><p class="a-text">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p></div>
-          <div class="a-msg a-hers a-joined"><p class="a-by">سارة <time><bdi><bdi class="n">12:34</bdi> م</bdi></time></p><p class="a-text"><span class="tail">أبي <mark>أكلم موظف</mark></span></p><div class="a-record a-state"><p>منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></p><p class="a-kept a-amber"><mark>بانتظار أحد من الفريق</mark></p></div></div>
-          <p class="a-msg a-stop">بانتظار رد الفريق. توقفت الردود الآلية. <time><bdi><bdi class="n">12:34</bdi> م</bdi></time></p>
-          <div class="a-msg a-its a-note"><p class="a-by">ملاحظة داخلية، أحد أعضاء الفريق <time><bdi><bdi class="n">12:37</bdi> م</bdi></time></p><p class="a-text">نتأكد من المقاس المطلوب قبل الاستبدال.</p></div>
+    </header>
+    <main id="main">
+      <section class="opening wrap">
+        <h1>
+          <span>وكيل ذكي يردّ على عملائك،</span>
+          <span
+            >ويضع أمامك <span class="yours">ما&nbsp;ينتظر متابعتك</span></span
+          >
+        </h1>
+        <div class="axis pitch">
+          <p class="lede lede-full">
+            على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع
+            خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد
+            في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا&nbsp;إجابة،
+            وطلبات المواعيد، والعملاء المحتملين الجدد.
+          </p>
+          <p class="lede lede-short">
+            يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات
+            التي أضفتها.
+          </p>
+          <div class="start">
+            <a class="button button-primary" href="#invite"
+              >اطلب دعوة للانضمام</a
+            ><a class="button button-line" href="#how">شاهد كيف يعمل</a>
+          </div>
         </div>
-        <div class="a-write"><p class="a-modes"><span>رد للعميل</span><span>ملاحظة داخلية</span></p><p class="a-hint">عند الإرسال تتولّى المحادثة وتتوقف الردود الآلية.</p><div class="a-box"><bdi class="n a-tool">/</bdi>اكتب ردك<span class="a-btn a-main">إرسال الرد</span></div></div>
-        <div class="a-rate">قيّم تعامل الذكاء الاصطناعي<div><span class="a-btn"><svg class="icon" viewBox="0 0 20 20"><path d="M7 9v7.5H4V9zM7 9l3-5.5c1.3 0 2 .9 1.8 2.2L11.4 8h4.2c.9 0 1.5.8 1.3 1.7l-1.2 5.5c-.2.8-.8 1.3-1.6 1.3H7"/></svg>تعامل جيد</span><span class="a-btn"><svg class="icon" viewBox="0 0 20 20"><path d="M7 11V3.5H4V11zM7 11l3 5.5c1.3 0 2-.9 1.8-2.2L11.4 12h4.2c.9 0 1.5-.8 1.3-1.7l-1.2-5.5c-.2-.8-.8-1.3-1.6-1.3H7"/></svg>تعامل سيئ</span></div></div>
+        <figure class="picture">
+          <div class="axis">
+            <p class="shop"><b>متجر الريف</b> مثال توضيحي</p>
+            <div class="panel-title">
+              <h2>بانتظار متابعتك</h2>
+              <bdi class="n count">4</bdi>
+            </div>
+          </div>
+          <ul>
+            <li class="pair axis" style="--i: 0">
+              <div class="words">
+                <cite class="who">سارة</cite>
+                <p class="line">
+                  <span class="bubble tail">أبي <mark>أكلم موظف</mark></span>
+                </p>
+              </div>
+              <div class="lands">
+                <p class="kind kind-now">
+                  <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M3.8 11.5V10a6.2 6.2 0 0 1 12.4 0v1.5M3.8 11h1.7v4H4.8a1 1 0 0 1-1-1zM16.2 11h-1.7v4h.7a1 1 0 0 0 1-1zM16.2 14c0 2-1.6 2.8-4.2 2.8"
+                    /></svg
+                  >بانتظار أحد من الفريق<bdi class="n count">1</bdi>
+                </p>
+                <p class="line arrive"><span class="reached">سارة</span></p>
+                <span class="go"
+                  >افتح صندوق الوارد<svg
+                    class="icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 10H4M8.500 5.500 4 10l4.500 4.500" /></svg
+                ></span>
+              </div>
+            </li>
+            <li class="pair axis" style="--i: 1">
+              <div class="words">
+                <cite class="who">زائر</cite>
+                <p class="line">
+                  <span class="bubble tail"
+                    ><mark>عندكم تغليف هدايا؟</mark></span
+                  >
+                </p>
+              </div>
+              <div class="lands">
+                <p class="kind">
+                  <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2zM8.4 7.9a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.1M10 12.2h.01"
+                    /></svg
+                  >أسئلة لم يجد وكيلك إجابتها<bdi class="n count">1</bdi>
+                </p>
+                <p class="line arrive"><mark>عندكم تغليف هدايا؟</mark></p>
+              </div>
+            </li>
+            <li class="pair axis" style="--i: 2">
+              <div class="words">
+                <cite class="who">ريم</cite>
+                <p class="line">
+                  <span class="bubble tail"
+                    >أبي موعد <mark class="above">قياس عباية</mark>
+                    <br class="turn" /><mark
+                      >اليوم الساعة&nbsp;<bdi class="n">2</bdi></mark
+                    ></span
+                  >
+                </p>
+              </div>
+              <div class="lands">
+                <p class="kind">
+                  <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M3.5 5h13v11.5h-13zM3.5 8.8h13M7 3v3.4M13 3v3.4"
+                    /></svg
+                  >مواعيد اليوم<bdi class="n count">1</bdi>
+                </p>
+                <p class="line arrive">
+                  <mark
+                    ><bdi><bdi class="n">2:00</bdi> م</bdi></mark
+                  ><span class="plain"> · ريم · </span><mark>قياس عباية</mark>
+                </p>
+                <span class="go"
+                  >افتح المواعيد<svg
+                    class="icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 10H4M8.500 5.500 4 10l4.500 4.500" /></svg
+                ></span>
+              </div>
+            </li>
+            <li class="pair axis" style="--i: 3">
+              <div class="words">
+                <cite class="who">خالد</cite>
+                <p class="line">
+                  <span class="bubble tail"
+                    >أنا <mark class="above">خالد</mark>، تواصلوا معي
+                    <br class="turn" />على
+                    <mark
+                      ><bdi class="n" dir="ltr">05• ••• 5678</bdi></mark
+                    ></span
+                  >
+                </p>
+              </div>
+              <div class="lands">
+                <p class="kind">
+                  <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <circle cx="8" cy="7" r="3" />
+                    <path
+                      d="M2.6 16.5c.4-3.3 2.5-4.9 5.4-4.9 1.4 0 2.600.4 3.500 1.100M15 11.500v5M12.500 14h5"
+                    /></svg
+                  ><span>عملاء محتملون جدد بانتظار التواصل</span
+                  ><bdi class="n count">1</bdi>
+                </p>
+                <p class="line arrive">
+                  <mark>خالد</mark><span class="plain"> · </span
+                  ><mark><bdi class="n" dir="ltr">05• ••• 5678</bdi></mark>
+                </p>
+                <span class="go"
+                  >افتح العملاء المحتملين<svg
+                    class="icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 10H4M8.500 5.500 4 10l4.500 4.500" /></svg
+                ></span>
+              </div>
+            </li>
+          </ul>
+        </figure>
+      </section>
+      <section class="show" aria-labelledby="show-title">
+        <figure>
+          <div class="show-head">
+            <h2 id="show-title">المحادثة كاملة في صندوق الوارد</h2>
+            <figcaption class="sample">مثال توضيحي</figcaption>
+          </div>
+          <div
+            class="app"
+            role="img"
+            aria-label="مثال توضيحي: صندوق الوارد، محادثة سارة، بانتظار أحد من الفريق"
+          >
+            <div class="a-bar">
+              <span class="a-tool a-menu"
+                ><svg class="icon" viewBox="0 0 20 20">
+                  <path d="M3 6h14M3 10h14M3 14h14" /></svg></span
+              ><span class="a-logo"
+                ><svg viewBox="10 10 80 80">
+                  <path
+                    fill="#141416"
+                    d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+                  />
+                  <path
+                    fill="#2B2788"
+                    d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+                  /></svg
+                >بينون</span
+              ><span class="a-shop"
+                >متجر الريف<svg class="icon" viewBox="0 0 20 20">
+                  <path
+                    d="m6.5 8 3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"
+                  /></svg></span
+              ><span class="a-find"
+                ><svg class="icon" viewBox="0 0 20 20">
+                  <circle cx="9" cy="9" r="5" />
+                  <path d="m13 13 3.5 3.5" /></svg
+                >بحث<bdi class="n" dir="ltr">Ctrl K</bdi></span
+              ><span class="a-tool"
+                ><svg class="icon" viewBox="0 0 20 20">
+                  <path
+                    d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1H4.3zM8.5 16.8h3"
+                  /></svg></span
+              ><span class="a-tool"
+                ><svg class="icon" viewBox="0 0 20 20">
+                  <circle cx="10" cy="6.8" r="3.3" />
+                  <path d="M3.8 17c.5-3.6 3-5.3 6.2-5.3s5.7 1.7 6.2 5.3" /></svg
+              ></span>
+            </div>
+            <div class="a-nav">
+              <p>
+                <svg class="icon" viewBox="0 0 20 20">
+                  <path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5V12h-4v4.5H3.5z" /></svg
+                >الرئيسية
+              </p>
+              <p class="a-here">
+                <svg class="icon" viewBox="0 0 20 20">
+                  <path
+                    d="M3 11.5 5 4h10l2 7.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4"
+                  /></svg
+                >صندوق الوارد<bdi class="n a-hot">2</bdi>
+              </p>
+              <p class="a-in">بانتظار موظف<bdi class="n a-few">2</bdi></p>
+              <p class="a-in a-on">كل المفتوحة<bdi class="n">7</bdi></p>
+              <p class="a-in">المسندة لي<bdi class="n">1</bdi></p>
+              <p class="a-in">غير مسندة<bdi class="n">6</bdi></p>
+              <p class="a-in">المغلقة<bdi class="n">10</bdi></p>
+              <p>
+                <svg class="icon" viewBox="0 0 20 20">
+                  <circle cx="7.5" cy="7" r="2.8" />
+                  <path
+                    d="M2.5 16c.4-3 2.4-4.5 5-4.5s4.6 1.5 5 4.5M12.8 4.5a2.7 2.7 0 0 1 0 5M14.5 11.8c1.8.5 2.8 1.9 3 4.2"
+                  /></svg
+                >العملاء<svg class="icon a-turn" viewBox="0 0 20 20">
+                  <path d="m5.500 12 4.500-4.500 4.500 4.500" />
+                </svg>
+              </p>
+              <p class="a-in">جهات الاتصال</p>
+              <p class="a-in">العملاء المحتملون</p>
+              <p class="a-in">المواعيد</p>
+              <p class="a-in">المهام</p>
+              <p>
+                <svg class="icon" viewBox="0 0 20 20">
+                  <rect x="3.5" y="7" width="13" height="9" rx="2" />
+                  <path d="M10 7V4M8 4h4M7.5 11v1.2M12.5 11v1.2" /></svg
+                >الوكلاء
+              </p>
+              <p>
+                <svg class="icon" viewBox="0 0 20 20">
+                  <path
+                    d="M3.5 16.5h13M5.5 13.5V10M10 13.5V5M14.5 13.5V8"
+                  /></svg
+                >التحليلات
+              </p>
+              <p>
+                <svg class="icon" viewBox="0 0 20 20">
+                  <circle cx="10" cy="10" r="2.5" />
+                  <path
+                    d="M10 2.8v2.4M10 14.8v2.4M2.8 10h2.4M14.8 10h2.4M4.9 4.9l1.7 1.7M13.4 13.4l1.7 1.7M4.9 15.1l1.7-1.7M13.4 6.6l1.7-1.7"
+                  /></svg
+                >الإعدادات
+              </p>
+            </div>
+            <div class="a-list">
+              <div class="a-list-head">
+                <b>صندوق الوارد</b><span>تحديد</span
+                ><span class="a-tool"
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3 6.5h7M14 6.5h3M3 13.5h3M10 13.5h7" />
+                    <circle cx="12" cy="6.5" r="2" />
+                    <circle cx="8" cy="13.5" r="2" /></svg
+                ></span>
+              </div>
+              <div class="a-sift">
+                <p>
+                  <svg class="icon" viewBox="0 0 20 20">
+                    <circle cx="9" cy="9" r="5" />
+                    <path d="m13 13 3.5 3.5" /></svg
+                  >ابحث في المحادثات
+                </p>
+                <p class="a-view">
+                  <bdi>كل المفتوحة (<bdi class="n">7</bdi>)</bdi
+                  ><svg class="icon a-turn" viewBox="0 0 20 20">
+                    <path d="m5.5 8 4.5 4.5L14.5 8" />
+                  </svg>
+                </p>
+                <p>
+                  كل الوسوم<svg class="icon a-turn" viewBox="0 0 20 20">
+                    <path d="m5.5 8 4.5 4.5L14.5 8" />
+                  </svg>
+                </p>
+              </div>
+              <div class="a-row a-waits">
+                <b>لمى العتيبي</b
+                ><time
+                  >قبل <bdi><bdi class="n">14</bdi> دقيقة</bdi></time
+                ><span>أبي أبدّل العباية، ممكن أكلم موظف؟</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >بانتظار موظف</i
+                ><bdi class="n a-hot">2</bdi>
+              </div>
+              <div class="a-row a-waits a-open">
+                <b>سارة</b
+                ><time
+                  >قبل <bdi><bdi class="n">6</bdi> دقائق</bdi></time
+                ><span>أبي أكلم موظف</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >بانتظار موظف<em class="a-tag">إرجاع</em></i
+                >
+              </div>
+              <div class="a-row">
+                <b>ريم</b
+                ><time
+                  >قبل <bdi><bdi class="n">22</bdi> دقيقة</bdi></time
+                ><span>استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >الوكيل</i
+                >
+              </div>
+              <div class="a-row">
+                <b>خالد</b
+                ><time
+                  >قبل <bdi><bdi class="n">40</bdi> دقيقة</bdi></time
+                ><span>شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <circle cx="10" cy="10" r="6.8" />
+                    <path
+                      d="M3.2 10h13.6M10 3.2c2.4 2 2.4 11.6 0 13.6M10 3.2c-2.4 2-2.4 11.6 0 13.6"
+                    /></svg
+                  >الوكيل</i
+                >
+              </div>
+              <div class="a-row">
+                <b>زائر</b><time>قبل ساعة</time
+                ><span
+                  >عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >الوكيل</i
+                >
+              </div>
+              <div class="a-row">
+                <b>نوف القحطاني</b><time>أمس</time
+                ><span>يصلك الطلب في الرياض خلال يوم أو يومين.</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >الوكيل</i
+                >
+              </div>
+              <div class="a-row">
+                <b>أمل الدوسري</b><time>أمس</time
+                ><span>شكرًا، المقاس الجديد مناسب.</span
+                ><i
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2z" /></svg
+                  >أحد أعضاء الفريق</i
+                >
+              </div>
+            </div>
+            <div class="a-talk">
+              <div class="a-about">
+                <span class="a-tool a-back"
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" /></svg
+                ></span>
+                <div class="a-name">
+                  <p>
+                    <b>سارة</b><span class="a-tag">إرجاع</span
+                    ><span class="a-since"
+                      >منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span
+                    >
+                  </p>
+                  <p>
+                    <strong
+                      >بانتظار أحد من الفريق<span class="a-long">
+                        منذ <bdi><bdi class="n">6</bdi> دقائق</bdi></span
+                      ></strong
+                    ><span class="a-extra">غير مسندة</span
+                    ><span class="a-extra">محادثة الموقع</span>
+                  </p>
+                </div>
+                <span class="a-btn a-main">تولّي المحادثة</span
+                ><span class="a-btn a-wide">إعادتها للوكيل</span
+                ><span class="a-btn a-wide">إغلاق المحادثة</span
+                ><span class="a-tool"
+                  ><svg class="icon" viewBox="0 0 20 20">
+                    <path
+                      d="M4.5 10h.01M10 10h.01M15.5 10h.01"
+                      stroke-width="2.6"
+                    /></svg
+                ></span>
+              </div>
+              <div class="a-thread">
+                <div class="a-facts">
+                  <b>بيانات العميل</b>
+                  <p><span>القناة</span><span>محادثة الموقع</span></p>
+                  <p><span>مسندة إلى</span><span>غير مسندة</span></p>
+                  <p><span>الوسوم</span><span class="a-tag">إرجاع</span></p>
+                  <div>
+                    <span class="a-btn">إسناد</span
+                    ><span class="a-btn">تعديل الوسوم</span>
+                  </div>
+                </div>
+                <div class="a-msg a-hers">
+                  <p class="a-by">
+                    سارة
+                    <time
+                      ><bdi><bdi class="n">12:31</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">وصلني المقاس غلط، وأبي أرجّع القطعة.</p>
+                </div>
+                <div class="a-msg a-its">
+                  <p class="a-by">
+                    الوكيل
+                    <time
+                      ><bdi><bdi class="n">12:31</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">
+                    ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟
+                  </p>
+                </div>
+                <div class="a-msg a-hers a-joined">
+                  <p class="a-by">
+                    سارة
+                    <time
+                      ><bdi><bdi class="n">12:33</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">
+                    <span class="a-falls"
+                      ><mark>سارة</mark>، رقم الطلب
+                      <mark><bdi class="n">1042</bdi></mark
+                      >، وما استخدمته.</span
+                    >
+                  </p>
+                  <div class="a-record">
+                    <p>الاسم ورقم الطلب</p>
+                    <p class="a-kept">
+                      <mark>سارة</mark> · <mark><bdi class="n">1042</bdi></mark>
+                    </p>
+                  </div>
+                </div>
+                <div class="a-msg a-its">
+                  <p class="a-by">
+                    الوكيل
+                    <time
+                      ><bdi><bdi class="n">12:33</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">
+                    شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو
+                    من يقرّر الإرجاع. يمكنك طلب موظف.
+                  </p>
+                </div>
+                <div class="a-msg a-hers a-joined">
+                  <p class="a-by">
+                    سارة
+                    <time
+                      ><bdi><bdi class="n">12:34</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">
+                    <span class="tail">أبي <mark>أكلم موظف</mark></span>
+                  </p>
+                  <div class="a-record a-state">
+                    <p>
+                      منذ <bdi><bdi class="n">6</bdi> دقائق</bdi>
+                    </p>
+                    <p class="a-kept a-amber">
+                      <mark>بانتظار أحد من الفريق</mark>
+                    </p>
+                  </div>
+                </div>
+                <p class="a-msg a-stop">
+                  بانتظار رد الفريق. توقفت الردود الآلية.
+                  <time
+                    ><bdi><bdi class="n">12:34</bdi> م</bdi></time
+                  >
+                </p>
+                <div class="a-msg a-its a-note">
+                  <p class="a-by">
+                    ملاحظة داخلية، أحد أعضاء الفريق
+                    <time
+                      ><bdi><bdi class="n">12:37</bdi> م</bdi></time
+                    >
+                  </p>
+                  <p class="a-text">نتأكد من المقاس المطلوب قبل الاستبدال.</p>
+                </div>
+              </div>
+              <div class="a-write">
+                <p class="a-modes">
+                  <span>رد للعميل</span><span>ملاحظة داخلية</span>
+                </p>
+                <p class="a-hint">
+                  عند الإرسال تتولّى المحادثة وتتوقف الردود الآلية.
+                </p>
+                <div class="a-box">
+                  <bdi class="n a-tool">/</bdi>اكتب ردك<span
+                    class="a-btn a-main"
+                    >إرسال الرد</span
+                  >
+                </div>
+              </div>
+              <div class="a-rate">
+                قيّم تعامل الذكاء الاصطناعي
+                <div>
+                  <span class="a-btn"
+                    ><svg class="icon" viewBox="0 0 20 20">
+                      <path
+                        d="M7 9v7.5H4V9zM7 9l3-5.5c1.3 0 2 .9 1.8 2.2L11.4 8h4.2c.9 0 1.5.8 1.3 1.7l-1.2 5.5c-.2.8-.8 1.3-1.6 1.3H7"
+                      /></svg
+                    >تعامل جيد</span
+                  ><span class="a-btn"
+                    ><svg class="icon" viewBox="0 0 20 20">
+                      <path
+                        d="M7 11V3.5H4V11zM7 11l3 5.5c1.3 0 2-.9 1.8-2.2L11.4 12h4.2c.9 0 1.5-.8 1.3-1.7l-1.2-5.5c-.2-.8-.8-1.3-1.6-1.3H7"
+                      /></svg
+                    >تعامل سيئ</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section class="answers wrap" id="how" aria-labelledby="t1">
+        <div class="axis">
+          <div>
+            <h2 id="t1">يردّ من المعلومات التي أضفتها</h2>
+            <p class="body">
+              أضف صفحات موقعك وملفاتك والأسئلة المتكررة. يظهر اسم المصدر مع
+              الإجابة.
+            </p>
+            <p class="source">
+              <b
+                ><svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    d="M5 2.5h6.500l4 4v11H5zM11.500 2.500v4h4M8 10.500h4.500M8 13.500h4.500"
+                  /></svg
+                >سياسة الشحن</b
+              >التوصيل داخل الرياض خلال يوم إلى يومين بتكلفة
+              <bdi><bdi class="n">20</bdi> ر.س.</bdi> التوصيل مجاني للطلبات فوق
+              <bdi><bdi class="n">300</bdi> ر.س.</bdi>
+            </p>
+          </div>
+          <div class="chat kept">
+            <p class="said from-customer">
+              كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟
+            </p>
+            <p class="said from-agent">
+              يصلك الطلب في الرياض خلال يوم أو يومين. التوصيل بـ<bdi
+                ><bdi class="n">20</bdi> ر.س</bdi
+              >، ومجاني للطلبات فوق <bdi><bdi class="n">300</bdi> ر.س.</bdi>
+            </p>
+            <p class="pill">
+              <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M5 2.5h6.500l4 4v11H5zM11.500 2.500v4h4M8 10.500h4.500M8 13.500h4.500"
+                /></svg
+              >سياسة الشحن
+            </p>
+            <p class="seen">
+              <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M3 11.500 5 4h10l2 7.500V16H3zM3 11.500h4l1.200 2h3.600l1.200-2h4"
+                /></svg
+              ><mark>المحادثة كاملة في صندوق الوارد</mark>
+            </p>
+          </div>
+          <p class="sample">مثال توضيحي</p>
+        </div>
+      </section>
+
+      <section class="booking" aria-labelledby="t2">
+        <div class="wrap">
+          <div class="axis">
+            <h2 id="t2">يسجّل طلب الموعد، وفريقك يؤكده</h2>
+            <p class="body">
+              يسجّل الخدمة والوقت، ويحفظ الاسم ورقم الجوال إذا كتبهما العميل. لا
+              يثبت أي موعد حتى يؤكده فريقك.
+            </p>
+          </div>
+          <figure>
+            <div class="drops">
+              <span class="msg-bg" aria-hidden="true"></span>
+              <p class="msg">
+                <span class="w" style="grid-column: 1">أبي موعد </span
+                ><span class="w" style="grid-column: 2"
+                  ><mark>قص شعر</mark> </span
+                ><span class="w" style="grid-column: 3"
+                  ><mark
+                    >يوم الخميس الساعة <bdi class="n">4:30</bdi> العصر.</mark
+                  > </span
+                ><span class="w w-end" style="grid-column: 4">اسمي </span
+                ><span class="w" style="grid-column: 5"><mark>نورة</mark> </span
+                ><span class="w w-end" style="grid-column: 6">ورقمي </span
+                ><span class="w" style="grid-column: 7"
+                  ><mark
+                    ><bdi class="n" dir="ltr">05• ••• 1234</bdi></mark
+                  ></span
+                >
+              </p>
+              <i class="wire" style="grid-column: 2" aria-hidden="true"></i
+              ><i class="wire" style="grid-column: 3" aria-hidden="true"></i
+              ><i class="wire" style="grid-column: 5" aria-hidden="true"></i
+              ><i class="wire" style="grid-column: 7" aria-hidden="true"></i>
+              <div class="record rec-1">
+                <span class="rec-bg" aria-hidden="true"></span>
+                <p class="f kind" style="grid-column: 1">طلب موعد جديد</p>
+                <p class="f value name" style="grid-column: 1">نورة</p>
+                <p class="f value arrive" style="grid-column: 2">
+                  <mark>قص شعر</mark>
+                </p>
+                <p class="f value arrive" style="grid-column: 3">
+                  <mark
+                    >الخميس <bdi><bdi class="n">4:30</bdi> م</bdi></mark
+                  >
+                </p>
+                <div class="check">
+                  <p>وقت قرأه الوكيل، راجعه مع رسالة العميل</p>
+                  <span class="button button-primary">تأكيد</span>
+                </div>
+              </div>
+              <div class="record rec-2">
+                <span class="rec-bg" aria-hidden="true"></span>
+                <p class="f kind" style="grid-column: 5 / -1">
+                  عميل محتمل جديد
+                </p>
+                <p class="f value arrive" style="grid-column: 5">
+                  <mark>نورة</mark>
+                </p>
+                <p class="f value arrive" style="grid-column: 7">
+                  <mark><bdi class="n" dir="ltr">05• ••• 1234</bdi></mark>
+                </p>
+              </div>
+              <p class="said from-agent reply">
+                شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا. استلمنا طلب موعدك،
+                وسيؤكد لك الفريق الوقت.
+              </p>
+            </div>
+            <figcaption class="sample">مثال توضيحي: صالون</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="steps wrap" aria-labelledby="t3">
+        <div class="axis">
+          <div class="words-side">
+            <h2 id="t3">يتبع الخطوات التي كتبتها</h2>
+            <p class="body">
+              تكتب أنت ما يسأل عنه الوكيل عند طلب الإرجاع، مثل رقم الطلب وحالة
+              المنتج. القرار&nbsp;يبقى&nbsp;لفريقك.
+            </p>
+          </div>
+          <div class="chat whole">
+            <p class="said from-customer">
+              وصلني المقاس غلط، وأبي أرجّع القطعة.
+            </p>
+            <p class="said from-agent">
+              ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟
+            </p>
+            <p class="said from-customer">
+              سارة، رقم الطلب <bdi class="n">1042</bdi>، وما استخدمته.
+            </p>
+            <p class="said from-agent">
+              شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من
+              يقرّر الإرجاع. يمكنك طلب موظف.
+            </p>
+            <p class="said from-customer">أبي أكلم موظف</p>
+            <p class="paused">بانتظار رد الفريق. توقفت الردود الآلية.</p>
+          </div>
+          <i class="reach" aria-hidden="true"></i>
+          <div class="handed">
+            <p class="kind kind-now">
+              <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M3.8 11.5V10a6.2 6.2 0 0 1 12.4 0v1.5M3.8 11h1.7v4H4.8a1 1 0 0 1-1-1zM16.2 11h-1.7v4h.7a1 1 0 0 0 1-1zM16.2 14c0 2-1.6 2.8-4.2 2.8"
+                /></svg
+              >بانتظار أحد من الفريق
+            </p>
+            <p class="who-waits">سارة</p>
+            <p class="line"><mark>المحادثة كاملة من أول رسالة</mark></p>
+          </div>
+          <div class="person">
+            <span class="dot" aria-hidden="true"
+              ><svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="6.800" r="3.300" />
+                <path
+                  d="M3.800 17c.5-3.600 3-5.300 6.200-5.300s5.700 1.700 6.200 5.300"
+                /></svg
+            ></span>
+            <p class="said from-team">
+              أهلًا سارة، معك فهد من المتجر. قرأت المحادثة، وسنستبدل لك المقاس.
+            </p>
+          </div>
+          <p class="sample">مثال توضيحي</p>
+        </div>
+      </section>
+
+      <section class="gaps wrap" aria-labelledby="t4">
+        <div class="axis">
+          <div>
+            <h2 id="t4">يخبر العميل حين لا يجد إجابة، ثم تضيفها أنت</h2>
+          </div>
+          <p class="body">
+            الوكيل مُعدّ ليقول ذلك ويسجّل السؤال. اكتب الإجابة مرة واحدة، فتُضاف
+            إلى المعلومات التي يردّ منها.
+          </p>
+        </div>
+        <figure class="axis pair">
+          <div class="words">
+            <p class="line">
+              <span class="bubble tail"><mark>عندكم تغليف هدايا؟</mark></span>
+            </p>
+          </div>
+          <p class="said from-agent reply">
+            عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.
+          </p>
+          <div class="lands">
+            <p class="kind">
+              <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2zM8.4 7.9a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.1M10 12.2h.01"
+                /></svg
+              >أسئلة بلا إجابة
+            </p>
+            <p class="line arrive"><mark>عندكم تغليف هدايا؟</mark></p>
+          </div>
+          <p class="times">سُئل <bdi class="n">4</bdi> مرات</p>
+          <div class="answer">
+            <p class="field">
+              <span>إجابتك:</span>نعم، تغليف الهدايا بـ<bdi
+                ><bdi class="n">15</bdi> ر.س.</bdi
+              >
+            </p>
+            <span class="button button-primary">إضافة إلى المعرفة</span>
+          </div>
+          <figcaption class="sample">مثال توضيحي</figcaption>
+        </figure>
+      </section>
+
+      <section class="pricing" id="pricing" aria-labelledby="pricing-title">
+        <div class="wrap">
+          <h2 id="pricing-title">أسعار واضحة بالريال</h2>
+          <ul class="plans">
+            <li class="plan axis">
+              <div class="plan-head">
+                <h3>المجانية</h3>
+                <p class="price">
+                  <bdi><bdi class="n">0</bdi> ر.س</bdi>
+                </p>
+              </div>
+              <div class="plan-body">
+                <ul>
+                  <li>
+                    <bdi><bdi class="n">50</bdi> محادثة شهريًا</bdi>
+                  </li>
+                  <li>حتى عضوين في الفريق</li>
+                  <li>
+                    <bdi><bdi class="n">100</bdi> رد ذكي شهريًا</bdi>
+                  </li>
+                  <li>طلبات المواعيد</li>
+                </ul>
+                <a
+                  class="button button-primary"
+                  href="#invite"
+                  aria-label="اطلب دعوة، الخطة المجانية"
+                  >اطلب دعوة</a
+                >
+              </div>
+            </li>
+            <li class="plan axis">
+              <div class="plan-head">
+                <h3>المبتدئة</h3>
+                <p class="price">
+                  <bdi><bdi class="n">149</bdi> ر.س / شهريًا</bdi>
+                </p>
+              </div>
+              <div class="plan-body">
+                <ul>
+                  <li>
+                    <bdi><bdi class="n">500</bdi> محادثة شهريًا</bdi>
+                  </li>
+                  <li>حتى <bdi class="n">5</bdi> أعضاء في الفريق</li>
+                  <li>طلبات المواعيد</li>
+                </ul>
+                <a
+                  class="button button-line"
+                  href="#invite"
+                  aria-label="اطلب دعوة، الخطة المبتدئة"
+                  >اطلب دعوة</a
+                >
+              </div>
+            </li>
+            <li class="plan axis">
+              <div class="plan-head">
+                <h3>النمو</h3>
+                <p class="price">
+                  <bdi><bdi class="n">449</bdi> ر.س / شهريًا</bdi>
+                </p>
+              </div>
+              <div class="plan-body">
+                <ul>
+                  <li>
+                    <bdi><bdi class="n">2,000</bdi> محادثة شهريًا</bdi>
+                  </li>
+                  <li>حتى <bdi class="n">15</bdi> عضوًا في الفريق</li>
+                  <li>طلبات المواعيد</li>
+                </ul>
+                <a
+                  class="button button-line"
+                  href="#invite"
+                  aria-label="اطلب دعوة، خطة النمو"
+                  >اطلب دعوة</a
+                >
+              </div>
+            </li>
+          </ul>
+          <p class="note">الأسعار بالريال قبل الضريبة.</p>
+        </div>
+      </section>
+
+      <section class="questions wrap axis" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">قبل أن تبدأ</h2>
+        <div class="faq">
+          <details class="q" open>
+            <summary>
+              هل يستطيع العميل التحدّث مع موظف؟<svg
+                class="icon"
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+              >
+                <path d="M10 4v12M4 10h12" />
+              </svg>
+            </summary>
+            <p>
+              نعم، يمكنه طلب ذلك في أي وقت خلال المحادثة. تتوقف الردود الآلية،
+              ويتابع فريقك ومعه المحادثة كاملة.
+            </p>
+          </details>
+          <details class="q">
+            <summary>
+              هل يؤكد الوكيل المواعيد بنفسه؟<svg
+                class="icon"
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+              >
+                <path d="M10 4v12M4 10h12" />
+              </svg>
+            </summary>
+            <p>
+              لا. يسجّل طلب الموعد، ثم يؤكده فريقك أو يغيّر وقته أو يعتذر عنه.
+            </p>
+          </details>
+          <details class="q">
+            <summary>
+              ماذا لو أخطأ الوكيل؟<svg
+                class="icon"
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+              >
+                <path d="M10 4v12M4 10h12" />
+              </svg>
+            </summary>
+            <p>
+              قد يخطئ. اختبره بأسئلة عملائك قبل أن تضيفه إلى موقعك، ويمكن لفريقك
+              تولّي المحادثة في أي وقت.
+            </p>
+          </details>
+          <details class="q">
+            <summary>
+              هل يعمل على واتساب أو مع منصة سلة؟<svg
+                class="icon"
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+              >
+                <path d="M10 4v12M4 10h12" />
+              </svg>
+            </summary>
+            <p>
+              لا، ليس حاليًا. يعمل على موقعك، وعبر رابط محادثة ترسله إلى عملائك.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <section class="closing" id="invite" aria-labelledby="closing-title">
+        <div class="wrap axis">
+          <h2 class="line tail" id="closing-title">
+            بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم،
+            <mark>وفريقك يؤكدها ويكمل معهم.</mark>
+          </h2>
+          <a class="button" href="#invite-form">اطلب دعوة للانضمام</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap" id="contact">
+      <div class="foot-start">
+        <a class="brand" href="#main"
+          ><svg viewBox="10 10 80 80" aria-hidden="true">
+            <path
+              fill="#141416"
+              d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+            />
+            <path
+              fill="#2B2788"
+              d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+            /></svg
+          >بينون</a
+        >
+        <p>وكيل ذكي يخدم عملاءك، وفريقك يُكمل ما بدأه.</p>
       </div>
-    </div>
-  </figure>
-</section>
-
-<section class="answers wrap" id="how" aria-labelledby="t1">
-  <div class="axis">
-    <div><h2 id="t1">يردّ من المعلومات التي أضفتها</h2><p class="body">أضف صفحات موقعك وملفاتك والأسئلة المتكررة. يظهر اسم المصدر مع الإجابة.</p>
-      <p class="source"><b><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h6.500l4 4v11H5zM11.500 2.500v4h4M8 10.500h4.500M8 13.500h4.500"/></svg>سياسة الشحن</b>التوصيل داخل الرياض خلال يوم إلى يومين بتكلفة <bdi><bdi class="n">20</bdi> ر.س.</bdi> التوصيل مجاني للطلبات فوق <bdi><bdi class="n">300</bdi> ر.س.</bdi></p></div>
-    <div class="chat kept">
-      <p class="said from-customer">كم يوم يوصل الطلب للرياض؟ وفيه رسوم توصيل؟</p>
-      <p class="said from-agent">يصلك الطلب في الرياض خلال يوم أو يومين. التوصيل بـ<bdi><bdi class="n">20</bdi> ر.س</bdi>، ومجاني للطلبات فوق <bdi><bdi class="n">300</bdi> ر.س.</bdi></p>
-      <p class="pill"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h6.500l4 4v11H5zM11.500 2.500v4h4M8 10.500h4.500M8 13.500h4.500"/></svg>سياسة الشحن</p>
-      <p class="seen"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11.500 5 4h10l2 7.500V16H3zM3 11.500h4l1.200 2h3.600l1.200-2h4"/></svg><mark>المحادثة كاملة في صندوق الوارد</mark></p>
-    </div>
-    <p class="sample">مثال توضيحي</p>
-  </div>
-</section>
-
-<section class="booking" aria-labelledby="t2"><div class="wrap">
-  <div class="axis"><h2 id="t2">يسجّل طلب الموعد، وفريقك يؤكده</h2><p class="body">يسجّل الخدمة والوقت، ويحفظ الاسم ورقم الجوال إذا كتبهما العميل. لا يثبت أي موعد حتى يؤكده فريقك.</p></div>
-  <figure>
-    <div class="drops">
-      <span class="msg-bg" aria-hidden="true"></span>
-      <p class="msg"><span class="w" style="grid-column:1">أبي موعد </span><span class="w" style="grid-column:2"><mark>قص شعر</mark> </span><span class="w" style="grid-column:3"><mark>يوم الخميس الساعة <bdi class="n">4:30</bdi> العصر.</mark> </span><span class="w w-end" style="grid-column:4">اسمي </span><span class="w" style="grid-column:5"><mark>نورة</mark> </span><span class="w w-end" style="grid-column:6">ورقمي </span><span class="w" style="grid-column:7"><mark><bdi class="n" dir="ltr">05• ••• 1234</bdi></mark></span></p>
-      <i class="wire" style="grid-column:2" aria-hidden="true"></i><i class="wire" style="grid-column:3" aria-hidden="true"></i><i class="wire" style="grid-column:5" aria-hidden="true"></i><i class="wire" style="grid-column:7" aria-hidden="true"></i>
-      <div class="record rec-1"><span class="rec-bg" aria-hidden="true"></span>
-        <p class="f kind" style="grid-column:1">طلب موعد جديد</p>
-        <p class="f value name" style="grid-column:1">نورة</p><p class="f value arrive" style="grid-column:2"><mark>قص شعر</mark></p><p class="f value arrive" style="grid-column:3"><mark>الخميس <bdi><bdi class="n">4:30</bdi> م</bdi></mark></p>
-        <div class="check"><p>وقت قرأه الوكيل، راجعه مع رسالة العميل</p><span class="button button-primary">تأكيد</span></div>
-      </div>
-      <div class="record rec-2"><span class="rec-bg" aria-hidden="true"></span>
-        <p class="f kind" style="grid-column:5 / -1">عميل محتمل جديد</p>
-        <p class="f value arrive" style="grid-column:5"><mark>نورة</mark></p><p class="f value arrive" style="grid-column:7"><mark><bdi class="n" dir="ltr">05• ••• 1234</bdi></mark></p>
-      </div>
-      <p class="said from-agent reply">شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا. استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</p>
-    </div>
-    <figcaption class="sample">مثال توضيحي: صالون</figcaption>
-  </figure>
-</div></section>
-
-<section class="steps wrap" aria-labelledby="t3">
-  <div class="axis">
-    <div class="words-side"><h2 id="t3">يتبع الخطوات التي كتبتها</h2><p class="body">تكتب أنت ما يسأل عنه الوكيل عند طلب الإرجاع، مثل رقم الطلب وحالة المنتج. القرار&nbsp;يبقى&nbsp;لفريقك.</p></div>
-    <div class="chat whole">
-      <p class="said from-customer">وصلني المقاس غلط، وأبي أرجّع القطعة.</p>
-      <p class="said from-agent">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p>
-      <p class="said from-customer">سارة، رقم الطلب <bdi class="n">1042</bdi>، وما استخدمته.</p>
-      <p class="said from-agent">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p>
-      <p class="said from-customer">أبي أكلم موظف</p>
-      <p class="paused">بانتظار رد الفريق. توقفت الردود الآلية.</p>
-    </div>
-    <i class="reach" aria-hidden="true"></i>
-    <div class="handed"><p class="kind kind-now"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.8 11.5V10a6.2 6.2 0 0 1 12.4 0v1.5M3.8 11h1.7v4H4.8a1 1 0 0 1-1-1zM16.2 11h-1.7v4h.7a1 1 0 0 0 1-1zM16.2 14c0 2-1.6 2.8-4.2 2.8"/></svg>بانتظار أحد من الفريق</p><p class="who-waits">سارة</p><p class="line"><mark>المحادثة كاملة من أول رسالة</mark></p></div>
-    <div class="person"><span class="dot" aria-hidden="true"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.800" r="3.300"/><path d="M3.800 17c.5-3.600 3-5.300 6.200-5.300s5.700 1.700 6.200 5.300"/></svg></span><p class="said from-team">أهلًا سارة، معك فهد من المتجر. قرأت المحادثة، وسنستبدل لك المقاس.</p></div>
-    <p class="sample">مثال توضيحي</p>
-  </div>
-</section>
-
-<section class="gaps wrap" aria-labelledby="t4">
-  <div class="axis"><div><h2 id="t4">يخبر العميل حين لا يجد إجابة، ثم تضيفها أنت</h2></div><p class="body">الوكيل مُعدّ ليقول ذلك ويسجّل السؤال. اكتب الإجابة مرة واحدة، فتُضاف إلى المعلومات التي يردّ منها.</p></div>
-  <figure class="axis pair">
-    <div class="words"><p class="line"><span class="bubble tail"><mark>عندكم تغليف هدايا؟</mark></span></p></div>
-    <p class="said from-agent reply">عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</p>
-    <div class="lands"><p class="kind"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v9.5H9l-3.5 3v-3h-2zM8.4 7.9a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.1M10 12.2h.01"/></svg>أسئلة بلا إجابة</p><p class="line arrive"><mark>عندكم تغليف هدايا؟</mark></p></div>
-    <p class="times">سُئل <bdi class="n">4</bdi> مرات</p>
-    <div class="answer"><p class="field"><span>إجابتك:</span>نعم، تغليف الهدايا بـ<bdi><bdi class="n">15</bdi> ر.س.</bdi></p><span class="button button-primary">إضافة إلى المعرفة</span></div>
-    <figcaption class="sample">مثال توضيحي</figcaption>
-  </figure>
-</section>
-
-<section class="pricing" id="pricing" aria-labelledby="pricing-title"><div class="wrap">
-  <h2 id="pricing-title">أسعار واضحة بالريال</h2>
-  <ul class="plans">
-    <li class="plan axis">
-      <div class="plan-head"><h3>المجانية</h3><p class="price"><bdi><bdi class="n">0</bdi> ر.س</bdi></p></div>
-      <div class="plan-body"><ul><li><bdi><bdi class="n">50</bdi> محادثة شهريًا</bdi></li><li>حتى عضوين في الفريق</li><li><bdi><bdi class="n">100</bdi> رد ذكي شهريًا</bdi></li><li>طلبات المواعيد</li></ul><a class="button button-primary" href="#invite" aria-label="اطلب دعوة، الخطة المجانية">اطلب دعوة</a></div>
-    </li>
-    <li class="plan axis">
-      <div class="plan-head"><h3>المبتدئة</h3><p class="price"><bdi><bdi class="n">149</bdi> ر.س / شهريًا</bdi></p></div>
-      <div class="plan-body"><ul><li><bdi><bdi class="n">500</bdi> محادثة شهريًا</bdi></li><li>حتى <bdi class="n">5</bdi> أعضاء في الفريق</li><li>طلبات المواعيد</li></ul><a class="button button-line" href="#invite" aria-label="اطلب دعوة، الخطة المبتدئة">اطلب دعوة</a></div>
-    </li>
-    <li class="plan axis">
-      <div class="plan-head"><h3>النمو</h3><p class="price"><bdi><bdi class="n">449</bdi> ر.س / شهريًا</bdi></p></div>
-      <div class="plan-body"><ul><li><bdi><bdi class="n">2,000</bdi> محادثة شهريًا</bdi></li><li>حتى <bdi class="n">15</bdi> عضوًا في الفريق</li><li>طلبات المواعيد</li></ul><a class="button button-line" href="#invite" aria-label="اطلب دعوة، خطة النمو">اطلب دعوة</a></div>
-    </li>
-  </ul>
-  <p class="note">الأسعار بالريال قبل الضريبة.</p>
-</div></section>
-
-<section class="questions wrap axis" id="faq" aria-labelledby="faq-title">
-  <h2 id="faq-title">قبل أن تبدأ</h2>
-  <div class="faq">
-    <details class="q" open><summary>هل يستطيع العميل التحدّث مع موظف؟<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>نعم، يمكنه طلب ذلك في أي وقت خلال المحادثة. تتوقف الردود الآلية، ويتابع فريقك ومعه المحادثة كاملة.</p></details>
-    <details class="q"><summary>هل يؤكد الوكيل المواعيد بنفسه؟<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>لا. يسجّل طلب الموعد، ثم يؤكده فريقك أو يغيّر وقته أو يعتذر عنه.</p></details>
-    <details class="q"><summary>ماذا لو أخطأ الوكيل؟<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>قد يخطئ. اختبره بأسئلة عملائك قبل أن تضيفه إلى موقعك، ويمكن لفريقك تولّي المحادثة في أي وقت.</p></details>
-    <details class="q"><summary>هل يعمل على واتساب أو مع منصة سلة؟<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>لا، ليس حاليًا. يعمل على موقعك، وعبر رابط محادثة ترسله إلى عملائك.</p></details>
-  </div>
-</section>
-
-<section class="closing" id="invite" aria-labelledby="closing-title"><div class="wrap axis">
-  <h2 class="line tail" id="closing-title">بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، <mark>وفريقك يؤكدها ويكمل معهم.</mark></h2>
-  <a class="button" href="#invite-form">اطلب دعوة للانضمام</a>
-</div></section>
-</main>
-
-<footer class="wrap" id="contact">
-  <div class="foot-start"><a class="brand" href="#main"><svg viewBox="10 10 80 80" aria-hidden="true"><path fill="#141416" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="#2B2788" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></svg>بينون</a><p>وكيل ذكي يخدم عملاءك، وفريقك يُكمل ما بدأه.</p></div>
-  <nav aria-label="روابط"><ul><li><a href="#contact-page">تواصل معنا</a></li><li><a href="#privacy">سياسة الخصوصية</a></li><li><a href="#terms">الشروط والأحكام</a></li><li><a href="#help">مركز المساعدة</a></li><li><a href="#security">الأمان</a></li></ul></nav>
-</footer>
-<script>
-// The phone menu closes once a link is chosen, on Escape, and on a tap elsewhere.
-const menu = document.querySelector(".menu");
-document.addEventListener("click", (e) => { if (e.target.closest(".menu a") || !menu.contains(e.target)) menu.open = false; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; menu.firstElementChild.focus(); } });
-</script>
-</body>
+      <nav aria-label="روابط">
+        <ul>
+          <li><a href="#contact-page">تواصل معنا</a></li>
+          <li><a href="#privacy">سياسة الخصوصية</a></li>
+          <li><a href="#terms">الشروط والأحكام</a></li>
+          <li><a href="#help">مركز المساعدة</a></li>
+          <li><a href="#security">الأمان</a></li>
+        </ul>
+      </nav>
+    </footer>
+    <script>
+      // The phone menu closes once a link is chosen, on Escape, and on a tap elsewhere.
+      const menu = document.querySelector(".menu");
+      document.addEventListener("click", (e) => {
+        if (e.target.closest(".menu a") || !menu.contains(e.target))
+          menu.open = false;
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && menu.open) {
+          menu.open = false;
+          menu.firstElementChild.focus();
+        }
+      });
+    </script>
+  </body>
 </html>

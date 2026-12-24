@@ -1,518 +1,1964 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سارة · صندوق الوارد · بينون</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Markazi+Text:wght@400..600&family=Noto+Sans+Arabic:wght@400..600&family=Noto+Sans:wght@400..600&display=swap">
-<style>
-:root {
-  --paper: #fcfdfd;
-  --margin: #e9f1ee;
-  --agent: #eff3f4;
-  --ink: #0f1718;
-  --ink-2: #4a5859;
-  --line: #d3dddb;
-  --control: #7a8a8c;
-  --green: #0e4b3b;
-  --green-tint: #d3e7df;
-  --hl: #c9e7db;
-  --ochre: #8a5200;
-  --ochre-dot: #b06e10;
-  --ochre-tint: #fbf1de;
-  --ochre-hl: #f7e2b8;
-  --text: "Markazi Text", "Noto Naskh Arabic", "Geeza Pro", "Times New Roman", serif;
-  --ui: "Noto Sans", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  --strip: 20rem;
-  --in: 1rem;
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 .9375rem/1.6 var(--ui); }
-h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
-ul { list-style: none; }
-p { text-wrap: pretty; }
-a { color: inherit; text-decoration: none; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button, summary, select, label { cursor: pointer; }
-button { background: none; border: 0; padding: 0; }
-summary { list-style: none; }
-summary::-webkit-details-marker { display: none; }
-:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
-svg.i { inline-size: 1.25rem; block-size: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-bdi { white-space: nowrap; }
-main { display: contents; }
-.vh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.wait { display: inline-flex; align-items: center; gap: .45rem; color: var(--ochre); font-weight: 600; white-space: nowrap; }
-.wait::before { content: ""; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--ochre-dot); flex: none; }
-.count { display: inline-grid; place-items: center; min-inline-size: 1.4rem; block-size: 1.4rem; padding-inline: .35rem; border-radius: 99px; background: var(--ochre); color: #fff; font-size: .8125rem; font-weight: 600; line-height: 1; }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>سارة · صندوق الوارد · بينون</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Markazi+Text:wght@400..600&family=Noto+Sans+Arabic:wght@400..600&family=Noto+Sans:wght@400..600&display=swap"
+    />
+    <style>
+      :root {
+        --paper: #fcfdfd;
+        --margin: #e9f1ee;
+        --agent: #eff3f4;
+        --ink: #0f1718;
+        --ink-2: #4a5859;
+        --line: #d3dddb;
+        --control: #7a8a8c;
+        --green: #0e4b3b;
+        --green-tint: #d3e7df;
+        --hl: #c9e7db;
+        --ochre: #8a5200;
+        --ochre-dot: #b06e10;
+        --ochre-tint: #fbf1de;
+        --ochre-hl: #f7e2b8;
+        --text:
+          "Markazi Text", "Noto Naskh Arabic", "Geeza Pro", "Times New Roman",
+          serif;
+        --ui: "Noto Sans", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+        --strip: 20rem;
+        --in: 1rem;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 0.9375rem/1.6 var(--ui);
+      }
+      h1,
+      h2,
+      p,
+      ul,
+      dl,
+      dd {
+        margin: 0;
+        padding: 0;
+      }
+      ul {
+        list-style: none;
+      }
+      p {
+        text-wrap: pretty;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      summary,
+      select,
+      label {
+        cursor: pointer;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 0;
+      }
+      summary {
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+        border-radius: 6px;
+      }
+      svg.i {
+        inline-size: 1.25rem;
+        block-size: 1.25rem;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      bdi {
+        white-space: nowrap;
+      }
+      main {
+        display: contents;
+      }
+      .vh {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .wait {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        color: var(--ochre);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .wait::before {
+        content: "";
+        inline-size: 0.5rem;
+        block-size: 0.5rem;
+        border-radius: 50%;
+        background: var(--ochre-dot);
+        flex: none;
+      }
+      .count {
+        display: inline-grid;
+        place-items: center;
+        min-inline-size: 1.4rem;
+        block-size: 1.4rem;
+        padding-inline: 0.35rem;
+        border-radius: 99px;
+        background: var(--ochre);
+        color: #fff;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: 1rem; border-radius: 8px; border: 1px solid transparent; font-weight: 600; white-space: nowrap; transition: background-color .15s, border-color .15s; }
-.btn-1 { background: var(--green); color: #fff; }
-.btn-1:hover { background: #08382b; }
-.btn-2 { border-color: var(--control); background: var(--paper); }
-.btn-2:hover { border-color: var(--ink); }
-.btn-t { padding-inline: .6rem; }
-.btn-t:hover, .ic:hover { background: var(--margin); }
-.ic { display: inline-grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 8px; flex: none; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-block-size: 2.75rem;
+        padding-inline: 1rem;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        font-weight: 600;
+        white-space: nowrap;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .btn-1 {
+        background: var(--green);
+        color: #fff;
+      }
+      .btn-1:hover {
+        background: #08382b;
+      }
+      .btn-2 {
+        border-color: var(--control);
+        background: var(--paper);
+      }
+      .btn-2:hover {
+        border-color: var(--ink);
+      }
+      .btn-t {
+        padding-inline: 0.6rem;
+      }
+      .btn-t:hover,
+      .ic:hover {
+        background: var(--margin);
+      }
+      .ic {
+        display: inline-grid;
+        place-items: center;
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+        border-radius: 8px;
+        flex: none;
+      }
 
-/* Menus */
-.menu { position: relative; }
-.menu > div { position: absolute; z-index: 20; inset-block-start: calc(100% + .35rem); inline-size: max-content; min-inline-size: 13rem; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 40px -20px rgb(15 23 24 / .35); padding: .4rem; }
-.menu.end > div { inset-inline-end: 0; }
-.menu > div a, .menu > div button { display: flex; align-items: center; gap: .7rem; inline-size: 100%; min-block-size: 2.75rem; padding-inline: .75rem; border-radius: 8px; text-align: start; }
-.menu > div a:hover, .menu > div button:hover { background: var(--margin); }
-.menu > div [aria-current] { font-weight: 600; background: var(--margin); }
-.menu > div span.r { margin-inline-start: auto; color: var(--ink-2); font-weight: 400; }
-.menu hr { border: 0; border-block-start: 1px solid var(--line); margin: .4rem; }
+      /* Menus */
+      .menu {
+        position: relative;
+      }
+      .menu > div {
+        position: absolute;
+        z-index: 20;
+        inset-block-start: calc(100% + 0.35rem);
+        inline-size: max-content;
+        min-inline-size: 13rem;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 18px 40px -20px rgb(15 23 24 / 0.35);
+        padding: 0.4rem;
+      }
+      .menu.end > div {
+        inset-inline-end: 0;
+      }
+      .menu > div a,
+      .menu > div button {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        inline-size: 100%;
+        min-block-size: 2.75rem;
+        padding-inline: 0.75rem;
+        border-radius: 8px;
+        text-align: start;
+      }
+      .menu > div a:hover,
+      .menu > div button:hover {
+        background: var(--margin);
+      }
+      .menu > div [aria-current] {
+        font-weight: 600;
+        background: var(--margin);
+      }
+      .menu > div span.r {
+        margin-inline-start: auto;
+        color: var(--ink-2);
+        font-weight: 400;
+      }
+      .menu hr {
+        border: 0;
+        border-block-start: 1px solid var(--line);
+        margin: 0.4rem;
+      }
 
-/* Shell. Phone: one pane at a time, the open conversation first. */
-.app { display: grid; block-size: 100dvh; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
-.side, .tnav, .unslim, .conv-bg, .menu > div .acct { display: none; }
-@media (max-width: 359.98px) { .top > .acct { display: none; } .menu > div .acct { display: flex; } .top .ws { padding-inline: .35rem; gap: .2rem; font-size: .875rem; } }
-.top, .list { display: none; }
-body:has(#list:target) .conv { display: none; }
-body:has(#list:target) .app { grid-template-rows: auto minmax(0, 1fr); }
-body:has(#list:target) .top { display: flex; }
-body:has(#list:target) .list { display: flex; }
+      /* Shell. Phone: one pane at a time, the open conversation first. */
+      .app {
+        display: grid;
+        block-size: 100dvh;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        overflow: hidden;
+      }
+      .side,
+      .tnav,
+      .unslim,
+      .conv-bg,
+      .menu > div .acct {
+        display: none;
+      }
+      @media (max-width: 359.98px) {
+        .top > .acct {
+          display: none;
+        }
+        .menu > div .acct {
+          display: flex;
+        }
+        .top .ws {
+          padding-inline: 0.35rem;
+          gap: 0.2rem;
+          font-size: 0.875rem;
+        }
+      }
+      .top,
+      .list {
+        display: none;
+      }
+      body:has(#list:target) .conv {
+        display: none;
+      }
+      body:has(#list:target) .app {
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      body:has(#list:target) .top {
+        display: flex;
+      }
+      body:has(#list:target) .list {
+        display: flex;
+      }
 
-.brand { display: inline-flex; align-items: center; gap: .55rem; font: 600 1.375rem/1 var(--ui); min-block-size: 2.75rem; min-inline-size: 2.75rem; }
-.brand svg { inline-size: 1.75rem; block-size: 1.75rem; }
-.top, .list { min-inline-size: 0; }
-.top { align-items: center; gap: .15rem; padding: .4rem var(--in); border-block-end: 1px solid var(--line); }
-.top .brand span { display: none; }
-.top .ws { margin-inline-end: auto; min-inline-size: 0; }
-.top .ws span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: .6rem; font-weight: 600; border-radius: 8px; }
-.ws:hover { background: var(--margin); }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        font: 600 1.375rem/1 var(--ui);
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+      }
+      .brand svg {
+        inline-size: 1.75rem;
+        block-size: 1.75rem;
+      }
+      .top,
+      .list {
+        min-inline-size: 0;
+      }
+      .top {
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.4rem var(--in);
+        border-block-end: 1px solid var(--line);
+      }
+      .top .brand span {
+        display: none;
+      }
+      .top .ws {
+        margin-inline-end: auto;
+        min-inline-size: 0;
+      }
+      .top .ws span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ws {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-block-size: 2.75rem;
+        padding-inline: 0.6rem;
+        font-weight: 600;
+        border-radius: 8px;
+      }
+      .ws:hover {
+        background: var(--margin);
+      }
 
-/* List: the people who wait are set larger, everyone else is one quiet line */
-.list { flex-direction: column; min-block-size: 0; }
-.lh { grid-template-columns: minmax(0, 1fr); padding: .6rem var(--in) .8rem; border-block-end: 1px solid var(--line); display: grid; gap: .6rem; }
-.lh > div { display: flex; align-items: center; gap: .5rem; }
-.lh h2 { font: 500 1.875rem/1.2 var(--text); margin-inline-end: auto; white-space: nowrap; }
-.lh > div:first-child { gap: 0; }
-.pill { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; padding-inline: .65rem; border: 1px solid var(--control); border-radius: 8px; white-space: nowrap; font-size: .875rem; }
-.pill:hover { border-color: var(--ink); }
-.pill.w { border-color: var(--ochre-dot); color: var(--ochre); font-weight: 600; }
-.lh .menu { flex: 1; }
-.lh .menu .pill { font-weight: 600; inline-size: 100%; }
-.lh .menu .pill svg { margin-inline-start: auto; }
-.find { position: relative; flex: 1; min-inline-size: 0; }
-.find svg { position: absolute; inset-inline-start: .7rem; inset-block-start: .75rem; color: var(--ink-2); pointer-events: none; }
-.find input { inline-size: 100%; block-size: 2.75rem; border: 1px solid var(--control); border-radius: 8px; background: #fff; padding-inline: 2.4rem .6rem; }
-.find input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: 1; }
-.find input::placeholder { font-size: .875rem; }
-.pick-tag { position: relative; flex: none; }
-.pick-tag svg { position: absolute; inset-inline-end: .5rem; inset-block-start: .75rem; pointer-events: none; }
-.tags { appearance: none; block-size: 2.75rem; border: 1px solid var(--control); border-radius: 8px; background: #fff; padding-inline: .65rem 2rem; font-size: .875rem; }
-.rows { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
-.rows li { position: relative; border-block-end: 1px solid var(--line); display: flex; }
-.rows a { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .75rem; padding: .7rem var(--in) .75rem; }
-.rows a:hover { background: var(--margin); }
-.rows b { font-weight: 500; }
-.rows time, .rows .st { color: var(--ink-2); font-size: .875rem; white-space: nowrap; }
-.rows time { text-align: end; }
-.rows p { color: var(--ink-2); font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rows .st { text-align: end; }
-.rows .hot:not(.on) { background: var(--ochre-tint); }
-/* Ochre edge: someone waits. Green fill: this one is open. A row can be both. */
-.rows .hot::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--ochre-dot); }
-.rows .hot a { padding-block: .9rem 1rem; }
-.rows .hot a:hover { background: #f8e9cd; }
-.rows .hot b { font-size: 1.0625rem; font-weight: 600; }
-.rows .hot p { grid-column: 1 / -1; color: var(--ink); font-size: .9375rem; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.rows .hot .wait, .rows .on .wait { font-size: .875rem; }
-.rows .hot .wait { margin-block-start: .3rem; }
-.rows .hot .count { justify-self: end; align-self: end; }
-.rows .on { background: var(--green-tint); }
-.rows .on a:hover { background: none !important; }
-.rows .on b { font-weight: 600; }
-.rows .on time, .rows .on p { color: #3c4a4b; }
-.rows .on.hot p { color: var(--ink); }
-.vip { display: inline-block; border: 1px solid var(--control); border-radius: 5px; padding: 0 .4rem; font-size: .75rem; font-weight: 600; line-height: 1.35rem; }
-.rows b .vip { margin-inline-start: .4rem; border-color: var(--ink-2); }
-.pick { display: none; place-items: center; inline-size: 2.75rem; }
-.pick input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--green); }
-.list.sel .pick { display: grid; }
-.bulk { display: none !important; }
-.list.sel .bulk { display: flex !important; }
+      /* List: the people who wait are set larger, everyone else is one quiet line */
+      .list {
+        flex-direction: column;
+        min-block-size: 0;
+      }
+      .lh {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0.6rem var(--in) 0.8rem;
+        border-block-end: 1px solid var(--line);
+        display: grid;
+        gap: 0.6rem;
+      }
+      .lh > div {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .lh h2 {
+        font: 500 1.875rem/1.2 var(--text);
+        margin-inline-end: auto;
+        white-space: nowrap;
+      }
+      .lh > div:first-child {
+        gap: 0;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-block-size: 2.75rem;
+        padding-inline: 0.65rem;
+        border: 1px solid var(--control);
+        border-radius: 8px;
+        white-space: nowrap;
+        font-size: 0.875rem;
+      }
+      .pill:hover {
+        border-color: var(--ink);
+      }
+      .pill.w {
+        border-color: var(--ochre-dot);
+        color: var(--ochre);
+        font-weight: 600;
+      }
+      .lh .menu {
+        flex: 1;
+      }
+      .lh .menu .pill {
+        font-weight: 600;
+        inline-size: 100%;
+      }
+      .lh .menu .pill svg {
+        margin-inline-start: auto;
+      }
+      .find {
+        position: relative;
+        flex: 1;
+        min-inline-size: 0;
+      }
+      .find svg {
+        position: absolute;
+        inset-inline-start: 0.7rem;
+        inset-block-start: 0.75rem;
+        color: var(--ink-2);
+        pointer-events: none;
+      }
+      .find input {
+        inline-size: 100%;
+        block-size: 2.75rem;
+        border: 1px solid var(--control);
+        border-radius: 8px;
+        background: #fff;
+        padding-inline: 2.4rem 0.6rem;
+      }
+      .find input::placeholder,
+      textarea::placeholder {
+        color: var(--ink-2);
+        opacity: 1;
+      }
+      .find input::placeholder {
+        font-size: 0.875rem;
+      }
+      .pick-tag {
+        position: relative;
+        flex: none;
+      }
+      .pick-tag svg {
+        position: absolute;
+        inset-inline-end: 0.5rem;
+        inset-block-start: 0.75rem;
+        pointer-events: none;
+      }
+      .tags {
+        appearance: none;
+        block-size: 2.75rem;
+        border: 1px solid var(--control);
+        border-radius: 8px;
+        background: #fff;
+        padding-inline: 0.65rem 2rem;
+        font-size: 0.875rem;
+      }
+      .rows {
+        overflow-y: auto;
+        flex: 1;
+        overscroll-behavior: contain;
+      }
+      .rows li {
+        position: relative;
+        border-block-end: 1px solid var(--line);
+        display: flex;
+      }
+      .rows a {
+        flex: 1;
+        min-inline-size: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.1rem 0.75rem;
+        padding: 0.7rem var(--in) 0.75rem;
+      }
+      .rows a:hover {
+        background: var(--margin);
+      }
+      .rows b {
+        font-weight: 500;
+      }
+      .rows time,
+      .rows .st {
+        color: var(--ink-2);
+        font-size: 0.875rem;
+        white-space: nowrap;
+      }
+      .rows time {
+        text-align: end;
+      }
+      .rows p {
+        color: var(--ink-2);
+        font-size: 0.875rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rows .st {
+        text-align: end;
+      }
+      .rows .hot:not(.on) {
+        background: var(--ochre-tint);
+      }
+      /* Ochre edge: someone waits. Green fill: this one is open. A row can be both. */
+      .rows .hot::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 4px;
+        background: var(--ochre-dot);
+      }
+      .rows .hot a {
+        padding-block: 0.9rem 1rem;
+      }
+      .rows .hot a:hover {
+        background: #f8e9cd;
+      }
+      .rows .hot b {
+        font-size: 1.0625rem;
+        font-weight: 600;
+      }
+      .rows .hot p {
+        grid-column: 1 / -1;
+        color: var(--ink);
+        font-size: 0.9375rem;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+      .rows .hot .wait,
+      .rows .on .wait {
+        font-size: 0.875rem;
+      }
+      .rows .hot .wait {
+        margin-block-start: 0.3rem;
+      }
+      .rows .hot .count {
+        justify-self: end;
+        align-self: end;
+      }
+      .rows .on {
+        background: var(--green-tint);
+      }
+      .rows .on a:hover {
+        background: none !important;
+      }
+      .rows .on b {
+        font-weight: 600;
+      }
+      .rows .on time,
+      .rows .on p {
+        color: #3c4a4b;
+      }
+      .rows .on.hot p {
+        color: var(--ink);
+      }
+      .vip {
+        display: inline-block;
+        border: 1px solid var(--control);
+        border-radius: 5px;
+        padding: 0 0.4rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.35rem;
+      }
+      .rows b .vip {
+        margin-inline-start: 0.4rem;
+        border-color: var(--ink-2);
+      }
+      .pick {
+        display: none;
+        place-items: center;
+        inline-size: 2.75rem;
+      }
+      .pick input {
+        inline-size: 1.15rem;
+        block-size: 1.15rem;
+        accent-color: var(--green);
+      }
+      .list.sel .pick {
+        display: grid;
+      }
+      .bulk {
+        display: none !important;
+      }
+      .list.sel .bulk {
+        display: flex !important;
+      }
 
-/* Conversation */
-.conv { container: conv / inline-size; display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; position: relative; }
-.ch { display: flex; align-items: center; gap: .5rem; padding: .45rem .4rem .45rem .5rem; border-block-end: 1px solid var(--line); position: relative; z-index: 3; }
-.ch .who { flex: 1; min-inline-size: 0; }
-.ch h2 { font: 500 1.4375rem/1.15 var(--text); white-space: nowrap; }
-.ch .wait { font-size: .8125rem; line-height: 1.3; }
-.ch .wide { display: none; }
-.thread { flex: 1; overflow-y: auto; min-block-size: 0; padding: .75rem 0 .5rem; position: relative; overscroll-behavior: contain; }
-.thread:focus-visible { outline-offset: -3px; }
-.x { padding-inline: var(--in); }
-.x + .x { margin-block-start: 1.2rem; }
-.ask, .reply { inline-size: fit-content; max-inline-size: 88%; border-radius: 14px; padding: .45rem .9rem .5rem; font-size: 1rem; line-height: 1.6; }
-.ask { background: #fff; border: 1px solid #bccac8; border-start-start-radius: 4px; }
-.reply { margin-inline-start: auto; background: var(--agent); border-end-end-radius: 4px; }
-.at { color: var(--ink-2); font-size: .8125rem; margin-block-start: .25rem; padding-inline: .25rem; }
-.reply + .at { text-align: end; }
-.at b { font-weight: 600; color: var(--ink); }
-mark { background: var(--hl); color: inherit; border-radius: .22em; padding-inline: .16em; margin-inline: -.03em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.hot mark { background: var(--ochre-hl); }
-.lead { display: none; }
-.ev { display: flex; align-items: center; justify-content: center; gap: .5rem; color: var(--ochre); font-weight: 600; font-size: .875rem; line-height: 1.6; }
-.ev::before { content: ""; inline-size: .45rem; block-size: .45rem; border-radius: 50%; background: var(--ochre-dot); flex: none; }
+      /* Conversation */
+      .conv {
+        container: conv / inline-size;
+        display: flex;
+        flex-direction: column;
+        min-block-size: 0;
+        min-inline-size: 0;
+        position: relative;
+      }
+      .ch {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.45rem 0.4rem 0.45rem 0.5rem;
+        border-block-end: 1px solid var(--line);
+        position: relative;
+        z-index: 3;
+      }
+      .ch .who {
+        flex: 1;
+        min-inline-size: 0;
+      }
+      .ch h2 {
+        font: 500 1.4375rem/1.15 var(--text);
+        white-space: nowrap;
+      }
+      .ch .wait {
+        font-size: 0.8125rem;
+        line-height: 1.3;
+      }
+      .ch .wide {
+        display: none;
+      }
+      .thread {
+        flex: 1;
+        overflow-y: auto;
+        min-block-size: 0;
+        padding: 0.75rem 0 0.5rem;
+        position: relative;
+        overscroll-behavior: contain;
+      }
+      .thread:focus-visible {
+        outline-offset: -3px;
+      }
+      .x {
+        padding-inline: var(--in);
+      }
+      .x + .x {
+        margin-block-start: 1.2rem;
+      }
+      .ask,
+      .reply {
+        inline-size: fit-content;
+        max-inline-size: 88%;
+        border-radius: 14px;
+        padding: 0.45rem 0.9rem 0.5rem;
+        font-size: 1rem;
+        line-height: 1.6;
+      }
+      .ask {
+        background: #fff;
+        border: 1px solid #bccac8;
+        border-start-start-radius: 4px;
+      }
+      .reply {
+        margin-inline-start: auto;
+        background: var(--agent);
+        border-end-end-radius: 4px;
+      }
+      .at {
+        color: var(--ink-2);
+        font-size: 0.8125rem;
+        margin-block-start: 0.25rem;
+        padding-inline: 0.25rem;
+      }
+      .reply + .at {
+        text-align: end;
+      }
+      .at b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      mark {
+        background: var(--hl);
+        color: inherit;
+        border-radius: 0.22em;
+        padding-inline: 0.16em;
+        margin-inline: -0.03em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .hot mark {
+        background: var(--ochre-hl);
+      }
+      .lead {
+        display: none;
+      }
+      .ev {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        color: var(--ochre);
+        font-weight: 600;
+        font-size: 0.875rem;
+        line-height: 1.6;
+      }
+      .ev::before {
+        content: "";
+        inline-size: 0.45rem;
+        block-size: 0.45rem;
+        border-radius: 50%;
+        background: var(--ochre-dot);
+        flex: none;
+      }
 
-/* The margin is the team's side. On a phone it folds under the line it belongs to. */
-.note { position: relative; margin-block-start: 1.15rem; margin-inline: 2rem calc(-1 * var(--in)); padding: .7rem 1rem .8rem; background: var(--margin); border-start-start-radius: 12px; border-end-start-radius: 12px; }
-/* Beside its line this shows what the customer wrote; under it, it would only repeat it */
-.note.echo { display: none; }
-.note.from::before { content: ""; position: absolute; inset-inline-start: 1.25rem; inset-block-start: -.85rem; block-size: .85rem; border-inline-start: 1px solid var(--c); }
-.x { --c: var(--green); }
-.x.hot { --c: var(--ochre-dot); }
-.note .t { font-weight: 600; display: flex; align-items: center; gap: .5rem; line-height: 1.5rem; }
-.note .t span { font-weight: 400; color: var(--ink-2); font-size: .8125rem; }
-.hot .note .t { color: var(--ochre); }
-.note .q { font-size: 1rem; line-height: 1.65; }
-.note .lnk { display: inline-flex; align-items: center; min-block-size: 2.75rem; color: var(--green); font-weight: 600; text-underline-offset: .3em; }
-.note .lnk:hover { text-decoration: underline; text-decoration-thickness: 1px; }
-.cust .lnk { font-size: .875rem; }
-.cust.note { padding-block: .2rem; }
-/* The internal note keeps its place in time: the margin reaches into the thread to hold it */
-.memo { margin-inline: 2rem calc(-1 * var(--in)); background: var(--margin); border-start-start-radius: 12px; border-end-start-radius: 12px; padding: .7rem 1rem .8rem; }
-.memo .t { font-weight: 600; line-height: 1.5rem; }
-.memo .q { font-size: 1rem; line-height: 1.65; }
-.memo .who { color: var(--ink-2); font-size: .8125rem; }
-.note dl { display: grid; }
-.note dl > div { display: flex; align-items: center; gap: .6rem; min-block-size: 2.75rem; }
-.note dl > div + div { border-block-start: 1px solid var(--line); }
-.at + .reply { margin-block-start: 1.15rem; }
-.note dt, .note dd { font-weight: 500; }
-.note dd:last-child { margin-inline-start: auto; }
-.rate { display: flex; gap: .5rem; }
-.rate button { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2.75rem; padding-inline: .75rem; border: 1px solid var(--control); border-radius: 8px; background: var(--paper); font-size: .875rem; }
-.rate button:hover { border-color: var(--ink); }
-.rate button[aria-pressed="true"] { background: var(--green-tint); border-color: var(--green); font-weight: 600; }
-.rate svg { inline-size: 1.1rem; block-size: 1.1rem; }
-.flip { rotate: 180deg; }
+      /* The margin is the team's side. On a phone it folds under the line it belongs to. */
+      .note {
+        position: relative;
+        margin-block-start: 1.15rem;
+        margin-inline: 2rem calc(-1 * var(--in));
+        padding: 0.7rem 1rem 0.8rem;
+        background: var(--margin);
+        border-start-start-radius: 12px;
+        border-end-start-radius: 12px;
+      }
+      /* Beside its line this shows what the customer wrote; under it, it would only repeat it */
+      .note.echo {
+        display: none;
+      }
+      .note.from::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 1.25rem;
+        inset-block-start: -0.85rem;
+        block-size: 0.85rem;
+        border-inline-start: 1px solid var(--c);
+      }
+      .x {
+        --c: var(--green);
+      }
+      .x.hot {
+        --c: var(--ochre-dot);
+      }
+      .note .t {
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        line-height: 1.5rem;
+      }
+      .note .t span {
+        font-weight: 400;
+        color: var(--ink-2);
+        font-size: 0.8125rem;
+      }
+      .hot .note .t {
+        color: var(--ochre);
+      }
+      .note .q {
+        font-size: 1rem;
+        line-height: 1.65;
+      }
+      .note .lnk {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 2.75rem;
+        color: var(--green);
+        font-weight: 600;
+        text-underline-offset: 0.3em;
+      }
+      .note .lnk:hover {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+      }
+      .cust .lnk {
+        font-size: 0.875rem;
+      }
+      .cust.note {
+        padding-block: 0.2rem;
+      }
+      /* The internal note keeps its place in time: the margin reaches into the thread to hold it */
+      .memo {
+        margin-inline: 2rem calc(-1 * var(--in));
+        background: var(--margin);
+        border-start-start-radius: 12px;
+        border-end-start-radius: 12px;
+        padding: 0.7rem 1rem 0.8rem;
+      }
+      .memo .t {
+        font-weight: 600;
+        line-height: 1.5rem;
+      }
+      .memo .q {
+        font-size: 1rem;
+        line-height: 1.65;
+      }
+      .memo .who {
+        color: var(--ink-2);
+        font-size: 0.8125rem;
+      }
+      .note dl {
+        display: grid;
+      }
+      .note dl > div {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        min-block-size: 2.75rem;
+      }
+      .note dl > div + div {
+        border-block-start: 1px solid var(--line);
+      }
+      .at + .reply {
+        margin-block-start: 1.15rem;
+      }
+      .note dt,
+      .note dd {
+        font-weight: 500;
+      }
+      .note dd:last-child {
+        margin-inline-start: auto;
+      }
+      .rate {
+        display: flex;
+        gap: 0.5rem;
+      }
+      .rate button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        min-block-size: 2.75rem;
+        padding-inline: 0.75rem;
+        border: 1px solid var(--control);
+        border-radius: 8px;
+        background: var(--paper);
+        font-size: 0.875rem;
+      }
+      .rate button:hover {
+        border-color: var(--ink);
+      }
+      .rate button[aria-pressed="true"] {
+        background: var(--green-tint);
+        border-color: var(--green);
+        font-weight: 600;
+      }
+      .rate svg {
+        inline-size: 1.1rem;
+        block-size: 1.1rem;
+      }
+      .flip {
+        rotate: 180deg;
+      }
 
-/* Reply box */
-.reply-box { padding: .6rem .6rem .55rem; border-block-start: 1px solid var(--line); background: var(--paper); position: relative; }
-.box { border: 1px solid var(--control); border-radius: 12px; background: #fff; }
-.box:focus-within { border-color: var(--green); outline: 1px solid var(--green); }
-.box textarea { display: block; inline-size: 100%; border: 0; background: none; resize: none; padding: .55rem .9rem .2rem; block-size: 2.75rem; field-sizing: content; min-block-size: 2.75rem; max-block-size: 9rem; line-height: 1.6; font-size: 1rem; outline: 0; }
-.tools { display: flex; align-items: center; gap: .1rem; padding: 0 .3rem .3rem; }
-.tools [role="group"] { display: flex; margin-inline-end: auto; }
-.tools [role="group"] button { min-block-size: 2.75rem; padding-inline: .6rem; color: var(--ink-2); font-size: .875rem; white-space: nowrap; border-radius: 8px; }
-.tools [role="group"] button span { padding-block: .15rem; border-block-end: 2px solid transparent; }
-.tools [aria-pressed="true"] { color: var(--ink) !important; font-weight: 600; }
-.tools [aria-pressed="true"] span { border-color: var(--green) !important; }
-.tools .slash { font: 500 1.25rem/1 var(--ui); }
-.hint { color: var(--ink-2); font-size: .8125rem; line-height: 1.5; padding: .35rem .4rem 0; }
-.tools .btn, .tools .ic { flex: none; }
-.tools [role="group"] { min-inline-size: 0; }
-.tools .btn { padding-inline: .8rem; font-size: .875rem; }
+      /* Reply box */
+      .reply-box {
+        padding: 0.6rem 0.6rem 0.55rem;
+        border-block-start: 1px solid var(--line);
+        background: var(--paper);
+        position: relative;
+      }
+      .box {
+        border: 1px solid var(--control);
+        border-radius: 12px;
+        background: #fff;
+      }
+      .box:focus-within {
+        border-color: var(--green);
+        outline: 1px solid var(--green);
+      }
+      .box textarea {
+        display: block;
+        inline-size: 100%;
+        border: 0;
+        background: none;
+        resize: none;
+        padding: 0.55rem 0.9rem 0.2rem;
+        block-size: 2.75rem;
+        field-sizing: content;
+        min-block-size: 2.75rem;
+        max-block-size: 9rem;
+        line-height: 1.6;
+        font-size: 1rem;
+        outline: 0;
+      }
+      .tools {
+        display: flex;
+        align-items: center;
+        gap: 0.1rem;
+        padding: 0 0.3rem 0.3rem;
+      }
+      .tools [role="group"] {
+        display: flex;
+        margin-inline-end: auto;
+      }
+      .tools [role="group"] button {
+        min-block-size: 2.75rem;
+        padding-inline: 0.6rem;
+        color: var(--ink-2);
+        font-size: 0.875rem;
+        white-space: nowrap;
+        border-radius: 8px;
+      }
+      .tools [role="group"] button span {
+        padding-block: 0.15rem;
+        border-block-end: 2px solid transparent;
+      }
+      .tools [aria-pressed="true"] {
+        color: var(--ink) !important;
+        font-weight: 600;
+      }
+      .tools [aria-pressed="true"] span {
+        border-color: var(--green) !important;
+      }
+      .tools .slash {
+        font: 500 1.25rem/1 var(--ui);
+      }
+      .hint {
+        color: var(--ink-2);
+        font-size: 0.8125rem;
+        line-height: 1.5;
+        padding: 0.35rem 0.4rem 0;
+      }
+      .tools .btn,
+      .tools .ic {
+        flex: none;
+      }
+      .tools [role="group"] {
+        min-inline-size: 0;
+      }
+      .tools .btn {
+        padding-inline: 0.8rem;
+        font-size: 0.875rem;
+      }
 
-@container conv (width < 800px) {
-  .judge { display: flex; align-items: center; justify-content: space-between; gap: .75rem; background: none; padding-block: 0; margin-block-start: .4rem; }
-  .judge .t { font-weight: 400; font-size: .875rem; color: var(--ink-2); }
-  .judge .rate button { inline-size: 2.75rem; padding: 0; justify-content: center; font-size: 0; gap: 0; }
-}
-@container conv (width < 352px) {
-  .ch { gap: .2rem; padding-inline: .2rem; }
-  .ch .wait { white-space: normal; align-items: baseline; }
-  .ch .btn { padding-inline: .65rem; }
-  .tools [role="group"] button { padding-inline: .35rem; font-size: .8125rem; }
-  .tools .ic { inline-size: 2.5rem; }
-}
-@container conv (width < 430px) { .ch .btn { padding-inline: .8rem; font-size: .875rem; } .tools .btn { inline-size: 2.75rem; padding: 0; } .tools .btn span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+      @container conv (width < 800px) {
+        .judge {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          background: none;
+          padding-block: 0;
+          margin-block-start: 0.4rem;
+        }
+        .judge .t {
+          font-weight: 400;
+          font-size: 0.875rem;
+          color: var(--ink-2);
+        }
+        .judge .rate button {
+          inline-size: 2.75rem;
+          padding: 0;
+          justify-content: center;
+          font-size: 0;
+          gap: 0;
+        }
+      }
+      @container conv (width < 352px) {
+        .ch {
+          gap: 0.2rem;
+          padding-inline: 0.2rem;
+        }
+        .ch .wait {
+          white-space: normal;
+          align-items: baseline;
+        }
+        .ch .btn {
+          padding-inline: 0.65rem;
+        }
+        .tools [role="group"] button {
+          padding-inline: 0.35rem;
+          font-size: 0.8125rem;
+        }
+        .tools .ic {
+          inline-size: 2.5rem;
+        }
+      }
+      @container conv (width < 430px) {
+        .ch .btn {
+          padding-inline: 0.8rem;
+          font-size: 0.875rem;
+        }
+        .tools .btn {
+          inline-size: 2.75rem;
+          padding: 0;
+        }
+        .tools .btn span {
+          position: absolute;
+          inline-size: 1px;
+          block-size: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+      }
 
-@media (min-width: 700px) {
-  .app, body:has(#list:target) .app { grid-template: auto minmax(0, 1fr) / 20rem minmax(0, 1fr); }
-  .top { display: flex; grid-column: 1 / -1; }
-  .top .brand span { display: inline; }
-  .list { display: flex; border-inline-end: 1px solid var(--line); }
-  .conv, body:has(#list:target) .conv { display: flex; }
-  .ch { padding: .6rem 1.25rem; }
-  .thread { padding-block: 1.25rem; }
-  .x + .x { margin-block-start: 1.5rem; }
-  .ch .back { display: none; }
-  .conv { --in: 1.5rem; }
-  .reply-box { padding: .9rem 1.5rem 1rem; }
-  .note, .memo { margin-inline-start: 25%; }
-}
+      @media (min-width: 700px) {
+        .app,
+        body:has(#list:target) .app {
+          grid-template: auto minmax(0, 1fr) / 20rem minmax(0, 1fr);
+        }
+        .top {
+          display: flex;
+          grid-column: 1 / -1;
+        }
+        .top .brand span {
+          display: inline;
+        }
+        .list {
+          display: flex;
+          border-inline-end: 1px solid var(--line);
+        }
+        .conv,
+        body:has(#list:target) .conv {
+          display: flex;
+        }
+        .ch {
+          padding: 0.6rem 1.25rem;
+        }
+        .thread {
+          padding-block: 1.25rem;
+        }
+        .x + .x {
+          margin-block-start: 1.5rem;
+        }
+        .ch .back {
+          display: none;
+        }
+        .conv {
+          --in: 1.5rem;
+        }
+        .reply-box {
+          padding: 0.9rem 1.5rem 1rem;
+        }
+        .note,
+        .memo {
+          margin-inline-start: 25%;
+        }
+      }
 
-/* One header row as soon as there is room for it */
-@container conv (min-width: 620px) {
-  .ch .who { display: flex; align-items: center; gap: .9rem; }
-  .ch h2 { font-size: 1.75rem; }
-  .ch .wait { font-size: .9375rem; margin-inline-end: auto; }
-  .ch .wide:not(.xl) { display: inline-flex; }
-  .ch .narrow { display: none !important; }
-}
+      /* One header row as soon as there is room for it */
+      @container conv (min-width: 620px) {
+        .ch .who {
+          display: flex;
+          align-items: center;
+          gap: 0.9rem;
+        }
+        .ch h2 {
+          font-size: 1.75rem;
+        }
+        .ch .wait {
+          font-size: 0.9375rem;
+          margin-inline-end: auto;
+        }
+        .ch .wide:not(.xl) {
+          display: inline-flex;
+        }
+        .ch .narrow {
+          display: none !important;
+        }
+      }
 
-/* The margin opens beside the thread when the conversation itself is wide enough */
-@container conv (min-width: 800px) {
-  .conv-bg { display: block; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--strip); background: var(--margin); }
-  .ch, .x { --in: 1.75rem; display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--strip) - 2.75rem); column-gap: 3rem; padding-inline: var(--in) 1.25rem; }
-  .ch { padding-block: .75rem; }
-  .ch .acts { gap: .5rem !important; }
-  .ch .acts > .btn { flex: 1; }
-  .thread { padding-block: 1.5rem 1.5rem; }
-  .x + .x { margin-block-start: 1.15rem; }
-  .x { align-items: start; }
-  .note { margin: .3rem 0 0; padding: 0; background: none; border-radius: 0; }
-  .note.from { margin-block-start: .66rem; }
-  .note.cust { margin-block-start: 0; padding: 0; }
-  .memo { margin-inline: 12% -1.6rem; }
-  .note.from::before { display: none; }
-  .note.echo { display: block; }
-  /* From the words the customer wrote to what the team has */
-  .ln { display: flex; align-items: center; }
-  .ln .ask { flex: none; }
-  .lead { display: block; position: relative; flex: 1; block-size: 7px; margin-inline: .7rem calc(-3rem + .6rem); }
-  .lead::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: 3px; inline-size: 100%; border-block-start: 1px solid var(--c); }
-  .lead::after { content: ""; position: absolute; inset-inline-end: 0; inset-block-start: 0; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--c); }
-  .rate { margin-block-start: .35rem; }
-  .rate button { min-block-size: 2.25rem; }
-  .note .lnk { min-block-size: 2.25rem; }
-  .note dl > div { min-block-size: 2.5rem; }
-  .reply-box { padding-inline: 1.75rem 1.25rem; }
-}
-@container conv (min-width: 870px) {
-  .ch .wide.xl { display: inline-flex; }
-  .menu > div .narrow-xl { display: none; }
-}
+      /* The margin opens beside the thread when the conversation itself is wide enough */
+      @container conv (min-width: 800px) {
+        .conv-bg {
+          display: block;
+          position: absolute;
+          inset-block: 0;
+          inset-inline-end: 0;
+          inline-size: var(--strip);
+          background: var(--margin);
+        }
+        .ch,
+        .x {
+          --in: 1.75rem;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) calc(var(--strip) - 2.75rem);
+          column-gap: 3rem;
+          padding-inline: var(--in) 1.25rem;
+        }
+        .ch {
+          padding-block: 0.75rem;
+        }
+        .ch .acts {
+          gap: 0.5rem !important;
+        }
+        .ch .acts > .btn {
+          flex: 1;
+        }
+        .thread {
+          padding-block: 1.5rem 1.5rem;
+        }
+        .x + .x {
+          margin-block-start: 1.15rem;
+        }
+        .x {
+          align-items: start;
+        }
+        .note {
+          margin: 0.3rem 0 0;
+          padding: 0;
+          background: none;
+          border-radius: 0;
+        }
+        .note.from {
+          margin-block-start: 0.66rem;
+        }
+        .note.cust {
+          margin-block-start: 0;
+          padding: 0;
+        }
+        .memo {
+          margin-inline: 12% -1.6rem;
+        }
+        .note.from::before {
+          display: none;
+        }
+        .note.echo {
+          display: block;
+        }
+        /* From the words the customer wrote to what the team has */
+        .ln {
+          display: flex;
+          align-items: center;
+        }
+        .ln .ask {
+          flex: none;
+        }
+        .lead {
+          display: block;
+          position: relative;
+          flex: 1;
+          block-size: 7px;
+          margin-inline: 0.7rem calc(-3rem + 0.6rem);
+        }
+        .lead::before {
+          content: "";
+          position: absolute;
+          inset-inline-start: 0;
+          inset-block-start: 3px;
+          inline-size: 100%;
+          border-block-start: 1px solid var(--c);
+        }
+        .lead::after {
+          content: "";
+          position: absolute;
+          inset-inline-end: 0;
+          inset-block-start: 0;
+          inline-size: 7px;
+          block-size: 7px;
+          border-radius: 50%;
+          background: var(--c);
+        }
+        .rate {
+          margin-block-start: 0.35rem;
+        }
+        .rate button {
+          min-block-size: 2.25rem;
+        }
+        .note .lnk {
+          min-block-size: 2.25rem;
+        }
+        .note dl > div {
+          min-block-size: 2.5rem;
+        }
+        .reply-box {
+          padding-inline: 1.75rem 1.25rem;
+        }
+      }
+      @container conv (min-width: 870px) {
+        .ch .wide.xl {
+          display: inline-flex;
+        }
+        .menu > div .narrow-xl {
+          display: none;
+        }
+      }
 
-/* Laptop: the menu is one row across the top. Large screens: it stands at the side. */
-@media (min-width: 1040px) {
-  .top .fold { display: none; }
-  .top .tnav { display: flex; align-items: center; gap: .1rem; margin-inline: .5rem auto; }
-  .top .ws { margin-inline-end: 0; }
-  .tnav > a, .tnav summary { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; padding-inline: .7rem; border-radius: 8px; }
-  .tnav > a:hover, .tnav summary:hover { background: var(--margin); }
-  .tnav > a[aria-current] { background: var(--margin); font-weight: 600; }
-  .tnav summary svg { inline-size: 1rem; block-size: 1rem; }
-}
+      /* Laptop: the menu is one row across the top. Large screens: it stands at the side. */
+      @media (min-width: 1040px) {
+        .top .fold {
+          display: none;
+        }
+        .top .tnav {
+          display: flex;
+          align-items: center;
+          gap: 0.1rem;
+          margin-inline: 0.5rem auto;
+        }
+        .top .ws {
+          margin-inline-end: 0;
+        }
+        .tnav > a,
+        .tnav summary {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.45rem;
+          min-block-size: 2.75rem;
+          padding-inline: 0.7rem;
+          border-radius: 8px;
+        }
+        .tnav > a:hover,
+        .tnav summary:hover {
+          background: var(--margin);
+        }
+        .tnav > a[aria-current] {
+          background: var(--margin);
+          font-weight: 600;
+        }
+        .tnav summary svg {
+          inline-size: 1rem;
+          block-size: 1rem;
+        }
+      }
 
-@media (min-width: 1440px) {
-  .app:not(.slim), body:has(#list:target) .app:not(.slim) { grid-template: minmax(0, 1fr) / 13.5rem 21rem minmax(0, 1fr); }
-  .app:not(.slim) .top { display: none !important; }
-  .top .unslim { display: grid; }
-  .app:not(.slim) .side { display: flex; flex-direction: column; padding: .75rem .75rem 1rem; border-inline-end: 1px solid var(--line); min-block-size: 0; overflow-y: auto; }
-  .side .brand { padding-inline-start: .6rem; }
-  .side .row1 { display: flex; align-items: center; justify-content: space-between; }
-  .side .ws { margin-block: .75rem .25rem; inline-size: 100%; border: 1px solid var(--control); }
-  .side .ws svg:last-child { margin-inline-start: auto; }
-  .side li a, .side .go { display: flex; align-items: center; gap: .7rem; min-block-size: 2.5rem; inline-size: 100%; padding-inline: .6rem; border-radius: 8px; }
-  .side li a:hover, .side .go:hover { background: var(--margin); }
-  .side li a svg, .side .go svg { color: var(--ink-2); }
-  .side [aria-current] { background: var(--margin); font-weight: 600; }
-  .side [aria-current] svg { color: var(--green) !important; }
-  .side .count, .side kbd { margin-inline-start: auto; }
-  .side kbd { font: 400 .75rem/1 var(--ui); color: var(--ink-2); }
-  .side nav { margin-block-start: .5rem; }
-  .side li li a { padding-inline-start: 2.55rem; min-block-size: 2.25rem; color: var(--ink-2); }
-  .side .foot { margin-block-start: auto; }
-  .lh .pill, .find input, .tags, .lh .btn { min-block-size: 2.5rem; block-size: 2.5rem; }
-  .find svg, .pick-tag svg { inset-block-start: .62rem; }
-}
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-</style>
-</head>
-<body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="mark" viewBox="10 10 80 80"><path fill="var(--ink)" d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"/><path fill="var(--green)" d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"/></symbol>
-  <symbol id="home" viewBox="0 0 20 20"><path d="M3 9.2 10 3l7 6.2V17h-4.8v-4.5H7.8V17H3z"/></symbol>
-  <symbol id="panel" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM12.5 4v12"/></symbol>
-  <symbol id="inbox" viewBox="0 0 20 20"><path d="M3 11.5 5.2 4h9.6L17 11.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4"/></symbol>
-  <symbol id="user" viewBox="0 0 20 20"><circle cx="10" cy="6.8" r="3.3"/><path d="M3.8 17c.6-3.4 3-5.1 6.2-5.1s5.600 1.700 6.200 5.100"/></symbol>
-  <symbol id="bot" viewBox="0 0 20 20"><path d="M4 7.500h12V16H4zM10 7.500V4M7.500 11.200v1.300M12.500 11.200v1.300"/><circle cx="10" cy="3.200" r=".8"/></symbol>
-  <symbol id="chart" viewBox="0 0 20 20"><path d="M3.500 3.500v13h13M7.500 13V9.500M11 13V6.500M14.500 13V8.500"/></symbol>
-  <symbol id="gear" viewBox="0 0 20 20"><path d="M3 6h7.500M14.500 6H17M3 14h2.500M9.500 14H17"/><circle cx="12.500" cy="6" r="2"/><circle cx="7.500" cy="14" r="2"/></symbol>
-  <symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.500"/><path d="m13.200 13.200 3.800 3.800"/></symbol>
-  <symbol id="bell" viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.500 1h-13zM8.300 17.300h3.400"/></symbol>
-  <symbol id="down" viewBox="0 0 20 20"><path d="m5.500 8 4.500 4.500L14.500 8"/></symbol>
-  <symbol id="store" viewBox="0 0 20 20"><path d="M4 9.500V17h12V9.500M3 7l1.500-4h11L17 7c0 1.500-1 2.500-2.300 2.500S12.300 8.500 12.300 7c0 1.500-1 2.500-2.300 2.500S7.700 8.500 7.700 7c0 1.500-1 2.500-2.300 2.500S3 8.500 3 7z"/></symbol>
-  <symbol id="menu" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></symbol>
-  <symbol id="more" viewBox="0 0 20 20"><path d="M4.500 10h.01M10 10h.01M15.500 10h.01" stroke-width="2.600"/></symbol>
-  <symbol id="back" viewBox="0 0 20 20"><path d="M3.500 10h13M11.500 5l5 5-5 5"/></symbol>
-  <symbol id="doc" viewBox="0 0 20 20"><path d="M5 2.500h6.500l4 4v11H5zM11.500 2.500v4h4M7.750 10.500h5M7.750 13.500h5"/></symbol>
-  <symbol id="tag" viewBox="0 0 20 20"><path d="M3 3h7l7 7-7 7-7-7z"/><path d="M6.700 6.700h.01" stroke-width="2.200"/></symbol>
-  <symbol id="bolt" viewBox="0 0 20 20"><path d="M11 2.500 4.500 11.500H10l-1 6 6.500-9H10z"/></symbol>
-  <symbol id="person" viewBox="0 0 20 20"><path d="M3.5 11.5V10a6.5 6.5 0 0 1 13 0v1.5M3.5 11h2.2v4.5H4.5a1 1 0 0 1-1-1zM16.5 11h-2.2v4.5h1.2a1 1 0 0 0 1-1zM16.5 14.5c0 1.7-1.3 2.7-3.5 2.7h-1.5"/></symbol>
-  <symbol id="done" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.200"/><path d="m6.800 10.300 2.300 2.300 4.200-4.700"/></symbol>
-  <symbol id="send" viewBox="0 0 20 20"><path d="m3 3 14 5.500-6 2.500-2.500 6zM3 3l8 8"/></symbol>
-  <symbol id="up" viewBox="0 0 20 20"><path d="M6.500 9 9.600 3.200c1.200 0 2 .9 2 2V8h3.900c1 0 1.700.9 1.500 1.900l-1 5.300c-.2.800-.8 1.300-1.600 1.300H6.500zM6.500 9H3v7.500h3.500"/></symbol>
-</svg>
+      @media (min-width: 1440px) {
+        .app:not(.slim),
+        body:has(#list:target) .app:not(.slim) {
+          grid-template: minmax(0, 1fr) / 13.5rem 21rem minmax(0, 1fr);
+        }
+        .app:not(.slim) .top {
+          display: none !important;
+        }
+        .top .unslim {
+          display: grid;
+        }
+        .app:not(.slim) .side {
+          display: flex;
+          flex-direction: column;
+          padding: 0.75rem 0.75rem 1rem;
+          border-inline-end: 1px solid var(--line);
+          min-block-size: 0;
+          overflow-y: auto;
+        }
+        .side .brand {
+          padding-inline-start: 0.6rem;
+        }
+        .side .row1 {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .side .ws {
+          margin-block: 0.75rem 0.25rem;
+          inline-size: 100%;
+          border: 1px solid var(--control);
+        }
+        .side .ws svg:last-child {
+          margin-inline-start: auto;
+        }
+        .side li a,
+        .side .go {
+          display: flex;
+          align-items: center;
+          gap: 0.7rem;
+          min-block-size: 2.5rem;
+          inline-size: 100%;
+          padding-inline: 0.6rem;
+          border-radius: 8px;
+        }
+        .side li a:hover,
+        .side .go:hover {
+          background: var(--margin);
+        }
+        .side li a svg,
+        .side .go svg {
+          color: var(--ink-2);
+        }
+        .side [aria-current] {
+          background: var(--margin);
+          font-weight: 600;
+        }
+        .side [aria-current] svg {
+          color: var(--green) !important;
+        }
+        .side .count,
+        .side kbd {
+          margin-inline-start: auto;
+        }
+        .side kbd {
+          font: 400 0.75rem/1 var(--ui);
+          color: var(--ink-2);
+        }
+        .side nav {
+          margin-block-start: 0.5rem;
+        }
+        .side li li a {
+          padding-inline-start: 2.55rem;
+          min-block-size: 2.25rem;
+          color: var(--ink-2);
+        }
+        .side .foot {
+          margin-block-start: auto;
+        }
+        .lh .pill,
+        .find input,
+        .tags,
+        .lh .btn {
+          min-block-size: 2.5rem;
+          block-size: 2.5rem;
+        }
+        .find svg,
+        .pick-tag svg {
+          inset-block-start: 0.62rem;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="10 10 80 80">
+        <path
+          fill="var(--ink)"
+          d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z"
+        />
+        <path
+          fill="var(--green)"
+          d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z"
+        />
+      </symbol>
+      <symbol id="home" viewBox="0 0 20 20">
+        <path d="M3 9.2 10 3l7 6.2V17h-4.8v-4.5H7.8V17H3z" />
+      </symbol>
+      <symbol id="panel" viewBox="0 0 20 20">
+        <path d="M3 4h14v12H3zM12.5 4v12" />
+      </symbol>
+      <symbol id="inbox" viewBox="0 0 20 20">
+        <path d="M3 11.5 5.2 4h9.6L17 11.5V16H3zM3 11.5h4l1.2 2h3.6l1.2-2h4" />
+      </symbol>
+      <symbol id="user" viewBox="0 0 20 20">
+        <circle cx="10" cy="6.8" r="3.3" />
+        <path d="M3.8 17c.6-3.4 3-5.1 6.2-5.1s5.600 1.700 6.200 5.100" />
+      </symbol>
+      <symbol id="bot" viewBox="0 0 20 20">
+        <path
+          d="M4 7.500h12V16H4zM10 7.500V4M7.500 11.200v1.300M12.500 11.200v1.300"
+        />
+        <circle cx="10" cy="3.200" r=".8" />
+      </symbol>
+      <symbol id="chart" viewBox="0 0 20 20">
+        <path
+          d="M3.500 3.500v13h13M7.500 13V9.500M11 13V6.500M14.500 13V8.500"
+        />
+      </symbol>
+      <symbol id="gear" viewBox="0 0 20 20">
+        <path d="M3 6h7.500M14.500 6H17M3 14h2.500M9.500 14H17" />
+        <circle cx="12.500" cy="6" r="2" />
+        <circle cx="7.500" cy="14" r="2" />
+      </symbol>
+      <symbol id="search" viewBox="0 0 20 20">
+        <circle cx="9" cy="9" r="5.500" />
+        <path d="m13.200 13.200 3.800 3.800" />
+      </symbol>
+      <symbol id="bell" viewBox="0 0 20 20">
+        <path d="M5 14V9a5 5 0 0 1 10 0v5l1.500 1h-13zM8.300 17.300h3.400" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 20 20">
+        <path d="m5.500 8 4.500 4.500L14.500 8" />
+      </symbol>
+      <symbol id="store" viewBox="0 0 20 20">
+        <path
+          d="M4 9.500V17h12V9.500M3 7l1.500-4h11L17 7c0 1.500-1 2.500-2.300 2.500S12.300 8.500 12.300 7c0 1.500-1 2.500-2.300 2.500S7.700 8.500 7.700 7c0 1.500-1 2.500-2.300 2.500S3 8.500 3 7z"
+        />
+      </symbol>
+      <symbol id="menu" viewBox="0 0 20 20">
+        <path d="M3 6h14M3 10h14M3 14h14" />
+      </symbol>
+      <symbol id="more" viewBox="0 0 20 20">
+        <path d="M4.500 10h.01M10 10h.01M15.500 10h.01" stroke-width="2.600" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 20 20">
+        <path d="M3.500 10h13M11.500 5l5 5-5 5" />
+      </symbol>
+      <symbol id="doc" viewBox="0 0 20 20">
+        <path
+          d="M5 2.500h6.500l4 4v11H5zM11.500 2.500v4h4M7.750 10.500h5M7.750 13.500h5"
+        />
+      </symbol>
+      <symbol id="tag" viewBox="0 0 20 20">
+        <path d="M3 3h7l7 7-7 7-7-7z" />
+        <path d="M6.700 6.700h.01" stroke-width="2.200" />
+      </symbol>
+      <symbol id="bolt" viewBox="0 0 20 20">
+        <path d="M11 2.500 4.500 11.500H10l-1 6 6.500-9H10z" />
+      </symbol>
+      <symbol id="person" viewBox="0 0 20 20">
+        <path
+          d="M3.5 11.5V10a6.5 6.5 0 0 1 13 0v1.5M3.5 11h2.2v4.5H4.5a1 1 0 0 1-1-1zM16.5 11h-2.2v4.5h1.2a1 1 0 0 0 1-1zM16.5 14.5c0 1.7-1.3 2.7-3.5 2.7h-1.5"
+        />
+      </symbol>
+      <symbol id="done" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="7.200" />
+        <path d="m6.800 10.300 2.300 2.300 4.200-4.700" />
+      </symbol>
+      <symbol id="send" viewBox="0 0 20 20">
+        <path d="m3 3 14 5.500-6 2.500-2.500 6zM3 3l8 8" />
+      </symbol>
+      <symbol id="up" viewBox="0 0 20 20">
+        <path
+          d="M6.500 9 9.600 3.200c1.200 0 2 .9 2 2V8h3.900c1 0 1.700.9 1.500 1.900l-1 5.300c-.2.800-.8 1.300-1.600 1.300H6.500zM6.500 9H3v7.500h3.500"
+        />
+      </symbol>
+    </svg>
 
-<div class="app">
-
-<header class="side">
-  <div class="row1"><a class="brand" href="#"><svg aria-hidden="true"><use href="#mark"/></svg>بينون</a><button class="ic slim-btn" type="button" aria-label="إظهار/إخفاء القائمة" title="إظهار/إخفاء القائمة"><svg class="i" aria-hidden="true"><use href="#panel"/></svg></button></div>
-  <button class="ws" type="button" aria-label="مساحة العمل: متجر الريف"><svg class="i" aria-hidden="true"><use href="#store"/></svg>متجر الريف<svg class="i" aria-hidden="true"><use href="#down"/></svg></button>
-  <button class="go" type="button"><svg class="i" aria-hidden="true"><use href="#search"/></svg>بحث<kbd dir="ltr">Ctrl K</kbd></button>
-  <nav aria-label="القائمة">
-    <ul>
-      <li><a href="#"><svg class="i" aria-hidden="true"><use href="#home"/></svg>الرئيسية</a></li>
-      <li><a href="#" aria-current="page"><svg class="i" aria-hidden="true"><use href="#inbox"/></svg>صندوق الوارد<span class="count" aria-label="2 بانتظار موظف">2</span></a></li>
-      <li><a href="#"><svg class="i" aria-hidden="true"><use href="#user"/></svg>العملاء</a>
-        <ul><li><a href="#">جهات الاتصال</a></li><li><a href="#">العملاء المحتملون</a></li><li><a href="#">المواعيد</a></li><li><a href="#">المهام</a></li></ul></li>
-      <li><a href="#"><svg class="i" aria-hidden="true"><use href="#bot"/></svg>الوكلاء</a></li>
-      <li><a href="#"><svg class="i" aria-hidden="true"><use href="#chart"/></svg>التحليلات</a></li>
-      <li><a href="#"><svg class="i" aria-hidden="true"><use href="#gear"/></svg>الإعدادات</a></li>
-    </ul>
-  </nav>
-  <div class="foot">
-    <button class="go" type="button"><svg class="i" aria-hidden="true"><use href="#bell"/></svg>الإشعارات</button>
-    <button class="go" type="button"><svg class="i" aria-hidden="true"><use href="#user"/></svg>الحساب</button>
-  </div>
-</header>
-
-<header class="top">
-  <button class="ic slim-btn unslim" type="button" aria-label="إظهار/إخفاء القائمة" title="إظهار/إخفاء القائمة"><svg class="i" aria-hidden="true"><use href="#panel"/></svg></button>
-  <a class="brand" href="#" aria-label="بينون"><svg aria-hidden="true"><use href="#mark"/></svg><span>بينون</span></a>
-  <button class="ws" type="button" aria-label="مساحة العمل: متجر الريف"><span>متجر الريف</span><svg class="i" aria-hidden="true"><use href="#down"/></svg></button>
-  <nav class="tnav" aria-label="القائمة"><a href="#">الرئيسية</a><a href="#" aria-current="page">صندوق الوارد<span class="count" aria-label="2 بانتظار موظف">2</span></a><details class="menu"><summary>العملاء<svg class="i" aria-hidden="true"><use href="#down"/></svg></summary><div><a href="#">جهات الاتصال</a><a href="#">العملاء المحتملون</a><a href="#">المواعيد</a><a href="#">المهام</a></div></details><a href="#">الوكلاء</a><a href="#">التحليلات</a><a href="#">الإعدادات</a></nav>
-  <button class="ic" type="button" aria-label="بحث"><svg class="i" aria-hidden="true"><use href="#search"/></svg></button>
-  <button class="ic" type="button" aria-label="الإشعارات"><svg class="i" aria-hidden="true"><use href="#bell"/></svg></button>
-  <button class="ic acct" type="button" aria-label="الحساب"><svg class="i" aria-hidden="true"><use href="#user"/></svg></button>
-  <details class="menu end fold"><summary class="ic" aria-label="القائمة"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></summary>
-    <div><a href="#">الرئيسية</a><a href="#list" aria-current="page">صندوق الوارد<span class="count">2</span></a><a href="#">جهات الاتصال</a><a href="#">العملاء المحتملون</a><a href="#">المواعيد</a><a href="#">المهام</a><a href="#">الوكلاء</a><a href="#">التحليلات</a><a href="#">الإعدادات</a><a class="acct" href="#">الحساب</a></div></details>
-</header>
-
-<main>
-<h1 class="vh">صندوق الوارد</h1>
-<section class="list" id="list" aria-labelledby="lh">
-  <div class="lh">
-    <div><h2 id="lh">صندوق الوارد</h2><button class="btn btn-t" id="pick" type="button" aria-pressed="false">تحديد</button><button class="ic" type="button" aria-label="إعدادات صندوق الوارد" title="إعدادات صندوق الوارد"><svg class="i" aria-hidden="true"><use href="#gear"/></svg></button></div>
-    <div>
-      <button class="pill w" type="button" aria-pressed="false">بانتظار موظف <bdi>(2)</bdi></button>
-      <details class="menu"><summary class="pill">كل المفتوحة <bdi>(7)</bdi><svg class="i" aria-hidden="true"><use href="#down"/></svg></summary>
-        <div><a href="#">بانتظار موظف<span class="r">2</span></a><a href="#" aria-current="true">كل المفتوحة<span class="r">7</span></a><a href="#">المسندة لي<span class="r">1</span></a><a href="#">غير مسندة<span class="r">6</span></a><a href="#">المغلقة<span class="r">10</span></a></div></details>
-    </div>
-    <div>
-      <label class="find"><span class="vh">البحث في المحادثات</span><svg class="i" aria-hidden="true"><use href="#search"/></svg><input type="search" placeholder="ابحث في المحادثات"></label>
-      <span class="pick-tag"><select class="tags" aria-label="تصفية حسب الوسم"><option>كل الوسوم</option><option>VIP</option></select><svg class="i" aria-hidden="true"><use href="#down"/></svg></span>
-    </div>
-    <div class="bulk"><span id="n" role="status">المحدد: 0</span><button class="btn btn-2" type="button" style="margin-inline-start:auto">إغلاق المحادثة</button></div>
-  </div>
-  <ul class="rows" aria-label="المحادثات">
-    <li class="hot on"><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع سارة"></label><a href="#conversation" aria-current="true"><b>سارة</b><time>قبل <bdi>6</bdi> دقائق</time><p>أبي أكلم موظف</p><span class="wait">بانتظار موظف</span></a></li>
-    <li class="hot"><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع هيفاء الدوسري"></label><a href="#conversation"><b>هيفاء الدوسري</b><time>قبل <bdi>3</bdi> دقائق</time><p>ممكن أحد من الفريق يتأكد لي من طول العباية؟</p><span class="wait">بانتظار موظف</span><span class="count" aria-label="1 غير مقروءة">1</span></a></li>
-    <li><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع ريم"></label><a href="#conversation"><b>ريم</b><time>قبل <bdi>20</bdi> دقيقة</time><p>استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</p><span class="st">الوكيل</span></a></li>
-    <li><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع خالد"></label><a href="#conversation"><b>خالد</b><time>قبل ساعة</time><p>شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</p><span class="st">الوكيل</span></a></li>
-    <li><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع زائر"></label><a href="#conversation"><b>زائر</b><time>قبل ساعتين</time><p>عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</p><span class="st">الوكيل</span></a></li>
-    <li><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع العنود السبيعي"></label><a href="#conversation"><b>العنود السبيعي</b><time>أمس</time><p>يصلك الطلب في الرياض خلال يوم أو يومين.</p><span class="st">الوكيل</span></a></li>
-    <li><label class="pick"><input type="checkbox" aria-label="تحديد المحادثة مع أمل القحطاني"></label><a href="#conversation"><b>أمل القحطاني<span class="vip"><bdi>VIP</bdi></span></b><time>أمس</time><p>وصلتني العباية، شكرًا لكم</p><span class="st">أحد أعضاء الفريق</span></a></li>
-  </ul>
-</section>
-
-<section class="conv" id="conversation" aria-labelledby="ch">
-  <div class="conv-bg"></div>
-  <div class="ch">
-    <a class="ic back" href="#list" aria-label="العودة إلى المحادثات"><svg class="i" aria-hidden="true"><use href="#back"/></svg></a>
-    <div class="who">
-      <h2 id="ch">سارة</h2><span class="wait">بانتظار أحد من الفريق</span>
-      <button class="btn btn-t wide xl" type="button">إعادتها للوكيل</button>
-      <button class="btn btn-2 wide" type="button">إغلاق المحادثة</button>
-    </div>
-    <div class="acts" style="display:flex;gap:.25rem">
-      <button class="btn btn-1" type="button">تولّي المحادثة</button>
-      <details class="menu end"><summary class="ic" aria-label="المزيد من الإجراءات"><svg class="i" aria-hidden="true"><use href="#more"/></svg></summary>
-        <div>
-          <button class="narrow-xl" type="button"><svg class="i" aria-hidden="true"><use href="#bot"/></svg>إعادتها للوكيل</button>
-          <button class="narrow" type="button"><svg class="i" aria-hidden="true"><use href="#done"/></svg>إغلاق المحادثة</button>
-          <button type="button"><svg class="i" aria-hidden="true"><use href="#bolt"/></svg>تنفيذ إجراء سريع</button>
-          <button type="button"><svg class="i" aria-hidden="true"><use href="#tag"/></svg>تعديل الوسوم</button>
-          <button type="button"><svg class="i" aria-hidden="true"><use href="#user"/></svg>بيانات التواصل</button>
-          <hr>
-          <button type="button"><svg class="i" aria-hidden="true"><use href="#up"/></svg>تعامل جيد</button>
-          <button type="button"><svg class="i flip" aria-hidden="true"><use href="#up"/></svg>تعامل سيئ</button>
-        </div></details>
-    </div>
-  </div>
-
-  <div class="thread" role="log" aria-label="الرسائل" tabindex="0">
-    <div class="x">
-      <div><p class="ask">وصلني المقاس غلط، وأبي أرجّع القطعة.</p><p class="at"><time><bdi>10:57</bdi> ص</time></p>
-        <p class="reply">ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟</p><p class="at"><b>الوكيل</b> · <time><bdi>10:57</bdi> ص</time></p></div>
-      <aside class="note cust" aria-label="بيانات المحادثة">
-        <dl>
-          <div><dt class="vh">القناة</dt><dd>محادثة الموقع</dd><dd><button class="lnk" type="button">بيانات التواصل</button></dd></div>
-          <div><dt class="vh">الإسناد</dt><dd>غير مسندة</dd><dd><button class="lnk" type="button">إسنادها لي</button></dd></div>
-          <div><dt>الوسوم</dt><dd><button class="lnk" type="button">تعديل الوسوم</button></dd></div>
-        </dl>
-      </aside>
-    </div>
-    <div class="x">
-      <div><div class="ln"><p class="ask"><mark>سارة</mark>، رقم الطلب <mark><bdi>1042</bdi></mark>، وما استخدمته.</p><i class="lead"></i></div><p class="at"><time><bdi>10:58</bdi> ص</time></p></div>
-      <aside class="note from echo" aria-label="رسالة العميل">
-        <p class="t">رسالة العميل</p>
-        <p class="q"><mark>سارة</mark> · رقم الطلب <mark><bdi>1042</bdi></mark></p>
-      </aside>
-    </div>
-    <div class="x">
-      <div><p class="reply">شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من يقرّر الإرجاع. يمكنك طلب موظف.</p><p class="at"><b>الوكيل</b> · <time><bdi>10:58</bdi> ص</time></p></div>
-      <aside class="note judge">
-        <p class="t" id="judge">قيّم تعامل الذكاء الاصطناعي</p>
-        <div class="rate" role="group" aria-labelledby="judge">
-          <button type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#up"/></svg>تعامل جيد</button>
-          <button type="button" aria-pressed="false"><svg class="i flip" aria-hidden="true"><use href="#up"/></svg>تعامل سيئ</button>
+    <div class="app">
+      <header class="side">
+        <div class="row1">
+          <a class="brand" href="#"
+            ><svg aria-hidden="true"><use href="#mark" /></svg>بينون</a
+          ><button
+            class="ic slim-btn"
+            type="button"
+            aria-label="إظهار/إخفاء القائمة"
+            title="إظهار/إخفاء القائمة"
+          >
+            <svg class="i" aria-hidden="true"><use href="#panel" /></svg>
+          </button>
         </div>
-      </aside>
-    </div>
-    <div class="x hot">
-      <div><div class="ln"><p class="ask"><mark>أبي أكلم موظف</mark></p><i class="lead"></i></div><p class="at"><time><bdi>11:00</bdi> ص</time></p></div>
-      <aside class="note from" aria-label="حالة المحادثة">
-        <p class="t"><svg class="i" aria-hidden="true"><use href="#person"/></svg>بانتظار أحد من الفريق</p>
-        <p class="q">سارة · منذ <bdi>6</bdi> دقائق</p>
-      </aside>
-    </div>
-    <div class="x"><p class="ev">بانتظار رد الفريق. توقفت الردود الآلية.</p></div>
-    <div class="x">
-      <div class="memo">
-        <p class="t">ملاحظة داخلية</p>
-        <p class="q">الطلب <bdi>1042</bdi>: المقاس المطلوب متوفر. نعرض عليها الاستبدال.</p>
-        <p class="who">أحد أعضاء الفريق · <time><bdi>11:03</bdi> ص</time></p>
-      </div>
-    </div>
-  </div>
-
-  <form class="reply-box" onsubmit="return false">
-    <div class="box">
-      <label class="vh" for="msg">رد للعميل</label>
-      <textarea id="msg" rows="1" placeholder="اكتب ردك" aria-describedby="hint"></textarea>
-      <div class="tools">
-        <div role="group" aria-label="نوع الرسالة">
-          <button type="button" data-mode="reply" aria-pressed="true"><span>رد للعميل</span></button>
-          <button type="button" data-mode="note" aria-pressed="false"><span>ملاحظة داخلية</span></button>
+        <button class="ws" type="button" aria-label="مساحة العمل: متجر الريف">
+          <svg class="i" aria-hidden="true"><use href="#store" /></svg>متجر
+          الريف<svg class="i" aria-hidden="true"><use href="#down" /></svg>
+        </button>
+        <button class="go" type="button">
+          <svg class="i" aria-hidden="true"><use href="#search" /></svg>بحث<kbd
+            dir="ltr"
+            >Ctrl K</kbd
+          >
+        </button>
+        <nav aria-label="القائمة">
+          <ul>
+            <li>
+              <a href="#"
+                ><svg class="i" aria-hidden="true"><use href="#home" /></svg
+                >الرئيسية</a
+              >
+            </li>
+            <li>
+              <a href="#" aria-current="page"
+                ><svg class="i" aria-hidden="true"><use href="#inbox" /></svg
+                >صندوق الوارد<span class="count" aria-label="2 بانتظار موظف"
+                  >2</span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="i" aria-hidden="true"><use href="#user" /></svg
+                >العملاء</a
+              >
+              <ul>
+                <li><a href="#">جهات الاتصال</a></li>
+                <li><a href="#">العملاء المحتملون</a></li>
+                <li><a href="#">المواعيد</a></li>
+                <li><a href="#">المهام</a></li>
+              </ul>
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="i" aria-hidden="true"><use href="#bot" /></svg
+                >الوكلاء</a
+              >
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="i" aria-hidden="true"><use href="#chart" /></svg
+                >التحليلات</a
+              >
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="i" aria-hidden="true"><use href="#gear" /></svg
+                >الإعدادات</a
+              >
+            </li>
+          </ul>
+        </nav>
+        <div class="foot">
+          <button class="go" type="button">
+            <svg class="i" aria-hidden="true"><use href="#bell" /></svg
+            >الإشعارات
+          </button>
+          <button class="go" type="button">
+            <svg class="i" aria-hidden="true"><use href="#user" /></svg>الحساب
+          </button>
         </div>
-        <button class="ic slash" type="button" aria-label="الردود الجاهزة" title="الردود الجاهزة">/</button>
-        <button class="ic" type="button" aria-label="تنفيذ إجراء سريع" title="تنفيذ إجراء سريع"><svg class="i" aria-hidden="true"><use href="#bolt"/></svg></button>
-        <button class="btn btn-1" type="submit"><svg class="i" aria-hidden="true"><use href="#send"/></svg><span id="go">إرسال الرد</span></button>
-      </div>
+      </header>
+
+      <header class="top">
+        <button
+          class="ic slim-btn unslim"
+          type="button"
+          aria-label="إظهار/إخفاء القائمة"
+          title="إظهار/إخفاء القائمة"
+        >
+          <svg class="i" aria-hidden="true"><use href="#panel" /></svg>
+        </button>
+        <a class="brand" href="#" aria-label="بينون"
+          ><svg aria-hidden="true"><use href="#mark" /></svg
+          ><span>بينون</span></a
+        >
+        <button class="ws" type="button" aria-label="مساحة العمل: متجر الريف">
+          <span>متجر الريف</span
+          ><svg class="i" aria-hidden="true"><use href="#down" /></svg>
+        </button>
+        <nav class="tnav" aria-label="القائمة">
+          <a href="#">الرئيسية</a
+          ><a href="#" aria-current="page"
+            >صندوق الوارد<span class="count" aria-label="2 بانتظار موظف"
+              >2</span
+            ></a
+          >
+          <details class="menu">
+            <summary>
+              العملاء<svg class="i" aria-hidden="true">
+                <use href="#down" />
+              </svg>
+            </summary>
+            <div>
+              <a href="#">جهات الاتصال</a><a href="#">العملاء المحتملون</a
+              ><a href="#">المواعيد</a><a href="#">المهام</a>
+            </div>
+          </details>
+          <a href="#">الوكلاء</a><a href="#">التحليلات</a
+          ><a href="#">الإعدادات</a>
+        </nav>
+        <button class="ic" type="button" aria-label="بحث">
+          <svg class="i" aria-hidden="true"><use href="#search" /></svg>
+        </button>
+        <button class="ic" type="button" aria-label="الإشعارات">
+          <svg class="i" aria-hidden="true"><use href="#bell" /></svg>
+        </button>
+        <button class="ic acct" type="button" aria-label="الحساب">
+          <svg class="i" aria-hidden="true"><use href="#user" /></svg>
+        </button>
+        <details class="menu end fold">
+          <summary class="ic" aria-label="القائمة">
+            <svg class="i" aria-hidden="true"><use href="#menu" /></svg>
+          </summary>
+          <div>
+            <a href="#">الرئيسية</a
+            ><a href="#list" aria-current="page"
+              >صندوق الوارد<span class="count">2</span></a
+            ><a href="#">جهات الاتصال</a><a href="#">العملاء المحتملون</a
+            ><a href="#">المواعيد</a><a href="#">المهام</a
+            ><a href="#">الوكلاء</a><a href="#">التحليلات</a
+            ><a href="#">الإعدادات</a><a class="acct" href="#">الحساب</a>
+          </div>
+        </details>
+      </header>
+
+      <main>
+        <h1 class="vh">صندوق الوارد</h1>
+        <section class="list" id="list" aria-labelledby="lh">
+          <div class="lh">
+            <div>
+              <h2 id="lh">صندوق الوارد</h2>
+              <button
+                class="btn btn-t"
+                id="pick"
+                type="button"
+                aria-pressed="false"
+              >
+                تحديد</button
+              ><button
+                class="ic"
+                type="button"
+                aria-label="إعدادات صندوق الوارد"
+                title="إعدادات صندوق الوارد"
+              >
+                <svg class="i" aria-hidden="true"><use href="#gear" /></svg>
+              </button>
+            </div>
+            <div>
+              <button class="pill w" type="button" aria-pressed="false">
+                بانتظار موظف <bdi>(2)</bdi>
+              </button>
+              <details class="menu">
+                <summary class="pill">
+                  كل المفتوحة <bdi>(7)</bdi
+                  ><svg class="i" aria-hidden="true"><use href="#down" /></svg>
+                </summary>
+                <div>
+                  <a href="#">بانتظار موظف<span class="r">2</span></a
+                  ><a href="#" aria-current="true"
+                    >كل المفتوحة<span class="r">7</span></a
+                  ><a href="#">المسندة لي<span class="r">1</span></a
+                  ><a href="#">غير مسندة<span class="r">6</span></a
+                  ><a href="#">المغلقة<span class="r">10</span></a>
+                </div>
+              </details>
+            </div>
+            <div>
+              <label class="find"
+                ><span class="vh">البحث في المحادثات</span
+                ><svg class="i" aria-hidden="true"><use href="#search" /></svg
+                ><input type="search" placeholder="ابحث في المحادثات"
+              /></label>
+              <span class="pick-tag"
+                ><select class="tags" aria-label="تصفية حسب الوسم">
+                  <option>كل الوسوم</option>
+                  <option>VIP</option></select
+                ><svg class="i" aria-hidden="true"><use href="#down" /></svg
+              ></span>
+            </div>
+            <div class="bulk">
+              <span id="n" role="status">المحدد: 0</span
+              ><button
+                class="btn btn-2"
+                type="button"
+                style="margin-inline-start: auto"
+              >
+                إغلاق المحادثة
+              </button>
+            </div>
+          </div>
+          <ul class="rows" aria-label="المحادثات">
+            <li class="hot on">
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع سارة" /></label
+              ><a href="#conversation" aria-current="true"
+                ><b>سارة</b><time>قبل <bdi>6</bdi> دقائق</time>
+                <p>أبي أكلم موظف</p>
+                <span class="wait">بانتظار موظف</span></a
+              >
+            </li>
+            <li class="hot">
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع هيفاء الدوسري" /></label
+              ><a href="#conversation"
+                ><b>هيفاء الدوسري</b><time>قبل <bdi>3</bdi> دقائق</time>
+                <p>ممكن أحد من الفريق يتأكد لي من طول العباية؟</p>
+                <span class="wait">بانتظار موظف</span
+                ><span class="count" aria-label="1 غير مقروءة">1</span></a
+              >
+            </li>
+            <li>
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع ريم" /></label
+              ><a href="#conversation"
+                ><b>ريم</b><time>قبل <bdi>20</bdi> دقيقة</time>
+                <p>استلمنا طلب موعدك، وسيؤكد لك الفريق الوقت.</p>
+                <span class="st">الوكيل</span></a
+              >
+            </li>
+            <li>
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع خالد" /></label
+              ><a href="#conversation"
+                ><b>خالد</b><time>قبل ساعة</time>
+                <p>شكرًا لك، وصلتنا بياناتك وسيتواصل معك فريقنا.</p>
+                <span class="st">الوكيل</span></a
+              >
+            </li>
+            <li>
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع زائر" /></label
+              ><a href="#conversation"
+                ><b>زائر</b><time>قبل ساعتين</time>
+                <p>عذرًا، لم أجد معلومة موثّقة عن ذلك في المصادر المتاحة.</p>
+                <span class="st">الوكيل</span></a
+              >
+            </li>
+            <li>
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع العنود السبيعي" /></label
+              ><a href="#conversation"
+                ><b>العنود السبيعي</b><time>أمس</time>
+                <p>يصلك الطلب في الرياض خلال يوم أو يومين.</p>
+                <span class="st">الوكيل</span></a
+              >
+            </li>
+            <li>
+              <label class="pick"
+                ><input
+                  type="checkbox"
+                  aria-label="تحديد المحادثة مع أمل القحطاني" /></label
+              ><a href="#conversation"
+                ><b
+                  >أمل القحطاني<span class="vip"><bdi>VIP</bdi></span></b
+                ><time>أمس</time>
+                <p>وصلتني العباية، شكرًا لكم</p>
+                <span class="st">أحد أعضاء الفريق</span></a
+              >
+            </li>
+          </ul>
+        </section>
+
+        <section class="conv" id="conversation" aria-labelledby="ch">
+          <div class="conv-bg"></div>
+          <div class="ch">
+            <a class="ic back" href="#list" aria-label="العودة إلى المحادثات"
+              ><svg class="i" aria-hidden="true"><use href="#back" /></svg
+            ></a>
+            <div class="who">
+              <h2 id="ch">سارة</h2>
+              <span class="wait">بانتظار أحد من الفريق</span>
+              <button class="btn btn-t wide xl" type="button">
+                إعادتها للوكيل
+              </button>
+              <button class="btn btn-2 wide" type="button">
+                إغلاق المحادثة
+              </button>
+            </div>
+            <div class="acts" style="display: flex; gap: 0.25rem">
+              <button class="btn btn-1" type="button">تولّي المحادثة</button>
+              <details class="menu end">
+                <summary class="ic" aria-label="المزيد من الإجراءات">
+                  <svg class="i" aria-hidden="true"><use href="#more" /></svg>
+                </summary>
+                <div>
+                  <button class="narrow-xl" type="button">
+                    <svg class="i" aria-hidden="true"><use href="#bot" /></svg
+                    >إعادتها للوكيل
+                  </button>
+                  <button class="narrow" type="button">
+                    <svg class="i" aria-hidden="true"><use href="#done" /></svg
+                    >إغلاق المحادثة
+                  </button>
+                  <button type="button">
+                    <svg class="i" aria-hidden="true"><use href="#bolt" /></svg
+                    >تنفيذ إجراء سريع
+                  </button>
+                  <button type="button">
+                    <svg class="i" aria-hidden="true"><use href="#tag" /></svg
+                    >تعديل الوسوم
+                  </button>
+                  <button type="button">
+                    <svg class="i" aria-hidden="true"><use href="#user" /></svg
+                    >بيانات التواصل
+                  </button>
+                  <hr />
+                  <button type="button">
+                    <svg class="i" aria-hidden="true"><use href="#up" /></svg
+                    >تعامل جيد
+                  </button>
+                  <button type="button">
+                    <svg class="i flip" aria-hidden="true">
+                      <use href="#up" /></svg
+                    >تعامل سيئ
+                  </button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="thread" role="log" aria-label="الرسائل" tabindex="0">
+            <div class="x">
+              <div>
+                <p class="ask">وصلني المقاس غلط، وأبي أرجّع القطعة.</p>
+                <p class="at">
+                  <time><bdi>10:57</bdi> ص</time>
+                </p>
+                <p class="reply">
+                  ما اسمك ورقم الطلب؟ وهل المنتج بحالته الأصلية؟
+                </p>
+                <p class="at">
+                  <b>الوكيل</b> · <time><bdi>10:57</bdi> ص</time>
+                </p>
+              </div>
+              <aside class="note cust" aria-label="بيانات المحادثة">
+                <dl>
+                  <div>
+                    <dt class="vh">القناة</dt>
+                    <dd>محادثة الموقع</dd>
+                    <dd>
+                      <button class="lnk" type="button">بيانات التواصل</button>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="vh">الإسناد</dt>
+                    <dd>غير مسندة</dd>
+                    <dd>
+                      <button class="lnk" type="button">إسنادها لي</button>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>الوسوم</dt>
+                    <dd>
+                      <button class="lnk" type="button">تعديل الوسوم</button>
+                    </dd>
+                  </div>
+                </dl>
+              </aside>
+            </div>
+            <div class="x">
+              <div>
+                <div class="ln">
+                  <p class="ask">
+                    <mark>سارة</mark>، رقم الطلب <mark><bdi>1042</bdi></mark
+                    >، وما استخدمته.
+                  </p>
+                  <i class="lead"></i>
+                </div>
+                <p class="at">
+                  <time><bdi>10:58</bdi> ص</time>
+                </p>
+              </div>
+              <aside class="note from echo" aria-label="رسالة العميل">
+                <p class="t">رسالة العميل</p>
+                <p class="q">
+                  <mark>سارة</mark> · رقم الطلب <mark><bdi>1042</bdi></mark>
+                </p>
+              </aside>
+            </div>
+            <div class="x">
+              <div>
+                <p class="reply">
+                  شكرًا لك. التفاصيل محفوظة في هذه المحادثة، وفريق المتجر هو من
+                  يقرّر الإرجاع. يمكنك طلب موظف.
+                </p>
+                <p class="at">
+                  <b>الوكيل</b> · <time><bdi>10:58</bdi> ص</time>
+                </p>
+              </div>
+              <aside class="note judge">
+                <p class="t" id="judge">قيّم تعامل الذكاء الاصطناعي</p>
+                <div class="rate" role="group" aria-labelledby="judge">
+                  <button type="button" aria-pressed="false">
+                    <svg class="i" aria-hidden="true"><use href="#up" /></svg
+                    >تعامل جيد
+                  </button>
+                  <button type="button" aria-pressed="false">
+                    <svg class="i flip" aria-hidden="true">
+                      <use href="#up" /></svg
+                    >تعامل سيئ
+                  </button>
+                </div>
+              </aside>
+            </div>
+            <div class="x hot">
+              <div>
+                <div class="ln">
+                  <p class="ask"><mark>أبي أكلم موظف</mark></p>
+                  <i class="lead"></i>
+                </div>
+                <p class="at">
+                  <time><bdi>11:00</bdi> ص</time>
+                </p>
+              </div>
+              <aside class="note from" aria-label="حالة المحادثة">
+                <p class="t">
+                  <svg class="i" aria-hidden="true"><use href="#person" /></svg
+                  >بانتظار أحد من الفريق
+                </p>
+                <p class="q">سارة · منذ <bdi>6</bdi> دقائق</p>
+              </aside>
+            </div>
+            <div class="x">
+              <p class="ev">بانتظار رد الفريق. توقفت الردود الآلية.</p>
+            </div>
+            <div class="x">
+              <div class="memo">
+                <p class="t">ملاحظة داخلية</p>
+                <p class="q">
+                  الطلب <bdi>1042</bdi>: المقاس المطلوب متوفر. نعرض عليها
+                  الاستبدال.
+                </p>
+                <p class="who">
+                  أحد أعضاء الفريق · <time><bdi>11:03</bdi> ص</time>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <form class="reply-box" onsubmit="return false;">
+            <div class="box">
+              <label class="vh" for="msg">رد للعميل</label>
+              <textarea
+                id="msg"
+                rows="1"
+                placeholder="اكتب ردك"
+                aria-describedby="hint"
+              ></textarea>
+              <div class="tools">
+                <div role="group" aria-label="نوع الرسالة">
+                  <button type="button" data-mode="reply" aria-pressed="true">
+                    <span>رد للعميل</span>
+                  </button>
+                  <button type="button" data-mode="note" aria-pressed="false">
+                    <span>ملاحظة داخلية</span>
+                  </button>
+                </div>
+                <button
+                  class="ic slash"
+                  type="button"
+                  aria-label="الردود الجاهزة"
+                  title="الردود الجاهزة"
+                >
+                  /
+                </button>
+                <button
+                  class="ic"
+                  type="button"
+                  aria-label="تنفيذ إجراء سريع"
+                  title="تنفيذ إجراء سريع"
+                >
+                  <svg class="i" aria-hidden="true"><use href="#bolt" /></svg>
+                </button>
+                <button class="btn btn-1" type="submit">
+                  <svg class="i" aria-hidden="true"><use href="#send" /></svg
+                  ><span id="go">إرسال الرد</span>
+                </button>
+              </div>
+            </div>
+            <p class="hint" id="hint">عند الإرسال تتولّى المحادثة.</p>
+          </form>
+        </section>
+      </main>
     </div>
-    <p class="hint" id="hint">عند الإرسال تتولّى المحادثة.</p>
-  </form>
-</section>
-</main>
-</div>
-<script>
-const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const text = { reply: ["اكتب ردك", "إرسال الرد", "عند الإرسال تتولّى المحادثة.", "رد للعميل"], note: ["اكتب ملاحظة لفريقك", "حفظ الملاحظة", "يراها فريقك فقط.", "ملاحظة داخلية"] };
-$$("[data-mode]").forEach((b) => b.onclick = () => {
-  $$("[data-mode]").forEach((o) => o.setAttribute("aria-pressed", o === b));
-  [$("#msg").placeholder, $("#go").textContent, $("#hint").textContent, $("label[for=msg]").textContent] = text[b.dataset.mode];
-  $("#msg").focus();
-});
-$$(".rate button").forEach((b) => b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; $$(".rate button").forEach((o) => o.setAttribute("aria-pressed", o === b && on)); });
-$("#pick").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", $(".list").classList.toggle("sel"));
-$$(".slim-btn").forEach((b) => b.onclick = () => $(".app").classList.toggle("slim"));
-$(".rows").onchange = () => $("#n").textContent = "المحدد: " + $$(".pick input:checked").length;
-$(".thread").scrollTop = 1e6;
-addEventListener("click", (e) => $$("details.menu[open]").forEach((d) => d.contains(e.target) || (d.open = false)));
-addEventListener("keydown", (e) => e.key === "Escape" && $$("details.menu[open]").forEach((d) => { d.open = false; $("summary", d).focus(); }));
-</script>
-</body>
+    <script>
+      const $ = (s, r = document) => r.querySelector(s),
+        $$ = (s, r = document) => [...r.querySelectorAll(s)];
+      const text = {
+        reply: [
+          "اكتب ردك",
+          "إرسال الرد",
+          "عند الإرسال تتولّى المحادثة.",
+          "رد للعميل",
+        ],
+        note: [
+          "اكتب ملاحظة لفريقك",
+          "حفظ الملاحظة",
+          "يراها فريقك فقط.",
+          "ملاحظة داخلية",
+        ],
+      };
+      $$("[data-mode]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            $$("[data-mode]").forEach((o) =>
+              o.setAttribute("aria-pressed", o === b),
+            );
+            [
+              $("#msg").placeholder,
+              $("#go").textContent,
+              $("#hint").textContent,
+              $("label[for=msg]").textContent,
+            ] = text[b.dataset.mode];
+            $("#msg").focus();
+          }),
+      );
+      $$(".rate button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            const on = b.getAttribute("aria-pressed") !== "true";
+            $$(".rate button").forEach((o) =>
+              o.setAttribute("aria-pressed", o === b && on),
+            );
+          }),
+      );
+      $("#pick").onclick = (e) =>
+        e.currentTarget.setAttribute(
+          "aria-pressed",
+          $(".list").classList.toggle("sel"),
+        );
+      $$(".slim-btn").forEach(
+        (b) => (b.onclick = () => $(".app").classList.toggle("slim")),
+      );
+      $(".rows").onchange = () =>
+        ($("#n").textContent = "المحدد: " + $$(".pick input:checked").length);
+      $(".thread").scrollTop = 1e6;
+      addEventListener("click", (e) =>
+        $$("details.menu[open]").forEach(
+          (d) => d.contains(e.target) || (d.open = false),
+        ),
+      );
+      addEventListener(
+        "keydown",
+        (e) =>
+          e.key === "Escape" &&
+          $$("details.menu[open]").forEach((d) => {
+            d.open = false;
+            $("summary", d).focus();
+          }),
+      );
+    </script>
+  </body>
 </html>
