@@ -2118,6 +2118,17 @@
           "rejected": "Not sent: Meta rejected this message.",
           "generic": "Meta could not deliver this message."
         }
+      },
+      "email": {
+        "confirmDescription": "The mail server never confirmed this email, so the customer may already have it. Sending again could deliver it twice.",
+        "reasons": {
+          "refused": "Not sent: the mail server refused this email. Try again shortly.",
+          "unconfirmed": "The mail server did not confirm this email. Check before sending again.",
+          "connection": "Not sent: this email inbox is disabled or disconnected.",
+          "noRecipient": "Not sent: this conversation has no customer email to reply to.",
+          "stale": "Not sent: this reply was saved but never emailed.",
+          "generic": "This email could not be sent."
+        }
       }
     },
     "emailDraft": {

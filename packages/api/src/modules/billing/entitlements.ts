@@ -29,6 +29,7 @@ import {
   agent,
   aiCostEvent,
   conversation,
+  deletedUsage,
   message,
   paymentAttempt,
   subscription,
@@ -37,6 +38,7 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { marginPeriod } from "../admin/margins/calc";
 import { DEMO_WORKSPACE_ENTITLEMENTS, isDemoWorkspace } from "../demo/config";
 import { countActiveCredits } from "./credits";
 import { workspaceStorageBytes } from "./storage-usage";
@@ -52,8 +54,10 @@ export const TRIAL_ENDED_NOTICE =
 
 export interface WorkspaceQuotaUsage {
   agentsCount: number;
-  /** AI credits used this UTC month (see `countMonthlyAgentCredits`). */
+  /** AI credits used this UTC month (see `countMonthlyUsage`). */
   monthlyMessagesUsed: number;
+  /** Conversations the AI answered this UTC month. */
+  monthlyConversationsUsed: number;
   storageBytesUsed: number;
 }
 
@@ -231,25 +235,53 @@ export const replyCredits = sql`CASE
   ELSE 1
 END`;
 
+export interface MonthlyUsage {
+  /**
+   * AI credits: every agent message (all channels, playground included),
+   * weighted by its credit multiplier, except stored quota-exceeded notices,
+   * which are not AI replies.
+   */
+  credits: number;
+  /**
+   * Conversations the AI answered. Model replies only (as Home counts them):
+   * static out-of-hours, handoff, order-status and quota notices do not count.
+   */
+  conversations: number;
+  /** Whether the `conversationId` asked about is one of `conversations`. */
+  isCounted: boolean;
+}
+
 /**
- * Credits counted against the monthly limit: every agent message in the
- * workspace (all channels, playground included) this UTC calendar month,
- * each weighted by its credit multiplier, except stored quota-exceeded
- * notices, which are not AI replies.
+ * What the workspace used in the UTC calendar month of `now`: the one count
+ * behind the quota, the billing page and the quota emails. Usage of deleted
+ * content is included (`deleted_usage`, issue #1026), read in the same
+ * statement so that a concurrent delete is neither missed nor counted twice.
  */
-export async function countMonthlyAgentCredits(
+export async function countMonthlyUsage(
   workspaceId: string,
   now: Date = new Date(),
-): Promise<number> {
-  const monthStart = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
-  );
-  const monthEnd = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
-  );
+  conversationId?: string,
+): Promise<MonthlyUsage> {
+  const { start, end } = utcMonthBounds(now);
+  const isModelReply = sql`jsonb_typeof(${message.metadata}->'creditMultiplier') = 'number'`;
+  const deleted = (
+    column: typeof deletedUsage.credits | typeof deletedUsage.conversations,
+  ) =>
+    sql`(SELECT COALESCE(SUM(${column}), 0) FROM ${deletedUsage} WHERE ${and(
+      eq(deletedUsage.workspaceId, workspaceId),
+      eq(deletedUsage.period, marginPeriod(now)),
+    )})`;
   const [row] = await db
     .select({
-      credits: sql<number>`COALESCE(CEIL(SUM(${replyCredits})), 0)::int`,
+      credits: sql<number>`CEIL(COALESCE(SUM(${replyCredits}) FILTER (
+        WHERE (${message.metadata}->>'quotaExceeded') IS DISTINCT FROM 'true'
+      ), 0) + ${deleted(deletedUsage.credits)})::int`,
+      conversations: sql<number>`(COUNT(DISTINCT ${message.conversationId}) FILTER (
+        WHERE ${isModelReply}
+      ) + ${deleted(deletedUsage.conversations)})::int`,
+      isCounted: conversationId
+        ? sql<boolean>`COALESCE(BOOL_OR(${message.conversationId} = ${conversationId} AND ${isModelReply}), false)`
+        : sql<boolean>`false`,
     })
     .from(message)
     .innerJoin(conversation, eq(conversation.id, message.conversationId))
@@ -257,12 +289,19 @@ export async function countMonthlyAgentCredits(
       and(
         eq(conversation.workspaceId, workspaceId),
         eq(message.senderType, "agent"),
-        gte(message.createdAt, monthStart),
-        lt(message.createdAt, monthEnd),
-        sql`(${message.metadata}->>'quotaExceeded') IS DISTINCT FROM 'true'`,
+        gte(message.createdAt, start),
+        lt(message.createdAt, end),
       ),
     );
-  return row?.credits ?? 0;
+  return row ?? { credits: 0, conversations: 0, isCounted: false };
+}
+
+/** The credits of `countMonthlyUsage`. */
+export async function countMonthlyAgentCredits(
+  workspaceId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  return (await countMonthlyUsage(workspaceId, now)).credits;
 }
 
 /**
@@ -286,60 +325,21 @@ export async function getWorkspaceQuotaUsage(
   workspaceId: string,
   now: Date = new Date(),
 ): Promise<WorkspaceQuotaUsage> {
-  const [[agentAgg], monthlyMessagesUsed, storageBytesUsed] = await Promise.all(
-    [
-      db
-        .select({ count: sql<number>`COUNT(*)::int` })
-        .from(agent)
-        .where(eq(agent.workspaceId, workspaceId)),
-      countMonthlyAgentCredits(workspaceId, now),
-      workspaceStorageBytes(workspaceId),
-    ],
-  );
+  const [[agentAgg], monthly, storageBytesUsed] = await Promise.all([
+    db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(agent)
+      .where(eq(agent.workspaceId, workspaceId)),
+    countMonthlyUsage(workspaceId, now),
+    workspaceStorageBytes(workspaceId),
+  ]);
 
   return {
     agentsCount: agentAgg?.count ?? 0,
-    monthlyMessagesUsed,
+    monthlyMessagesUsed: monthly.credits,
+    monthlyConversationsUsed: monthly.conversations,
     storageBytesUsed,
   };
-}
-
-/**
- * Conversations the AI answered this UTC month (model replies), and
- * whether `conversationId` is one of them: the plan's conversation quota.
- */
-export async function countMonthlyConversations(
-  workspaceId: string,
-  now: Date = new Date(),
-  conversationId?: string,
-): Promise<{ used: number; isCounted: boolean }> {
-  const monthStart = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
-  );
-  const monthEnd = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
-  );
-  const [row] = await db
-    .select({
-      used: sql<number>`COUNT(DISTINCT ${message.conversationId})::int`,
-      isCounted: conversationId
-        ? sql<boolean>`COALESCE(BOOL_OR(${message.conversationId} = ${conversationId}), false)`
-        : sql<boolean>`false`,
-    })
-    .from(message)
-    .innerJoin(conversation, eq(conversation.id, message.conversationId))
-    .where(
-      and(
-        eq(conversation.workspaceId, workspaceId),
-        eq(message.senderType, "agent"),
-        gte(message.createdAt, monthStart),
-        lt(message.createdAt, monthEnd),
-        // Model replies only (as Home counts them): static out-of-hours,
-        // handoff, order-status and quota notices are not AI answers.
-        sql`jsonb_typeof(${message.metadata}->'creditMultiplier') = 'number'`,
-      ),
-    );
-  return { used: row?.used ?? 0, isCounted: row?.isCounted ?? false };
 }
 
 /**
@@ -355,23 +355,19 @@ export async function checkWorkspaceChatQuota(
   now: Date = new Date(),
   conversationId?: string,
 ) {
-  const [{ plan, limits, trial }, usage, credits, conversations] =
-    await Promise.all([
-      resolveWorkspaceEntitlements(workspaceId, now),
-      getWorkspaceQuotaUsage(workspaceId, now),
-      countActiveCredits(workspaceId, now),
-      countMonthlyConversations(workspaceId, now, conversationId),
-    ]);
+  const [{ plan, limits, trial }, usage, credits] = await Promise.all([
+    resolveWorkspaceEntitlements(workspaceId, now),
+    countMonthlyUsage(workspaceId, now, conversationId),
+    countActiveCredits(workspaceId, now),
+  ]);
   const planLimit = overrideMonthlyLimit ?? limits.maxMonthlyMessages;
   // Purchased credits (#412) are spent only after the plan allowance: they
   // extend it while unexpired, so the turn is allowed below their sum.
   const limit = planLimit + credits;
   const conversationLimit = limits.maxMonthlyConversations;
   const isConversationAllowed =
-    credits > 0 ||
-    conversations.isCounted ||
-    conversations.used < conversationLimit;
-  const isWithinMessageLimit = usage.monthlyMessagesUsed < limit;
+    credits > 0 || usage.isCounted || usage.conversations < conversationLimit;
+  const isWithinMessageLimit = usage.credits < limit;
   const allowed = isWithinMessageLimit && isConversationAllowed;
   const hasTrialEnded =
     trial !== null && !trial.isActive && plan === BillingPlan.FREE;
@@ -381,11 +377,11 @@ export async function checkWorkspaceChatQuota(
     /** The credit ceiling alone: AI use that opens no conversation. */
     isWithinMessageLimit,
     plan,
-    used: usage.monthlyMessagesUsed,
+    used: usage.credits,
     limit,
     planLimit,
     credits,
-    conversationsUsed: conversations.used,
+    conversationsUsed: usage.conversations,
     conversationLimit,
     trialEndsAt: trial?.endsAt.toISOString() ?? null,
     notice: hasTrialEnded

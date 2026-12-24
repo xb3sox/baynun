@@ -45,8 +45,8 @@ export const strategy = {
   track: (event, properties) => {
     whenPostHogReady((posthog) => posthog.capture(event, properties));
   },
-  identify: (userId, traits) => {
-    identifyPostHog({ id: userId, traits });
+  identify: (userId) => {
+    identifyPostHog(userId);
   },
   reset: () => {
     identifyPostHog(null);

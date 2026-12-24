@@ -1,7 +1,8 @@
+import { postHogPrivacyOptions } from "@workspace/shared/telemetry";
+
 import { env } from "./env";
 
-import type { AllowedPropertyValues } from "@workspace/analytics";
-import type { PostHog } from "posthog-js";
+import type { PostHog, PostHogConfig } from "posthog-js";
 
 /**
  * posthog-js is fetched only after the visitor grants measurement consent (the
@@ -15,23 +16,17 @@ let initScheduled = false;
 let isConsented = false;
 const pendingReadyCallbacks: Array<(posthog: PostHog) => void> = [];
 
-interface Identity {
-  id: string;
-  traits?: Record<string, AllowedPropertyValues>;
-}
-/** Latest identity call made before PostHog was ready; null means reset. */
-let pendingIdentity: Identity | null | undefined;
+/** Latest user id set before PostHog was ready; null means reset. */
+let pendingUserId: string | null | undefined;
 
-const getInitOptions = () => ({
-  api_host: env.NEXT_PUBLIC_POSTHOG_HOST,
-  person_profiles: "always" as const,
-  capture_pageview: false,
-  autocapture: false,
-  disable_external_dependency_loading: true,
-  disable_session_recording: true,
-  opt_out_capturing_by_default: true,
-  opt_out_persistence_by_default: true,
-});
+const getInitOptions = () =>
+  ({
+    ...postHogPrivacyOptions,
+    api_host: env.NEXT_PUBLIC_POSTHOG_HOST,
+    person_profiles: "always",
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true,
+  }) satisfies Partial<PostHogConfig>;
 
 const isReady = (posthog: PostHog | undefined): posthog is PostHog =>
   isConsented && posthog?.__loaded === true;
@@ -42,12 +37,12 @@ const onReady = (posthog: PostHog) => {
     posthog.opt_in_capturing();
   }
 
-  if (pendingIdentity === null) {
+  if (pendingUserId === null) {
     resetPostHog();
-  } else if (pendingIdentity) {
-    posthog.identify(pendingIdentity.id, pendingIdentity.traits);
+  } else if (pendingUserId) {
+    posthog.identify(pendingUserId);
   }
-  pendingIdentity = undefined;
+  pendingUserId = undefined;
 
   for (const callback of pendingReadyCallbacks.splice(0)) {
     callback(posthog);
@@ -123,16 +118,19 @@ export const resetPostHog = () => {
   }
 };
 
-/** Identifies (or resets, with null) now, or once PostHog is ready. */
-export const identifyPostHog = (identity: Identity | null) => {
+/**
+ * Identifies (or resets, with null) now, or once PostHog is ready. By id
+ * only: names and emails stay out of PostHog.
+ */
+export const identifyPostHog = (userId: string | null) => {
   if (!isReady(client)) {
-    pendingIdentity = identity;
+    pendingUserId = userId;
     return;
   }
 
-  pendingIdentity = undefined;
-  if (identity) {
-    client.identify(identity.id, identity.traits);
+  pendingUserId = undefined;
+  if (userId) {
+    client.identify(userId);
   } else {
     resetPostHog();
   }

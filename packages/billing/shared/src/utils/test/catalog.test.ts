@@ -73,6 +73,12 @@ describe("SAR catalog (#350)", () => {
     expect(PLAN_ENTITLEMENTS[BillingPlan.GROWTH].allowHidePoweredBy).toBe(true);
   });
 
+  it("grants appointment requests on every plan (#1032)", () => {
+    for (const plan of Object.values(BillingPlan)) {
+      expect(Object.values(FEATURES[plan])).toContain("APPOINTMENTS");
+    }
+  });
+
   it("gives a 14-day trial of the top plan", () => {
     expect(TRIAL_DAYS).toBe(14);
     expect(TRIAL_PLAN).toBe(BillingPlan.GROWTH);
