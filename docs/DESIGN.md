@@ -85,7 +85,8 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 - `font-heading` reads `--heading-face`, which names the real faces first, so the
   next/font Arial fallback does not draw Arabic headings.
 - `--font-sans` is a stack. Arabic pages lead with Plex, other languages with
-  Commissioner, and each keeps the other next.
+  Commissioner, and each keeps the other next. Digits on Arabic pages still draw
+  in Plex until #1056; the guide asks for Commissioner (BRAND.md §4.2).
 - `[dir="rtl"]` resets `letter-spacing` to 0 and overrides `tracking-*`. Left-to-right
   islands such as phone and code fields keep theirs.
 - `text-2xs` and `text-3xs` are older sizes below the brand minimum. Do not use them in
