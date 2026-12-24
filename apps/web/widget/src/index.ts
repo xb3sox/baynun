@@ -108,6 +108,9 @@ const COUNTER_FROM = 3600;
 const POLL_MIN_MS = 5000;
 /** A closed chat waiting on a person asks at most once a minute (#1025). */
 const CLOSED_POLL_MAX_MS = 60_000;
+/** After this long on one page, the closed chat asks every 5 minutes. */
+const LONG_WAIT_MS = 3_600_000;
+const LONG_WAIT_POLL_MS = 300_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 declare global {
@@ -256,6 +259,9 @@ function boot() {
     let expired = false;
     let historyLoaded = false;
     let pollDelay = POLL_MIN_MS;
+    let pollingSince = 0;
+    /** Times the chat was opened: an older count is out of date. */
+    let opens = 0;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     /** Staff replies the visitor has not seen, marked on the closed launcher. */
     let unread = 0;
@@ -684,6 +690,7 @@ function boot() {
     function open() {
       if (!built) build();
       isOpen = true;
+      opens += 1;
       panel.hidden = false;
       panel.setAttribute("aria-modal", String(isSmall()));
       root.classList.add("open");
@@ -1158,7 +1165,10 @@ function boot() {
 
     function schedulePoll(reset = false) {
       clearTimeout(pollTimer);
-      if (reset) pollDelay = POLL_MIN_MS;
+      if (reset) {
+        pollDelay = POLL_MIN_MS;
+        pollingSince = Date.now();
+      }
       if (!session || document.hidden) return;
       if (!isOpen) {
         if (watching) pollTimer = setTimeout(() => void peek(), pollDelay);
@@ -1182,6 +1192,7 @@ function boot() {
     async function peek() {
       const current = liveSession();
       if (!current || !navigator.onLine) return;
+      const openedAt = opens;
       const statusAt = statusClock.readStarted();
       try {
         const { code, data } = await withDeadline(
@@ -1207,7 +1218,7 @@ function boot() {
           },
         );
         // Opened, or another conversation or user, while this was in flight.
-        if (isOpen || session?.token !== current.token) return;
+        if (opens !== openedAt || session?.token !== current.token) return;
         if (data && statusClock.isCurrent(statusAt)) {
           handling = handlingOf(data.status);
           watching = handling === "waiting" || handling === "human";
@@ -1220,13 +1231,20 @@ function boot() {
       } catch {
         // Offline or too slow: try again later.
       }
-      if (isOpen) return;
-      pollDelay = Math.min(pollDelay * 1.5, CLOSED_POLL_MAX_MS);
+      if (opens !== openedAt) return;
+      pollDelay =
+        Date.now() - pollingSince > LONG_WAIT_MS
+          ? LONG_WAIT_POLL_MS
+          : Math.min(pollDelay * 1.5, CLOSED_POLL_MAX_MS);
       schedulePoll();
     }
 
     schedulePoll(true);
-    document.addEventListener("visibilitychange", () => schedulePoll(true));
+    document.addEventListener("visibilitychange", () => {
+      // Back on the tab: ask once, as after a page load.
+      if (!document.hidden) watching = !!session;
+      schedulePoll(true);
+    });
     window.addEventListener("online", () => {
       updateBanner();
       schedulePoll(true);

@@ -24,6 +24,8 @@ async function stubConversation(page: Page, lang: "ar" | "en" = "en") {
     /** Staff replies not loaded by the visitor yet. */
     unseen: 0,
     counts: 0,
+    /** Holds a count's answer until it resolves. */
+    hold: undefined as Promise<void> | undefined,
     /** Query strings of the full reads. */
     reads: [] as string[],
   };
@@ -40,10 +42,9 @@ async function stubConversation(page: Page, lang: "ar" | "en" = "en") {
       }
       if (url.pathname.endsWith("/unread")) {
         server.counts += 1;
-        await route.fulfill({
-          headers: CORS,
-          json: { status: server.status, unread: server.unseen },
-        });
+        const json = { status: server.status, unread: server.unseen };
+        await server.hold;
+        await route.fulfill({ headers: CORS, json });
         return true;
       }
       if (!url.pathname.endsWith("/messages")) return false;
@@ -76,6 +77,12 @@ async function stubConversation(page: Page, lang: "ar" | "en" = "en") {
     },
   };
 }
+
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
 
 const tick = async (page: Page, ms: number) => {
   // In steps, so each poll's answer lands before the next timer.
@@ -184,11 +191,82 @@ test("a closed chat asks once when the AI answers, and backs off while a person 
   expect(server.counts).toBeLessThan(20);
 
   // A hidden tab asks nothing.
-  await page.evaluate(() => {
-    Object.defineProperty(document, "hidden", { value: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
+  await setHidden(page, true);
   server.counts = 0;
   await tick(page, 5 * 60_000);
   expect(server.counts).toBe(0);
+});
+
+/** A visitor with a conversation and the chat closed, on a held clock. */
+async function closedChat(page: Page) {
+  const stub = await stubConversation(page);
+  await page.clock.install();
+  await page.goto(SITE);
+  await page.clock.runFor(3000);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await sendMessage(page, "hello");
+  await expect(
+    page.getByRole("button", { name: "Talk to a person" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  return stub;
+}
+
+test("a count asked for before the chat was opened does not mark it again", async ({
+  page,
+}) => {
+  const { server, staffReply } = await closedChat(page);
+  staffReply();
+  const late: { answer?: () => void } = {};
+  server.hold = new Promise((resolve) => {
+    late.answer = resolve;
+  });
+  const answered = page.waitForResponse((res) => res.url().endsWith("/unread"));
+  await page.clock.runFor(5000);
+  await expect.poll(() => server.counts).toBe(1);
+
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await page.keyboard.press("Escape");
+  late.answer?.();
+  await (await answered).finished();
+  // Let the widget handle the late answer, without reaching the next poll.
+  await page.clock.runFor(100);
+  await expect(
+    page.getByRole("button", { name: "Open chat", exact: true }),
+  ).toBeVisible();
+});
+
+test("back on the tab, one check finds a teammate who took over meanwhile", async ({
+  page,
+}) => {
+  const { server, staffReply } = await closedChat(page);
+  await tick(page, 60_000);
+  expect(server.counts).toBe(1);
+
+  await setHidden(page, true);
+  staffReply();
+  await setHidden(page, false);
+  await tick(page, 5000);
+  await expect(
+    page.getByRole("button", { name: STRINGS.en.unread }),
+  ).toBeVisible();
+});
+
+test("after an hour of waiting it asks every 5 minutes, until the visitor is back", async ({
+  page,
+}) => {
+  test.slow();
+  const { server } = await closedChat(page);
+  server.status = "waiting";
+  await tick(page, 65 * 60_000);
+  server.counts = 0;
+  await tick(page, 30 * 60_000);
+  expect(server.counts).toBeGreaterThanOrEqual(5);
+  expect(server.counts).toBeLessThanOrEqual(7);
+
+  await setHidden(page, true);
+  await setHidden(page, false);
+  server.counts = 0;
+  await tick(page, 60_000);
+  expect(server.counts).toBeGreaterThanOrEqual(3);
 });

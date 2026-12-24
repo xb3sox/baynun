@@ -229,6 +229,23 @@ describe("staff replies the visitor has not seen", () => {
     expect(await inboxStates(mine)).toEqual(["read", "sent"]);
   });
 
+  it("counts only replies after the visitor's last message", async () => {
+    const visitorWrites = () =>
+      db.insert(message).values({
+        conversationId: mine.id,
+        senderType: "visitor",
+        content: "And another question",
+      });
+    await reply(mine, "First answer");
+    await visitorWrites();
+    await reply(mine, "Second answer");
+    await visitorWrites();
+    // They wrote after both answers, so neither is news to them.
+    expect((await unread(mine)).unread).toBe(0);
+    await reply(mine, "Third answer");
+    expect((await unread(mine)).unread).toBe(1);
+  });
+
   it("a read for a hidden chat (seen=0) sees nothing; the next visible read does", async () => {
     await reply(mine);
     const hidden = await get(mine, "messages?seen=0");

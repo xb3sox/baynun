@@ -17,13 +17,19 @@ const unseenStaffReply = (conversationId: string) =>
     sql`coalesce(${message.metadata} -> 'appointmentNotice' ->> 'channel', 'widget') = 'widget'`,
   );
 
+/** Replies after the visitor's last message: writing shows they saw the rest. */
 export async function countUnseenStaffReplies(
   conversationId: string,
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(message)
-    .where(unseenStaffReply(conversationId));
+    .where(
+      and(
+        unseenStaffReply(conversationId),
+        sql`not exists (select 1 from message v where v.conversation_id = ${conversationId} and v.sender_type = 'visitor' and (v.created_at, v.id) > (${message.createdAt}, ${message.id}))`,
+      ),
+    );
   return row?.count ?? 0;
 }
 

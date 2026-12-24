@@ -39,6 +39,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 
 import { withDeadline } from "../../../../widget/src/deadline";
+import { isIdentityMismatch } from "../../../../widget/src/identity";
 import {
   createLatestGate,
   createRetryTarget,
@@ -92,6 +93,14 @@ const POLL_HANDOFF_MS = 4000;
 const POLL_IDLE_MS = 15_000;
 // Same deadline as the widget's history read.
 const HISTORY_READ_TIMEOUT_MS = 10_000;
+
+/**
+ * This device can no longer use its conversation: the token expired, or staff
+ * linked the visitor to a signed-in customer, whose identity this page never
+ * has (409). The next message starts a new conversation.
+ */
+const isSessionRefused = async (res: Response) =>
+  res.status === 401 || (await isIdentityMismatch(res));
 
 function HostedChatSession({
   agent,
@@ -224,7 +233,7 @@ function HostedChatSession({
           });
         },
       );
-      if (res.status === 401 || res.status === 404) {
+      if (res.status === 404 || (await isSessionRefused(res))) {
         // Only drop the credentials that failed, not a session started since.
         if (isCurrent() && session.get()?.token === sentToken) clearSession();
         return [];
@@ -343,8 +352,8 @@ function HostedChatSession({
       if (res.headers.get("X-Pre-Chat-Stored") === "true") {
         preChatBox.markStored();
       }
-      if (res.status === 401 && currentConvId) {
-        // Expired or pre-rotation token: start a new conversation once.
+      if (currentConvId && (await isSessionRefused(res))) {
+        // Start a new conversation once, with the same message.
         clearSession();
         preChatBox.resend();
         return customFetch(url, init);
@@ -571,9 +580,9 @@ function HostedChatSession({
           },
         ),
       );
-      if (res.status === 401 && session.get()?.token === token) {
-        // Expired or pre-rotation token: the next message starts a new
-        // conversation, so this is not shown as an error.
+      if (session.get()?.token === token && (await isSessionRefused(res))) {
+        // The next message starts a new conversation, so this is not shown
+        // as an error.
         clearSession();
         return;
       }
@@ -610,7 +619,7 @@ function HostedChatSession({
           body: JSON.stringify({ rating }),
         },
       );
-      if (res.status === 401 && session.get()?.token === token) {
+      if (session.get()?.token === token && (await isSessionRefused(res))) {
         clearSession();
         return;
       }

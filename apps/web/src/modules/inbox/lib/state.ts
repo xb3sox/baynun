@@ -552,22 +552,32 @@ export function retryActionFor(
 export function isUnseenByVisitor(
   message: {
     id: string;
+    conversationId: string;
     senderType: string;
     deliveryStatus: string;
     metadata: unknown;
   },
-  channel: string,
-  thread: readonly { id: string; senderType: string }[],
+  conversation: { id: string; channel: string },
+  thread: readonly {
+    id: string;
+    conversationId: string;
+    senderType: string;
+  }[],
 ): boolean {
+  const { id, channel } = conversation;
   if (channel !== "widget" && channel !== "hosted") return false;
+  // The thread also holds conversations merged into this one: the visitor's
+  // chat loads only its own.
+  if (message.conversationId !== id) return false;
   if (message.senderType !== "human" || message.deliveryStatus !== "sent")
     return false;
   const notice = (
     message.metadata as { appointmentNotice?: { channel?: unknown } } | null
   )?.appointmentNotice;
   if (notice?.channel === "email") return false;
-  const index = thread.findIndex((item) => item.id === message.id);
-  return !thread.slice(index + 1).some((item) => item.senderType === "visitor");
+  const own = thread.filter((item) => item.conversationId === id);
+  const index = own.findIndex((item) => item.id === message.id);
+  return !own.slice(index + 1).some((item) => item.senderType === "visitor");
 }
 
 /** Template preview: filled values replace `{{n}}`, empty ones stay visible. */

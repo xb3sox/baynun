@@ -70,7 +70,10 @@ differs from the source, so always commit both.
   bubbles use `unicode-bidi: isolate` for mixed Arabic/English/numbers.
 - **Session:** conversation id and visitor token in `localStorage`
   (`baynun_session_<agentId>`), dropped after 30 idle days or when the server
-  answers 401/404. Staff replies arrive by polling the messages endpoint
+  answers 401/404. Sending a message renews the 30 days; reading renews them
+  only once 15 have passed, so a visitor who only reads can lose the
+  conversation after 15 to 30 idle days. A random visitor id
+  (`baynun_vis_<agentId>`) stays until the site's data is cleared. Staff replies arrive by polling the messages endpoint
   while the panel is open and visible (5 s, backing off to 30 s; 10 s while
   a teammate is asked for or answering). The banner follows the
   conversation status: `waiting` (a teammate was asked for), `human_handling`
@@ -78,9 +81,12 @@ differs from the source, so always commit both.
 - **Closed chat (#1025):** the launcher shows the number of staff replies the
   visitor has not seen, and says so in its name and once to screen readers.
   The count comes from `GET …/conversations/:id/unread` (no message text): 5 s
-  after a page load or a close, then again only while a person is asked for or
-  answering, from 5 s up to one request a minute. A hidden tab, an offline
-  device or a refused token stops it. Loading the messages with the panel open
+  after a page load, a close or a return to the tab, then again only while a
+  person is asked for or answering, from 5 s up to one request a minute, and
+  one every 5 minutes after an hour. Returning to the tab restarts the pace. A
+  hidden tab, an offline device or a refused token stops it. Known limit: when
+  a teammate takes over a chat the AI was answering, the mark waits for the
+  next of those first checks. Loading the messages with the panel open
   and visible marks them as seen in the inbox; other reads send `seen=0`.
 - **CSAT:** once the team resolves the conversation (`closed`), the panel asks
   "Did we help?" with two `aria-pressed` buttons; the answer is stored on the

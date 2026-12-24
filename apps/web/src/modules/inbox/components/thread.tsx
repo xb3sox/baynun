@@ -523,7 +523,7 @@ export function Thread({
                     onReviewCollision={reviewCollision}
                     notSeen={isUnseenByVisitor(
                       message,
-                      conversation.channel,
+                      { id: conversationId, channel: conversation.channel },
                       messages,
                     )}
                   />
