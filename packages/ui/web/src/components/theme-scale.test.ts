@@ -61,7 +61,7 @@ describe("theme blocks", () => {
   it("mixes the hover colour where it is used, so a brand colour counts", () => {
     // Hosted chat sets --primary on its own element, below :root.
     expect(token(inline, "color-primary-hover")).toMatch(
-      /^color-mix\(.*var\(--primary\)\)$/,
+      /^color-mix\([\s\S]*var\(--primary\)\s*\)$/,
     );
     expect(brandCss).not.toContain("--primary-hover");
   });

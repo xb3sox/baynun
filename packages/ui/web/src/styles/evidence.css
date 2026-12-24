@@ -219,18 +219,15 @@
       inset-block-end: calc(
         var(--evidence-foot) - var(--evidence-drop) - var(--evidence-fall)
       );
-      inline-size: 0;
       block-size: calc(var(--evidence-fall) + 1px);
       border: 0 solid var(--evidence-color);
-      border-inline-start-width: var(--evidence-rule);
       transform-origin: var(--evidence-from) 50%;
-    }
-
-    /* The run starts under the first kept word, not at the bubble's edge, and
-       leaves on the page's end side also when the words read the other way
-       (English on an Arabic page). So its margins and borders turn with
-       --dir, the page, not with the words. */
-    .evidence[data-falls] .evidence-message mark:first-of-type::before {
+      /* The run starts under the kept word, not at the bubble's edge, and
+         leaves on the page's end side also when the words read the other way
+         (English on an Arabic page). So its margins and borders turn with
+         --dir, the page, not with the words. Every kept word has its own run,
+         on one level: when the message wraps, the last word may sit nearest
+         the page's start side. */
       inline-size: 100cqi;
       margin: 0 min(0px, var(--dir) * -100cqi) 0 min(0px, var(--dir) * 100cqi);
       border-width: 0 max(0px, var(--dir) * -1 * var(--evidence-rule))

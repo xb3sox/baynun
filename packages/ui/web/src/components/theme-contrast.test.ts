@@ -77,15 +77,16 @@ const globalsCss = readFileSync(
   "utf8",
 );
 
-/** The colour a `color-mix(in srgb, A n%, B)` token draws. */
+/** The colour a `color-mix(in srgb, A n%, B)` token draws; A may be a
+    `var(--x, #fallback)`, which draws its fallback in our own themes. */
 const mixedToken = (token: string, mode: keyof typeof themes.baynun) => {
   const [, top = "", share = "", bottom = ""] =
     new RegExp(
-      String.raw`--(?:color-)?${token}:\s*color-mix\(\s*in srgb,\s*([^\s]+) (\d+)%,\s*([^\s]+)\s*\)`,
+      String.raw`--(?:color-)?${token}:\s*color-mix\(\s*in srgb,\s*(?:var\(--[\w-]+, (?=#))?([^\s)]+\)?) (\d+)%,\s*([^\s]+)\s*\)`,
     ).exec(`${brandCss}${globalsCss}`) ?? [];
   const color = (value: string): Rgb => {
     if (value.startsWith("#")) {
-      return fromHex(value);
+      return fromHex(value.slice(0, 7));
     }
     const name = value.replace(/^var\(--|\)$/g, "");
     const colors: Record<string, Oklch | undefined> = {

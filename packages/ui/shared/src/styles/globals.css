@@ -59,8 +59,14 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   /* 10% paper over the main colour. Mixed here, not in brand.css, so it follows
-     a --primary set on an element below :root (a customer's brand colour). */
-  --color-primary-hover: color-mix(in srgb, #f7f5f0 10%, var(--primary));
+     a --primary set on an element below :root (a customer's brand colour).
+     Under white text a brand colour mixes with ink instead, so the label stays
+     readable (`readBrandTheme`). */
+  --color-primary-hover: color-mix(
+    in srgb,
+    var(--primary-hover-mix, #f7f5f0) 10%,
+    var(--primary)
+  );
   --color-warning-tint: var(--warning-tint);
   --color-panel-edge: var(--panel-edge);
   --color-glow: var(--glow);

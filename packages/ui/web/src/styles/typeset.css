@@ -552,6 +552,8 @@
     --typeset-size: 1em;
     --typeset-leading: 1.6;
     --typeset-flow: 1em;
+    /* The bubble sets the size on phones too, as for the visitor's text. */
+    font-size: var(--typeset-size);
   }
 
   /* Arabic needs room for its marks; `dir="auto"` resolves per block. */

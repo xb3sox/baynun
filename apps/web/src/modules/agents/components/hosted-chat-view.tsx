@@ -915,7 +915,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                           key={src.id}
                                           name={
                                             src.sourceName ??
-                                            t("inbox.sources.heading")
+                                            t("agents.citationsHeading")
                                           }
                                           aria-label={citationLabel(
                                             src,
@@ -923,7 +923,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                               t("agents.hostedCitationPage", {
                                                 page,
                                               }),
-                                            t("inbox.sources.heading"),
+                                            t("agents.citationsHeading"),
                                           )}
                                           aria-pressed={isSelected}
                                           onClick={() =>
