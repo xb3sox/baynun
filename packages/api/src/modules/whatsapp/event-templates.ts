@@ -22,8 +22,9 @@
  */
 import * as z from "zod";
 
-import { and, desc, eq, inArray, like, ne, or, sql } from "@workspace/db";
+import { and, asc, desc, eq, inArray, like, ne, or, sql } from "@workspace/db";
 import {
+  agent,
   channelConnection,
   contact,
   conversation,
@@ -389,6 +390,44 @@ export async function reportEventSends(
 }
 
 /**
+ * Locks the conversations these events wrote in, before any of their rows:
+ * the order of every other delete (contact erase, the retention sweep, an
+ * agent delete). Deleting a message on its own also locks its conversation
+ * (`keep_message_usage`, #1026), so the other order deadlocks. Their agents
+ * first: an agent's delete reaches its conversations in no fixed order.
+ */
+async function lockEventSendConversations(
+  tx: AuditTx,
+  selector: EventSendSelector,
+): Promise<void> {
+  const ids = tx
+    .select({ id: message.conversationId })
+    .from(whatsappEventSend)
+    .innerJoin(message, eq(message.id, whatsappEventSend.messageId))
+    .where(eventKeyMatch(selector));
+  await tx
+    .select({ id: agent.id })
+    .from(agent)
+    .where(
+      inArray(
+        agent.id,
+        tx
+          .select({ id: conversation.agentId })
+          .from(conversation)
+          .where(inArray(conversation.id, ids)),
+      ),
+    )
+    .orderBy(asc(agent.id))
+    .for("key share");
+  await tx
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(inArray(conversation.id, ids))
+    .orderBy(asc(conversation.id))
+    .for("key share");
+}
+
+/**
  * Erases what these logged events kept, in every workspace (a key names its
  * source): each send-log row, and the message it queued, whose text and
  * template values came from the event (a send still queued goes with it).
@@ -401,6 +440,7 @@ export async function eraseEventSends(
 ): Promise<{ workspaceId: string; sends: number; messages: number }[]> {
   if ("eventKeys" in selector && selector.eventKeys.length === 0) return [];
   return db.transaction(async (tx) => {
+    await lockEventSendConversations(tx, selector);
     const rows = await tx
       .delete(whatsappEventSend)
       .where(eventKeyMatch(selector))
