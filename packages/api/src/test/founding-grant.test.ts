@@ -881,6 +881,84 @@ describe("a granted seat remembers its store (#1033)", () => {
   });
 });
 
+describe("a total Stripe would not charge holds no seat (#1033)", () => {
+  // SAR as long as #1042 is open: the page adds VAT, Stripe's price has none.
+  const SAR = addVat(foundingPrice(14_900));
+  const refusedIn = async (org: string) => {
+    const res = await checkout(org, SAR, STARTER_SAR);
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe("billing:error.paymentUnavailable");
+  };
+
+  it("a refused proven store holds no seat and can still buy in USD", async () => {
+    const org = await createOrg("sar", ["sar"]);
+    await refusedIn(org);
+    expect(await seatOf(org)).toBeNull();
+    expect((await sessionsOf(org)).map((s) => s.status)).toEqual(["expired"]);
+
+    expect((await checkout(org, FOUNDING)).status).toBe(200);
+    const session = (await sessionsOf(org)).at(-1)!;
+    expect(session).toMatchObject({ status: "open", amount_total: FOUNDING });
+    payAtStripe(session);
+    expect((await deliver(session)).status).toBe(200);
+    expect((await seatOf(org))?.startsAt).not.toBeNull();
+  });
+
+  it("three refused stores leave the last three seats free", async () => {
+    await fillSeats(3);
+    for (const label of ["sar-1", "sar-2", "sar-3"]) {
+      await refusedIn(await createOrg(label, [label]));
+    }
+    expect(await seatCount()).toBe(47);
+  });
+
+  it("a granted seat, and one an earlier checkout holds, stay", async () => {
+    const granted = await createOrg("sar-granted", ["sar-granted"]);
+    await grant(granted);
+    await refusedIn(granted);
+    expect(await statusOf(granted)).toMatchObject({ isGranted: true });
+
+    const earlier = await createOrg("sar-earlier", ["sar-earlier"]);
+    await checkout(earlier, FOUNDING);
+    const held = await seatOf(earlier);
+    await refusedIn(earlier);
+    expect(await seatOf(earlier)).toMatchObject({
+      seat: held!.seat,
+      attemptId: held!.attemptId,
+    });
+  });
+
+  it("another checkout bound to the seat meanwhile keeps it", async () => {
+    const org = await createOrg("sar-two-tabs", ["sar-two-tabs"]);
+    stripeStub.onCreate = async () => {
+      stripeStub.onCreate = null;
+      await db
+        .update(foundingSeat)
+        .set({ attemptId: "cs_other_tab" })
+        .where(eq(foundingSeat.workspaceId, org));
+    };
+    await refusedIn(org);
+    expect(await seatOf(org)).toMatchObject({ attemptId: "cs_other_tab" });
+  });
+
+  it("a session that cannot be closed keeps its seat until the next try closes it", async () => {
+    const org = await createOrg("sar-stuck", ["sar-stuck"]);
+    stripeStub.timeout = "expire";
+    // The same answer, and never a link to pay.
+    await refusedIn(org);
+    expect((await sessionsOf(org)).map((s) => s.status)).toEqual(["open"]);
+    expect(await seatOf(org)).toMatchObject({ startsAt: null });
+
+    stripeStub.timeout = null;
+    await refusedIn(org);
+    expect((await sessionsOf(org)).map((s) => s.status)).toEqual([
+      "expired",
+      "expired",
+    ]);
+    expect(await seatOf(org)).toBeNull();
+  });
+});
+
 describe("the limit of 50 (#1033)", () => {
   it("a grant counts at once: the 51st is refused and its store sees why", async () => {
     await fillSeats(1);

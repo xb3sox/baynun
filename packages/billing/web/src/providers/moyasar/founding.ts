@@ -472,6 +472,24 @@ export const bindFoundingReservation = (
     );
 
 /**
+ * Frees the seat a checkout just reserved but no checkout holds: its session
+ * was refused and closed (#1033). A granted or started seat, and one bound to
+ * a checkout, stay. Another checkout of the workspace still opening on it
+ * finds the seat gone when it binds, and is refused.
+ */
+export const releaseUnboundReservation = (tx: BillingTx, workspaceId: string) =>
+  tx
+    .delete(foundingSeat)
+    .where(
+      and(
+        eq(foundingSeat.workspaceId, workspaceId),
+        isNull(foundingSeat.startsAt),
+        isNull(foundingSeat.attemptId),
+        lt(foundingSeat.reservedAt, GRANT_HELD_AT),
+      ),
+    );
+
+/**
  * A founding checkout whose invoice could not be created. Its reservation
  * moves to another founding checkout of the workspace whose invoice can
  * still be paid, or, with none, is released (nothing can pay it).

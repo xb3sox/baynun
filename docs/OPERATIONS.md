@@ -193,7 +193,7 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
     ```
 
 - **"The price changed" at checkout:** the Billing page was open while the price for this store changed (a seat granted, taken back or taken by others). The page reloads its prices; the store can try again.
-- **"We can't take this payment yet" at checkout:** Stripe would charge another total than the Billing page shows, so checkout was refused and nothing was charged. Trying again does not help. The log line `[stripe] price ... charges ..., not the ... shown` names the price to fix in Stripe.
+- **"We can't take this payment yet" at checkout:** Stripe would charge another total than the Billing page shows, so checkout was refused and nothing was charged. Trying again does not help. A seat this checkout had just reserved is free again at once; a granted seat, or one an earlier checkout holds, stays. If the log also says `refused checkout ... not closed`, the seat stays reserved until the store's next checkout or for about 25 hours. The log line `[stripe] price ... charges ..., not the ... shown` names the price to fix in Stripe.
 - **After a refund, cancel the subscription in Stripe too:** Baynun never does. Until then it bills again at renewal (and the plan comes back), its row reads `unpaid`, and the customer can neither start a new checkout nor delete the workspace or account.
 - **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
 - **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.

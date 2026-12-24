@@ -17,6 +17,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
+import { releaseUnboundReservation } from "../moyasar/founding";
 import { priceOf } from "../quote";
 import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
@@ -88,6 +89,29 @@ const refuseChangedPrice = (): never => {
   throw new HttpException(HttpStatusCode.CONFLICT, {
     code: "billing:error.priceChanged",
   });
+};
+
+/**
+ * Closes a session whose link was never given out, then frees the seat
+ * reserved for it (`foundingFor`). If Stripe does not confirm the close, the
+ * session may still be payable, so the seat stays: the next checkout closes
+ * it first, or the reservation runs out after it.
+ */
+const closeRefusedSession = async (
+  sessionId: string,
+  foundingFor: string | null,
+) => {
+  try {
+    await stripe().checkout.sessions.expire(sessionId, undefined, {
+      timeout: 5_000,
+    });
+  } catch (e) {
+    logger.error(`[stripe] refused checkout ${sessionId} not closed`, e);
+    return;
+  }
+  if (foundingFor) {
+    await db.transaction((tx) => releaseUnboundReservation(tx, foundingFor));
+  }
 };
 
 const getCheckoutSession = async (sessionId: string) => {
@@ -311,7 +335,7 @@ export const checkout = async ({
       logger.error(
         `[stripe] price ${variant.id} charges ${session.amount_total}, not the ${shownTotal} shown; checkout refused`,
       );
-      await stripe().checkout.sessions.expire(session.id);
+      await closeRefusedSession(session.id, founding ? referenceId : null);
       // Our price is right and Stripe's is not: trying again cannot help.
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "billing:error.paymentUnavailable",
