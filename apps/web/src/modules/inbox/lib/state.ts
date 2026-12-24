@@ -349,6 +349,12 @@ export const TELEGRAM_THREAD: DeliveryThreadInfo = {
   optedOut: false,
 };
 
+/** Email has no reply window either: a failed staff email can be re-sent. */
+export const EMAIL_THREAD: DeliveryThreadInfo = {
+  windowOpen: true,
+  optedOut: false,
+};
+
 /**
  * The Messenger or Instagram part of a thread (issue #107): Meta's 24h
  * window, and no opt-out.
@@ -368,14 +374,15 @@ export function deliveryThreadOf(conversation: {
   if (conversation.meta) {
     return { windowOpen: conversation.meta.windowOpen, optedOut: false };
   }
+  if (conversation.channel === "email") return EMAIL_THREAD;
   return conversation.channel === "telegram" ? TELEGRAM_THREAD : null;
 }
 
 /** Whose failure reasons a thread's failed reply is explained with. */
 export function deliveryProviderOf(
   channel: string | undefined,
-): "whatsapp" | "telegram" | "meta" {
-  if (channel === "telegram") return "telegram";
+): "whatsapp" | "telegram" | "meta" | "email" {
+  if (channel === "telegram" || channel === "email") return channel;
   return channel === "messenger" || channel === "instagram"
     ? "meta"
     : "whatsapp";
@@ -472,6 +479,34 @@ export function metaFailureReasonKey(
     : "generic";
 }
 
+const EMAIL_FAILURE_REASONS = {
+  refused: "refused",
+  delivery_unconfirmed: "unconfirmed",
+  channel_disconnected: "connection",
+  no_recipient: "noRecipient",
+  stale_pending: "stale",
+} as const;
+
+export type EmailFailureReasonKey =
+  | (typeof EMAIL_FAILURE_REASONS)[keyof typeof EMAIL_FAILURE_REASONS]
+  | "generic";
+
+/** Translation key (under `inbox.failure.email.reasons`) for a staff email. */
+export function emailFailureReasonKey(
+  code: string | null | undefined,
+): EmailFailureReasonKey {
+  return code && Object.hasOwn(EMAIL_FAILURE_REASONS, code)
+    ? EMAIL_FAILURE_REASONS[code as keyof typeof EMAIL_FAILURE_REASONS]
+    : "generic";
+}
+
+/** An appointment notice (issue #211): its email has its own outbox. */
+export function isAppointmentNotice(metadata: unknown): boolean {
+  return Boolean(
+    (metadata as { appointmentNotice?: unknown } | null)?.appointmentNotice,
+  );
+}
+
 /** `metadata.deliveryError.code` of a stored message, if any. */
 export function deliveryErrorCode(metadata: unknown): string | null {
   const error = (metadata as { deliveryError?: { code?: unknown } } | null)
@@ -480,7 +515,7 @@ export function deliveryErrorCode(metadata: unknown): string | null {
 }
 
 /**
- * Retry for a failed WhatsApp, Telegram, Messenger or Instagram reply:
+ * Retry for a failed WhatsApp, Telegram, Messenger, Instagram or email reply:
  * `confirm` when the provider
  * never confirmed the first send (it may have arrived: the API demands
  * `acceptDuplicateRisk`), none while the API would refuse it now (free-form

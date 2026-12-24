@@ -31,6 +31,8 @@ import { formatClock } from "../lib/format";
 import {
   deliveryErrorCode,
   deliveryProviderOf,
+  emailFailureReasonKey,
+  isAppointmentNotice,
   failureReasonKey,
   metaFailureReasonKey,
   retryActionFor,
@@ -71,7 +73,7 @@ export function MessageItem({
   currentUserId: string | undefined;
   assigneeId: string | null | undefined;
   assigneeName: string | null | undefined;
-  /** Delivery rules of a push channel (WhatsApp, Telegram); none otherwise. */
+  /** Delivery rules of a push channel (WhatsApp, Telegram, email); none otherwise. */
   delivery?: DeliveryThreadInfo | null;
   retrying?: boolean;
   onRetry?: (acceptDuplicateRisk: boolean) => void;
@@ -134,7 +136,13 @@ export function MessageItem({
   const isNote = message.senderType === "note";
   const isAi = message.senderType === "agent";
   const isMe = !!currentUserId && message.senderRef === currentUserId;
-  const emailReply = isAi ? emailReplyOf(message.metadata) : null;
+  const isStaffReply = message.senderType === "human";
+  const emailReply =
+    isAi || isStaffReply ? emailReplyOf(message.metadata) : null;
+  // An appointment notice's email retries on its own: staff cannot re-send it.
+  const isRetryable = !(
+    channel === "email" && isAppointmentNotice(message.metadata)
+  );
   const translated = isNote ? null : translatedText(message, alternate);
   const isTelegram = channel === "telegram";
   const telegram = isTelegram ? telegramPartsOf(message.metadata) : null;
@@ -209,14 +217,16 @@ export function MessageItem({
         <MessageFooter className="gap-2 tabular-nums">
           <time dateTime={message.createdAt}>{time}</time>
           {message.deliveryStatus === "pending" &&
-          message.senderType === "human" ? (
+          isStaffReply &&
+          emailReply?.state !== "sending" ? (
             <span>{t("inbox.thread.queued")}</span>
           ) : null}
           {notSeen ? <span>{t("inbox.thread.notSeen")}</span> : null}
           {message.deliveryStatus === "failed" ? (
             <span className="text-destructive">{t("inbox.thread.failed")}</span>
           ) : null}
-          {emailReply ? (
+          {/* A staff email is never a draft: it is queued, or it failed. */}
+          {emailReply && (isAi || emailReply.state !== "draft") ? (
             <span>
               {t(`inbox.emailDraft.state.${emailReply.state}`, {
                 to: emailReply.to ?? "",
@@ -224,7 +234,7 @@ export function MessageItem({
             </span>
           ) : null}
         </MessageFooter>
-        {emailReply?.state === "draft" && onApprove ? (
+        {isAi && emailReply?.state === "draft" && onApprove ? (
           <EmailDraftActions
             content={message.content}
             reply={emailReply}
@@ -240,7 +250,7 @@ export function MessageItem({
             delivery={delivery}
             provider={deliveryProviderOf(channel)}
             retrying={retrying}
-            onRetry={onRetry}
+            onRetry={isRetryable ? onRetry : undefined}
           />
         ) : null}
       </MessageContent>
@@ -480,8 +490,8 @@ function SourceChips({
 }
 
 /**
- * Why a WhatsApp, Telegram, Messenger or Instagram reply was not delivered,
- * and a retry.
+ * Why a WhatsApp, Telegram, Messenger, Instagram or email reply was not
+ * delivered, and a retry.
  */
 function FailureDetails({
   message,
@@ -492,7 +502,7 @@ function FailureDetails({
 }: {
   message: InboxMessage;
   delivery: DeliveryThreadInfo;
-  provider: "whatsapp" | "telegram" | "meta";
+  provider: "whatsapp" | "telegram" | "meta" | "email";
   retrying: boolean;
   onRetry?: (acceptDuplicateRisk: boolean) => void;
 }) {
@@ -503,7 +513,9 @@ function FailureDetails({
       ? t(`inbox.failure.telegram.reasons.${telegramFailureReasonKey(code)}`)
       : provider === "meta"
         ? t(`inbox.failure.meta.reasons.${metaFailureReasonKey(code)}`)
-        : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
+        : provider === "email"
+          ? t(`inbox.failure.email.reasons.${emailFailureReasonKey(code)}`)
+          : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
   const retry = onRetry ? retryActionFor(message, delivery) : "none";
   const retryButton = (
     <Button type="button" size="xs" variant="outline" disabled={retrying}>
