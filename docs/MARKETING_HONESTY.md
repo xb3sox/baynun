@@ -54,7 +54,8 @@ the claim (#121). Only PDPL wording has a flag (`pdplReviewed`):
   VAT note beside it.
 - Founding 50 wording matches `FOUNDING_OFFER`: 50% off for the first 50
   stores that start a paid plan before 2027-02-01, price locked for 24
-  months, plan limits not locked. `claims.test.ts` checks both languages.
+  months, plan limits not locked. It says a store asks for its seat before
+  it pays (#1033). `claims.test.ts` checks both languages.
 
 ## Adding a claim
 
