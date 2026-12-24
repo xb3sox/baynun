@@ -174,6 +174,26 @@ for (const {
       },
     });
 
+    // Letters are a little wider on some systems, so the row needs room to
+    // spare: without it the page scrolls sideways.
+    test(`the header row fits a phone in /${locale}`, async ({ page }) => {
+      await page.goto(`/${locale}`);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 375, 390, 412, 430, 440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const spare = await page.evaluate(() => {
+          const row = document.querySelector("header > div");
+          const logo = row?.firstElementChild?.getBoundingClientRect();
+          const actions = row?.lastElementChild?.getBoundingClientRect();
+          if (!row || !logo || !actions) return -1;
+          return actions.left >= logo.right
+            ? actions.left - logo.right
+            : logo.left - actions.right;
+        });
+        expect.soft(spare, `${width} px`).toBeGreaterThanOrEqual(32);
+      }
+    });
+
     test(`fresh /${locale}#faq shows the FAQ heading under the header`, async ({
       page,
     }) => {

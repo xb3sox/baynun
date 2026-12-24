@@ -59,11 +59,13 @@ export const Header = ({
               {t("marketing:nav.signIn")}
             </TurboLink>
           )}
-          {/* The short label where space is tight (BRAND §1.2). Below 360 px the
+          {/* The short label where space is tight (BRAND §1.2). Below 360 px,
+              and below 432 px in English, where the words are longer, the
               opening's own button, right under the header, does the job. */}
           <CtaButton
             className={buttonVariants({
-              className: "h-11 max-[24rem]:px-3 max-[22.5rem]:hidden lg:hidden",
+              className:
+                "h-11 max-[24rem]:px-3 max-[27rem]:[&:lang(en)]:hidden max-[22.5rem]:hidden lg:hidden",
             })}
             initialSession={initialSession}
             label={t("marketing:landing.final.cta")}
