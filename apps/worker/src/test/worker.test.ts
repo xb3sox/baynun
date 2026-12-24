@@ -43,6 +43,7 @@ import {
   runTelegramOutboxLoop,
   runMailboxPushLoop,
   runMetaOutboxLoop,
+  runEmailOutboxLoop,
   runAiMarginAlertLoop,
   runHealthDigestLoop,
   runWinBackLoop,
@@ -193,6 +194,7 @@ describe("@workspace/worker Background Ingestion Worker", () => {
       retentionDeps: null,
       weeklyReportDeps: null,
       telegramOutbox: null,
+      emailOutbox: null,
       slaSweepDeps: null,
       metaOutboxIntervalMs: 1,
       metaOutbox: async () => {
@@ -1005,6 +1007,29 @@ describe("Meta outbox loop (issue #107)", () => {
       maxIterations: 3,
       metaOutboxIntervalMs: 1,
       metaOutbox: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("db down");
+        return { conversations: calls === 1 ? 2 : 0 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(swept).toBe(2);
+  });
+});
+
+describe("Email outbox loop (staff replies)", () => {
+  it("is turned off with null", async () => {
+    expect(
+      await runEmailOutboxLoop({ emailOutbox: null, maxIterations: 2 }),
+    ).toBe(0);
+  });
+
+  it("counts swept conversations and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const swept = await runEmailOutboxLoop({
+      maxIterations: 3,
+      emailOutboxIntervalMs: 1,
+      emailOutbox: async () => {
         calls += 1;
         if (calls === 2) throw new Error("db down");
         return { conversations: calls === 1 ? 2 : 0 };

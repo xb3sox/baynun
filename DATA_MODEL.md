@@ -18,7 +18,7 @@ organization
   ├── contact, lead
   ├── conversation ── message ── message_source
   ├── api_key
-  └── audit_event, ai_cost_event
+  └── audit_event, ai_cost_event, deleted_usage
 ```
 
 ### Rules
@@ -30,14 +30,14 @@ organization
 
 ### Exceptions
 
-| Kind                                 | Example                                      | Rule                                                                                                                   |
-| :----------------------------------- | :------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| Child without `workspace_id`         | `message`, `message_source`, `agent_version` | Join the parent and filter on its `workspace_id` before any read or write                                              |
-| `workspace_id` without a foreign key | `audit_event`, `message_credit`              | On purpose: the record must outlive the workspace                                                                      |
-| Nullable `workspace_id`              | `trial_redemption`, `ai_margin_alert`        | The row stays after the workspace is deleted, or can apply to the whole platform                                       |
-| Billing and tax by reference id      | `customer`, `payment_attempt`, `tax_invoice` | `reference_id` holds the workspace or user id: filter on it. `subscription` and `order` are reached through `customer` |
-| Identity tables                      | `member`, `invitation`, `team`               | Same rule, but the column is `organization_id` (Better Auth)                                                           |
-| Platform tables                      | `user`, `rate_limit_bucket`, `health_digest` | No workspace. Never return them from a workspace route without an explicit check                                       |
+| Kind                                 | Example                                                          | Rule                                                                                                                   |
+| :----------------------------------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| Child without `workspace_id`         | `message`, `message_source`, `agent_version`                     | Join the parent and filter on its `workspace_id` before any read or write                                              |
+| `workspace_id` without a foreign key | `audit_event`, `message_credit`                                  | On purpose: the record must outlive the workspace                                                                      |
+| Nullable `workspace_id`              | `trial_redemption`, `ai_margin_alert`                            | The row stays after the workspace is deleted, or can apply to the whole platform                                       |
+| Billing and tax by reference id      | `customer`, `payment_attempt`, `tax_invoice`                     | `reference_id` holds the workspace or user id: filter on it. `subscription` and `order` are reached through `customer` |
+| Identity tables                      | `member`, `invitation`, `team`                                   | Same rule, but the column is `organization_id` (Better Auth)                                                           |
+| Platform tables                      | `user`, `rate_limit_bucket`, `health_digest`, `worker_heartbeat` | No workspace. Never return them from a workspace route without an explicit check                                       |
 
 Tests that guard this: [`TESTING.md`](TESTING.md) section 3.
 
@@ -77,7 +77,8 @@ One file per domain in `packages/db/src/schema/`:
 
 - `audit_event` is append-only (database trigger) and hash-chained per workspace. Only the retention purge in `packages/api/src/modules/audit/service.ts` deletes rows.
 - `tax_invoice` and `tax_credit_note` are append-only. Details: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) section 3.
-- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable language or embedding model call writes to it; web voice speech is metered in call minutes instead.
+- `ai_cost_event` is the ledger behind spend caps and the margin report. Every billable language or embedding model call writes to it; web voice speech is metered in call minutes instead. Deleting an agent clears its `agent_id`; the spend stays.
+- Deleting content never gives usage back: triggers keep the month's counts of deleted conversations and messages in `deleted_usage` ([ADR-023](docs/decisions/ADR-023-usage-survives-delete.md)). Count usage with `countMonthlyUsage`, never from `message` alone.
 
 **Other**
 

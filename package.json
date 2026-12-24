@@ -16,7 +16,7 @@
     "lint:docs": "node tooling/scripts/src/doc-links.mjs && node --test tooling/scripts/src/doc-links.test.mjs",
     "lint:rtl": "node tooling/scripts/src/rtl-guard.mjs && node --test tooling/scripts/src/rtl-guard.test.mjs",
     "lint:fix": "turbo build --filter=./packages/* && oxlint --fix",
-    "lint:ws": "pnpm dlx sherif@latest -r packages-without-package-json",
+    "lint:ws": "pnpm dlx sherif@1.13.0 -r packages-without-package-json",
     "load-test": "node tooling/scripts/src/load-test.mjs",
     "services:logs": "docker compose logs -f",
     "services:setup": "pnpm services:start && pnpm with-env turbo run setup",

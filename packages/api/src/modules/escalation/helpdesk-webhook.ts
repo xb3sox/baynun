@@ -18,6 +18,7 @@ import { env } from "../../env";
 import { localize } from "../../middleware";
 import { onError } from "../../utils/on-error";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { staffReplyEnvelope } from "../channels/email/outbound";
 import { deliverPendingChannelReplies } from "../channels/push";
 import { STORED_READ_CHANNELS } from "../inbox/guards";
 import { sendWhatsAppMessage } from "../whatsapp/outbox";
@@ -209,7 +210,11 @@ async function applyEvent(
       // Delivered like a staff reply from the inbox: widget and hosted
       // visitors read stored replies; other channels need their sender, so
       // the reply waits `pending` (WhatsApp queues its send job here,
-      // Telegram is pushed once this commits).
+      // Telegram, Meta and email are pushed once this commits).
+      const email =
+        locked.channel === "email"
+          ? await staffReplyEnvelope(tx, row.workspaceId, ticket.conversationId)
+          : null;
       const [saved] = await tx
         .insert(message)
         .values({
@@ -219,6 +224,7 @@ async function applyEvent(
           deliveryStatus: STORED_READ_CHANNELS.has(locked.channel)
             ? "sent"
             : "pending",
+          ...(email ? { metadata: { email } } : {}),
           createdAt: sql`clock_timestamp()`,
         })
         .returning({ id: message.id });
@@ -264,9 +270,9 @@ async function applyEvent(
     return "applied";
   });
 
-  // A Telegram, Messenger or Instagram reply is a network call, made after
-  // the commit (a no-op for other channels); a failed push is settled on the
-  // message, never thrown.
+  // A Telegram, Messenger, Instagram or email reply is a network call, made
+  // after the commit (a no-op for other channels); a failed push is settled on
+  // the message, never thrown.
   if (outcome === "applied" && event.type === "agent_reply") {
     await deliverPendingChannelReplies({
       workspaceId: row.workspaceId,

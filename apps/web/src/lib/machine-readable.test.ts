@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { PLAN_ENTITLEMENTS, addVat, config } from "@workspace/billing";
 
+import { CLAIM_PATTERNS, claims } from "~/config/claims";
+
 import { buildLlmsTxt, buildPricingManifest } from "./machine-readable";
 
 const input = {
@@ -110,6 +112,23 @@ describe("llms.txt (#591)", () => {
     });
     expect(live).not.toContain("Online payment isn't open yet");
   });
+});
+
+describe("order status (#1032)", () => {
+  it.skipIf(claims.orderStatusLive)(
+    "is on no plan while its claim is off",
+    () => {
+      const published = { ...input, pricesPublished: true };
+      const wording = /order.?(?:status|lookup)/i;
+      for (const text of [
+        JSON.stringify(buildPricingManifest(published)),
+        buildLlmsTxt(published),
+      ]) {
+        expect(text).not.toMatch(CLAIM_PATTERNS.orderStatusLive);
+        expect(text).not.toMatch(wording);
+      }
+    },
+  );
 });
 
 describe("appointment wording (#909)", () => {

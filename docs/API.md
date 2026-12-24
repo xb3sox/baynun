@@ -30,7 +30,7 @@ The main families; `packages/api/src/index.ts` has every mount (also avatars, he
 | `/api/v1/*`                                           | `Authorization: Bearer` workspace API key with scopes; `openapi.json` is open         |
 | `/api/v1/mcp`                                         | The same key; it must have scopes                                                     |
 | Webhooks (billing, helpdesk, channels, stores)        | Signature or secret token of the sender                                               |
-| `/api/health`, `/api/ready`                           | None                                                                                  |
+| `/api/health`, `/api/ready`, `/api/worker-health`     | None                                                                                  |
 | `/api/status`                                         | Platform admin session (open in local development)                                    |
 
 Agents, and everything under an agent, are workspace resources: `/api/organizations/:id/agents/:agentId/` holds `sources`, `chat`, `tools`, `evals`, `releases`, `versions` and `domains`.

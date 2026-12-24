@@ -7,7 +7,7 @@ import type { ThemeColors } from "../../../types";
  * indigo (#2B2788, hue ~276) and an off-white paper, with warm neutrals and
  * muted status colours. Chart and sidebar tokens reuse the same roles. The
  * night glow and the landing stage colours live in `../brand.css`. The
- * computed contrast ratios live in `docs/DESIGN.md`.
+ * computed contrast ratios live in `docs/BRAND.md` §4.1.
  */
 export const baynun = {
   [ThemeMode.LIGHT]: {

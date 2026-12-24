@@ -8,7 +8,7 @@
  * auto replies are capped per inbox, per workspace and per day.
  */
 import { Hono } from "hono";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import {
   afterAll,
   beforeAll,
@@ -20,13 +20,16 @@ import {
 } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { and, asc, eq, inArray } from "@workspace/db";
+import { and, asc, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   auditEvent,
+  cannedResponse,
+  chatwootMapping,
   contact,
   conversation,
   emailChannel,
+  emailMailbox,
   message,
   organization,
   user,
@@ -40,10 +43,12 @@ import {
   SENDGRID_TIMESTAMP_HEADER,
   signInboundDelivery,
 } from "../modules/channels/email/inbound-auth";
+import { sweepEmailOutbox } from "../modules/channels/email/outbound";
 import {
   createEmailChannelRouter,
   createEmailInboundRouter,
 } from "../modules/channels/email/router";
+import { createEscalationRouter } from "../modules/escalation/webhook";
 import { onError } from "../utils/on-error";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
@@ -55,6 +60,43 @@ const spy = vi.hoisted(() => ({
   sent: [] as Array<Record<string, unknown>>,
   /** The mail transport refuses the next send. */
   failNext: false,
+  /** Mail the platform transport accepted (staff replies through the app). */
+  mail: [] as Array<Record<string, unknown>>,
+  /** What the platform transport throws, until cleared. */
+  mailError: null as Error | null,
+  /** Runs inside each platform send, before it is accepted. */
+  onMail: null as (() => Promise<void>) | null,
+  /** The next claim of a reply fails, as on a database error. */
+  failNextClaim: false,
+}));
+
+vi.mock("../modules/channels/email/mailbox/send", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../modules/channels/email/mailbox/send")
+    >();
+  return {
+    ...actual,
+    // Read inside the claim's transaction.
+    mailboxSenderFor: async (
+      ...args: Parameters<typeof actual.mailboxSenderFor>
+    ) => {
+      if (spy.failNextClaim) {
+        spy.failNextClaim = false;
+        throw new Error("Connection terminated unexpectedly");
+      }
+      return actual.mailboxSenderFor(...args);
+    },
+  };
+});
+
+vi.mock("@workspace/email/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/email/server")>()),
+  sendRawEmail: async (email: Record<string, unknown>) => {
+    await spy.onMail?.();
+    if (spy.mailError) throw spy.mailError;
+    spy.mail.push(email);
+  },
 }));
 
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
@@ -1016,6 +1058,604 @@ describe("Issue #459: authenticated inbound email and auto-reply egress caps", (
     expect(spy.sent).toHaveLength(5);
     expect(spy.sent[4]).toMatchObject({
       to: `b3-${RUN_ID}@customer.example.com`,
+    });
+  });
+});
+
+const rowOf = async (id: string) => {
+  const [row] = await db.select().from(message).where(eq(message.id, id));
+  return row!;
+};
+/** The mail server answers with a refusal: the email certainly did not go. */
+const refusal = () =>
+  Object.assign(new Error("Invalid login: 535"), {
+    code: "EAUTH",
+    responseCode: 535,
+  });
+
+describe("Staff replies on an email conversation are emailed", () => {
+  let lead: Actor;
+  let teammate: Actor;
+  let stranger: Actor;
+  let orgE: string;
+  let inbox: { id: string; token: string };
+  const address = `staff-${RUN_ID}@shop.example.com`;
+
+  const conversationPath = (id: string) =>
+    `/api/organizations/${orgE}/inbox/conversations/${id}`;
+  const reply = (
+    actor: Actor,
+    conversationId: string,
+    body: Record<string, unknown> = {},
+  ) =>
+    call(
+      actor,
+      "POST",
+      `${conversationPath(conversationId)}/messages`,
+      { content: "A person here: yes, we do.", ...body },
+      appRouter,
+    );
+  const retry = (
+    actor: Actor,
+    conversationId: string,
+    messageId: string,
+    body: Record<string, unknown> = {},
+  ) =>
+    call(
+      actor,
+      "POST",
+      `${conversationPath(conversationId)}/messages/${messageId}/retry`,
+      body,
+      appRouter,
+    );
+  const questionId = (label: string) => `<${label}-${RUN_ID}@mail.example.com>`;
+  const customerOf = (label: string) => `${label}-${RUN_ID}@customer.example`;
+  /** A customer's email whose conversation waits for a teammate. */
+  const ask = async (label: string, from = customerOf(label)) => {
+    const { conversationId } = await json<{ conversationId: string }>(
+      postInbound(inbox.token, {
+        from,
+        subject: `Delivery ${label}`,
+        text: "Do you deliver on Friday?",
+        messageId: questionId(label),
+        references: `<root-${label}-${RUN_ID}@mail.example.com>`,
+      }),
+      200,
+    );
+    await db
+      .update(conversation)
+      .set({ status: "waiting", handlingMode: "human" })
+      .where(eq(conversation.id, conversationId));
+    return conversationId;
+  };
+  beforeAll(async () => {
+    [lead, teammate, stranger] = await Promise.all([
+      signIn("lead"),
+      signIn("teammate"),
+      signIn("stranger"),
+    ]);
+    orgE = await createOrg(lead, `em-e-${RUN_ID}`);
+    await createOrg(stranger, `em-f-${RUN_ID}`);
+    await auth.api.addMember({
+      body: { userId: teammate.id, organizationId: orgE, role: "member" },
+    });
+    const [created] = await db
+      .insert(agent)
+      .values({ workspaceId: orgE, name: "E", slug: "em-e", status: "active" })
+      .returning();
+    const res = await json<{ inbox: { id: string }; inboundToken: string }>(
+      call(lead, "POST", inboxesPath(orgE), { agentId: created!.id, address }),
+      201,
+    );
+    inbox = { id: res.inbox.id, token: res.inboundToken };
+  }, 60_000);
+
+  beforeEach(() => {
+    spy.modelCalls.length = 0;
+    spy.sent.length = 0;
+    spy.mail.length = 0;
+    spy.mailError = null;
+    spy.onMail = null;
+    spy.failNextClaim = false;
+  });
+
+  it("sends exactly one email in the customer's thread, and their answer comes back to it", async () => {
+    const conversationId = await ask("thread");
+    const { message: saved } = await json<{
+      message: { id: string; deliveryStatus: string };
+    }>(reply(teammate, conversationId), 201);
+
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: customerOf("thread"),
+      subject: "Re: Delivery thread",
+      text: "A person here: yes, we do.",
+      inReplyTo: questionId("thread"),
+      references: [
+        `<root-thread-${RUN_ID}@mail.example.com>`,
+        questionId("thread"),
+      ],
+      replyTo: address,
+    });
+    expect(saved.deliveryStatus).toBe("sent");
+    const row = await rowOf(saved.id);
+    expect(row).toMatchObject({
+      senderType: "human",
+      senderRef: teammate.id,
+      deliveryStatus: "sent",
+    });
+    expect(emailStateOf(row)).toBe("sent");
+    // Replying took the waiting conversation over.
+    const [conv] = await db
+      .select()
+      .from(conversation)
+      .where(eq(conversation.id, conversationId));
+    expect(conv).toMatchObject({
+      status: "human_handling",
+      handlingMode: "human",
+    });
+
+    // The customer answers it: same conversation, and the AI stays silent.
+    spy.modelCalls.length = 0;
+    const answer = await json<{ conversationId: string }>(
+      postInbound(inbox.token, {
+        from: customerOf("thread"),
+        subject: "Re: Delivery thread",
+        text: "Great, thanks",
+        messageId: questionId("thread-2"),
+        inReplyTo: spy.mail[0]!.messageId as string,
+      }),
+      200,
+    );
+    expect(answer.conversationId).toBe(conversationId);
+    expect(spy.modelCalls).toHaveLength(0);
+    expect(spy.sent).toHaveLength(0);
+
+    // The next reply answers the newest email.
+    await json(reply(teammate, conversationId, { content: "Welcome!" }), 201);
+    expect(spy.mail).toHaveLength(2);
+    expect(spy.mail[1]).toMatchObject({ inReplyTo: questionId("thread-2") });
+  });
+
+  it("shows a refused send as failed, and a retry sends it once", async () => {
+    const conversationId = await ask("refused");
+    spy.mailError = refusal();
+    const { message: saved } = await json<{
+      message: { id: string; deliveryStatus: string; metadata: unknown };
+    }>(reply(teammate, conversationId), 201);
+    expect(saved.deliveryStatus).toBe("failed");
+    expect(saved.metadata).toMatchObject({
+      deliveryError: { code: "refused" },
+    });
+    expect(spy.mail).toHaveLength(0);
+
+    // Another workspace's member cannot retry it.
+    await json(retry(stranger, conversationId, saved.id), 403);
+
+    // A double click on Retry sends once.
+    spy.mailError = null;
+    const statuses = (
+      await Promise.all([
+        retry(teammate, conversationId, saved.id),
+        retry(lead, conversationId, saved.id),
+      ])
+    ).map((res) => res.status);
+    expect(statuses).toHaveLength(2);
+    expect(statuses).toEqual(expect.arrayContaining([200, 409]));
+    expect(spy.mail).toHaveLength(1);
+    const row = await rowOf(saved.id);
+    expect(row.deliveryStatus).toBe("sent");
+    expect(row.metadata).not.toHaveProperty("deliveryError");
+    await json(retry(teammate, conversationId, saved.id), 409);
+    expect(spy.mail).toHaveLength(1);
+  });
+
+  it("asks before re-sending when the mail server never confirmed", async () => {
+    const conversationId = await ask("dropped");
+    spy.mailError = Object.assign(new Error("Timeout"), { code: "ETIMEDOUT" });
+    const { message: saved } = await json<{
+      message: { id: string; metadata: { email: { messageId: string } } };
+    }>(reply(teammate, conversationId), 201);
+    expect(saved).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+    });
+    spy.mailError = null;
+    const refused = await json<{ code: string }>(
+      retry(teammate, conversationId, saved.id),
+      409,
+    );
+    expect(refused.code).toBe("message.delivery_unconfirmed");
+    expect(spy.mail).toHaveLength(0);
+    await json(
+      retry(teammate, conversationId, saved.id, { acceptDuplicateRisk: true }),
+      200,
+    );
+    // Same Message-ID, so a mail client can tell it is the same email.
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]!.messageId).toBe(saved.metadata.email.messageId);
+  });
+
+  it("refuses another workspace's member and never emails a note", async () => {
+    const conversationId = await ask("private");
+    await json(reply(stranger, conversationId), 403);
+    await json(
+      call(
+        teammate,
+        "POST",
+        `${conversationPath(conversationId)}/notes`,
+        { content: "He always asks this" },
+        appRouter,
+      ),
+      201,
+    );
+    await sweepEmailOutbox({ workspaceId: orgE });
+    expect(spy.mail).toHaveLength(0);
+  });
+
+  it("holds a reply back when a teammate answered first", async () => {
+    const conversationId = await ask("collision");
+    const seen = (await messagesOf(conversationId)).at(-1)!.id;
+    await json(
+      reply(lead, conversationId, { seenThroughMessageId: seen }),
+      201,
+    );
+    const refused = await json<{ code: string }>(
+      reply(teammate, conversationId, { seenThroughMessageId: seen }),
+      409,
+    );
+    expect(refused.code).toBe("inbox.reply_collision");
+    expect(spy.mail).toHaveLength(1);
+  });
+
+  it("the worker sends a reply whose push never ran, once, and never re-sends one cut off mid-send", async () => {
+    const conversationId = await ask("crash");
+    spy.mailError = refusal();
+    const { message: saved } = await json<{ message: { id: string } }>(
+      reply(teammate, conversationId),
+      201,
+    );
+    spy.mailError = null;
+    // As if the process died right after the reply was stored.
+    await db
+      .update(message)
+      .set({
+        deliveryStatus: "pending",
+        createdAt: sql`${message.createdAt} - interval '1 minute'`,
+      })
+      .where(eq(message.id, saved.id));
+    // Two workers and a slow mail server: still one email.
+    spy.onMail = () => new Promise((resolve) => setTimeout(resolve, 50));
+    await Promise.all([
+      sweepEmailOutbox({ workspaceId: orgE }),
+      sweepEmailOutbox({ workspaceId: orgE }),
+    ]);
+    spy.onMail = null;
+    expect(spy.mail).toHaveLength(1);
+    expect((await rowOf(saved.id)).deliveryStatus).toBe("sent");
+
+    // As if it died between the send and recording it.
+    await db
+      .update(message)
+      .set({
+        deliveryStatus: "pending",
+        metadata: sql`jsonb_set(jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb), '{email,sendingAt}', to_jsonb(clock_timestamp() - interval '1 hour'))`,
+      })
+      .where(eq(message.id, saved.id));
+    await sweepEmailOutbox({ workspaceId: orgE });
+    expect(spy.mail).toHaveLength(1);
+    const cutOff = await rowOf(saved.id);
+    expect(cutOff).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+    });
+    // It may have arrived: the customer's answer still finds the thread.
+    const answer = await json<{ conversationId: string }>(
+      postInbound(inbox.token, {
+        from: customerOf("crash"),
+        subject: "Re: Delivery crash",
+        text: "Got it",
+        messageId: questionId("crash-2"),
+        inReplyTo: spy.mail[0]!.messageId as string,
+      }),
+      200,
+    );
+    expect(answer.conversationId).toBe(conversationId);
+  });
+
+  it("keeps a stored reply queued when its push fails, so staff do not send it again", async () => {
+    const conversationId = await ask("push-fails");
+    spy.failNextClaim = true;
+    const { message: saved } = await json<{
+      message: { id: string; deliveryStatus: string };
+    }>(reply(teammate, conversationId), 201);
+    expect(saved.deliveryStatus).toBe("pending");
+    expect(spy.mail).toHaveLength(0);
+
+    // The worker finishes it.
+    await db
+      .update(message)
+      .set({ createdAt: sql`${message.createdAt} - interval '1 minute'` })
+      .where(eq(message.id, saved.id));
+    await sweepEmailOutbox({ workspaceId: orgE });
+    await sweepEmailOutbox({ workspaceId: orgE });
+    expect(spy.mail).toHaveLength(1);
+    expect((await rowOf(saved.id)).deliveryStatus).toBe("sent");
+  });
+
+  it("answers the newest email of the whole thread after a merge", async () => {
+    const from = customerOf("merge");
+    const target = await ask("merge-a", from);
+    const source = await ask("merge-b", from);
+    await json(
+      call(
+        lead,
+        "POST",
+        `${conversationPath(target)}/merge`,
+        { sourceConversationId: source },
+        appRouter,
+      ),
+      200,
+    );
+    // The customer writes again in the merged conversation.
+    const again = await json<{ conversationId: string }>(
+      postInbound(inbox.token, {
+        from,
+        subject: "Re: Delivery merge-b",
+        text: "Any news?",
+        messageId: questionId("merge-b-2"),
+        inReplyTo: questionId("merge-b"),
+      }),
+      200,
+    );
+    expect(again.conversationId).toBe(source);
+    await json(reply(teammate, target), 201);
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: from,
+      subject: "Re: Delivery merge-b",
+      inReplyTo: questionId("merge-b-2"),
+    });
+  });
+
+  it("says the inbox is disconnected when its mailbox was revoked", async () => {
+    const conversationId = await ask("revoked");
+    await db.insert(emailMailbox).values({
+      workspaceId: orgE,
+      emailChannelId: inbox.id,
+      provider: "gmail",
+      accountEmail: address,
+      accountId: address,
+      tokensEncrypted: "revoked",
+      accessTokenExpiresAt: new Date(),
+      scope: "mail",
+      status: "disabled",
+      disabledReason: "token_revoked",
+    });
+    try {
+      const { message: saved } = await json<{ message: unknown }>(
+        reply(teammate, conversationId),
+        201,
+      );
+      expect(saved).toMatchObject({
+        deliveryStatus: "failed",
+        metadata: { deliveryError: { code: "channel_disconnected" } },
+      });
+      expect(spy.mail).toHaveLength(0);
+    } finally {
+      await db
+        .delete(emailMailbox)
+        .where(eq(emailMailbox.emailChannelId, inbox.id));
+    }
+  });
+
+  it("marks a reply stored before email had a sender as not sent, without sending it late", async () => {
+    const conversationId = await ask("legacy");
+    const [old] = await db
+      .insert(message)
+      .values({
+        conversationId,
+        senderType: "human",
+        senderRef: teammate.id,
+        content: "An old reply",
+        deliveryStatus: "pending",
+        createdAt: new Date(Date.now() - 86_400_000),
+      })
+      .returning();
+    // An appointment notice belongs to its own email outbox.
+    const [notice] = await db
+      .insert(message)
+      .values({
+        conversationId,
+        senderType: "human",
+        content: "Your appointment is confirmed",
+        deliveryStatus: "pending",
+        nextAttemptAt: new Date(),
+        metadata: { appointmentNotice: { appointmentRequestId: "none" } },
+        createdAt: new Date(Date.now() - 86_400_000),
+      })
+      .returning();
+    await sweepEmailOutbox({ workspaceId: orgE });
+    expect(spy.mail).toHaveLength(0);
+    expect(await rowOf(old!.id)).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "stale_pending" } },
+    });
+    expect((await rowOf(notice!.id)).deliveryStatus).toBe("pending");
+    await db
+      .update(message)
+      .set({ deliveryStatus: "failed", nextAttemptAt: null })
+      .where(eq(message.id, notice!.id));
+    await json(retry(teammate, conversationId, notice!.id), 409);
+
+    // Staff decide to send it after all.
+    await json(retry(teammate, conversationId, old!.id), 200);
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: customerOf("legacy"),
+      text: "An old reply",
+      inReplyTo: questionId("legacy"),
+    });
+  });
+
+  it("fails visibly when the inbox is disabled or no email is on the thread", async () => {
+    const conversationId = await ask("disabled");
+    await db
+      .update(emailChannel)
+      .set({ status: "disabled" })
+      .where(eq(emailChannel.id, inbox.id));
+    try {
+      const { message: saved } = await json<{ message: unknown }>(
+        reply(teammate, conversationId),
+        201,
+      );
+      expect(saved).toMatchObject({
+        deliveryStatus: "failed",
+        metadata: { deliveryError: { code: "channel_disconnected" } },
+      });
+    } finally {
+      await db
+        .update(emailChannel)
+        .set({ status: "connected" })
+        .where(eq(emailChannel.id, inbox.id));
+    }
+    await db
+      .update(message)
+      .set({ metadata: null })
+      .where(
+        and(
+          eq(message.conversationId, conversationId),
+          eq(message.senderType, "visitor"),
+        ),
+      );
+    const { message: lost } = await json<{ message: unknown }>(
+      reply(teammate, conversationId),
+      201,
+    );
+    expect(lost).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "no_recipient" } },
+    });
+    expect(spy.mail).toHaveLength(0);
+  });
+
+  it("an agent's reply in Chatwoot reaches the email thread once, not as a notification too", async () => {
+    const conversationId = await ask("chatwoot");
+    await db
+      .update(conversation)
+      .set({ status: "escalated", escalatedTo: customerOf("chatwoot") })
+      .where(eq(conversation.id, conversationId));
+    await db.insert(chatwootMapping).values({
+      workspaceId: orgE,
+      conversationId,
+      chatwootAccountId: `acct-${RUN_ID}`,
+      chatwootInboxId: "1",
+      chatwootConversationId: `cw-${RUN_ID}`,
+    });
+    const secret = `chatwoot-${RUN_ID}`;
+    const post = (id: string, extra: Record<string, unknown> = {}) => {
+      const body = JSON.stringify({
+        id: `${id}-${RUN_ID}`,
+        event: "message_created",
+        account: { id: `acct-${RUN_ID}` },
+        conversation: { id: `cw-${RUN_ID}` },
+        content: "Reply written in Chatwoot",
+        message_type: "outgoing",
+        ...extra,
+      });
+      return Promise.resolve(
+        createEscalationRouter(secret).request(
+          "http://localhost/webhooks/chatwoot",
+          {
+            method: "POST",
+            headers: {
+              "x-chatwoot-signature": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+              "x-chatwoot-timestamp": String(Math.floor(Date.now() / 1000)),
+            },
+            body,
+          },
+        ),
+      );
+    };
+    await json(post("one"), 200);
+    await json(post("one"), 200);
+    await json(post("private", { private: true }), 200);
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: customerOf("chatwoot"),
+      subject: "Re: Delivery chatwoot",
+      text: "Reply written in Chatwoot",
+      inReplyTo: questionId("chatwoot"),
+    });
+
+    // No email to answer: it shows as failed, never as sent.
+    await db
+      .update(message)
+      .set({ metadata: null })
+      .where(
+        and(
+          eq(message.conversationId, conversationId),
+          eq(message.senderType, "visitor"),
+        ),
+      );
+    await json(post("lost", { content: "Nobody to email" }), 200);
+    const [lost] = await db
+      .select()
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, conversationId),
+          eq(message.content, "Nobody to email"),
+        ),
+      );
+    expect(lost).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "no_recipient" } },
+    });
+    expect(spy.mail).toHaveLength(1);
+  });
+
+  it("a macro's reply is emailed too", async () => {
+    const [canned] = await db
+      .insert(cannedResponse)
+      .values({
+        workspaceId: orgE,
+        title: "Friday",
+        body: "Yes, on Fridays too.",
+      })
+      .returning();
+    const conversationId = await ask("macro");
+    const { macro } = await json<{ macro: { id: string } }>(
+      call(
+        lead,
+        "POST",
+        `/api/organizations/${orgE}/automation/macros`,
+        {
+          name: `Friday ${RUN_ID}`,
+          actions: [
+            { type: "send_canned_reply", cannedResponseId: canned!.id },
+          ],
+        },
+        appRouter,
+      ),
+      201,
+    );
+    const run = await json<{ status: string }>(
+      call(
+        teammate,
+        "POST",
+        `/api/organizations/${orgE}/automation/macros/${macro.id}/run`,
+        { conversationId },
+        appRouter,
+      ),
+      200,
+    );
+    expect(run.status).toBe("succeeded");
+    expect(spy.mail).toHaveLength(1);
+    expect(spy.mail[0]).toMatchObject({
+      to: customerOf("macro"),
+      text: "Yes, on Fridays too.",
+      inReplyTo: questionId("macro"),
     });
   });
 });
