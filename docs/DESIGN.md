@@ -68,8 +68,12 @@ Ratios for the pairs that BRAND.md does not list, computed the same way:
 - Translucent tints such as `bg-primary/10` are not covered. Check them with axe.
 - Never use a translucent hover (`bg-primary/80`) on a filled button: it lowers the
   label's contrast. Use `bg-primary-hover`.
-- `primary-hover`, `warning-tint` and `panel-edge` are mixed from the tokens above in
-  `themes/brand.css`, so they follow each theme. The same test covers their pairs.
+- `warning-tint` and `panel-edge` are mixed from the tokens above in `themes/brand.css`,
+  so they follow each theme. `bg-primary-hover` is mixed in the class itself
+  (`globals.css`), so it also follows a customer's brand colour set on one element, as in
+  hosted chat. The same test covers their pairs.
+- Forced colours drop fills. Filled buttons draw an edge there, and a selected chip or
+  source pill takes the system's selection colours.
 
 ## Typography
 
@@ -92,7 +96,11 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 - Sizes with a role are utilities: `type-h1`, `type-h2`, `type-band`, `type-closing`,
   `type-quote`, `type-record`, `type-lead`, `type-body`, `type-title`, `type-message`.
   Each sets size, line height and weight for the page's language. They are not named
-  `text-*` because `cn` would drop them as unknown colours.
+  `text-*` because `cn` would drop them as unknown colours. `cn` knows them as font
+  sizes, so a later `text-sm` replaces one. Add a new role to `cn` in
+  `packages/ui/shared/src/utils/index.ts` too.
+- Inbox messages are 16 px at every width (`compact` on `ChatBubble`), on purpose: the
+  thread is a dense work view. Hosted chat and the playground use `type-message`.
 - `data-surface="site"` on a region sets the site line height; the app is the default.
 - `[dir="rtl"]` resets `letter-spacing` to 0 and overrides `tracking-*`. Left-to-right
   islands such as phone and code fields keep theirs.
@@ -154,6 +162,17 @@ When and how to use it: [BRAND.md](./BRAND.md#44-the-evidence-line).
 - `relation` is required: it is the sentence screen readers get. The drawing is CSS only.
 - Set `hasWordsAfter` when other words follow the last kept one.
 - The line is cut at the component's own edges. Do not put it in a scrolling row.
+- When the message wraps and the kept words are not on its last line, the fall starts at
+  the foot of the bubble, under the start of those words. It never crosses the text.
+
+Not built yet, so do not use the component for these parts of the guide:
+
+- **Several fields from one message:** every kept phrase shares one run and one record.
+  Separate drops into separate fields are missing.
+- **The whole conversation:** the elbow from the first message past the replies.
+- **The closing band:** the last phrase running into the button.
+- **Words after the last kept one outside the inbox:** `hasWordsAfter` works only with
+  `place="inbox"`, from 1024 px. Elsewhere the kept words must end the message.
 
 ## Brand surfaces
 
