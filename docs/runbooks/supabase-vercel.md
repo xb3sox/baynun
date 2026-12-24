@@ -4,6 +4,12 @@ For now: **Supabase free** (project `baynun`, Ireland `eu-west-1`) + **Vercel Ho
 
 The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Ireland database is not detected or reported as KSA hosting anywhere in code.
 
+## 0. Turn off the Data API first
+
+Required in **every** Supabase project Baynun uses (production, test, restore drill), before any data is loaded (#1100). The app connects to Postgres directly and never uses this API.
+
+Supabase dashboard → project → **Integrations → Data API → Overview** → turn **Enable Data API** off ([Supabase's guide](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api)). Prove it with the [public-key test](go-live.md#data-api-off) (go-live G28).
+
 ## 1. Copy the connection strings
 
 Supabase dashboard → project `baynun` → **Connect**:
@@ -43,7 +49,7 @@ Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` e
 
 1. Import the repo; root directory `apps/web`.
 2. **Settings → Functions → Function Region**: `Dublin, Ireland (dub1)`, next to the database.
-3. **Settings → Environment Variables** (Production; Preview too if previews use this database): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
+3. **Settings → Environment Variables** (tick **Production** only, never Preview: see [section 8](#8-release-and-roll-back)): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
 
 ## 5. Run migrations
 
@@ -80,3 +86,29 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 - PITR loses at most about 2 minutes of data, which meets the 1-hour RPO. It replaces the daily backups.
 - Paid projects never pause.
 - Prove it with a timed restore: go-live gate [G5](go-live.md#g5-postgres-backup--timed-restore-drill).
+
+## 8. Release and roll back
+
+A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
+
+**Set up once, before any production secret is added to Vercel (owner):**
+
+1. GitHub → Settings → Environments → `Production`: the owner is a required reviewer, and deployment branches are exactly `main`. The workflow refuses to run otherwise.
+2. In that environment, add the secrets `VERCEL_TOKEN` (scoped to this project's team) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
+3. Add the repository variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and, last, `PRODUCTION_VERCEL_URL` (for example `https://baynun.com`). Until that last one exists the workflow does nothing.
+4. In Vercel → Settings → Environments → Production → Branch Tracking, turn **Auto-assign Custom Production Domains** off. Without this, `vercel --prod` or a redeploy from the dashboard goes live at once. Check it again after a rollback: undoing one can switch it back on.
+5. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.
+
+`PRODUCTION_VERCEL_URL` must be the custom domain, never a `*.vercel.app` address: those can show a build before it is promoted. The first run also creates a project secret (`VERCEL_AUTOMATION_BYPASS_SECRET`), so CI can open the new build behind Vercel's login.
+
+**Release:** Actions → CD / Release (Vercel) → Run workflow from `main` with the full commit SHA → approve. It then:
+
+1. checks that the commit is on `main` and that Checks and Advisories passed on it (before the approval);
+2. builds on Vercel without moving the domain;
+3. applies the migrations, and stops if one is still pending;
+4. asks the new build for `/api/health` and `/api/ready`;
+5. moves the domain, confirms that the new build is live, then checks the live site.
+
+A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema.
+
+**Roll back (one step):** `npx vercel rollback <address>`, signed in to the project. The run's summary page prints this command with the address of the release before it. Roll back first; do not re-run a release that failed after it went live, because on the Hobby plan only one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

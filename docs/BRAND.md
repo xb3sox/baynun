@@ -179,7 +179,7 @@ Ratios are WCAG 2, computed from the theme tokens as 8-bit sRGB. Text needs 4.5:
 | Indigo band `--stage-indigo`        | `#2B2788` `oklch(0.349 0.155 276.5)` | `#1F1D5C` `oklch(0.278 0.109 278)`   | Inbox picture and closing band             | with paper 11.02 / 13.88                       |
 
 - **Amber tint** is 10% `warning` in `background`. **Panel edge** is 60% `input` in `background`. Both mix in sRGB.
-- **One meaning each:** amber means waiting, tint means the agent or the team's record, sand means the customer. Colour never carries a status without a word.
+- **One meaning each:** amber means waiting, or a note only the team sees (dashed edge and a label); tint means the agent or the team's record, sand means the customer. Colour never carries a status without a word.
 - **Dark mode:** the approved mockups are light only. Dark values are today's tokens in the same roles; look at each dark screen before it ships.
 
 ### 4.2 Type
@@ -298,7 +298,7 @@ One exception: on the closing band, the last phrase of the closing line runs int
 | Open row          | `accent` fill. If that customer is also waiting, the amber bar stays.                                                                              |
 | **Messages**      | Customer: sand, start side. Agent: tint, end side. Teammate: paper with an ink edge. On a sand band the customer's bubble is paper.                |
 | **Internal note** | Amber tint, 1 px dashed amber edge, 6 px radius, and the label «ملاحظة داخلية».                                                                    |
-| **Empty states**  | One icon, one sentence that says what will appear here, one button. No illustration.                                                               |
+| **Empty states**  | One icon, one or two short sentences that say what will appear here, and one button when there is something to do. No illustration.                |
 
 ### 4.6 Icons, images and motion
 
@@ -418,10 +418,12 @@ One word per feature, in the product, help, emails and marketing.
    "Oops". The agent's own no-answer reply may start with عذرًا.
 2. Buttons are verb + object, sentence case in English, at most 3 words in
    Arabic ("أضف مصدرًا", "Add a source"). One verb per action everywhere:
-   أضف for sources, ارفع only for files.
+   أضف for sources, ارفع only for files. One approved exception: the button
+   «إضافة إلى المعرفة» under an unanswered question.
 3. Destructive actions name the thing and the consequence. The button
    repeats the verb ("احذف الوكيل"), never "نعم" or "OK".
-4. Empty state: one sentence of value and one primary action.
+4. Empty state: what will appear here, and one primary action when there is
+   something to do.
 5. Errors: cause, then fix, then a retry button, plus a short code in mono
    for support. Never show provider names or stack text.
 6. Status words are fixed: مسودة / منشور / متوقف (draft / published /
@@ -587,8 +589,7 @@ post, caption, hashtag and voice-over.
 ### 8.4 Product visuals
 
 - Screenshots and screen recordings come from the real product: a real
-  workspace with sample data, labelled بيانات تجريبية or "Sample data"
-  (§4.6).
+  workspace with sample data, labelled بيانات تجريبية or "Sample data".
 - Never post an AI-generated or edited chat screenshot. Edited means any
   change to what the product showed: text, replies, sources, names, times
   or numbers. Cropping, a device frame and the sample-data label are the

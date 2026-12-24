@@ -64,8 +64,13 @@ import { db } from "@workspace/db/server";
 import { logger, safeErrorSummary } from "@workspace/shared/logger";
 
 import { DEFAULT_DRAIN_TIMEOUT_MS, flushBudgetMs } from "./drain";
-import { startHeartbeat } from "./heartbeat";
+import {
+  createLoopWatch,
+  RECORD_INTERVAL_MS,
+  startHeartbeat,
+} from "./heartbeat";
 
+import type { LoopPass, LoopWatch, WorkerLoopName } from "./heartbeat";
 import type { AbandonedCartPassResult } from "@workspace/api/abandoned-carts";
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
@@ -379,6 +384,15 @@ function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Sleeps until the next pass; a loop that only waits is never stuck. */
+function waitForNextPass(
+  ms: number,
+  options: Pick<WorkerLoopOptions, "pass" | "signal">,
+): Promise<void> {
+  options.pass?.idle();
+  return waitWithSignal(ms, options.signal);
+}
+
 export interface WorkerLoopOptions {
   pollIntervalMs?: number;
   staleAfterMs?: number;
@@ -494,6 +508,10 @@ export interface WorkerLoopOptions {
    * platform-wide).
    */
   abandonedCarts?: (() => Promise<AbandonedCartPassResult>) | null;
+  /** Watches every loop for a pass that never ends; runWorker sets it. */
+  loopWatch?: LoopWatch;
+  /** This loop's marks in loopWatch; startWorkerLoop sets it per loop. */
+  pass?: LoopPass;
   /** Called once when RSS exceeds maxRssMb; every loop then stops. */
   onMemoryPressure?: () => void;
 }
@@ -536,34 +554,43 @@ export async function startWorkerLoop(
     ...options,
     signal: controller.signal,
   };
+  const start = (
+    name: WorkerLoopName,
+    run: (options: WorkerLoopOptions) => Promise<number>,
+  ): Promise<number> => {
+    const pass = options.loopWatch?.loop(name);
+    // Covers a loop's own setup; a loop that is off returns at once.
+    pass?.begin();
+    return run({ ...loopOptions, pass }).finally(() => pass?.idle());
+  };
   try {
     // Loops whose counts make up processedCount; the rest only run.
     const [counted] = await Promise.all([
       Promise.all([
-        runIngestionLoop(loopOptions),
-        runWhatsAppOutboxLoop(loopOptions),
-        runNoticeEmailLoop(loopOptions),
-        runWebhookOutboxLoop(loopOptions),
-        runConversationAnalysisLoop(loopOptions),
-        runInboxAutomationLoop(loopOptions),
-        runWeeklyReportLoop(loopOptions),
+        start("ingestion", runIngestionLoop),
+        start("whatsapp-outbox", runWhatsAppOutboxLoop),
+        start("notice-emails", runNoticeEmailLoop),
+        start("webhooks", runWebhookOutboxLoop),
+        start("conversation-analysis", runConversationAnalysisLoop),
+        start("inbox-automation", runInboxAutomationLoop),
+        start("weekly-report", runWeeklyReportLoop),
       ]),
       Promise.all([
-        runBillingReconcileLoop(loopOptions),
-        runSourceScheduleLoop(loopOptions),
-        runRetentionSweepLoop(loopOptions),
-        runSlaSweepLoop(loopOptions),
-        runCampaignLoop(loopOptions),
-        runMissionLoop(loopOptions),
-        runVoiceCampaignLoop(loopOptions),
-        runTelegramOutboxLoop(loopOptions),
-        runMetaOutboxLoop(loopOptions),
-        runEmailOutboxLoop(loopOptions),
-        runMailboxPushLoop(loopOptions),
-        runAiMarginAlertLoop(loopOptions),
-        runHealthDigestLoop(loopOptions),
-        runWinBackLoop(loopOptions),
-        runAbandonedCartLoop(loopOptions),
+        start("billing-reconcile", runBillingReconcileLoop),
+        start("source-schedule", runSourceScheduleLoop),
+        start("retention", runRetentionSweepLoop),
+        start("sla", runSlaSweepLoop),
+        start("campaigns", runCampaignLoop),
+        start("missions", runMissionLoop),
+        start("voice-campaigns", runVoiceCampaignLoop),
+        start("telegram-outbox", runTelegramOutboxLoop),
+        start("meta-outbox", runMetaOutboxLoop),
+        start("email-outbox", runEmailOutboxLoop),
+        start("mailbox-push", runMailboxPushLoop),
+        start("ai-margin-alerts", runAiMarginAlertLoop),
+        start("health-digest", runHealthDigestLoop),
+        start("win-back", runWinBackLoop),
+        start("abandoned-carts", runAbandonedCartLoop),
       ]),
     ]);
     return {
@@ -587,10 +614,66 @@ export interface RunWorkerOptions extends WorkerLoopOptions {
   /** `Worker heartbeat` log interval (default 5 min) for Cloud Run alerts. */
   heartbeatIntervalMs?: number;
   /**
+   * Stores the heartbeat `GET /api/worker-health` reads (#1036). Like the
+   * log line, it stops while a loop is stuck and when shutdown starts.
+   */
+  recordHeartbeat?: () => Promise<void>;
+  /** How often recordHeartbeat runs (default 1 min). */
+  recordIntervalMs?: number;
+  /** One pass limit for every loop, for tests. Default: MAX_PASS_MS. */
+  maxPassMs?: number;
+  /**
    * Sends pending error-tracking events (#702), waiting at most the given
    * time; called once on the way out, within the drain deadline.
    */
   flushErrors?: (timeoutMs: number) => Promise<void>;
+}
+
+/**
+ * Starts the log heartbeat and, when recordHeartbeat is set, the stored one.
+ * Neither beats while a loop is stuck. The first beat comes one interval
+ * after the start, so a worker that crashes on start never looks healthy.
+ */
+function startWorkerHeartbeats(
+  loopWatch: LoopWatch,
+  options: RunWorkerOptions,
+): () => void {
+  const stopLog = startHeartbeat(options.heartbeatIntervalMs, () => {
+    if (loopWatch.stuckLoops().length === 0) logger.info("Worker heartbeat");
+  });
+
+  const reported = new Set<string>();
+  let writing = false;
+  const stopRecord = startHeartbeat(
+    options.recordIntervalMs ?? RECORD_INTERVAL_MS,
+    () => {
+      const stuck = loopWatch.stuckLoops();
+      for (const name of reported) {
+        if (!stuck.some(({ loop }) => loop === name)) reported.delete(name);
+      }
+      for (const { loop, busyMs } of stuck) {
+        if (reported.has(loop)) continue;
+        reported.add(loop);
+        logger.error({ loop, busyMs }, "Worker loop stuck; heartbeat withheld");
+      }
+      // One write at a time: a slow database must not pile them up.
+      if (stuck.length > 0 || writing || !options.recordHeartbeat) return;
+      writing = true;
+      options
+        .recordHeartbeat()
+        .catch((error: unknown) => {
+          logger.warn(safeErrorSummary(error), "Worker heartbeat not stored");
+        })
+        .finally(() => {
+          writing = false;
+        });
+    },
+  );
+
+  return () => {
+    stopLog();
+    stopRecord();
+  };
 }
 
 /**
@@ -623,11 +706,13 @@ export async function runWorker(
     touchLiveness,
     options.livenessIntervalMs ?? DEFAULT_LIVENESS_INTERVAL_MS,
   );
-  const stopHeartbeat = startHeartbeat(options.heartbeatIntervalMs);
+  const loopWatch = createLoopWatch({ maxPassMs: options.maxPassMs });
+  const stopHeartbeat = startWorkerHeartbeats(loopWatch, options);
 
   let exitCode = 0;
   const loop = startWorkerLoop({
     ...options,
+    loopWatch,
     signal: controller.signal,
     onMemoryPressure: () => {
       options.onMemoryPressure?.();
@@ -750,6 +835,7 @@ export async function runBillingReconcileLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await run();
       checked += result.checked;
@@ -780,7 +866,7 @@ export async function runBillingReconcileLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return checked;
@@ -801,6 +887,7 @@ export async function runWebhookOutboxLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let claimed = 0;
     try {
       const result = await dispatchDueWebhookEvents(
@@ -822,7 +909,7 @@ export async function runWebhookOutboxLoop(
     ) {
       break;
     }
-    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+    if (claimed === 0) await waitForNextPass(intervalMs, options);
   }
 
   return delivered;
@@ -848,6 +935,7 @@ export async function runCampaignLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let progressed = false;
     try {
       const result = await pass();
@@ -866,7 +954,7 @@ export async function runCampaignLoop(
     ) {
       break;
     }
-    if (!progressed) await waitWithSignal(intervalMs, options.signal);
+    if (!progressed) await waitForNextPass(intervalMs, options);
   }
 
   return queued;
@@ -895,6 +983,7 @@ export async function runMissionLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let claimed = 0;
     try {
       const result = await pass();
@@ -913,7 +1002,7 @@ export async function runMissionLoop(
     ) {
       break;
     }
-    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+    if (claimed === 0) await waitForNextPass(intervalMs, options);
   }
 
   return sent;
@@ -953,6 +1042,7 @@ export async function runVoiceCampaignLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let claimed = 0;
     try {
       const result = await pass();
@@ -971,7 +1061,7 @@ export async function runVoiceCampaignLoop(
     ) {
       break;
     }
-    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+    if (claimed === 0) await waitForNextPass(intervalMs, options);
   }
 
   return dialed;
@@ -1002,6 +1092,7 @@ export async function runTelegramOutboxLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await sweep();
       swept += result.conversations;
@@ -1018,7 +1109,7 @@ export async function runTelegramOutboxLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return swept;
@@ -1050,6 +1141,7 @@ export async function runConversationAnalysisLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let claimed = 0;
     try {
       const result = await run();
@@ -1068,7 +1160,7 @@ export async function runConversationAnalysisLoop(
     ) {
       break;
     }
-    if (claimed === 0) await waitWithSignal(intervalMs, options.signal);
+    if (claimed === 0) await waitForNextPass(intervalMs, options);
   }
 
   return analyzed;
@@ -1093,6 +1185,7 @@ export async function runSourceScheduleLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await enqueueDueSourceResyncs({
         ...options.sourceScheduleDeps,
@@ -1122,7 +1215,7 @@ export async function runSourceScheduleLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return enqueued;
@@ -1171,6 +1264,7 @@ export async function runRetentionSweepLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let fullBatch = false;
     try {
       const result = await sweepExpiredConversations({
@@ -1204,7 +1298,7 @@ export async function runRetentionSweepLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+    if (!fullBatch) await waitForNextPass(intervalMs, options);
   }
 
   return deleted;
@@ -1230,6 +1324,7 @@ export async function runInboxAutomationLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let fullBatch = false;
     if (Date.now() - lastPruneAt >= AUTOMATION_PRUNE_INTERVAL_MS) {
       lastPruneAt = Date.now();
@@ -1265,7 +1360,7 @@ export async function runInboxAutomationLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+    if (!fullBatch) await waitForNextPass(intervalMs, options);
   }
 
   return processed;
@@ -1289,6 +1384,7 @@ export async function runSlaSweepLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let fullBatch = false;
     try {
       const deps = options.slaSweepDeps ?? {};
@@ -1311,7 +1407,7 @@ export async function runSlaSweepLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+    if (!fullBatch) await waitForNextPass(intervalMs, options);
   }
 
   return alerts;
@@ -1335,6 +1431,7 @@ export async function runWeeklyReportLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     let fullBatch = false;
     try {
       const result = await sendDueWeeklyReports(
@@ -1358,7 +1455,7 @@ export async function runWeeklyReportLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitWithSignal(intervalMs, options.signal);
+    if (!fullBatch) await waitForNextPass(intervalMs, options);
   }
 
   return sent;
@@ -1389,6 +1486,7 @@ export async function runMetaOutboxLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await sweep();
       swept += result.conversations;
@@ -1405,7 +1503,7 @@ export async function runMetaOutboxLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return swept;
@@ -1435,6 +1533,7 @@ export async function runEmailOutboxLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await sweep();
       swept += result.conversations;
@@ -1451,7 +1550,7 @@ export async function runEmailOutboxLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return swept;
@@ -1482,6 +1581,7 @@ export async function runMailboxPushLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await pass();
       renewed += result.renewed;
@@ -1498,7 +1598,7 @@ export async function runMailboxPushLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return renewed;
@@ -1520,6 +1620,7 @@ export async function runNoticeEmailLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await sweepNoticeEmails(
         { workspaceId: options.workspaceId },
@@ -1542,7 +1643,7 @@ export async function runNoticeEmailLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return sent;
@@ -1563,6 +1664,7 @@ async function runIngestionLoop(options: WorkerLoopOptions): Promise<number> {
       break;
     }
     iterations += 1;
+    options.pass?.begin();
 
     try {
       const { outcome } = await runWorkerTick(
@@ -1579,7 +1681,7 @@ async function runIngestionLoop(options: WorkerLoopOptions): Promise<number> {
       logger.error({ error }, "Ingestion worker tick failed");
     }
 
-    await waitWithSignal(pollIntervalMs, options.signal);
+    await waitForNextPass(pollIntervalMs, options);
   }
 
   return processedCount;
@@ -1605,6 +1707,7 @@ async function runWhatsAppOutboxLoop(
       break;
     }
     iterations += 1;
+    options.pass?.begin();
 
     if (Date.now() - lastSweepAt >= sweepIntervalMs) {
       lastSweepAt = Date.now();
@@ -1621,7 +1724,7 @@ async function runWhatsAppOutboxLoop(
       logger.error(safeErrorSummary(error), "WhatsApp send job failed");
     }
 
-    await waitWithSignal(pollIntervalMs, options.signal);
+    await waitForNextPass(pollIntervalMs, options);
   }
 
   return processedCount;
@@ -1651,6 +1754,7 @@ export async function runAiMarginAlertLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await pass();
       alerts += result.alerts;
@@ -1667,7 +1771,7 @@ export async function runAiMarginAlertLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return alerts;
@@ -1696,6 +1800,7 @@ export async function runHealthDigestLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await pass();
       digests += result.digests;
@@ -1712,7 +1817,7 @@ export async function runHealthDigestLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return digests;
@@ -1739,6 +1844,7 @@ export async function runWinBackLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await pass();
       sent += result.sent;
@@ -1755,7 +1861,7 @@ export async function runWinBackLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return sent;
@@ -1783,6 +1889,7 @@ export async function runAbandonedCartLoop(
 
   while (!options.signal?.aborted) {
     iterations += 1;
+    options.pass?.begin();
     try {
       const result = await pass();
       reminded += result.reminded;
@@ -1802,7 +1909,7 @@ export async function runAbandonedCartLoop(
     ) {
       break;
     }
-    await waitWithSignal(intervalMs, options.signal);
+    await waitForNextPass(intervalMs, options);
   }
 
   return reminded;

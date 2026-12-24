@@ -107,7 +107,7 @@ const cases = Object.entries(themes).flatMap(([name, theme]) =>
 );
 
 describe("control boundary contrast", () => {
-  it("matches the ratios DESIGN.md lists", () => {
+  it("matches the ratios BRAND.md lists", () => {
     const { light } = themes.baynun;
     expect(contrast(light.foreground, light.background)).toBeCloseTo(16.89, 1);
     expect(contrast(light.primary, light.background)).toBeCloseTo(11.02, 1);
