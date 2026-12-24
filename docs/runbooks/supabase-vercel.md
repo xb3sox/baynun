@@ -1,8 +1,8 @@
 # Supabase + Vercel hosting (#135)
 
-For now: **Supabase free** (project `baynun`, Frankfurt `eu-central-1`) + **Vercel Hobby**. Supabase free is for testing only; [upgrade it before launch](#7-free-plan-limits). Not KSA-hosted; a Saudi-hosted option comes later for clients that need data residency.
+For now: **Supabase free** (project `baynun`, Ireland `eu-west-1`) + **Vercel Hobby**. Supabase free is for testing only; [upgrade it before launch](#7-free-plan-limits). Not KSA-hosted; a Saudi-hosted option comes later for clients that need data residency.
 
-The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Frankfurt database is not detected or reported as KSA hosting anywhere in code.
+The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Ireland database is not detected or reported as KSA hosting anywhere in code.
 
 ## 1. Copy the connection strings
 
@@ -16,8 +16,8 @@ Supabase dashboard → project `baynun` → **Connect**:
 Shapes (placeholders, never commit real values):
 
 ```
-DATABASE_URL="postgresql://postgres.<ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:6543/postgres"
-DATABASE_URL_UNPOOLED="postgresql://postgres.<ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"
+DATABASE_URL="postgresql://postgres.<ref>:<password>@aws-0-eu-west-1.pooler.supabase.com:6543/postgres"
+DATABASE_URL_UNPOOLED="postgresql://postgres.<ref>:<password>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
 ```
 
 - The Direct string (`db.<ref>.supabase.co`) is IPv6 only on the free plan; use the Session pooler from IPv4 hosts (GitHub Actions, most worker hosts).
@@ -42,7 +42,7 @@ Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` e
 ## 4. Vercel (web)
 
 1. Import the repo; root directory `apps/web`.
-2. **Settings → Functions → Function Region**: `Frankfurt, Germany (fra1)`, next to the database.
+2. **Settings → Functions → Function Region**: `Dublin, Ireland (dub1)`, next to the database.
 3. **Settings → Environment Variables** (Production; Preview too if previews use this database): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
 
 ## 5. Run migrations
@@ -62,7 +62,7 @@ The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel func
 
 | Option                            | Cost        | Notes                                                                        |
 | --------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| Small VM / VPS in Frankfurt       | ~$4–6/month | Run `apps/worker/Dockerfile` with `--stop-timeout 45`. Most control.         |
+| Small VM / VPS near the database  | ~$4–6/month | Run `apps/worker/Dockerfile` with `--stop-timeout 45`. Most control.         |
 | Fly.io / Railway / Render (`fra`) | Low / free  | Deploy the same Dockerfile; check the plan does not sleep the process.       |
 | Not running yet                   | $0          | Web works; background jobs (ingestion, outboxes, SLA, campaigns) do not run. |
 
