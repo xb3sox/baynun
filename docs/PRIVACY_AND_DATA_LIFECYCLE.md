@@ -70,7 +70,7 @@ PostHog runs in the browser only after measurement consent. Every PostHog client
 - **Never sent:** message text, names, emails, page titles, console output, breadcrumbs, session recordings and automatic click capture.
 - **People:** identified by user id only.
 - **Addresses:** the hash and every query parameter except `utm_*` are removed. Demo, webhook and reset tokens in the path, and any long random id, become `[redacted]`.
-- **Errors:** the type and stack are sent, the message is not (it can quote a failed query's values). Read the message in the server logs. Worker errors keep their sanitized log message.
+- **Errors:** the type and stack are sent, the message is not (it can quote a failed query's values). Read the message in the server logs. The stack is cleaned of message lines too, and a database error keeps its five-character code. Worker errors keep their sanitized log message.
 - **No remote control:** PostHog's remote settings, feature flags and scripts are not loaded, so a project setting cannot turn capture on.
 
 ---

@@ -64,11 +64,38 @@ const scrubRecord = (record: Record<string, unknown>) =>
     Object.entries(record).map(([key, value]) => [key, scrubValue(key, value)]),
   );
 
+/** `Object.foo [as bar]`, `async foo`, `foo/bar<`, `global code`; no prose. */
+const FUNCTION_NAME =
+  /^(?:global|eval|module) code$|^(?:(?:async|new|get|set|static) )*(?:\?|[\w$.#<>/*-]+)(?: \[as [\w$.#]+\])?$/;
+
+/**
+ * Stacks repeat the message, and the SDK reads a message line such as "at 12
+ * Palm Street" or "x@https://..." as a stack frame. A real frame has a line
+ * and a column; one whose `:line:column` the messages hold came from them.
+ */
+const isRealFrame = (frame: unknown, messages: string): boolean =>
+  isRecord(frame) &&
+  typeof frame.lineno === "number" &&
+  typeof frame.colno === "number" &&
+  (typeof frame.function !== "string" || FUNCTION_NAME.test(frame.function)) &&
+  !new RegExp(`:0*${frame.lineno}:0*${frame.colno}(?!\\d)`).test(messages);
+
+const withoutMessageFrames = (stacktrace: unknown, messages: string) =>
+  isRecord(stacktrace) && Array.isArray(stacktrace.frames)
+    ? {
+        ...stacktrace,
+        frames: stacktrace.frames.filter((frame) =>
+          isRealFrame(frame, messages),
+        ),
+      }
+    : undefined;
+
 /** An error message can quote anything (a failed query holds its values). */
-const withoutMessage = (exception: unknown): unknown =>
+const withoutMessage = (exception: unknown, messages: string): unknown =>
   isRecord(exception)
     ? {
         ...exception,
+        stacktrace: withoutMessageFrames(exception.stacktrace, messages),
         type:
           typeof exception.type === "string" && ERROR_NAME.test(exception.type)
             ? exception.type
@@ -84,7 +111,13 @@ const scrubProperties = (properties: Record<string, unknown>) => {
 
   // The worker sends only messages it has already sanitized (#702).
   if (Array.isArray(exceptions) && rest.service !== "worker") {
-    rest.$exception_list = exceptions.map(withoutMessage);
+    // Together: a stack can also repeat the message of its cause.
+    const messages = exceptions
+      .map((exception) => (isRecord(exception) ? String(exception.value) : ""))
+      .join("\n");
+    rest.$exception_list = exceptions.map((exception) =>
+      withoutMessage(exception, messages),
+    );
   }
 
   return scrubRecord(rest);
@@ -112,6 +145,90 @@ export const scrubTelemetryEvent = <T extends TelemetryEvent>(
 
   return event;
 };
+
+const MAX_CAUSES = 5;
+const V8_FRAME = /^\s+at (?:.+ \()?[^()]+:\d+:\d+\)?$/;
+
+interface ErrorLike {
+  name?: unknown;
+  message?: unknown;
+  stack?: unknown;
+  cause?: unknown;
+  code?: unknown;
+}
+
+const isErrorLike = (value: unknown): value is ErrorLike =>
+  typeof value === "object" && value !== null && "stack" in value;
+
+/** The error and its causes, each once. */
+const errorChain = (error: unknown): ErrorLike[] => {
+  const chain: ErrorLike[] = [];
+  let current = error;
+  while (
+    isErrorLike(current) &&
+    !chain.includes(current) &&
+    chain.length < MAX_CAUSES
+  ) {
+    chain.push(current);
+    current = current.cause;
+  }
+  return chain;
+};
+
+/** The frames V8 wrote after the message; none when that is uncertain. */
+const framesOf = (
+  { message, stack }: ErrorLike,
+  messageLines: ReadonlySet<string>,
+): string[] => {
+  if (typeof stack !== "string") return [];
+  const text = typeof message === "string" ? message : "";
+  const start = stack.indexOf(text);
+  // Not found: the message was changed, and the stack still holds the old one.
+  if (start === -1 || (!text && !/^[\w.]+(?:\n|$)/.test(stack))) return [];
+
+  return stack
+    .slice(start + text.length)
+    .split("\n")
+    .filter((line) => V8_FRAME.test(line) && !messageLines.has(line.trim()));
+};
+
+/**
+ * A copy of a thrown value for a server-side error report: the type, stack
+ * frames and causes, without any message. It has to run before the PostHog
+ * Node SDK, which opens the files that stack lines name and drops the whole
+ * report on a malformed one. The original is left as it is, for the logs.
+ */
+export const withoutErrorText = (thrown: unknown): Error => {
+  const chain = errorChain(thrown);
+  const messageLines = new Set(
+    chain.flatMap(({ message }) =>
+      String(message)
+        .split("\n")
+        .map((line) => line.trim()),
+    ),
+  );
+
+  const copy = chain.reduceRight<Error | undefined>((cause, error) => {
+    const clean = Object.assign(new Error(""), { cause });
+    clean.name =
+      typeof error.name === "string" && ERROR_NAME.test(error.name)
+        ? error.name
+        : "Error";
+    clean.stack = [clean.name, ...framesOf(error, messageLines)].join("\n");
+    return clean;
+  }, undefined);
+
+  return copy ?? new Error("");
+};
+
+/** A Postgres SQLSTATE such as 23505: tells database errors apart. */
+export const errorCodeOf = (thrown: unknown): string | undefined =>
+  errorChain(thrown)
+    .map(({ code }) => code)
+    .find(
+      (code): code is string =>
+        typeof code === "string" && /^[0-9A-Z]{5}$/.test(code),
+    );
 
 /** Privacy options for every `posthog.init` in the browser. */
 export const postHogPrivacyOptions = {

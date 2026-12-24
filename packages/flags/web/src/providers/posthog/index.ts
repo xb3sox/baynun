@@ -7,6 +7,11 @@ import { env } from "./env";
 
 import type { FlagsClientStrategy } from "@workspace/flags";
 
+/**
+ * TODO before selecting this provider: if monitoring or analytics starts
+ * PostHog first, their `advanced_disable_flags` stays in force and no flag is
+ * ever loaded. PostHog keeps the options of its first start.
+ */
 const ensurePostHog = () => {
   if (posthog.__loaded) {
     return posthog;

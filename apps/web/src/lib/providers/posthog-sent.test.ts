@@ -26,6 +26,16 @@ const MESSAGE = ["hello", "from", "Ali"].join(" ");
 
 const requests: { url: string; body: string }[] = [];
 
+// Line 2 of a message can look like a stack line, in any browser's format.
+const uncaught = (name: string, stack: (message: string) => string) => {
+  const error = new Error(
+    "bad reply\nZahra https://shop.test/Palmstreet.js:7:9\n    at Zahra (https://shop.test/Palmstreet:7:9)\nZahra@https://shop.test/Palmstreet.js:7:9\nat Zahra at Palmstreet",
+  );
+  error.name = name;
+  error.stack = stack(error.message);
+  window.onerror?.(error.message, "", 1, 1, error);
+};
+
 describe("PostHog requests", () => {
   beforeEach(() => {
     requests.length = 0;
@@ -94,12 +104,35 @@ describe("PostHog requests", () => {
       new TypeError(MESSAGE),
     );
 
+    const chunk = "https://baynun.com/_next/static/chunks/main.js";
+    uncaught(
+      "ChromeError",
+      (message) =>
+        `ChromeError: ${message}\n    at t (${chunk}:11:101)\n    at async Object.chromeFrame (${chunk}:12:102)`,
+    );
+    // Firefox and Safari leave the message out of the stack.
+    uncaught(
+      "FirefoxError",
+      () => `a/firefoxFrame<@${chunk}:13:103\n@${chunk}:14:104\n`,
+    );
+    uncaught(
+      "SafariError",
+      () =>
+        `safariFrame@${chunk}:15:105\n[native code]\nglobal code@${chunk}:16:106`,
+    );
+    // Some libraries append the message to those stacks.
+    uncaught(
+      "AppendedError",
+      (message) => `appendedFrame@${chunk}:17:107\n${message}`,
+    );
+
     const sent = () => requests.map(({ body }) => body).join("\n");
     await vi.waitFor(
       () => {
         expect(sent()).toContain("signed_up");
         expect(sent()).toContain("$identify");
         expect(sent()).toContain("TypeError");
+        expect(sent()).toContain("AppendedError");
       },
       { timeout: 10_000 },
     );
@@ -108,6 +141,18 @@ describe("PostHog requests", () => {
     expect(sent()).toContain("$initial_current_url");
     expect(sent()).not.toContain(SECRET);
     expect(sent()).not.toContain(MESSAGE);
+    expect(sent()).not.toMatch(/Zahra|Palmstreet|shop\.test/);
+    for (const [name, lines] of [
+      ["ChromeError", [11, 12]],
+      ["FirefoxError", [13, 14]],
+      ["SafariError", [15, 16]],
+      ["AppendedError", [17]],
+    ] as const) {
+      expect(sent()).toContain(`"type":"${name}"`);
+      for (const line of lines) {
+        expect(sent()).toContain(`"lineno":${line},"colno":${line + 90}`);
+      }
+    }
     // No remote settings, flags or scripts.
     expect(requests.map(({ url }) => url).join()).not.toMatch(
       /\/flags|\/config|\.js/,
