@@ -260,6 +260,24 @@ test("take over, reply, hand back, close and reopen", async ({ page }) => {
     );
     await send.click();
     await expect(page.getByText(t("inbox.errorGeneric")).first()).toBeVisible();
+    // The message sits above the reply box, so the next try is never covered.
+    const notice = page.locator('[data-slot="toast"]').first();
+    for (const width of [PHONE.width, 1024, 1440]) {
+      await page.setViewportSize({ width, height: PHONE.height });
+      await expect
+        .poll(
+          async () => {
+            const [above, below] = [
+              await notice.boundingBox(),
+              await send.boundingBox(),
+            ];
+            return above && below ? below.y - (above.y + above.height) : null;
+          },
+          { message: `${width}px: gap between the notice and Send` },
+        )
+        .toBeGreaterThanOrEqual(0);
+    }
+    await page.setViewportSize(PHONE);
     await expect(box).toHaveValue("طلبك في الطريق");
     await page.unroute("**/messages");
     await send.click();

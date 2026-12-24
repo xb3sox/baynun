@@ -182,6 +182,8 @@ Not built yet, so do not use the component for these parts of the guide:
 - **Order:** the server puts waiting customers first, longest wait on top. The wait starts
   at the latest handoff message (`WAIT_START_SYSTEM_MESSAGES`), or when the conversation
   began if there is none. Pins only order the rest.
+- **Notices never cover the reply box**: while a conversation is open, toasts sit above it,
+  so a failed send can be tried again at once.
 - **Rows keep their place** while the pointer or the keyboard focus is in the list
   (`useHeldOrder`). New text shows at once; "Update the order" applies the new places.
 - **Header:** one 64 px row. The main action stays visible, two more from 1280 px, and the
