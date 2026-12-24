@@ -58,15 +58,14 @@ export const Layout = async ({
           />
           <style dangerouslySetInnerHTML={{ __html: darkStyles }} />
         </Head>
-        <Body className="e-page bg-muted m-0 p-0">
+        <Body lang={locale} dir={dir} className="e-page bg-muted m-0 p-0">
           <Preview>{preview}</Preview>
           <Section className="e-page bg-muted px-2 py-6">
-            <Container className="e-card bg-card text-card-foreground rounded-md">
+            <Container className="e-card bg-card text-card-foreground rounded-md p-6">
               {/* Webmail drops <html> and <body>: the card has its own direction. */}
               <div
                 lang={locale}
                 dir={dir}
-                className="p-6"
                 style={{ textAlign: dir === "rtl" ? "right" : "left" }}
               >
                 {origin && (

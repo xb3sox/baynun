@@ -62,6 +62,9 @@ describe.each(LOCALES)("brand in $locale", ({ locale, dir, align, name }) => {
       new RegExp(`<\\w+[^>]*dir="${dir}"[^>]*text-align:${align}`),
     );
     expect(html).toMatch(new RegExp(`<html[^>]*lang="${locale}"`));
+    const bodyTag = html.match(/<body[^>]*>/)?.[0];
+    expect(bodyTag).toContain(`dir="${dir}"`);
+    expect(bodyTag).toContain(`lang="${locale}"`);
   });
 
   it.each(ALL)("%s is ready for dark mode", async (id) => {
