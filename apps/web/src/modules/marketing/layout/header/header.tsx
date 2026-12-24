@@ -36,7 +36,7 @@ export const Header = ({
   const { t } = useTranslation(["common", "marketing"]);
   return (
     <header className="bg-background sticky inset-0 top-(--banner-height,0px) z-40 w-full">
-      <div className="mx-auto flex h-16 w-full max-w-330 items-center gap-2 px-5 max-[22rem]:px-2 sm:px-10 lg:h-19 lg:gap-10">
+      <div className="mx-auto flex h-16 w-full max-w-330 items-center gap-2 px-5 max-[24rem]:gap-1 max-[24rem]:px-3 max-[22.5rem]:px-2 sm:px-10 lg:h-19 lg:gap-10">
         <TurboLink
           href={pathsConfig.index}
           className="flex min-h-11 shrink-0 items-center"
@@ -59,11 +59,11 @@ export const Header = ({
               {t("marketing:nav.signIn")}
             </TurboLink>
           )}
-          {/* The short label where space is tight (BRAND §1.2). Below 22rem the
+          {/* The short label where space is tight (BRAND §1.2). Below 360 px the
               opening's own button, right under the header, does the job. */}
           <CtaButton
             className={buttonVariants({
-              className: "h-11 max-[22rem]:hidden lg:hidden",
+              className: "h-11 max-[24rem]:px-3 max-[22.5rem]:hidden lg:hidden",
             })}
             initialSession={initialSession}
             label={t("marketing:landing.final.cta")}

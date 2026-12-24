@@ -748,7 +748,7 @@
   .drops {
     --inset: 24px;
     --over: calc(3.8em - 66px);
-    font-size: 1.5rem;
+    font-size: 1.375rem;
   }
 
   .drops:lang(en) {
