@@ -18,7 +18,8 @@ export const VISUAL_VIEWPORTS = [
 ] as const;
 
 /**
- * Capture-only CSS: hides the consent banner and dev overlays, and renders
+ * Capture-only CSS: hides the consent banner (and the space kept for it) and
+ * dev overlays, and renders
  * `content-visibility: auto` sections, which a full-page capture would
  * otherwise leave blank with an estimated (run-to-run varying) height.
  */
@@ -27,6 +28,10 @@ const CAPTURE_STYLE = `
   [data-testid="consent-banner-root"],
   nextjs-portal, .tsqd-parent-container {
     display: none !important;
+  }
+  :root {
+    --consent-chat-reserve: 0.75rem;
+    --consent-page-reserve: 0rem;
   }
 `;
 
