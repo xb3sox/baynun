@@ -700,7 +700,10 @@ describe("granting and taking back a seat (#1033)", () => {
       .set({ reservedAt: new Date(Date.now() - 26 * HOUR_MS) });
     await fillSeats(0);
     expect(await seatCount()).toBe(50);
-    expect((await grant(await createOrg("heir"))).status).toBe(200);
+    const heir = await createOrg("heir");
+    // The admin screen must not call it full: the next grant frees the seat.
+    expect(await statusOf(heir)).toMatchObject({ taken: 49 });
+    expect((await grant(heir)).status).toBe(200);
     expect(await seatCount()).toBe(50);
     expect((await grant(await createOrg("heir-2"))).status).toBe(409);
   });
@@ -741,6 +744,21 @@ describe("the limit of 50 (#1033)", () => {
       );
       expect(discounted).toHaveLength(winners[2] ? 1 : 0);
     }
+  });
+
+  it("ten grants at once for the last three seats: three get one, seven are refused", async () => {
+    await fillSeats(3);
+    const orgs = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => createOrg(`rush-${index}`)),
+    );
+    const results = await Promise.all(
+      orgs.map(async (org, index) => grant(org, index % 2 ? admin2 : admin)),
+    );
+    const withStatus = (status: number) =>
+      results.filter((res) => res.status === status);
+    expect(withStatus(200)).toHaveLength(3);
+    expect(withStatus(409)).toHaveLength(7);
+    expect(await seatCount()).toBe(50);
   });
 
   it("the same workspace granted by two admins at once uses one seat", async () => {
