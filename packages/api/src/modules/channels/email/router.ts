@@ -43,11 +43,8 @@ import {
 } from "./service";
 
 import type { InboundAuthConfig } from "./inbound-auth";
-import type {
-  EmailChannelRow,
-  EmailEgressOptions,
-  EmailSender,
-} from "./service";
+import type { EmailSender } from "./outbound";
+import type { EmailChannelRow, EmailEgressOptions } from "./service";
 import type { User } from "@workspace/auth";
 import type { Context, Next } from "hono";
 
