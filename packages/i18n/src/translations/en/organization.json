@@ -243,7 +243,7 @@
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
     "cannotCreateNew": "You cannot create a new organization.",
-    "maximumNumberOfOrganizations": "You have reached the maximum number of organizations.",
+    "maximumNumberOfOrganizations": "You have reached the maximum number of workspaces for one account.",
     "alreadyExists": "An organization with this name already exists.",
     "notFound": "We couldn't find the organization.",
     "userNotMember": "You are not a member of this organization.",
@@ -291,7 +291,7 @@
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "You have reached the invitation limit for this organization."
+      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",

@@ -29,9 +29,11 @@ const Register = async ({
     invitationId?: string;
     email?: string;
     invited?: string;
+    inviteToken?: string;
   }>;
 }) => {
-  const { redirectTo, invitationId, email, invited } = await searchParams;
+  const { redirectTo, invitationId, email, invited, inviteToken } =
+    await searchParams;
   const isInviteOnly = isInviteOnlySignup();
   if (isInviteOnly && !claimsInvitation({ email, invitationId, invited })) {
     return <SignupWaitlist redirectTo={toInternalPath(redirectTo)} />;
@@ -62,6 +64,7 @@ const Register = async ({
         <RegisterForm
           redirectTo={toInternalPath(redirectTo)}
           email={email}
+          inviteToken={inviteToken}
           isInviteOnly={isInviteOnly}
         />
         {authConfig.providers.anonymous && !isInviteOnly && (

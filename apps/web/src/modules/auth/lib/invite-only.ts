@@ -1,4 +1,5 @@
 import { SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
+import { toInternalPath } from "@workspace/shared/utils";
 
 import { pathsConfig } from "~/config/paths";
 
@@ -19,7 +20,7 @@ export const claimsInvitation = ({
   email,
   invitationId,
   invited,
-}: RegisterParams) => Boolean(email ?? invitationId ?? invited);
+}: RegisterParams) => Boolean(email || invitationId || invited);
 
 export const invitedRegisterPath = (redirectTo?: string) =>
   `${pathsConfig.auth.register}?${new URLSearchParams({
@@ -27,7 +28,19 @@ export const invitedRegisterPath = (redirectTo?: string) =>
     ...(redirectTo ? { redirectTo } : {}),
   })}`;
 
-/** Where a refused sign-up lands, from a provider or from a form. */
-export const SIGNUP_REFUSED_PATH = `${pathsConfig.auth.error}?${new URLSearchParams(
-  { error: SIGNUP_INVITE_REQUIRED },
-)}`;
+/** Where a provider or a magic link returns on an error; keeps the way back. */
+export const authErrorPath = (redirectTo?: string) =>
+  redirectTo
+    ? `${pathsConfig.auth.error}?${new URLSearchParams({ redirectTo })}`
+    : pathsConfig.auth.error;
+
+/** Where a sign-up refused in a form lands, from the page's own query. */
+export const signupRefusedPath = (search: string) => {
+  const redirectTo = toInternalPath(
+    new URLSearchParams(search).get("redirectTo") ?? undefined,
+  );
+  return `${pathsConfig.auth.error}?${new URLSearchParams({
+    error: SIGNUP_INVITE_REQUIRED,
+    ...(redirectTo ? { redirectTo } : {}),
+  })}`;
+};

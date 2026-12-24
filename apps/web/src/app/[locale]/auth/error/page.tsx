@@ -1,4 +1,5 @@
-import { SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
+import { SIGNUP_CHECK_FAILED, SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
+import { toInternalPath } from "@workspace/shared/utils";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
@@ -9,10 +10,12 @@ import { TurboLink } from "~/modules/common/turbo-link";
 const AuthError = async ({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; redirectTo?: string }>;
 }) => {
-  const { error } = await searchParams;
-  if (error === SIGNUP_INVITE_REQUIRED) return <SignupWaitlist isRefused />;
+  const { error, redirectTo } = await searchParams;
+  if (error === SIGNUP_INVITE_REQUIRED) {
+    return <SignupWaitlist redirectTo={toInternalPath(redirectTo)} isRefused />;
+  }
 
   const { t } = await getTranslation({ ns: ["common", "auth"] });
 
@@ -27,7 +30,9 @@ const AuthError = async ({
       </h1>
 
       <p className="text-muted-foreground max-w-sm text-center" role="alert">
-        {t("auth:login.recovery")}
+        {error === SIGNUP_CHECK_FAILED
+          ? t("auth:error.signupCheckFailed")
+          : t("auth:login.recovery")}
       </p>
 
       <TurboLink

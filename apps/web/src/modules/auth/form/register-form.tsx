@@ -36,6 +36,8 @@ import { auth } from "../lib/api";
 interface RegisterFormProps {
   readonly redirectTo?: string;
   readonly email?: string;
+  /** From the invite link: lets the invited person set a password (#1030). */
+  readonly inviteToken?: string;
   /** Invite-only sign-up (#1030): the answer must fit the uninvited too. */
   readonly isInviteOnly?: boolean;
 }
@@ -44,6 +46,7 @@ export const RegisterForm = memo<RegisterFormProps>(
   ({
     redirectTo = pathsConfig.dashboard.user.index,
     email,
+    inviteToken,
     isInviteOnly = false,
   }) => {
     const { t } = useTranslation(["common", "auth"]);
@@ -89,10 +92,10 @@ export const RegisterForm = memo<RegisterFormProps>(
             </p>
             {isInviteOnly && (
               <TurboLink
-                href={pathsConfig.auth.register}
+                href={`${pathsConfig.auth.login}?${new URLSearchParams({ redirectTo })}`}
                 className={buttonVariants({ variant: "outline" })}
               >
-                {t("auth:register.inviteOnly.join")}
+                {t("auth:register.inviteOnly.sent.signIn")}
               </TurboLink>
             )}
           </motion.div>
@@ -107,6 +110,7 @@ export const RegisterForm = memo<RegisterFormProps>(
                   ...data,
                   name: generateName(data.email),
                   callbackURL: redirectTo,
+                  ...(inviteToken ? { inviteToken } : {}),
                 }),
               ),
             )}

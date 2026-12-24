@@ -174,10 +174,13 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
 
 - **Default:** unset means on when `NODE_ENV=production` (staging too) and off in development and tests. Only `true` and `false` are accepted.
 - **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation.
+- **Password sign-up needs the emailed link:** both invitation emails carry a signed token for that address, valid for 30 days (`packages/auth/src/lib/invite-token.ts`, keyed from `BETTER_AUTH_SECRET`; changing that secret ends every open link). The workspace link needs `URL` to be set. Magic link, one-time code and social sign-in need the invitation but not the link. For an email sent before this rule, use one of those or invite again.
 - **Invite a store:** Admin → Waitlist → **Invite**, on an entry whose email is confirmed. It sends the invitation email. A workspace owner or admin invites teammates from the team settings as before; that also lets the teammate create an account.
 - **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
 - **Social sign-in** counts an invitation only when the provider has verified the email.
-- **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited.
+- **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited. Signing in with an unconfirmed email sends the confirmation link again.
+- **Growth limits:** an account may own 3 workspaces while sign-up is invite-only. Always: members plus open invitations stay within the plan's member limit.
+- **If the invitation lookup fails,** sign-up stays closed with a "try again" message (`SIGNUP_CHECK_FAILED`).
 - **Limits:** a store that leaves the waitlist loses its invitation. A store that signs up and then changes its account email could use the first address again while its entry is still on the list. Waitlist invitations are not written to an audit log.
 
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.

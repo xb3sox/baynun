@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  authErrorPath,
   claimsInvitation,
   invitedRegisterPath,
-  SIGNUP_REFUSED_PATH,
+  signupRefusedPath,
 } from "./invite-only";
 
 describe("invite-only register page (issue #1030)", () => {
@@ -15,6 +16,8 @@ describe("invite-only register page (issue #1030)", () => {
     { email: "a@example.com" },
     { invitationId: "inv_1" },
     { invited: "1" },
+    { email: "", invited: "1" },
+    { email: "", invitationId: "inv_1" },
   ])("shows the form for %o", (params) => {
     expect(claimsInvitation(params)).toBe(true);
   });
@@ -27,7 +30,22 @@ describe("invite-only register page (issue #1030)", () => {
   });
 
   it("sends a refused sign-up where a provider returns", () => {
-    expect(SIGNUP_REFUSED_PATH).toBe(
+    expect(signupRefusedPath("")).toBe(
+      "/auth/error?error=SIGNUP_INVITE_REQUIRED",
+    );
+    expect(authErrorPath()).toBe("/auth/error");
+  });
+
+  it("keeps the destination when a sign-up is refused", () => {
+    const search = `?${new URLSearchParams({ redirectTo: "/demo/abc?x=1" })}`;
+    const refused = new URL(signupRefusedPath(search), "http://x.test");
+    expect(refused.searchParams.get("redirectTo")).toBe("/demo/abc?x=1");
+    const returned = new URL(authErrorPath("/demo/abc?x=1"), "http://x.test");
+    expect(returned.searchParams.get("redirectTo")).toBe("/demo/abc?x=1");
+  });
+
+  it("drops a destination outside the app", () => {
+    expect(signupRefusedPath("?redirectTo=https%3A%2F%2Fevil.test")).toBe(
       "/auth/error?error=SIGNUP_INVITE_REQUIRED",
     );
   });

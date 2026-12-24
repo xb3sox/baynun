@@ -1,7 +1,11 @@
 import { Hono } from "hono";
 
 import { ERROR_MESSAGES } from "@workspace/auth";
-import { auth, CLIENT_IP_HEADER } from "@workspace/auth/server";
+import {
+  auth,
+  CLIENT_IP_HEADER,
+  runWithWaitUntil,
+} from "@workspace/auth/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException, isHttpStatus } from "@workspace/shared/utils";
 
@@ -9,6 +13,18 @@ import { rebuildRequest } from "../../utils/request";
 import { extractClientIpFromContext } from "../abuse/rate-limiter";
 
 import type { AuthErrorCode } from "@workspace/auth";
+import type { Context } from "hono";
+
+/** Keeps emails sent after the answer alive (Next.js maps it to `after`). */
+const getWaitUntil = (c: Context) => {
+  try {
+    const { executionCtx } = c;
+    return (task: Promise<unknown>) => executionCtx.waitUntil(task);
+  } catch {
+    // Node / test runtime: no execution context.
+    return undefined;
+  }
+};
 
 export const authRouter = new Hono().on(["GET", "POST"], "*", async (c) => {
   // Hand Better Auth the IP resolved under TRUSTED_PROXY_PROVIDER, never a
@@ -21,7 +37,9 @@ export const authRouter = new Hono().on(["GET", "POST"], "*", async (c) => {
   }
   // Rebuild from fields: `new Request(c.req.raw, …)` fails on the Proxy that
   // Next.js route handlers wrap the request in.
-  const res = await auth.handler(rebuildRequest(c.req.raw, { headers }));
+  const res = await runWithWaitUntil(getWaitUntil(c), () =>
+    auth.handler(rebuildRequest(c.req.raw, { headers })),
+  );
 
   if (["2", "3"].includes(res.status.toString().slice(0, 1))) {
     return res;

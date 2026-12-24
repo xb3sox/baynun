@@ -4,9 +4,15 @@ import { and, eq, gt, isNotNull, sql } from "@workspace/db";
 import { invitation, waitlistEntry } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { NodeEnv } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 
 import { env } from "../env";
-import { InvitationStatus, SIGNUP_INVITE_REQUIRED } from "../types";
+import {
+  InvitationStatus,
+  SIGNUP_CHECK_FAILED,
+  SIGNUP_INVITE_REQUIRED,
+} from "../types";
+import { isInviteTokenValid, readInviteToken } from "./invite-token";
 
 /**
  * AUTH_INVITE_ONLY, server-side only. Unset means closed in production (a
@@ -21,16 +27,26 @@ export const resolveInviteOnly = (
 export const isInviteOnlySignup = () =>
   resolveInviteOnly(env.AUTH_INVITE_ONLY, env.NODE_ENV);
 
+interface SignupRequest {
+  path?: string;
+  body?: unknown;
+}
+
 /**
- * Sign-ups that may start with an unproven email: an email sign-up cannot sign
- * in before it confirms the address, and an admin vouches for theirs. Anywhere
- * else (a social provider above all) an unverified email proves nothing, so it
- * cannot use someone's invitation.
+ * Whether the person signing up has shown that the email is theirs. A magic
+ * link, a one-time code and a social provider verify it. An email sign-up
+ * sets a password before the address is confirmed, so it needs the token from
+ * the invitation email. An admin vouches for the accounts they create.
  */
-const UNVERIFIED_EMAIL_PATHS = new Set([
-  "/sign-up/email",
-  "/admin/create-user",
-]);
+const isEmailProven = (
+  user: { email: string; emailVerified?: boolean },
+  { path, body }: SignupRequest,
+) => {
+  if (path === "/sign-up/email") {
+    return isInviteTokenValid(user.email, readInviteToken(body));
+  }
+  return user.emailVerified === true || path === "/admin/create-user";
+};
 
 /** An invited waitlist entry, or a pending workspace invitation in date. */
 const hasInvitation = async (email: string) => {
@@ -66,18 +82,27 @@ const hasInvitation = async (email: string) => {
  * hook, which every Better Auth sign-up passes and no sign-in of an existing
  * user does. The status must stay 403: Better Auth then answers an email
  * sign-up as it does for an address that already has an account, so the form
- * tells a stranger nothing.
+ * tells a stranger nothing. If the lookup fails, sign-up stays closed; only
+ * someone who proved the email can reach that answer.
  */
 export const enforceSignupInvitation = async (
   user: { email: string; emailVerified?: boolean },
-  path: string | undefined,
+  request: SignupRequest,
 ) => {
   if (!isInviteOnlySignup()) return;
 
-  const isEmailTrusted =
-    user.emailVerified === true ||
-    (path !== undefined && UNVERIFIED_EMAIL_PATHS.has(path));
-  if (isEmailTrusted && (await hasInvitation(user.email))) return;
+  if (isEmailProven(user, request)) {
+    const isInvited = await hasInvitation(user.email).catch(
+      (error: unknown) => {
+        logger.error("Sign-up invitation check failed; refusing", error);
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          code: SIGNUP_CHECK_FAILED,
+          message: "The invitation could not be checked. Try again.",
+        });
+      },
+    );
+    if (isInvited) return;
+  }
 
   throw new APIError("FORBIDDEN", {
     code: SIGNUP_INVITE_REQUIRED,

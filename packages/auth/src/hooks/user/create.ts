@@ -7,14 +7,17 @@ import {
 } from "../../lib/attribution";
 import { enforceSignupInvitation } from "../../lib/invite-only";
 import { saveSignupAttribution } from "../../lib/signup-attribution";
-import { generateName } from "../../lib/utils";
+import { resolveUserName } from "../../lib/utils";
 import { DatabaseHooks } from "../types";
 
 export const create = {
   before: async (user, ctx) => {
-    await enforceSignupInvitation(user, ctx?.path);
+    await enforceSignupInvitation(user, {
+      path: ctx?.path,
+      body: ctx?.body,
+    });
 
-    const name = user.name?.trim() || generateName(user.email);
+    const name = resolveUserName(user);
 
     return {
       data: {

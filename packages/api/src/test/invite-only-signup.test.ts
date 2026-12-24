@@ -9,12 +9,15 @@ import {
   vi,
 } from "vitest";
 
-import { SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
-import { auth } from "@workspace/auth/server";
-import { eq, inArray, like } from "@workspace/db";
+import { SIGNUP_CHECK_FAILED, SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
+import { auth, createInviteToken } from "@workspace/auth/server";
+import { BillingPlan, PLAN_ENTITLEMENTS } from "@workspace/billing";
+import { and, eq, inArray, like, or } from "@workspace/db";
 import {
   invitation,
+  member,
   organization,
+  session,
   user,
   waitlistEntry,
 } from "@workspace/db/schema";
@@ -36,6 +39,8 @@ const mail = vi.hoisted(() => {
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "invite-only-test-secret");
   return {
     sent: [] as { to: string; variables: { url?: string; otp?: string } }[],
+    /** The mail server never answers. */
+    isStuck: false,
   };
 });
 
@@ -43,7 +48,7 @@ vi.mock("@workspace/email/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/email/server")>()),
   sendEmail: (input: (typeof mail.sent)[number]) => {
     mail.sent.push(input);
-    return Promise.resolve();
+    return mail.isStuck ? new Promise(() => undefined) : Promise.resolve();
   },
 }));
 
@@ -63,6 +68,7 @@ const post = (path: string, body: unknown, cookie?: string) =>
     method: "POST",
     headers: {
       "content-type": "application/json",
+      "accept-language": "en",
       origin: ORIGIN,
       ...(cookie ? { cookie } : {}),
     },
@@ -194,8 +200,18 @@ const signInWithGoogle = async (email: string, isVerified = true) => {
   );
 };
 
-const signUpWithPassword = (email: string) =>
-  post("/sign-up/email", { email, password: PASSWORD, name: "New" });
+/** As the form sends it after the link in the invitation email. */
+const signUpWithPassword = (
+  email: string,
+  body: Record<string, unknown> = {},
+) =>
+  post("/sign-up/email", {
+    email,
+    password: PASSWORD,
+    name: "New",
+    inviteToken: createInviteToken(email),
+    ...body,
+  });
 
 const signInWithGoogleToken = (email: string, isVerified = true) =>
   post("/sign-in/social", {
@@ -208,6 +224,7 @@ const signInWithOneTap = (email: string, isVerified = true) =>
 
 let adminCookie = "";
 let organizationId = "";
+const organizationIds: string[] = [];
 let inviterId = "";
 
 const createAsAdmin = (email: string) =>
@@ -258,11 +275,19 @@ beforeAll(async () => {
 
 beforeEach(() => {
   mail.sent.length = 0;
+  mail.isStuck = false;
 });
 
 afterAll(async () => {
   vi.unstubAllGlobals();
-  await db.delete(organization).where(eq(organization.id, organizationId));
+  await db
+    .delete(organization)
+    .where(
+      or(
+        inArray(organization.id, [organizationId, ...organizationIds]),
+        like(organization.slug, `invonly-%-${RUN_ID}`),
+      ),
+    );
   const created = await db
     .select({ id: user.id })
     .from(user)
@@ -316,24 +341,76 @@ describe.each(Object.entries(METHODS))("sign-up with %s", (name, signUp) => {
 });
 
 describe("sign-up refusal", () => {
-  it("answers an email sign-up the same with, without and after an account", async () => {
-    const invited = emailFor("same-invited");
-    await joinList(invited, new Date());
+  it.each([
+    ["a name", {}],
+    ["a blank name", { name: "  " }],
+    ["an image", { image: "https://example.com/a.png" }],
+  ])(
+    "answers an email sign-up with %s the same for everyone",
+    async (label, body) => {
+      const invited = emailFor(`same-${label.replaceAll(" ", "")}`);
+      await joinList(invited, new Date());
 
-    const answers = [];
-    for (const email of [invited, invited, emailFor("same-stranger")]) {
-      const res = await signUpWithPassword(email);
-      const body = (await res.json()) as { user: Record<string, unknown> };
-      answers.push({
-        status: res.status,
-        keys: Object.keys(body.user).sort(),
-        token: (body as { token?: unknown }).token,
-      });
-    }
+      const answers = [];
+      for (const email of [invited, invited, emailFor("same-stranger")]) {
+        const res = await signUpWithPassword(email, body);
+        const answer = (await res.json()) as { user: Record<string, unknown> };
+        const { id, createdAt, updatedAt, ...user } = answer.user;
+        expect([typeof id, typeof createdAt, typeof updatedAt]).toEqual(
+          Array(3).fill("string"),
+        );
+        answers.push({
+          ...answer,
+          status: res.status,
+          user: JSON.parse(
+            JSON.stringify(user)
+              .replaceAll(email, "EMAIL")
+              .replaceAll(email.split("@")[0] ?? "", "LOCAL"),
+          ),
+          order: Object.keys(answer.user),
+        });
+      }
 
-    expect(answers[1]).toEqual(answers[0]);
-    expect(answers[2]).toEqual(answers[0]);
-    expect(answers[0]?.status).toBe(200);
+      expect(answers[1]).toEqual(answers[0]);
+      expect(answers[2]).toEqual(answers[0]);
+      expect(answers[0]?.status).toBe(200);
+    },
+  );
+
+  it("does not wait for the email before it answers", async () => {
+    const email = emailFor("slow-mail");
+    await joinList(email, new Date());
+    mail.isStuck = true;
+
+    const res = await signUpWithPassword(email);
+
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(mailTo(email)).toBeDefined());
+  });
+
+  it("hands the email to the runtime, which keeps it alive", async () => {
+    const email = emailFor("wait-until");
+    await joinList(email, new Date());
+    const waitUntil = vi.fn<(task: Promise<unknown>) => void>();
+
+    await appRouter.fetch(
+      new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN },
+        body: JSON.stringify({
+          email,
+          password: PASSWORD,
+          name: "New",
+          inviteToken: createInviteToken(email),
+        }),
+      }),
+      undefined,
+      { waitUntil, passThroughOnException: () => undefined, props: undefined },
+    );
+
+    expect(waitUntil).toHaveBeenCalledOnce();
+    await waitUntil.mock.calls[0]?.[0];
+    expect(mailTo(email)).toBeDefined();
   });
 
   it("sends no email for a refused email sign-up", async () => {
@@ -433,6 +510,342 @@ describe("what counts as an invitation", () => {
     await Promise.all([signUpWithPassword(email), signInWithOneTap(email)]);
 
     expect(await usersWith(email)).toHaveLength(1);
+  });
+});
+
+/** Only the waitlist read fails; the rest of the database answers. */
+const failLookup = () => {
+  const select = db.select.bind(db);
+  return vi.spyOn(db, "select").mockImplementation(((
+    ...args: Parameters<typeof select>
+  ) => {
+    const builder = select(...args);
+    const from = builder.from.bind(builder);
+    vi.spyOn(builder, "from").mockImplementation((table) => {
+      if (table === waitlistEntry) throw new Error("lookup failed");
+      return from(table);
+    });
+    return builder;
+  }) as typeof db.select);
+};
+
+const openInvitations = (organizationId: string) =>
+  db
+    .select()
+    .from(invitation)
+    .where(
+      and(
+        eq(invitation.organizationId, organizationId),
+        eq(invitation.status, "pending"),
+      ),
+    );
+
+describe("password sign-up needs the link from the invitation email", () => {
+  const OTHER_PASSWORD = "OtherPassword456!";
+
+  it.each([
+    ["no token", () => undefined],
+    ["a made-up token", () => "9999999999.abc"],
+    ["another email's token", () => createInviteToken("other@example.com")],
+    [
+      "an expired token",
+      (email: string) =>
+        createInviteToken(email, new Date(Date.now() - 31 * DAY_MS)),
+    ],
+  ])("refuses an invited email with %s", async (label, tokenFor) => {
+    const email = emailFor(`token-${label.replace(/\W/g, "")}`);
+    await joinList(email, new Date());
+    await inviteToWorkspace(email);
+
+    const res = await signUpWithPassword(email, {
+      inviteToken: tokenFor(email),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await usersWith(email)).toHaveLength(0);
+    expect(mailTo(email)).toBeUndefined();
+  });
+
+  it("does not take the workspace invitation's id", async () => {
+    const email = emailFor("token-id");
+    const id = crypto.randomUUID();
+    await inviteToWorkspace(email, { id });
+
+    await signUpWithPassword(email, { inviteToken: id, invitationId: id });
+
+    expect(await usersWith(email)).toHaveLength(0);
+  });
+
+  /** An account whose email was never confirmed, with a session. */
+  const startUnproven = async (label: string) => {
+    const email = emailFor(label);
+    await joinList(email, new Date());
+    await signUpWithPassword(email, { password: OTHER_PASSWORD });
+    const [row] = await usersWith(email);
+    if (!row) throw new Error("no account");
+    await db.insert(session).values({
+      id: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      userId: row.id,
+      expiresAt: new Date(Date.now() + DAY_MS),
+      updatedAt: new Date(),
+    });
+    mail.sent.length = 0;
+    return { email, userId: row.id };
+  };
+
+  const signIn = (email: string, password: string) =>
+    post("/sign-in/email", { email, password });
+
+  it("replaces an unconfirmed account's password and sessions", async () => {
+    const { email, userId } = await startUnproven("unproven");
+
+    await signUpWithPassword(email);
+    await vi.waitFor(() => expect(mailTo(email)).toBeDefined());
+
+    expect(
+      await db.select().from(session).where(eq(session.userId, userId)),
+    ).toHaveLength(0);
+    const link = new URL(mailTo(email)?.variables.url ?? "");
+    const confirmed = await request(`/verify-email${link.search}`);
+    expect(confirmed.headers.getSetCookie().join()).toContain("session_token=");
+    expect((await signIn(email, OTHER_PASSWORD)).status).toBe(401);
+    expect((await signIn(email, PASSWORD)).status).toBe(200);
+  });
+
+  it("changes nothing on a repeated sign-up without the token", async () => {
+    const { email } = await startUnproven("unproven-stranger");
+
+    await signUpWithPassword(email, { inviteToken: undefined });
+
+    await db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.email, email));
+    expect(mailTo(email)).toBeUndefined();
+    expect((await signIn(email, PASSWORD)).status).toBe(401);
+  });
+
+  it("never changes a confirmed account, even with a token", async () => {
+    const { email } = await startUnproven("proven");
+    await db
+      .update(user)
+      .set({ emailVerified: true })
+      .where(eq(user.email, email));
+
+    await signUpWithPassword(email);
+
+    expect((await signIn(email, PASSWORD)).status).toBe(401);
+    expect((await signIn(email, OTHER_PASSWORD)).status).toBe(200);
+  });
+
+  it("drops the unproven password when a magic link proves the email", async () => {
+    const { email } = await startUnproven("unproven-magic");
+
+    await signInWithMagicLink(email);
+
+    expect((await signIn(email, OTHER_PASSWORD)).status).toBe(401);
+  });
+
+  it("sends the confirmation link again on a sign-in", async () => {
+    const { email } = await startUnproven("resend");
+
+    const wrong = await signIn(email, PASSWORD);
+    expect(wrong.status).toBe(401);
+    expect(mailTo(email)).toBeUndefined();
+
+    const res = await signIn(email, OTHER_PASSWORD);
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { message: string }).message).toContain(
+      "confirmation link again",
+    );
+    await vi.waitFor(() =>
+      expect(mailTo(email)?.variables.url).toContain("token="),
+    );
+  });
+});
+
+describe("when the invitation cannot be looked up", () => {
+  it("returns a magic link to the error page", async () => {
+    const email = emailFor("broken-magic");
+    await joinList(email, new Date());
+    await post("/sign-in/magic-link", {
+      email,
+      callbackURL: "/dashboard",
+      errorCallbackURL: `${ERROR_PATH}?redirectTo=%2Fdemo%2Fabc`,
+    });
+    const link = new URL(mailTo(email)?.variables.url ?? "");
+    const spy = failLookup();
+    const res = await request(`/magic-link/verify${link.search}`);
+    spy.mockRestore();
+
+    const target = new URL(res.headers.get("location") ?? "", ORIGIN);
+    expect(res.status).toBe(302);
+    expect(target.pathname).toBe(ERROR_PATH);
+    expect(target.searchParams.get("error")).toBe(SIGNUP_CHECK_FAILED);
+    expect(target.searchParams.get("redirectTo")).toBe("/demo/abc");
+    expect(await usersWith(email)).toHaveLength(0);
+  });
+
+  it("keeps an email sign-up closed with a clear message", async () => {
+    const email = emailFor("broken-password");
+    await joinList(email, new Date());
+    const spy = failLookup();
+    const res = await signUpWithPassword(email);
+    spy.mockRestore();
+
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { message: string }).message).toContain(
+      "check your invitation",
+    );
+    expect(await usersWith(email)).toHaveLength(0);
+  });
+});
+
+describe("limits while sign-up is invite-only", () => {
+  const FREE_MEMBERS = PLAN_ENTITLEMENTS[BillingPlan.FREE].maxMembers;
+
+  const setUpWorkspace = async (label: string) => {
+    const ownerId = await insertUser(`limit-${label}`);
+    const cookie = cookiesOf(await signInWithOtp(emailFor(`limit-${label}`)));
+    const id = `invonly-${label}-${RUN_ID}`;
+    organizationIds.push(id);
+    await db.insert(organization).values({
+      id,
+      name: label,
+      slug: id,
+      createdAt: new Date(),
+    });
+    await db.insert(member).values({
+      id: crypto.randomUUID(),
+      organizationId: id,
+      userId: ownerId,
+      role: "owner",
+      createdAt: new Date(),
+    });
+    mail.sent.length = 0;
+    return { id, cookie };
+  };
+
+  const invite = (
+    { id, cookie }: { id: string; cookie: string },
+    email: string,
+    body: Record<string, unknown> = {},
+  ) =>
+    post(
+      "/organization/invite-member",
+      { organizationId: id, email, role: "member", ...body },
+      cookie,
+    );
+
+  it("counts members and open invitations against the plan", async () => {
+    const workspace = await setUpWorkspace("seats");
+    for (let index = 1; index < FREE_MEMBERS; index += 1) {
+      const ok = await invite(workspace, emailFor(`seat-${index}`));
+      expect(ok.status).toBe(200);
+    }
+
+    const over = await invite(workspace, emailFor("seat-over"));
+    const again = await invite(workspace, emailFor("seat-1"), { resend: true });
+
+    expect(over.status).toBe(403);
+    expect(((await over.json()) as { message: string }).message).toContain(
+      "member limit",
+    );
+    expect(again.status).toBe(200);
+    expect(await openInvitations(workspace.id)).toHaveLength(FREE_MEMBERS - 1);
+  });
+
+  it("holds when invitations are sent at once", async () => {
+    const workspace = await setUpWorkspace("burst");
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        invite(workspace, emailFor(`burst-${index}`)),
+      ),
+    );
+
+    expect((await openInvitations(workspace.id)).length).toBeLessThan(
+      FREE_MEMBERS,
+    );
+  });
+
+  it("puts the token in the invitation email, not in the answer", async () => {
+    const workspace = await setUpWorkspace("mail");
+    const email = emailFor("teammate");
+
+    const res = await invite(workspace, email);
+    await vi.waitFor(() => expect(mailTo(email)).toBeDefined());
+    const token = new URL(mailTo(email)?.variables.url ?? "").searchParams.get(
+      "inviteToken",
+    );
+
+    expect(token).toBeTruthy();
+    expect(await res.text()).not.toContain(token);
+    await signUpWithPassword(email, { inviteToken: token });
+    expect(await usersWith(email)).toHaveLength(1);
+  });
+
+  it("links the invitation to the app, whatever the request asks", async () => {
+    const { id, cookie } = await setUpWorkspace("link");
+    const email = emailFor("link-mate");
+
+    await appRouter.request(`${ORIGIN}/api/auth/organization/invite-member`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-url": `${ORIGIN}/elsewhere?next=1`,
+        origin: ORIGIN,
+        cookie,
+      },
+      body: JSON.stringify({ organizationId: id, email, role: "member" }),
+    });
+    await vi.waitFor(() => expect(mailTo(email)).toBeDefined());
+
+    const link = new URL(mailTo(email)?.variables.url ?? "");
+    expect(`${link.origin}${link.pathname}`).toBe(
+      `${new URL(process.env.URL ?? "").origin}/auth/join`,
+    );
+    expect(link.searchParams.has("next")).toBe(false);
+  });
+
+  const createWorkspace = (cookie: string, label: string) =>
+    post(
+      "/organization/create",
+      { name: label, slug: `invonly-${label}-${RUN_ID}` },
+      cookie,
+    );
+
+  it("lets an account own three workspaces", async () => {
+    await insertUser("limit-owner");
+    const cookie = cookiesOf(await signInWithOtp(emailFor("limit-owner")));
+
+    for (const label of ["w1", "w2", "w3"]) {
+      expect((await createWorkspace(cookie, label)).status).toBe(200);
+    }
+    const res = await createWorkspace(cookie, "w4");
+
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { message: string }).message).toContain(
+      "maximum number of workspaces",
+    );
+  });
+
+  it("holds when workspaces are created at once", async () => {
+    const ownerId = await insertUser("limit-racer");
+    const cookie = cookiesOf(await signInWithOtp(emailFor("limit-racer")));
+
+    await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        createWorkspace(cookie, `race-${index}`),
+      ),
+    );
+
+    const owned = await db
+      .select()
+      .from(member)
+      .where(eq(member.userId, ownerId));
+    expect(owned.length).toBeLessThanOrEqual(3);
   });
 });
 

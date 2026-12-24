@@ -15,6 +15,7 @@ import { authClient } from "~/lib/auth/client";
 
 import envConfig from "../../../../env.client";
 import { auth } from "../lib/api";
+import { authErrorPath } from "../lib/invite-only";
 
 import type { Icon } from "@workspace/ui-web/icons";
 
@@ -118,7 +119,7 @@ export const SocialProviders = memo<SocialProvidersProps>(
               signIn.mutate({
                 provider,
                 callbackURL: redirectTo,
-                errorCallbackURL: pathsConfig.auth.error,
+                errorCallbackURL: authErrorPath(redirectTo),
               })
             }
           />

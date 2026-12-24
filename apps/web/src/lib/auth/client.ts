@@ -15,7 +15,7 @@ import {
 } from "@workspace/auth/client/web";
 import { ExecutionSide, Platform } from "@workspace/shared/constants";
 
-import { SIGNUP_REFUSED_PATH } from "~/modules/auth/lib/invite-only";
+import { signupRefusedPath } from "~/modules/auth/lib/invite-only";
 
 import envConfig from "../../../env.client";
 
@@ -31,7 +31,7 @@ export const authClient = createAuthClient({
     // make an uninvited account goes to the waitlist, as a provider's does.
     onError: ({ error }) => {
       if (error.code === SIGNUP_INVITE_REQUIRED) {
-        window.location.assign(SIGNUP_REFUSED_PATH);
+        window.location.assign(signupRefusedPath(window.location.search));
       }
     },
   },
