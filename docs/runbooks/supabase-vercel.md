@@ -80,3 +80,25 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 - PITR loses at most about 2 minutes of data, which meets the 1-hour RPO. It replaces the daily backups.
 - Paid projects never pause.
 - Prove it with a timed restore: go-live gate [G5](go-live.md#g5-postgres-backup--timed-restore-drill).
+
+## 8. Release and roll back
+
+A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
+
+**Set up once, before any production secret is added to Vercel (owner):**
+
+1. GitHub → Settings → Environments → `Production`: the owner is a required reviewer, and deployment branches are exactly `main`. The workflow refuses to run otherwise.
+2. In that environment, add the secrets `VERCEL_TOKEN` (scoped to this project's team) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
+3. Add the repository variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and, last, `PRODUCTION_VERCEL_URL` (for example `https://baynun.com`). Until that last one exists the workflow does nothing.
+4. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.
+
+**Release:** Actions → CD / Release (Vercel) → Run workflow from `main` with the full commit SHA → approve. It then:
+
+1. checks that the commit is on `main` and that Checks and Advisories passed on it;
+2. applies the migrations, and stops if one is still pending;
+3. builds on Vercel without moving the domain and asks the new build for `/api/health` and `/api/ready`;
+4. moves the domain, then checks the live site.
+
+A failure before step 4 leaves the live site as it was.
+
+**Roll back (one step):** `npx vercel rollback`, signed in to the project. It puts the release before this one back in seconds. On the Hobby plan only that one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

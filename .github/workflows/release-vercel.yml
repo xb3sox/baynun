@@ -1,0 +1,211 @@
+name: CD / Release (Vercel)
+
+# The only way to put Baynun live on Vercel (#1035). Manual: run it from `main`
+# with the full SHA of a commit of `main` whose checks passed. The `release`
+# job waits for the owner's approval (`Production` environment), applies the
+# database migrations, builds on Vercel without moving the domain, then moves
+# it. Any failure before the last step leaves the live site as it was.
+#
+# `apps/web/vercel.json` switches off Vercel's own deploys of `main`, so a
+# merge never reaches customers by itself.
+#
+# Does nothing until `PRODUCTION_VERCEL_URL` (the public address) exists as a
+# repository variable. Setup: docs/runbooks/supabase-vercel.md.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit SHA (40 characters) on main to put live"
+        required: true
+        type: string
+
+# One release at a time; never cancel one half way.
+concurrency:
+  group: release-vercel
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: 🔎 Ready to release?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # compare the release with main
+      checks: read # read the release's required checks
+      actions: read # read the Production environment's protection
+    outputs:
+      ready: ${{ steps.vars.outputs.ready }}
+
+    steps:
+      - name: 🔎 Check the setting
+        id: vars
+        env:
+          PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
+        run: |
+          if [ -z "$PRODUCTION_VERCEL_URL" ]; then
+            echo "::notice::Release skipped: repository variable PRODUCTION_VERCEL_URL is not set (docs/runbooks/supabase-vercel.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Fail closed: without the owner as reviewer and a main-only policy,
+      # nothing would stop an unapproved release.
+      - name: 🛡️ Check the Production environment is protected
+        if: steps.vars.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          env_json=$(gh api "repos/$GITHUB_REPOSITORY/environments/Production") || {
+            echo "::error::Cannot read the Production environment's protection rules; refusing to release."
+            exit 1
+          }
+          reviewer=$(jq -r --arg owner "$GITHUB_REPOSITORY_OWNER" \
+            '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?.reviewer | (.login // .slug // empty)] | index($owner) // empty' <<<"$env_json")
+          if [ -z "$reviewer" ]; then
+            echo "::error::Production environment: required reviewers must include $GITHUB_REPOSITORY_OWNER."
+            exit 1
+          fi
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/Production/deployment-branch-policies" \
+            --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | sort | join(",")') || branches=""
+          if [ "$branches" != "branch:main" ]; then
+            echo "::error::Production environment: deployment branches must be exactly main (got: ${branches:-any})."
+            exit 1
+          fi
+
+      - name: 🧾 Check the commit is on main and its checks passed
+        if: steps.vars.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run this workflow from main (got $GITHUB_REF)."
+            exit 1
+          fi
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character lowercase commit SHA."
+            exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status) || {
+            echo "::error::Commit $SHA not found in this repository."
+            exit 1
+          }
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::Commit $SHA is not on main (compare status: $status)."
+            exit 1
+          fi
+          # `latest` returns the newest run of each check; 15368 is GitHub Actions.
+          for name in "📝 Checks" "🛡️ Advisories"; do
+            conclusion=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
+              -f check_name="$name" -f filter=latest -F app_id=15368 \
+              --jq 'if (.check_runs | length) > 0 and all(.check_runs[]; .conclusion == "success") then "success" else "missing or failed" end')
+            if [ "$conclusion" != success ]; then
+              echo "::error::$name on $SHA: $conclusion."
+              exit 1
+            fi
+          done
+
+  release:
+    name: 🚀 Release
+    needs: [check]
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The owner approves every run before this job starts.
+    environment:
+      name: Production
+      url: ${{ vars.PRODUCTION_VERCEL_URL }}
+    permissions:
+      contents: read
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: ✅ Checkout the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: 🔨 Setup
+        uses: ./tooling/github/setup
+
+      # Before any new code runs. Forward only: a rollback never undoes it, so
+      # every migration must also work with the release before it.
+      - name: 🗄️ Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Environment secret PRODUCTION_DATABASE_URL_UNPOOLED is not set."
+            exit 1
+          fi
+          pnpm -F @workspace/db db:migrate
+
+      # `db:status` exits 0 with migrations pending, so read its output.
+      - name: 🧾 Stop if a migration is still pending
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+        run: |
+          out=$(pnpm -F @workspace/db db:status)
+          if ! grep -A1 'Pending migrations:' <<<"$out" | grep -q '(none)'; then
+            echo "::error::A migration is still pending; the live site was not changed."
+            exit 1
+          fi
+
+      # Vercel builds it with its own production settings, so CI never reads
+      # them. `--skip-domain`: customers stay on the live release for now.
+      - name: 🏗️ Build on Vercel without going live
+        id: build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            [ -n "${!name}" ] || { echo "::error::$name is not set."; exit 1; }
+          done
+          url=$(npx --yes vercel@56.3.1 deploy --prod --skip-domain --yes --meta "releaseSha=$SHA")
+          [[ "$url" =~ ^https://[a-z0-9.-]+\.vercel\.app$ ]] || {
+            echo "::error::Vercel did not return a deployment address."
+            exit 1
+          }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # `vercel curl` passes Vercel's own login wall on this address.
+      - name: 🩺 Check it before customers see it
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          URL: ${{ steps.build.outputs.url }}
+        run: |
+          for path in /api/health /api/ready; do
+            body=$(npx --yes vercel@56.3.1 curl "$path" --deployment "$URL" -- --silent --fail --max-time 30)
+            jq -e '.status == "ok"' <<<"$body" > /dev/null || {
+              echo "::error::$path did not answer ok; the live site was not changed."
+              exit 1
+            }
+          done
+
+      - name: 🌐 Go live
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          URL: ${{ steps.build.outputs.url }}
+        run: npx --yes vercel@56.3.1 promote "$URL" --yes --timeout 5m
+
+      - name: 🩺 Check the live site
+        env:
+          PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
+        run: |
+          for path in /api/health /api/ready /ar /en; do
+            curl --silent --show-error --fail --output /dev/null --max-time 30 \
+              --retry 5 --retry-all-errors --retry-delay 5 "${PRODUCTION_VERCEL_URL%/}$path" || {
+              echo "::error::$path failed on the live site. Roll back: npx vercel rollback (docs/runbooks/supabase-vercel.md)."
+              exit 1
+            }
+          done
