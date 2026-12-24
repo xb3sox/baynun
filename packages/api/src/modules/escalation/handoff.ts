@@ -34,12 +34,13 @@
  *   original generation never stores a second answer.
  */
 import { and, desc, eq, inArray, sql } from "@workspace/db";
-import { conversation, message } from "@workspace/db/schema";
+import { conversation, dbClockUtc, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { isDemoWorkspace } from "../demo/config";
 import { routeHandoff } from "../inbox/assignment";
 import { endSlaCycle, startSlaCycle } from "../inbox/sla";
 import {
@@ -74,6 +75,9 @@ export const HANDOFF_TRANSITIONS = {
   string,
   { from: readonly ConversationStatus[]; to: ConversationStatus }
 >;
+
+/** A handoff nobody answers for this long is emailed to the team (#1050). */
+export const HANDOFF_EMAIL_DELAY_MS = 5 * 60_000;
 
 export type HandoffEvent = keyof typeof HANDOFF_TRANSITIONS;
 
@@ -197,6 +201,12 @@ async function applyLockedTransition(
       channel: conversation.channel,
     });
 
+  // Built-in handoff: staff answer it from this app's inbox.
+  const isBuiltinHandoff =
+    input.event === "escalate" || input.event === "reopen_merged";
+  const isTest =
+    updated?.channel === "playground" || isDemoWorkspace(input.workspaceId);
+
   await tx.insert(message).values({
     conversationId: input.conversationId,
     senderType: "system",
@@ -206,6 +216,12 @@ async function applyLockedTransition(
         ? STAFF_REOPEN_MESSAGE
         : SYSTEM_MESSAGES[input.event],
     createdAt: sql`clock_timestamp()`,
+    // When the "customer is waiting" email is due (`waiting-email.ts`).
+    ...(isBuiltinHandoff && !isTest
+      ? {
+          nextAttemptAt: sql`${dbClockUtc()} + make_interval(secs => ${HANDOFF_EMAIL_DELAY_MS / 1000})`,
+        }
+      : {}),
   });
 
   await recordAuditEvent(
@@ -241,8 +257,8 @@ async function applyLockedTransition(
     });
   }
 
-  // Built-in handoff (issue #478): route to the agent's default team.
-  if (input.event === "escalate" || input.event === "reopen_merged") {
+  // Issue #478: route to the agent's default team.
+  if (isBuiltinHandoff) {
     await routeHandoff(tx, {
       workspaceId: input.workspaceId,
       conversationId: input.conversationId,

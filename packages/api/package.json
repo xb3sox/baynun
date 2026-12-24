@@ -33,6 +33,7 @@
     "./privacy-retention": "./src/modules/privacy/retention.ts",
     "./weekly-report": "./src/modules/assistant/weekly-report.ts",
     "./inbox-automation": "./src/modules/inbox/automation-worker.ts",
+    "./handoff-emails": "./src/modules/escalation/waiting-email.ts",
     "./inbox-sla": "./src/modules/inbox/sla.ts",
     "./ai-margin-alerts": "./src/modules/admin/margins/alerts.ts",
     "./waitlist": "./src/modules/waitlist/service.ts",

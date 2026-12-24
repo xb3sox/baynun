@@ -1250,6 +1250,27 @@ describe("Staff replies on an email conversation are emailed", () => {
     expect(spy.mail).toHaveLength(1);
   });
 
+  it.each([
+    ["CONNECT_TIMEOUT", "refused"],
+    ["GREETING_TIMEOUT", "refused"],
+    ["SOCKET_TIMEOUT", "delivery_unconfirmed"],
+  ])("records a nodemailer %s as %s", async (timeoutType, code) => {
+    const conversationId = await ask(`stalled-${timeoutType}`);
+    // Every nodemailer timeout has this code and command.
+    spy.mailError = Object.assign(new Error("Timeout"), {
+      code: "ETIMEDOUT",
+      command: "CONN",
+      timeoutType,
+    });
+    const { message: saved } = await json<{
+      message: { deliveryStatus: string; metadata: unknown };
+    }>(reply(teammate, conversationId), 201);
+    expect(saved).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code } },
+    });
+  });
+
   it("asks before re-sending when the mail server never confirmed", async () => {
     const conversationId = await ask("dropped");
     spy.mailError = Object.assign(new Error("Timeout"), { code: "ETIMEDOUT" });
