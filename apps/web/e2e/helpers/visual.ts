@@ -30,8 +30,8 @@ const CAPTURE_STYLE = `
     display: none !important;
   }
   :root {
-    --consent-chat-reserve: 0.75rem;
-    --consent-page-reserve: 0rem;
+    --consent-chat-reserve: 0.75rem !important;
+    --consent-page-reserve: 0rem !important;
   }
 `;
 
