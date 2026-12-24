@@ -5,7 +5,7 @@
  * Every part is a shadow or an inline box on the text itself, so it follows
  * wrapping and zoom and nothing is measured in script. Both ends hang on the
  * bottom of a 1.5 line box: `--evidence-bleed` is the space Commissioner (the
- * first face in the stack) leaves under its letters there, at any size.
+ * first face in the stack) leaves under its letters there.
  *
  * Site breakpoints: 1280, 940, 768 and 600 px. Inbox: 1240 and 1024 px.
  */
@@ -35,6 +35,7 @@
        cuts the rest. */
     container-type: inline-size;
     overflow-x: clip;
+    overflow-wrap: anywhere;
   }
 
   .evidence[data-tone="warning"] {
@@ -42,7 +43,8 @@
   }
 
   .evidence-line {
-    --evidence-bleed: 0.139em;
+    /* Browsers round it to whole pixels: 3 below 24 px text, 4 from there. */
+    --evidence-bleed: clamp(3px, round(0.15em, 1px), 4px);
     position: relative;
     width: fit-content;
     max-width: 100%;
@@ -85,6 +87,11 @@
     box-decoration-break: clone;
   }
 
+  /* The end of its last line is where the join arrives. */
+  .evidence-record mark {
+    position: relative;
+  }
+
   /* A result the customer did not type: reached by the line, not marked. */
   .evidence mark[data-reached] {
     box-shadow: inset 0 calc(var(--evidence-rule) * -1) 0 var(--evidence-color);
@@ -94,22 +101,21 @@
   .evidence-message .evidence-line::after {
     content: "";
     position: relative;
-    inset-block-start: var(--evidence-drop);
+    inset-block-start: calc(var(--evidence-drop) + var(--evidence-bleed));
     display: inline-block;
     inline-size: 100cqi;
     block-size: var(--evidence-rule);
     margin-inline-end: -100cqi;
     background: var(--evidence-color);
     transform-origin: var(--evidence-from) 50%;
-    /* The line box, like the record's end: both land on one pixel. */
-    vertical-align: bottom;
+    vertical-align: text-bottom;
   }
 
   /* … and from the record's edge to its first word. */
-  .evidence-record .evidence-line::before {
+  .evidence-record mark::before {
     content: "";
     position: absolute;
-    inset-block-end: calc(var(--evidence-drop) * -1);
+    inset-block-end: 0;
     inset-inline-start: calc(var(--evidence-pad) * -1 - 1px);
     inline-size: calc(var(--evidence-pad) + 1px);
     block-size: var(--evidence-rule);
@@ -265,7 +271,7 @@
       .evidence-line::after,
     .evidence:is([data-place="section"], [data-place="no-source"])
       .evidence-record
-      .evidence-line::before {
+      mark::before {
       display: none;
     }
 
@@ -333,7 +339,7 @@
     }
 
     .evidence[data-place="inbox"] .evidence-message .evidence-line::after,
-    .evidence[data-place="inbox"] .evidence-record .evidence-line::before {
+    .evidence[data-place="inbox"] .evidence-record mark::before {
       display: none;
     }
 
@@ -409,7 +415,7 @@
         var(--evidence-delay) backwards;
     }
 
-    .evidence-record .evidence-line::before {
+    .evidence-record mark::before {
       animation: evidence-draw 120ms linear
         calc(var(--evidence-delay) + var(--evidence-time) - 150ms) backwards;
     }
