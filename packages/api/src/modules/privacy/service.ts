@@ -33,6 +33,7 @@ import {
   contactIdentifiers,
   couldMention,
   mentions,
+  phoneField,
 } from "./contact-identifiers";
 import { VISITOR_CHANNELS, webhookData } from "./contact-links";
 import {
@@ -629,7 +630,7 @@ async function unlinkedLeads(
   workspaceId: string,
   identifiers: readonly ContactIdentifier[],
 ): Promise<string[]> {
-  const text = sql<string>`concat_ws(' ', ${lead.phone}, ${lead.email})`;
+  const text = sql<string>`concat_ws(' ', ${phoneField(lead.phone)}, ${lead.email})`;
   const rows = await tx
     .select({ id: lead.id, text })
     .from(lead)
@@ -769,7 +770,7 @@ async function unlinkedCalls(
   workspaceId: string,
   identifiers: readonly ContactIdentifier[],
 ): Promise<string[]> {
-  const text = sql<string>`case when ${voiceCall.direction} = 'outbound' then ${voiceCall.toNumber} else ${voiceCall.fromNumber} end`;
+  const text = sql<string>`${phoneField(sql`case when ${voiceCall.direction} = 'outbound' then ${voiceCall.toNumber} else ${voiceCall.fromNumber} end`)}`;
   const rows = await tx
     .select({ id: voiceCall.id, text })
     .from(voiceCall)
@@ -813,6 +814,8 @@ async function segmentsAbout(
         [
           segmentName,
           filter.q ?? null,
+          // Contacts are searched by it: digits alone are a phone.
+          JSON.stringify({ phone: filter.q }),
           ...(filter.fields ?? []).map((condition) => condition.value ?? null),
         ].some((term) => mentions(term, identifiers)),
     )

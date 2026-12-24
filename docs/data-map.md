@@ -65,7 +65,9 @@ measured against.
   (`PUT`, audited as `workspace.retention_updated`). Turning on a default for
   everyone is an owner and legal decision (the policy text changes with it).
 - The worker sweep (`runRetentionSweepLoop`, hourly, 100 per pass, a full
-  batch runs the next pass at once, SKIP LOCKED so replicas can share it)
+  batch runs the next pass at once, SKIP LOCKED so replicas can share it;
+  conversations held by a contact erase or merge are left out until the next
+  hour while the run goes on with the others)
   deletes a conversation once every activity is older than the window: its
   last message time, each message and attachment, and each appointment
   change. A pending outbound message or an upcoming appointment keeps it.
@@ -119,8 +121,11 @@ conversations, leads or bookings. A row left with **no** link (its chat was
 deleted) is theirs when its text holds the contact's own verified phone or
 email (the phone on the contact, or its trusted email) as a whole value:
 `+966512345678` is not found in `+9665123456789`. Details a visitor only
-typed never count: they may be a stranger's. Only the contact's own workspace
-is searched.
+typed never count: they may be a stranger's. A Saudi number counts when it is
+written with `0`, `966`, `+966` or `00966` in front, or when it is the whole
+value of a phone field (`"phone": 512345678`, a phone column): in
+`orders/512345678` the same digits are an order number. Only the contact's own
+workspace is searched.
 
 | Table                         | What happens                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -171,7 +176,8 @@ Kept on purpose:
   again.
 - `packages/api/src/test/privacy-erase-leftovers.test.ts` scans every text
   and JSON column of every table after an erase, and fails when a new table
-  is not classified.
+  is not classified, or a new text column in a table said to hold only ids or
+  blanked by an erase is not listed.
 
 ### Settings screen and legal text
 

@@ -119,6 +119,8 @@ export interface RetentionSweepDependencies {
 export interface RetentionSweepOptions extends RetentionSweepDependencies {
   workspaceId?: string;
   now?: Date;
+  /** Conversations to leave out: the ones earlier passes found `held`. */
+  except?: readonly string[];
   /** Shutdown: no further files are deleted (their threads wait). */
   signal?: AbortSignal;
 }
@@ -128,6 +130,8 @@ export interface RetentionSweepResult {
   deleted: number;
   /** Candidates left for a later pass (file not deleted, new activity, busy). */
   skipped: number;
+  /** The skipped ones that another transaction (an erase, a merge) held. */
+  held: string[];
   filesDeleted: number;
 }
 
@@ -225,11 +229,19 @@ export async function sweepExpiredConversations(
     .select({ id: conversation.id })
     .from(conversation)
     .innerJoin(organization, eq(organization.id, conversation.workspaceId))
-    .where(and(expired, workspaceCond))
+    .where(
+      and(
+        expired,
+        workspaceCond,
+        options.except?.length
+          ? sql`${conversation.id} not in (select jsonb_array_elements_text(${JSON.stringify(options.except)}::jsonb))`
+          : undefined,
+      ),
+    )
     .orderBy(asc(conversation.lastMessageAt), asc(conversation.id))
     .limit(options.batchSize ?? RETENTION_SWEEP_BATCH_SIZE);
   if (candidates.length === 0) {
-    return { deleted: 0, skipped: 0, filesDeleted: 0 };
+    return { deleted: 0, skipped: 0, held: [], filesDeleted: 0 };
   }
   const candidateIds = candidates.map((row) => row.id);
 
@@ -261,6 +273,7 @@ export async function sweepExpiredConversations(
   return db.transaction(async (tx) => {
     const eligible = candidateIds.filter((id) => !fileFailed.has(id));
     const deletedRows: { id: string; workspaceId: string }[] = [];
+    let held: string[] = [];
     if (eligible.length > 0) {
       // A contact being erased or merged keeps its chats for the next pass:
       // waiting for it would hold up every workspace.
@@ -304,6 +317,7 @@ export async function sweepExpiredConversations(
           !kept.has(conversationId) && owners.get(conversationId) === contactId,
       );
       const deletable = chats.map((chat) => chat.conversationId);
+      held = eligible.filter((id) => !deletable.includes(id) && !kept.has(id));
       if (deletable.length > 0) {
         await keepContactLinks(tx, chats);
         deletedRows.push(
@@ -352,6 +366,7 @@ export async function sweepExpiredConversations(
     return {
       deleted: deletedRows.length,
       skipped: candidateIds.length - deletedRows.length,
+      held,
       filesDeleted: filesGone.size,
     };
   });

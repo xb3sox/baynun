@@ -28,7 +28,11 @@ import { ABANDONED_CART_DELAY } from "@workspace/shared/constants";
 import { recordAuditEvent } from "../audit/service";
 import { findSallaMerchantOwners } from "../integrations/salla/connection";
 import { formatAmount } from "../integrations/salla/order-events";
-import { couldMention, mentions } from "../privacy/contact-identifiers";
+import {
+  couldMention,
+  mentions,
+  phoneField,
+} from "../privacy/contact-identifiers";
 import { dispatchWhatsAppEvent } from "./event-templates";
 
 import type { AuditTx } from "../audit/service";
@@ -450,7 +454,7 @@ export async function redactContactCarts(
   workspaceId: string,
   identifiers: readonly ContactIdentifier[],
 ): Promise<number> {
-  const text = sql<string>`concat_ws(' ', ${abandonedCart.phone}, ${abandonedCart.cartUrl})`;
+  const text = sql<string>`concat_ws(' ', ${phoneField(abandonedCart.phone)}, ${abandonedCart.cartUrl})`;
   // Row locks: the reminder worker holds a cart while it sends.
   const rows = await tx
     .select({ id: abandonedCart.id, text })

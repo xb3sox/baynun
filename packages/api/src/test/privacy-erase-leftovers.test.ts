@@ -694,36 +694,69 @@ describe("Issue #1027: nothing of an erased contact is left", () => {
     expect(Object.keys(TABLES).sort()).toEqual(tables.sort());
   });
 
-  it("knows every other text column of the tables said to hold ids only", async () => {
-    const idsOnly = Object.keys(TABLES).filter(
-      (name) => TABLES[name] === IDS_ONLY,
-    );
+  it("knows every other text column of the tables said to hold ids only, or blanked", async () => {
+    const pinned = [
+      ...Object.keys(TABLES).filter((name) => TABLES[name] === IDS_ONLY),
+      // Only some columns of these are cleared, or read by an erase.
+      "abandoned_cart",
+      "voice_call",
+      "voice_opt_out",
+    ];
     const columns = await db.execute<{ name: string }>(sql`
       select table_name || '.' || column_name as name
       from information_schema.columns
       where table_schema = 'public'
         and data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY')
-        and column_name !~ '(^|_)id$'
+        and column_name <> 'id'
+        and not exists (
+          select 1 from pg_constraint k
+          join pg_attribute f on f.attrelid = k.conrelid and f.attnum = any(k.conkey)
+          where k.contype = 'f' and f.attname = column_name
+            and k.conrelid = format('%I.%I', table_schema, table_name)::regclass)
         and table_name in (${sql.join(
-          idsOnly.map((name) => sql`${name}`),
+          pinned.map((name) => sql`${name}`),
           sql`, `,
         )})
       order by 1`);
 
     expect(columns.map((row) => row.name)).toEqual([
-      "abandoned_cart_setting.updated_by",
+      "abandoned_cart.cart_id",
+      "abandoned_cart.cart_url",
+      "abandoned_cart.currency",
+      "abandoned_cart.customer_name",
+      "abandoned_cart.language",
+      "abandoned_cart.order_currency",
+      "abandoned_cart.order_id",
+      "abandoned_cart.phone",
+      "abandoned_cart.reason",
+      "abandoned_cart.store",
       "ai_cost_event.model",
       "ai_margin_alert.kind",
       "ai_margin_alert.period",
       "automation_event.last_error",
+      "automation_event.root_event_id",
       "automation_event.rule_chain",
+      "automation_rule_run.event_id",
       "automation_rule_run.results",
-      "challenge_review.reviewed_by",
+      "automation_rule_run.root_event_id",
+      "chatwoot_mapping.chatwoot_account_id",
+      "chatwoot_mapping.chatwoot_conversation_id",
+      "chatwoot_mapping.chatwoot_inbox_id",
       "conversation_sla.policy_name",
+      "helpdesk_ticket.external_ticket_id",
       "quota_notice.period",
+      "quota_notice.workspace_id",
+      "voice_call.direction",
+      "voice_call.end_reason",
+      "voice_call.from_number",
+      "voice_call.provider",
+      "voice_call.provider_call_id",
+      "voice_call.to_number",
+      "voice_opt_out.source",
       "whatsapp_campaign_recipient.skip_reason",
       "whatsapp_event_send.event_key",
       "whatsapp_event_send.reason",
+      "whatsapp_send_job.callback_id",
       "whatsapp_send_job.last_error",
     ]);
   });
@@ -793,6 +826,10 @@ describe("Issue #1027: the search in Postgres", () => {
     `to ${odd.toUpperCase()}.`,
     `?m=${encodeURIComponent(odd)}`,
     `?m=${encodeURIComponent(odd).toLowerCase()}`,
+    '{"phone":512345678}',
+    '{"customer_phone": "512345678"}',
+    String.raw`{"text":"{\"phone\":\"512345678\"}"}`,
+    "https://s.com/cart?phone=512345678&x=1",
   ])("finds what the exact check accepts: %s", async (text) => {
     const wanted = contactIdentifiers({
       phones: ["+966512345678"],
@@ -804,6 +841,25 @@ describe("Issue #1027: the search in Postgres", () => {
 
     expect(mentions(text, wanted)).toBe(true);
     expect(row?.found).toBe(true);
+  });
+
+  it.each([
+    "orders/512345678",
+    '{"orderId":512345678}',
+    '{"phone":null,"orderId":512345678}',
+    "call me 512345678",
+    "+971512345678",
+  ])("passes over what the exact check refuses: %s", async (text) => {
+    const wanted = contactIdentifiers({
+      phones: ["+966512345678"],
+      emails: [],
+    });
+    const [row] = await db.execute<{ found: boolean }>(
+      sql`select ${couldMention(sql`${text}::text`, wanted)} as found`,
+    );
+
+    expect(mentions(text, wanted)).toBe(false);
+    expect(row?.found).toBe(false);
   });
 });
 
@@ -913,6 +969,114 @@ describe("Issue #1027: whose rows an erase takes", () => {
       before,
     );
   });
+
+  it("takes a number without its prefix from a phone field only", async () => {
+    const national = `57${DIGITS.slice(2)}2`.slice(0, 9);
+    const [person] = await db
+      .insert(contact)
+      .values({ workspaceId: a.id, phone: `+966${national}` })
+      .returning();
+    const scope = { workspaceId: a.id, agentId: a.agentId };
+    const call = (inputArgs: Record<string, unknown>) => ({
+      ...scope,
+      toolId: a.toolId,
+      status: "executed" as const,
+      riskLevel: "read" as const,
+      inputArgs,
+    });
+    const orderCalls = await db
+      .insert(toolInvocation)
+      .values([
+        call({ orderId: Number(national) }),
+        call({ url: `https://store.example/orders/${national}` }),
+      ])
+      .returning({ id: toolInvocation.id });
+    await db.insert(toolInvocation).values(call({ phone: Number(national) }));
+    await db
+      .insert(lead)
+      .values({ ...scope, visitorId: `bare-${RUN_ID}`, phone: national });
+    await db.insert(voiceCall).values({
+      workspaceId: a.id,
+      provider: "fake",
+      providerCallId: `call-bare-${RUN_ID}`,
+      fromNumber: national,
+      toNumber: "+966110000001",
+      status: "completed",
+    } as typeof voiceCall.$inferInsert);
+    const cart = (cartId: string, values: { phone?: string; url: string }) => ({
+      workspaceId: a.id,
+      platform: "salla" as const,
+      store: "store",
+      cartId: `${cartId}-${RUN_ID}`,
+      phone: values.phone ?? null,
+      cartUrl: values.url,
+      abandonedAt: new Date(),
+    });
+    await db
+      .insert(abandonedCart)
+      .values([
+        cart("bare", { phone: national, url: "https://store.example/cart" }),
+        cart("order", { url: `https://store.example/cart/${national}` }),
+      ]);
+
+    await erase(person!.id);
+
+    const left = await scan([national]);
+    expect(Object.keys(left).sort()).toEqual([
+      "abandoned_cart",
+      "tool_invocation",
+    ]);
+    expect(left.abandoned_cart).toHaveLength(1);
+    expect(left.abandoned_cart?.[0]).toContain(`/cart/${national}`);
+    expect(left.tool_invocation).toHaveLength(2);
+
+    await db.delete(toolInvocation).where(
+      inArray(
+        toolInvocation.id,
+        orderCalls.map((row) => row.id),
+      ),
+    );
+  });
+
+  it.each([
+    ["while the chats are there", false],
+    ["after retention deleted the chats", true],
+  ])(
+    "takes every linked row of a contact with an untrusted email, %s",
+    async (_when, isSwept) => {
+      const person: Person = {
+        tag: isSwept ? "untrusted-swept" : "untrusted",
+        name: `Untrusted ${isSwept} ${RUN_ID}`,
+        national: `${isSwept ? 58 : 59}${DIGITS.slice(2)}3`.slice(0, 9),
+        email: `untrusted-${isSwept}-${RUN_ID}@example.com`,
+        words: `untrusted words ${isSwept} ${RUN_ID}`,
+      };
+      const { contactId } = await seedVisitor(person.tag, person.email);
+      await seedChat(a, person, { key: "linked", contactId });
+      await seedChat(a, person, { key: "earlier", contactId: null });
+      const needles = [person.national, person.email, person.words];
+      const before = await scan(needles);
+      expect(Object.keys(before)).toEqual(
+        expect.arrayContaining([
+          "appointment_request",
+          "contact",
+          "conversation",
+          "lead",
+          "message",
+          "notification",
+          "outbox_event",
+          "tool_invocation",
+          "unresolved_inquiry",
+        ]),
+      );
+      if (isSwept) expect((await sweep(a)).deleted).toBe(2);
+
+      await erase(contactId);
+
+      expect(await scan(needles)).toEqual({});
+    },
+    20_000,
+  );
 
   it("deletes a segment for the person's own name, not for a name in it", async () => {
     const segment = (name: string, q?: string) =>
@@ -1031,7 +1195,16 @@ describe("Issue #1027: retention beside an erase", () => {
         .from(contact)
         .where(eq(contact.id, held!.id))
         .for("update");
-      expect((await sweep(a)).deleted).toBe(1);
+      const pass = await sweep(a);
+      expect(pass).toMatchObject({ deleted: 1, skipped: 1, held: [heldChat] });
+      // Told to leave them out, a pass does not try them again.
+      expect(
+        await sweepExpiredConversations({
+          workspaceId: a.id,
+          except: pass.held,
+          deleteObject: async () => undefined,
+        }),
+      ).toMatchObject({ deleted: 0, skipped: 0, held: [] });
     });
 
     expect(await isThere(otherChat)).toBe(false);
