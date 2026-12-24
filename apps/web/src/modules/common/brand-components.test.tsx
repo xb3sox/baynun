@@ -73,7 +73,6 @@ describe("chat bubble", () => {
     );
     expect(own).toContain("type-message");
     expect(small).toContain("text-sm");
-    expect(small).not.toContain("type-message");
   });
 });
 

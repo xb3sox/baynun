@@ -167,9 +167,13 @@
   line-height: 1.4;
   font-weight: 600;
 }
-@utility type-message {
-  font-size: var(--text-message);
-  line-height: 1.6;
+/* Below the utilities, so a text size set on a bubble wins without `cn`
+   having to know the role (its full config costs 5 KB). */
+@layer components {
+  .type-message {
+    font-size: var(--text-message);
+    line-height: 1.6;
+  }
 }
 
 /* Fills go in forced colours, so a selected chip or source pill takes the

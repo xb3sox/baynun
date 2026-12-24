@@ -67,6 +67,11 @@ describe("theme blocks", () => {
   });
 });
 
+it("keeps the message size below the utilities, so text-sm wins on a bubble", () => {
+  expect(globalsCss).toMatch(/@layer components \{\s*\.type-message \{/);
+  expect(globalsCss).not.toContain("@utility type-message");
+});
+
 describe("corners", () => {
   it("are 6 px by default, also after the theme provider mounts", () => {
     expect(token(globalsCss, "radius")).toBe("0.375rem");

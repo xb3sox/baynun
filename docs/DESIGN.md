@@ -96,11 +96,12 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 - Sizes with a role are utilities: `type-h1`, `type-h2`, `type-band`, `type-closing`,
   `type-quote`, `type-record`, `type-lead`, `type-body`, `type-title`, `type-message`.
   Each sets size, line height and weight for the page's language. They are not named
-  `text-*` because `cn` would drop them as unknown colours. `cn` knows them as font
-  sizes, so a later `text-sm` replaces one. Add a new role to `cn` in
-  `packages/ui/shared/src/utils/index.ts` too.
-- Inbox messages are 16 px at every width (`compact` on `ChatBubble`), on purpose: the
-  thread is a dense work view. Hosted chat and the playground use `type-message`.
+  `text-*` because `cn` would drop them as unknown colours. `type-message` sits in the
+  components layer, so a text size set on a bubble wins. Do not mix the other roles
+  with a `text-*` size.
+- Inbox messages are still 16 px at every width (`compact` on `ChatBubble`). BRAND §4.2
+  asks for 18 px on desktop: the inbox redesign (#1058) settles it. Hosted chat and the
+  playground already use `type-message`.
 - `data-surface="site"` on a region sets the site line height; the app is the default.
 - `[dir="rtl"]` resets `letter-spacing` to 0 and overrides `tracking-*`. Left-to-right
   islands such as phone and code fields keep theirs.
