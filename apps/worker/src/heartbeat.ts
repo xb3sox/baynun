@@ -49,6 +49,7 @@ const MAX_PASS_MS = {
   "voice-campaigns": DEFAULT_MAX_PASS_MS,
   "telegram-outbox": LONG_MAX_PASS_MS,
   "meta-outbox": LONG_MAX_PASS_MS,
+  "email-outbox": LONG_MAX_PASS_MS,
   "mailbox-push": LONG_MAX_PASS_MS,
   "ai-margin-alerts": DEFAULT_MAX_PASS_MS,
   "health-digest": DEFAULT_MAX_PASS_MS,

@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { logger } from "@workspace/shared/logger";
@@ -134,6 +135,20 @@ describe("worker heartbeat and stuck loops", () => {
     await sleep(100);
     expect(calls).toBe(after);
   }, 30_000);
+});
+
+/** A loop that never calls begin() can hang without anyone noticing. */
+it("has every loop mark its passes", () => {
+  const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  const loops = source
+    .split(/^(?:export )?async function /m)
+    .filter((body) => /^run\w+Loop\(/.test(body));
+  // Every loop is started through start(), which hands it its marks.
+  expect(source.match(/start\("[\w-]+", run\w+Loop\)/g)).toHaveLength(
+    loops.length,
+  );
+  const unmarked = loops.filter((body) => !body.includes("pass?.begin()"));
+  expect(unmarked.map((body) => body.slice(0, body.indexOf("(")))).toEqual([]);
 });
 
 describe("createLoopWatch", () => {

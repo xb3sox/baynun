@@ -60,11 +60,15 @@ const flatRecurringCost = (
     : null;
 };
 
-/** A plan feature is shown only once the claim it depends on holds. */
-const isClaimable = (feature: string, state: Claims) => {
-  const flag = CLAIM_FEATURES[feature];
-  return flag === undefined || state[flag];
-};
+/** The plan features to show: one that states a claim only while it holds. */
+export const getShownFeatures = (
+  features: readonly string[],
+  state: Claims = claims,
+) =>
+  features.filter((feature) => {
+    const flag = CLAIM_FEATURES[feature];
+    return flag === undefined || state[flag];
+  });
 
 /** Plans priced in one currency (#902); SAR unless asked otherwise. */
 export const getPricingPlans = (
@@ -84,7 +88,7 @@ export const getPricingPlans = (
         name: plan.name,
         description: plan.description,
         badge: plan.badge,
-        features: plan.features.filter((f) => isClaimable(f, state)),
+        features: getShownFeatures(plan.features, state),
         monthlyConversations: getPlanEntitlements(plan.id)
           .maxMonthlyConversations,
         members: getPlanEntitlements(plan.id).maxMembers,
