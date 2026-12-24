@@ -18,6 +18,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { staffReplyEnvelope } from "../channels/email/outbound";
 import { deliverPendingChannelReplies } from "../channels/push";
 import { transitionConversation } from "../escalation/handoff";
 import {
@@ -227,10 +228,16 @@ async function setPriority(
 /**
  * Channels a canned reply can reach: stored reads, WhatsApp's outbox, and
  * Telegram, Messenger and Instagram (stored `pending`, pushed once the
- * caller commits: #567, #612).
+ * caller commits: #567, #612). Email only takes a macro's, the staff
+ * member's own reply: a rule's would be an automatic email outside the
+ * inbox's reply mode and caps (#459).
  */
-function canReply(channel: (typeof conversation.$inferSelect)["channel"]) {
+function canReply(
+  channel: (typeof conversation.$inferSelect)["channel"],
+  isMacro: boolean,
+) {
   return (
+    (channel === "email" && isMacro) ||
     STORED_READ_CHANNELS.has(channel) ||
     channel === "whatsapp" ||
     channel === "telegram" ||
@@ -241,10 +248,10 @@ function canReply(channel: (typeof conversation.$inferSelect)["channel"]) {
 
 /**
  * After the actions' transaction commits: pushes a canned reply stored
- * `pending` for a Telegram chat or a Messenger / Instagram DM (a network
- * call, so never inside it). A failed or missed push (a crash after commit)
- * leaves the reply pending for the worker's outbox sweeps (#568, #107);
- * never throws.
+ * `pending` for a Telegram chat, a Messenger / Instagram DM or an email
+ * thread (a network call, so never inside it). A failed or missed push (a
+ * crash after commit) leaves the reply pending for the worker's outbox sweeps
+ * (#568, #107); never throws.
  */
 export async function pushAppliedReplies(
   workspaceId: string,
@@ -290,7 +297,8 @@ async function sendCannedReply(
   if (!canned) throw skip("automation.canned_response_not_found");
 
   const row = await current(ctx);
-  if (!canReply(row.channel)) throw skip("automation.channel_unsupported");
+  if (!canReply(row.channel, ctx.source.kind === "macro"))
+    throw skip("automation.channel_unsupported");
   // A child ticket (#518) is internal: the customer is answered on its parent.
   if (row.parentConversationId) throw skip("conversation.child_ticket");
   const { source } = ctx;
@@ -319,6 +327,10 @@ async function sendCannedReply(
     if (code) throw skip(`whatsapp.${code}`);
   }
 
+  const email =
+    row.channel === "email"
+      ? await staffReplyEnvelope(ctx.tx, ctx.conversationId)
+      : null;
   const [saved] = await ctx.tx
     .insert(message)
     .values({
@@ -329,7 +341,10 @@ async function sendCannedReply(
       deliveryStatus: STORED_READ_CHANNELS.has(row.channel)
         ? "sent"
         : "pending",
-      metadata: { automation: { ...sourceRef(source), cannedResponseId } },
+      metadata: {
+        automation: { ...sourceRef(source), cannedResponseId },
+        ...(email ? { email } : {}),
+      },
       createdAt: sql`clock_timestamp()`,
     })
     .returning({ id: message.id, deliveryStatus: message.deliveryStatus });

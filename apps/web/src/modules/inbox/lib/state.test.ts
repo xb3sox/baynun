@@ -7,6 +7,8 @@ import {
   deliveryErrorCode,
   deliveryProviderOf,
   deliveryThreadOf,
+  EMAIL_THREAD,
+  emailFailureReasonKey,
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
@@ -297,6 +299,23 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(telegramFailureReasonKey("provider_error")).toBe("generic");
     expect(telegramFailureReasonKey("toString")).toBe("generic");
     expect(telegramFailureReasonKey(null)).toBe("generic");
+  });
+
+  it("re-sends failed staff emails, with a confirmation when unconfirmed", () => {
+    const thread = deliveryThreadOf({ channel: "email", whatsapp: null });
+    expect(thread).toBe(EMAIL_THREAD);
+    expect(deliveryProviderOf("email")).toBe("email");
+    expect(retryActionFor(failed("refused"), thread)).toBe("retry");
+    expect(retryActionFor(failed("delivery_unconfirmed"), thread)).toBe(
+      "confirm",
+    );
+    expect(emailFailureReasonKey("refused")).toBe("refused");
+    expect(emailFailureReasonKey("delivery_unconfirmed")).toBe("unconfirmed");
+    expect(emailFailureReasonKey("channel_disconnected")).toBe("connection");
+    expect(emailFailureReasonKey("no_recipient")).toBe("noRecipient");
+    expect(emailFailureReasonKey("stale_pending")).toBe("stale");
+    expect(emailFailureReasonKey("toString")).toBe("generic");
+    expect(emailFailureReasonKey(null)).toBe("generic");
   });
 
   it("re-sends failed Messenger and Instagram replies only inside Meta's window", () => {

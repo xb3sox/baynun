@@ -23,6 +23,8 @@ import {
   recordAuditEvent,
   recordCommittedAuditEvent,
 } from "../audit/service";
+import { staffReplyEnvelope } from "../channels/email/outbound";
+import { deliverPendingChannelReplies } from "../channels/push";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
 import { helpdeskWebhookRouter } from "./helpdesk-webhook";
@@ -326,8 +328,8 @@ export function createEscalationRouter(webhookSecret?: string) {
         // the conversation row first, then the workspace audit-chain lock
         // (taken by recordAuditEvent). Auditing first left a deadlock window
         // against a staff transition that holds the row and then audits.
-        await tx
-          .select({ id: conversation.id })
+        const [locked] = await tx
+          .select({ channel: conversation.channel })
           .from(conversation)
           .where(
             and(
@@ -358,6 +360,7 @@ export function createEscalationRouter(webhookSecret?: string) {
           messageContent: string;
         } | null = null;
 
+        let hasEmailReply = false;
         const trimmedContent = data.content?.trim();
         if (
           data.event === "message_created" &&
@@ -365,11 +368,21 @@ export function createEscalationRouter(webhookSecret?: string) {
           !data.private &&
           trimmedContent
         ) {
+          // An email customer gets the reply itself, in their thread, once
+          // this commits; anyone else at most a notification.
+          const email =
+            locked?.channel === "email"
+              ? await staffReplyEnvelope(tx, mapping.conversationId)
+              : null;
           await tx.insert(message).values({
             conversationId: mapping.conversationId,
             senderType: "human",
             content: trimmedContent,
+            ...(email
+              ? { deliveryStatus: "pending" as const, metadata: { email } }
+              : {}),
           });
+          hasEmailReply = email !== null;
 
           const [conv] = await tx
             .select({
@@ -380,7 +393,7 @@ export function createEscalationRouter(webhookSecret?: string) {
             .where(eq(conversation.id, mapping.conversationId))
             .limit(1);
 
-          if (conv && isSubscribedEmail(conv.escalatedTo)) {
+          if (conv && !hasEmailReply && isSubscribedEmail(conv.escalatedTo)) {
             emailNotification = {
               convId: conv.id,
               workspaceId: mapping.workspaceId,
@@ -439,11 +452,32 @@ export function createEscalationRouter(webhookSecret?: string) {
           );
         }
 
-        return { deduplicated: false as const, emailNotification };
+        return {
+          deduplicated: false as const,
+          emailNotification,
+          hasEmailReply,
+        };
       });
 
       if (txResult.deduplicated) {
         return c.json({ deduplicated: true, deliveryId: data.id }, 200);
+      }
+
+      if (txResult.hasEmailReply) {
+        // A failed send is settled on the message; the worker sends what a
+        // crash leaves behind.
+        await deliverPendingChannelReplies({
+          workspaceId: mapping.workspaceId,
+          conversationId: mapping.conversationId,
+        }).catch((error: unknown) => {
+          logger.error(
+            {
+              errorName: error instanceof Error ? error.name : "unknown",
+              conversationId: mapping.conversationId,
+            },
+            "Emailing the Chatwoot reply failed",
+          );
+        });
       }
 
       if (txResult.emailNotification) {

@@ -41,8 +41,8 @@ export const ROUTABLE_STATUSES = new Set<ConversationRow["status"]>([
 /**
  * Channels whose visitor reads stored messages directly (the widget/hosted
  * message read returns `human` rows). Others need an outbound sender: their
- * replies are stored `pending` (WhatsApp queues a send job; Telegram pushes
- * after the transaction, see `pushChannelReply`; email has no sender yet).
+ * replies are stored `pending` (WhatsApp queues a send job; Telegram, Meta and
+ * email push after the transaction, see `pushChannelReply`).
  */
 export const STORED_READ_CHANNELS = new Set<ConversationRow["channel"]>([
   "widget",

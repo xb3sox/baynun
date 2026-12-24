@@ -39,6 +39,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { withoutRuleLabel } from "../analysis/settings";
 import { recordAuditEvent } from "../audit/service";
+import { staffReplyEnvelope } from "../channels/email/outbound";
 import { resetMetaDelivery } from "../channels/meta/outbound";
 import { isMetaChannel } from "../channels/meta/secrets";
 import { getMetaThreadState } from "../channels/meta/window";
@@ -1617,6 +1618,14 @@ export async function sendStaffReply(
       await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
     }
 
+    const email =
+      row.channel === "email"
+        ? await staffReplyEnvelope(tx, conversationId)
+        : null;
+    const metadata = {
+      ...(hasExtras ? { telegram: extras } : {}),
+      ...(email ? { email } : {}),
+    };
     const [saved] = await tx
       .insert(message)
       .values({
@@ -1627,7 +1636,7 @@ export async function sendStaffReply(
         deliveryStatus: STORED_READ_CHANNELS.has(row.channel)
           ? "sent"
           : "pending",
-        ...(hasExtras ? { metadata: { telegram: extras } } : {}),
+        ...(hasExtras || email ? { metadata } : {}),
         createdAt: sql`clock_timestamp()`,
       })
       .returning();
@@ -1677,8 +1686,8 @@ export async function sendStaffReply(
 
 /**
  * Pushes a just-stored or re-queued reply when its conversation is a
- * Telegram, Messenger or Instagram thread (after the transaction: the send
- * is a network call), and returns the message as it now stands. Other
+ * Telegram, Messenger, Instagram or email thread (after the transaction: the
+ * send is a network call), and returns the message as it now stands. Other
  * channels: returned as is.
  */
 export async function pushChannelReply(
@@ -1701,9 +1710,11 @@ export async function pushChannelReply(
 
 /**
  * Re-queues a failed WhatsApp, Telegram, Messenger or Instagram send (agent
- * or staff message): WhatsApp through its send entry point, the others by
- * `pushChannelReply` once committed (Meta's only inside its 24h window). Only `failed` outbound messages of such a conversation in
- * the actor's workspace qualify; audited. A send whose outcome the provider
+ * or staff message) or staff email: WhatsApp through its send entry point,
+ * the others by `pushChannelReply` once committed (Meta's only inside its 24h
+ * window; an appointment notice's email has its own retries). Only `failed`
+ * outbound messages of such a conversation in the actor's workspace qualify;
+ * audited. A send whose outcome the provider
  * never confirmed (`delivery_unconfirmed`) may have reached the customer, so
  * it is re-sent only when the caller accepts that duplicate risk.
  */
@@ -1740,6 +1751,8 @@ export async function retryMessageSend(
         errorCode: sql<
           string | null
         >`${message.metadata} -> 'deliveryError' ->> 'code'`,
+        hasEmail: sql<boolean>`coalesce(${message.metadata} ? 'email', false)`,
+        isNotice: sql<boolean>`coalesce(${message.metadata} ? 'appointmentNotice', false)`,
       })
       .from(message)
       .where(
@@ -1751,9 +1764,12 @@ export async function retryMessageSend(
       .limit(1)
       .for("update");
     if (!msg) throw notFound("Message");
+    const isStaffEmail =
+      row.channel === "email" && msg.senderType === "human" && !msg.isNotice;
     if (
       (row.channel !== "whatsapp" &&
         row.channel !== "telegram" &&
+        !isStaffEmail &&
         !isMetaChannel(row.channel)) ||
       (msg.senderType !== "agent" && msg.senderType !== "human") ||
       msg.deliveryStatus !== "failed"
@@ -1761,7 +1777,7 @@ export async function retryMessageSend(
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "message.not_retryable",
         message:
-          "Only failed WhatsApp, Telegram, Messenger or Instagram replies can be re-sent",
+          "Only failed WhatsApp, Telegram, Messenger, Instagram or staff email replies can be re-sent",
       });
     }
     if (
@@ -1778,17 +1794,25 @@ export async function retryMessageSend(
       await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
     }
 
+    // Stored without one before staff replies were emailed.
+    const email =
+      isStaffEmail && !msg.hasEmail
+        ? await staffReplyEnvelope(tx, conversationId)
+        : null;
     const [updated] = await tx
       .update(message)
       .set({
         deliveryStatus: "pending",
-        providerMessageId: null,
+        // An email keeps its Message-ID: the first send may have arrived.
+        ...(isStaffEmail ? {} : { providerMessageId: null }),
         metadata:
           row.channel === "telegram"
             ? resetTelegramDelivery()
             : isMetaChannel(row.channel)
               ? resetMetaDelivery()
-              : sql`${message.metadata} - 'deliveryError'`,
+              : email
+                ? sql`(${message.metadata} - 'deliveryError') || ${JSON.stringify({ email })}::jsonb`
+                : sql`${message.metadata} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();
