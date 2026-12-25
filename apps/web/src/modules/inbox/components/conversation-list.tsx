@@ -168,18 +168,33 @@ export function ConversationList({
   );
   const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
   // No row changes place while the pointer or the keyboard is at work in the
-  // list (#1058). Opening a row ends that, and so do a few quiet seconds: a
+  // list (#1058): a press opens the row under it, whatever a refresh brings
+  // before the release. Opening a row ends that, and so do a few quiet seconds: a
   // pointer or focus left on a row must not hide a new waiting customer.
   const activity = useRecentActivity(HOLD_ORDER_MS);
-  const { rows, isStale, gone, release } = useHeldOrder(latestRows, {
+  const { rows, before, isStale, gone, release } = useHeldOrder(latestRows, {
     listKey,
     isHolding: activity.isActive,
   });
-  const isHidingWaiting = isStale && hidesWaiting(rows, latestRows, isWaiting);
+  const isHidingWaiting =
+    isStale && hidesWaiting({ rows, before }, latestRows, isWaiting);
   const focusFirstRow = useCallback(
     () => listRef.current?.querySelector<HTMLElement>("a[href]")?.focus(),
     [],
   );
+  // The focused row left the list: go on with the next one still there.
+  const onRowFocusLost = useCallback((following: string[]) => {
+    requestAnimationFrame(() => {
+      const links = Array.from(
+        listRef.current?.querySelectorAll<HTMLElement>("a[href]") ?? [],
+      );
+      if (document.activeElement !== document.body) return;
+      const next = links.find((link) =>
+        following.includes(link.dataset.conversationId ?? ""),
+      );
+      (next ?? links.at(-1))?.focus();
+    });
+  }, []);
   const now = useNow();
   const announce = useAnnounce();
   useEffect(() => {
@@ -452,8 +467,13 @@ export function ConversationList({
       ) : null}
       <div
         className="flex min-h-0 flex-1 flex-col"
+        onPointerDown={activity.touch}
         onPointerMove={activity.touch}
-        onPointerLeave={activity.stop}
+        onWheel={activity.touch}
+        onPointerLeave={(event) => {
+          // A finger leaves when it lifts, before the click it makes.
+          if (event.pointerType === "mouse") activity.stop();
+        }}
         onFocus={(event) => {
           if (event.target.matches(":focus-visible")) activity.touch();
         }}
@@ -525,6 +545,7 @@ export function ConversationList({
                       .inbox.conversation(conversation.id)}
                     selected={conversation.id === selectedId}
                     hasLeft={gone.has(conversation.id)}
+                    onFocusLost={onRowFocusLost}
                     checked={selected.has(conversation.id)}
                     onCheckedChange={
                       selecting

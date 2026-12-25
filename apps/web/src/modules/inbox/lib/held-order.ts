@@ -27,14 +27,18 @@ export function joinPages<T extends Row>(pages: readonly T[][]): T[] {
 
 /**
  * Whether the shown rows keep a waiting customer from the reader: missing, or
- * below someone who does not wait.
+ * below someone who does not wait. A row above that waited `before` the hold
+ * (just taken over) does not count: it moved nobody down.
  */
 export function hidesWaiting<T extends Row>(
-  shown: readonly T[],
+  { rows: shown, before }: { rows: readonly T[]; before: readonly T[] },
   next: readonly T[],
   isWaiting: (row: T) => boolean,
 ): boolean {
-  const firstOther = shown.findIndex((row) => !isWaiting(row));
+  const waited = new Set(before.filter(isWaiting).map((row) => row.id));
+  const firstOther = shown.findIndex(
+    (row) => !isWaiting(row) && !waited.has(row.id),
+  );
   return next.filter(isWaiting).some((row) => {
     const place = shown.findIndex(({ id }) => id === row.id);
     return place === -1 || (firstOther !== -1 && place > firstOther);
@@ -45,6 +49,8 @@ export function hidesWaiting<T extends Row>(
  * Keeps every shown row in its place while the list is in use (#1058): rows
  * get their latest content, a next page is added at the end, and anything
  * else that would move them (a new row, a new order, a row that left) waits.
+ * What follows the last held row is the next page, also when another held row
+ * has moved to that page's end.
  */
 export function holdOrder<T extends Row>(
   held: readonly T[],
@@ -52,10 +58,11 @@ export function holdOrder<T extends Row>(
 ): HeldOrder<T> {
   const latest = new Map(next.map((row) => [row.id, row]));
   const known = new Set(held.map((row) => row.id));
-  const lastKnown = next.findLastIndex((row) => known.has(row.id));
+  const lastHeld = held.findLast((row) => latest.has(row.id));
+  const lastPlace = next.findIndex((row) => row.id === lastHeld?.id);
   const rows = [
     ...held.map((row) => latest.get(row.id) ?? row),
-    ...next.slice(lastKnown + 1),
+    ...next.slice(lastPlace + 1).filter((row) => !known.has(row.id)),
   ];
   return {
     rows,
@@ -75,14 +82,27 @@ const isSame = <T>(a: readonly T[], b: readonly T[]) =>
 export function useHeldOrder<T extends Row>(
   next: T[],
   { listKey, isHolding }: { listKey: string; isHolding: boolean },
-): HeldOrder<T> & { release: () => void } {
-  const [shown, setShown] = useState({ listKey, rows: next });
-  const order =
-    isHolding && shown.listKey === listKey
-      ? holdOrder(shown.rows, next)
-      : { rows: next, isStale: false, gone: NONE };
-  if (shown.listKey !== listKey || !isSame(shown.rows, order.rows)) {
-    setShown({ listKey, rows: order.rows });
+): HeldOrder<T> & {
+  /** The rows as they were when the hold began. */
+  before: T[];
+  release: () => void;
+} {
+  const [shown, setShown] = useState({ listKey, rows: next, before: next });
+  const isHeld = isHolding && shown.listKey === listKey;
+  const order = isHeld
+    ? holdOrder(shown.rows, next)
+    : { rows: next, isStale: false, gone: NONE };
+  const before = isHeld ? shown.before : next;
+  if (
+    shown.listKey !== listKey ||
+    !isSame(shown.rows, order.rows) ||
+    !isSame(shown.before, before)
+  ) {
+    setShown({ listKey, rows: order.rows, before });
   }
-  return { ...order, release: () => setShown({ listKey, rows: next }) };
+  return {
+    ...order,
+    before,
+    release: () => setShown({ listKey, rows: next, before: next }),
+  };
 }

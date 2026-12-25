@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
@@ -26,6 +28,7 @@ export function ConversationRow({
   now,
   selected,
   hasLeft = false,
+  onFocusLost,
   checked,
   onCheckedChange,
 }: {
@@ -36,11 +39,26 @@ export function ConversationRow({
   selected: boolean;
   /** Only its place is kept: the server no longer lists it (#1058). */
   hasLeft?: boolean;
+  /** The row is removed while focused; gets the ids of the rows after it. */
+  onFocusLost?: (following: string[]) => void;
   /** Bulk selection (issue #517): a checkbox shows only while selecting. */
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
 }) {
   const { t, i18n } = useTranslation("dashboard");
+  const rowRef = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      if (!row?.contains(document.activeElement)) return;
+      const rows = Array.from(row.parentElement?.children ?? []);
+      onFocusLost?.(
+        rows
+          .slice(rows.indexOf(row) + 1)
+          .map((next) => next.getAttribute("data-row") ?? ""),
+      );
+    };
+  }, [onFocusLost]);
   const name = contactLabel(conversation, t("inbox.guest"));
   const unread = conversation.unreadCount;
   const preview = conversation.lastMessage?.content ?? t("inbox.noMessages");
@@ -53,7 +71,7 @@ export function ConversationRow({
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
-    <li className="flex border-b">
+    <li ref={rowRef} data-row={conversation.id} className="flex border-b">
       {onCheckedChange ? (
         // Beside the link, never inside it: one control per element.
         <span className="flex items-center ps-3">

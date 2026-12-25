@@ -41,6 +41,12 @@ describe("holdOrder", () => {
     expect(held.isStale).toBe(false);
   });
 
+  it("adds the next page when a held row moved to its end", () => {
+    const held = holdOrder(rows("a", "b"), fresh("b", "c", "d", "a"));
+    expect(ids(held.rows)).toBe("abcd");
+    expect(held.isStale).toBe(true);
+  });
+
   it("is not stale when nothing changed place", () => {
     expect(holdOrder(rows("a", "b"), fresh("a", "b")).isStale).toBe(false);
   });
@@ -86,6 +92,7 @@ const renderHeld = () => {
       );
       return shown();
     },
+    before: () => ids(onRender.mock.lastCall?.[0].before ?? []),
     release: () => {
       act(() => onRender.mock.lastCall?.[0].release());
       return shown();
@@ -101,6 +108,16 @@ describe("useHeldOrder", () => {
     expect(show("nba", false)).toEqual({ rows: "nba", isStale: false });
   });
 
+  it("remembers the rows from before the hold", () => {
+    const { show, before } = renderHeld();
+    show("ab", false);
+    show("ba", true);
+    show("bac", true);
+    expect(before()).toBe("ab");
+    show("bac", false);
+    expect(before()).toBe("bac");
+  });
+
   it("starts over in another view, and when it is released", () => {
     const { show, release } = renderHeld();
     show("ab", true);
@@ -112,16 +129,29 @@ describe("useHeldOrder", () => {
 
 /** Capital letters wait. */
 const queue = (text: string) =>
-  text.split("").map((id) => ({ id, waiting: id === id.toUpperCase() }));
-const hides = (shown: string, next: string) =>
-  hidesWaiting(queue(shown), queue(next), (row) => row.waiting);
+  text.split("").map((letter) => ({
+    id: letter.toLowerCase(),
+    waiting: letter === letter.toUpperCase(),
+  }));
+const hides = (shown: string, next: string, before = shown) =>
+  hidesWaiting(
+    { rows: queue(shown), before: queue(before) },
+    queue(next),
+    (row) => row.waiting,
+  );
 
 describe("hidesWaiting", () => {
   it("says when a waiting customer is missing or too low", () => {
-    expect(hides("Aa", "ABa")).toBe(true);
-    expect(hides("AaB", "ABa")).toBe(true);
-    expect(hides("ABa", "ABa")).toBe(false);
-    expect(hides("Aab", "Aba")).toBe(false);
+    expect(hides("Ax", "ABx")).toBe(true);
+    expect(hides("AxB", "ABx")).toBe(true);
+    expect(hides("ABx", "ABx")).toBe(false);
+    expect(hides("Axb", "Abx")).toBe(false);
+  });
+
+  it("does not count a customer below one who was just taken over", () => {
+    expect(hides("aBc", "Bac", "ABc")).toBe(false);
+    expect(hides("aBc", "BNac", "ABc")).toBe(true);
+    expect(hides("abC", "Cab", "Abc")).toBe(true);
   });
 });
 

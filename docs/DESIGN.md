@@ -185,8 +185,8 @@ Not built yet, so do not use the component for these parts of the guide:
 - **Notices never cover the reply box**: toasts sit above it (`--composer-height`), so a
   failed send can be tried again at once. Offline, a phone's open conversation starts
   below the notice (`--offline-height`).
-- **Rows keep their place** while the pointer moves or keys are used in the list, and 5
-  seconds after (`useHeldOrder`). Opening a row ends it. New text shows at once. A button
+- **Rows keep their place** while the pointer presses, moves or scrolls or keys are used in
+  the list, and 5 seconds after (`useHeldOrder`), so a tap opens the row it pressed. Opening a row ends it. New text shows at once. A button
   under the list applies the new places, and says when a customer is waiting.
 - **Header:** one 64 px row; larger text may wrap it. The way back to the list is there in
   every state (`ThreadBar`): loading, error, not found, no permission.
