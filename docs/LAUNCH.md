@@ -6,7 +6,7 @@ Purpose: the state of the launch, in one place, so a fresh session can continue.
 
 ## 1. Readiness
 
-"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. Overall: **no-go today**. What is left needs the owner: the AI model, accounts and hosting, legal text and the first live payment.
+"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. One small layout fix came after it ([#1165](https://github.com/xb3sox/baynun/pull/1165)). Overall: **no-go today**. What is left needs the owner: the AI model, accounts and hosting, legal text and the first live payment.
 
 | Area                     | Before | Now | What still holds it back                                                                                                                                                                                                                                                    |
 | ------------------------ | ------ | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -279,7 +279,7 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 
 As of 2026-12-25. Live status is in the issues and the board.
 
-**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `569ba7f5` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51818396479), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51818400597), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51818404448) and [images](https://github.com/xb3sox/baynun/actions/runs/51818409000). Only runbooks and this file changed after that commit.
+**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `53d97440` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51832360517), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51832364991), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51832369892) and [images](https://github.com/xb3sox/baynun/actions/runs/51832376081). Only runbooks and this file changed after that commit.
 
 **Waiting for the owner:**
 
