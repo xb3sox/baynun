@@ -28,9 +28,15 @@ import { ABANDONED_CART_DELAY } from "@workspace/shared/constants";
 import { recordAuditEvent } from "../audit/service";
 import { findSallaMerchantOwners } from "../integrations/salla/connection";
 import { formatAmount } from "../integrations/salla/order-events";
+import {
+  couldMention,
+  mentions,
+  phoneField,
+} from "../privacy/contact-identifiers";
 import { dispatchWhatsAppEvent } from "./event-templates";
 
 import type { AuditTx } from "../audit/service";
+import type { ContactIdentifier } from "../privacy/contact-identifiers";
 import type { TemplateActor } from "./templates";
 import type { AbandonedCartPlatform } from "@workspace/shared/constants";
 
@@ -432,6 +438,51 @@ export async function redactCustomerCarts(
         eq(abandonedCart.store, store),
         eq(abandonedCart.phone, phone),
         eq(abandonedCart.status, "pending"),
+      ),
+    )
+    .returning({ id: abandonedCart.id });
+  return redacted.length;
+}
+
+/**
+ * A contact's erase in one workspace (issue #1027): the buyer details of the
+ * carts with their phone or email go, and a waiting cart sends no reminder.
+ * The cart's totals stay for the store's report. Returns how many.
+ */
+export async function redactContactCarts(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<number> {
+  const text = sql<string>`concat_ws(' ', ${phoneField(abandonedCart.phone)}, ${abandonedCart.cartUrl})`;
+  // Row locks: the reminder worker holds a cart while it sends.
+  const rows = await tx
+    .select({ id: abandonedCart.id, text })
+    .from(abandonedCart)
+    .where(
+      and(
+        eq(abandonedCart.workspaceId, workspaceId),
+        couldMention(text, identifiers),
+      ),
+    )
+    .orderBy(abandonedCart.id)
+    .for("update");
+  const redacted = await tx
+    .update(abandonedCart)
+    .set({
+      ...CLEARED,
+      status: sql`case ${abandonedCart.status} when 'pending' then 'skipped'::abandoned_cart_status else ${abandonedCart.status} end`,
+      reason: sql`case ${abandonedCart.status} when 'pending' then 'redacted' else ${abandonedCart.reason} end`,
+    })
+    .where(
+      and(
+        eq(abandonedCart.workspaceId, workspaceId),
+        inArray(
+          abandonedCart.id,
+          rows
+            .filter((row) => mentions(row.text, identifiers))
+            .map((row) => row.id),
+        ),
       ),
     )
     .returning({ id: abandonedCart.id });

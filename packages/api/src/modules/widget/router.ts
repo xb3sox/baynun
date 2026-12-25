@@ -28,7 +28,7 @@ import {
 } from "../abuse/service";
 import { publicBranding, resolveAllowHidePoweredBy } from "../agents/branding";
 import { isAiOffline } from "../ai/provider";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { recordAuditEvent } from "../audit/service";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
 import {
   parseIncomingAttachmentPayload,
@@ -1200,7 +1200,8 @@ export const widgetRouter = new Hono()
               action: "lead.captured",
               resourceType: "lead",
               resourceId: inserted.id,
-              ...extractRequestAuditMeta(c),
+              // No IP address or browser: they are the visitor's, and the
+              // audit log outlives a contact erase (#1027).
               diff: {
                 conversationId: conv.id,
                 hasCompany: Boolean(body.company),

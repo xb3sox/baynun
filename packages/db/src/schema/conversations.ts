@@ -722,6 +722,11 @@ export const unresolvedInquiry = pgTable(
     lastConversationId: text().references(() => conversation.id, {
       onDelete: "set null",
     }),
+    /**
+     * The contact this is about, written when its conversation is deleted
+     * (retention, agent delete) so a contact erase still finds it (#1027).
+     */
+    contactId: text().references(() => contact.id, { onDelete: "set null" }),
     status: unresolvedInquiryStatusEnum().notNull().default("open"),
     resolvedSourceId: text().references(() => dataSource.id, {
       onDelete: "set null",
@@ -739,6 +744,7 @@ export const unresolvedInquiry = pgTable(
       t.agentId,
       t.status,
     ),
+    index("unresolved_inquiry_contact_idx").on(t.contactId),
   ],
 );
 
