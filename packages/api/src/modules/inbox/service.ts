@@ -49,6 +49,7 @@ import { resetTelegramDelivery } from "../channels/telegram/outbound";
 import { MAX_TELEGRAM_CAPTION_CHARS } from "../channels/telegram/parse";
 import { VISITOR_VISIBLE_SENDER_TYPES } from "../chat/service";
 import { transitionConversation } from "../escalation/handoff";
+import { WAIT_START_SYSTEM_MESSAGES } from "../escalation/system-messages";
 import {
   checkWhatsAppSendPolicy,
   POLICY_MESSAGES,
@@ -82,6 +83,7 @@ import type { HandoffEvent } from "../escalation/handoff";
 import type { WhatsAppPolicyCode } from "../whatsapp/outbox";
 import type { ReplyCollisionCheck } from "./collision";
 import type { TranslatedReply } from "./translation";
+import type { SQL } from "@workspace/db";
 
 type ConversationRow = typeof conversation.$inferSelect;
 type MessageRow = typeof message.$inferSelect;
@@ -139,6 +141,11 @@ function audit(
 // ---------------------------------------------------------------------------
 
 interface ConversationCursor {
+  /**
+   * The last row was a waiting one: `at` is when its wait started. Otherwise
+   * `at` is its last activity.
+   */
+  waiting: boolean;
   pinned: boolean;
   at: string;
   id: string;
@@ -197,7 +204,12 @@ function decodeMessageCursor(raw: string): MessageCursor {
 function decodeConversationCursor(raw: string): ConversationCursor {
   const value = decodeCursor(raw);
   if (typeof value.pinned !== "boolean") throw invalidCursor();
-  return { pinned: value.pinned, ...decodeMessageCursor(raw) };
+  return {
+    // A cursor from before #1058 has no `waiting`: it goes on after them.
+    waiting: value.waiting === true,
+    pinned: value.pinned,
+    ...decodeMessageCursor(raw),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +221,24 @@ const lastVisibleMessage = (column: string) =>
     where m.conversation_id = "conversation"."id"
       and m.sender_type in (${VISITOR_VISIBLE_SENDER_TYPES.map((t) => `'${t}'`).join(", ")})
     order by m.created_at desc, m.id desc limit 1)`);
+
+/**
+ * When the customer's current wait for a teammate started: the latest move
+ * into `waiting` (its `system` message), or the start of a child ticket,
+ * which is created waiting. `last_message_at` moves with every message, so
+ * it cannot say how long someone waits.
+ */
+const waitStartedAt = sql`coalesce((select w.created_at from ${message} w
+    where w.conversation_id = ${conversation.id}
+      and w.sender_type = 'system'
+      and ${inArray(sql`w.content`, [...WAIT_START_SYSTEM_MESSAGES])}
+    order by w.created_at desc, w.id desc limit 1), ${conversation.createdAt})`;
+
+/** Since when the customer waits for a teammate; null when nobody waits. */
+const waitingSince: SQL<Date | null> =
+  sql`case when ${conversation.status} = 'waiting' then ${waitStartedAt} end`.mapWith(
+    conversation.createdAt,
+  );
 
 const conversationSummarySelect = {
   id: conversation.id,
@@ -228,7 +258,8 @@ const conversationSummarySelect = {
   escalationReason: conversation.escalationReason,
   lastMessageAt: conversation.lastMessageAt,
   createdAt: conversation.createdAt,
-  cursorAt: sql<string>`${conversation.lastMessageAt}::text`,
+  waitingSince,
+  cursorAt: sql<string>`(case when ${conversation.status} = 'waiting' then ${waitStartedAt} else ${conversation.lastMessageAt} end)::text`,
   contact: {
     id: contact.id,
     name: contact.name,
@@ -377,6 +408,12 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+/**
+ * One page of the inbox: customers waiting for a teammate first, the longest
+ * wait on top, then pinned conversations, then the latest activity (issue
+ * #1058). Two ordered reads, not one sort over everything: the waiting set is
+ * the small one, and the rest keeps its index order.
+ */
 export async function listConversations(input: ListConversationsInput) {
   const { workspaceId } = input;
   const cursor = input.cursor
@@ -426,25 +463,59 @@ export async function listConversations(input: ListConversationsInput) {
           sql`${lastVisibleMessage("content")} ilike ${pattern}`,
         )
       : undefined,
-    cursor
-      ? sql`(${conversation.pinned}, ${conversation.lastMessageAt}, ${conversation.id}) < (${cursor.pinned}::boolean, ${cursor.at}::timestamp, ${cursor.id})`
-      : undefined,
   ];
+  const wanted = input.limit + 1;
 
-  const rows = await summaryQuery(workspaceId)
-    .where(and(...conditions))
-    .orderBy(
-      desc(conversation.pinned),
-      desc(conversation.lastMessageAt),
-      desc(conversation.id),
-    )
-    .limit(input.limit + 1);
+  const mayWait =
+    !input.status || input.status === "open" || input.status === "waiting";
+  const waiting =
+    mayWait && (!cursor || cursor.waiting)
+      ? await summaryQuery(workspaceId)
+          .where(
+            and(
+              ...conditions,
+              eq(conversation.status, "waiting"),
+              cursor
+                ? sql`(${waitStartedAt}, ${conversation.id}) > (${cursor.at}::timestamp, ${cursor.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(asc(waitStartedAt), asc(conversation.id))
+          .limit(wanted)
+      : [];
+  const others =
+    input.status !== "waiting" && waiting.length < wanted
+      ? await summaryQuery(workspaceId)
+          .where(
+            and(
+              ...conditions,
+              ne(conversation.status, "waiting"),
+              cursor && !cursor.waiting
+                ? sql`(${conversation.pinned}, ${conversation.lastMessageAt}, ${conversation.id}) < (${cursor.pinned}::boolean, ${cursor.at}::timestamp, ${cursor.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(
+            desc(conversation.pinned),
+            desc(conversation.lastMessageAt),
+            desc(conversation.id),
+          )
+          .limit(wanted - waiting.length)
+      : [];
+  // A conversation taken over between the two reads is in both: list it once.
+  const waitingIds = new Set(waiting.map((row) => row.id));
+  const rows = [...waiting, ...others.filter((row) => !waitingIds.has(row.id))];
 
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   const nextCursor =
-    rows.length > input.limit && last
-      ? encodeCursor({ pinned: last.pinned, at: last.cursorAt, id: last.id })
+    waiting.length + others.length > input.limit && last
+      ? encodeCursor({
+          waiting: last.status === "waiting",
+          pinned: last.pinned,
+          at: last.cursorAt,
+          id: last.id,
+        })
       : null;
 
   return {

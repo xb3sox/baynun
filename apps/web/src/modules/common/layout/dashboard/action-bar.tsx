@@ -89,8 +89,9 @@ export const DashboardActionBar = ({
     // Sticky top bar (shadcn sidebar-16 pattern, MIT): trigger, the
     // workspace switcher and a start-aligned breadcrumb, then search,
     // notifications and the user menu at the end. Phones drop the
-    // breadcrumb (each page has its own h1).
-    <header className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-(--banner-height,0px) z-10 flex h-14 w-full shrink-0 items-center gap-1.5 border-b px-2 backdrop-blur sm:gap-2 md:rounded-t-xl md:px-4">
+    // breadcrumb (each page has its own h1), and the whole bar while an inbox
+    // conversation is open (#1058): its back button leads to the list.
+    <header className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-(--banner-height,0px) z-10 flex h-14 w-full shrink-0 items-center gap-1.5 border-b px-2 backdrop-blur max-md:in-[body:has([data-inbox-thread])]:hidden sm:gap-2 md:rounded-t-xl md:px-4">
       <SidebarTrigger className="max-md:size-11 pointer-coarse:size-11" />
       <Separator
         orientation="vertical"
