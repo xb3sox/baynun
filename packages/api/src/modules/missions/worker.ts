@@ -125,8 +125,11 @@ type MissionRow = typeof mission.$inferSelect;
 type ContactRow = typeof missionContact.$inferSelect;
 
 const HOUR_MS = 60 * 60_000;
-/** A claimed contact is someone else's to retry after this. */
-const LEASE_MS = 15 * 60_000;
+/**
+ * A claimed contact is someone else's to retry after this: longer than the
+ * slowest pass (10 contacts, 3 model calls each, 30 seconds a call).
+ */
+const LEASE_MS = 20 * 60_000;
 /** A failed reply judgment is tried again this much later. */
 const JUDGE_RETRY_MS = 15 * 60_000;
 /** Over the AI spend cap: look again this much later. */
