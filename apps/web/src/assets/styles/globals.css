@@ -4,9 +4,9 @@
 @source "../../../../../node_modules/streamdown/dist/*.js";
 
 /* Brand type stack (fonts load in modules/common/layout/base.tsx).
-   IBM Plex Sans Arabic leads and covers Arabic glyphs; Commissioner is the
-   Latin face. English pages lead with Commissioner and keep Plex for any
-   Arabic text.
+   One stack for both languages (BRAND §4.2): Commissioner is Latin only, so
+   it draws Latin text and every number, and Arabic letters fall through to
+   IBM Plex Sans Arabic.
 
    The real faces are named first, before the next/font variables: each
    variable is '"Face", "Face Fallback"', and the generated fallback is
@@ -16,8 +16,8 @@
    variables stay after the names as the metric-adjusted fallbacks. */
 html {
   --font-sans:
-    "IBM Plex Sans Arabic", "Commissioner", "System Arabic", var(--font-arabic),
-    var(--font-latin), ui-sans-serif, system-ui, sans-serif;
+    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 /* Arabic text on any page, first visit included. Plex loads
    with `optional`, so a first visit keeps the fallback, and the generated
@@ -31,200 +31,6 @@ html {
     local("Noto Sans Arabic"), local("Tahoma");
   unicode-range:
     U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
-}
-html:not(:lang(ar)) {
-  --font-sans:
-    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
-    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
-}
-
-/* Landing motion (#271). One easing (--ease-baynun) and one rise distance
-   (--rise, themes/brand.css) for every entrance. Everything is
-   server-rendered in its final state; motion is opt-in and plays once:
-   - Headline words rise on load (transform + blur only, never opacity, so
-     the LCP text is painted on the first frame).
-   - Scenes (chat, bento mini UIs) play a CSS timeline only once their stage
-     has `data-live` (set after load by a tiny client island, or when
-     scrolled into view). Each step sets --at; typed answers stagger per
-     word (--i). Never per letter: Arabic letters join.
-   - Section blocks marked `.reveal` rise in from the inline start as they
-     scroll into view (`--dir` flips it: from the right in RTL), only where
-     scroll-driven animations exist.
-   Reduced motion, print, or no support: none of this runs, the final state
-   stays. Only the hero scene loops (#278), with a pause control; a preset
-   question shifts its timeline by --shift. `?motion=force` (dev only, set as
-   data-motion on the stage) plays the chat timeline under reduced motion so
-   the owner can review it. */
-[data-at],
-[data-typed],
-[data-thinking] {
-  --t: calc(var(--at, 0ms) + var(--shift, 0ms));
-}
-
-@media screen and (prefers-reduced-motion: no-preference) {
-  .word-rise > span {
-    display: inline-block;
-    animation: word-rise 720ms var(--ease-baynun)
-      calc(120ms + var(--i, 0) * 45ms) both;
-  }
-
-  [data-live] [data-at] {
-    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live] [data-typed] > span {
-    animation: word-in 260ms var(--ease-baynun)
-      calc(var(--t) + var(--i, 0) * 55ms) both;
-  }
-
-  [data-live] [data-thinking] {
-    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live] [data-thinking] > span:nth-child(-n + 3) {
-    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
-  }
-  [data-live] [data-thinking] > span:nth-child(2) {
-    animation-delay: calc(var(--t) + 0.13s);
-  }
-  [data-live] [data-thinking] > span:nth-child(3) {
-    animation-delay: calc(var(--t) + 0.26s);
-  }
-
-  /* Bars grow from their baseline; meters fill from the inline start. */
-  [data-live] [data-grow] {
-    transform-origin: 50% 100%;
-    animation: grow-y 640ms var(--ease-baynun) var(--at, 0ms) both;
-  }
-  [data-live] [data-fill] {
-    transform-origin: calc(50% - var(--dir) * 50%) 50%;
-    animation: grow-x 900ms var(--ease-baynun) var(--at, 0ms) both;
-  }
-
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: reveal var(--ease-baynun) both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
-    }
-  }
-}
-
-@media screen {
-  [data-live][data-motion="force"] [data-at] {
-    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live][data-motion="force"] [data-typed] > span {
-    animation: word-in 260ms var(--ease-baynun)
-      calc(var(--t) + var(--i, 0) * 55ms) both;
-  }
-
-  [data-live][data-motion="force"] [data-thinking] {
-    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(-n + 3) {
-    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
-  }
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(2) {
-    animation-delay: calc(var(--t) + 0.13s);
-  }
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(3) {
-    animation-delay: calc(var(--t) + 0.26s);
-  }
-}
-
-/* The blurs end at blur(0), not none: none froze Linux WebKit in tests (#1010). */
-@keyframes word-rise {
-  from {
-    transform: translateY(var(--rise));
-    filter: blur(4px);
-  }
-  to {
-    transform: none;
-    filter: blur(0);
-  }
-}
-
-@keyframes chat-pop {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise)) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Position only, never opacity: scroll can rest anywhere in the range, and
-   text must keep its full contrast there. */
-@keyframes reveal {
-  from {
-    translate: calc(var(--dir) * -1 * var(--rise)) var(--rise);
-  }
-  to {
-    translate: none;
-  }
-}
-
-@keyframes grow-y {
-  from {
-    transform: scaleY(0.08);
-  }
-  to {
-    transform: none;
-  }
-}
-
-@keyframes grow-x {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: none;
-  }
-}
-
-@keyframes word-in {
-  from {
-    opacity: 0;
-    filter: blur(3px);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
-/* Visible for the beat before the answer, then gone (out of flow: no shift). */
-@keyframes thinking {
-  0% {
-    opacity: 0;
-  }
-  15%,
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes thinking-dot {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* Without the timeline the thinking dots are never shown. */
-[data-thinking] {
-  opacity: 0;
 }
 
 /* c15t consent styles */
@@ -243,8 +49,8 @@ html:root[data-theme] {
   --c15t-switch-track-active: var(--primary);
   --c15t-switch-thumb: var(--background);
   --c15t-font-family: var(--font-sans);
-  --c15t-radius-sm: calc(var(--radius) - 4px);
-  --c15t-radius-md: calc(var(--radius) - 2px);
+  --c15t-radius-sm: min(var(--radius), 4px);
+  --c15t-radius-md: var(--radius);
   --c15t-radius-lg: var(--radius);
 
   --legal-links-color: var(--primary);

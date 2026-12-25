@@ -42,7 +42,7 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
       body: "Refunds take five working days.",
     });
 
-    // The contact panel is an inline column from 2xl; narrower is a sheet.
+    // The contact panel is an inline column from 1440 px; narrower is a sheet.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(localized(routes.inbox.conversation(conversationId)));
     // The thread is fetched on the client, so it only renders once React
@@ -80,8 +80,11 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await expect(panel).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-    // Labels: add, see it on the thread and in the list, then remove.
-    const labels = page.getByRole("group", { name: "Labels" });
+    // Labels: add, see it on the thread and in the list, then remove. They
+    // are in the record column (#1058).
+    await toggle.click();
+    await expect(panel).toBeVisible();
+    const labels = panel.getByRole("group", { name: "Labels" });
     await page.getByRole("button", { name: "Edit labels" }).click();
     const vip = page.getByRole("checkbox", { name: "VIP" });
     await vip.click();
@@ -223,10 +226,12 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
       );
     }).toPass({ timeout: 15_000 });
 
-    // Phone width: the details open in a sheet and focus returns on close.
+    // Phone width: the details open in a sheet, from the conversation menu,
+    // and focus returns to its button on close.
     await page.setViewportSize({ width: 375, height: 812 });
-    const open = page.getByRole("button", { name: "Contact details" });
+    const open = page.getByRole("button", { name: "More actions" });
     await open.click();
+    await page.getByRole("menuitem", { name: "Contact details" }).click();
     const sheet = page.getByRole("dialog", { name: "Contact details" });
     await expect(sheet.getByText(CONTACT.phone)).toBeVisible();
     await page.keyboard.press("Escape");

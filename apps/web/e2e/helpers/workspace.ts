@@ -63,11 +63,12 @@ export const postInbox = async (
   workspaceId: string,
   path: string,
   data: Record<string, string>,
+  status = 201,
 ) => {
   const origin = new URL(page.url()).origin;
   const res = await page.request.post(
     `/api/organizations/${workspaceId}/inbox/${path}`,
     { data, headers: { origin } },
   );
-  expect(res.status(), `POST ${path}: ${await res.text()}`).toBe(201);
+  expect(res.status(), `POST ${path}: ${await res.text()}`).toBe(status);
 };

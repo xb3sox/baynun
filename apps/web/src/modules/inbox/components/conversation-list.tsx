@@ -1,9 +1,18 @@
 "use client";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import {
   DropdownMenu,
@@ -28,7 +37,10 @@ import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
 
 import { inbox } from "../lib/api";
 import { selectionState, shownSelection, toggleSelected } from "../lib/bulk";
-import { INBOX_VIEWS, viewCountLabel } from "../lib/state";
+import { hidesWaiting, joinPages, useHeldOrder } from "../lib/held-order";
+import { handlingStateOf, INBOX_VIEWS, viewCountLabel } from "../lib/state";
+import { useNow } from "../lib/use-now";
+import { useRecentActivity } from "../lib/use-recent-activity";
 import { AvailabilityToggle } from "./availability-toggle";
 import { BulkBar } from "./bulk-bar";
 import { ConversationRow } from "./conversation-row";
@@ -37,11 +49,18 @@ import { ManageLabelsDialog } from "./manage-labels-dialog";
 import { ManageSlaDialog } from "./manage-sla-dialog";
 import { ManageStatusesDialog } from "./manage-statuses-dialog";
 import { Notice } from "./notice";
+import { useAnnounce } from "./shortcuts";
 import { TranslationSettings } from "./translation-settings";
 
 import type { InboxView } from "../lib/state";
+import type { ConversationSummary } from "../lib/types";
 
 const SEARCH_DEBOUNCE_MS = 300;
+/** How long rows keep their place after the last move or key in the list. */
+const HOLD_ORDER_MS = 5000;
+
+const isWaiting = (row: ConversationSummary) =>
+  handlingStateOf(row.status) === "waiting";
 
 function useDebouncedValue<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -142,16 +161,53 @@ export function ConversationList({
     }),
   );
 
-  const rows = useMemo(
-    () => (query.data?.pages ?? []).flatMap((page) => page.conversations),
+  const latestRows = useMemo(
+    () =>
+      joinPages((query.data?.pages ?? []).map((page) => page.conversations)),
     [query.data],
   );
+  const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
+  // No row changes place while the pointer or the keyboard is at work in the
+  // list (#1058): a press opens the row under it, whatever a refresh brings
+  // before the release. Opening a row ends that, and so do a few quiet seconds: a
+  // pointer or focus left on a row must not hide a new waiting customer.
+  const activity = useRecentActivity(HOLD_ORDER_MS);
+  const { rows, before, isStale, gone, release } = useHeldOrder(latestRows, {
+    listKey,
+    isHolding: activity.isActive,
+  });
+  const isHidingWaiting =
+    isStale && hidesWaiting({ rows, before }, latestRows, isWaiting);
+  const focusFirstRow = useCallback(
+    () => listRef.current?.querySelector<HTMLElement>("a[href]")?.focus(),
+    [],
+  );
+  // The focused row left the list: go on with the next one still there.
+  const onRowFocusLost = useCallback((following: string[]) => {
+    requestAnimationFrame(() => {
+      const links = Array.from(
+        listRef.current?.querySelectorAll<HTMLElement>("a[href]") ?? [],
+      );
+      if (document.activeElement !== document.body) return;
+      const next = links.find((link) =>
+        following.includes(link.dataset.conversationId ?? ""),
+      );
+      (next ?? links.at(-1))?.focus();
+    });
+  }, []);
+  const now = useNow();
+  const announce = useAnnounce();
+  useEffect(() => {
+    if (!isStale) return;
+    announce(
+      t(isHidingWaiting ? "inbox.order.waitingChanged" : "inbox.order.changed"),
+    );
+  }, [isStale, isHidingWaiting, announce, t]);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const rowIds = useMemo(() => rows.map((row) => row.id), [rows]);
   const selectedIds = shownSelection(rowIds, selected);
 
   // Another view or filter shows other conversations: start over.
-  const listKey = `${view}|${search}|${activeLabelId}|${activeTeamId}|${activeStatusId}`;
   const [selectionKey, setSelectionKey] = useState(listKey);
   if (selectionKey !== listKey) {
     setSelectionKey(listKey);
@@ -409,87 +465,133 @@ export function ConversationList({
           onDone={() => setSelected(new Set())}
         />
       ) : null}
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
-        {query.isError ? (
-          <Notice
-            title={t("inbox.listError")}
-            description={t("loadError.fix")}
-            action={
-              <Button variant="outline" onClick={() => void query.refetch()}>
-                {t("inbox.retry")}
-              </Button>
-            }
-          />
-        ) : isLoading ? (
-          <ListSkeleton label={t("inbox.listLabel")} />
-        ) : isEmpty ? (
-          isSearching ? (
+      <div
+        className="flex min-h-0 flex-1 flex-col"
+        onPointerDown={activity.touch}
+        onPointerMove={activity.touch}
+        onWheel={activity.touch}
+        onPointerLeave={(event) => {
+          // A finger leaves when it lifts, before the click it makes.
+          if (event.pointerType === "mouse") activity.stop();
+        }}
+        onFocus={(event) => {
+          if (event.target.matches(":focus-visible")) activity.touch();
+        }}
+      >
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
+          {query.isError ? (
             <Notice
-              title={t("inbox.emptySearchTitle")}
-              description={t("inbox.emptySearchDescription", {
-                query: search,
-              })}
-              action={clearFiltersButton}
-            />
-          ) : (
-            <Notice
-              title={t("inbox.emptyTitle")}
-              description={
-                activeLabelId
-                  ? t("inbox.labels.emptyFiltered")
-                  : activeTeamId
-                    ? t("inbox.teams.emptyFiltered")
-                    : activeStatusId
-                      ? t("inbox.tickets.statusEmptyFiltered")
-                      : t(`inbox.empty.${view}`)
-              }
-              action={isFiltered ? clearFiltersButton : undefined}
-            />
-          )
-        ) : (
-          <>
-            <ul
-              ref={listRef}
-              aria-label={t("inbox.listLabel")}
-              className="flex flex-col gap-0.5 py-2"
-              onKeyDown={onListKeyDown}
-            >
-              {rows.map((conversation) => (
-                <ConversationRow
-                  key={conversation.id}
-                  conversation={conversation}
-                  href={pathsConfig.dashboard
-                    .organization(organizationSlug)
-                    .inbox.conversation(conversation.id)}
-                  selected={conversation.id === selectedId}
-                  checked={selected.has(conversation.id)}
-                  onCheckedChange={
-                    selecting
-                      ? (checked) =>
-                          setSelected((current) =>
-                            toggleSelected(current, conversation.id, checked),
-                          )
-                      : undefined
-                  }
-                />
-              ))}
-            </ul>
-            {hasNextPage ? (
-              <div className="p-3">
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  disabled={isFetchingNextPage}
-                  onClick={() => void fetchNextPage()}
-                >
-                  {isFetchingNextPage
-                    ? t("inbox.loadingMore")
-                    : t("inbox.loadMore")}
+              title={t("inbox.listError")}
+              description={t("loadError.fix")}
+              action={
+                <Button variant="outline" onClick={() => void query.refetch()}>
+                  {t("inbox.retry")}
                 </Button>
-              </div>
-            ) : null}
-          </>
-        )}
+              }
+            />
+          ) : isLoading ? (
+            <ListSkeleton label={t("inbox.listLabel")} />
+          ) : isEmpty ? (
+            isSearching ? (
+              <Notice
+                title={t("inbox.emptySearchTitle")}
+                description={t("inbox.emptySearchDescription", {
+                  query: search,
+                })}
+                action={clearFiltersButton}
+              />
+            ) : (
+              <Notice
+                title={t(
+                  view === "waiting" && !isFiltered
+                    ? "inbox.emptyWaitingTitle"
+                    : "inbox.emptyTitle",
+                )}
+                description={
+                  activeLabelId
+                    ? t("inbox.labels.emptyFiltered")
+                    : activeTeamId
+                      ? t("inbox.teams.emptyFiltered")
+                      : activeStatusId
+                        ? t("inbox.tickets.statusEmptyFiltered")
+                        : t(`inbox.empty.${view}`)
+                }
+                action={isFiltered ? clearFiltersButton : undefined}
+              />
+            )
+          ) : (
+            <>
+              <ul
+                ref={listRef}
+                aria-label={t("inbox.listLabel")}
+                className="flex flex-col gap-0.5 py-2"
+                onKeyDown={(event) => {
+                  activity.touch();
+                  onListKeyDown(event);
+                }}
+                onClick={(event) => {
+                  if ((event.target as Element).closest("a[href]")) {
+                    activity.stop();
+                  }
+                }}
+              >
+                {rows.map((conversation) => (
+                  <ConversationRow
+                    key={conversation.id}
+                    conversation={conversation}
+                    now={now}
+                    href={pathsConfig.dashboard
+                      .organization(organizationSlug)
+                      .inbox.conversation(conversation.id)}
+                    selected={conversation.id === selectedId}
+                    hasLeft={gone.has(conversation.id)}
+                    onFocusLost={onRowFocusLost}
+                    checked={selected.has(conversation.id)}
+                    onCheckedChange={
+                      selecting
+                        ? (checked) =>
+                            setSelected((current) =>
+                              toggleSelected(current, conversation.id, checked),
+                            )
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
+              {hasNextPage ? (
+                <div className="p-3">
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={isFetchingNextPage}
+                    onClick={() => void fetchNextPage()}
+                  >
+                    {isFetchingNextPage
+                      ? t("inbox.loadingMore")
+                      : t("inbox.loadMore")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+        {isStale && !isLoading && !query.isError ? (
+          // Under the list: it covers no row and moves none.
+          <div className="border-t p-2">
+            <UpdateOrderButton
+              isWaiting={isHidingWaiting}
+              onUpdate={() => {
+                // The rows must have moved before one takes the focus.
+                flushSync(() => {
+                  activity.stop();
+                  release();
+                });
+                focusFirstRow();
+              }}
+              onFocusLost={focusFirstRow}
+            />
+          </div>
+        ) : null}
       </div>
       {canManage ? (
         <>
@@ -514,6 +616,43 @@ export function ConversationList({
   );
 }
 
+function UpdateOrderButton({
+  isWaiting,
+  onUpdate,
+  onFocusLost,
+}: {
+  isWaiting: boolean;
+  onUpdate: () => void;
+  /** The list caught up by itself while this button had the focus. */
+  onFocusLost: () => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (button && button === document.activeElement) {
+        requestAnimationFrame(onFocusLost);
+      }
+    };
+  }, [onFocusLost]);
+  return (
+    <Button
+      ref={ref}
+      variant="outline"
+      size="sm"
+      className={cn(
+        "h-auto w-full py-2 whitespace-normal",
+        isWaiting && "border-warning bg-warning-tint",
+      )}
+      onClick={onUpdate}
+    >
+      <Icons.ArrowUp aria-hidden />
+      {t(isWaiting ? "inbox.order.waiting" : "inbox.order.update")}
+    </Button>
+  );
+}
+
 function ListSkeleton({ label }: { label: string }) {
   return (
     <div
@@ -522,7 +661,7 @@ function ListSkeleton({ label }: { label: string }) {
       className="flex flex-col gap-0.5 py-2"
     >
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="mx-2 flex h-[4.5rem] gap-3 px-2.5 py-2">
+        <div key={i} className="flex min-h-22 gap-3 border-b px-4 py-3">
           <Skeleton className="size-9 shrink-0 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-4 w-2/5" />

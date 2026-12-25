@@ -38,7 +38,10 @@ import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { RenewalNotice } from "~/modules/billing/settings/renewal-notice";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
 import { TopUpPacks } from "~/modules/billing/settings/top-up-packs";
-import { UsageMeters } from "~/modules/billing/settings/usage-meters";
+import {
+  UsageMeters,
+  UsageUnavailable,
+} from "~/modules/billing/settings/usage-meters";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { SegmentLoading } from "~/modules/common/states/segment-loading";
 
@@ -174,14 +177,25 @@ async function BillingSections({
     summary.flatMap((customer) => customer.subscriptions),
     plans,
   );
+  const canCheckout = PAID_CHECKOUT_ENABLED && claims.paymentsLive;
+  // What checkout would charge this workspace, founding seat included
+  // (#1033). If it fails, the picker shows list prices, and checkout refuses
+  // to charge anything else.
+  const offer =
+    canManage && canCheckout && pickerState.kind === "choose"
+      ? await handle(api.billing.founding.$get)({
+          query: { referenceId: organizationId },
+        }).catch(() => null)
+      : null;
   const planPicker =
     canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
         plans={pickerPlans}
         defaultCurrency={defaultCurrency}
         referenceId={organizationId}
-        canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
+        canCheckout={canCheckout}
         isFoundingOpen={isFoundingOfferOpen()}
+        offer={offer}
         currentPlanId={
           pickerState.kind === "upgrade" ? pickerState.currentPlanId : undefined
         }
@@ -215,7 +229,7 @@ async function BillingSections({
         referenceType={BillingReference.ORGANIZATION}
       />
       {planPicker}
-      {usageMeters}
+      {usageMeters ?? <UsageUnavailable />}
       {topUpPacks}
       <OrdersList
         referenceId={organizationId}

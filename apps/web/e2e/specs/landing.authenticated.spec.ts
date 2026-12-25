@@ -6,8 +6,11 @@ import { localized } from "../constants";
 import { watchPageHealth } from "../helpers/page-health";
 
 const cases = [
-  { locale: "ar", h1: "إجابات من متجرك، بلغة عملائك" },
-  { locale: "en", h1: "Your answers, their language." },
+  { locale: "ar", h1: "وكيل ذكي يردّ على عملائك، ويضع أمامك ما ينتظر متابعتك" },
+  {
+    locale: "en",
+    h1: "Your AI agent replies to customers. You see what needs you.",
+  },
 ] as const;
 
 for (const { locale, h1 } of cases) {

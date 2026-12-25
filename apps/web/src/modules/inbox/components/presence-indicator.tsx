@@ -21,7 +21,7 @@ export function PresenceLine({ presence }: { presence: ConversationPresence }) {
     <div
       role="status"
       aria-label={t("inbox.presence.label")}
-      className="text-muted-foreground flex flex-col gap-0.5 text-xs"
+      className="text-muted-foreground flex flex-col gap-0.5 px-4 text-xs has-[p]:pb-2 lg:px-6"
     >
       {typing.length > 0 ? (
         <p className="text-foreground flex items-center gap-1.5">

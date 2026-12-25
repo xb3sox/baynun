@@ -79,6 +79,122 @@ export const seedContactConversation = async ({
     return conversationId;
   });
 
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+/**
+ * An inbox as a teammate meets it (#1058): one customer waiting longest whose
+ * last message is the oldest, one who has just started to wait, and newer
+ * conversations with nobody waiting. The first thread has an AI answer with a
+ * stored source, one that cites a web page, one with none, and a note.
+ */
+export const seedInboxQueue = async ({
+  workspaceId,
+  agentId,
+}: {
+  workspaceId: string;
+  agentId: string;
+}) =>
+  withSql(async (sql) => {
+    const suffix = Math.random().toString(36).slice(2, 10);
+    const id = (name: string) => `e2e-${name}-${suffix}`;
+    const conversations = [
+      { key: "longest", name: "سارة أحمد", status: "waiting", last: 44 },
+      { key: "waiting", name: "Omar Khaled", status: "waiting", last: 1 },
+      {
+        key: "long-name",
+        name: "مؤسسة النخبة للتجارة والمقاولات العامة Al Nukhba Trading & General Contracting Est.",
+        status: "human_handling",
+        last: 3,
+      },
+      { key: "ai", name: "Lina Haddad", status: "active", last: 0 },
+    ] as const;
+    for (const { key, name, status, last } of conversations) {
+      const phone = key === "longest" ? "+966501234567" : null;
+      await sql`
+        insert into contact (id, workspace_id, name, phone, channel, updated_at)
+        values (${id(`contact-${key}`)}, ${workspaceId}, ${name}, ${phone}, 'widget', now())`;
+      await sql`
+        insert into conversation (id, workspace_id, agent_id, visitor_id, status,
+          channel, handling_mode, contact_id, unread_count, created_at,
+          last_message_at, updated_at)
+        values (${id(key)}, ${workspaceId}, ${agentId}, ${id(`visitor-${key}`)},
+          ${status}, 'widget', ${status === "active" ? "ai" : "human"},
+          ${id(`contact-${key}`)}, ${status === "waiting" ? 1 : 0}, ${ago(60)},
+          ${ago(last)}, now())`;
+    }
+    const handoff =
+      "Handoff requested: waiting for a teammate. AI replies paused.";
+    const web = {
+      webSources: [
+        { url: "https://example.com/delivery", title: "Delivery areas" },
+      ],
+    };
+    const messages = [
+      ["longest", "visitor", "السلام عليكم، كم رسوم التوصيل لجدة؟", 58, null],
+      [
+        "longest",
+        "agent",
+        "وعليكم السلام. رسوم التوصيل داخل جدة 25 ريالًا، والتوصيل مجاني للطلبات فوق 200 ريال.",
+        57,
+        null,
+      ],
+      ["longest", "visitor", "وهل توصلون للطائف؟", 54, null],
+      ["longest", "agent", "نعم، نوصل إلى الطائف خلال يومين.", 53, web],
+      ["longest", "visitor", "طلبي رقم 4821 تأخر، وين وصل؟", 49, null],
+      ["longest", "agent", "لا أعرف حالة طلبك. أحوّلك لأحد من الفريق.", 48, null],
+      ["longest", "system", handoff, 47, null],
+      ["longest", "note", "راجعت المستودع: الطلب خرج اليوم.", 45, null],
+      ["longest", "visitor", "أنا بانتظاركم، order #4821 please", 44, null],
+      ["waiting", "visitor", "Can I change my delivery address?", 7, null],
+      ["waiting", "system", handoff, 6, null],
+      ["waiting", "visitor", "It is urgent, the driver is on his way", 1, null],
+      ["long-name", "visitor", "نحتاج عرض سعر لـ 40 قطعة", 3, null],
+      ["ai", "visitor", "What are your opening hours?", 0, null],
+    ] as const;
+    for (const [index, message] of messages.entries()) {
+      const [key, sender, content, minutes, metadata] = message;
+      await sql`
+        insert into message (id, conversation_id, sender_type, content, metadata, created_at)
+        values (${id(`msg-${index}`)}, ${id(key)}, ${sender}, ${content},
+          ${metadata ? sql.json(metadata) : null}, ${ago(minutes)})`;
+    }
+    const sourceId = id("source");
+    await sql`
+      insert into data_source (id, workspace_id, agent_id, name, type, content_hash, updated_at)
+      values (${sourceId}, ${workspaceId}, ${agentId}, 'سياسة التوصيل', 'text', ${sourceId}, now())`;
+    await sql`
+      insert into document_chunk (id, workspace_id, agent_id, source_id, content, chunk_index, token_count, embedding)
+      select ${id("chunk")}, ${workspaceId}, ${agentId}, ${sourceId}, 'رسوم التوصيل', 0, 3,
+        array_fill(0.1::real, array[atttypmod])::vector
+      from pg_attribute
+      where attrelid = 'document_chunk'::regclass and attname = 'embedding'`;
+    await sql`
+      insert into message_source (id, message_id, chunk_id, quoted_content, similarity_score, citation_index)
+      values (${id("cite")}, ${id("msg-1")}, ${id("chunk")},
+        'رسوم التوصيل داخل جدة 25 ريالًا. التوصيل مجاني للطلبات فوق 200 ريال.', 0.9, 1)`;
+    return {
+      longest: id("longest"),
+      waiting: id("waiting"),
+      longName: id("long-name"),
+      ai: id("ai"),
+    };
+  });
+
+/** A new customer message, as a channel would store it. */
+export const seedCustomerMessage = async (
+  conversationId: string,
+  content: string,
+) =>
+  withSql(async (sql) => {
+    await sql`
+      insert into message (id, conversation_id, sender_type, content)
+      values (${"e2e-msg-" + Math.random().toString(36).slice(2, 10)},
+        ${conversationId}, 'visitor', ${content})`;
+    await sql`
+      update conversation set last_message_at = now(), unread_count = unread_count + 1
+      where id = ${conversationId}`;
+  });
+
 /** The contact `seedContactConversation` wrote with this conversation. */
 export const seededContactId = (conversationId: string) =>
   conversationId.replace("e2e-conv-", "e2e-contact-");

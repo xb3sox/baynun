@@ -170,11 +170,44 @@ The two templates (`.env.example`, `apps/web/.env.example`) document every varia
 
 Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth providers) are validated by their own presets only when set.
 
+**Invite-only sign-up** (`AUTH_INVITE_ONLY`, optional, read by the web app at start): while it is on, a new account needs an invited waitlist entry or a pending, unexpired workspace invitation for the same email (#1030). Everyone else gets the waitlist.
+
+- **Default:** unset means on when `NODE_ENV=production` (staging too) and off in development and tests. Only `true` and `false` are accepted.
+- **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation.
+- **Password sign-up needs the emailed link:** both invitation emails carry a signed token for that address, valid for 30 days (`packages/auth/src/lib/invite-token.ts`, keyed from `BETTER_AUTH_SECRET`; changing that secret ends every open link). The workspace link needs `URL` to be set. Magic link, one-time code and social sign-in need the invitation but not the link. For an email sent before this rule, use one of those or invite again.
+- **Invite a store:** Admin → Waitlist → **Invite**, on an entry whose email is confirmed. It sends the invitation email. A workspace owner or admin invites teammates from the team settings as before; that also lets the teammate create an account.
+- **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
+- **Social sign-in** counts an invitation only when the provider has verified the email.
+- **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited. Signing in with an unconfirmed email sends the confirmation link again.
+- **Growth limits:** an account may own 3 workspaces while sign-up is invite-only. Always: a new invitation is refused when members plus open invitations fill the plan's member limit, and accepting one is refused when members already do. After a trial ends or a downgrade, members and open invitations above the new limit stay as they are; people can join again once there is a free place.
+- **Invitation emails:** a workspace sends at most 5 a day to one address and 100 a day in total (UTC days), resends included; one IP address can send 30 invite requests in 10 minutes. The limits are in `packages/auth/src/lib/rate-limit.ts`.
+- **If the invitation lookup fails,** sign-up stays closed with a "try again" message (`SIGNUP_CHECK_FAILED`).
+- **Limits:** a store that leaves the waitlist loses its invitation. One waitlist invitation can be used again: after a store changes its account email, the first address can create another account while its entry is still on the list. Each new account also starts its own free trial. Waitlist invitations are not written to an audit log.
+
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
 
 - **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `refund.created`, `refund.updated`, `refund.failed` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
 - **Refunds:** a full refund of the current period's plan payment ends the plan and shows `refunded`, even if an earlier plan-change payment was kept; a payment made after the refund brings the plan back. A partial refund, or one of an older period, is only recorded. Each writes a `billing.payment.refunded` audit row for organization workspaces. A refund that is cancelled, or fails after it succeeded, gives the plan back.
-- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. The store may then take the offer again while it is open (#984).
+- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. A store whose seat was granted by hand then needs a new grant (#984, #1033).
+- **Grant a founding seat (#1033):** Admin → Organizations → the store → **Founding seat** → **Grant a seat**. Do it before the store pays; grant one seat per store. The card shows how many of the 50 are taken.
+  - A grant takes a seat at once and holds it until the store pays, you take it back, or the workspace is deleted. Paying uses the same seat, and an abandoned checkout does not lose it.
+  - The store then sees its founding price, VAT, total and the 24-month lock on its Billing page. A store with no seat sees the list price and a link to ask for one.
+  - A store that already has a checkout open keeps that checkout's list price, and can still pay it. After granting, ask the store to close it, reload Billing and choose the plan again, before it pays: the new checkout closes the old one.
+  - A grant is worth something only until the offer ends (`FOUNDING_OFFER.signBefore`). After that the card says it expired and the store pays the list price.
+  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
+  - The store identity it proves (before or after the grant) is written on the seat, so the store cannot get a second seat from a new workspace. If that identity is on another seat already, payment still works and the log says `founding seats ... belong to one store`.
+  - With Stripe, a store that cancels and subscribes again later pays the list price, and the Billing page says so before it pays.
+  - Refused: all 50 seats are taken, the offer has ended, the store already pays for a plan, or the same connected store holds a seat in another workspace.
+  - Each grant and withdrawal is in the workspace's audit log (`billing.founding_seat.granted`, `billing.founding_seat.withdrawn`) with who did it.
+  - A store that connected Salla, Zid, Shopify or WhatsApp with a proven identity still gets a free seat at checkout without a grant (#689).
+  - **Before a rollback** to a version without grants: the old code does not know grants. It would ask Stripe for a checkout open until a grant's far-future date, which Stripe refuses; with the statement below it treats a grant as a normal reservation and drops it after about 25 hours. First write down who has a grant, so you can grant again later: `select seat, workspace_id from founding_seat where starts_at is null and reserved_at >= '9999-12-31';`. Then run it. It changes production data: the owner approves it first.
+
+    ```sql
+    update founding_seat set reserved_at = now() at time zone 'utc' where starts_at is null and reserved_at >= '9999-12-31';
+    ```
+
+- **"The price changed" at checkout:** the Billing page was open while the price for this store changed (a seat granted, taken back or taken by others). The page reloads its prices; the store can try again.
+- **"We can't take this payment yet" at checkout:** Stripe would charge another total than the Billing page shows, so checkout was refused and nothing was charged. Trying again does not help. A seat this checkout had just reserved is free again at once; a granted seat, or one an earlier checkout holds, stays. If the log also says `refused checkout ... not closed`, the seat stays reserved until the store's next checkout or for about 25 hours. The log line `[stripe] price ... charges ..., not the ... shown` names the price to fix in Stripe.
 - **After a refund, cancel the subscription in Stripe too:** Baynun never does. Until then it bills again at renewal (and the plan comes back), its row reads `unpaid`, and the customer can neither start a new checkout nor delete the workspace or account.
 - **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
 - **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.
@@ -262,3 +295,13 @@ The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a buil
 - **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
 - **Business hours:** it is sent at any hour. There is no setting to turn it off.
 - **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).
+
+## 9. Welcome email
+
+Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the worker.
+
+- **When:** once per person, when their email address is first confirmed. Google, magic link and one-time code confirm it at sign-up.
+- **Once:** an unconfirmed sign-up leaves a `verification` row, `welcome-email:<user id>`, for 30 days. The confirmation that deletes the row sends the email, so requests at the same moment send one.
+- **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
+- **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
+- **Needs:** email configured. The link uses `URL`, else the address of the request.

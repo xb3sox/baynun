@@ -12,7 +12,7 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Key prefixes are versioned ids, not branding (audit BASE-20): renaming them
 // orphans every stored visitor session (done once for Baynun, #945).
-const sessionKey = (agentId: string) => `baynun_session_${agentId}`;
+export const sessionKey = (agentId: string) => `baynun_session_${agentId}`;
 const visitorKey = (agentId: string) => `baynun_vis_${agentId}`;
 
 const isText = (value: unknown, max = 512): value is string =>

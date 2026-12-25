@@ -278,9 +278,12 @@ export const messageCredit = pgTable(
 );
 
 /**
- * Monthly quota emails sent (#414): one row per workspace, UTC month
- * (`YYYY-MM`) and threshold percent (80, 100). The unique key makes each
- * email at most once per period, even when turns race.
+ * Monthly quota emails sent (#414): one row per workspace, period and
+ * threshold percent (80, 100). The period is the UTC month and the limits the
+ * email was about (`YYYY-MM:<credits>/<conversations>`, #1028), so a raised
+ * limit warns again; rows from before that hold the month alone, and the email
+ * that credits ran out ends in `:credits`. The unique
+ * key makes each email at most once per period, even when turns race.
  */
 export const quotaNotice = pgTable(
   "quota_notice",
@@ -433,6 +436,7 @@ export const foundingSeat = pgTable(
      * (rebound to another kept one when that payment is refunded).
      */
     attemptId: text(),
+    /** A seat granted by staff and not paid yet holds 9999-12-31 (#1033). */
     reservedAt: timestamp().notNull().defaultNow(),
     /** When the first founding payment was made; null while reserved. */
     startsAt: timestamp(),

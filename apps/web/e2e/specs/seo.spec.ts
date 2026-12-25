@@ -13,17 +13,17 @@ const cases = [
     locale: "ar",
     ogLocale: "ar_SA",
     alternateOgLocale: "en_US",
-    title: "وكيل ذكي لخدمة العملاء بالعربية على موقعك | بَيْنُون",
+    title: "بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك",
     description:
-      "أنشئ وكيلًا ذكيًا من رابط موقعك. يرد على عملائك بالعربية والإنجليزية من محتواك أنت، ويمكنه أن يبيّن مصادره، ويستطيع فريقك التدخل وتولّي المحادثة.",
+      "بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.",
   },
   {
     locale: "en",
     ogLocale: "en_US",
     alternateOgLocale: "ar_SA",
-    title: "Arabic AI customer service agent for your website | Baynun",
+    title: "Baynun: AI customer agent for your website",
     description:
-      "Create an AI agent from your website link. It answers your customers in Arabic and English from your own content, can show its sources, and your team can step in and take over a conversation.",
+      "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one.",
   },
 ] as const;
 
@@ -86,7 +86,7 @@ for (const {
     ).toHaveAttribute("content", alternateOgLocale);
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
       "content",
-      title.split(" | ")[0] ?? "",
+      title,
     );
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
       "content",

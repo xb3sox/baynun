@@ -33,6 +33,16 @@ export const REOPEN_SYSTEM_MESSAGES: readonly string[] = [
 ];
 
 /**
+ * The `system` messages of the only ways into `waiting`: the latest one is
+ * when the current wait started (the inbox order, issue #1058). A child
+ * ticket is created waiting and has none.
+ */
+export const WAIT_START_SYSTEM_MESSAGES: readonly string[] = [
+  SYSTEM_MESSAGES.escalate,
+  SYSTEM_MESSAGES.reopen_merged,
+];
+
+/**
  * The `system` messages of the only ways out of the human queue (handed back
  * to the AI, resolved): what came before the latest one belongs to an
  * earlier stay in the queue (issue #521's SLA cycles).

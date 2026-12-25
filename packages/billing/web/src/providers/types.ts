@@ -1,6 +1,7 @@
 import { GetUsagePayload } from "../schema/usage";
 
 import type { CheckoutPayload, GetBillingPortalPayload } from "../schema";
+import type { FoundingReason } from "./moyasar/founding";
 import type { db } from "@workspace/db/server";
 
 /** The transaction a payment state change commits in. */
@@ -105,6 +106,40 @@ export const PORTAL_RETENTION: Pick<
   checkCancelable: () => Promise.resolve(),
 };
 
+/** What one plan variant costs the workspace now, in minor units. */
+export interface PlanQuote {
+  variantId: string;
+  /** Before VAT. */
+  net: number;
+  /** Null where no VAT is added (USD). */
+  vat: number | null;
+  /** What checkout charges for the first period, or it refuses. */
+  total: number;
+  isFounding: boolean;
+}
+
+/** The price shown before the customer leaves for the hosted checkout. */
+export interface PlanQuotes {
+  reason: FoundingReason;
+  /** How long the founding price is locked. */
+  months: number;
+  /** The plan and end of a seat already paid. */
+  planId: string | null;
+  endsAt: Date | null;
+  /** A store that cancels and subscribes again pays the list price. */
+  isLostOnCancel: boolean;
+  quotes: PlanQuote[];
+}
+
+/** Providers that cannot be selected and know no Founding-50 (#1033). */
+export const NO_FOUNDING: Pick<
+  BillingProviderStrategy,
+  "quotePlans" | "closeFoundingCheckouts"
+> = {
+  quotePlans: () => Promise.reject(new Error("price quotes not supported")),
+  closeFoundingCheckouts: () => Promise.resolve(),
+};
+
 export interface BillingProviderStrategy {
   provider: BillingProvider;
   webhookHandler: (
@@ -114,6 +149,16 @@ export interface BillingProviderStrategy {
   checkout: (
     input: CheckoutPayload & { user: BillingUser },
   ) => Promise<{ url: string | null }>;
+  /**
+   * The plan prices this workspace would pay now, decided on the server as
+   * checkout does, without reserving anything.
+   */
+  quotePlans: (referenceId: string) => Promise<PlanQuotes>;
+  /**
+   * Makes the workspace's open founding checkouts unpayable (a seat taken
+   * back, #1033). Throws (409) when one was paid already.
+   */
+  closeFoundingCheckouts: (referenceId: string) => Promise<void>;
   getBillingPortal: (
     input: GetBillingPortalPayload & { user: BillingUser },
   ) => Promise<{ url: string | null }>;

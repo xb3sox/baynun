@@ -34,7 +34,7 @@ Purpose: ICP, pricing, launch dates and launch plan (the one place for these fac
 - **Sign-up:** invited people only; everyone else joins the waitlist.
 - **Starter:** its limits are the offer, 500 conversations a month and 5 members. It does not include Salla order status.
 - **Appointment requests** are on every plan (#1032).
-- **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months. The owner grants each seat by hand to an invited store (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
+- **Founding-50:** the first 50 stores that sign before 2027-02-01 get 50% off for 24 months. The owner grants each seat by hand to an invited store ([how](./OPERATIONS.md#4-production-configuration)) (`FOUNDING_OFFER` in `packages/billing/shared/src/config/index.ts`).
 - Show the VAT treatment clearly on the pricing page (#115).
 
 ## 3. Sales: outreach with a demo agent
@@ -71,7 +71,7 @@ The first post moves to the day the site is live (approved 2026-12-24); the cale
 - **T-0 morning (KSA):**
   - Announce on X and LinkedIn in Arabic.
   - Partners and agencies repost.
-  - Email the waitlist the beta invites.
+  - Email the waitlist the beta invites. Sign-up stays invite-only until `AUTH_INVITE_ONLY=false` ([OPERATIONS](./OPERATIONS.md) section 4).
   - Start the dialect challenge.
 - **T-0 → T+7:** same-day fixes. Support replies within 4h. Daily KPI check.
 - **Product Hunt:** optional, any later Tuesday. The audience is not the ICP.

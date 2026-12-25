@@ -1,5 +1,6 @@
 import { createHmac, hkdfSync } from "node:crypto";
 
+import { fillSeatIdentity } from "@workspace/billing-web/server";
 import { eq } from "@workspace/db";
 import {
   organization,
@@ -61,7 +62,7 @@ const SEAT_IDENTITY_KINDS: ReadonlySet<TrialIdentity["kind"]> = new Set<
  * Records the store identities the workspace proved it controls (#689).
  * Every caller of `claimTrialIdentities` passes only verified ones; those
  * of a `SEAT_IDENTITY_KINDS` kind are kept, and a Founding-50 seat is
- * claimed with one of them. Touches no trial: returns how many were new.
+ * claimed with one of them, or already granted gets it. Touches no trial: returns how many were new.
  */
 export const recordStoreIdentities = async (
   tx: AuditTx,
@@ -84,6 +85,8 @@ export const recordStoreIdentities = async (
     )
     .onConflictDoNothing()
     .returning({ identityHash: storeIdentity.identityHash });
+  // A seat granted before the store connected has none yet (#1033).
+  await fillSeatIdentity(tx, workspaceId);
   return inserted.length;
 };
 
@@ -102,11 +105,11 @@ export const claimTrialIdentities = async (
   now = new Date(),
 ): Promise<boolean> => {
   if (identities.length === 0) return false;
-  await recordStoreIdentities(tx, workspaceId, identities, now);
   // The caller audits this workspace next: its audit chain before its row,
   // the audit lock order (#736). A connect that audits several workspaces
   // takes all their chains, sorted, before this claim, so this is a no-op.
   await acquireWorkspaceAuditLock(tx, workspaceId);
+  await recordStoreIdentities(tx, workspaceId, identities, now);
   const [workspace] = await tx
     .select({ trialEndsAt: organization.trialEndsAt })
     .from(organization)

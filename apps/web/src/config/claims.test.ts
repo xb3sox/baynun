@@ -145,6 +145,12 @@ describe("claims registry", () => {
       expect(founding).not.toMatch(CLAIM_PATTERNS.paymentsLive);
     });
 
+    it("says who qualifies for Founding-50 and how (#1033)", () => {
+      const how = strings.get("landing.pricing.foundingHow") ?? "";
+      expect(how).toMatch(/ask us.*before you pay|اطلب.*قبل الدفع/i);
+      expect(how).toMatch(/one seat per store|مقعدًا واحدًا لكل متجر/i);
+    });
+
     it("has both variants for every claim-backed key", () => {
       const missing = FLAGS.flatMap((flag) =>
         CLAIM_KEYS[flag].flatMap((key) => [key, claimKey(key, true)]),
@@ -322,5 +328,162 @@ describe("hosting location in runbooks (#1034)", () => {
     "- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون\n  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين.",
   ])("fails on the old support answer: %s", (answer) => {
     expect(hostingClaims(answer)).toHaveLength(1);
+  });
+});
+
+/**
+ * What each landing section shows the agent doing (#1057), and the test of the
+ * real API that proves it. A section that shows an ability is listed here; an
+ * ability sold as a plan feature must also be on every plan.
+ */
+interface LandingAbility {
+  readonly proof: string;
+  readonly test: string;
+  readonly feature?: string;
+}
+
+const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
+  // Its four rows: waiting, unanswered, appointment, contact details.
+  picture: [
+    {
+      proof: "handoff-state-machine.test.ts",
+      test: "built-in escalation (default) moves to waiting",
+      feature: "HUMAN_HANDOFF",
+    },
+    {
+      proof: "unanswered-queue.test.ts",
+      test: "shows the open count on the Home overview",
+    },
+    {
+      proof: "leads-appointments.test.ts",
+      test: "APPT: creates a request",
+      feature: "APPOINTMENTS",
+    },
+    {
+      proof: "leads-appointments.test.ts",
+      test: "lead with null email linked to a contact",
+    },
+  ],
+  inbox: [
+    {
+      proof: "handoff-state-machine.test.ts",
+      test: "stores visitor messages and makes no AI call while a human handles the conversation",
+      feature: "HUMAN_HANDOFF",
+    },
+  ],
+  answers: [
+    {
+      proof: "chat-embedding-fallback.test.ts",
+      test: "answers from the knowledge base, cites it",
+      feature: "CITED_ANSWERS",
+    },
+  ],
+  booking: [
+    {
+      proof: "leads-appointments.test.ts",
+      test: "lead + appointment combine",
+      feature: "APPOINTMENTS",
+    },
+    {
+      proof: "leads-appointments.test.ts",
+      test: "appointment transitions follow the table",
+    },
+  ],
+  steps: [
+    {
+      proof: "agent-procedures.test.ts",
+      test: "picks a procedure, follows its steps in order",
+    },
+    {
+      proof: "handoff-state-machine.test.ts",
+      test: "built-in escalation (default) moves to waiting",
+      feature: "HUMAN_HANDOFF",
+    },
+  ],
+  gaps: [
+    {
+      proof: "phase-2-slice-2.test.ts",
+      test: "auto-captures unresolved inquiries on refusal and resolves them via one-click Q&A ingestion",
+    },
+  ],
+};
+
+/** Landing copy that shows no ability of its own. */
+const LANDING_REST = [
+  "example",
+  "faq",
+  "final",
+  "footer",
+  "hero",
+  "meta",
+  "pricing",
+  "share",
+];
+
+/** Wording for things that are off at launch, or that the agent never does (BRAND §1.2). */
+const NEVER_ON_LANDING = {
+  ar: /قائمة واحدة|ما يحتاجك|صفحتك الرئيسية|يحجز|24\s*\/\s*7|على مدار الساعة|الأول|الأفضل|100\s*%|لا يخطئ|شوبيفاي|!/,
+  en: /\bone list\b|\bbooks?\b|24\s*\/\s*7|around the clock|\bbest\b|100\s*%|never wrong|\bShopify\b|\binstant(?:ly)?\b|escalat|!/i,
+} as const;
+
+describe("landing abilities (#1057)", () => {
+  const abilities = Object.values(LANDING_ABILITIES).flat();
+
+  it.each(["ar", "en"] as const)(
+    "has every %s landing section either proven or without an ability",
+    (locale) => {
+      const landing = read(locale).landing as Tree;
+      expect(Object.keys(landing).sort()).toEqual(
+        [...Object.keys(LANDING_ABILITIES), ...LANDING_REST].sort(),
+      );
+    },
+  );
+
+  it.each(abilities)("$proof still proves: $test", ({ proof, test }) => {
+    const source = readFileSync(
+      new URL(`../../../../packages/api/src/test/${proof}`, import.meta.url),
+      "utf8",
+    );
+    const titles = [...source.matchAll(/^\s*it\("([^"]+)"/gm)].map(
+      ([, title]) => title,
+    );
+    expect(titles.some((title) => title?.includes(test))).toBe(true);
+    // A proof that does not run proves nothing.
+    expect(source).not.toMatch(/\b(?:describe|it|test)\.(?:skip|only|todo)\b/);
+  });
+
+  it.each(["ar", "en"] as const)(
+    "names the groups of the sample panel as the dashboard does (%s)",
+    (locale) => {
+      const { rows } = (read(locale).landing as Tree).picture as {
+        rows: Record<string, { kind: string }>;
+      };
+      const panel = (read(locale, "dashboard").home as Tree)
+        .attention as Record<string, string>;
+      expect(rows.question?.kind).toBe(panel.unanswered);
+      // An unanswered request is not yet an appointment (#1054).
+      expect(rows.appointment?.kind).toBe(panel.appointmentRequests);
+      expect(rows.lead?.kind).toBe(panel.newLeads);
+    },
+  );
+
+  it("shows only plan features that every plan has today", () => {
+    const features = abilities.flatMap(({ feature }) => feature ?? []);
+    for (const feature of new Set(features)) {
+      expect(plansListing(feature, claims)).toEqual([
+        "free",
+        "starter",
+        "growth",
+      ]);
+    }
+  });
+
+  it.each(["ar", "en"] as const)("overclaims nothing (%s)", (locale) => {
+    const offenders = flatten(read(locale).landing as Tree)
+      // Billing terms: how long a discount lasts, not what the agent does.
+      .filter(([key]) => !key.startsWith("pricing."))
+      .filter(([, text]) => NEVER_ON_LANDING[locale].test(text))
+      .map(([key]) => key);
+    expect(offenders).toEqual([]);
   });
 });
