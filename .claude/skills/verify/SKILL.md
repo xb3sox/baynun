@@ -15,30 +15,43 @@ Read the diff against `origin/main` and the issue's Done-when list. Write down t
 
 ## 2. Start your own copy
 
-The Docker database is shared, so never verify on the default one. Pick a free port and a database name of your own:
+The Docker database is shared, so never verify on the default one. Write your settings to a file once; it gets a free port and a database named after your worktree, and stays out of Git:
 
 ```bash
-export PORT=3107 DB=baynun_verify_myslug
-export DATABASE_URL="postgresql://baynun:baynun_local_dev@localhost:54329/$DB"
-export URL="http://localhost:$PORT" NEXT_PUBLIC_URL="http://localhost:$PORT" E2E_BASE_URL="http://localhost:$PORT"
+cat > "$(git rev-parse --git-dir)/verify.sh" <<EOF
+export PORT=$(node -e "const s=require('net').createServer().listen(0,()=>{console.log(s.address().port);s.close()})")
+export DB=baynun_verify_$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '_')
+export DATABASE_URL="postgresql://baynun:baynun_local_dev@localhost:54329/\$DB" DATABASE_URL_UNPOOLED="postgresql://baynun:baynun_local_dev@localhost:54329/\$DB"
+export URL="http://localhost:\$PORT" NEXT_PUBLIC_URL="http://localhost:\$PORT" BETTER_AUTH_URL="http://localhost:\$PORT" E2E_BASE_URL="http://localhost:\$PORT"
 export AI_CHAT_PROVIDER=offline AI_EMBEDDING_PROVIDER=offline BILLING_PROVIDER=sandbox
 export AUTH_RATE_LIMIT_MULTIPLIER=10 IP_RATE_LIMIT_MULTIPLIER=10 AUTH_BREACHED_PASSWORD_CHECK=false
+export EMAIL_INBOUND_SIGNING_SECRET=e2e-only-not-a-real-inbound-email-signing-secret
 export PLAYWRIGHT_HTML_OPEN=never
+EOF
 ```
 
-Shell variables may not survive between tool calls: set them again in each one that needs them.
+**Start every command below with the `source` line.** Without it, the command silently falls back to the shared database and port 3000.
 
-New worktree: `pnpm install --frozen-lockfile` and copy the env templates (README, "Getting started"). Services down: `pnpm services:start`. Then:
+New worktree: `pnpm install --frozen-lockfile` and copy the env templates (README, "Getting started"). Never copy another checkout's env files: they may hold real keys. Services down: `pnpm services:start`.
+
+Create the database. If it already exists, stop: it is not yours unless you made it.
 
 ```bash
-docker compose -p baynun exec -T db psql -U baynun -d baynun -c "create database $DB"
+source "$(git rev-parse --git-dir)/verify.sh" &&
+docker compose -p baynun exec -T db psql -U baynun -d baynun -c "create database $DB" &&
 pnpm with-env pnpm -F @workspace/db db:setup
 ```
 
-Start web and worker as a background task, and wait for `$URL/api/health` to return 200:
+Start the web app as a background task and wait for `$URL/api/health` to return 200:
 
 ```bash
-pnpm with-env turbo dev --env-mode=loose --filter=web --filter=@workspace/worker
+source "$(git rev-parse --git-dir)/verify.sh" && pnpm with-env turbo dev --env-mode=loose --filter=web
+```
+
+Then the worker, as its own background task, so you can stop it alone:
+
+```bash
+source "$(git rev-parse --git-dir)/verify.sh" && pnpm with-env pnpm -F @workspace/worker dev
 ```
 
 Need realistic data on screen? Add `pnpm with-env pnpm -F @workspace/db db:seed:demo`. Logins are in the README, "Sign in".
@@ -48,7 +61,7 @@ Need realistic data on screen? Add `pnpm with-env pnpm -F @workspace/db db:seed:
 Specs live in `apps/web/e2e/specs/`. Name only the ones your change touches:
 
 ```bash
-pnpm --filter web exec playwright test <spec> <spec> --project=chrome --project=chrome-authenticated --workers=2
+source "$(git rev-parse --git-dir)/verify.sh" && pnpm --filter web exec playwright test <spec> <spec> --project=chrome --project=chrome-authenticated --workers=2
 ```
 
 - The first visit to a page compiles it, so the first run can time out. Rerun once. The same failure twice is real.
@@ -63,7 +76,7 @@ Open the changed screens in a real browser and use them. Try what fits:
 - **Screens:** 375 px and 1440 px, light and dark, keyboard only.
 - **Input:** empty, huge, wrong type, pasted junk, double click on submit.
 - **Flow:** refresh halfway, back button, two tabs, signed out in the middle.
-- **Failure:** API error, slow reply, empty list, worker stopped.
+- **Failure:** API error, slow reply, empty list, worker stopped (step 5 shows how to stop it fully).
 - **Tenancy:** another workspace's id, a lower role. Both must be refused.
 - **Widget:** changed `apps/web/widget/`? Run `pnpm widget:build` first or you test the old one. Then run the `widget` specs, which load it on a page with hostile CSS.
 
@@ -73,13 +86,23 @@ Found a bug in your change: write a failing test, fix it, then repeat steps 3 an
 
 ## 5. Clean up
 
-Stop only the dev task you started, then drop only your own database:
+Stop the two tasks you started. On Windows that leaves their node processes running, still holding the port and the database. This lists what runs from your worktree:
 
 ```bash
+export WT="$(cygpath -w "$PWD")\\"
+powershell -NoProfile -Command 'Get-CimInstance Win32_Process | ? { $_.Name -ne "powershell.exe" -and $_.CommandLine -and $_.CommandLine.Replace("/","\").Contains($env:WT) } | select ProcessId,CommandLine | fl'
+```
+
+Read the list, then stop the ones you started: `powershell -NoProfile -Command "Stop-Process -Force -Id <id>,<id>"`. Never do this from the main checkout: its path also matches every worktree inside it. List again until it is empty.
+
+Then drop only your own database:
+
+```bash
+source "$(git rev-parse --git-dir)/verify.sh" &&
 docker compose -p baynun exec -T db psql -U baynun -d baynun -c "drop database $DB with (force)"
 ```
 
-Never run `docker compose down`. Check `git status`: don't commit files the dev server regenerated.
+Never run `docker compose down`. S3 storage and the Mailpit inbox are shared: don't empty them. Check `git status`: don't commit files the dev server regenerated.
 
 ## 6. Report
 
