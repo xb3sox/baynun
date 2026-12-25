@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   ALLOWED,
+  ALLOWED_CODE,
   check,
   checkReplies,
   findBanned,
@@ -146,6 +147,18 @@ await test("flags dialect", () => {
     "انسخه الحين",
     "عشان يرد وكيلك",
     "كيف أقدر أخدمك؟",
+    "خلّ الوكيل يرد.",
+    "عبّ البيانات",
+    "إذا حاب تكمل",
+    "حاول مرة ثانية",
+    "مافيه فواتير",
+    "ماراح يرد الوكيل",
+    "ليه توقف الوكيل؟",
+    "وأضف هذا كمان",
+    "بنرد عليك",
+    "ما يحتاج موافقتك",
+    "روح للإعدادات",
+    "زي ما تريد",
   ])
     assert.deepEqual(banned(text), ["dialect"], text);
 });
@@ -162,6 +175,14 @@ await test("leaves formal words that look like a banned one alone", () => {
     "بانتظار موظف",
     "بانتظار أحد من الفريق",
     "طُلب موظف",
+    "اكتب ما يحتاج إليه الوكيل.",
+    "اختر ما يمكن مشاركته.",
+    "إجازة ثاني أيام العيد",
+    "روح الفريق",
+    "شركة الشحن",
+    "زي رسمي",
+    "مساعد المدير",
+    "العودة إليه",
   ])
     assert.deepEqual(banned(text), [], text);
 });
@@ -188,9 +209,47 @@ await test("a banned term is an error in either language", () => {
 
 await test("a banned term in a reply written in code is an error", () => {
   assert.deepEqual(
-    checkReplies({ "a.ts": 'const A = {\n  ar: "كيف أقدر أساعدك؟",\n};' }),
+    checkReplies({ "a.ts": 'const A = {\n  ar: "كيف أقدر أساعدك؟",\n};' }, []),
     ['a.ts:2: uses "dialect" (أقدر), use "formal Arabic (docs/BRAND.md §3)"'],
   );
+});
+
+await test("an exception for a code file covers only that file and word", () => {
+  const allowlist = [
+    { file: "a.ts", banned: "dialect", reason: "r" },
+    { file: "c.ts", banned: "dialect", reason: "r" },
+  ];
+  const files = {
+    "a.ts": '"الحين"; "باقة"',
+    "b.ts": '"الحين"',
+    "c.ts": '"الآن"',
+  };
+  assert.deepEqual(checkReplies(files, allowlist), [
+    'a.ts:1: uses "باقة" (باقة), use "الخطة"',
+    'b.ts:1: uses "dialect" (الحين), use "formal Arabic (docs/BRAND.md §3)"',
+    "c.ts: remove the exception for dialect, it no longer matches",
+  ]);
+});
+
+await test("reads every code file with Arabic, but not tests", () => {
+  const paths = Object.keys(loadReplies());
+  for (const path of [
+    "apps/web/widget/src/i18n.ts",
+    "apps/web/src/lib/consent-messages.ts",
+    "packages/api/src/modules/voice/transfer.ts",
+    "packages/api/src/modules/integrations/salla/order-reply.ts",
+    "packages/email/src/templates/lifecycle/handoff-waiting.tsx",
+  ])
+    assert.ok(paths.includes(path), path);
+  assert.deepEqual(
+    paths.filter((path) => /\.(?:test|spec)\.|\/(?:test|e2e)\//.test(path)),
+    [],
+  );
+});
+
+await test("tanwin sits on the letter before the alef", () => {
+  assert.deepEqual(banned("شكراً"), ["اً"]);
+  assert.deepEqual(banned("شكرًا"), []);
 });
 
 await test("an allowlisted glossary exception skips only that key and term", () => {
@@ -228,6 +287,7 @@ await test("a stale glossary allowlist entry is a warning", () => {
 await test("every glossary allowlist entry gives a reason", () => {
   assert.ok(ALLOWED.length > 0);
   for (const entry of ALLOWED) assert.ok(entry.reason.trim(), entry.key);
+  for (const entry of ALLOWED_CODE) assert.ok(entry.reason.trim(), entry.file);
 });
 
 await test("the repo translations are in parity and use one word per feature", () => {

@@ -13,9 +13,12 @@ with/without article) are fine; synonyms are not.
 
 The drift guard: `pnpm i18n:check` (`tooling/scripts/src/i18n-check.mjs`, run
 by `pnpm lint`) fails on the confusable variants below and on dialect, in the
-translations and in the Arabic replies written in code (`REPLY_FILES` in the
-script). In the English translations it fails on the banned English words. When a banned word names a different concept in one string (e.g. a lead's
-employer), add that key to `ALLOWED` in the script with a one-line reason.
+translations and in every code file under `apps/` and `packages/` that holds
+Arabic, except tests. In the English translations it fails on the banned
+English words. When a banned word names a different concept in one string (e.g.
+a lead's employer), add that key to `ALLOWED` in the script with a one-line
+reason. For a code file (e.g. patterns that match customers' words), use
+`ALLOWED_CODE`.
 
 ## Canonical nouns
 
@@ -39,7 +42,7 @@ employer), add that key to `ALLOWED` in the script with a one-line reason.
 | channel                       | قناة               | قنوات                                                                                             |
 | knowledge source              | مصدر معرفة         | المصادر · مصادر المعرفة                                                                           |
 | business hours                | ساعات العمل        | دوام acceptable in flowing copy (مواعيد دوامك).                                                   |
-| plan                          | الخطة              | **Never** باقة. A pack of ready answers (الباقة) is not a plan.                                   |
+| plan                          | الخطة              | **Never** باقة. A pack of ready answers is مجموعة إجابات.                                         |
 | quota                         | الحد               | **Never** حصة.                                                                                    |
 | ask for a person              | طلب موظف           | طُلب موظف once done. **Never** تحويل · تسليم · تصعيد for a conversation.                          |
 | organization                  | — (internal)       | User-facing copy says workspace. "Organization" stays in API/dev docs only.                       |
