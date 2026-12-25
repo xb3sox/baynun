@@ -132,7 +132,7 @@ const JUDGE_RETRY_MS = 15 * 60_000;
 /** Over the AI spend cap: look again this much later. */
 const SPEND_CAP_RETRY_MS = HOUR_MS;
 const MISSIONS_PER_PASS = 10;
-/** Small: each contact may take two model calls inside the lease. */
+/** Small: each contact may take three model calls inside the lease. */
 export const MISSION_BATCH_SIZE = 10;
 const TRANSCRIPT_MESSAGES = 30;
 /**
@@ -141,8 +141,13 @@ const TRANSCRIPT_MESSAGES = 30;
  */
 const PART_REPLIES = 25;
 const PART_CHARS = 7_000;
-/** Judgments of one contact in one pass (see `MISSION_BATCH_SIZE`). */
+/**
+ * Judgments of one contact in one pass, and one more when a no or a reached
+ * goal ends it with replies left (see `MISSION_BATCH_SIZE`).
+ */
 const MAX_PARTS = 2;
+/** The customer's latest short messages searched for a STOP or START. */
+const KEYWORD_LOOKBACK = 1_000;
 /** "Business: " and the line break. */
 const LINE_CHARS = 11;
 
@@ -802,19 +807,30 @@ async function processContact(
       await later(row, now);
       return "waiting";
     }
-    const verdicts: Verdict[] = [];
-    for (const part of parts) {
+    const judge = async (part: ReplyPart): Promise<Verdict> => {
       const at = part.replies.at(-1)!.createdAt;
       const isLate = parent.startedAt && at <= parent.startedAt;
       const goal = isLate ? await earlierGoal(parent, row.contactId) : null;
       const read = goal === null ? parent : { ...parent, goal };
       const result = await judgeReply(row, read, part, start, agentId, ctx);
       // Written before this mission: only a no counts, never its goal.
-      verdicts.push(
-        isLate && result.verdict === "reached"
-          ? { ...result, verdict: "open" }
-          : result,
-      );
+      return isLate && result.verdict === "reached"
+        ? { ...result, verdict: "open" }
+        : result;
+    };
+    const verdicts: Verdict[] = [];
+    for (const part of parts) verdicts.push(await judge(part));
+    // It ends here with replies left, and after a no nobody reads them: at
+    // least the latest may not hide a stop request.
+    if (
+      !isAll &&
+      ["declined", "reached"].includes(strongest(verdicts).verdict)
+    ) {
+      const latest = await latestPart(parent, unjudged, readUntil, start);
+      const result = latest && (await judge(latest));
+      if (result?.verdict === "opt_out" || result?.verdict === "declined") {
+        verdicts.push(result);
+      }
     }
     const { verdict: judged, reply } = strongest(verdicts);
     if (judged === "deferred") {
@@ -1142,7 +1158,7 @@ const isBefore = (a: Reply, b: Reply) =>
   (consentTimeOf(a).getTime() - consentTimeOf(b).getTime() ||
     a.createdAt.getTime() - b.createdAt.getTime()) < 0;
 
-/** The customer's messages after `since`, the oldest first. */
+/** The customer's messages after `since`. */
 function repliesSince(
   parent: MissionRow,
   threadKeys: string[],
@@ -1169,17 +1185,19 @@ function repliesSince(
         only,
       ),
     )
-    .orderBy(asc(message.createdAt), asc(message.id));
+    .$dynamic();
 }
 
-/** The last STOP or START the customer ever typed here, if any. */
+/** The last STOP or START the customer typed here, if any. */
 async function lastKeyword(parent: MissionRow, threadKeys: string[]) {
   const short = await repliesSince(
     parent,
     threadKeys,
     null,
     sql`${message.metadata} ->> 'type' = 'text' and char_length(${message.content}) <= 40`,
-  );
+  )
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(KEYWORD_LOOKBACK);
   return short
     .filter((reply) => typedKeyword(reply))
     .reduce<Reply | null>((a, b) => (a && isBefore(b, a) ? a : b), null);
@@ -1206,9 +1224,9 @@ async function nextParts(
   since: Date | null,
   start: Reply | null,
 ): Promise<{ parts: ReplyPart[]; readUntil: Date | null; isAll: boolean }> {
-  const replies = await repliesSince(parent, threadKeys, since).limit(
-    MAX_PARTS * PART_REPLIES + 1,
-  );
+  const replies = await repliesSince(parent, threadKeys, since)
+    .orderBy(asc(message.createdAt), asc(message.id))
+    .limit(MAX_PARTS * PART_REPLIES + 1);
   const parts: ReplyPart[] = [];
   const openParts = new Map<string, ReplyPart>();
   let left: Reply | null = null;
@@ -1246,6 +1264,32 @@ async function nextParts(
     readUntil: new Date(left.createdAt.getTime() - 1),
     isAll: false,
   };
+}
+
+/** The latest replies after `since` that fit one model call. */
+async function latestPart(
+  parent: MissionRow,
+  threadKeys: string[],
+  since: Date,
+  start: Reply | null,
+): Promise<ReplyPart | null> {
+  const [last, ...before] = await repliesSince(parent, threadKeys, since)
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(PART_REPLIES);
+  if (!last) return null;
+  const isUndone = start !== null && isBefore(last, start);
+  const replies = [last];
+  for (const reply of before) {
+    if (reply.threadKey !== last.threadKey) continue;
+    if (
+      (start !== null && isBefore(reply, start)) !== isUndone ||
+      lengthOf([...replies, reply]) > PART_CHARS
+    ) {
+      break;
+    }
+    replies.unshift(reply);
+  }
+  return { threadKey: last.threadKey, replies, isUndone, until: null };
 }
 
 /**

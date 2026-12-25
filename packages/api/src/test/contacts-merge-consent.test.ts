@@ -1334,6 +1334,25 @@ describe("missions of a merged contact", () => {
       for (const text of texts) expect(prompts.join("\n")).toContain(text);
     });
 
+    it.each([
+      { last: "stop messaging me", opted: "opted_out", status: "opted_out" },
+      { last: "one more question?", opted: "skipped", status: "declined" },
+    ])(
+      "hears the latest replies too when a no ends it early ($last)",
+      async ({ last, opted, status }) => {
+        const { contactId } = await ended();
+        await says(contactId, ["not interested", ...questions(60), last]);
+        const { step } = await readLater(contactId);
+
+        expect(await step()).toMatchObject({
+          sent: 0,
+          calls: 3,
+          row: { status, attempts: 0 },
+        });
+        expect(await missionStatus("telegram", contactId)).toBe(opted);
+      },
+    );
+
     it("writes only once a long backlog was read", async () => {
       const { contactId } = await ended();
       await says(contactId, questions(51));

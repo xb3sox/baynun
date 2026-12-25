@@ -3181,7 +3181,7 @@
       "outcome": "Conversation outcome",
       "thread": "Conversation",
       "openThread": "Open conversation",
-      "judgeFailed": "The AI could not read the last reply. Open the conversation to read it."
+      "judgeFailed": "The AI could not read a reply. Open the conversation to read it."
     },
     "contactStatus": {
       "active": "In progress",
