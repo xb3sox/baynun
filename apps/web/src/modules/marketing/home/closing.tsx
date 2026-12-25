@@ -50,7 +50,7 @@ export const FinalCta = async () => {
               className={buttonVariants({
                 size: "lg",
                 variant: "outline",
-                className: `border-white/40 bg-transparent text-base text-(--stage-indigo-ink) hover:bg-white/10 hover:text-(--stage-indigo-ink) dark:bg-transparent dark:hover:bg-white/10 ${onStage}`,
+                className: `dark:border-input border-white/40 bg-transparent text-base text-(--stage-indigo-ink) hover:bg-white/10 hover:text-(--stage-indigo-ink) dark:bg-transparent dark:hover:bg-white/10 ${onStage}`,
               })}
             >
               {t("landing.final.secondary")}

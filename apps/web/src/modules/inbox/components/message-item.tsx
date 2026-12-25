@@ -12,6 +12,7 @@ import {
   MessageFooter,
   MessageHeader,
 } from "@workspace/ui-web/message";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 import { Textarea } from "@workspace/ui-web/textarea";
 
 import { ChatMessage } from "~/modules/agents/components/chat-message";
@@ -172,22 +173,11 @@ export function MessageItem({
           text={translated?.text ?? message.content}
           align={isVisitor ? "start" : "end"}
           variant={
-            isVisitor
-              ? "secondary"
-              : isNote
-                ? "outline"
-                : isAi
-                  ? "ai"
-                  : "default"
+            isVisitor ? "secondary" : isNote ? "note" : isAi ? "ai" : "outline"
           }
           // Agent replies are markdown; everything else is shown as typed.
           markdown={isAi}
           compact
-          className={
-            isNote
-              ? "border-warning/70! bg-warning/15! border-dashed"
-              : undefined
-          }
         />
         {translated ? (
           <TranslationToggle
@@ -421,8 +411,8 @@ function TranslationToggle({
 }
 
 /** Citation chips under an AI answer (#288): the same sources the widget
- * shows, in the compact register of the inbox thread. One chip toggles the
- * quoted passage; the row never wraps the bubble layout. */
+ * shows. One pill toggles the quoted passage; the row never wraps the bubble
+ * layout. */
 function SourceChips({
   sources,
   open,
@@ -444,32 +434,22 @@ function SourceChips({
             name: source.sourceName ?? t("inbox.sources.heading"),
           });
           return (
-            <Button
+            <SourcePill
               key={source.id}
-              type="button"
-              size="xs"
-              variant={selected ? "default" : "outline"}
+              name={source.sourceName ?? t("inbox.sources.heading")}
+              aria-label={
+                source.pageNumber == null
+                  ? label
+                  : `${label}, ${t("inbox.sources.page", { page: source.pageNumber })}`
+              }
               aria-pressed={selected}
-              // The Mirsal source pill (#271): a book, then [n] and the name.
-              className="ms-0 rounded-full"
               title={
                 source.quotedContent
                   ? `${label} — ${source.quotedContent.slice(0, 160)}`
                   : label
               }
               onClick={() => onToggle(selected ? null : source)}
-            >
-              <Icons.BookOpen aria-hidden />
-              <span className="tabular-nums">[{source.citationIndex}]</span>
-              <span dir="auto" className="max-w-32 truncate">
-                {source.sourceName ?? t("inbox.sources.heading")}
-              </span>
-              {source.pageNumber != null ? (
-                <span className="text-muted-foreground tabular-nums">
-                  {t("inbox.sources.page", { page: source.pageNumber })}
-                </span>
-              ) : null}
-            </Button>
+            />
           );
         })}
       </div>

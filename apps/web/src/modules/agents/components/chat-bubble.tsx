@@ -13,7 +13,7 @@ export interface ChatBubbleProps {
   text: string;
   align?: "start" | "end";
   variant?: BubbleVariant;
-  /** Smaller text for dense lists such as the inbox thread. */
+  /** 16 px at every width, for the inbox thread. */
   compact?: boolean;
   className?: string;
 }
@@ -21,8 +21,8 @@ export interface ChatBubbleProps {
 /**
  * One chat bubble for the playground, inbox and hosted chat. Direction is
  * resolved from the text (`dir="auto"`), so a reply in Arabic reads right to
- * left in /en and an English one left to right in /ar. Tails and alignment
- * use logical sides and mirror with the page.
+ * left in /en and an English one left to right in /ar. The small corner and
+ * alignment mirror with the page, not with the text.
  */
 export function ChatBubble({
   text,
@@ -34,12 +34,9 @@ export function ChatBubble({
 }: ChatBubbleProps & { children?: ReactNode }) {
   return (
     <Bubble align={align} variant={variant}>
-      <BubbleContent
-        dir="auto"
-        className={cn("[&:dir(rtl)]:leading-[1.75]", className)}
-      >
+      <BubbleContent dir="auto" className={className}>
         {children ?? (
-          <p className={cn("whitespace-pre-wrap", compact && "text-sm")}>
+          <p className={cn("whitespace-pre-wrap", compact && "text-base")}>
             <BidiText text={text} />
           </p>
         )}

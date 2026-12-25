@@ -2,12 +2,13 @@ import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
 import { Checkbox } from "@workspace/ui-web/checkbox";
+import { Count } from "@workspace/ui-web/count";
 
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { formatRelativeTime } from "../lib/format";
 import { labelDotClass } from "../lib/labels";
-import { contactLabel } from "../lib/state";
+import { contactLabel, handlingStateOf } from "../lib/state";
 import { ChannelIcon, HandlingBadge } from "./conversation-meta";
 import { LabelChip } from "./label-chip";
 import { RowPresence } from "./presence-indicator";
@@ -38,13 +39,14 @@ export function ConversationRow({
   const unread = conversation.unreadCount;
   const preview = conversation.lastMessage?.content ?? t("inbox.noMessages");
   const labels = conversation.labels;
+  const waiting = handlingStateOf(conversation.status) === "waiting";
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
-    <li className="flex items-center">
+    <li className="flex border-b">
       {onCheckedChange ? (
         // Beside the link, never inside it: one control per element.
-        <span className="flex h-[4.5rem] items-center ps-3">
+        <span className="flex items-center ps-3">
           <Checkbox
             checked={checked ?? false}
             onCheckedChange={(next) => onCheckedChange(next)}
@@ -58,9 +60,11 @@ export function ConversationRow({
         data-conversation-name={name}
         aria-current={selected ? "page" : undefined}
         className={cn(
-          // Mirsal rows (#271): inset tiles on the list, no hairline between
-          // them; the open conversation is the one indigo-tinted tile.
-          "group/row hover:bg-muted focus-visible:outline-ring mx-2 flex h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
+          // Rows (BRAND §4.5): a hairline between them. A waiting customer has
+          // the amber tint and a 4 px amber bar; the open row the accent fill.
+          // Every row reserves the bar, so names line up.
+          "group/row hover:bg-secondary focus-visible:outline-ring flex min-h-22 min-w-0 flex-1 items-center gap-3 border-s-4 border-s-transparent py-3 ps-3 pe-4 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
+          waiting && "border-s-warning bg-warning-tint",
           selected && "bg-accent hover:bg-accent",
         )}
       >
@@ -75,8 +79,12 @@ export function ConversationRow({
             <span
               dir="auto"
               className={cn(
-                "min-w-0 truncate text-sm",
-                unread > 0 ? "font-semibold" : "font-medium",
+                "min-w-0 truncate text-base leading-normal",
+                waiting
+                  ? "font-bold"
+                  : unread > 0
+                    ? "font-semibold"
+                    : "font-medium",
               )}
             >
               {name}
@@ -88,12 +96,15 @@ export function ConversationRow({
               {formatRelativeTime(conversation.lastMessageAt, i18n.language)}
             </time>
           </div>
-          {/* Line 2: one-line preview. */}
+          {/* Line 2: one-line preview, two lines while the customer waits. */}
           <p
             dir="auto"
             className={cn(
-              "max-w-full self-start truncate text-sm",
-              unread > 0 ? "text-foreground" : "text-muted-foreground",
+              "max-w-full self-start text-sm",
+              waiting ? "line-clamp-2" : "truncate",
+              waiting || unread > 0
+                ? "text-foreground"
+                : "text-muted-foreground",
             )}
           >
             {preview}
@@ -144,14 +155,10 @@ export function ConversationRow({
             ) : null}
             <RowPresence conversationId={conversation.id} />
             {unread > 0 ? (
-              <span
-                className={cn(
-                  "bg-primary text-primary-foreground ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                )}
-              >
+              <Count className="ms-auto">
                 <span aria-hidden>{unread}</span>
                 <span className="sr-only">{t("inbox.unread", { unread })}</span>
-              </span>
+              </Count>
             ) : null}
           </div>
         </div>

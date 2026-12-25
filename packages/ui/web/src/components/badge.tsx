@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui";
 import type { VariantProps } from "class-variance-authority";
 
 const badgeVariants = cva(
-  "focus-visible:border-ring focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-xl border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "focus-visible:border-ring focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive group/badge inline-flex min-h-5.5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border px-1.75 text-xs font-semibold whitespace-nowrap transition-all transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       // Tinted variants mix into an opaque card colour, not a translucent
@@ -23,8 +23,9 @@ const badgeVariants = cva(
           "text-success border-transparent bg-[color-mix(in_oklab,var(--success)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--success)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--success)_10%,var(--card))]",
         warning:
           "text-warning border-transparent bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--warning)_15%,var(--card))] [a]:hover:bg-[color-mix(in_oklab,var(--warning)_10%,var(--card))]",
+        // The tag (BRAND §4.5): a control edge and no fill.
         outline:
-          "border-border text-foreground [a]:hover:bg-accent [a]:hover:text-accent-foreground",
+          "border-input text-foreground [a]:hover:bg-secondary [a]:hover:text-secondary-foreground",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 border-transparent",
         link: "text-primary underline-offset-4 hover:underline",

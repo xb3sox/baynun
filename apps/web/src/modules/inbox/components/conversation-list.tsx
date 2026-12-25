@@ -522,7 +522,7 @@ function ListSkeleton({ label }: { label: string }) {
       className="flex flex-col gap-0.5 py-2"
     >
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="mx-2 flex h-[4.5rem] gap-3 px-2.5 py-2">
+        <div key={i} className="flex min-h-22 gap-3 border-b px-4 py-3">
           <Skeleton className="size-9 shrink-0 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-4 w-2/5" />

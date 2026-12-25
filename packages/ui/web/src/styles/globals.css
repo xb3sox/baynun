@@ -2,16 +2,13 @@
 @import "./animations.css";
 @import "shadcn/tailwind.css";
 @import "./typeset.css";
+@import "./evidence.css";
 
 @layer base {
   body {
     position: relative;
-    line-height: 1.6;
-  }
-
-  /* Arabic needs more leading than Latin. */
-  body:lang(ar) {
-    line-height: 1.75;
+    line-height: var(--leading-text);
+    font-variant-numeric: tabular-nums;
   }
 
   * {
@@ -87,6 +84,18 @@
   @variant 2xl {
     max-width: 1400px;
   }
+}
+
+/* The small corner of a chat bubble, at the top on the speaker's side (BRAND
+   §4.3). Physical corners picked with `--dir` (the page), because the bubble
+   itself is dir="auto": logical ones would follow the text. */
+@utility bubble-corner-start {
+  border-top-left-radius: calc(8.5px - var(--dir) * 5.5px);
+  border-top-right-radius: calc(8.5px + var(--dir) * 5.5px);
+}
+@utility bubble-corner-end {
+  border-top-left-radius: calc(8.5px + var(--dir) * 5.5px);
+  border-top-right-radius: calc(8.5px - var(--dir) * 5.5px);
 }
 
 /* A scroll row that does not show its scrollbar (filter chips, #287). The

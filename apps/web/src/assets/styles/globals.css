@@ -4,9 +4,9 @@
 @source "../../../../../node_modules/streamdown/dist/*.js";
 
 /* Brand type stack (fonts load in modules/common/layout/base.tsx).
-   IBM Plex Sans Arabic leads and covers Arabic glyphs; Commissioner is the
-   Latin face. English pages lead with Commissioner and keep Plex for any
-   Arabic text.
+   One stack for both languages (BRAND §4.2): Commissioner is Latin only, so
+   it draws Latin text and every number, and Arabic letters fall through to
+   IBM Plex Sans Arabic.
 
    The real faces are named first, before the next/font variables: each
    variable is '"Face", "Face Fallback"', and the generated fallback is
@@ -16,8 +16,8 @@
    variables stay after the names as the metric-adjusted fallbacks. */
 html {
   --font-sans:
-    "IBM Plex Sans Arabic", "Commissioner", "System Arabic", var(--font-arabic),
-    var(--font-latin), ui-sans-serif, system-ui, sans-serif;
+    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 /* Arabic text on any page, first visit included. Plex loads
    with `optional`, so a first visit keeps the fallback, and the generated
@@ -31,11 +31,6 @@ html {
     local("Noto Sans Arabic"), local("Tahoma");
   unicode-range:
     U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
-}
-html:not(:lang(ar)) {
-  --font-sans:
-    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
-    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Landing motion (#271). One easing (--ease-baynun) and one rise distance
@@ -243,8 +238,8 @@ html:root[data-theme] {
   --c15t-switch-track-active: var(--primary);
   --c15t-switch-thumb: var(--background);
   --c15t-font-family: var(--font-sans);
-  --c15t-radius-sm: calc(var(--radius) - 4px);
-  --c15t-radius-md: calc(var(--radius) - 2px);
+  --c15t-radius-sm: min(var(--radius), 4px);
+  --c15t-radius-md: var(--radius);
   --c15t-radius-lg: var(--radius);
 
   --legal-links-color: var(--primary);

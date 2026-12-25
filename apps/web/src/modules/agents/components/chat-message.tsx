@@ -21,7 +21,7 @@ export function ChatMessage({
       {markdown ? (
         <SafeMarkdown
           streaming={streaming}
-          className={props.compact ? "text-sm" : undefined}
+          className={props.compact ? "text-base" : undefined}
         >
           {props.text}
         </SafeMarkdown>
