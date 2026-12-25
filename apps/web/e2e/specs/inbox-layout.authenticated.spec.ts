@@ -522,7 +522,15 @@ test.describe("a refresh between press and release", () => {
   test.use({ hasTouch: true });
 
   for (const pointer of ["finger", "rested mouse"] as const) {
-    test(`opens the row the ${pointer} pressed`, async ({ page, context }) => {
+    test(`opens the row the ${pointer} pressed`, async ({
+      page,
+      context,
+      browserName,
+    }) => {
+      test.skip(
+        pointer === "finger" && browserName !== "chromium",
+        "Only Chromium can hold a real finger down (CDP); Playwright's own touchscreen can only tap.",
+      );
       test.setTimeout(120_000);
       await page.setViewportSize(DESKTOP);
       await withWorkspace(page, "press", async ({ id, agentId, routes }) => {
@@ -553,8 +561,9 @@ test.describe("a refresh between press and release", () => {
         });
         await arrival.opened;
 
-        const touch = await context.newCDPSession(page);
-        if (pointer === "finger") {
+        const touch =
+          pointer === "finger" ? await context.newCDPSession(page) : null;
+        if (touch) {
           await touch.send("Input.dispatchTouchEvent", {
             type: "touchStart",
             touchPoints: [point],
@@ -568,7 +577,7 @@ test.describe("a refresh between press and release", () => {
             .filter({ hasText: "Huda Customer" })
             .or(page.getByRole("button", { name: /^A customer is waiting/ })),
         ).toBeVisible();
-        if (pointer === "finger") {
+        if (touch) {
           await touch.send("Input.dispatchTouchEvent", {
             type: "touchEnd",
             touchPoints: [],
