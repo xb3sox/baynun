@@ -658,6 +658,23 @@ describe("missions of a merged contact", () => {
     ]);
   });
 
+  it("ends a shared follow-up when the kept contact has another open", async () => {
+    const { source, kept } = await twoChats();
+    const own = await addMission("telegram", [kept]);
+    await pass();
+    const shared = await addMission("telegram", [source, kept]);
+    await pass();
+
+    await merge(kept, source);
+
+    expect(await missionRows(own)).toMatchObject([
+      { contactId: kept, status: "awaiting_approval" },
+    ]);
+    expect(await missionRows(shared)).toMatchObject([
+      { contactId: kept, status: "skipped", statusReason: "in_other_mission" },
+    ]);
+  });
+
   it.each(["no_phone", "not_reachable", "in_other_mission"])(
     "goes on with an open follow-up when the other contact was skipped (%s)",
     async (statusReason) => {
