@@ -23,14 +23,14 @@ interface InvitationEmail {
 /**
  * The workspace invitation link. It carries the invite token (#1030), so it
  * is built from the configured app URL and not from the request; without that
- * setting it is the link of the request, with no token.
+ * setting it is on the origin of the request, with no token.
  */
 const getInvitationUrl = (
   { id, email }: InvitationEmail,
   request: Request | undefined,
 ) => {
   const appUrl = process.env.URL?.trim();
-  const url = appUrl ? new URL("/auth/join", appUrl) : getUrl({ request });
+  const url = new URL("/auth/join", appUrl || getUrl({ request }));
   if (appUrl)
     url.searchParams.set(INVITE_TOKEN_PARAM, createInviteToken(email));
   url.searchParams.set("invitationId", id);
