@@ -3,12 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CLAIM_PATTERNS, claims } from "~/config/claims";
 
-import {
-  CAUTIOUS_FAQ_ITEMS,
-  FAQ_ITEMS,
-  faqAnswerKey,
-  toPlainAnswer,
-} from "./faq-items";
+import { FAQ_ITEMS, faqAnswerKey, toPlainAnswer } from "./faq-items";
 
 interface Marketing {
   landing: { faq: { items: Record<string, { q: string; a: string }> } };
@@ -52,9 +47,8 @@ describe("landing FAQ", () => {
     expect(CLAIMS.some((claim) => claim.test(sentence))).toBe(true);
   });
 
-  it("has 13 unique questions", () => {
-    expect(FAQ_ITEMS).toHaveLength(13);
-    expect(new Set(FAQ_ITEMS).size).toBe(FAQ_ITEMS.length);
+  it("asks the four approved questions, in order (BRAND, #1057)", () => {
+    expect(FAQ_ITEMS).toEqual(["handoff", "booking", "wrong", "whatsapp"]);
   });
 
   it("whatsapp answer follows whatsappLive", () => {
@@ -77,8 +71,8 @@ describe("landing FAQ", () => {
       }
     });
 
-    it("keeps PDPL and residency answers cautious", () => {
-      for (const item of CAUTIOUS_FAQ_ITEMS) {
+    it("claims no PDPL review or data residency in any answer", () => {
+      for (const item of FAQ_ITEMS) {
         const text = `${items[item]!.q} ${toPlainAnswer(items[item]!.a)}`;
         for (const claim of CLAIMS) expect(text).not.toMatch(claim);
       }

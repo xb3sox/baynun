@@ -1,0 +1,654 @@
+/*
+ * The inbox, drawn for the landing (docs/launch/directions/a/inbox.html).
+ * The line in it is the shared one (styles/evidence.css, place "inbox"), so
+ * the record column follows its widths: 316 px, 280 below 1240, and under the
+ * message below 1024.
+ */
+.show {
+  --wide: max(40px, calc((100vw - 1440px) / 2));
+  padding: 52px var(--wide) 64px;
+  background: var(--stage-indigo);
+  color: var(--stage-indigo-ink);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 32px;
+  margin-block-end: 26px;
+}
+
+.app {
+  --record: 316px;
+  --pad: 24px;
+  position: relative;
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) / 204px 328px minmax(0, 1fr);
+  overflow: clip;
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 40px;
+  padding-inline: 16px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.main {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding-inline: 7px;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  block-size: 40px;
+  padding-inline: 10px;
+  overflow: hidden;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  white-space: nowrap;
+}
+
+.field > svg {
+  flex: none;
+}
+
+.bar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 20px 12px;
+  border-block-end: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.menu {
+  display: none;
+  margin-inline: 8px 12px;
+}
+
+.shop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 74px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+
+.find {
+  inline-size: 320px;
+  margin-inline: auto 8px;
+  color: var(--muted-foreground);
+}
+
+.nav {
+  padding: 14px 12px;
+  border-inline-end: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.nav p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 40px;
+  padding-inline: 10px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.nav .end {
+  margin-inline-start: auto;
+}
+
+.nav .sub {
+  min-block-size: 34px;
+  padding-inline-start: 40px;
+  font-size: 0.9375rem;
+}
+
+.nav .sub + p:not(.sub) {
+  margin-block-start: 8px;
+}
+
+.nav .current {
+  background: var(--secondary);
+  font-weight: 600;
+}
+
+/* The list never sets the height: the conversation does. */
+.list {
+  block-size: 0;
+  min-block-size: 100%;
+  overflow: clip;
+  border-inline-end: 1px solid var(--border);
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  block-size: 64px;
+  padding-inline: 20px;
+  font-weight: 500;
+}
+
+.listHead b {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 0 12px 14px;
+  border-block-end: 1px solid var(--border);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 11px 20px;
+  border-block-end: 1px solid var(--border);
+}
+
+.row b {
+  font-weight: 500;
+}
+
+.when {
+  justify-self: end;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.preview {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.by {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.waits {
+  padding-block: 13px;
+  background: var(--warning-tint);
+}
+
+.waits::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 4px;
+  background: var(--warning);
+}
+
+.waits b {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.waits .when {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.waits .preview {
+  grid-column: 1 / -1;
+  color: var(--foreground);
+}
+
+.waits .by {
+  justify-self: start;
+  margin-block-start: 4px;
+  color: var(--warning);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.open {
+  background: var(--accent);
+}
+
+.talk {
+  display: grid;
+  grid-template: 64px minmax(0, 1fr) auto / minmax(0, 1fr) var(--record);
+  min-inline-size: 0;
+}
+
+.about {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  padding-inline: var(--pad) 16px;
+  border-block-end: 1px solid var(--border);
+}
+
+.back {
+  display: none;
+  flex: none;
+  margin-inline: 8px;
+}
+
+.name {
+  margin-inline-end: auto;
+}
+
+.name p {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.name p:first-child {
+  gap: 8px;
+}
+
+.name b {
+  color: var(--foreground);
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+
+.thread {
+  position: relative;
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 13px;
+  padding-block: 14px 18px;
+  overflow: clip;
+}
+
+/* The record column runs the height of the thread. */
+.thread::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--record);
+  border-inline-start: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.message {
+  position: relative;
+  margin-inline-end: var(--record);
+  padding-inline: var(--pad);
+}
+
+.message > p:last-child:not(:first-child) {
+  max-inline-size: 27em;
+  padding: 8px 18px 9px;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.reply {
+  align-self: flex-end;
+}
+
+.sender {
+  margin-block-end: 3px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.sender bdi {
+  margin-inline-start: 6px;
+}
+
+.joined {
+  position: relative;
+  padding-inline-start: var(--pad);
+}
+
+.joined .label {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.facts {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 16px;
+  inset-inline-end: 0;
+  inline-size: var(--record);
+  padding-inline: 24px 16px;
+  font-size: 0.9375rem;
+}
+
+.facts b {
+  display: block;
+  margin-block-end: 6px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.facts p {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  align-items: center;
+  justify-items: start;
+  min-block-size: 28px;
+}
+
+.facts p > span:first-child {
+  color: var(--muted-foreground);
+}
+
+.facts div {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.facts .button {
+  min-block-size: 36px;
+  padding-inline: 12px;
+}
+
+.stop {
+  color: var(--warning);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.note {
+  border: 1px dashed var(--warning);
+  border-radius: var(--radius);
+  background: var(--warning-tint);
+}
+
+.write {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px var(--pad) 16px;
+  border-block-start: 1px solid var(--border);
+}
+
+.modes {
+  display: flex;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.modes span {
+  padding: 3px 10px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.modes span:first-child {
+  background: var(--secondary);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.hint {
+  justify-self: end;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-wrap: balance;
+}
+
+.box {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px;
+  padding-inline-start: 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+}
+
+.rate {
+  padding: 14px 24px;
+  border-block-start: 1px solid var(--border);
+  border-inline-start: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+.rate div {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.rate .button {
+  flex: 1;
+}
+
+/* The product drops its side menu before it squeezes the conversation. */
+@media (width < 1430px) {
+  .app {
+    grid-template-columns: 296px minmax(0, 1fr);
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .menu {
+    display: block;
+  }
+
+  .bar {
+    padding-inline-start: 8px;
+  }
+
+  .shop {
+    margin-inline-start: 8px;
+  }
+}
+
+@media (width < 1280px) {
+  .app {
+    --pad: 20px;
+  }
+
+  .wide,
+  .hint:lang(en) {
+    display: none;
+  }
+}
+
+@media (width < 1240px) {
+  .app {
+    --record: 280px;
+  }
+}
+
+@media (width < 1100px) {
+  .app {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hint {
+    display: none;
+  }
+}
+
+/* The record sits under her message, as in the inbox itself. */
+@media (width < 1024px) {
+  .app {
+    --record: 0px;
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .talk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .thread::before,
+  .facts,
+  .rate {
+    display: none;
+  }
+
+  .joined {
+    padding-inline-end: var(--pad);
+  }
+}
+
+@media (width < 940px) {
+  .show {
+    padding-block: 40px 48px;
+  }
+
+  .app {
+    --pad: 16px;
+  }
+
+  .find {
+    inline-size: 220px;
+  }
+}
+
+/* A phone shows the open conversation alone. */
+@media (width < 768px) {
+  .show {
+    padding: 32px 10px;
+  }
+
+  .head {
+    margin-block-end: 20px;
+    padding-inline: 10px;
+  }
+
+  .app {
+    display: block;
+  }
+
+  .bar,
+  .list {
+    display: none;
+  }
+
+  .back {
+    display: block;
+  }
+
+  .about {
+    gap: 4px;
+    block-size: 64px;
+    padding-inline: 2px;
+  }
+
+  .thread {
+    gap: 10px;
+    padding-block: 12px 14px;
+  }
+
+  .message > p:last-child:not(:first-child) {
+    padding-inline: 15px;
+    font-size: 1rem;
+  }
+
+  .modes span {
+    padding-block: 9px;
+  }
+
+  .write {
+    gap: 6px 8px;
+    padding-block: 8px 12px;
+  }
+}
+
+@media (width < 360px) {
+  .since {
+    display: none;
+  }
+
+  .about .button {
+    padding-inline: 8px;
+  }
+
+  .write {
+    column-gap: 0;
+  }
+
+  .box .button {
+    padding-inline: 10px;
+  }
+
+  .about > .tool:last-child {
+    display: none;
+  }
+}
