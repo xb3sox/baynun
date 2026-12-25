@@ -6,7 +6,7 @@ Purpose: the state of the launch, in one place, so a fresh session can continue.
 
 ## 1. Readiness
 
-"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. One small layout fix came after it ([#1165](https://github.com/xb3sox/baynun/pull/1165)). Overall: **no-go today**. What is left needs the owner: the AI key, accounts and hosting, legal text and the first live payment.
+"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. Two changes came after it: a small layout fix ([#1165](https://github.com/xb3sox/baynun/pull/1165)) and the switch to GPT-6 Luna ([#1166](https://github.com/xb3sox/baynun/pull/1166)), which had its own review. Overall: **no-go today**. What is left needs the owner: the AI key, accounts and hosting, legal text and the first live payment.
 
 | Area                     | Before | Now | What still holds it back                                                                                                                                                                                                                                                    |
 | ------------------------ | ------ | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ The example names and messages in the inbox mockups are invented and are not fin
 
 P0 = unsafe, data loss, or a core flow broken. P1 = blocks launch (in the Next milestone: first after launch).
 
-This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1, 3 to 8, and 10 to 12. Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
+This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1 to 8, and 10 to 12. Item 2 still needs the production key and a decision on two quality floors ([#136](https://github.com/xb3sox/baynun/issues/136)). Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
 
 | #   | Problem                                                                                                                                     | Level | How we know                                                                                                    | Fix                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -279,7 +279,7 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 
 As of 2026-12-26. Live status is in the issues and the board.
 
-**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `be15a6b1`, with GPT-6 Luna as the default model, these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51854598457), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51854603087), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51854607486) and [images](https://github.com/xb3sox/baynun/actions/runs/51854611640). Only this file changed after that commit.
+**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `be15a6b1`, with GPT-6 Luna as the default model, these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51854598457), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51854603087), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51854607486) and [images](https://github.com/xb3sox/baynun/actions/runs/51854611640). Only docs changed after that commit.
 
 **Waiting for the owner:**
 
