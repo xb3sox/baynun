@@ -173,6 +173,8 @@ pnpm -F @workspace/db db:status   # "(none)" under "Pending migrations:", then "
 
 ### G30 Sign-up is invite-only
 
+A new database has no admin to send invitations: create the [first admin](#first-admin) first.
+
 Once, before production sign-up opens (#1030). Accounts with a password and an unconfirmed email from before password sign-up needed the invitation link should not stay. Production is expected to have none. In the Supabase SQL editor:
 
 ```sql
@@ -188,6 +190,46 @@ order by u.created_at;
 
 - **No rows:** record the result as the evidence.
 - **Rows:** show the list to the owner. Remove an account only with the owner's approval, after a backup, by its id: `delete from "user" where id = '<id>' and not email_verified;`. Then run the check again.
+
+### First admin
+
+Once, on a new production database (#1139). Sign-up needs an invitation, invitations come from an admin, and a new database has no admin. Owner only. Needs working email. Use your own work address, in lowercase, in every step.
+
+1. Invite yourself, in the Supabase SQL editor:
+
+   ```sql
+   insert into waitlist_entry
+     (id, email, store_url, platform, locale, consented_at, confirmed_at, invited_at)
+   values
+     (gen_random_uuid()::text, '<you@example.com>', 'https://<domain>', 'other', 'ar', now(), now(), now());
+   ```
+
+2. Ask for a sign-in link. The form for it is off by default, but the server accepts the request:
+
+   ```bash
+   curl -X POST https://<domain>/api/auth/sign-in/magic-link \
+     -H "content-type: application/json" -H "origin: https://<domain>" \
+     -d '{"email":"<you@example.com>","callbackURL":"/dashboard"}'
+   ```
+
+3. Open the link in the email. It creates your account, with the email confirmed.
+4. Make that account an admin. It must answer with one row:
+
+   ```sql
+   update "user" set role = 'admin'
+   where email = '<you@example.com>' and email_verified
+   returning email, role;
+   ```
+
+5. Sign out: the old session does not have the role. On the sign-in page choose **Forgot password**, set a password from the email, and sign in.
+6. Open `/admin`, then turn on two-factor sign-in in your account settings.
+7. Remove your invitation, so it cannot be used again: `delete from waitlist_entry where email = '<you@example.com>';`
+
+**Check:** ask for a sign-in link for an address nobody invited and open it. The address bar shows `SIGNUP_INVITE_REQUIRED`, and `select email, role from "user";` lists only you.
+
+From here, invite stores in **Admin → Waitlist**. Make another admin the same way as in step 4, after that person has an account.
+
+Run on 2026-12-25 on an empty local database, with invite-only on and a local mail catcher. Not run on Supabase or Vercel, and step 6's two-factor part was not run.
 
 ### Postgres backup and restore drill
 
