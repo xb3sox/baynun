@@ -64,6 +64,12 @@ export function sameMissionTarget(channel: MissionChannel, targetId: string) {
 
 /** A reply is judged this long after it arrives (the AI answers first). */
 export const REPLY_SETTLE_MS = 2 * 60_000;
+/**
+ * A reply that came after its mission ended is read before another mission
+ * writes to the person (#1120). Older ones are not, or the first missions
+ * after the release would pay a model call for every past contact.
+ */
+export const LATE_REPLIES_SINCE = new Date("2026-12-25T00:00:00Z");
 const LIST_LIMIT = 100;
 const CONTACTS_LIMIT = 200;
 

@@ -9,6 +9,8 @@
  * 2. claims due contacts (`next_action_at <= now`) with SKIP LOCKED and a
  *    short lease, and for each one, in order:
  *    - opted out on the number -> `opted_out` (the outbox checks again);
+ *    - a reply that came after an earlier mission here ended (#1120) -> the
+ *      model reads it before the first message, for a no or a stop only;
  *    - a customer reply the model has not judged -> the model judges it
  *      against the goal: `goal_reached`, `declined`, `opted_out` (an
  *      explicit request to stop all messages, recorded as a WhatsApp
@@ -53,6 +55,7 @@ import {
   isNull,
   lte,
   max,
+  ne,
   sql,
 } from "@workspace/db";
 import {
@@ -100,8 +103,10 @@ import { isMissionsEnabled } from "./enabled";
 import { nextSendTime } from "./quiet-hours";
 import { MISSION_SEND_BY_MS } from "./send-guard";
 import {
+  LATE_REPLIES_SINCE,
   missionTargetId,
   recallMissionSends,
+  sameMissionTarget,
   stopOpenContacts,
 } from "./service";
 
@@ -472,6 +477,14 @@ async function startNextMission(
         : reachableSql(row, sql`${contact.id}`),
       contactFilterSql(row.workspaceId, segment.filter),
     );
+    // Up to where the person's replies here were read: a reply that came after
+    // an earlier mission ended is judged before this one writes (#1120).
+    const readUntil = sql`coalesce((
+      select case when bool_or(mc3.attempts > 0) then greatest(max(mc3.evaluated_at), ${utc(LATE_REPLIES_SINCE)}) end
+      from ${missionContact} mc3
+      join ${mission} m3 on m3.id = mc3.mission_id
+      where mc3.workspace_id = ${row.workspaceId} and mc3.contact_id = ${contact.id}
+        and ${sameTargetSql("m3", row)}), ${utc(now)})`;
     const inserted = await tx.execute<{ status: string }>(sql`
       insert into ${missionContact} (id, workspace_id, mission_id, contact_id, status, status_reason, next_action_at, evaluated_at, completed_at)
       select replace(gen_random_uuid()::text, '-', ''), ${row.workspaceId}, ${row.id}, ${contact.id},
@@ -481,7 +494,7 @@ async function startNextMission(
         case when ${optedOut} then 'contact_opted_out'
           when ${declined} then 'contact_declined'
           when ${busy} then 'in_other_mission' end,
-        ${utc(now)}, ${utc(now)},
+        ${utc(now)}, ${readUntil},
         case when ${optedOut} or ${declined} or ${busy} then ${utc(now)} end
       from ${contact}
       where ${members}
@@ -596,12 +609,16 @@ async function updateClaimed(
   return updated.length > 0;
 }
 
-/** A final status; the contact's sends still in the outbox are withdrawn. */
+/**
+ * A final status; the contact's sends still in the outbox are withdrawn.
+ * `readUntil`: the replies that ended it, so no later mission reads them again.
+ */
 async function finish(
   row: ContactRow,
   now: Date,
   status: ContactRow["status"],
   reason: string | null = null,
+  readUntil: Date | null = row.evaluatedAt,
 ): Promise<ContactOutcome> {
   await db.transaction(async (tx) => {
     const ended = await updateClaimed(
@@ -612,6 +629,7 @@ async function finish(
         draftKind: null,
         draftText: null,
         draftApproved: false,
+        evaluatedAt: readUntil,
         completedAt: now,
       },
       tx,
@@ -746,12 +764,28 @@ async function processContact(
           optedOut: true,
           source: { kind: "keyword", keyword: normalizeKeyword(stop.content) },
         });
-        return finish(row, now, "opted_out", "contact_opted_out");
+        return finish(
+          row,
+          now,
+          "opted_out",
+          "contact_opted_out",
+          activity.lastInboundAt,
+        );
       }
     }
     const verdicts: Verdict[] = [];
     for (const key of unjudged) {
-      verdicts.push(await judgeReply(row, parent, key, agentId, ctx));
+      const at = activity.inboundAt.get(key);
+      const isLate = at && parent.startedAt && at <= parent.startedAt;
+      const goal = isLate ? await earlierGoal(parent, row.contactId) : null;
+      const read = goal === null ? parent : { ...parent, goal };
+      const result = await judgeReply(row, read, key, agentId, ctx);
+      // Written before this mission: only a no counts, never its goal.
+      verdicts.push(
+        isLate && result.verdict === "reached"
+          ? { ...result, verdict: "open" }
+          : result,
+      );
     }
     const { verdict: judged, reply } = strongest(verdicts);
     if (judged === "deferred") {
@@ -771,8 +805,12 @@ async function processContact(
       });
       return "failed";
     }
-    if (judged === "reached") return finish(row, now, "goal_reached");
-    if (judged === "declined") return finish(row, now, "declined");
+    if (judged === "reached") {
+      return finish(row, now, "goal_reached", null, activity.lastInboundAt);
+    }
+    if (judged === "declined") {
+      return finish(row, now, "declined", null, activity.lastInboundAt);
+    }
     if (judged === "opt_out") {
       // An explicit "stop messaging me" blocks campaigns too, stamped with
       // the judged message's own time: a START at or after it wins. Other
@@ -799,7 +837,13 @@ async function processContact(
           source: { kind: "mission", missionId: row.missionId },
         });
       }
-      return finish(row, now, "opted_out", "contact_opted_out");
+      return finish(
+        row,
+        now,
+        "opted_out",
+        "contact_opted_out",
+        activity.lastInboundAt,
+      );
     }
     const quietSince = activity.lastMessageAt ?? activity.lastInboundAt;
     await updateClaimed(row, {
@@ -913,6 +957,26 @@ async function processContact(
   return target.channel === "whatsapp"
     ? sendFollowUp(row, parent, target.conn, target.template, kind, text, ctx)
     : sendInThread(row, parent, target.conversationId, text, ctx);
+}
+
+/** What the last other mission that wrote to the contact here asked for. */
+async function earlierGoal(parent: MissionRow, contactId: string) {
+  const [earlier] = await db
+    .select({ goal: mission.goal })
+    .from(missionContact)
+    .innerJoin(mission, eq(mission.id, missionContact.missionId))
+    .where(
+      and(
+        eq(missionContact.workspaceId, parent.workspaceId),
+        eq(missionContact.contactId, contactId),
+        gt(missionContact.attempts, 0),
+        ne(mission.id, parent.id),
+        sameMissionTarget(parent.channel, missionTargetId(parent)),
+      ),
+    )
+    .orderBy(sql`${missionContact.lastSentAt} desc nulls last`)
+    .limit(1);
+  return earlier?.goal ?? null;
 }
 
 /** Whether a free-form message may go out (WhatsApp, Meta: 24h window). */
