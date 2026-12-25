@@ -322,7 +322,7 @@
     "bhRemoveWindow": "Remove window",
     "bhClosed": "Closed",
     "bhAway": "Away message",
-    "bhAwayPh": "We're outside business hours right now — leave your message and we'll reply as soon as we're back.",
+    "bhAwayPh": "We're outside business hours right now — leave your message and we'll reply to you.",
     "bhAwayHint": "Sent instead of the agent's reply when a customer writes outside hours — leave empty for the default message",
     "bhTzNote": "Times follow your workspace timezone",
     "bhIncomplete": "Complete both opening and closing times, or remove the window",

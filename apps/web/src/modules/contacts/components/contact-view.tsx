@@ -711,15 +711,17 @@ function ConversationsCard({
                   <span className="min-w-0 flex-1 basis-40 truncate">
                     {row.title || t("contacts.detail.untitled")}
                   </span>
-                  <Badge variant="outline">
-                    {t(`contacts.conversationStatus.${row.status}`)}
-                  </Badge>
-                  <time
-                    dateTime={row.lastMessageAt}
-                    className="text-muted-foreground shrink-0 text-xs"
-                  >
-                    {formatRelativeTime(row.lastMessageAt, i18n.language)}
-                  </time>
+                  <span className="ms-auto flex items-center gap-2">
+                    <Badge variant="outline">
+                      {t(`contacts.conversationStatus.${row.status}`)}
+                    </Badge>
+                    <time
+                      dateTime={row.lastMessageAt}
+                      className="text-muted-foreground shrink-0 text-xs"
+                    >
+                      {formatRelativeTime(row.lastMessageAt, i18n.language)}
+                    </time>
+                  </span>
                 </Link>
               </li>
             ))}

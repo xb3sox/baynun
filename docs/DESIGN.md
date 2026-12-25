@@ -197,7 +197,7 @@ Not in the component. The landing page draws the first three for itself, in
   is in the menu. Their icons show from 1536 px; the main one also from 640 to 1023 px. The
   record column (316 px) is inline from 1440 px, a sheet below.
 - **Waiting state in the header:** below 1440 px the words have their own line and the time
-  is beside the name; from 1440 px they share the line. Labels show from 1280 px. The words
+  is beside the name; from 1440 px they share the line. Labels show from 1440 px. The words
   keep 16 px or more to spare with text 10% wider, because fonts differ between systems.
 - **Phone:** an open conversation hides the dashboard's top bar, so messages get at least
   60% of the screen. The same test thread shows 5 whole messages at 390 px (2 before) and

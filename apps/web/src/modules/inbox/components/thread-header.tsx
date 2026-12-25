@@ -171,7 +171,7 @@ export function ThreadHeader({
               key={label.id}
               name={label.name}
               color={label.color}
-              className="shrink-0 max-xl:hidden"
+              className="shrink-0 max-[90rem]:hidden"
             />
           ))}
           {/* Beside the name, so the waiting state has a line of its own. */}

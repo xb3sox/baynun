@@ -104,7 +104,7 @@
       "leads": "Leads captured",
       "appointments": "Appointment requests",
       "unanswered": "Questions it could not answer",
-      "unansweredShare": "{{percent}} of AI replies",
+      "unansweredShare": "{{percent}} of the agent's replies",
       "aiReplies": "AI credits this month",
       "aiRepliesValue": "{{used}} of {{limit}}",
       "aiRepliesNote": "Each reply uses at least one credit, including Playground replies. Larger models use more. Credits reset on the first of each month at midnight UTC.",
@@ -731,7 +731,7 @@
     },
     "flows": {
       "title": "Flows",
-      "description": "Guided conversations with buttons and questions. When a flow's trigger matches, it answers before the AI, on the widget, the hosted page and WhatsApp. Saved changes are a draft: publish the agent to make them live.",
+      "description": "Guided conversations with buttons and questions. When a flow's trigger matches, it answers before the agent, on the widget, the hosted page and WhatsApp. Saved changes are a draft: publish the agent to make them live.",
       "loadError": "Could not load flows.",
       "readOnly": "Only members who can edit agents can change flows.",
       "draftBanner": "Flow changes are saved as a draft. Publish the agent to make them live.",
@@ -4083,7 +4083,7 @@
       "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
       "events": {
         "legend": "Events to send",
-        "message_created": "New AI reply",
+        "message_created": "New agent reply",
         "conversation_created": "New conversation",
         "conversation_handed_off": "A conversation needs a person",
         "conversation_resolved": "Conversation resolved",

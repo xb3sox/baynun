@@ -189,11 +189,6 @@ const CUSTOMER_INPUT = "Matches what customers write; never shown";
 /** Exceptions in code: one word group in one file. `reason` is one line. */
 export const ALLOWED_CODE = [
   {
-    file: "apps/web/scripts/record-product-video.ts",
-    banned: "المساعد",
-    reason: "The agent's name in the recorded product video",
-  },
-  {
     file: "apps/web/src/modules/agents/evals/lib/evals-api.ts",
     banned: "dialect",
     reason: "Customers' messages in the ready-made test scenarios",
