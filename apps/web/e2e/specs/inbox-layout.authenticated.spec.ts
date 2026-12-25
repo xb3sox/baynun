@@ -16,6 +16,10 @@ import { MATRIX_LOCALES } from "../routes";
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 
+/** The loaded header or its skeleton, not the copy React streams in hidden. */
+const threadHeader = (page: Page) =>
+  page.locator("[data-inbox-root] section header").filter({ visible: true });
+
 /** The part of the message area that is really on screen. */
 const visibleMessageHeight = (page: Page) =>
   page.getByRole("log").evaluate((log) => {
@@ -75,6 +79,15 @@ const whileMoving = async (
       { timeout: 45_000, intervals: [500] },
     )
     .toBe(true);
+};
+
+/** A promise that `open` resolves. */
+const gate = () => {
+  let resolve: (() => void) | undefined;
+  const opened = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { opened, open: () => resolve?.() };
 };
 
 const newCustomer = (workspaceId: string, agentId: string) =>
@@ -343,7 +356,7 @@ test("the header is one row at every width, with a very long name", async ({
     });
     for (const conversationId of [longName, longest]) {
       await page.goto(localized(routes.inbox.conversation(conversationId)));
-      const header = page.locator("[data-inbox-root] section header");
+      const header = threadHeader(page);
       for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 844 });
         await expect(header).toHaveCSS("height", "64px");
@@ -452,7 +465,7 @@ test("waiting customers come first, and no row moves under the pointer", async (
 
 // What a teammate leaves behind must not hide who waits: the pointer on the
 // row they clicked, or the focus on the row they reached with the keyboard.
-for (const left of ["pointer", "keyboard focus"] as const) {
+for (const left of ["pointer", "resting mouse", "keyboard focus"] as const) {
   test(`a new waiting customer shows with the ${left} left on a row`, async ({
     page,
   }) => {
@@ -468,6 +481,8 @@ for (const left of ["pointer", "keyboard focus"] as const) {
       if (left === "pointer") {
         await rows.nth(2).click();
         await expect(page.getByRole("log")).toBeVisible();
+      } else if (left === "resting mouse") {
+        await rows.nth(2).hover();
       } else {
         await rows.nth(1).focus();
         await page.keyboard.press("ArrowDown");
@@ -489,6 +504,96 @@ for (const left of ["pointer", "keyboard focus"] as const) {
     });
   });
 }
+
+test.describe("a refresh between press and release", () => {
+  test.use({ hasTouch: true });
+
+  for (const pointer of ["finger", "rested mouse"] as const) {
+    test(`opens the row the ${pointer} pressed`, async ({ page, context }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(DESKTOP);
+      await withWorkspace(page, "press", async ({ id, agentId, routes }) => {
+        await seedInboxQueue({ workspaceId: id, agentId });
+        await page.goto(localized(routes.inbox.index));
+        const list = page.getByRole("list", { name: "Conversations" });
+        const rows = list.getByRole("link");
+        await expect(rows).toHaveCount(4, { timeout: 20_000 });
+        const pressed = rows.filter({ hasText: "Lina Haddad" });
+        const pressedId = await pressed.getAttribute("data-conversation-id");
+        const { x, y, width, height } = (await pressed.boundingBox())!;
+        const point = { x: x + width / 2, y: y + height / 2 };
+        if (pointer === "rested mouse") {
+          await page.mouse.move(point.x, point.y);
+          // Longer than rows keep their place after the last move.
+          await page.waitForTimeout(6000);
+        }
+
+        // The next refresh has a new waiting customer; it lands on demand.
+        await newCustomer(id, agentId);
+        const arrival = gate();
+        const answer = gate();
+        await page.route(/\/inbox\/conversations\?/, async (route) => {
+          const response = await route.fetch();
+          arrival.open();
+          await answer.opened;
+          await route.fulfill({ response });
+        });
+        await arrival.opened;
+
+        const touch = await context.newCDPSession(page);
+        if (pointer === "finger") {
+          await touch.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [point],
+          });
+        } else {
+          await page.mouse.down();
+        }
+        answer.open();
+        await expect(
+          rows
+            .filter({ hasText: "Huda Customer" })
+            .or(page.getByRole("button", { name: /^A customer is waiting/ })),
+        ).toBeVisible();
+        if (pointer === "finger") {
+          await touch.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        } else {
+          await page.mouse.up();
+        }
+        await expect(page).toHaveURL(new RegExp(`${pressedId}$`), {
+          timeout: 20_000,
+        });
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      });
+    });
+  }
+});
+
+test("the keyboard focus moves on when its row leaves the list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(DESKTOP);
+  await withWorkspace(page, "focus", async ({ id, agentId, routes }) => {
+    const { waiting } = await seedInboxQueue({ workspaceId: id, agentId });
+    await page.goto(localized(routes.inbox.index));
+    const rows = page
+      .getByRole("list", { name: "Conversations" })
+      .getByRole("link");
+    await expect(rows).toHaveCount(4, { timeout: 20_000 });
+    await rows.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      page.locator(`[data-conversation-id="${waiting}"]`),
+    ).toBeFocused();
+    await postInbox(page, id, `conversations/${waiting}/resolve`, {}, 200);
+    await expect(rows).toHaveCount(3, { timeout: 40_000 });
+    await expect(rows.filter({ hasText: "Lina Haddad" })).toBeFocused();
+  });
+});
 
 test("while rows keep their place, the list says who waits and who left", async ({
   page,
@@ -588,7 +693,7 @@ for (const { locale } of MATRIX_LOCALES) {
         await page.goto(
           localized(routes.inbox.conversation(conversationId), locale),
         );
-        const header = page.locator("[data-inbox-root] section header");
+        const header = threadHeader(page);
         await expect(header).toBeVisible();
         for (const percent of [150, 200]) {
           await page.evaluate((size) => {
@@ -638,7 +743,7 @@ test("offline, the notice leaves the conversation's controls free", async ({
     const t = translator("en");
     const { longest } = await seedInboxQueue({ workspaceId: id, agentId });
     await page.goto(localized(routes.inbox.conversation(longest)));
-    const header = page.locator("[data-inbox-root] section header");
+    const header = threadHeader(page);
     await expect(header).toBeVisible();
     try {
       await context.setOffline(true);
