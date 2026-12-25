@@ -3180,7 +3180,8 @@
       "attempts": "Messages",
       "outcome": "Conversation outcome",
       "thread": "Conversation",
-      "openThread": "Open conversation"
+      "openThread": "Open conversation",
+      "judgeFailed": "The AI could not read a reply. Find the customer in the inbox to read it."
     },
     "contactStatus": {
       "active": "In progress",

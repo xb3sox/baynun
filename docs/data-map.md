@@ -182,8 +182,8 @@ Kept on purpose:
   decline (or a skip for one) wins, then any other end, then a follow-up still
   open, then any other skip. One follow-up goes on per number, bot or Page,
   and a reply not judged yet in any of the person's chats there is judged
-  before the next message. Campaign and call-campaign rows of the merged
-  contact are deleted.
+  before the next message, also when it came after its mission ended (#1120).
+  Campaign and call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message

@@ -2,7 +2,7 @@
  * Mission rows of two contacts that merge. A person who declined, opted out
  * or was stopped under one contact is not asked again under the other.
  */
-import { and, asc, eq, inArray, isNull, or, sql } from "@workspace/db";
+import { and, asc, eq, gt, inArray, isNull, or, sql } from "@workspace/db";
 import {
   conversation,
   message,
@@ -55,10 +55,9 @@ const latest = (a: Date | null, b: Date | null) =>
 const earliest = (dates: (Date | null)[]) =>
   dates.reduce((a, b) => (a && b ? (a < b ? a : b) : null));
 
-/** Open rows with a customer message newer than what was judged. */
+/** Rows with a customer message newer than what was judged. */
 async function rowsWithReply(tx: AuditTx, rows: MissionContactRow[]) {
-  const open = rows.filter(isOpen).map((row) => row.id);
-  if (open.length === 0) return new Set<string>();
+  if (rows.length === 0) return new Set<string>();
   const waiting = await tx
     .selectDistinct({ id: missionContact.id })
     .from(missionContact)
@@ -76,7 +75,10 @@ async function rowsWithReply(tx: AuditTx, rows: MissionContactRow[]) {
     .innerJoin(message, eq(message.conversationId, conversation.id))
     .where(
       and(
-        inArray(missionContact.id, open),
+        inArray(
+          missionContact.id,
+          rows.map((row) => row.id),
+        ),
         eq(message.senderType, "visitor"),
         or(
           isNull(missionContact.evaluatedAt),
@@ -85,6 +87,39 @@ async function rowsWithReply(tx: AuditTx, rows: MissionContactRow[]) {
       ),
     );
   return new Set(waiting.map((row) => row.id));
+}
+
+/**
+ * Up to where a new mission takes the person's replies on one number, bot or
+ * Page as read, given the rows there of the two contacts: the latest judged,
+ * unless a reply to one of them still waits (its mission had ended, #1120).
+ */
+function readUntil(
+  rows: MissionContactRow[],
+  waiting: ReadonlySet<string>,
+): { at: Date; isWaiting: boolean } | null {
+  const byContact = new Map<string, MissionContactRow[]>();
+  for (const row of rows.filter((one) => one.evaluatedAt)) {
+    byContact.set(row.contactId, [
+      ...(byContact.get(row.contactId) ?? []),
+      row,
+    ]);
+  }
+  const last = [...byContact.values()].map((own) => {
+    const newest = own.reduce((a, b) =>
+      a.evaluatedAt! >= b.evaluatedAt! ? a : b,
+    );
+    return {
+      at: newest.evaluatedAt!,
+      isWaiting: waiting.has(newest.id) && own.some((one) => one.attempts > 0),
+    };
+  });
+  const unread = last.filter((one) => one.isWaiting);
+  if (unread.length === 0) {
+    const at = last.reduce<Date | null>((a, b) => latest(a, b.at), null);
+    return at && { at, isWaiting: false };
+  }
+  return { at: earliest(unread.map((one) => one.at))!, isWaiting: true };
 }
 
 const NO_DRAFT = {
@@ -99,7 +134,8 @@ const NO_DRAFT = {
  * (see `PRECEDENCE`) with the messages of the two, and counts one contact
  * less. Of the follow-ups then open on one number, bot or Page, one goes on
  * (the target's own first), as when a mission starts. It takes over what the
- * others had not judged yet, so no reply is lost or waits longer.
+ * others had not judged yet, so no reply is lost or waits longer. A reply that
+ * came after a mission ended stays unread for the next one (#1120).
  */
 export async function moveMissionContacts(
   tx: AuditTx,
@@ -134,10 +170,11 @@ export async function moveMissionContacts(
     .where(ofBoth)
     .orderBy(asc(missionContact.id))
     .for("update");
-  const placeOf = new Map(
-    missions
-      .filter((row) => row.status === "running")
-      .map((row) => [row.id, `${row.channel}:${missionTargetId(row)}`]),
+  const targetOf = new Map(
+    missions.map((row) => [row.id, `${row.channel}:${missionTargetId(row)}`]),
+  );
+  const running = new Set(
+    missions.filter((row) => row.status === "running").map((row) => row.id),
   );
   const waiting = await rowsWithReply(tx, rows);
   const kept = new Map(
@@ -183,8 +220,8 @@ export async function moveMissionContacts(
     ...left.filter(wasOpenOnTarget),
     ...left.filter((one) => !wasOpenOnTarget(one)),
   ]) {
-    const place = placeOf.get(row.missionId);
-    if (!isOpen(row) || place === undefined) continue;
+    const place = targetOf.get(row.missionId);
+    if (!isOpen(row) || !running.has(row.missionId) || !place) continue;
     const other = goesOn.get(place);
     if (!other) {
       goesOn.set(place, row);
@@ -239,5 +276,47 @@ export async function moveMissionContacts(
           : {}),
       })
       .where(eq(missionContact.id, row.id));
+  }
+
+  // A reply that waits after its mission ended is read before the next
+  // message, by a mission still open here or by the next one.
+  for (const place of new Set(targetOf.values())) {
+    const here = (row: MissionContactRow) =>
+      targetOf.get(row.missionId) === place;
+    const read = readUntil(rows.filter(here), waiting);
+    if (!read) continue;
+    const goesOnHere = (row: MissionContactRow) =>
+      isOpen(row) && !ended.has(row.id);
+    const over = left.filter((row) => here(row) && !goesOnHere(row));
+    const open = left.filter((row) => here(row) && goesOnHere(row));
+    if (over.length > 0) {
+      await tx
+        .update(missionContact)
+        .set({ evaluatedAt: read.at })
+        .where(
+          inArray(
+            missionContact.id,
+            over.map((row) => row.id),
+          ),
+        );
+    }
+    if (read.isWaiting && open.length > 0) {
+      await tx
+        .update(missionContact)
+        .set({
+          evaluatedAt: read.at,
+          // Moved, as above: a pass that read the row before does not send.
+          nextActionAt: sql`${missionContact.nextActionAt} + interval '1 millisecond'`,
+        })
+        .where(
+          and(
+            inArray(
+              missionContact.id,
+              open.map((row) => row.id),
+            ),
+            gt(missionContact.evaluatedAt, read.at),
+          ),
+        );
+    }
   }
 }
