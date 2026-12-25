@@ -175,6 +175,8 @@ pnpm -F @workspace/db db:status   # "(none)" under "Pending migrations:", then "
 
 ### G30 Sign-up is invite-only
 
+A new database has no admin to send invitations: create the [first admin](#first-admin) first.
+
 Once, before production sign-up opens (#1030). Accounts with a password and an unconfirmed email from before password sign-up needed the invitation link should not stay. Production is expected to have none. In the Supabase SQL editor:
 
 ```sql
@@ -190,6 +192,46 @@ order by u.created_at;
 
 - **No rows:** record the result as the evidence.
 - **Rows:** show the list to the owner. Remove an account only with the owner's approval, after a backup, by its id: `delete from "user" where id = '<id>' and not email_verified;`. Then run the check again.
+
+### First admin
+
+Once, on a new production database (#1139). Sign-up needs an invitation, invitations come from an admin, and a new database has no admin. Owner only. Needs working email. Use your own work address, in lowercase, in every step.
+
+1. Invite yourself, in the Supabase SQL editor:
+
+   ```sql
+   insert into waitlist_entry
+     (id, email, store_url, platform, locale, consented_at, confirmed_at, invited_at)
+   values
+     (gen_random_uuid()::text, '<you@example.com>', 'https://<domain>', 'other', 'ar', now(), now(), now());
+   ```
+
+2. Ask for a sign-in link. The form for it is off by default, but the server accepts the request:
+
+   ```bash
+   curl -X POST https://<domain>/api/auth/sign-in/magic-link \
+     -H "content-type: application/json" -H "origin: https://<domain>" \
+     -d '{"email":"<you@example.com>","callbackURL":"/dashboard"}'
+   ```
+
+3. Open the link in the email within 5 minutes. It creates your account, with the email confirmed. If it shows an error, a mail scanner may have opened it first: go on to step 4. One row there means the account exists; no row means repeat step 2.
+4. Make that account an admin. It must answer with one row:
+
+   ```sql
+   update "user" set role = 'admin'
+   where email = '<you@example.com>' and email_verified
+   returning email, role;
+   ```
+
+5. Sign out if you are signed in: the old session can lack the role for up to 5 minutes. On the sign-in page choose **Forgot password**, set a password from the email, and sign in.
+6. Open `/admin`, then turn on two-factor sign-in under **Settings → Security**.
+7. Remove your invitation, so it cannot be used again: `delete from waitlist_entry where email = '<you@example.com>';`
+
+**Check:** run step 2 with an address nobody invited, adding `"errorCallbackURL":"/auth/error"` to the JSON, and open the link. The address bar shows `SIGNUP_INVITE_REQUIRED` (`INVALID_TOKEN` means a scanner opened it first), and `select email, role from "user";` lists only you.
+
+From here, invite stores in **Admin → Waitlist**. Make another admin the same way as in step 4, after that person has an account.
+
+Run on 2026-12-25 on an empty local database, with invite-only on and a local mail catcher. Not run: Supabase, Vercel, step 6's two-factor part, and the check with `errorCallbackURL` (it was run without it).
 
 ### Postgres backup and restore drill
 
@@ -389,9 +431,9 @@ G27 evidence for the scan path: the run link, the artifact, and the register com
 Releases and the one-step web rollback: [supabase-vercel.md](supabase-vercel.md#8-release-and-roll-back). Rehearse (G21) before the beta opens.
 
 1. **Web:** [`npx vercel rollback <address>`](https://vercel.com/docs/cli/rollback) (the release run's summary prints it; Hobby goes back one release only). Check `/api/health`, `/api/ready`, `/ar`. A rollback also brings back that build's old environment values. Then check Auto-assign Custom Production Domains is still off.
-2. **Worker (worker host):** run the image of the same earlier commit.
-3. **Database:** not rolled back.
-4. **Bad migration or corrupted data:** stop the worker and block web traffic (how, on Vercel: **Owner** to confirm in the rehearsal). Restore into a **new** Supabase project ([commands](../BACKUP_AND_RESTORE.md#4-restoration)) and, for files, a new bucket. Run `restore:check`. Point `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `S3_*` (Vercel and worker host) and the GitHub secret `PRODUCTION_DATABASE_URL_UNPOOLED` at the copy, then release again through the workflow. Keep the originals until the incident is closed; write the data loss in the incident note.
+2. **Worker (worker host):** stop the new one (`docker stop --time 45`), then run the image of the same earlier commit. Check that `docker ps` shows it healthy and, at least 6 minutes after stopping the new one, that `/api/worker-health` answers 200 (earlier, the stopped worker still counts). A release from before that check existed answers 404 (its web) or, after 5 minutes, 503 (its worker): silence the alert and watch the worker's log instead.
+3. **Database:** not rolled back. **Hold requests to erase a customer** until you are on the newer release again: an older one can leave part of their data behind where no later erase finds it.
+4. **Bad migration or corrupted data:** stop the worker and block web traffic (how, on Vercel: **Owner** to confirm in the rehearsal). Restore into a **new** Supabase project ([commands](../BACKUP_AND_RESTORE.md#4-restoration)) and, for files, a new bucket. Run `restore:check` and compare its row counts with the source. Before anything goes live, do the steps in [After the backup's moment](../BACKUP_AND_RESTORE.md#6-after-the-backups-moment). Point `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `S3_*` (Vercel and worker host) and the GitHub secret `PRODUCTION_DATABASE_URL_UNPOOLED` at the copy, then release again through the workflow. Keep the originals until the incident is closed; write the data loss in the incident note.
 5. Record the time in the G21 evidence.
 
 ## Later: Saudi host
