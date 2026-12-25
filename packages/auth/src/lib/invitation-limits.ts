@@ -81,6 +81,19 @@ export const cancelInvitationOverLimit = async ({
 };
 
 /**
+ * Sets each team's member count to its real number of members. Better Auth
+ * adds one per accepted invitation and counts a person twice when several
+ * accept at the same moment. The last accept to get here leaves it right.
+ */
+const recountTeams = (tx: Pick<typeof db, "update">, organizationId: string) =>
+  tx
+    .update(team)
+    .set({
+      memberCount: sql`(select count(*) from ${teamMember} where ${teamMember.teamId} = ${team.id})`,
+    })
+    .where(eq(team.organizationId, organizationId));
+
+/**
  * Takes back an accepted invitation when the workspace now has more members
  * than its plan allows: the invitation is open again. True when it did.
  */
@@ -94,7 +107,10 @@ export const undoMemberOverLimit = async ({
   const limit = await getOrganizationMembershipLimit(organizationId);
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, organizationId);
-    if ((await countMembers(organizationId, tx)) <= limit) return false;
+    if ((await countMembers(organizationId, tx)) <= limit) {
+      await recountTeams(tx, organizationId);
+      return false;
+    }
 
     await tx.delete(member).where(eq(member.id, id));
     await tx
@@ -120,23 +136,12 @@ export const undoMemberOverLimit = async ({
       .select({ id: team.id })
       .from(team)
       .where(eq(team.organizationId, organizationId));
-    const left = await tx
+    await tx
       .delete(teamMember)
       .where(
         and(eq(teamMember.userId, userId), inArray(teamMember.teamId, teams)),
-      )
-      .returning({ teamId: teamMember.teamId });
-    if (left.length > 0) {
-      await tx
-        .update(team)
-        .set({ memberCount: sql`greatest(${team.memberCount} - 1, 0)` })
-        .where(
-          inArray(
-            team.id,
-            left.map(({ teamId }) => teamId),
-          ),
-        );
-    }
+      );
+    await recountTeams(tx, organizationId);
     await tx
       .update(session)
       .set({ activeOrganizationId: null, activeTeamId: null })
