@@ -12,9 +12,9 @@ language.** Grammatical forms of the canonical term (possessives, bare,
 with/without article) are fine; synonyms are not.
 
 The drift guard: `pnpm i18n:check` (`tooling/scripts/src/i18n-check.mjs`, run
-by `pnpm lint`) fails on the confusable variants below, on dialect and on the
-banned English words, in the translations and in the replies written in code
-(`REPLY_FILES` in the script). When a banned word names a different concept in one string (e.g. a lead's
+by `pnpm lint`) fails on the confusable variants below and on dialect, in the
+translations and in the Arabic replies written in code (`REPLY_FILES` in the
+script). In the English translations it fails on the banned English words. When a banned word names a different concept in one string (e.g. a lead's
 employer), add that key to `ALLOWED` in the script with a one-line reason.
 
 ## Canonical nouns
