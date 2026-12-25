@@ -201,10 +201,23 @@ for (const { locale } of MATRIX_LOCALES) {
           name: t("inbox.labels.pickerTitle"),
         });
         await expect(picker).toBeVisible();
-        await tabTo(
-          page,
-          picker.getByRole("button", { name: t("inbox.labels.manage") }),
-        );
+        // Tab goes round the picker, never to an unseen element behind it.
+        const manage = picker.getByRole("button", {
+          name: t("inbox.labels.manage"),
+        });
+        const close = picker.getByRole("button", {
+          name: translator(locale, "common")("close"),
+        });
+        await expect(manage).toBeFocused();
+        for (const [key, stop] of [
+          ["Tab", close],
+          ["Tab", manage],
+          ["Shift+Tab", close],
+          ["Shift+Tab", manage],
+        ] as const) {
+          await page.keyboard.press(key);
+          await expect(stop).toBeFocused();
+        }
         await page.keyboard.press("Escape");
         await expect(picker).toBeHidden();
         await expect(menu).toBeFocused();
@@ -509,7 +522,15 @@ test.describe("a refresh between press and release", () => {
   test.use({ hasTouch: true });
 
   for (const pointer of ["finger", "rested mouse"] as const) {
-    test(`opens the row the ${pointer} pressed`, async ({ page, context }) => {
+    test(`opens the row the ${pointer} pressed`, async ({
+      page,
+      context,
+      browserName,
+    }) => {
+      test.skip(
+        pointer === "finger" && browserName !== "chromium",
+        "Only Chromium can hold a real finger down (CDP); Playwright's own touchscreen can only tap.",
+      );
       test.setTimeout(120_000);
       await page.setViewportSize(DESKTOP);
       await withWorkspace(page, "press", async ({ id, agentId, routes }) => {
@@ -540,8 +561,9 @@ test.describe("a refresh between press and release", () => {
         });
         await arrival.opened;
 
-        const touch = await context.newCDPSession(page);
-        if (pointer === "finger") {
+        const touch =
+          pointer === "finger" ? await context.newCDPSession(page) : null;
+        if (touch) {
           await touch.send("Input.dispatchTouchEvent", {
             type: "touchStart",
             touchPoints: [point],
@@ -555,7 +577,7 @@ test.describe("a refresh between press and release", () => {
             .filter({ hasText: "Huda Customer" })
             .or(page.getByRole("button", { name: /^A customer is waiting/ })),
         ).toBeVisible();
-        if (pointer === "finger") {
+        if (touch) {
           await touch.send("Input.dispatchTouchEvent", {
             type: "touchEnd",
             touchPoints: [],
@@ -745,6 +767,10 @@ test("offline, the notice leaves the conversation's controls free", async ({
     await page.goto(localized(routes.inbox.conversation(longest)));
     const header = threadHeader(page);
     await expect(header).toBeVisible();
+    // The bar also shows while the conversation loads: going offline then
+    // leaves the load error, without a composer.
+    const send = page.getByRole("button", { name: t("inbox.composer.send") });
+    await expect(send).toBeVisible();
     try {
       await context.setOffline(true);
       const notice = page.getByText(
@@ -760,7 +786,6 @@ test("offline, the notice leaves the conversation's controls free", async ({
           return above && below ? below.y - (above.y + above.height) : null;
         })
         .toBeGreaterThanOrEqual(0);
-      const send = page.getByRole("button", { name: t("inbox.composer.send") });
       const box = (await send.boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height);
     } finally {

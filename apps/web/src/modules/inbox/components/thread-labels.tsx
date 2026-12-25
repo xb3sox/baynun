@@ -9,6 +9,7 @@ import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
@@ -68,6 +69,8 @@ export function ThreadLabels({
 /**
  * The popover that adds and removes labels: under its trigger (`children`),
  * or under the `anchor` that opened it, which then gets the focus back.
+ * Without a trigger there is no place in the page for Tab to go on from, so
+ * the anchored one keeps the focus inside and has a Close button.
  */
 export function LabelPicker({
   organizationId,
@@ -86,7 +89,7 @@ export function LabelPicker({
   anchor?: React.RefObject<HTMLElement | null>;
   children?: React.ReactNode;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t } = useTranslation(["dashboard", "common"]);
   const pickerId = useId();
   const [manageOpen, setManageOpen] = useState(false);
   const labelsQuery = useQuery({
@@ -110,7 +113,11 @@ export function LabelPicker({
 
   return (
     <>
-      <Popover open={open} onOpenChange={onOpenChange}>
+      <Popover
+        open={open}
+        onOpenChange={onOpenChange}
+        modal={anchor ? "trap-focus" : false}
+      >
         {children}
         <PopoverContent
           align={anchor ? "end" : "start"}
@@ -177,6 +184,11 @@ export function LabelPicker({
             >
               {t("inbox.labels.manage")}
             </Button>
+          ) : null}
+          {anchor ? (
+            <PopoverClose render={<Button variant="ghost" size="sm" />}>
+              {t("common:close")}
+            </PopoverClose>
           ) : null}
         </PopoverContent>
       </Popover>
