@@ -104,8 +104,14 @@ export function normalizeShopDomain(rawShop: string): string {
   return shop;
 }
 
-function sign(payload: string, secret: string): Buffer {
-  return createHmac("sha256", secret).update(payload, "utf8").digest();
+/**
+ * Signs our OAuth state. Shopify signs webhooks with the same client secret,
+ * so the purpose is part of what is signed: a state is never a webhook.
+ */
+function signState(payload: string, secret: string): Buffer {
+  return createHmac("sha256", secret)
+    .update(`shopify-oauth-state:${payload}`, "utf8")
+    .digest();
 }
 
 function safeEqual(a: Buffer, b: Buffer): boolean {
@@ -125,7 +131,7 @@ export function createShopifyState(
   const payload = Buffer.from(JSON.stringify(state), "utf8").toString(
     "base64url",
   );
-  return `${payload}.${sign(payload, secret).toString("base64url")}`;
+  return `${payload}.${signState(payload, secret).toString("base64url")}`;
 }
 
 export function verifyShopifyState(
@@ -141,7 +147,9 @@ export function verifyShopifyState(
   if (!payload || !signature || extra !== undefined) {
     throw invalid;
   }
-  if (!safeEqual(Buffer.from(signature, "base64url"), sign(payload, secret))) {
+  if (
+    !safeEqual(Buffer.from(signature, "base64url"), signState(payload, secret))
+  ) {
     throw invalid;
   }
   let decoded: unknown;

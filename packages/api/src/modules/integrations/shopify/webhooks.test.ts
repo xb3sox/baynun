@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { internationalPhone } from "../../whatsapp/event-templates";
 import ordersCreate from "./fixtures/orders-create.json";
@@ -13,6 +13,7 @@ import {
 import {
   SHOPIFY_ACCESS_TOKEN_SECRET,
   SHOPIFY_SHOP_DOMAIN_SECRET,
+  createShopifyState,
   verifyShopifyWebhookHmac,
 } from "./service";
 import {
@@ -196,6 +197,47 @@ describe("Shopify mandatory webhooks", () => {
     const body = JSON.stringify({ id: 1 });
     const response = await post(buildApp(store, null), "app/uninstalled", body);
     expect(response.status).toBe(401);
+  });
+
+  it("accepts no other value signed with the client secret as a webhook", async () => {
+    const { store } = memoryStore();
+    const disconnect = vi.spyOn(store, "disconnectShop");
+    const app = buildApp(store);
+    const state = createShopifyState(
+      { workspaceId: "org_x", userId: "user_x", shop: "other.myshopify.com" },
+      SECRET,
+    );
+    const [payload = "", signature = ""] = state.split(".");
+    const callback = "code=abc&shop=other.myshopify.com&timestamp=1";
+    const pairs = [
+      [payload, Buffer.from(signature, "base64url").toString("base64")],
+      [payload, sign(payload)],
+      [callback, sign(callback)],
+      ["[]", sign("[]")],
+    ] as const;
+    for (const topic of ["app/uninstalled", "shop/redact"]) {
+      for (const [body, hmac] of pairs) {
+        expect((await post(app, topic, body, hmac)).status).toBe(401);
+      }
+    }
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it("refuses a webhook whose signed body names another shop, or none", async () => {
+    const { store } = memoryStore();
+    const disconnect = vi.spyOn(store, "disconnectShop");
+    const app = buildApp(store);
+    for (const topic of ["app/uninstalled", "shop/redact"]) {
+      for (const named of [
+        { shop_domain: "other.myshopify.com" },
+        { myshopify_domain: "other.myshopify.com" },
+        {},
+      ]) {
+        const other = JSON.stringify(named);
+        expect((await post(app, topic, other)).status).toBe(401);
+      }
+    }
+    expect(disconnect).not.toHaveBeenCalled();
   });
 
   it("revokes the stored token on app/uninstalled, idempotently", async () => {
