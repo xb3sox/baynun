@@ -21,6 +21,14 @@ export const preset = {
     AUTH_ANONYMOUS: z.stringbool().optional().default(false),
 
     /**
+     * Issue #1030: a new account needs an invited waitlist entry or a pending
+     * workspace invitation. "false" opens sign-up to everyone. Unset means on
+     * in production and off elsewhere. A plain string, not a boolean: with
+     * SKIP_ENV_VALIDATION the raw value is used.
+     */
+    AUTH_INVITE_ONLY: z.enum(["true", "false"]).optional(),
+
+    /**
      * Issue #913: check new passwords against the Have I Been Pwned range API.
      * Unset means on, except under NODE_ENV=test so tests never call the API.
      */

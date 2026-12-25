@@ -15,6 +15,7 @@ const { handler } = vi.hoisted(() => ({
 vi.mock("@workspace/auth/server", () => ({
   auth: { handler },
   CLIENT_IP_HEADER: "x-baynun-client-ip",
+  runWithWaitUntil: (_waitUntil: unknown, run: () => unknown) => run(),
 }));
 
 const app = new Hono<{ Variables: { locale: string } }>()
@@ -106,6 +107,10 @@ describe("auth router client IP and 429 handling", () => {
     const res = await signIn({});
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("42");
-    expect(await res.json()).toMatchObject({ status: 429 });
+    expect(await res.json()).toMatchObject({
+      status: 429,
+      code: "auth:error.code.tooManyAttempts",
+      message: "لقد أجريت محاولات كثيرة. يرجى المحاولة لاحقًا.",
+    });
   });
 });

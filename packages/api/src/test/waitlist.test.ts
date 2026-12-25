@@ -482,6 +482,7 @@ describe("invite links", () => {
     expect(url.searchParams.get("email")).toBe("a+b@example.com");
     expect(url.searchParams.get("utm_source")).toBe("waitlist");
     expect(url.searchParams.get("utm_campaign")).toBe("beta_invite");
+    expect(url.searchParams.get("inviteToken")).toBeTruthy();
   });
 });
 
@@ -536,10 +537,15 @@ describe("admin", () => {
 
     const [sent] = mailsTo("invitee");
     expect(sent?.template).toBe("waitlist-invite");
+    const invitedAt = (await findEntry("invitee"))?.invitedAt;
+    expect(invitedAt).toBeInstanceOf(Date);
     expect(sent?.url).toBe(
-      waitlistInviteUrl(BASE, { email: emailFor("invitee"), locale: "en" }),
+      waitlistInviteUrl(
+        BASE,
+        { email: emailFor("invitee"), locale: "en" },
+        invitedAt!,
+      ),
     );
-    expect((await findEntry("invitee"))?.invitedAt).toBeInstanceOf(Date);
 
     // A second click within a minute sends nothing more.
     const again = await call(
