@@ -277,9 +277,9 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 
 ## 11. Where things stand
 
-As of 2026-12-25. Live status is in the issues and the board.
+As of 2026-12-26. Live status is in the issues and the board.
 
-**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `53d97440` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51832360517), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51832364991), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51832369892) and [images](https://github.com/xb3sox/baynun/actions/runs/51832376081). Only runbooks and this file changed after that commit.
+**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `be15a6b1`, with GPT-6 Luna as the default model, these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51854598457), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51854603087), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51854607486) and [images](https://github.com/xb3sox/baynun/actions/runs/51854611640). Only this file changed after that commit.
 
 **Waiting for the owner:**
 
@@ -297,7 +297,7 @@ As of 2026-12-25. Live status is in the issues and the board.
 
 **Tested on a PC, not in production:**
 
-- The production build of the same product code, on a new database: 32 main-journey browser tests passed and 3 were skipped, because they cover features that are off at launch. AI answers came from the offline stand-in.
+- The production build before the switch to GPT-6 Luna, on a new database: 32 main-journey browser tests passed and 3 were skipped, because they cover features that are off at launch. AI answers came from the offline stand-in.
 - Main journeys by hand in Arabic and English, on phone and desktop: no launch blocker. Smaller gaps: [#1126](https://github.com/xb3sox/baynun/issues/1126), [#1127](https://github.com/xb3sox/baynun/issues/1127), [#1128](https://github.com/xb3sox/baynun/issues/1128), [#1129](https://github.com/xb3sox/baynun/issues/1129), [#1130](https://github.com/xb3sox/baynun/issues/1130), [#1131](https://github.com/xb3sox/baynun/issues/1131), [#1132](https://github.com/xb3sox/baynun/issues/1132) and the list in [#1133](https://github.com/xb3sox/baynun/issues/1133).
 - Upgrade, old release on the new database, backup and restore, worker crash: all worked.
 
