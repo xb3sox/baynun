@@ -55,6 +55,24 @@ const LifecycleEmailTemplate = {
 } as const;
 
 /**
+ * The monthly limit a quota email is about (issue #1028). At the credit limit
+ * every automatic reply stops; at the conversation limit only the replies in
+ * new conversations.
+ */
+export type QuotaKind = "credits" | "conversations";
+
+interface QuotaEmailVariables {
+  url: string;
+  kind: QuotaKind;
+  used: string;
+  limit: string;
+  /** The UTC day both monthly limits start again. */
+  resetsOn: string;
+  /** Whether a bigger plan exists to move to. */
+  hasHigherPlan: boolean;
+}
+
+/**
  * Dates, amounts and counts arrive formatted for the recipient's locale
  * (Latin digits, Gregorian dates; see docs/BRAND.md §7.2). `url` is the
  * email's one primary action.
@@ -62,12 +80,8 @@ const LifecycleEmailTemplate = {
 interface LifecycleEmailVariables {
   [LifecycleEmailTemplate.WELCOME]: { url: string };
   [LifecycleEmailTemplate.TRIAL_ENDING]: { url: string; endsOn: string };
-  [LifecycleEmailTemplate.QUOTA_WARNING]: {
-    url: string;
-    used: string;
-    limit: string;
-  };
-  [LifecycleEmailTemplate.QUOTA_REACHED]: { url: string };
+  [LifecycleEmailTemplate.QUOTA_WARNING]: QuotaEmailVariables;
+  [LifecycleEmailTemplate.QUOTA_REACHED]: QuotaEmailVariables;
   [LifecycleEmailTemplate.HANDOFF_WAITING]: { url: string; agent: string };
   [LifecycleEmailTemplate.PAYMENT_FAILED]: {
     url: string;

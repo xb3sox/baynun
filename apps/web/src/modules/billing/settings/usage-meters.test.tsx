@@ -7,11 +7,12 @@ import { describe, expect, it, vi } from "vitest";
 import { BillingPlan, getPlanEntitlements } from "@workspace/billing";
 
 import { BillingEmpty } from "./billing-empty";
-import { UsageMeters } from "./usage-meters";
+import { UsageMeters, UsageUnavailable } from "./usage-meters";
 
 import type { WorkspaceUsage } from "./usage-meters";
 
-vi.mock("@workspace/i18n", () => ({
+vi.mock("@workspace/i18n", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key} ${JSON.stringify(values)}` : key,
@@ -28,6 +29,9 @@ const LIMITS = {
 const USAGE: WorkspaceUsage = {
   agentsCount: 1,
   monthlyMessagesUsed: 200,
+  monthlyConversationsUsed: 40,
+  conversationLimit: 50,
+  resetsAt: "2027-01-01T00:00:00.000Z",
   storageBytesUsed: 1_000,
   activeCredits: 500,
   creditsRemaining: 500,
@@ -45,6 +49,79 @@ const render = async (usage: WorkspaceUsage) => {
 
 const fees = (host: HTMLElement) =>
   host.querySelector('[data-testid="billing-whatsapp-fees"]');
+
+const meter = (host: HTMLElement, id: string) =>
+  host.querySelector(`[data-testid="billing-usage-${id}"]`);
+
+const value = (used: string, limit: string) =>
+  `settings.usage.value ${JSON.stringify({ used, limit })}`;
+
+describe("Conversations meter (#1028)", () => {
+  it("shows conversations right after the AI credits, as the API enforces them", async () => {
+    const { host, root } = await render(USAGE);
+    const bars = [...host.querySelectorAll('[role="progressbar"]')];
+    expect(
+      bars.slice(0, 2).map((bar) => bar.getAttribute("aria-label")),
+    ).toEqual(["settings.usage.messages", "settings.usage.conversations"]);
+    expect(bars[1]?.getAttribute("aria-valuenow")).toBe("40");
+    expect(bars[1]?.getAttribute("aria-valuemax")).toBe("50");
+    expect(bars[1]?.getAttribute("aria-valuetext")).toBe(value("40", "50"));
+    expect(host.textContent).not.toContain("Reached");
+    await act(async () => root.unmount());
+  });
+
+  it("says in words what stops at each limit, and until when", async () => {
+    const { host, root } = await render({
+      ...USAGE,
+      monthlyConversationsUsed: 60,
+    });
+    expect(meter(host, "conversations")?.textContent).toContain(
+      `settings.usage.conversationsReached ${JSON.stringify({ date: "1 Jan 2027" })}`,
+    );
+    expect(meter(host, "conversations")?.textContent).toContain(
+      value("60", "50"),
+    );
+    expect(host.textContent).not.toContain("messagesReached");
+    await act(async () => root.unmount());
+
+    const credits = await render({ ...USAGE, monthlyMessagesUsed: 1_500 });
+    expect(meter(credits.host, "messages")?.textContent).toContain(
+      "settings.usage.messagesReached",
+    );
+    await act(async () => credits.root.unmount());
+  });
+
+  it("starts at zero in a new month", async () => {
+    const { host, root } = await render({
+      ...USAGE,
+      monthlyConversationsUsed: 0,
+    });
+    expect(meter(host, "conversations")?.textContent).toContain(
+      value("0", "50"),
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("shows no bar and no limit while purchased credits lift it", async () => {
+    const { host, root } = await render({
+      ...USAGE,
+      monthlyConversationsUsed: 620,
+      conversationLimit: null,
+    });
+    const row = meter(host, "conversations");
+    expect(row?.textContent).toContain(
+      `settings.usage.conversationsUnlimited ${JSON.stringify({ used: "620" })}`,
+    );
+    expect(row?.querySelector('[role="progressbar"]')).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("says so when the usage could not be loaded", () => {
+    expect(renderToStaticMarkup(<UsageUnavailable />)).toContain(
+      "settings.usage.unavailable",
+    );
+  });
+});
 
 describe("UsageMeters", () => {
   it("hides the WhatsApp fee line until fees are passed through", async () => {
