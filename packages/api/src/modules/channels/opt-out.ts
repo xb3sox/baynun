@@ -6,13 +6,20 @@
  * all messages opts them out too. Consent follows the platform's timestamp
  * of the message, not delivery order, with WhatsApp's tie rules.
  */
-import { and, eq, sql } from "@workspace/db";
-import { channelOptOut } from "@workspace/db/schema";
+import { and, desc, eq, isNotNull, sql } from "@workspace/db";
+import { channelOptOut, conversation, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../audit/service";
-import { classifyOptKeyword, normalizeKeyword } from "../whatsapp/opt-out";
+import {
+  classifyOptKeyword,
+  consentTimeOf,
+  contactOfMessage,
+  lockConsentContact,
+  normalizeKeyword,
+} from "../whatsapp/opt-out";
 
+import type { AuditTx } from "../audit/service";
 import type { OptOutSource } from "../whatsapp/opt-out";
 
 export type OptOutChannel = (typeof channelOptOut.channel.enumValues)[number];
@@ -41,27 +48,67 @@ export function channelConsentOf(input: ConsentTarget) {
 }
 
 /**
- * Applies a STOP or START keyword from a typed text message; anything else
- * does nothing, and a button, quick-reply or postback tap is never a
- * keyword (as on WhatsApp, #510). Idempotent. Returns the transition that
- * happened, or null.
+ * The contact of the chat with this thread key, or null for a new chat. A
+ * merge (#1095) gives a chat to a contact that may have another channel's
+ * identity, so the chat names the person before the contact's own id does.
  */
-export async function applyChannelOptKeyword(
-  input: ConsentTarget & {
-    messageId: string;
-    /** The inbound kind: only `text` can carry a keyword. */
-    type: string;
-    text: string;
-    eventAt: Date;
-  },
+export async function contactOfChat(
+  tx: AuditTx,
+  input: { workspaceId: string; channel: OptOutChannel; threadKey: string },
+): Promise<string | null> {
+  const [chat] = await tx
+    .select({ contactId: conversation.contactId })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(conversation.channel, input.channel),
+        eq(conversation.visitorId, input.threadKey),
+        isNotNull(conversation.contactId),
+      ),
+    )
+    .orderBy(desc(conversation.lastMessageAt))
+    .limit(1);
+  return chat?.contactId ?? null;
+}
+
+/**
+ * Applies the STOP or START keyword of a STORED message (its stored text and
+ * consent time, never the delivery's); anything else does nothing, and a
+ * button, quick-reply or postback tap is never a keyword (as on WhatsApp,
+ * #510). Idempotent, so every delivery of the same message calls it: a
+ * provider delivers again when the consent write failed after the message
+ * was stored. Returns the transition that happened, or null.
+ */
+export async function applyStoredChannelKeyword(
+  input: Omit<ConsentTarget, "contactId"> & { messageId: string },
 ): Promise<"opted_out" | "opted_in" | null> {
-  if (input.type !== "text") return null;
-  const kind = classifyOptKeyword(input.text);
+  const [stored] = await db
+    .select({
+      content: message.content,
+      metadata: message.metadata,
+      createdAt: message.createdAt,
+      contactId: conversation.contactId,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        eq(message.id, input.messageId),
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(conversation.channel, input.channel),
+      ),
+    )
+    .limit(1);
+  if (!stored?.contactId || stored.metadata?.type !== "text") return null;
+  const kind = classifyOptKeyword(stored.content);
   if (!kind) return null;
   return recordChannelOptOut({
     ...input,
+    contactId: stored.contactId,
+    eventAt: consentTimeOf(stored),
     optedOut: kind === "opt_out",
-    source: { kind: "keyword", keyword: normalizeKeyword(input.text) },
+    source: { kind: "keyword", keyword: normalizeKeyword(stored.content) },
   });
 }
 
@@ -85,10 +132,17 @@ export async function recordChannelOptOut(
   const keywordOptOut = optedOut && source.kind === "keyword";
 
   return db.transaction(async (tx) => {
+    const contactId = await lockConsentContact(
+      tx,
+      input.workspaceId,
+      input.contactId,
+      contactOfMessage(input.workspaceId, input.messageId),
+    );
+    if (!contactId) return null;
     // Serialises consent changes of one contact on one bot or Page, also
     // before the first row exists, so each one is read and audited once.
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`ch-consent:${input.channel}:${input.channelId}:${input.contactId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`ch-consent:${input.channel}:${input.channelId}:${contactId}`}))`,
     );
     const [previous] = await tx
       .select({
@@ -98,7 +152,7 @@ export async function recordChannelOptOut(
         keyword: channelOptOut.keyword,
       })
       .from(channelOptOut)
-      .where(channelConsentOf(input))
+      .where(channelConsentOf({ ...input, contactId }))
       .limit(1)
       .for("update");
     if (previous) {
@@ -122,7 +176,7 @@ export async function recordChannelOptOut(
         workspaceId: input.workspaceId,
         channel: input.channel,
         ...targetColumns(input),
-        contactId: input.contactId,
+        contactId,
         optedOut,
         eventAt: input.eventAt,
         keyword,
@@ -141,7 +195,7 @@ export async function recordChannelOptOut(
           ? "channel.contact_opted_out"
           : "channel.contact_opted_in",
         resourceType: "contact",
-        resourceId: input.contactId,
+        resourceId: contactId,
         diff: {
           channel: input.channel,
           channelId: input.channelId,

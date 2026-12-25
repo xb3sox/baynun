@@ -35,7 +35,11 @@ import {
   mentions,
   phoneField,
 } from "./contact-identifiers";
-import { VISITOR_CHANNELS, webhookData } from "./contact-links";
+import {
+  contactConversations,
+  contactLeads,
+  webhookData,
+} from "./contact-links";
 import {
   conversationStoragePrefix,
   pathsWithin,
@@ -80,13 +84,6 @@ export interface EraseContactResult {
 export interface EraseWorkspaceResult {
   alreadyErased: boolean;
   storedObjects: number;
-}
-
-/** What finds a contact's conversations. */
-interface ContactSubject {
-  id: string;
-  visitorId: string | null;
-  channel: (typeof conversation.$inferSelect)["channel"] | null;
 }
 
 /**
@@ -538,67 +535,6 @@ export const eraseWorkspaceForOwner = async ({
     via: "owner",
   });
 };
-
-/**
- * The contact's conversations: those linked to it and, for a contact
- * captured on the widget or hosted page, that visitor's chats there that no
- * contact claims (a chat before they left their details, or a later one).
- * A chat linked to another contact is that contact's. Child tickets of any
- * of these (issue #518) go with them, even when their parent had no contact.
- */
-function contactConversations(
-  workspaceId: string,
-  subject: ContactSubject,
-): SQL | undefined {
-  const channel = VISITOR_CHANNELS.find((value) => value === subject.channel);
-  const sameVisitor =
-    subject.visitorId && channel
-      ? and(
-          isNull(conversation.contactId),
-          eq(conversation.visitorId, subject.visitorId),
-          eq(conversation.channel, channel),
-        )
-      : undefined;
-  const parentSameVisitor =
-    subject.visitorId && channel
-      ? sql` or (p.contact_id is null and p.visitor_id = ${subject.visitorId} and p.channel = ${channel})`
-      : sql``;
-  const childTicket = sql`${conversation.parentConversationId} in (select p.id from ${conversation} p where p.workspace_id = ${workspaceId} and (p.contact_id = ${subject.id}${parentSameVisitor}))`;
-  return and(
-    eq(conversation.workspaceId, workspaceId),
-    or(eq(conversation.contactId, subject.id), sameVisitor, childTicket),
-  );
-}
-
-/**
- * The contact's leads: linked to it, captured in one of its conversations,
- * or left by the same browser on the same channel when their chat is gone
- * and no contact claims them (the widget's form stores no contact).
- */
-function contactLeads(
-  workspaceId: string,
-  subject: ContactSubject,
-  conversationIds: string[],
-): SQL | undefined {
-  const channel = VISITOR_CHANNELS.find((value) => value === subject.channel);
-  const sameVisitor =
-    subject.visitorId && channel
-      ? and(
-          isNull(lead.contactId),
-          isNull(lead.conversationId),
-          eq(lead.visitorId, subject.visitorId),
-          eq(lead.source, channel),
-        )
-      : undefined;
-  return and(
-    eq(lead.workspaceId, workspaceId),
-    or(
-      eq(lead.contactId, subject.id),
-      inArray(lead.conversationId, conversationIds),
-      sameVisitor,
-    ),
-  );
-}
 
 /**
  * The phone and email that are certainly this person's: the contact's phone

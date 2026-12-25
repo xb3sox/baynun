@@ -25,7 +25,7 @@ const DEFAULT_MAX_PASS_MS = 15 * MINUTE_MS;
 
 /**
  * Passes that may rightly take longer: an ingestion attempt is cut off by the
- * indexer after 30 minutes, a mission contact is leased for 15, and the rest
+ * indexer after 30 minutes, a mission contact is leased for 20, and the rest
  * make up to 50 or more calls in a row, each waiting out its timeout while a
  * mail, payment, chat or storage provider is down.
  */

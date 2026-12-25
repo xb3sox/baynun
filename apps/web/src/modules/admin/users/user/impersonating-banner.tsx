@@ -68,7 +68,11 @@ export const ImpersonatingBanner = () => {
         disabled={stop.isPending}
         size="xs"
       >
-        {stop.isPending ? <Spinner className="size-3" /> : "End"}
+        {stop.isPending ? (
+          <Spinner className="size-3" />
+        ) : (
+          t("impersonatingEnd")
+        )}
       </Button>
     </div>
   );

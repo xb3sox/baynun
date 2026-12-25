@@ -92,19 +92,19 @@ For each item, tick it once you have fixed it or decided to keep it as is.
 
 ## Terms to settle once, across all posts
 
-| Term                | Options                                          | Suggested                                                                 |
-| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------- |
-| Chatbot             | شات بوت / روبوت محادثة / الوكيل الذكي            | «شات بوت» in titles and keywords; «الوكيل الذكي» in body (matches the UI) |
-| Lead                | عميل محتمل / ليد                                 | «عميل محتمل» (matches the UI)                                             |
-| Form                | نموذج / استمارة                                  | «استمارة», so «نموذج» means only an AI model                              |
-| Template            | قالب / نموذج رسالة                               | «قالب رسالة» (matches the UI)                                             |
-| 24-hour window      | نافذة الـ24 ساعة / نافذة الرد (24 ساعة)          | «نافذة الرد (24 ساعة)» in body, «نافذة 24 ساعة» in titles; never «الـ24»  |
-| WhatsApp API        | واتساب API للأعمال / الـAPI                      | «واتساب API للأعمال» first, then «واجهة API»; never «الـAPI»              |
-| Meta                | ميتا / Meta                                      | «ميتا» in text; product names stay in Latin                               |
-| Handoff staff       | شخص / موظف / أحد أعضاء الفريق                    | «موظف»                                                                    |
-| Widget / embed      | أداة المحادثة / ويدجت; وسم السكربت / كود التضمين | «أداة المحادثة» and «كود التضمين»; avoid «نافذة» for the widget           |
-| Knowledge           | المعرفة / المعلومات                              | «المعلومات» only for the setup step; «المعرفة» otherwise                  |
-| "Where Baynun fits" | أين يأتي دور واصل / ما دور واصل؟                 | «ما دور واصل؟»                                                            |
+| Term                | Options                                 | Suggested                                                                 |
+| ------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| Chatbot             | شات بوت / روبوت محادثة / الوكيل الذكي   | «شات بوت» in titles and keywords; «الوكيل الذكي» in body (matches the UI) |
+| Lead                | عميل محتمل / ليد                        | «عميل محتمل» (matches the UI)                                             |
+| Form                | نموذج / استمارة                         | «استمارة», so «نموذج» means only an AI model                              |
+| Template            | قالب / نموذج رسالة                      | «قالب رسالة» (matches the UI)                                             |
+| 24-hour window      | نافذة الـ24 ساعة / نافذة الرد (24 ساعة) | «نافذة الرد (24 ساعة)» in body, «نافذة 24 ساعة» in titles; never «الـ24»  |
+| WhatsApp API        | واتساب API للأعمال / الـAPI             | «واتساب API للأعمال» first, then «واجهة API»; never «الـAPI»              |
+| Meta                | ميتا / Meta                             | «ميتا» in text; product names stay in Latin                               |
+| Handoff staff       | شخص / موظف / أحد أعضاء الفريق           | «موظف»                                                                    |
+| Widget / embed      | ويدجت; وسم السكربت / كود التضمين        | «ويدجت» and «كود التضمين»; avoid «نافذة» for the widget                   |
+| Knowledge           | المعرفة / المعلومات                     | «المعلومات» only for the setup step; «المعرفة» otherwise                  |
+| "Where Baynun fits" | أين يأتي دور واصل / ما دور واصل؟        | «ما دور واصل؟»                                                            |
 
 ## Sign-off
 

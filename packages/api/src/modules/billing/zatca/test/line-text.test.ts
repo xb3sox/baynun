@@ -16,11 +16,11 @@ describe("invoice line text", () => {
 
   it("describes recurring and one-time lines in both languages", () => {
     expect(lineText("starter", "month")).toEqual({
-      ar: "اشتراك شهري في باقة بَيْنُون المبتدئة",
+      ar: "اشتراك شهري في خطة بَيْنُون المبتدئة",
       en: "Baynun Starter plan, monthly subscription",
     });
     expect(lineText("growth", null)).toEqual({
-      ar: "باقة بَيْنُون النمو",
+      ar: "خطة بَيْنُون النمو",
       en: "Baynun Growth plan",
     });
     expect(lineText(null, "fortnight")).toEqual({

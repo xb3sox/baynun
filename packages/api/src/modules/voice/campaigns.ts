@@ -69,12 +69,12 @@ type CallRow = typeof voiceCall.$inferSelect;
 type AgentRow = typeof agent.$inferSelect;
 
 const OPT_OUT_HINT = {
-  ar: "إذا ما تبي نتصل عليك مرة ثانية، قل: توقف.",
+  ar: "إذا لم ترغب في أن نتصل بك مرة أخرى، قل: توقف.",
   en: "If you'd rather not get these calls, just say stop.",
 } as const;
 
 const OPT_OUT_GOODBYE = {
-  ar: "أبشر، ما راح نتصل عليك مرة ثانية. مع السلامة.",
+  ar: "حسنًا، لن نتصل بك مرة أخرى. مع السلامة.",
   en: "Understood, we won't call you again. Goodbye.",
 } as const;
 

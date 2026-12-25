@@ -167,9 +167,9 @@
     }
   },
   "feature": {
-    "websiteWidget": "Website chat widget",
+    "websiteWidget": "Website widget",
     "citedAnswers": "Answers with sources",
-    "humanHandoff": "Hand over to your team",
+    "humanHandoff": "Customers can ask for a person",
     "whatsapp": "WhatsApp Business",
     "orderLookup": "Salla order status",
     "analytics": "Conversation analytics",

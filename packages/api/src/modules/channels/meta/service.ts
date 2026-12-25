@@ -70,7 +70,7 @@ import {
   verifyMetaSignature,
 } from "../../whatsapp/service";
 import { isServiceWindowOpen } from "../../whatsapp/window";
-import { applyChannelOptKeyword } from "../opt-out";
+import { applyStoredChannelKeyword, contactOfChat } from "../opt-out";
 import { getMetaClient } from "./client";
 import { getMetaAppConfig, metaRedirectUri } from "./config";
 import { deliverPendingMetaReplies } from "./outbound";
@@ -897,6 +897,7 @@ export function metaProviderKey(channelId: string, eventKey: string) {
 
 async function findOrCreateContact(
   workspaceId: string,
+  channelId: string,
   event: InboundMetaEvent,
 ): Promise<string> {
   // PSIDs and IGSIDs are scoped to the Page / account that received them.
@@ -905,6 +906,12 @@ async function findOrCreateContact(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`meta-contact:${workspaceId}:${visitorId}`}))`,
     );
+    const chatContactId = await contactOfChat(tx, {
+      workspaceId,
+      channel: event.platform,
+      threadKey: metaThreadKey(event.platform, channelId, event.senderId),
+    });
+    if (chatContactId) return chatContactId;
     const [found] = await tx
       .select({ id: contact.id })
       .from(contact)
@@ -1004,9 +1011,25 @@ export async function storeMetaEvent(
     .from(message)
     .where(eq(message.providerMessageId, providerMessageId))
     .limit(1);
-  if (dupe) return null;
+  const applyKeyword = (messageId: string) =>
+    applyStoredChannelKeyword({
+      workspaceId: channel.workspaceId,
+      channel: event.platform,
+      channelId: channel.id,
+      messageId,
+    });
+  if (dupe) {
+    // Delivered again when the consent write failed after the message was
+    // stored: applied now, a no-op otherwise.
+    await applyKeyword(dupe.id);
+    return null;
+  }
 
-  const contactId = await findOrCreateContact(channel.workspaceId, event);
+  const contactId = await findOrCreateContact(
+    channel.workspaceId,
+    channel.id,
+    event,
+  );
   const conversationId = await findOrCreateConversation(
     channel,
     contactId,
@@ -1032,16 +1055,7 @@ export async function storeMetaEvent(
       },
     });
     // A STOP or START keyword sets the customer's consent on this Page.
-    await applyChannelOptKeyword({
-      workspaceId: channel.workspaceId,
-      channel: event.platform,
-      channelId: channel.id,
-      contactId,
-      messageId: recorded.messageId,
-      type: event.type,
-      text: event.content,
-      eventAt: event.sentAt ?? new Date(),
-    });
+    await applyKeyword(recorded.messageId);
     // Makes the customer's open missions on this Page judge the reply.
     await recordMissionReply({
       workspaceId: channel.workspaceId,

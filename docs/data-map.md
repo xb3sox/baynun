@@ -166,6 +166,24 @@ Kept on purpose:
 - Opt-outs (`whatsapp_opt_out`, `channel_opt_out`, `voice_opt_out`) are not
   kept: they hold only ids and go with the contact. If the person writes
   again they are a new contact without the earlier opt-out.
+- Merged contacts (#1095): a merge moves the opt-outs of every channel, the
+  chats, leads, bookings, calls, notes, memory and the log of event templates
+  (a repeated store event sends nothing) to the kept contact, with the widget
+  or hosted-page chats and form leads of the merged visitor that no contact
+  claimed, so erasing the kept contact covers them. When a third contact
+  shares that browser, those stay unclaimed: they may be theirs, and erasing
+  the kept contact does not cover them. Where both
+  had consent for the same number, bot or Page, an opt-out wins. A chat the
+  same browser starts after the merge is linked only when the kept contact had
+  no chat identity of its own. When it had one, a Telegram, Messenger or
+  Instagram person is recognised only by their merged chat: once retention
+  deletes it, or on another bot, they are a new contact without the opt-out.
+  Mission rows move too: a mission that had both contacts keeps one row. A
+  decline (or a skip for one) wins, then any other end, then a follow-up still
+  open, then any other skip. One follow-up goes on per number, bot or Page,
+  and a reply not judged yet in any of the person's chats there is judged
+  before the next message, also when it came after its mission ended (#1120).
+  Campaign and call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message

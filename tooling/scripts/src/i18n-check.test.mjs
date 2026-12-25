@@ -3,13 +3,16 @@ import { test } from "node:test";
 
 import {
   ALLOWED,
+  ALLOWED_CODE,
   check,
+  checkReplies,
   findBanned,
   flattenKeys,
   load,
+  loadReplies,
 } from "./i18n-check.mjs";
 
-const banned = (text) => findBanned(text).map((r) => r.banned);
+const banned = (text, locale) => findBanned(text, locale).map((r) => r.banned);
 
 await test("flattens nested keys and ignores plural suffixes", () => {
   assert.deepEqual(
@@ -102,7 +105,7 @@ await test("flags banned glossary variants, with attached prefixes", () => {
   assert.deepEqual(banned("فللمنظمة"), ["منظمة"]);
   assert.deepEqual(banned("وكمؤسسة"), ["مؤسسة"]);
   assert.deepEqual(banned("ابدأ بدون كود"), ["بدون كود"]);
-  assert.deepEqual(banned("الذكاء متوقف الآن"), ["الذكاء متوقف"]);
+  assert.deepEqual(banned("الذكاء متوقف الآن"), ["الذكاء"]);
 });
 
 await test("leaves canonical terms and look-alike words alone", () => {
@@ -114,13 +117,139 @@ await test("leaves canonical terms and look-alike words alone", () => {
   assert.deepEqual(banned("بدون برمجة"), []);
 });
 
-await test("banned terms are warnings, not errors", () => {
-  const { errors, warnings } = check({
-    en: { common: { a: "chat" } },
+await test("flags the second word for a plan, a person, the widget and the agent", () => {
+  assert.deepEqual(banned("رقِّ باقتك"), ["باقة"]);
+  assert.deepEqual(banned("{{pct}}% من الحصة المستخدمة"), ["حصة"]);
+  assert.deepEqual(banned("حُوّلت لموظف"), ["تحويل إلى موظف"]);
+  assert.deepEqual(banned("معدل التحويل إلى موظف"), ["تحويل إلى موظف"]);
+  assert.deepEqual(banned("تسليم لي"), ["تحويل إلى موظف"]);
+  assert.deepEqual(banned("مُصعّدة"), ["تصعيد"]);
+  assert.deepEqual(banned("بانتظار أحد الفريق"), ["بانتظار أحد الفريق"]);
+  assert.deepEqual(banned("أضف نافذة المحادثة"), ["نافذة المحادثة"]);
+  assert.deepEqual(banned("ودجت الموقع"), ["نافذة المحادثة"]);
+  assert.deepEqual(banned("ما يتذكره المساعد"), ["المساعد"]);
+  assert.deepEqual(banned("استئناف الذكاء"), ["الذكاء"]);
+  assert.deepEqual(banned("موظف ذكي يخدم عملاءك"), ["موظف ذكي"]);
+});
+
+await test("an appointment request is never a bare new request", () => {
+  assert.deepEqual(banned("طلب جديد"), ["طلب جديد"]);
+  assert.deepEqual(banned("طلب موعد جديد"), []);
+});
+
+await test("flags dialect", () => {
+  for (const text of [
+    "ما فيه فواتير حتى الآن.",
+    "الفاتورة غير موجودة أو ما عندك صلاحية لعرضها.",
+    "وصلتنا بياناتك وبيتواصل معك فريقنا.",
+    "وبيأكد لك الفريق الوقت.",
+    "اختر الوكيل اللي يرد.",
+    "انسخه الحين",
+    "عشان يرد وكيلك",
+    "كيف أقدر أخدمك؟",
+    "خلّ الوكيل يرد.",
+    "عبّ البيانات",
+    "إذا حاب تكمل",
+    "حاول مرة ثانية",
+    "مافيه فواتير",
+    "ماراح يرد الوكيل",
+    "ليه توقف الوكيل؟",
+    "وأضف هذا كمان",
+    "بنرد عليك",
+    "ما يحتاج موافقتك",
+    "روح للإعدادات",
+    "زي ما تريد",
+  ])
+    assert.deepEqual(banned(text), ["dialect"], text);
+});
+
+await test("leaves formal words that look like a banned one alone", () => {
+  for (const text of [
+    "تم التحويل",
+    "التحويل إلى مباشر",
+    "سجل التسليم",
+    "انتهت نافذة واتساب البالغة 24 ساعة",
+    "يحذف حسابك وكل ما فيه.",
+    "لا يوجد ما يمكن اختياره بعد.",
+    "نحتاج إلى مساعدة",
+    "بانتظار موظف",
+    "بانتظار أحد من الفريق",
+    "طُلب موظف",
+    "اكتب ما يحتاج إليه الوكيل.",
+    "اختر ما يمكن مشاركته.",
+    "إجازة ثاني أيام العيد",
+    "روح الفريق",
+    "شركة الشحن",
+    "زي رسمي",
+    "مساعد المدير",
+    "العودة إليه",
+  ])
+    assert.deepEqual(banned(text), [], text);
+});
+
+await test("flags the banned English words", () => {
+  assert.deepEqual(banned("Handed off to your team", "en"), ["handoff"]);
+  assert.deepEqual(banned("Human escalation rate", "en"), ["handoff"]);
+  assert.deepEqual(banned("Waiting for human", "en"), ["waiting for human"]);
+  assert.deepEqual(banned("An AI employee", "en"), ["AI employee"]);
+  assert.deepEqual(banned("Waiting for a teammate", "en"), []);
+  assert.deepEqual(banned("{{handedOff}} conversations", "en"), []);
+});
+
+await test("a banned term is an error in either language", () => {
+  const { errors } = check({
+    en: { common: { a: "Handoff" } },
     ar: { common: { a: "دردشة" } },
   });
-  assert.deepEqual(errors, []);
-  assert.equal(warnings.length, 1);
+  assert.deepEqual(errors, [
+    'en/common.json "a": uses "handoff" (Handoff), use "ask for a person"',
+    'ar/common.json "a": uses "دردشة" (دردش), use "محادثة"',
+  ]);
+});
+
+await test("a banned term in a reply written in code is an error", () => {
+  assert.deepEqual(
+    checkReplies({ "a.ts": 'const A = {\n  ar: "كيف أقدر أساعدك؟",\n};' }, []),
+    ['a.ts:2: uses "dialect" (أقدر), use "formal Arabic (docs/BRAND.md §3)"'],
+  );
+});
+
+await test("an exception for a code file covers only that file and word", () => {
+  const allowlist = [
+    { file: "a.ts", banned: "dialect", reason: "r" },
+    { file: "c.ts", banned: "dialect", reason: "r" },
+  ];
+  const files = {
+    "a.ts": '"الحين"; "باقة"',
+    "b.ts": '"الحين"',
+    "c.ts": '"الآن"',
+  };
+  assert.deepEqual(checkReplies(files, allowlist), [
+    'a.ts:1: uses "باقة" (باقة), use "الخطة"',
+    'b.ts:1: uses "dialect" (الحين), use "formal Arabic (docs/BRAND.md §3)"',
+    "c.ts: remove the exception for dialect, it no longer matches",
+  ]);
+});
+
+await test("reads every code file with Arabic, but not tests", () => {
+  const paths = Object.keys(loadReplies());
+  for (const path of [
+    "apps/web/widget/src/i18n.ts",
+    "apps/web/src/lib/consent-messages.ts",
+    "packages/api/src/modules/voice/transfer.ts",
+    "packages/api/src/modules/integrations/salla/order-reply.ts",
+    "packages/email/src/templates/lifecycle/handoff-waiting.tsx",
+  ])
+    assert.ok(paths.includes(path), path);
+  assert.deepEqual(
+    paths.filter((path) => /\.(?:test|spec)\.|\/(?:test|e2e)\//.test(path)),
+    [],
+  );
+});
+
+await test("tanwin sits on the letter before the alef", () => {
+  assert.deepEqual(banned("شكراً"), ["اً"]);
+  assert.deepEqual(banned("شكرًا"), []);
 });
 
 await test("an allowlisted glossary exception skips only that key and term", () => {
@@ -128,16 +257,16 @@ await test("an allowlisted glossary exception skips only that key and term", () 
     { file: "ar/c.json", key: "a", banned: "شركة", reason: "r" },
     { file: "ar/c.json", key: "d", banned: "شركة", reason: "r" },
   ];
-  const { warnings } = check(
+  const { errors } = check(
     {
       en: { c: { a: "A", b: "B", d: "D" } },
       ar: { c: { a: "الشركة", b: "الشركة", d: "الشركة والدردشة" } },
     },
     allowlist,
   );
-  assert.deepEqual(warnings, [
-    'ar/c.json "b": uses "شركة", glossary term is "النشاط التجاري"',
-    'ar/c.json "d": uses "دردشة", glossary term is "محادثة"',
+  assert.deepEqual(errors, [
+    'ar/c.json "b": uses "شركة" (الشركة), use "النشاط التجاري"',
+    'ar/c.json "d": uses "دردشة" (والدردش), use "محادثة"',
   ]);
 });
 
@@ -158,8 +287,13 @@ await test("a stale glossary allowlist entry is a warning", () => {
 await test("every glossary allowlist entry gives a reason", () => {
   assert.ok(ALLOWED.length > 0);
   for (const entry of ALLOWED) assert.ok(entry.reason.trim(), entry.key);
+  for (const entry of ALLOWED_CODE) assert.ok(entry.reason.trim(), entry.file);
 });
 
-await test("the repo translations are in parity", () => {
+await test("the repo translations are in parity and use one word per feature", () => {
   assert.deepEqual(check(load()).errors, []);
+});
+
+await test("the replies written in code use one word per feature", () => {
+  assert.deepEqual(checkReplies(loadReplies()), []);
 });

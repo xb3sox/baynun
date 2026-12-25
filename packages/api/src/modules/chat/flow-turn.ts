@@ -307,7 +307,7 @@ async function handOff(
   await tx.insert(notification).values({
     workspaceId,
     type: "escalation",
-    title: "A conversation needs a teammate",
+    title: "A conversation needs a person",
     body: `Reason: ${reason}`,
     resourceRef: conversationId,
   });

@@ -552,7 +552,7 @@ async function storeAnalysis(input: {
       await tx.insert(notification).values({
         workspaceId: input.workspaceId,
         type: "escalation",
-        title: "A conversation needs a teammate",
+        title: "A conversation needs a person",
         body: `Reason: ${NEGATIVE_SENTIMENT_REASON}`,
         resourceRef: input.conversationId,
       });

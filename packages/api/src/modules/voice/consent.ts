@@ -8,13 +8,18 @@
 import { and, eq, sql } from "@workspace/db";
 import {
   channelOptOut,
+  voiceCall,
   voiceOptOut,
   whatsappOptOut,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../audit/service";
-import { classifyOptKeyword, normalizeKeyword } from "../whatsapp/opt-out";
+import {
+  classifyOptKeyword,
+  lockConsentContact,
+  normalizeKeyword,
+} from "../whatsapp/opt-out";
 
 import type { SQL } from "@workspace/db";
 
@@ -76,9 +81,16 @@ export async function recordVoiceOptOut(input: {
   eventAt: Date;
 }): Promise<boolean> {
   return db.transaction(async (tx) => {
+    const contactId = await lockConsentContact(
+      tx,
+      input.workspaceId,
+      input.contactId,
+      sql`(select c.contact_id from ${voiceCall} c where c.id = ${input.callId} and c.workspace_id = ${input.workspaceId})`,
+    );
+    if (!contactId) return false;
     // Serialises consent changes of one contact, also before a row exists.
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`voice-consent:${input.workspaceId}:${input.contactId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`voice-consent:${input.workspaceId}:${contactId}`}))`,
     );
     const [previous] = await tx
       .select({ id: voiceOptOut.id, optedOut: voiceOptOut.optedOut })
@@ -86,7 +98,7 @@ export async function recordVoiceOptOut(input: {
       .where(
         and(
           eq(voiceOptOut.workspaceId, input.workspaceId),
-          eq(voiceOptOut.contactId, input.contactId),
+          eq(voiceOptOut.contactId, contactId),
         ),
       )
       .limit(1)
@@ -96,7 +108,7 @@ export async function recordVoiceOptOut(input: {
       .insert(voiceOptOut)
       .values({
         workspaceId: input.workspaceId,
-        contactId: input.contactId,
+        contactId,
         optedOut: true,
         eventAt: input.eventAt,
         source: "call",
@@ -117,7 +129,7 @@ export async function recordVoiceOptOut(input: {
         actorType: "system",
         action: "voice.contact_opted_out",
         resourceType: "contact",
-        resourceId: input.contactId,
+        resourceId: contactId,
         diff: { channel: "voice", callId: input.callId },
       },
       tx,

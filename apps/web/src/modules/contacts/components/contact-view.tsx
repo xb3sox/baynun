@@ -705,21 +705,23 @@ function ConversationsCard({
               <li key={row.id}>
                 <Link
                   href={hrefFor(row.id)}
-                  className="hover:bg-accent/60 focus-visible:outline-ring flex items-center gap-2 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
+                  className="hover:bg-accent/60 focus-visible:outline-ring flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
                 >
                   <ChannelIcon channel={row.channel} />
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 basis-40 truncate">
                     {row.title || t("contacts.detail.untitled")}
                   </span>
-                  <Badge variant="outline">
-                    {t(`contacts.conversationStatus.${row.status}`)}
-                  </Badge>
-                  <time
-                    dateTime={row.lastMessageAt}
-                    className="text-muted-foreground shrink-0 text-xs"
-                  >
-                    {formatRelativeTime(row.lastMessageAt, i18n.language)}
-                  </time>
+                  <span className="ms-auto flex items-center gap-2">
+                    <Badge variant="outline">
+                      {t(`contacts.conversationStatus.${row.status}`)}
+                    </Badge>
+                    <time
+                      dateTime={row.lastMessageAt}
+                      className="text-muted-foreground shrink-0 text-xs"
+                    >
+                      {formatRelativeTime(row.lastMessageAt, i18n.language)}
+                    </time>
+                  </span>
                 </Link>
               </li>
             ))}

@@ -926,6 +926,37 @@ describe("limits while sign-up is invite-only", () => {
     expect(row?.memberCount).toBe(FREE_MEMBERS - 1);
   });
 
+  it("corrects a team's member count when an invitation is accepted", async () => {
+    const { id } = await setUpWorkspace("recount");
+    const teamId = crypto.randomUUID();
+    // What people joining at the same moment can leave behind.
+    await db.insert(team).values({
+      id: teamId,
+      name: "T",
+      organizationId: id,
+      memberCount: 3,
+      createdAt: new Date(),
+    });
+    await insertUser("recount-mate");
+    const cookie = cookiesOf(await signInWithOtp(emailFor("recount-mate")));
+    const invitationId = crypto.randomUUID();
+    await inviteToWorkspace(emailFor("recount-mate"), {
+      id: invitationId,
+      organizationId: id,
+      teamId,
+    });
+
+    const res = await post(
+      "/organization/accept-invitation",
+      { invitationId },
+      cookie,
+    );
+
+    expect(res.status).toBe(200);
+    const [row] = await db.select().from(team).where(eq(team.id, teamId));
+    expect(row?.memberCount).toBe(1);
+  });
+
   it("leaves the teams of someone who was already a member", async () => {
     const { id } = await setUpWorkspace("twice");
     const teamId = crypto.randomUUID();

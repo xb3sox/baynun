@@ -359,6 +359,88 @@ test("take over, reply, hand back, close and reopen", async ({ page }) => {
   });
 });
 
+/** Makes the header's words 10% wider, as another system's fonts can be. */
+const widenText = (header: Locator) =>
+  header.evaluate((element) => {
+    const words = [...element.querySelectorAll<HTMLElement>("*")].filter(
+      (child) =>
+        [...child.childNodes].some(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        ),
+    );
+    const sizes = words.map((word) => {
+      const { fontSize, lineHeight } = getComputedStyle(word);
+      return { fontSize: `${parseFloat(fontSize) * 1.1}px`, lineHeight };
+    });
+    for (const [index, word] of words.entries()) {
+      Object.assign(word.style, sizes[index]);
+    }
+  });
+
+/** The width left on the waiting state's line, and on the time's. */
+const waitingRoom = (header: Locator) =>
+  header.evaluate((element) => {
+    const time = [...element.querySelectorAll("time")].find(
+      (child) => child.getClientRects().length > 0,
+    );
+    const words =
+      element.querySelector("h2")?.parentElement?.nextElementSibling;
+    const state = words?.firstElementChild;
+    if (!time || !words || !state) throw new Error("No waiting state");
+    const copy = state.cloneNode(true) as HTMLElement;
+    copy.style.cssText =
+      "position:absolute;visibility:hidden;max-width:none;width:max-content";
+    words.append(copy);
+    const needed = copy.getBoundingClientRect().width;
+    copy.remove();
+    const line = words.getBoundingClientRect();
+    const box = time.getBoundingClientRect();
+    return {
+      spare: Math.floor(line.width - needed),
+      isTimeWhole: box.left >= line.left - 0.5 && box.right <= line.right + 0.5,
+    };
+  });
+
+/** The least room the waiting state keeps, with wider text too. */
+const MIN_SPARE = 16;
+
+for (const { locale } of MATRIX_LOCALES) {
+  test(`${locale}: the waiting state and its time have room at every width`, async ({
+    page,
+  }) => {
+    await withWorkspace(page, "spare", async ({ id, agentId, routes }) => {
+      const { longest } = await seedInboxQueue({ workspaceId: id, agentId });
+      await page.goto(localized(routes.inbox.conversation(longest), locale));
+      const header = threadHeader(page);
+      await expect(header.locator("time").first()).toBeAttached({
+        timeout: 20_000,
+      });
+      await page.evaluate(() => document.fonts.ready);
+      for (const text of ["normal", "10% wider"]) {
+        if (text !== "normal") await widenText(header);
+        const spares: string[] = [];
+        for (const width of [
+          390, 640, 768, 1023, 1024, 1279, 1280, 1439, 1440, 1535, 1536, 1920,
+        ]) {
+          await page.setViewportSize({ width, height: 844 });
+          await expect(header).toHaveCSS("height", "64px");
+          const { spare, isTimeWhole } = await waitingRoom(header);
+          spares.push(`${width}: ${spare}`);
+          expect(isTimeWhole, `${text}, ${width}px: whole time`).toBe(true);
+          expect
+            .soft(spare, `${text}, ${width}px: spare width`)
+            .toBeGreaterThanOrEqual(MIN_SPARE);
+        }
+        test.info().annotations.push({
+          type: "spare width",
+          description: `${locale}, ${text}: ${spares.join(", ")}`,
+        });
+      }
+    });
+  });
+}
+
 test("the header is one row at every width, with a very long name", async ({
   page,
 }) => {
@@ -630,7 +712,7 @@ test("while rows keep their place, the list says who waits and who left", async 
       .getByRole("link");
     await expect(rows).toHaveCount(4, { timeout: 20_000 });
     const omar = page.locator(`[data-conversation-id="${waiting}"]`);
-    await expect(omar).toContainText("Waiting for human");
+    await expect(omar).toContainText("Waiting for a teammate");
     const first = await rows.first().boundingBox();
 
     await postInbox(page, id, `conversations/${waiting}/resolve`, {}, 200);
@@ -640,7 +722,7 @@ test("while rows keep their place, the list says who waits and who left", async 
     // No row moved, and the closed conversation does not claim to wait.
     expect(await rows.first().boundingBox()).toEqual(first);
     await expect(omar).toContainText("Moved from here");
-    await expect(omar).not.toContainText("Waiting for human");
+    await expect(omar).not.toContainText("Waiting for a teammate");
     // The notice covers no row.
     const box = (await notice.boundingBox())!;
     for (const row of await rows.all()) {
@@ -823,7 +905,7 @@ test("an empty waiting view says when customers appear there", async ({
 }) => {
   await withWorkspace(page, "empty", async ({ routes }) => {
     await page.goto(localized(routes.inbox.index));
-    await page.getByRole("button", { name: /^Waiting for human/ }).click();
+    await page.getByRole("button", { name: /^Waiting for a teammate/ }).click();
     await expect(page.getByText("Nothing waiting for you")).toBeVisible();
   });
 });

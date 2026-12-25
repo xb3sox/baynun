@@ -74,13 +74,13 @@ describe("agent templates", () => {
   it("composes instructions from the template, tone and language", () => {
     const friendly = composeAgentTemplate("clinic", "friendly", "ar");
     const formal = composeAgentTemplate("clinic", "formal", "ar");
-    expect(friendly.systemPrompt).toContain("مساعد الاستقبال");
+    expect(friendly.systemPrompt).toContain("وكيل الاستقبال");
     expect(friendly.systemPrompt).not.toBe(formal.systemPrompt);
     expect(friendly.suggestedPrompts).toEqual(formal.suggestedPrompts);
     expect(friendly.systemPrompt).toContain("{{company_name}}");
 
     const english = composeAgentTemplate("clinic", "friendly", "en");
-    expect(english.systemPrompt).toMatch(/^You are the reception assistant/);
+    expect(english.systemPrompt).toMatch(/^You are the reception agent/);
     expect(english.systemPrompt).toContain("Never give a diagnosis");
   });
 
