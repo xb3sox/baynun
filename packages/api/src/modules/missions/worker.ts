@@ -98,12 +98,15 @@ import {
 import { renderTemplateBody } from "../whatsapp/templates";
 import { findOrCreateWhatsAppThread } from "../whatsapp/thread";
 import { isServiceWindowOpen, whatsappThreadKey } from "../whatsapp/window";
-import { draftMissionFollowUp, judgeMissionGoal } from "./ai";
+import {
+  draftMissionFollowUp,
+  judgeMissionGoal,
+  MISSION_TRANSCRIPT_MAX_CHARS,
+} from "./ai";
 import { isMissionsEnabled } from "./enabled";
 import { nextSendTime } from "./quiet-hours";
 import { MISSION_SEND_BY_MS } from "./send-guard";
 import {
-  LATE_REPLIES_SINCE,
   missionTargetId,
   recallMissionSends,
   sameMissionTarget,
@@ -132,6 +135,16 @@ const MISSIONS_PER_PASS = 10;
 /** Small: each contact may take two model calls inside the lease. */
 export const MISSION_BATCH_SIZE = 10;
 const TRANSCRIPT_MESSAGES = 30;
+/**
+ * Replies one judgment reads, and their characters: the rest of the
+ * transcript is for what was said around them.
+ */
+const PART_REPLIES = 25;
+const PART_CHARS = 7_000;
+/** Judgments of one contact in one pass (see `MISSION_BATCH_SIZE`). */
+const MAX_PARTS = 2;
+/** "Business: " and the line break. */
+const LINE_CHARS = 11;
 
 /** Judgments that may fail in a row before the contact is stopped. */
 export const MAX_JUDGE_FAILURES = 3;
@@ -480,7 +493,7 @@ async function startNextMission(
     // Up to where the person's replies here were read: a reply that came after
     // an earlier mission ended is judged before this one writes (#1120).
     const readUntil = sql`coalesce((
-      select case when bool_or(mc3.attempts > 0) then greatest(max(mc3.evaluated_at), ${utc(LATE_REPLIES_SINCE)}) end
+      select case when bool_or(mc3.attempts > 0) then max(mc3.evaluated_at) end
       from ${missionContact} mc3
       join ${mission} m3 on m3.id = mc3.mission_id
       where mc3.workspace_id = ${row.workspaceId} and mc3.contact_id = ${contact.id}
@@ -749,10 +762,15 @@ async function processContact(
     .filter(([, at]) => !row.evaluatedAt || at > row.evaluatedAt)
     .map(([key]) => key);
   if (activity.lastInboundAt && unjudged.length > 0) {
+    const word = await lastKeyword(parent, threadKeys);
+    const start = word && typedKeyword(word) === "opt_in" ? word : null;
     // A STOP among the new replies, not undone by a later START, ends it
     // without a model call (ingest normally listed it already).
     if (target.channel !== "whatsapp") {
-      const stop = await lastStopSince(parent, unjudged, row.evaluatedAt);
+      const stop =
+        !start && (!row.evaluatedAt || (word?.createdAt ?? 0) > row.evaluatedAt)
+          ? word
+          : null;
       if (stop) {
         await recordChannelOptOut({
           workspaceId: row.workspaceId,
@@ -773,13 +791,24 @@ async function processContact(
         );
       }
     }
+    const { parts, readUntil, isAll } = await nextParts(
+      parent,
+      unjudged,
+      row.evaluatedAt,
+      start,
+    );
+    // Erased or moved meanwhile: the next pass looks again.
+    if (parts.length === 0 || !readUntil) {
+      await later(row, now);
+      return "waiting";
+    }
     const verdicts: Verdict[] = [];
-    for (const key of unjudged) {
-      const at = activity.inboundAt.get(key);
-      const isLate = at && parent.startedAt && at <= parent.startedAt;
+    for (const part of parts) {
+      const at = part.replies.at(-1)!.createdAt;
+      const isLate = parent.startedAt && at <= parent.startedAt;
       const goal = isLate ? await earlierGoal(parent, row.contactId) : null;
       const read = goal === null ? parent : { ...parent, goal };
-      const result = await judgeReply(row, read, key, agentId, ctx);
+      const result = await judgeReply(row, read, part, start, agentId, ctx);
       // Written before this mission: only a no counts, never its goal.
       verdicts.push(
         isLate && result.verdict === "reached"
@@ -806,16 +835,16 @@ async function processContact(
       return "failed";
     }
     if (judged === "reached") {
-      return finish(row, now, "goal_reached", null, activity.lastInboundAt);
+      return finish(row, now, "goal_reached", null, readUntil);
     }
     if (judged === "declined") {
-      return finish(row, now, "declined", null, activity.lastInboundAt);
+      return finish(row, now, "declined", null, readUntil);
     }
     if (judged === "opt_out") {
       // An explicit "stop messaging me" blocks campaigns too, stamped with
       // the judged message's own time: a START at or after it wins. Other
       // channels list it on the bot or Page (`channel_opt_out`).
-      if (reply && target.channel === "whatsapp") {
+      if (target.channel === "whatsapp") {
         await recordOptOut({
           workspaceId: row.workspaceId,
           connectionId: target.conn.id,
@@ -825,7 +854,7 @@ async function processContact(
           optedOut: true,
           source: { kind: "mission", missionId: row.missionId },
         });
-      } else if (reply && target.channel !== "whatsapp") {
+      } else {
         await recordChannelOptOut({
           workspaceId: row.workspaceId,
           channel: target.channel,
@@ -837,24 +866,19 @@ async function processContact(
           source: { kind: "mission", missionId: row.missionId },
         });
       }
-      return finish(
-        row,
-        now,
-        "opted_out",
-        "contact_opted_out",
-        activity.lastInboundAt,
-      );
+      return finish(row, now, "opted_out", "contact_opted_out", readUntil);
     }
     const quietSince = activity.lastMessageAt ?? activity.lastInboundAt;
     await updateClaimed(row, {
-      evaluatedAt: activity.lastInboundAt,
+      evaluatedAt: readUntil,
       judgeFailures: 0,
       draftKind: null,
       draftText: null,
       draftApproved: false,
-      // Nothing sent yet: the opening message stays due.
+      // Nothing sent yet: the opening message stays due. Replies are left to
+      // read: they go first, on the next pass.
       nextActionAt:
-        row.attempts === 0
+        row.attempts === 0 || !isAll
           ? now
           : new Date(
               Math.max(quietSince.getTime() + followUpMs, now.getTime()),
@@ -1095,25 +1119,40 @@ async function threadActivity(parent: MissionRow, threadKeys: string[]) {
   };
 }
 
-// Meta's timestamp of an inbound message (see `inboundAt`), else receipt.
-const providerTime = sql`coalesce(
-  case when ${message.metadata} ->> 'providerSentAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$'
-    then (${message.metadata} ->> 'providerSentAt')::timestamptz at time zone 'UTC' end,
-  ${message.createdAt})`;
+/** When a message was stored, as exact as a `Date` (and the read point) is. */
+const receivedAt = sql`date_trunc('milliseconds', ${message.createdAt})`;
 
-/**
- * The newest STOP among the customer's typed messages after `since`, unless
- * a later START undid it; null otherwise. Button and quick-reply taps are
- * never keywords.
- */
-async function lastStopSince(
+/** A customer's message that no judgment has read yet. */
+interface Reply {
+  id: string;
+  threadKey: string;
+  content: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
+/** The STOP or START a message is; a button or quick-reply tap never is one. */
+const typedKeyword = (reply: Pick<Reply, "content" | "metadata">) =>
+  reply.metadata?.type === "text" && typeof reply.metadata.choiceId !== "string"
+    ? classifyOptKeyword(reply.content)
+    : null;
+
+/** Whether the customer sent `a` before `b`: by the provider's time first. */
+const isBefore = (a: Reply, b: Reply) =>
+  (consentTimeOf(a).getTime() - consentTimeOf(b).getTime() ||
+    a.createdAt.getTime() - b.createdAt.getTime()) < 0;
+
+/** The customer's messages after `since`, the oldest first. */
+function repliesSince(
   parent: MissionRow,
   threadKeys: string[],
   since: Date | null,
+  only?: SQL,
 ) {
-  const replies = await db
+  return db
     .select({
       id: message.id,
+      threadKey: conversation.visitorId,
       content: message.content,
       metadata: message.metadata,
       createdAt: message.createdAt,
@@ -1126,29 +1165,104 @@ async function lastStopSince(
         inArray(conversation.visitorId, threadKeys),
         eq(conversation.channel, parent.channel),
         eq(message.senderType, "visitor"),
-        sql`${message.metadata} ->> 'type' = 'text'`,
-        since ? gt(message.createdAt, since) : undefined,
+        since ? sql`${receivedAt} > ${utc(since)}` : undefined,
+        only,
       ),
     )
-    .orderBy(
-      sql`${providerTime} desc`,
-      sql`${message.createdAt} desc`,
-      sql`${message.id} desc`,
-    )
-    .limit(TRANSCRIPT_MESSAGES);
-  for (const reply of replies) {
-    const keyword = classifyOptKeyword(reply.content);
-    if (keyword) return keyword === "opt_out" ? reply : null;
-  }
-  return null;
+    .orderBy(asc(message.createdAt), asc(message.id));
 }
 
-/** The customer's latest message in the thread, by Meta's timestamp. */
-async function latestInbound(parent: MissionRow, threadKey: string) {
-  const { workspaceId } = parent;
-  const [latest] = await db
+/** The last STOP or START the customer ever typed here, if any. */
+async function lastKeyword(parent: MissionRow, threadKeys: string[]) {
+  const short = await repliesSince(
+    parent,
+    threadKeys,
+    null,
+    sql`${message.metadata} ->> 'type' = 'text' and char_length(${message.content}) <= 40`,
+  );
+  return short
+    .filter((reply) => typedKeyword(reply))
+    .reduce<Reply | null>((a, b) => (a && isBefore(b, a) ? a : b), null);
+}
+
+/** Replies of one chat that one model call reads. */
+interface ReplyPart {
+  threadKey: string;
+  replies: Reply[];
+  /** Sent before the customer's last START: it undid a stop request here. */
+  isUndone: boolean;
+  /** The next reply, which another call reads. */
+  until: Date | null;
+}
+
+/**
+ * The oldest unread replies, in parts that each fit one model call, and up to
+ * where they reach. What is left waits for the next pass, and so does the
+ * mission.
+ */
+async function nextParts(
+  parent: MissionRow,
+  threadKeys: string[],
+  since: Date | null,
+  start: Reply | null,
+): Promise<{ parts: ReplyPart[]; readUntil: Date | null; isAll: boolean }> {
+  const replies = await repliesSince(parent, threadKeys, since).limit(
+    MAX_PARTS * PART_REPLIES + 1,
+  );
+  const parts: ReplyPart[] = [];
+  const openParts = new Map<string, ReplyPart>();
+  let left: Reply | null = null;
+  for (const reply of replies) {
+    const isUndone = start !== null && isBefore(reply, start);
+    const open = openParts.get(reply.threadKey);
+    if (
+      open?.isUndone === isUndone &&
+      open.replies.length < PART_REPLIES &&
+      lengthOf([...open.replies, reply]) <= PART_CHARS
+    ) {
+      open.replies.push(reply);
+      continue;
+    }
+    // Replies of one instant go together: the next pass starts after it.
+    if (parts.length >= MAX_PARTS && reply.createdAt > replies[0]!.createdAt) {
+      left = reply;
+      break;
+    }
+    if (open) open.until = reply.createdAt;
+    const part: ReplyPart = {
+      threadKey: reply.threadKey,
+      replies: [reply],
+      isUndone,
+      until: null,
+    };
+    parts.push(part);
+    openParts.set(reply.threadKey, part);
+  }
+  const last = replies.at(-1)?.createdAt ?? null;
+  if (!left) return { parts, readUntil: last, isAll: true };
+  for (const part of parts) part.until ??= left.createdAt;
+  return {
+    parts,
+    readUntil: new Date(left.createdAt.getTime() - 1),
+    isAll: false,
+  };
+}
+
+/**
+ * A part of the customer's replies with what was said around them, as far as
+ * it fits. After a START nothing the customer said before it: it undid a stop
+ * request there.
+ */
+async function partTranscript(
+  parent: MissionRow,
+  part: ReplyPart,
+  start: Reply | null,
+): Promise<TranscriptLine[]> {
+  const rows = await db
     .select({
       id: message.id,
+      threadKey: conversation.visitorId,
+      senderType: message.senderType,
       content: message.content,
       metadata: message.metadata,
       createdAt: message.createdAt,
@@ -1157,21 +1271,59 @@ async function latestInbound(parent: MissionRow, threadKey: string) {
     .innerJoin(conversation, eq(conversation.id, message.conversationId))
     .where(
       and(
-        eq(conversation.workspaceId, workspaceId),
-        eq(conversation.visitorId, threadKey),
+        eq(conversation.workspaceId, parent.workspaceId),
+        eq(conversation.visitorId, part.threadKey),
         eq(conversation.channel, parent.channel),
-        eq(message.senderType, "visitor"),
+        inArray(message.senderType, ["visitor", "agent", "human"]),
+        part.until ? sql`${receivedAt} < ${utc(part.until)}` : undefined,
       ),
     )
-    .orderBy(
-      sql`${providerTime} desc`,
-      sql`${message.createdAt} desc`,
-      sql`${message.id} desc`,
-    )
-    .limit(1);
-  return latest ?? null;
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(TRANSCRIPT_MESSAGES);
+  const own = new Set(part.replies.map((reply) => reply.id));
+  const lines = part.replies.map((reply) => ({
+    ...reply,
+    senderType: "visitor" as (typeof rows)[number]["senderType"],
+  }));
+  let room = MISSION_TRANSCRIPT_MAX_CHARS - lengthOf(part.replies);
+  for (const row of rows) {
+    if (own.has(row.id)) continue;
+    if (lines.length >= TRANSCRIPT_MESSAGES || room <= LINE_CHARS) break;
+    if (
+      start &&
+      !part.isUndone &&
+      row.senderType === "visitor" &&
+      isBefore(row, start)
+    ) {
+      continue;
+    }
+    lines.push({ ...row, content: row.content.slice(-(room - LINE_CHARS)) });
+    room -= lengthOf([row]);
+  }
+  return toTranscript(
+    lines.sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1),
+    ),
+  );
 }
 
+const toTranscript = (
+  rows: { senderType: string; content: string }[],
+): TranscriptLine[] =>
+  rows.flatMap((line): TranscriptLine[] =>
+    line.senderType === "visitor" ||
+    line.senderType === "agent" ||
+    line.senderType === "human"
+      ? [{ role: line.senderType, content: line.content }]
+      : [],
+  );
+
+/** What these messages take in a transcript. */
+const lengthOf = (rows: { content: string }[]) =>
+  rows.reduce((sum, row) => sum + row.content.length + LINE_CHARS, 0);
+
+/** The latest messages of the thread, to answer in a draft. */
 async function loadTranscript(
   parent: MissionRow,
   threadKey: string,
@@ -1191,15 +1343,7 @@ async function loadTranscript(
     )
     .orderBy(sql`${message.createdAt} desc`, sql`${message.id} desc`)
     .limit(TRANSCRIPT_MESSAGES);
-  return rows
-    .reverse()
-    .flatMap((line): TranscriptLine[] =>
-      line.senderType === "visitor" ||
-      line.senderType === "agent" ||
-      line.senderType === "human"
-        ? [{ role: line.senderType, content: line.content }]
-        : [],
-    );
+  return toTranscript(rows.reverse());
 }
 
 async function meter(
@@ -1233,23 +1377,25 @@ async function meter(
 }
 
 /**
- * The model's verdict on the latest reply, with that reply pinned before
- * the call: a message arriving during it is judged on a later pass.
+ * The model's verdict on a part of the replies. It is read before the call: a
+ * message arriving during it is judged on a later pass.
  */
 async function judgeReply(
   row: ContactRow,
   parent: MissionRow,
-  threadKey: string,
+  part: ReplyPart,
+  start: Reply | null,
   agentId: string | null,
   ctx: PassContext,
 ): Promise<{
   verdict: MissionJudgment | "deferred" | "failed";
-  reply: Awaited<ReturnType<typeof latestInbound>>;
+  /** The latest of them. */
+  reply: Reply;
 }> {
+  const reply = part.replies.reduce((a, b) => (isBefore(b, a) ? a : b));
   const spend = await checkWorkspaceSpendCap(row.workspaceId, ctx.now);
-  if (!spend.allowed) return { verdict: "deferred", reply: null };
-  const reply = await latestInbound(parent, threadKey);
-  const transcript = await loadTranscript(parent, threadKey);
+  if (!spend.allowed) return { verdict: "deferred", reply };
+  const transcript = await partTranscript(parent, part, start);
   const result = await judgeMissionGoal({
     model: ctx.model(),
     goal: parent.goal,
@@ -1263,11 +1409,11 @@ async function judgeReply(
     result.usage,
   );
   const verdict = result.ok ? result.judgment : "failed";
-  // A START (or STOP) keyword is the customer's own latest word on
-  // consent: the model never overrides it with an opt-out.
+  // A typed START (or STOP) is the customer's own word on consent: the model
+  // never overrides it with a stop request from before it.
   return {
     verdict:
-      verdict === "opt_out" && reply && classifyOptKeyword(reply.content)
+      verdict === "opt_out" && (part.isUndone || typedKeyword(reply))
         ? "open"
         : verdict,
     reply,
@@ -1277,8 +1423,8 @@ async function judgeReply(
 type Verdict = Awaited<ReturnType<typeof judgeReply>>;
 
 /**
- * What the chats of one contact say together: a no in any of them holds, and
- * a chat that could not be judged (it may hold one) is tried again first.
+ * What the replies of one contact say together: a no in any part holds, and
+ * a part that could not be judged (it may hold one) is tried again first.
  */
 const VERDICTS: readonly Verdict["verdict"][] = [
   "opt_out",
@@ -1289,8 +1435,7 @@ const VERDICTS: readonly Verdict["verdict"][] = [
   "open",
 ];
 
-const sentAt = ({ reply }: Verdict) =>
-  reply ? consentTimeOf(reply).getTime() : 0;
+const sentAt = ({ reply }: Verdict) => consentTimeOf(reply).getTime();
 
 /** Of equal ones the latest: a START between two stop requests is undone. */
 const strongest = (verdicts: Verdict[]): Verdict =>
@@ -1300,8 +1445,9 @@ const strongest = (verdicts: Verdict[]): Verdict =>
   });
 
 /**
- * Taken first by a send, as a merge and an erase lock the contact before its
- * mission rows and chats. The claim's guard then sees what they changed.
+ * Taken by a send before its mission row, as a merge and an erase lock the
+ * contact before its mission rows and chats; on WhatsApp after the send lock,
+ * which a campaign holds while it writes to its contacts. The claim's guard then sees what they changed.
  */
 const lockContact = (tx: AuditTx, row: ContactRow) =>
   tx
@@ -1370,10 +1516,10 @@ async function sendFollowUp(
   const refusal: { code: string | null } = { code: null };
   try {
     return await db.transaction(async (tx) => {
-      await lockContact(tx, row);
       // The number's throttle and Meta's messaging limit, shared with
       // campaigns and counted exactly under the workspace's send lock.
       await lockWhatsAppSends(tx, parent.workspaceId, { wait: true });
+      await lockContact(tx, row);
       const allowance = await whatsAppSendAllowance(
         tx,
         {

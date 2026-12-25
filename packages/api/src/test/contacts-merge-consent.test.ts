@@ -37,13 +37,14 @@ import { storeMetaEvent } from "../modules/channels/meta/service";
 import { recordChannelOptOut } from "../modules/channels/opt-out";
 import { storeTelegramUpdate } from "../modules/channels/telegram/service";
 import { mergeContacts } from "../modules/contacts/service";
-import { getMission, LATE_REPLIES_SINCE } from "../modules/missions/service";
+import { getMission } from "../modules/missions/service";
 import { runMissionPass } from "../modules/missions/worker";
 import { eraseContact } from "../modules/privacy/service";
 import { isContactOptedOut, recordVoiceOptOut } from "../modules/voice/consent";
 import { dispatchWhatsAppEvent } from "../modules/whatsapp/event-templates";
 import { recordOptOut } from "../modules/whatsapp/opt-out";
 import { checkWhatsAppSendPolicy } from "../modules/whatsapp/outbox";
+import { lockWhatsAppSends } from "../modules/whatsapp/send-allowance";
 import {
   storeInboundMessage,
   toInboundMessage,
@@ -545,6 +546,35 @@ const judge = (prompts: string[] = []) =>
     return { status: "open" };
   }, prompts);
 
+/** Customer messages stored straight in the chat, a millisecond apart. */
+const says = async (contactId: string, texts: string[]) => {
+  const [chat] = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(eq(conversation.contactId, contactId));
+  const from = Date.now();
+  await db.insert(message).values(
+    texts.map((content, i) => ({
+      conversationId: chat!.id,
+      senderType: "visitor" as const,
+      content,
+      metadata: { type: "text" },
+      createdAt: new Date(from + i),
+    })),
+  );
+  return new Date(from + texts.length - 1);
+};
+const questions = (count: number) =>
+  Array.from({ length: count }, (_, i) => `question ${i} of many?`);
+/** Finds a refusal anywhere in what it is given. */
+const reader = (prompts: string[]) =>
+  fakeAnalysisModel((prompt) => {
+    const said = prompt.split("<conversation>")[1] ?? "";
+    if (/stop/i.test(said)) return { status: "opt_out" };
+    if (said.includes("not interested")) return { status: "declined" };
+    return { status: "open" };
+  }, prompts);
+
 describe("missions of a merged contact", () => {
   /** A pass whose judge reads every reply as a no. */
   const pass = (minutes = 0) =>
@@ -863,6 +893,35 @@ describe("missions of a merged contact", () => {
     },
   );
 
+  /** Makes the mission write on the WhatsApp number, without staff. */
+  const toWhatsApp = async (id: string) => {
+    const body = { name: `visit_${next()}`, languageCode: "en" };
+    const [template] = await db
+      .insert(whatsappTemplate)
+      .values({
+        ...body,
+        workspaceId: ws.id,
+        connectionId: ws.number.id,
+        category: "marketing",
+        bodyText: "Hello",
+        status: "approved",
+      })
+      .returning();
+    await db
+      .update(mission)
+      .set({
+        channel: "whatsapp",
+        approval: "none",
+        telegramChannelId: null,
+        openingText: null,
+        connectionId: ws.number.id,
+        templateId: template!.id,
+        templateName: body.name,
+        templateLanguage: body.languageCode,
+      })
+      .where(eq(mission.id, id));
+  };
+
   it.each(["telegram", "whatsapp"] as const)(
     "waits for a merge before it locks the row of a %s send",
     async (channel) => {
@@ -875,32 +934,7 @@ describe("missions of a merged contact", () => {
               }),
             };
       const id = await addMission("telegram", [chat.contactId]);
-      if (channel === "whatsapp") {
-        const body = { name: `visit_${next()}`, languageCode: "en" };
-        const [template] = await db
-          .insert(whatsappTemplate)
-          .values({
-            ...body,
-            workspaceId: ws.id,
-            connectionId: ws.number.id,
-            category: "marketing",
-            bodyText: "Hello",
-            status: "approved",
-          })
-          .returning();
-        await db
-          .update(mission)
-          .set({
-            channel,
-            telegramChannelId: null,
-            openingText: null,
-            connectionId: ws.number.id,
-            templateId: template!.id,
-            templateName: body.name,
-            templateLanguage: body.languageCode,
-          })
-          .where(eq(mission.id, id));
-      }
+      if (channel === "whatsapp") await toWhatsApp(id);
       await db
         .update(mission)
         .set({ approval: "none" })
@@ -938,6 +972,35 @@ describe("missions of a merged contact", () => {
     },
     20_000,
   );
+
+  it("locks the contact of a WhatsApp send only once it may send", async () => {
+    const contactId = await addContact({ phone: `+9665${next().slice(-8)}` });
+    const id = await addMission("telegram", [contactId]);
+    await toWhatsApp(id);
+    await runMissionPass({ workspaceId: ws.id, batchSize: 0 });
+    const running: Promise<unknown>[] = [];
+    try {
+      await db.transaction(async (tx) => {
+        // As a campaign that is sending.
+        await lockWhatsAppSends(tx, ws.id, { wait: true });
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        running.push(judgingPass());
+        await waiterOn(self!.pid);
+        const free = await tx
+          .select({ id: contact.id })
+          .from(contact)
+          .where(eq(contact.id, contactId))
+          .for("update", { noWait: true });
+        expect(free).toHaveLength(1);
+      });
+    } finally {
+      await Promise.allSettled(running);
+    }
+    await Promise.all(running);
+    expect(await missionRows(id)).toMatchObject([{ attempts: 1 }]);
+  }, 20_000);
 
   it("keeps a no judged in a mission that ends for the other one", async () => {
     const one = await asked("source");
@@ -1177,23 +1240,7 @@ describe("missions of a merged contact", () => {
       ]);
     });
 
-    it("reads no reply from before the check, nor of a person never asked", async () => {
-      const { personId, contactId, id } = await ended();
-      const old = await writes(
-        "telegram",
-        personId,
-        "not interested",
-        new Date(),
-      );
-      const before = new Date(LATE_REPLIES_SINCE.getTime() - 60_000);
-      await db
-        .update(message)
-        .set({ createdAt: before })
-        .where(eq(message.conversationId, old.conversationId));
-      await setRow(id, contactId, {
-        evaluatedAt: new Date(before.getTime() - 60_000),
-      });
-      // In a mission that never wrote to them.
+    it("does not read the replies of a person no mission wrote to", async () => {
       const stranger = next();
       const neverAsked = await writes("telegram", stranger, "hi", at(1));
       const skipped = await addMission("telegram", [neverAsked.contactId]);
@@ -1202,9 +1249,243 @@ describe("missions of a merged contact", () => {
       await writes("telegram", stranger, "not interested", new Date());
       const prompts: string[] = [];
 
-      expect((await startLater(contactId, prompts)).sent).toBe(1);
       expect((await startLater(neverAsked.contactId, prompts)).sent).toBe(1);
       expect(prompts).toHaveLength(0);
+    });
+
+    it("hears a refusal from long ago, once", async () => {
+      const { personId, contactId, id } = await ended();
+      const old = await writes("telegram", personId, "maybe", new Date());
+      const day = 24 * 60 * 60_000;
+      const long = new Date(Date.now() - 200 * day);
+      await db
+        .update(message)
+        .set({ createdAt: long })
+        .where(eq(message.conversationId, old.conversationId));
+      await setRow(id, contactId, {
+        evaluatedAt: new Date(long.getTime() - day),
+      });
+      const prompts: string[] = [];
+
+      expect((await startLater(contactId, prompts)).sent).toBe(1);
+      expect(prompts).toHaveLength(1);
+    });
+
+    const readLater = async (contactId: string) => {
+      const id = await addMission("telegram", [contactId]);
+      await db
+        .update(mission)
+        .set({ approval: "none" })
+        .where(eq(mission.id, id));
+      const prompts: string[] = [];
+      const step = async (minutes = 10) => {
+        const { sent } = await judgingPass(reader(prompts), minutes);
+        return {
+          sent,
+          calls: prompts.length,
+          row: (await missionRows(id))[0]!,
+        };
+      };
+      return { prompts, step };
+    };
+
+    it.each([
+      { after: "30 messages", texts: questions(30) },
+      {
+        after: "8,000 characters",
+        texts: questions(3).map((text) => text.padEnd(3_000, " so")),
+      },
+    ])("hears a stop request with $after after it", async ({ texts }) => {
+      const { contactId } = await ended();
+      await says(contactId, ["stop messaging me", ...texts]);
+      const { step } = await readLater(contactId);
+
+      expect(await step()).toMatchObject({
+        sent: 0,
+        calls: 2,
+        row: { status: "opted_out", attempts: 0 },
+      });
+      expect(await missionStatus("telegram", contactId)).toBe("opted_out");
+    });
+
+    it("reads a long backlog in parts, and the mission waits for the end", async () => {
+      const { contactId } = await ended();
+      const texts = [...questions(100), "not interested"];
+      const last = await says(contactId, texts);
+      const { prompts, step } = await readLater(contactId);
+
+      const first = await step();
+      // Two parts of 25 a pass; only those count as read.
+      expect(first).toMatchObject({
+        sent: 0,
+        calls: 2,
+        row: {
+          status: "active",
+          attempts: 0,
+          evaluatedAt: new Date(last.getTime() - 51),
+        },
+      });
+      expect(await step(11)).toMatchObject({ sent: 0, calls: 4 });
+      expect(await step(12)).toMatchObject({
+        sent: 0,
+        calls: 5,
+        row: { status: "declined", attempts: 0 },
+      });
+      for (const text of texts) expect(prompts.join("\n")).toContain(text);
+    });
+
+    it("writes only once a long backlog was read", async () => {
+      const { contactId } = await ended();
+      await says(contactId, questions(51));
+      const { step } = await readLater(contactId);
+
+      expect(await step()).toMatchObject({ sent: 0, calls: 2 });
+      expect(await step(11)).toMatchObject({ sent: 0, calls: 3 });
+      expect(await step(12)).toMatchObject({ sent: 1, calls: 3 });
+    });
+
+    it.each([
+      { said: ["STOP", "START", "hi"], sent: 1 },
+      { said: ["stop messaging me", "START", "hi"], sent: 1 },
+      { said: ["START", "stop messaging me", "hi"], sent: 0 },
+      { said: ["STOP", "START", "stop messaging me"], sent: 0 },
+      { said: ["stop messaging me", "START", "not interested"], sent: 0 },
+    ])("keeps a START over the stop before it only ($said)", async (row) => {
+      const { personId, contactId } = await ended();
+      for (const text of row.said) {
+        await writes("telegram", personId, text, new Date());
+      }
+      const { step } = await readLater(contactId);
+
+      const sent = [await step(), await step(11), await step(12)];
+
+      expect(sent.reduce((sum, one) => sum + one.sent, 0)).toBe(row.sent);
+      const refused = row.said.at(-1) === "not interested";
+      expect(await missionStatus("telegram", contactId)).toBe(
+        row.sent === 1 || refused ? "skipped" : "opted_out",
+      );
+    });
+
+    it("keeps a stop request sent after a START that arrived late", async () => {
+      const { personId, contactId } = await ended();
+      await writes("telegram", personId, "stop messaging me", new Date());
+      await writes("telegram", personId, "START", at(30));
+      const { step } = await readLater(contactId);
+
+      expect((await step()).sent).toBe(0);
+      expect(await missionStatus("telegram", contactId)).toBe("opted_out");
+    });
+
+    it("keeps a START in one chat over the stop before it in another", async () => {
+      const { people, source, kept, id } = await asked("both");
+      await writes("telegram", people.source, "stop messaging me", new Date());
+      await writes("telegram", people.kept, "START", new Date());
+      await writes("telegram", people.source, "hi again", new Date());
+      await merge(kept, source);
+
+      await judgingPass(reader([]));
+      await judgingPass(reader([]), 11);
+
+      expect(await missionRows(id)).toMatchObject([{ status: "active" }]);
+    });
+
+    /** A row of a mission on the other bot that read and wrote later. */
+    const alsoOnOtherBot = async (contactId: string) => {
+      const id = await addMission("telegram", [contactId], ws.otherBot);
+      await db
+        .update(mission)
+        .set({
+          goal: "Pays an invoice",
+          status: "completed",
+          startedAt: new Date(),
+        })
+        .where(eq(mission.id, id));
+      const late = new Date(Date.now() + 60_000);
+      await db.insert(missionContact).values({
+        workspaceId: ws.id,
+        missionId: id,
+        contactId,
+        status: "limit_reached",
+        attempts: 1,
+        nextActionAt: late,
+        lastSentAt: late,
+        evaluatedAt: late,
+      });
+    };
+
+    it("hears a no on one bot that a mission on the other had not read", async () => {
+      const { personId, contactId } = await ended();
+      await writes("telegram", personId, "not interested", new Date());
+      await alsoOnOtherBot(contactId);
+      const { prompts, step } = await readLater(contactId);
+
+      expect(await step()).toMatchObject({
+        sent: 0,
+        row: { status: "declined" },
+      });
+      // Judged by what this bot asked for.
+      expect(prompts[0]).toContain("Books a visit");
+      expect(prompts[0]).not.toContain("Pays an invoice");
+    });
+
+    it("never takes the read point of another workspace", async () => {
+      const { personId, contactId, id } = await ended();
+      await writes("telegram", personId, "not interested", new Date());
+      const late = new Date(Date.now() + 60_000);
+      // The foreign keys refuse such a row: the filter is the second guard.
+      const [foreign] = await db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        const [own] = await tx.select().from(mission).where(eq(mission.id, id));
+        const [copy] = await tx
+          .insert(mission)
+          .values({
+            ...own!,
+            id: generateId(),
+            workspaceId: other.id,
+            status: "completed",
+          })
+          .returning();
+        return tx
+          .insert(missionContact)
+          .values({
+            workspaceId: other.id,
+            missionId: copy!.id,
+            contactId,
+            status: "limit_reached",
+            attempts: 1,
+            nextActionAt: late,
+            lastSentAt: late,
+            evaluatedAt: late,
+          })
+          .returning();
+      });
+      try {
+        const { step } = await readLater(contactId);
+        expect(await step()).toMatchObject({
+          sent: 0,
+          row: { status: "declined" },
+        });
+      } finally {
+        await db.delete(mission).where(eq(mission.id, foreign!.missionId));
+      }
+    });
+
+    it("does not read the chat a merge brings from a person never asked", async () => {
+      const stranger = next();
+      const source = await writes("telegram", stranger, "hi", at(1));
+      const skipped = await addMission("telegram", [source.contactId]);
+      await judgingPass(judge(), 0);
+      await setRow(skipped, source.contactId, { status: "skipped" });
+      await writes("telegram", stranger, "not interested", new Date());
+      const kept = await ended();
+      await setRow(kept.id, kept.contactId, {
+        evaluatedAt: new Date(Date.now() + 1000),
+      });
+
+      await merge(kept.contactId, source.contactId);
+      const { step } = await readLater(kept.contactId);
+
+      expect(await step()).toMatchObject({ sent: 1, calls: 0 });
     });
 
     it("leaves nothing of a contact erased while the model reads", async () => {

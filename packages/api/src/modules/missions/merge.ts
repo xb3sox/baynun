@@ -10,7 +10,7 @@ import {
   missionContact,
 } from "@workspace/db/schema";
 
-import { LATE_REPLIES_SINCE, missionTargetId } from "./service";
+import { missionTargetId } from "./service";
 
 import type { AuditTx } from "../audit/service";
 
@@ -119,11 +119,7 @@ function readUntil(
     const at = last.reduce<Date | null>((a, b) => latest(a, b.at), null);
     return at && { at, isWaiting: false };
   }
-  const at = earliest(unread.map((one) => one.at))!;
-  return {
-    at: at > LATE_REPLIES_SINCE ? at : LATE_REPLIES_SINCE,
-    isWaiting: true,
-  };
+  return { at: earliest(unread.map((one) => one.at))!, isWaiting: true };
 }
 
 const NO_DRAFT = {
