@@ -605,6 +605,35 @@ describe("following up until goal, opt-out or limit", () => {
     });
   });
 
+  it("hears a refusal on WhatsApp after the mission ended (#1120)", async () => {
+    const ws = await seedWorkspace("late", 3);
+    const first = await createMission(ws);
+    const t0 = new Date();
+    expect((await pass(ws, t0)).sent).toBe(3);
+    const { member1, member2, member3 } = ws.contacts as Record<
+      string,
+      { id: string; phone: string }
+    >;
+    await db
+      .update(missionContact)
+      .set({ status: "limit_reached" })
+      .where(eq(missionContact.missionId, first.id));
+    await inbound(ws, member1!, "stop messaging me");
+    await inbound(ws, member2!, "not interested, thanks");
+
+    const second = await createMission(ws);
+    const prompts: string[] = [];
+    const later = new Date(t0.getTime() + 10 * 60_000);
+    expect((await pass(ws, later, prompts)).sent).toBe(1);
+
+    expect((await rowOf(second.id, member1!.id)).status).toBe("opted_out");
+    expect(await optOutOf(ws, member1!.id)).toEqual({ optedOut: true });
+    expect((await rowOf(second.id, member2!.id)).status).toBe("declined");
+    expect((await rowOf(second.id, member3!.id)).attempts).toBe(1);
+    // One call per reply, none for the person who wrote nothing.
+    expect(prompts).toHaveLength(2);
+  });
+
   it("turns an explicit stop request into a WhatsApp opt-out", async () => {
     const ws = await seedWorkspace("o", 5);
     const created = await createMission(ws);

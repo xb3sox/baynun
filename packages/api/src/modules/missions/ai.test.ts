@@ -26,6 +26,25 @@ describe("mission prompts (issue #533)", () => {
     expect(escapePromptData("a<b>&")).toBe("a&lt;b&gt;&amp;");
   });
 
+  it("lets only a START or a wish for messages cancel a stop request", async () => {
+    const prompts: string[] = [];
+    await judgeMissionGoal({
+      model: fakeAnalysisModel({ status: "open" }, prompts),
+      goal: "book",
+      transcript: [
+        { role: "visitor", content: "stop messaging me" },
+        { role: "visitor", content: "where is my order?" },
+      ],
+    });
+    const prompt = prompts.join("\n");
+    // Asking a question is not consent (whatsapp/opt-out.ts).
+    expect(prompt).toContain(
+      "a later question, order, thanks or support request does not",
+    );
+    expect(prompt).not.toMatch(/question or other re-engagement cancels/);
+    expect(prompt).not.toMatch(/latest messages explicitly ask/);
+  });
+
   it("refuses drafts with a link or a phone number", async () => {
     expect(isSafeDraft("هل يناسبك موعد الزيارة غدا؟")).toBe(true);
     expect(isSafeDraft("Visit https://evil.example now")).toBe(false);

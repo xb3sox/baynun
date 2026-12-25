@@ -173,7 +173,7 @@ describe("createLoopWatch", () => {
 
   it("allows an ingestion attempt its full 30 minutes", () => {
     expect(maxPassMsOf("ingestion")).toBeGreaterThan(30 * 60_000);
-    // A mission contact is leased for 15 minutes.
-    expect(maxPassMsOf("missions")).toBeGreaterThan(15 * 60_000);
+    // A mission contact is leased for 20 minutes.
+    expect(maxPassMsOf("missions")).toBeGreaterThan(20 * 60_000);
   });
 });
