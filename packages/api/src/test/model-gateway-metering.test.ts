@@ -1540,7 +1540,7 @@ describe("chat turn metering (real Postgres)", () => {
       const convId = res.headers.get("X-Conversation-Id") ?? "";
       const body = await withTimeout(drain(res), 10_000);
       expect(body.text).toContain('"type":"error"');
-      expect(body.text).toContain("The assistant took too long to reply.");
+      expect(body.text).toContain("The agent took too long to reply.");
       const rows = await costRows("errored", convId);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.promptTokens).toBeGreaterThan(0);

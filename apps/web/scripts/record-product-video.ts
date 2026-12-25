@@ -91,7 +91,7 @@ try {
     const name = page.getByLabel(t("agents.nameLabel"));
     await name.waitFor();
     await hold(900);
-    await name.fill("مساعد العطور");
+    await name.fill("وكيل العطور");
     await page
       .getByRole("radio", { name: t("agents.create.language.ar") })
       .check();

@@ -16,3 +16,5 @@ pre-commit:
       glob:
         - "packages/i18n/src/translations/**/*.json"
         - "tooling/scripts/src/i18n-check*.mjs"
+        - "apps/**/*.{ts,tsx,js,jsx,mjs,cjs}"
+        - "packages/**/*.{ts,tsx,js,jsx,mjs,cjs}"
