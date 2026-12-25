@@ -29,6 +29,7 @@ import {
 } from "~/modules/channels/lib/voice";
 
 import { formatClock } from "../lib/format";
+import { answerSourcesOf } from "../lib/sources";
 import {
   deliveryErrorCode,
   deliveryProviderOf,
@@ -44,13 +45,12 @@ import { languageName, translatedText } from "../lib/translation";
 import { CallRecording } from "./call-recording";
 import { CollisionNotice } from "./collision-notice";
 
+import type { AnswerSource } from "../lib/sources";
 import type { DeliveryThreadInfo } from "../lib/state";
 import type { TranslatedText } from "../lib/translation";
 import type { InboxMessage } from "../lib/types";
 import type { EmailReply } from "~/modules/channels/lib/email";
 import type { TelegramMessageParts } from "~/modules/channels/lib/telegram";
-
-type MessageSource = NonNullable<InboxMessage["sources"]>[number];
 
 export function MessageItem({
   message,
@@ -88,7 +88,6 @@ export function MessageItem({
   notSeen?: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
-  const [openSource, setOpenSource] = useState<MessageSource | null>(null);
   // Translated messages (issue #516): the other version is one click away.
   const [alternate, setAlternate] = useState(false);
   const time = formatClock(message.createdAt, i18n.language);
@@ -125,7 +124,7 @@ export function MessageItem({
                 {transferEvent.summary}
               </span>
             ) : null}
-            <span className="ms-2 tabular-nums">{time}</span>
+            <span className="ms-2 whitespace-nowrap tabular-nums">{time}</span>
           </MarkerContent>
         </Marker>
         {callEvent ? <CallRecording attachments={message.attachments} /> : null}
@@ -144,6 +143,7 @@ export function MessageItem({
   const isRetryable = !(
     channel === "email" && isAppointmentNotice(message.metadata)
   );
+  const sources = answerSourcesOf(message);
   const translated = isNote ? null : translatedText(message, alternate);
   const isTelegram = channel === "telegram";
   const telegram = isTelegram ? telegramPartsOf(message.metadata) : null;
@@ -160,7 +160,7 @@ export function MessageItem({
 
   return (
     <Message align={isVisitor ? "start" : "end"}>
-      <MessageContent>
+      <MessageContent className="gap-1.5">
         <MessageHeader className="gap-1.5">
           {isNote ? (
             <Icons.StickyNote aria-hidden className="size-3.5" />
@@ -180,7 +180,6 @@ export function MessageItem({
           }
           // Agent replies are markdown; everything else is shown as typed.
           markdown={isAi}
-          compact
         />
         {translated ? (
           <TranslationToggle
@@ -197,13 +196,7 @@ export function MessageItem({
             imageSrc={telegramImagePath(organizationId, message.id)}
           />
         ) : null}
-        {isAi ? (
-          <SourceChips
-            sources={message.sources ?? []}
-            open={openSource}
-            onToggle={setOpenSource}
-          />
-        ) : null}
+        {sources ? <AnswerSources sources={sources} /> : null}
         <MessageFooter className="gap-2 tabular-nums">
           <time dateTime={message.createdAt}>{time}</time>
           {message.deliveryStatus === "pending" &&
@@ -414,45 +407,36 @@ function TranslationToggle({
   );
 }
 
-/** Citation chips under an AI answer (#288): the same sources the widget
- * shows. One pill toggles the quoted passage; the row never wraps the bubble
- * layout. */
-function SourceChips({
-  sources,
-  open,
-  onToggle,
-}: {
-  sources: MessageSource[];
-  open: MessageSource | null;
-  onToggle: (source: MessageSource | null) => void;
-}) {
+/**
+ * The stored sources under an AI answer, the ones the customer saw. A pill
+ * opens the quoted passage, or the address of a cited web page.
+ */
+function AnswerSources({ sources }: { sources: AnswerSource[] }) {
   const { t } = useTranslation("dashboard");
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const open = sources.find((source) => source.key === openKey);
   if (sources.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+      <div className="flex max-w-full flex-wrap justify-end gap-1.5">
         {sources.map((source) => {
-          const selected = open?.id === source.id;
+          const name = source.name ?? t("inbox.sources.heading");
           const label = t("inbox.sources.sourceLabel", {
-            index: source.citationIndex,
-            name: source.sourceName ?? t("inbox.sources.heading"),
+            index: source.index,
+            name,
           });
+          const isOpen = source.key === openKey;
           return (
             <SourcePill
-              key={source.id}
-              name={source.sourceName ?? t("inbox.sources.heading")}
+              key={source.key}
+              name={name}
               aria-label={
-                source.pageNumber == null
+                source.page === null
                   ? label
-                  : `${label}, ${t("inbox.sources.page", { page: source.pageNumber })}`
+                  : `${label}, ${t("inbox.sources.page", { page: source.page })}`
               }
-              aria-pressed={selected}
-              title={
-                source.quotedContent
-                  ? `${label} — ${source.quotedContent.slice(0, 160)}`
-                  : label
-              }
-              onClick={() => onToggle(selected ? null : source)}
+              aria-pressed={isOpen}
+              onClick={() => setOpenKey(isOpen ? null : source.key)}
             />
           );
         })}
@@ -460,9 +444,21 @@ function SourceChips({
       {open ? (
         <blockquote
           dir="auto"
-          className="bg-muted text-muted-foreground rounded-md p-2 text-xs"
+          className="bg-muted text-foreground max-w-full rounded-md p-3 text-sm wrap-anywhere"
         >
-          {open.quotedContent}
+          {open.url ? (
+            <a
+              href={open.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              dir="ltr"
+              className="underline underline-offset-4"
+            >
+              {open.url}
+            </a>
+          ) : (
+            open.quote
+          )}
         </blockquote>
       ) : null}
     </div>

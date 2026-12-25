@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
@@ -9,7 +11,7 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { formatRelativeTime } from "../lib/format";
 import { labelDotClass } from "../lib/labels";
 import { contactLabel, handlingStateOf } from "../lib/state";
-import { ChannelIcon, HandlingBadge } from "./conversation-meta";
+import { ChannelIcon, HandlingStatus } from "./conversation-meta";
 import { LabelChip } from "./label-chip";
 import { RowPresence } from "./presence-indicator";
 import { SlaBadge } from "./sla-badge";
@@ -23,27 +25,53 @@ const MAX_ROW_DOTS = 3;
 export function ConversationRow({
   conversation,
   href,
+  now,
   selected,
+  hasLeft = false,
+  onFocusLost,
   checked,
   onCheckedChange,
 }: {
   conversation: ConversationSummary;
+  /** From `useNow`, so the times move on. */
+  now: number;
   href: string;
   selected: boolean;
+  /** Only its place is kept: the server no longer lists it (#1058). */
+  hasLeft?: boolean;
+  /** The row is removed while focused; gets the ids of the rows after it. */
+  onFocusLost?: (following: string[]) => void;
   /** Bulk selection (issue #517): a checkbox shows only while selecting. */
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
 }) {
   const { t, i18n } = useTranslation("dashboard");
+  const rowRef = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      if (!row?.contains(document.activeElement)) return;
+      const rows = Array.from(row.parentElement?.children ?? []);
+      onFocusLost?.(
+        rows
+          .slice(rows.indexOf(row) + 1)
+          .map((next) => next.getAttribute("data-row") ?? ""),
+      );
+    };
+  }, [onFocusLost]);
   const name = contactLabel(conversation, t("inbox.guest"));
   const unread = conversation.unreadCount;
   const preview = conversation.lastMessage?.content ?? t("inbox.noMessages");
   const labels = conversation.labels;
-  const waiting = handlingStateOf(conversation.status) === "waiting";
+  const waiting =
+    !hasLeft && handlingStateOf(conversation.status) === "waiting";
+  // How long the customer waits, which is also the order of these rows.
+  const since =
+    (waiting ? conversation.waitingSince : null) ?? conversation.lastMessageAt;
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
-    <li className="flex border-b">
+    <li ref={rowRef} data-row={conversation.id} className="flex border-b">
       {onCheckedChange ? (
         // Beside the link, never inside it: one control per element.
         <span className="flex items-center ps-3">
@@ -89,12 +117,19 @@ export function ConversationRow({
             >
               {name}
             </span>
-            <time
-              dateTime={conversation.lastMessageAt}
-              className="text-muted-foreground ms-auto shrink-0 text-xs"
+            <span
+              className={cn(
+                "ms-auto shrink-0 text-xs",
+                waiting ? "font-medium" : "text-muted-foreground",
+              )}
             >
-              {formatRelativeTime(conversation.lastMessageAt, i18n.language)}
-            </time>
+              {waiting ? (
+                <span className="sr-only">{t("inbox.waitingSince")} </span>
+              ) : null}
+              <time dateTime={since}>
+                {formatRelativeTime(since, i18n.language, now)}
+              </time>
+            </span>
           </div>
           {/* Line 2: one-line preview, two lines while the customer waits. */}
           <p
@@ -109,11 +144,17 @@ export function ConversationRow({
           >
             {preview}
           </p>
-          {/* Line 3: channel, one status badge, SLA time left, label dots,
+          {/* Line 3: channel, one status word, SLA time left, label dots,
               presence, unread count. */}
           <div className="flex min-w-0 items-center gap-2">
             <ChannelIcon channel={conversation.channel} />
-            <HandlingBadge status={conversation.status} />
+            {hasLeft ? (
+              <span className="text-muted-foreground text-sm">
+                {t("inbox.order.left")}
+              </span>
+            ) : (
+              <HandlingStatus status={conversation.status} />
+            )}
             {conversation.customStatus ? (
               <LabelChip
                 name={conversation.customStatus.name}
@@ -155,7 +196,7 @@ export function ConversationRow({
             ) : null}
             <RowPresence conversationId={conversation.id} />
             {unread > 0 ? (
-              <Count className="ms-auto">
+              <Count tone={waiting ? "warning" : "primary"} className="ms-auto">
                 <span aria-hidden>{unread}</span>
                 <span className="sr-only">{t("inbox.unread", { unread })}</span>
               </Count>

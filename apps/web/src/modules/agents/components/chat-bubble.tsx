@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@workspace/ui";
 import { Bubble, BubbleContent } from "@workspace/ui-web/bubble";
 
 import { splitBidiIsolates } from "~/modules/common/markdown/bidi";
@@ -13,8 +12,6 @@ export interface ChatBubbleProps {
   text: string;
   align?: "start" | "end";
   variant?: BubbleVariant;
-  /** 16 px at every width, for the inbox thread. */
-  compact?: boolean;
   className?: string;
 }
 
@@ -29,14 +26,13 @@ export function ChatBubble({
   align = "start",
   variant = "default",
   children,
-  compact,
   className,
 }: ChatBubbleProps & { children?: ReactNode }) {
   return (
     <Bubble align={align} variant={variant}>
       <BubbleContent dir="auto" className={className}>
         {children ?? (
-          <p className={cn("whitespace-pre-wrap", compact && "text-base")}>
+          <p className="whitespace-pre-wrap">
             <BidiText text={text} />
           </p>
         )}

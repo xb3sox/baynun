@@ -1991,7 +1991,7 @@
       "open": "New customer conversations will appear here.",
       "mine": "Conversations assigned to you will appear here.",
       "unassigned": "Every open conversation has an owner.",
-      "waiting": "No one is waiting for a team reply.",
+      "waiting": "Conversations appear here when a customer asks for a person.",
       "closed": "Resolved conversations will appear here."
     },
     "emptySearchTitle": "No results",
@@ -2591,6 +2591,16 @@
       "outcomeLabel": "What the agent should do",
       "saveSubmit": "Save test",
       "saved": "Saved as a test case"
+    },
+    "waitingSince": "Started waiting",
+    "waitingSentence": "Waiting for a teammate",
+    "emptyWaitingTitle": "Nothing waiting for you",
+    "order": {
+      "changed": "The list has changed and will update in a moment.",
+      "update": "Update the order",
+      "waiting": "A customer is waiting. Show now",
+      "waitingChanged": "A customer is waiting. The list will show them in a moment.",
+      "left": "Moved from here"
     }
   },
   "records": {

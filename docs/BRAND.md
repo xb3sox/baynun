@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057) and emails (#1059) follow it. The inbox (#1058) and wording (#1060) still have to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058) and emails (#1059) follow it. The wording (#1060) still has to catch up.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -242,8 +242,8 @@ Everything is `primary`. The thin line is always 2 px.
 | Landing, desktop                | 4 px            | 5 px               | Straight across an 88 px gutter, then 32 px into the panel to its first word (56 and 24 px below 1280 px) |
 | Landing, phone: opening picture | 3 px            | 3 px               | Still side by side: 10 px gutter, panel 54% wide, 10 px inside it                                         |
 | Landing, phone: other sections  | 3 px            | 3 px               | Stacked: a 24 px rail on the start side; the line runs down it and turns into the record                  |
-| Inbox, 1024 px and wider        | 3 px            | 4 px               | Straight into the record column: 316 px wide, 280 px below 1240 px, 24 px inside it                       |
-| Inbox, below 1024 px            | 3 px            | 4 px               | The record sits 8 px under the message, 24 px in; an elbow 12 px in from the start side joins them        |
+| Inbox, 1440 px and wider        | 3 px            | 4 px               | Straight into the record column: 316 px wide, 24 px inside it                                             |
+| Inbox, below 1440 px            | 3 px            | 4 px               | The record sits 8 px under the message, 24 px in; an elbow 12 px in from the start side joins them        |
 
 **Rules**
 
@@ -253,7 +253,7 @@ Everything is `primary`. The thin line is always 2 px.
 - **The whole conversation:** an elbow leaves the side of the customer's first message, passes the replies and ends under «المحادثة كاملة». Underline only that landing text, not the message.
 - **Wrapped message in the opening picture on a phone:** only the last line carries the underline and the join. Kept words on the line above are weight 700.
 - **Direction:** customer on the start side, record on the end side. Right to left in Arabic, left to right in English.
-- **Waiting state, inbox:** «أكلم موظف» joins to «بانتظار أحد من الفريق» in amber. Below 1024 px, drop this line and underline; the header and the notice in the chat already say it.
+- **Waiting state, inbox:** «أكلم موظف» joins to «بانتظار أحد من الفريق» in amber. Below 1440 px, drop this line and underline; the header and the notice in the chat already say it.
 - **Motion:** it draws once from the customer's words ([4.6](#46-icons-images-and-motion)).
 - **Access:** the line is decoration. The record is real text with a label. In forced-colours mode, kept words get a normal underline.
 
