@@ -76,7 +76,7 @@ export function normalizeKeyword(text: string): string {
 }
 
 /**
- * "ابدأ" (start) and "أبداً" (never) normalise to the same letters; only the
+ * "ابدأ" (start) and "أبدًا" (never) normalise to the same letters; only the
  * spelling with the final hamza is the opt-in, so "never" never opts back in.
  */
 function isHamzaSafe(text: string, word: string): boolean {

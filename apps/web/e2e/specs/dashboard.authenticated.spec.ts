@@ -129,7 +129,7 @@ test("user creates an organization and an agent, and opens the inbox", async ({
       "data-agent-id=",
     );
     const liveUrl = page.url();
-    await page.getByRole("button", { name: "Allow my domain" }).click();
+    await page.getByRole("button", { name: "Allow my site address" }).click();
     await expect(page).toHaveURL(/\/agents\/[^/]+\/deploy$/);
     await expect(
       page.getByRole("heading", { name: "Put the agent on your website" }),
@@ -142,7 +142,9 @@ test("user creates an organization and an agent, and opens the inbox", async ({
     );
     const allowCard = page.getByTestId("allow-site-domain");
     await expect(allowCard).toContainText(host);
-    await allowCard.getByRole("button", { name: "Allow my domain" }).click();
+    await allowCard
+      .getByRole("button", { name: "Allow my site address" })
+      .click();
     await expect(allowCard.getByRole("status")).toHaveText("Allowed");
     await expect(allowCard.getByRole("status")).toBeFocused();
     await page.reload();

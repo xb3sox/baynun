@@ -141,6 +141,16 @@ export function ThreadHeader({
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [savingCase, setSavingCase] = useState(false);
   const now = useNow();
+  const waitingTime = conversation.waitingSince ? (
+    <time dateTime={conversation.waitingSince}>
+      {formatRelativeTime(
+        conversation.waitingSince,
+        i18n.language,
+        now,
+        "narrow",
+      )}
+    </time>
+  ) : null;
 
   return (
     <ThreadBar backHref={backHref}>
@@ -161,39 +171,36 @@ export function ThreadHeader({
               key={label.id}
               name={label.name}
               color={label.color}
-              className="shrink-0 max-lg:hidden"
+              className="shrink-0 max-[90rem]:hidden"
             />
           ))}
+          {/* Beside the name, so the waiting state has a line of its own. */}
+          {waitingTime ? (
+            <span className="text-warning shrink-0 text-xs font-semibold whitespace-nowrap min-[90rem]:hidden">
+              {waitingTime}
+            </span>
+          ) : null}
         </div>
         <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
           <HandlingStatus
             status={conversation.status}
             className={cn(
               "max-w-full shrink-0 text-xs",
-              // The word and the time need the room of the icon.
+              // The words need the room of the icon.
               conversation.waitingSince && "max-[90rem]:[&>svg]:hidden",
             )}
             detail={
-              conversation.waitingSince ? (
-                <time dateTime={conversation.waitingSince}>
-                  {formatRelativeTime(
-                    conversation.waitingSince,
-                    i18n.language,
-                    now,
-                    "narrow",
-                  )}
-                </time>
-              ) : isHandledByMember ? (
+              !waitingTime && isHandledByMember ? (
                 <span dir="auto" className="truncate">
                   {assigneeName}
                 </span>
               ) : null
             }
           >
-            {conversation.waitingSince ? (
+            {waitingTime ? (
               <>
                 <span className="max-[90rem]:hidden">
-                  {t("inbox.waitingSentence")}
+                  {t("inbox.waitingSentence")} · {waitingTime}
                 </span>
                 <span className="min-[90rem]:hidden">
                   {t("inbox.handling.waiting")}
@@ -222,34 +229,40 @@ export function ThreadHeader({
         ref={groupRef}
         role="group"
         aria-label={t("inbox.actionsLabel")}
-        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 lg:gap-2"
+        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 max-sm:gap-0 lg:gap-2"
       >
         {layout.primary ? (
           <Button
             ref={primaryRef}
             size="sm"
             focusableWhenDisabled
-            className={disabledStyle}
+            // On a phone the waiting state needs the room.
+            className={cn(disabledStyle, "max-sm:px-2.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
-            <span className="contents max-sm:hidden xl:max-[90rem]:hidden">
+            <span className="contents max-sm:hidden lg:max-2xl:hidden">
               {actionItems[layout.primary].icon}
             </span>
             {actionItems[layout.primary].label}
           </Button>
         ) : null}
-        {layout.visible.map((key) => (
+        {/* From 1280 px one more action fits beside the waiting state, from
+            1440 px two. */}
+        {layout.visible.map((key, index) => (
           <Button
             key={key}
             size="sm"
             variant="outline"
             focusableWhenDisabled
-            className={cn(disabledStyle, "max-xl:hidden")}
+            className={cn(
+              disabledStyle,
+              index === 0 ? "max-xl:hidden" : "max-[90rem]:hidden",
+            )}
             disabled={busy}
             onClick={actionItems[key].run}
           >
-            <span className="contents max-[90rem]:hidden">
+            <span className="contents max-2xl:hidden">
               {actionItems[key].icon}
             </span>
             {actionItems[key].label}
@@ -299,10 +312,10 @@ export function ThreadHeader({
             }
           />
           <DropdownMenuContent align="end" className="w-60">
-            {layout.visible.map((key) => (
+            {layout.visible.map((key, index) => (
               <DropdownMenuItem
                 key={key}
-                className="xl:hidden"
+                className={index === 0 ? "xl:hidden" : "min-[90rem]:hidden"}
                 disabled={busy}
                 onClick={actionItems[key].run}
               >
@@ -393,7 +406,8 @@ export function ThreadBar({
         href={backHref}
         aria-label={t("inbox.back")}
         className={
-          buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
+          buttonVariants({ variant: "ghost", size: "icon-sm" }) +
+          " max-sm:-me-1 lg:hidden"
         }
       >
         <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />

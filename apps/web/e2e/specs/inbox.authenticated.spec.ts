@@ -175,7 +175,9 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
       2 + SEEDED_REPLIES.length,
     );
     for (const title of ["Opening hours", "Refund policy", ...SEEDED_REPLIES]) {
-      await expect(page.getByRole("option", { name: title })).toBeVisible();
+      await expect(
+        page.getByRole("option", { name: new RegExp(`^${title}`) }),
+      ).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await expect(page.getByRole("option")).toHaveCount(0);
@@ -260,7 +262,7 @@ test("notification bell: zero, then one unread, then read", async ({
     await seedNotification({
       workspaceId: id,
       type: "escalation",
-      title: "A conversation needs a teammate",
+      title: "A conversation needs a person",
       resourceRef: conversationId,
     });
     await page.reload();
@@ -271,7 +273,7 @@ test("notification bell: zero, then one unread, then read", async ({
     await expect(bell).toBeVisible();
     await bell.click();
     const row = page.getByRole("link", {
-      name: /A conversation needs a teammate/,
+      name: /A conversation needs a person/,
     });
     await expect(row).toHaveAttribute("href", new RegExp(`${conversationId}$`));
     await page.keyboard.press("Escape");

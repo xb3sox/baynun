@@ -24,7 +24,7 @@
       "submit": "Send message",
       "success": {
         "title": "Message sent!",
-        "description": "Thank you for your message. We'll get back to you soon."
+        "description": "Thank you for your message. We received it and will reply by email."
       }
     },
     "email": {

@@ -33,6 +33,10 @@ const button = (/<button[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "").split(
 );
 
 describe("impersonation banner", () => {
+  it("takes the button's word from the translations", () => {
+    expect(markup).toContain("impersonatingEnd</button>");
+  });
+
   it("draws the way out as the paper button on indigo", () => {
     expect(button).toContain("bg-background");
     expect(button).not.toContain("bg-transparent");

@@ -309,8 +309,8 @@
     "signals": {
       "activation": "Activation",
       "conversations": "Weekly conversations",
-      "handover": "Handover rate",
-      "quota": "Quota use",
+      "handover": "Conversations passed on to the team",
+      "quota": "Monthly limit use",
       "ownerLogin": "Last owner login",
       "payments": "Failed payments"
     },

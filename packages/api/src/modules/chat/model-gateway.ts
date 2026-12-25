@@ -222,7 +222,7 @@ export const TURN_ERROR_MESSAGE = "Something went wrong, please try again.";
 
 /** Fallback for callers that pass no localized `timeoutMessage`. */
 export const TURN_TIMEOUT_MESSAGE =
-  "The assistant took too long to reply. Please send your message again.";
+  "The agent took too long to reply. Please send your message again.";
 
 /**
  * Re-exposes `stream` with the turn's outcome independent of the consumer.

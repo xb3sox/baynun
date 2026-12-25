@@ -280,7 +280,7 @@ async function runCall(
     transport,
     recorder,
   });
-  await transport.waitForPlayed("ar-SA:أساعدك؟");
+  await transport.waitForPlayed("ar-SA:مساعدتك؟");
   transport.say("متى تفتحون؟");
   await transport.waitForPlayed("ar-SA:الصبح.");
   transport.hangUpCaller();
@@ -427,7 +427,7 @@ describe("call transcripts and recordings (issue #529)", () => {
     const played = transport.played.join(" ");
     const notice = `ar-SA:${RECORDING_NOTICE.ar.split(" ").at(-1)}`;
     expect(played.indexOf(notice)).toBeGreaterThanOrEqual(0);
-    expect(played.indexOf(notice)).toBeLessThan(played.indexOf("ar-SA:أهلاً"));
+    expect(played.indexOf(notice)).toBeLessThan(played.indexOf("ar-SA:مرحبًا،"));
     expect(recorder.playedBeforeStart.join(" ")).toContain(notice);
     // Recording waited until the notice had been played, not just queued.
     expect(drained.at(-1)?.join(" ")).toContain(notice);

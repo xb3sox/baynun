@@ -54,7 +54,6 @@ Scores are out of 10: honesty against the code / difference from rivals / natura
 | [#136](https://github.com/xb3sox/baynun/issues/136) and [#1037](https://github.com/xb3sox/baynun/issues/1037) | Without a live AI model and the worker, no line on the page is true |
 | [#1032](https://github.com/xb3sox/baynun/issues/1032)                                                         | Appointment requests are listed on Growth only today                |
 | [#1054](https://github.com/xb3sox/baynun/issues/1054)                                                         | The home panel shows only today's appointments                      |
-| [#1060](https://github.com/xb3sox/baynun/issues/1060)                                                         | Two replies and two labels still use dialect or an old word         |
 | Your written approval, recorded in [#121](https://github.com/xb3sox/baynun/issues/121)                        | The claims are wider than on the live page                          |
 
 **Checked at a desk only.** AI reviewers scored it and every line went through the claims patterns; no Saudi store owner has seen it. Show the headline to 5 to 10 owners before launch.
