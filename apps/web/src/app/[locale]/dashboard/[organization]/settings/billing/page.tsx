@@ -177,14 +177,25 @@ async function BillingSections({
     summary.flatMap((customer) => customer.subscriptions),
     plans,
   );
+  const canCheckout = PAID_CHECKOUT_ENABLED && claims.paymentsLive;
+  // What checkout would charge this workspace, founding seat included
+  // (#1033). If it fails, the picker shows list prices, and checkout refuses
+  // to charge anything else.
+  const offer =
+    canManage && canCheckout && pickerState.kind === "choose"
+      ? await handle(api.billing.founding.$get)({
+          query: { referenceId: organizationId },
+        }).catch(() => null)
+      : null;
   const planPicker =
     canManage && pickerState.kind !== "hidden" ? (
       <PlanPicker
         plans={pickerPlans}
         defaultCurrency={defaultCurrency}
         referenceId={organizationId}
-        canCheckout={PAID_CHECKOUT_ENABLED && claims.paymentsLive}
+        canCheckout={canCheckout}
         isFoundingOpen={isFoundingOfferOpen()}
+        offer={offer}
         currentPlanId={
           pickerState.kind === "upgrade" ? pickerState.currentPlanId : undefined
         }

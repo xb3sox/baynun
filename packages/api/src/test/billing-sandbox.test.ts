@@ -149,6 +149,8 @@ async function checkout(actor: Actor, referenceId: string, variant: string) {
   const res = await call(actor, "/api/billing/checkout", {
     variant: { id: variant },
     referenceId,
+    // 99 SAR and VAT; a top-up pack sends none.
+    ...(variant === "sar-month" && { shownTotal: 11_385 }),
     redirect,
   });
   expect(res.status).toBe(200);

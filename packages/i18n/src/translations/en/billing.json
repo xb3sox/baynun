@@ -79,7 +79,22 @@
       "foundingPriceUsd": "Founding 50: {{amount}} USD",
       "choose": "Choose plan",
       "chooseLabel": "Choose the {{plan}} plan",
-      "talkToUs": "Talk to us"
+      "talkToUs": "Talk to us",
+      "payNow": "{{total}} SAR to pay now, including {{vat}} SAR VAT",
+      "payNowUsd": "{{total}} USD to pay now, no VAT added",
+      "payInUsd": "You can also choose USD above and pay in dollars.",
+      "founding": {
+        "locked": "Founding price, locked for {{months}} months",
+        "then": "Then {{price}}",
+        "thenVat": "Then {{price}} ({{total}} SAR with VAT)",
+        "granted": "You have a founding seat: {{percent}}% off if you pay before {{date}}, locked for {{months}} months from your first payment on the plan you choose. Moving to another plan ends the founding price.",
+        "lostOnCancel": "If you cancel and come back later, you pay the list price.",
+        "none": "These are list prices: this workspace has no founding seat. Seats give {{percent}}% off for {{months}} months. Our team gives them on request, before you pay.",
+        "ask": "Ask for a founding seat",
+        "full": "These are list prices: all {{stores}} founding seats are taken.",
+        "closed": "These are list prices: the founding offer has ended.",
+        "used": "Your founding seat covers the {{plan}} plan until {{date}}. A new subscription costs the price shown here."
+      }
     },
     "topUp": {
       "title": "Buy more AI credits",
@@ -195,7 +210,17 @@
     "subscriptionAlreadyActive": "This workspace already has an active subscription. Change your plan from the billing portal.",
     "refundedSubscriptionRenews": "Your refunded subscription still renews. Choose Cancel subscription on the billing page, then choose a plan.",
     "downgradeNeedsPriceReason": "The cheaper plan is offered when price is the reason.",
-    "downgradeUnavailable": "A cheaper plan is no longer available for this subscription."
+    "downgradeUnavailable": "A cheaper plan is no longer available for this subscription.",
+    "priceChanged": "The price changed since you opened this page, so nothing was charged. Check the new price and try again.",
+    "paymentUnavailable": "We can't take this payment yet, and nothing was charged. Contact us to start your plan.",
+    "foundingClosed": "The founding offer has ended, so no new seats can be given.",
+    "foundingFull": "All founding seats are taken.",
+    "foundingAlreadyPaying": "This workspace already pays for a plan, so it can't use a founding seat.",
+    "foundingStoreHasSeat": "This store already holds a founding seat in another workspace.",
+    "foundingSeatUsed": "This founding seat is already paid for.",
+    "foundingNotGranted": "This workspace has no granted seat to take back.",
+    "foundingPaymentInProgress": "The store has just paid with this seat, so it can't be taken back.",
+    "foundingCheckoutOpen": "An open checkout could not be closed, so the seat was kept. Try again in a minute."
   },
   "subscription": {
     "status": {

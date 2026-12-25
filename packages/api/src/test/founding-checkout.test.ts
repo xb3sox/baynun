@@ -22,6 +22,10 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import {
+  FOUNDING_LOCK_TIMEOUT_MS,
+  lockFoundingSeats,
+} from "./founding-seat-lock";
 import { createMoyasarSimulator } from "./moyasar-simulator";
 
 import type { RenewalPriceChange } from "@workspace/billing-web/moyasar";
@@ -256,12 +260,15 @@ const fillSeats = async (leave: number) => {
   }
 };
 
+let unlock: () => Promise<void>;
+
 beforeAll(async () => {
+  unlock = await lockFoundingSeats();
   vi.stubGlobal("fetch", sim.fetch);
   // The 50 seats are global: start this suite from none (a test database;
   // every other suite that buys plans mocks the offer to 0 seats).
   await db.delete(foundingSeat);
-});
+}, FOUNDING_LOCK_TIMEOUT_MS);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -270,6 +277,7 @@ afterEach(() => {
 afterAll(async () => {
   vi.unstubAllGlobals();
   await db.delete(foundingSeat);
+  await unlock();
   if (!orgIds.length) return;
   await db
     .delete(paymentAttempt)

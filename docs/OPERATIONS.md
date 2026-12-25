@@ -188,7 +188,26 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
 
 - **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `refund.created`, `refund.updated`, `refund.failed` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
 - **Refunds:** a full refund of the current period's plan payment ends the plan and shows `refunded`, even if an earlier plan-change payment was kept; a payment made after the refund brings the plan back. A partial refund, or one of an older period, is only recorded. Each writes a `billing.payment.refunded` audit row for organization workspaces. A refund that is cancelled, or fails after it succeeded, gives the plan back.
-- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. The store may then take the offer again while it is open (#984).
+- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. A store whose seat was granted by hand then needs a new grant (#984, #1033).
+- **Grant a founding seat (#1033):** Admin → Organizations → the store → **Founding seat** → **Grant a seat**. Do it before the store pays; grant one seat per store. The card shows how many of the 50 are taken.
+  - A grant takes a seat at once and holds it until the store pays, you take it back, or the workspace is deleted. Paying uses the same seat, and an abandoned checkout does not lose it.
+  - The store then sees its founding price, VAT, total and the 24-month lock on its Billing page. A store with no seat sees the list price and a link to ask for one.
+  - A store that already has a checkout open keeps that checkout's list price, and can still pay it. After granting, ask the store to close it, reload Billing and choose the plan again, before it pays: the new checkout closes the old one.
+  - A grant is worth something only until the offer ends (`FOUNDING_OFFER.signBefore`). After that the card says it expired and the store pays the list price.
+  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
+  - The store identity it proves (before or after the grant) is written on the seat, so the store cannot get a second seat from a new workspace. If that identity is on another seat already, payment still works and the log says `founding seats ... belong to one store`.
+  - With Stripe, a store that cancels and subscribes again later pays the list price, and the Billing page says so before it pays.
+  - Refused: all 50 seats are taken, the offer has ended, the store already pays for a plan, or the same connected store holds a seat in another workspace.
+  - Each grant and withdrawal is in the workspace's audit log (`billing.founding_seat.granted`, `billing.founding_seat.withdrawn`) with who did it.
+  - A store that connected Salla, Zid, Shopify or WhatsApp with a proven identity still gets a free seat at checkout without a grant (#689).
+  - **Before a rollback** to a version without grants: the old code does not know grants. It would ask Stripe for a checkout open until a grant's far-future date, which Stripe refuses; with the statement below it treats a grant as a normal reservation and drops it after about 25 hours. First write down who has a grant, so you can grant again later: `select seat, workspace_id from founding_seat where starts_at is null and reserved_at >= '9999-12-31';`. Then run it. It changes production data: the owner approves it first.
+
+    ```sql
+    update founding_seat set reserved_at = now() at time zone 'utc' where starts_at is null and reserved_at >= '9999-12-31';
+    ```
+
+- **"The price changed" at checkout:** the Billing page was open while the price for this store changed (a seat granted, taken back or taken by others). The page reloads its prices; the store can try again.
+- **"We can't take this payment yet" at checkout:** Stripe would charge another total than the Billing page shows, so checkout was refused and nothing was charged. Trying again does not help. A seat this checkout had just reserved is free again at once; a granted seat, or one an earlier checkout holds, stays. If the log also says `refused checkout ... not closed`, the seat stays reserved until the store's next checkout or for about 25 hours. The log line `[stripe] price ... charges ..., not the ... shown` names the price to fix in Stripe.
 - **After a refund, cancel the subscription in Stripe too:** Baynun never does. Until then it bills again at renewal (and the plan comes back), its row reads `unpaid`, and the customer can neither start a new checkout nor delete the workspace or account.
 - **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
 - **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.

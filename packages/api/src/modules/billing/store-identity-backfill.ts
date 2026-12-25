@@ -1,3 +1,4 @@
+import { fillSeatIdentity } from "@workspace/billing-web/server";
 import { and, eq, inArray, like } from "@workspace/db";
 import {
   channelConnection,
@@ -24,8 +25,9 @@ import type { TrialIdentity } from "./trial-identity";
  * `shopify_connection` (all proven by OAuth at connect); a live WhatsApp
  * number is re-verified with Graph using its stored token.
  *
- * Only inserts `store_identity` rows (`recordStoreIdentities`): never the
- * trial claim, so no trial ends and no redemption is written. Idempotent:
+ * Only inserts `store_identity` rows and gives a granted seat without an
+ * identity one of them (`recordStoreIdentities`, #1033): never the trial
+ * claim, so no trial ends and no redemption is written. Idempotent:
  * a recorded identity is kept, and a recorded WhatsApp number is not asked
  * of Graph again. Logs and returns counts only, never ids or tokens.
  */
@@ -139,6 +141,10 @@ export async function backfillStoreIdentities(
       )
       .limit(1);
     if (known) {
+      // Recorded before its seat was granted, or before seats took one.
+      await executor.transaction((tx) =>
+        fillSeatIdentity(tx, connection.workspaceId),
+      );
       result.alreadyRecorded += 1;
       continue;
     }

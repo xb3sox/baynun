@@ -2,11 +2,12 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isAPIError } from "@workspace/api/utils";
-import { Currency } from "@workspace/billing";
+import { Currency, FOUNDING_OFFER } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
+import { Alert, AlertDescription } from "@workspace/ui-web/alert";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
@@ -31,11 +32,33 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import type { BillingPlan } from "@workspace/billing";
 import type { PricingPlan } from "~/modules/billing/pricing/plans";
 
+const PRICE_CHANGED = "billing:error.priceChanged";
+/** The provider would charge another total: trying again cannot help. */
+const PAYMENT_UNAVAILABLE = "billing:error.paymentUnavailable";
+
 /** Refusals that tell the customer what to do; others stay general. */
 const REFUSAL_CODES: ReadonlySet<string> = new Set([
   "billing:error.subscriptionAlreadyActive",
   "billing:error.refundedSubscriptionRenews",
+  PRICE_CHANGED,
 ]);
+
+/** What checkout would charge this workspace (`/billing/founding`, #1033). */
+export interface PlanOffer {
+  readonly reason: "granted" | "eligible" | "used" | "none" | "full" | "closed";
+  readonly months: number;
+  readonly planId: string | null;
+  readonly endsAt: string | null;
+  /** A new subscription after a cancelled one is at list price. */
+  readonly isLostOnCancel: boolean;
+  readonly quotes: readonly {
+    readonly variantId: string;
+    readonly net: number;
+    readonly vat: number | null;
+    readonly total: number;
+    readonly isFounding: boolean;
+  }[];
+}
 
 interface PlanPickerProps {
   /** Plans in every currency offered; a switch shows when there are two. */
@@ -53,16 +76,21 @@ interface PlanPickerProps {
    * the active one, and Moyasar has no portal to change plans.
    */
   readonly currentPlanId?: BillingPlan;
+  /** The server's prices for this workspace, shown next to checkout. */
+  readonly offer?: PlanOffer | null;
 }
 
 /**
  * Paid plans with a monthly / yearly switch (#590), for owners and admins
  * (the page checks billing `create`, as the checkout API does). Prices come
  * from the billing config: before VAT, with VAT, and the Founding-50 price
- * while the offer is open and sales starts plans (checkout does not apply
- * it, so it is never shown next to a checkout button). Choosing a plan opens
- * the provider's hosted checkout (Stripe, #839); while paid checkout is off
- * it links to sales instead.
+ * while the offer is open and sales starts plans. Next to a checkout button
+ * the founding price shows only from the server's `offer` for this
+ * workspace, with why it does or does not get it (#1033). Choosing a plan
+ * opens the provider's hosted checkout (Stripe, #839), which is refused if it
+ * would charge another total than the one shown. If the provider's own total
+ * is the wrong one, that plan links to sales from then on. While paid checkout
+ * is off the button links to sales instead.
  */
 export const PlanPicker = ({
   plans: allPlans,
@@ -71,6 +99,7 @@ export const PlanPicker = ({
   canCheckout,
   isFoundingOpen,
   currentPlanId,
+  offer: serverOffer,
 }: PlanPickerProps) => {
   const { t, i18n } = useTranslation("billing");
   const router = useRouter();
@@ -83,6 +112,13 @@ export const PlanPicker = ({
       ? defaultCurrency
       : (currencies[0] ?? Currency.SAR),
   );
+  /** Variants the provider cannot charge at the total shown. */
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
+  const refusal = useRef<HTMLDivElement>(null);
+  // The button pressed is gone: move on to what replaces it.
+  useEffect(() => {
+    if (refused.size) refusal.current?.focus();
+  }, [refused]);
   const isUsd = currency === Currency.USD;
   const plans = allPlans.filter(
     (plan) => plan.currency.toLowerCase() === currency,
@@ -90,6 +126,7 @@ export const PlanPicker = ({
   const current = plans.find((plan) => plan.id === currentPlanId);
   const isUpgrade = currentPlanId !== undefined;
   const isCheckout = canCheckout && !isUpgrade;
+  const offer = isCheckout ? serverOffer : null;
   const paid = plans.filter(
     (plan) => plan.monthly > 0 && plan.monthly > (current?.monthly ?? 0),
   );
@@ -97,6 +134,16 @@ export const PlanPicker = ({
   const isYear = period === BillingPeriod.YEAR;
   // A plan without a yearly variant is not offered yearly.
   const shown = isYear ? paid.filter((plan) => plan.variantIds.year) : paid;
+  const isRefused = ({ variantIds }: PricingPlan) =>
+    refused.has((isYear && variantIds.year) || variantIds.month);
+  const canPayInUsd =
+    !isUsd &&
+    currencies.includes(Currency.USD) &&
+    !allPlans.some(
+      ({ currency: other, variantIds: { month, year } }) =>
+        other.toLowerCase() === Currency.USD &&
+        (refused.has(month) || (year !== null && refused.has(year))),
+    );
 
   const checkout = useMutation({
     ...billing.mutations.checkout.create,
@@ -107,8 +154,12 @@ export const PlanPicker = ({
       }
       router.push(url);
     },
-    onError: ({ cause }) => {
+    onError: ({ cause }, { json }) => {
       const code = isAPIError(cause) ? cause.code : undefined;
+      if (code === PAYMENT_UNAVAILABLE) {
+        setRefused((known) => new Set(known).add(json.variant.id));
+        return;
+      }
       toast.add({
         title:
           code && REFUSAL_CODES.has(code) && isKey(code, i18n, "billing")
@@ -116,15 +167,17 @@ export const PlanPicker = ({
             : t("error.checkout"),
         type: "error",
       });
+      if (code === PRICE_CHANGED) router.refresh();
     },
   });
 
-  const handleChoose = (variantId: string) => {
+  const handleChoose = (variantId: string, shownTotal: number) => {
     const back = window.location.href;
     checkout.mutate({
       json: {
         variant: { id: variantId },
         referenceId,
+        shownTotal,
         redirect: { success: back, cancel: back },
       },
     });
@@ -194,6 +247,25 @@ export const PlanPicker = ({
           )}
         </div>
 
+        {offer && <OfferReason offer={offer} />}
+
+        {shown.some(isRefused) && (
+          <Alert ref={refusal} tabIndex={-1} variant="destructive">
+            <AlertDescription>
+              <p>
+                {t("error.paymentUnavailable")}
+                {canPayInUsd && <> {t("settings.plans.payInUsd")}</>}
+              </p>
+              <TurboLink
+                href={pathsConfig.marketing.contact}
+                className="font-medium underline underline-offset-4"
+              >
+                {t("settings.plans.talkToUs")}
+              </TurboLink>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <ul className="grid gap-3 sm:grid-cols-2">
           {shown.map((plan) => {
             const variantId = isYear
@@ -216,6 +288,7 @@ export const PlanPicker = ({
             const foundingKey = isUsd
               ? "settings.plans.foundingPriceUsd"
               : "settings.plans.foundingPrice";
+            const quote = offer?.quotes.find((q) => q.variantId === variantId);
             const name = isKey(plan.name, i18n, "billing")
               ? t(plan.name)
               : plan.name;
@@ -231,10 +304,42 @@ export const PlanPicker = ({
                 <span className="text-sm font-medium">{name}</span>
                 <span className="text-lg font-semibold tabular-nums">
                   {t(priceKey, {
-                    amount: formatSar(price.net),
+                    amount: formatSar(quote?.net ?? price.net),
                   })}
                 </span>
-                {price.withVat !== null && (
+                {quote && (
+                  <span className="text-sm tabular-nums">
+                    {quote.vat === null
+                      ? t("settings.plans.payNowUsd", {
+                          total: formatSar(quote.total),
+                        })
+                      : t("settings.plans.payNow", {
+                          total: formatSar(quote.total),
+                          vat: formatSar(quote.vat),
+                        })}
+                  </span>
+                )}
+                {offer && quote?.isFounding && (
+                  <span className="text-sm font-medium tabular-nums">
+                    {t("settings.plans.founding.locked", {
+                      months: offer.months,
+                    })}
+                  </span>
+                )}
+                {quote?.isFounding && (
+                  <span className="text-muted-foreground text-sm tabular-nums">
+                    {t(
+                      price.withVat === null
+                        ? "settings.plans.founding.then"
+                        : "settings.plans.founding.thenVat",
+                      {
+                        price: t(priceKey, { amount: formatSar(price.net) }),
+                        total: formatSar(price.withVat ?? price.net),
+                      },
+                    )}
+                  </span>
+                )}
+                {!quote && price.withVat !== null && (
                   <span className="text-muted-foreground text-sm tabular-nums">
                     {t("settings.plans.withVat", {
                       amount: formatSar(price.withVat),
@@ -249,14 +354,19 @@ export const PlanPicker = ({
                   </span>
                 )}
                 <div className="mt-2">
-                  {isCheckout ? (
+                  {isCheckout && !isRefused(plan) ? (
                     <Button
                       size="sm"
                       aria-label={t("settings.plans.chooseLabel", {
                         plan: name,
                       })}
                       disabled={checkout.isPending}
-                      onClick={() => handleChoose(variantId)}
+                      onClick={() =>
+                        handleChoose(
+                          variantId,
+                          quote?.total ?? price.withVat ?? price.net,
+                        )
+                      }
                     >
                       {isChoosing ? (
                         <Spinner className="size-4" />
@@ -282,6 +392,62 @@ export const PlanPicker = ({
         </ul>
       </SettingsCardContent>
     </SettingsCard>
+  );
+};
+
+/** Why this workspace does or does not get the founding price. */
+const OfferReason = ({ offer }: { readonly offer: PlanOffer }) => {
+  const { t, i18n } = useTranslation("billing");
+  const { reason, months, planId, endsAt, isLostOnCancel } = offer;
+  const planKey = `plan.${planId ?? ""}.name`;
+  const texts = {
+    granted: () =>
+      t("settings.plans.founding.granted", {
+        percent: FOUNDING_OFFER.percentOff,
+        months,
+        date: new Intl.DateTimeFormat(i18n.language, {
+          numberingSystem: "latn",
+          dateStyle: "long",
+          timeZone: "Asia/Riyadh",
+        }).format(FOUNDING_OFFER.signBefore),
+      }),
+    none: () =>
+      t("settings.plans.founding.none", {
+        percent: FOUNDING_OFFER.percentOff,
+        months,
+      }),
+    full: () =>
+      t("settings.plans.founding.full", { stores: FOUNDING_OFFER.stores }),
+    closed: () => t("settings.plans.founding.closed"),
+    used: () =>
+      t("settings.plans.founding.used", {
+        plan: isKey(planKey, i18n, "billing") ? t(planKey) : (planId ?? ""),
+        date: endsAt
+          ? new Date(endsAt).toLocaleDateString(i18n.language, {
+              dateStyle: "long",
+            })
+          : "",
+      }),
+  };
+  const isUnpaid = reason === "granted" || reason === "eligible";
+  return (
+    <p data-testid="founding-reason" className="text-sm">
+      {texts[isUnpaid ? "granted" : reason]()}
+      {isUnpaid && isLostOnCancel && (
+        <> {t("settings.plans.founding.lostOnCancel")}</>
+      )}
+      {reason === "none" && (
+        <>
+          {" "}
+          <TurboLink
+            href={pathsConfig.marketing.contact}
+            className="font-medium underline underline-offset-4"
+          >
+            {t("settings.plans.founding.ask")}
+          </TurboLink>
+        </>
+      )}
+    </p>
   );
 };
 

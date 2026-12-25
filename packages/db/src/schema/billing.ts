@@ -436,6 +436,7 @@ export const foundingSeat = pgTable(
      * (rebound to another kept one when that payment is refunded).
      */
     attemptId: text(),
+    /** A seat granted by staff and not paid yet holds 9999-12-31 (#1033). */
     reservedAt: timestamp().notNull().defaultNow(),
     /** When the first founding payment was made; null while reserved. */
     startsAt: timestamp(),

@@ -223,6 +223,20 @@ export const billingRouter = new Hono()
       });
     },
   )
+  // The plan prices this workspace would pay now (#1033): for those who can
+  // buy a plan, decided from the workspace alone.
+  .get(
+    "/founding",
+    validate("query", getSummarySchema),
+    enforceAuth,
+    enforceAccessToReference(["create"]),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        await web.quotePlans(c.req.valid("query").referenceId ?? c.var.user.id),
+      );
+    },
+  )
   .post(
     "/checkout",
     validate("json", checkoutSchema),
@@ -239,6 +253,12 @@ export const billingRouter = new Hono()
       ) {
         throw new HttpException(HttpStatusCode.FORBIDDEN, {
           code: "billing:error.checkoutDisabled",
+        });
+      }
+      // A plan is never charged at a total the page did not show (#1033).
+      if (!isTopUp && input.shownTotal === undefined) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "billing:error.priceChanged",
         });
       }
       const result = await web.checkout({ user: c.var.user, ...input });
