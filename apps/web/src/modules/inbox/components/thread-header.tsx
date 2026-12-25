@@ -229,14 +229,15 @@ export function ThreadHeader({
         ref={groupRef}
         role="group"
         aria-label={t("inbox.actionsLabel")}
-        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 lg:gap-2"
+        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 max-sm:gap-0 lg:gap-2"
       >
         {layout.primary ? (
           <Button
             ref={primaryRef}
             size="sm"
             focusableWhenDisabled
-            className={disabledStyle}
+            // On a phone the waiting state needs the room.
+            className={cn(disabledStyle, "max-sm:px-2.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
@@ -405,7 +406,8 @@ export function ThreadBar({
         href={backHref}
         aria-label={t("inbox.back")}
         className={
-          buttonVariants({ variant: "ghost", size: "icon-sm" }) + " lg:hidden"
+          buttonVariants({ variant: "ghost", size: "icon-sm" }) +
+          " max-sm:-me-1 lg:hidden"
         }
       >
         <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
