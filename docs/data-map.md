@@ -172,8 +172,11 @@ Kept on purpose:
   no contact claimed, so erasing the kept contact covers them. Where both had
   consent for the same number, bot or Page, an opt-out wins. A chat the same
   browser starts after the merge is linked only when the kept contact had no
-  chat identity of its own. Mission, campaign, call-campaign and event-send
-  rows of the merged contact are deleted.
+  chat identity of its own. When it had one, a Telegram, Messenger or
+  Instagram person is recognised only by their merged chat: once retention
+  deletes it, or on another bot, they are a new contact without the opt-out.
+  Mission, campaign, call-campaign and event-send rows of the merged contact
+  are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message

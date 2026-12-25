@@ -313,15 +313,18 @@ describe("Issue #1095: opt-outs of a merged contact", () => {
     { stopped: "kept", first: "start" },
     { stopped: "merged", first: "stop" },
     { stopped: "merged", first: "start" },
+    // A mission's opt-out has no keyword, and loses a tie against a START.
+    { stopped: "kept", first: "stop", keyword: null },
+    { stopped: "merged", first: "stop", keyword: null },
   ])(
-    "lets the opt-out win when both have a row ($stopped stopped, $first first)",
-    async ({ stopped, first }) => {
+    "lets the opt-out win when both have a row ($stopped stopped, $first first, keyword $keyword)",
+    async ({ stopped, first, keyword = "stop" }) => {
       const kept = await addContact();
       const source = await addContact();
       const [out, back] = stopped === "kept" ? [kept, source] : [source, kept];
       const [outAt, backAt] =
         first === "stop" ? [at(1), at(2)] : [at(2), at(1)];
-      const stop = { optedOut: true, eventAt: outAt, keyword: "stop" };
+      const stop = { optedOut: true, eventAt: outAt, keyword };
       const start = { optedOut: false, eventAt: backAt, keyword: "start" };
       const scope = { workspaceId: ws.id };
       const number = { ...scope, connectionId: ws.number.id };
@@ -372,7 +375,9 @@ describe("Issue #1095: opt-outs of a merged contact", () => {
         channel: "telegram",
         channelId: ws.bot.id,
       });
-      const winner = { optedOut: true, eventAt: at(2), keyword: "stop" };
+      // Just after the START it beats, so the same START never ties with it.
+      const eventAt = new Date(at(2).getTime() + (first === "stop" ? 1 : 0));
+      const winner = { optedOut: true, eventAt, keyword };
       expect(
         await db
           .select()
@@ -390,7 +395,7 @@ describe("Issue #1095: opt-outs of a merged contact", () => {
       ).toEqual([
         expect.objectContaining({
           optedOut: true,
-          eventAt: at(2),
+          eventAt,
           source: "call",
         }),
       ]);

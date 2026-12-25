@@ -1098,11 +1098,16 @@ function mergeConflict(message: string): HttpException {
   return conflict("contact.merge_conflict", message);
 }
 
+/** The time of a consent row, 1 ms later when it is an opt-in that lost. */
+const consentTimeAgainst = (row: SQL, other: SQL) =>
+  sql`${row}.event_at + case when ${other}.opted_out and not ${row}.opted_out then interval '1 millisecond' else interval '0' end`;
+
 /**
  * Moves the source's opt-outs to the target (#1095). Where both have a row
  * for the same place (`samePlace`, on `s` and `t`), an opt-out wins over an
  * opt-in, whichever is newer: two records of one person may not lift a STOP.
- * The later time is kept, so only a START after both lifts it.
+ * It is dated after the opt-in it beats, so only a newer START lifts it, not
+ * that one delivered again (a mission's opt-out loses a tie).
  */
 async function moveOptOuts(
   tx: AuditTx,
@@ -1120,7 +1125,7 @@ async function moveOptOuts(
   await tx.execute(sql`
     update ${table} as t
     set opted_out = t.opted_out or s.opted_out,
-        event_at = greatest(t.event_at, s.event_at),
+        event_at = greatest(${consentTimeAgainst(sql`t`, sql`s`)}, ${consentTimeAgainst(sql`s`, sql`t`)}),
         ${detail} = case when ${sourceWins} then s.${detail} else t.${detail} end,
         ${origin} = case when ${sourceWins} then s.${origin} else t.${origin} end,
         updated_at = now()
