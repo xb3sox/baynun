@@ -101,6 +101,17 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 
 `PRODUCTION_VERCEL_URL` must be the custom domain, never a `*.vercel.app` address: those can show a build before it is promoted. The first run also creates a project secret (`VERCEL_AUTOMATION_BYPASS_SECRET`), so CI can open the new build behind Vercel's login.
 
+**Before a release:**
+
+1. Have the worker image of the same commit ready ([section 6](#6-where-the-worker-runs)), and keep the one that runs now.
+2. Take a database dump and note its time ([how](../BACKUP_AND_RESTORE.md#3-backup-procedures)).
+3. Pick a quiet time and check that no transaction is long open. Migrations wait for it, and chat waits for them (up to the role's `lock_timeout`, [section 2](#2-set-the-timeouts-on-the-database-role)):
+
+   ```sql
+   select pid, state, now() - xact_start as open_for
+   from pg_stat_activity where xact_start is not null order by open_for desc;
+   ```
+
 **Release:** Actions → CD / Release (Vercel) → Run workflow from `main` with the full commit SHA → approve. It then:
 
 1. checks that the commit is on `main` and that Checks and Advisories passed on it (before the approval);
@@ -109,6 +120,12 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 4. asks the new build for `/api/health` and `/api/ready`;
 5. moves the domain, confirms that the new build is live, then checks the live site.
 
-A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema.
+A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema. If step 3 stops with `lock timeout`, nothing was applied: find the open transaction (query above) and run the release again.
 
-**Roll back (one step):** `npx vercel rollback <address>`, signed in to the project. The run's summary page prints this command with the address of the release before it. Roll back first; do not re-run a release that failed after it went live, because on the Hobby plan only one step back is possible. Migrations stay applied, so each migration must also work with the release before it.
+**Right after it is live, update the worker.** The workflow does not do it, and the run's summary reminds you:
+
+1. Stop the old worker with `docker stop --time 45 <container>`, so it finishes what it is doing. Then start the new image.
+2. After about 2 minutes, `<address>/api/worker-health` must answer 200. The first sign of life comes about a minute after the start; before that it answers 503.
+3. Sign in, send one chat message, upload one file and send one email reply.
+
+**Roll back:** `npx vercel rollback <address>`, signed in to the project, then put the worker image of that release back ([full plan](go-live.md#rollback-plan)). The run's summary page prints this command with the address of the release before it. Roll back first; do not re-run a release that failed after it went live, because on the Hobby plan only one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

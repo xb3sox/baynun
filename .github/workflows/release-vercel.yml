@@ -228,6 +228,22 @@ jobs:
             exit 1
           fi
 
+      # The worker runs on its own host (docs/runbooks/supabase-vercel.md, section 6):
+      # this workflow cannot update it. Written before the last check, so it
+      # shows when that check fails too.
+      - name: 📋 Remind the owner of the worker
+        env:
+          PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          {
+            echo "### ⚠️ The worker still runs the old release"
+            echo "1. Stop the old worker (\`docker stop --time 45\`), then start the image of \`$SHA\`."
+            echo "2. After 2 minutes, ${PRODUCTION_VERCEL_URL%/}/api/worker-health must answer 200."
+            echo ""
+            echo "Rolling back? Put the earlier worker image back too (docs/runbooks/go-live.md, Rollback plan)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: 🩺 Check the live site
         env:
           PRODUCTION_VERCEL_URL: ${{ vars.PRODUCTION_VERCEL_URL }}

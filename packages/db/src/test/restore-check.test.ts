@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -12,11 +12,11 @@ import {
 
 import { env } from "../env";
 import {
-  APPEND_ONLY_TRIGGERS,
   createRestoreCheckDatabase,
   formatRestoreCheckReport,
   listBucketKeys,
   runRestoreCheck,
+  SCHEMA_TRIGGERS,
 } from "../restore-check";
 import { createDatabase } from "../server";
 
@@ -43,6 +43,9 @@ const databaseUrl = (name: string) => {
   url.pathname = `/${name}`;
   return url.toString();
 };
+
+const describeTrigger = ({ name, table }: { name: string; table: string }) =>
+  `${name} on ${table}`;
 
 describe("restore:check", () => {
   const admin = createDatabase(env.DATABASE_URL, { max: 1 });
@@ -106,7 +109,9 @@ describe("restore:check", () => {
     expect(report.pendingMigrations).toEqual([]);
     expect(report.pgvector.problem).toBeNull();
     expect(report.triggers.every((trigger) => trigger.enabled)).toBe(true);
-    expect(report.triggers).toHaveLength(APPEND_ONLY_TRIGGERS.length);
+    expect(report.triggers).toHaveLength(SCHEMA_TRIGGERS.length);
+    expect(report.indexes.problems).toEqual([]);
+    expect(report.indexes.checked).toBeGreaterThan(200);
     expect(report.objects.missing).toEqual([]);
     expect(report.objects.pendingWithoutFile).toEqual([]);
     expect(report.objects.checked).toBe(1);
@@ -117,6 +122,10 @@ describe("restore:check", () => {
       organization: Number(counts?.organization),
       tax_invoice: 0,
       audit_event: 0,
+      contact: 0,
+      conversation: 0,
+      message: 0,
+      document_chunk: 0,
     });
     expect(report.rowCounts.organization).toBeGreaterThanOrEqual(1);
     expect(report.ok).toBe(true);
@@ -167,6 +176,77 @@ describe("restore:check", () => {
         sql`DELETE FROM data_source WHERE id = 'src_rc_abandoned'`,
       );
     }
+  });
+
+  it("knows every trigger of the schema", async () => {
+    const rows = await writer.execute<{ name: string; table: string }>(sql`
+      SELECT tgname AS name, relname AS table
+      FROM pg_trigger JOIN pg_class ON pg_class.oid = tgrelid
+      WHERE NOT tgisinternal`);
+    expect(SCHEMA_TRIGGERS.map(describeTrigger).sort()).toEqual(
+      Array.from(rows).map(describeTrigger).sort(),
+    );
+  });
+
+  /** Runs the check on a damaged copy: the damage is rolled back after. */
+  const checkDamaged = async (damage: string) => {
+    let report: Awaited<ReturnType<typeof check>> | undefined;
+    await writer
+      .transaction(async (tx) => {
+        await tx.execute(sql.raw(damage));
+        report = await runRestoreCheck({
+          database: tx,
+          listKeys: listBucketKeys,
+          journalPath: JOURNAL,
+        });
+        tx.rollback();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof TransactionRollbackError)) throw error;
+      });
+    if (!report) throw new Error("The check did not run");
+    return report;
+  };
+
+  it.each(SCHEMA_TRIGGERS)(
+    "fails without the trigger $name",
+    async ({ name, table }) => {
+      const report = await checkDamaged(`DROP TRIGGER "${name}" ON "${table}"`);
+      expect(report.triggers.filter((trigger) => !trigger.enabled)).toEqual([
+        { name, table: null, enabled: false },
+      ]);
+      expect(report.ok).toBe(false);
+    },
+  );
+
+  it("fails and names a missing or unusable index", async () => {
+    const name = "document_chunk_embedding_hnsw_idx";
+    const missing = await checkDamaged(`DROP INDEX "${name}"`);
+    expect(missing.indexes.problems).toEqual([
+      { name, table: "document_chunk", problem: "missing" },
+    ]);
+    expect(missing.ok).toBe(false);
+    expect(formatRestoreCheckReport(missing)).toContain(
+      `  missing: ${name} on document_chunk`,
+    );
+
+    const invalid = await checkDamaged(
+      `UPDATE pg_index SET indisvalid = false WHERE indexrelid = '${name}'::regclass`,
+    );
+    expect(invalid.indexes.problems).toEqual([
+      { name, table: "document_chunk", problem: "invalid" },
+    ]);
+    expect(invalid.ok).toBe(false);
+  });
+
+  it("asks to compare the row counts, which it cannot judge itself", async () => {
+    const lines = formatRestoreCheckReport(await check());
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^rows: .*message=0 document_chunk=0$/),
+    );
+    expect(lines).toContain(
+      "Compare these row counts with the source: lost rows do not fail this check.",
+    );
   });
 
   it("fails on a disabled append-only trigger", async () => {
