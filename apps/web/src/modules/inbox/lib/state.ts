@@ -543,6 +543,43 @@ export function retryActionFor(
     : "retry";
 }
 
+/**
+ * A staff reply the visitor's chat has not loaded yet (issue #1025). Known on
+ * the website widget and the hosted chat only, and not for an appointment
+ * notice that went out by email. A later message from the visitor means the
+ * chat was open, also for replies sent before this was recorded.
+ */
+export function isUnseenByVisitor(
+  message: {
+    id: string;
+    conversationId: string;
+    senderType: string;
+    deliveryStatus: string;
+    metadata: unknown;
+  },
+  conversation: { id: string; channel: string },
+  thread: readonly {
+    id: string;
+    conversationId: string;
+    senderType: string;
+  }[],
+): boolean {
+  const { id, channel } = conversation;
+  if (channel !== "widget" && channel !== "hosted") return false;
+  // The thread also holds conversations merged into this one: the visitor's
+  // chat loads only its own.
+  if (message.conversationId !== id) return false;
+  if (message.senderType !== "human" || message.deliveryStatus !== "sent")
+    return false;
+  const notice = (
+    message.metadata as { appointmentNotice?: { channel?: unknown } } | null
+  )?.appointmentNotice;
+  if (notice?.channel === "email") return false;
+  const own = thread.filter((item) => item.conversationId === id);
+  const index = own.findIndex((item) => item.id === message.id);
+  return !own.slice(index + 1).some((item) => item.senderType === "visitor");
+}
+
 /** Template preview: filled values replace `{{n}}`, empty ones stay visible. */
 export function renderTemplatePreview(body: string, values: string[]): string {
   return body.replace(/\{\{\s*(\d+)\s*\}\}/g, (whole, n: string) => {

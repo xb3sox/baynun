@@ -66,6 +66,14 @@ const InvitationStatus = {
 type InvitationStatus =
   (typeof InvitationStatus)[keyof typeof InvitationStatus];
 
+/**
+ * Error code when invite-only sign-up refuses a new account (issue #1030).
+ * The web app shows the waitlist for it.
+ */
+const SIGNUP_INVITE_REQUIRED = "SIGNUP_INVITE_REQUIRED";
+/** The invitation could not be looked up, so sign-up stayed closed (#1030). */
+const SIGNUP_CHECK_FAILED = "SIGNUP_CHECK_FAILED";
+
 const VerificationType = {
   MAGIC_LINK: "magic-link",
   DELETE_ACCOUNT: "delete-account",
@@ -217,6 +225,10 @@ const ERROR_MESSAGES = {
   AUTHENTICATION_FAILED: "auth:error.authenticationFailed",
   ID_TOKEN_NOT_SUPPORTED: "auth:error.token.idNotSupported",
   CHANGE_EMAIL_DISABLED: "auth:error.credentials.email.changeDisabled",
+  EMAIL_NOT_VERIFIED: "auth:error.credentials.email.notVerified",
+  SIGNUP_CHECK_FAILED: "auth:error.signupCheckFailed",
+  INVITATION_EMAIL_LIMIT_REACHED:
+    "organization:error.invitation.emailLimitReached",
   PASSWORD_COMPROMISED: "auth:error.credentials.password.compromised",
   UNABLE_TO_CREATE_SESSION: "auth:error.session.creation",
   COULD_NOT_CREATE_SESSION: "auth:error.session.creation",
@@ -261,7 +273,9 @@ const ERROR_MESSAGES = {
   RESOLVE_USER_REQUIRED: "auth:error.user.resolveRequired",
   SESSION_REQUIRED: "auth:error.session.required",
 } as const satisfies Record<
-  Exclude<AuthErrorCode, keyof typeof BASE_ERROR_CODES>,
+  | Exclude<AuthErrorCode, keyof typeof BASE_ERROR_CODES>
+  | typeof SIGNUP_CHECK_FAILED
+  | "INVITATION_EMAIL_LIMIT_REACHED",
   TranslationKey
 > &
   Partial<Record<keyof typeof BASE_ERROR_CODES, TranslationKey>>;
@@ -277,6 +291,8 @@ export {
   MemberRole,
   UserRole,
   InvitationStatus,
+  SIGNUP_CHECK_FAILED,
+  SIGNUP_INVITE_REQUIRED,
   VerificationType,
 };
 

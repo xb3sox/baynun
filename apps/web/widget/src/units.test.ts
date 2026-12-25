@@ -58,10 +58,18 @@ describe("language and direction", () => {
 });
 
 describe("theme and contrast", () => {
-  it("accepts only light, dark or auto", () => {
+  it("accepts only light, dark or auto; anything else is light", () => {
     expect(toTheme("dark")).toBe("dark");
-    expect(toTheme("DARK")).toBe("auto");
-    expect(toTheme(undefined)).toBe("auto");
+    expect(toTheme("auto")).toBe("auto");
+    expect(toTheme("DARK")).toBe("light");
+    expect(toTheme(undefined)).toBe("light");
+  });
+
+  it("takes the embed code's theme before the saved one", () => {
+    expect(toTheme("auto", "dark")).toBe("auto");
+    expect(toTheme(undefined, "auto")).toBe("auto");
+    expect(toTheme("purple", "dark")).toBe("dark");
+    expect(toTheme(undefined, 7)).toBe("light");
   });
 
   it("meets AA for every default text pair in both themes", () => {

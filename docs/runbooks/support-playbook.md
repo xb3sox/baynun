@@ -129,15 +129,20 @@ are fine, escalate as S2.
   بريده واختر دوره: مالك أو مشرف أو عضو. ينضم عند قبول الدعوة التي تصله
   بالبريد. الدليل: `<link>`
 
-### 10. Automatic replies stopped: message limit reached (`billing-and-plans`)
+### 10. Automatic replies stopped: monthly limit reached (`billing-and-plans`)
 
-- **EN:** Your workspace reached this month's agent reply limit, so
-  automatic replies are paused. They resume at the start of next month
-  (UTC), or right away if you upgrade. You can see your usage in **Settings
-  → Billing**. You and your team can still reply from the inbox.
-- **AR:** وصلت مساحة عملك إلى حد ردود الوكيل لهذا الشهر، فتوقف الرد الآلي.
-  يعود في بداية الشهر القادم (بتوقيت UTC)، أو فورًا عند ترقية خطتك. تجد
-  استهلاكك في **الإعدادات ← الفوترة**. ويستطيع فريقك الرد من صندوق الوارد.
+Check **Usage** first: at the conversation limit only new conversations
+stop; without AI credits every automatic reply stops.
+
+- **EN:** Your workspace reached this month's limit of conversations (or AI
+  credits), so automatic replies are paused. They resume at the start of
+  next month (UTC), or once you move to a higher plan. You can see your
+  usage in **Settings → Billing**. You and your team can still reply from
+  the inbox.
+- **AR:** وصلت مساحة عملك إلى حد المحادثات (أو رصيد الذكاء الاصطناعي) لهذا
+  الشهر، فتوقفت الردود الآلية. تعود في بداية الشهر القادم (بتوقيت UTC)، أو
+  عند الانتقال إلى خطة أعلى. تجد استهلاكك في **الإعدادات ← الفوترة**.
+  ويستطيع فريقك الرد من صندوق الوارد.
 
 ### 11. Where are my invoices? (`billing-and-plans`)
 

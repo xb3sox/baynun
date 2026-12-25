@@ -3,6 +3,7 @@ import {
   defaultShouldDehydrateQuery,
 } from "@tanstack/react-query";
 
+import { SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
 import { logger } from "@workspace/shared/logger";
 import { toast } from "@workspace/ui-web/toast";
 
@@ -24,6 +25,8 @@ export const createQueryClient = () =>
           if ("error" in error) {
             error = error.error;
           }
+          // The auth client is already opening the waitlist (#1030).
+          if ("code" in error && error.code === SIGNUP_INVITE_REQUIRED) return;
 
           const message =
             error.message || "Something went wrong, please try again.";
