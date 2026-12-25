@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { contrastRatio } from "../../../../widget/src/color";
 import {
   hostedAgentPublicSchema,
   hostedConversationSchema,
@@ -88,10 +89,29 @@ describe("brand theme", () => {
     expect(readBrandTheme("#ffffff")).toEqual({
       "--primary": "#ffffff",
       "--primary-foreground": "#141416",
+      "--primary-hover-mix": "#f7f5f0",
       "--ring": "#ffffff",
     });
     expect(readBrandTheme("#000000")?.["--primary-foreground"]).toBe("#ffffff");
   });
+
+  // The fill is `--color-primary-hover` (globals.css): 10% of the mix.
+  it.each(["#767676", "#15803d", "#d32f2f", "#e11d48", "#ffc800", "#2b2788"])(
+    "keeps the label of a %s button readable on hover",
+    (brand) => {
+      const theme = readBrandTheme(brand);
+      const mix = theme?.["--primary-hover-mix"] ?? "";
+      const hover = [1, 3, 5].reduce((hex, at) => {
+        const part = (color: string) =>
+          Number.parseInt(color.slice(at, at + 2), 16);
+        const channel = Math.round(part(mix) * 0.1 + part(brand) * 0.9);
+        return hex + channel.toString(16).padStart(2, "0");
+      }, "#");
+      expect(
+        contrastRatio(hover, theme?.["--primary-foreground"] ?? ""),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it("ignores anything that is not a hex colour", () => {
     expect(readBrandTheme(undefined)).toBeUndefined();
