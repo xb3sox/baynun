@@ -42,12 +42,15 @@ const mail = vi.hoisted(() => ({
     template: string;
     variables: Record<string, unknown>;
   }[],
+  /** Holds every send back, like a slow mail provider. */
+  gate: Promise.resolve(),
 }));
 
 vi.mock("@workspace/email/server", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   isEmailConfigured: () => true,
   sendEmail: async (email: (typeof mail.sent)[number]) => {
+    await mail.gate;
     mail.sent.push(email);
   },
 }));
@@ -150,6 +153,7 @@ async function openThread(ws: Workspace) {
 async function sendTurn(
   ws: Workspace,
   thread: { id: string; visitorId: string },
+  waitUntil?: (task: Promise<unknown>) => void,
 ) {
   const res = await appRouter.request(
     `${ORIGIN}/api/widget/${ws.agentId}/chat/stream`,
@@ -172,6 +176,8 @@ async function sendTurn(
         messages: [{ role: "user", content: "What are your opening hours?" }],
       }),
     },
+    undefined,
+    waitUntil && { waitUntil, passThroughOnException: () => {}, props: {} },
   );
   expect(res.status).toBe(200);
   return {
@@ -317,6 +323,39 @@ describe("Issue #1028: the warning follows the closer limit", () => {
     expect(inbox.status).toBe(200);
     expect(JSON.stringify(await inbox.json())).toContain(fresh.id);
   });
+
+  it.each([
+    { turn: "answered", used: 40, template: "quota-warning" },
+    { turn: "refused", used: 50, template: "quota-reached" },
+  ])(
+    "the runtime waits for the email of an $turn turn (#1138)",
+    async ({ turn, used, template }) => {
+      const ws = await createWorkspace();
+      await answered(ws, used, { credits: 0.25 });
+      const fresh = await openThread(ws);
+      const tasks: Promise<unknown>[] = [];
+      const held: (() => void)[] = [];
+      mail.gate = new Promise((resolve) => {
+        held.push(resolve);
+      });
+
+      try {
+        // The answer does not wait for the mail provider.
+        const { isBlocked } = await sendTurn(ws, fresh, (task) => {
+          tasks.push(task);
+        });
+        expect(isBlocked).toBe(turn === "refused");
+        expect(mail.sent).toHaveLength(0);
+      } finally {
+        held.forEach((release) => release());
+      }
+
+      // Vercel stops the function once these are done.
+      await Promise.all(tasks);
+      expect(mail.sent).toHaveLength(1);
+      expect(mail.sent[0]).toMatchObject({ to: OWNER_EMAIL, template });
+    },
+  );
 
   it("names the AI credits when they are closer", async () => {
     const ws = await createWorkspace();

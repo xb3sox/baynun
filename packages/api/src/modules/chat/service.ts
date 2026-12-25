@@ -1808,12 +1808,17 @@ async function runGroundedChatTurn(
       convId,
     );
     workspacePlan = quota.plan;
-    // 80% / 100% owner emails (#414): best effort, never blocks the turn.
-    void notifyQuotaThresholds({
-      workspaceId: input.workspaceId,
-      quota,
-    }).catch((error: unknown) =>
-      logger.error(error, `[billing] quota notice for ${input.workspaceId}`),
+    // 80% / 100% owner emails (#414): best effort, never blocks the turn. The
+    // runtime waits for them (#1138): they are claimed before they are sent,
+    // so one cut off half way would never be sent again.
+    keepAlive(
+      input.waitUntil,
+      notifyQuotaThresholds({
+        workspaceId: input.workspaceId,
+        quota,
+      }).catch((error: unknown) =>
+        logger.error(error, `[billing] quota notice for ${input.workspaceId}`),
+      ),
     );
     if (!quota.allowed) {
       const noticeText = await quotaNoticeText({
