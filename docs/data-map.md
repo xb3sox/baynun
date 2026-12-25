@@ -177,7 +177,9 @@ Kept on purpose:
   no chat identity of its own. When it had one, a Telegram, Messenger or
   Instagram person is recognised only by their merged chat: once retention
   deletes it, or on another bot, they are a new contact without the opt-out.
-  Mission, campaign and call-campaign rows of the merged contact are deleted.
+  Mission rows move too: a mission that had both contacts keeps one row, and a
+  decline or any other end wins over a follow-up still open. Campaign and
+  call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message

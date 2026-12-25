@@ -57,6 +57,7 @@ import {
   encodeCreatedCursor,
   notFound,
 } from "../leads/service";
+import { moveMissionContacts } from "../missions/merge";
 import { contactConversations, contactLeads } from "../privacy/contact-links";
 import {
   ContactImportError,
@@ -1360,6 +1361,7 @@ export async function mergeContacts(
       sql`t.channel = s.channel and coalesce(t.telegram_channel_id, t.meta_channel_id) = coalesce(s.telegram_channel_id, s.meta_channel_id)`,
     );
     await moveOptOuts(tx, voiceOptOut, ids, sql`true`);
+    await moveMissionContacts(tx, ids);
     await tx
       .delete(contact)
       .where(and(eq(contact.id, sourceId), eq(contact.workspaceId, ws)));
