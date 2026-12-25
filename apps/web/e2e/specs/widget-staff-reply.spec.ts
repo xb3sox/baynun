@@ -110,13 +110,15 @@ for (const lang of ["ar", "en"] as const) {
     staffReply();
 
     const marked = page.getByRole("button", {
-      name: `${t.open}. ${t.unread}: ${new Intl.NumberFormat(lang).format(1)}`,
+      // Latin digits in both languages (BRAND §7.2), whatever the browser's own
+      // default for Arabic is.
+      name: `${t.open}. ${t.unread}: 1`,
       exact: true,
     });
     await expect(marked).toBeVisible({ timeout: 20_000 });
     // Seen without colour too: a number on the button.
     await expect(marked.locator(".new")).toBeVisible();
-    await expect(marked.locator(".new")).toHaveText(/^[1١]$/);
+    await expect(marked.locator(".new")).toHaveText("1");
     const axe = await new AxeBuilder({ page })
       .include("#baynun-widget-root")
       .analyze();
