@@ -6,7 +6,7 @@ Purpose: the state of the launch, in one place, so a fresh session can continue.
 
 ## 1. Readiness
 
-"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. One small layout fix came after it ([#1165](https://github.com/xb3sox/baynun/pull/1165)). Overall: **no-go today**. What is left needs the owner: the AI key, accounts and hosting, legal text and the first live payment.
+"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. Two changes came after it: a small layout fix ([#1165](https://github.com/xb3sox/baynun/pull/1165)) and the switch to GPT-6 Luna ([#1166](https://github.com/xb3sox/baynun/pull/1166)), which had its own review. Overall: **no-go today**. What is left needs the owner: the AI key, accounts and hosting, legal text and the first live payment.
 
 | Area                     | Before | Now | What still holds it back                                                                                                                                                                                                                                                    |
 | ------------------------ | ------ | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ The example names and messages in the inbox mockups are invented and are not fin
 
 P0 = unsafe, data loss, or a core flow broken. P1 = blocks launch (in the Next milestone: first after launch).
 
-This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1, 3 to 8, and 10 to 12. Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
+This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1 to 8, and 10 to 12. Item 2 still needs the production key and a decision on two quality floors ([#136](https://github.com/xb3sox/baynun/issues/136)). Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
 
 | #   | Problem                                                                                                                                     | Level | How we know                                                                                                    | Fix                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -212,13 +212,13 @@ Already open: [#68](https://github.com/xb3sox/baynun/issues/68), [#140](https://
 
 ## 7. Decisions for the owner
 
-Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. D3 on 2026-12-26: GPT-6 Luna ([results](https://github.com/xb3sox/baynun/issues/136#issuecomment-8076045258)). **Still open:** D5, D9, D10, D13, D16; a general yes does not cover spending, a named on-call person or legal text.
+Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. D3 on 2026-12-25: GPT-6 Luna ([results](https://github.com/xb3sox/baynun/issues/136#issuecomment-8076045258)). **Still open:** D5, D9, D10, D13, D16; a general yes does not cover spending, a named on-call person or legal text.
 
 | #   | Decision                                                                                                                                                         | Recommendation                                                                                                                                                                                                            |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Positioning: what we say Baynun is ([section 2](#2-brand-and-positioning))                                                                                       | The combined message in section 2: "Your AI agent replies to customers. You see what needs you."                                                                                                                          |
 | D2  | Visual direction: A, B or C ([mockups](./launch/directions/))                                                                                                    | A, "Evidence". It keeps the look you approved on 18 December and adds one idea: a line from the customer's words to what your team receives                                                                               |
-| D3  | AI model ([#136](https://github.com/xb3sox/baynun/issues/136))                                                                                                   | **Decided 2026-12-26: GPT-6 Luna.** All 13 test conversations passed on all 5 repeats, at the lowest price. It misses two floors in the capped run: faithfulness 0.947 of 0.95, answer relevance 0.842 of 0.90            |
+| D3  | AI model ([#136](https://github.com/xb3sox/baynun/issues/136))                                                                                                   | **Decided 2026-12-25: GPT-6 Luna.** All 13 test conversations passed on all 5 repeats, at the lowest price. It misses two floors in the capped run: faithfulness 0.947 of 0.95, answer relevance 0.842 of 0.90            |
 | D4  | How production goes live                                                                                                                                         | Switch off automatic production deploys from `main`; one approved run releases                                                                                                                                            |
 | D5  | Running costs, about $157 a month without web hosting: database $130, worker $7, email $20                                                                       | Approve, and start the database plan when the test environment is ready                                                                                                                                                   |
 | D6  | Who can sign up at launch                                                                                                                                        | Invited people only; others join the waitlist                                                                                                                                                                             |
@@ -251,7 +251,7 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 - Must not change: name, logo mark, web addresses, API, stored ids.
 - WhatsApp and Salla are not part of this launch.
 - Hosting is Ireland (Vercel Dublin and Supabase `eu-west-1`); PR [#1021](https://github.com/xb3sox/baynun/pull/1021) corrects the docs that said Frankfurt.
-- Margins assume 5 AI replies per conversation at the measured cost of the old model.
+- Margins assume 5 AI replies per conversation at the measured cost of the old model (GPT-4o mini). GPT-6 Luna costs less per token; not yet measured on real traffic.
 
 ## 9. Unverified
 
@@ -277,9 +277,9 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 
 ## 11. Where things stand
 
-As of 2026-12-25. Live status is in the issues and the board.
+As of 2026-12-26. Live status is in the issues and the board.
 
-**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `53d97440` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51832360517), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51832364991), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51832369892) and [images](https://github.com/xb3sox/baynun/actions/runs/51832376081). Only runbooks and this file changed after that commit.
+**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `be15a6b1`, with GPT-6 Luna as the default model, these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51854598457), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51854603087), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51854607486) and [images](https://github.com/xb3sox/baynun/actions/runs/51854611640). Only docs changed after that commit.
 
 **Waiting for the owner:**
 
@@ -297,7 +297,7 @@ As of 2026-12-25. Live status is in the issues and the board.
 
 **Tested on a PC, not in production:**
 
-- The production build of the same product code, on a new database: 32 main-journey browser tests passed and 3 were skipped, because they cover features that are off at launch. AI answers came from the offline stand-in.
+- The production build before the switch to GPT-6 Luna, on a new database: 32 main-journey browser tests passed and 3 were skipped, because they cover features that are off at launch. AI answers came from the offline stand-in.
 - Main journeys by hand in Arabic and English, on phone and desktop: no launch blocker. Smaller gaps: [#1126](https://github.com/xb3sox/baynun/issues/1126), [#1127](https://github.com/xb3sox/baynun/issues/1127), [#1128](https://github.com/xb3sox/baynun/issues/1128), [#1129](https://github.com/xb3sox/baynun/issues/1129), [#1130](https://github.com/xb3sox/baynun/issues/1130), [#1131](https://github.com/xb3sox/baynun/issues/1131), [#1132](https://github.com/xb3sox/baynun/issues/1132) and the list in [#1133](https://github.com/xb3sox/baynun/issues/1133).
 - Upgrade, old release on the new database, backup and restore, worker crash: all worked.
 

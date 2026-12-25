@@ -13,4 +13,4 @@ Run MVP on a **single Docker host** (VPS / Coolify / Fly):
 - **Object Storage:** S3-compatible (MinIO locally, S3/R2 in staging/prod).
 - **Worker:** Dedicated Node.js polling worker container (`FOR UPDATE SKIP LOCKED` per ADR-008).
 - **Billing & Quotas:** Org-level (`organization.id`) with hard monthly message and storage caps.
-- **Default Models:** `gpt-4o-mini` (chat) + `text-embedding-3-small` (embeddings); refusal threshold calibrated on a 50-question golden set.
+- **Default Models:** `gpt-4o-mini` (chat; `gpt-6-luna` since 2026-12-25, #136) + `text-embedding-3-small` (embeddings); refusal threshold calibrated on a 50-question golden set.
