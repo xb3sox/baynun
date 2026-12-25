@@ -1,21 +1,27 @@
-import { Img, Text } from "react-email";
+import { Img } from "react-email";
 
-import { BRAND } from "@workspace/shared/constants";
+/** 36 px tall with its clear space: the mark itself is 28 (docs/BRAND.md §1.1). */
+const LOGO = {
+  ar: { width: 98, height: 36 },
+  en: { width: 119, height: 36 },
+} as const;
 
 interface HeaderProps {
   readonly origin: string;
+  readonly locale: string;
+  readonly name: string;
 }
 
-export const Header = ({ origin }: HeaderProps) => {
+export const Header = ({ origin, locale, name }: HeaderProps) => {
+  const language = locale === "en" ? "en" : "ar";
+
   return (
-    <div className="mb-10 flex items-center gap-3">
-      <Img
-        src={`${origin}/images/logo.png`}
-        alt={BRAND.name}
-        height={45}
-        width={45}
-      />
-      <Text className="m-0 text-2xl font-bold">{BRAND.name}</Text>
-    </div>
+    <Img
+      src={`${origin}/images/logo-${language}.png`}
+      alt={name}
+      {...LOGO[language]}
+      // The font is for the name shown while images are blocked.
+      className="mb-8 rounded-md text-xl font-bold"
+    />
   );
 };
