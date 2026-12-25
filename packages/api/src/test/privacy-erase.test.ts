@@ -1718,7 +1718,13 @@ async function seedTargetContact(
   // Captured in the widget, so the contact keeps the widget's visitor id.
   const [person] = await db
     .insert(contact)
-    .values({ workspaceId, ...TARGET, visitorId, channel: "widget" })
+    .values({
+      workspaceId,
+      ...TARGET,
+      emailTrusted: true,
+      visitorId,
+      channel: "widget",
+    })
     .returning();
   const contactId = person!.id;
   t(contact, contactId);
@@ -2508,6 +2514,7 @@ describe("contact erase", () => {
         unresolvedInquiries: 1,
         segments: 2,
         storeEvents: 2,
+        carts: 0,
         storedObjects: 3,
       },
     });
@@ -2591,6 +2598,78 @@ describe("contact erase", () => {
         ),
       );
     expect(events).toHaveLength(1);
+  });
+
+  it("finds a contact's webhook bodies and notifications after their agent was deleted (#1027)", async () => {
+    const [created] = await db
+      .insert(agent)
+      .values({ workspaceId: workspaceA, name: "Gone", slug: `gone-${RUN_ID}` })
+      .returning();
+    const agentId = created!.id;
+    const [person] = await db
+      .insert(contact)
+      .values({ workspaceId: workspaceA, name: "Agentless" })
+      .returning();
+    const contactId = person!.id;
+    const [chat] = await db
+      .insert(conversation)
+      .values({
+        workspaceId: workspaceA,
+        agentId,
+        contactId,
+        visitorId: `gone-${RUN_ID}`,
+      })
+      .returning();
+    const conversationId = chat!.id;
+    const [endpoint] = await db
+      .select({ id: webhookEndpoint.id })
+      .from(webhookEndpoint)
+      .where(eq(webhookEndpoint.workspaceId, workspaceA))
+      .limit(1);
+    const [event] = await db
+      .insert(outboxEvent)
+      .values({
+        workspaceId: workspaceA,
+        endpointId: endpoint!.id,
+        eventId: `evt_gone_${RUN_ID}`,
+        type: "message.created",
+        body: JSON.stringify({ data: { conversationId, text: "My words" } }),
+      })
+      .returning();
+    const [notice] = await db
+      .insert(notification)
+      .values({
+        workspaceId: workspaceA,
+        type: "lead",
+        title: "Handoff",
+        body: "My words",
+        resourceRef: conversationId,
+      })
+      .returning();
+
+    const removed = await call(
+      owner,
+      "DELETE",
+      `/api/organizations/${workspaceA}/agents/${agentId}`,
+    );
+    expect(removed.status).toBe(200);
+    const erased = await call(
+      admin,
+      "POST",
+      eraseContactPath(workspaceA, contactId),
+      { confirm: contactId },
+    );
+    expect(erased.status).toBe(200);
+
+    expect(
+      await db.select().from(outboxEvent).where(eq(outboxEvent.id, event!.id)),
+    ).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(notification)
+        .where(eq(notification.id, notice!.id)),
+    ).toEqual([]);
   });
 });
 

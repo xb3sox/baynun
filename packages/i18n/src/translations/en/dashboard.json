@@ -2229,7 +2229,7 @@
       "erase": {
         "open": "Erase contact",
         "title": "Erase this contact?",
-        "description": "This permanently deletes the contact and all of their conversations, with messages and attachments, plus the leads and appointment requests linked to them and any WhatsApp opt-out they made. The audit log keeps a record of the erase without personal data.\n\nUse it to answer the customer's deletion request. It cannot be undone.",
+        "description": "This permanently deletes the contact and all of their conversations, with messages and attachments, plus the leads and appointment requests linked to them and any WhatsApp opt-out they made. The audit log keeps a record of the erase without personal data. Orders and calls linked only by a phone or email the customer typed stay; to include them, save that phone or email on the contact first.\n\nUse it to answer the customer's deletion request. It cannot be undone.",
         "confirm": "Erase contact",
         "done": "Contact erased",
         "doneCounts": "Conversations: {{conversations}} · Leads: {{leads}} · Appointment requests: {{appointments}}",
