@@ -193,8 +193,12 @@ Not in the component. The landing page draws the first three for itself, in
   under the list applies the new places, and says when a customer is waiting.
 - **Header:** one 64 px row; larger text may wrap it. The way back to the list is there in
   every state (`ThreadBar`): loading, error, not found, no permission.
-  The main action stays visible, two more from 1280 px, and the rest is in the menu. The
+  The main action stays visible, one more from 1280 px and two from 1440 px, and the rest
+  is in the menu. Their icons show from 1536 px; the main one also from 640 to 1023 px. The
   record column (316 px) is inline from 1440 px, a sheet below.
+- **Waiting state in the header:** below 1440 px the words have their own line and the time
+  is beside the name; from 1440 px they share the line. Labels show from 1440 px. The words
+  keep 16 px or more to spare with text 10% wider, because fonts differ between systems.
 - **Phone:** an open conversation hides the dashboard's top bar, so messages get at least
   60% of the screen. The same test thread shows 5 whole messages at 390 px (2 before) and
   4 at 1440 px (3 before), with the larger text.

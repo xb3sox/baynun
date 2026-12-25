@@ -72,9 +72,9 @@
       },
       "live": {
         "title": "Publish your agent",
-        "todo": "Publish the agent, then add the chat to your website.",
+        "todo": "Publish the agent, then add the website widget.",
         "waiting": "Your agent is live. Add the embed code and open your site to check that chat appears.",
-        "done": "The chat is live on {{host}}.",
+        "done": "The website widget is live on {{host}}.",
         "doneVisitor": "Last chat on your website {{when}}.",
         "action": "Publish",
         "embedAction": "View embed code"
@@ -99,12 +99,12 @@
       "title": "Activity",
       "noData": "No data yet",
       "conversations": "Conversations started",
-      "handedOff": "Handed to your team",
+      "handedOff": "Passed on to your team",
       "share": "{{percent}} of conversations started",
       "leads": "Leads captured",
       "appointments": "Appointment requests",
       "unanswered": "Questions it could not answer",
-      "unansweredShare": "{{percent}} of AI replies",
+      "unansweredShare": "{{percent}} of the agent's replies",
       "aiReplies": "AI credits this month",
       "aiRepliesValue": "{{used}} of {{limit}}",
       "aiRepliesNote": "Each reply uses at least one credit, including Playground replies. Larger models use more. Credits reset on the first of each month at midnight UTC.",
@@ -138,14 +138,14 @@
     },
     "assistant": {
       "title": "Ask about your workspace",
-      "description": "Answers come from your workspace's conversations. It only reads: any change it suggests needs your click.",
+      "description": "Answers come from your workspace's conversations. Baynun only reads the data, and any change it suggests needs your approval.",
       "label": "Your question",
       "placeholder": "For example: what were the top unanswered questions this week?",
       "send": "Ask",
       "thinking": "Reading your workspace…",
       "startOver": "Start over",
       "you": "You",
-      "assistant": "Assistant",
+      "assistant": "Baynun",
       "suggestionsLabel": "Try asking",
       "suggestions": {
         "unanswered": "What were the top unanswered questions this week?",
@@ -172,8 +172,8 @@
       "appliedToast": "Change applied.",
       "applyError": "That change could not be applied. It may have changed already.",
       "error": {
-        "generic": "The assistant could not answer. Try again.",
-        "notConfigured": "The assistant is not available yet.",
+        "generic": "Could not answer. Try again.",
+        "notConfigured": "This is not available yet.",
         "rateLimited": "You’ve reached the limit for this minute. Try again shortly.",
         "spendCap": "Your workspace reached its AI spending limit for now."
       }
@@ -207,8 +207,8 @@
       "none": "No SLA results yet"
     },
     "chart": {
-      "title": "Conversations and handoffs per day",
-      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} handed to your team.",
+      "title": "Conversations and those passed on to your team, per day",
+      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} passed on to your team.",
       "empty": "{{period}}: no conversations to chart yet. They appear here as customers write in."
     },
     "channels": {
@@ -267,8 +267,8 @@
         "title": "How conversations ended",
         "resolved": "Resolved",
         "lead": "Lead captured",
-        "booked": "Booked",
-        "escalated": "Handed to your team",
+        "booked": "Appointment request",
+        "escalated": "Passed on to your team",
         "unresolved": "Unresolved",
         "ongoing": "Still going on"
       },
@@ -318,7 +318,7 @@
       "median": "Median {{value}}",
       "ratings": "Ratings: {{count}}",
       "none": "No data",
-      "definitions": "First response runs from the handoff to a person until the first reply from your team. Resolution time runs from the start or reopening of a conversation until it is resolved. Ratings count for the assigned team member, and each team counts the conversations in its queue. Playground tests are not counted.",
+      "definitions": "First response runs from the request for a person until the first reply from your team. Resolution time runs from the start or reopening of a conversation until it is resolved. Ratings count for the assigned team member, and each team counts the conversations in its queue. Playground tests are not counted.",
       "error": {
         "title": "Team performance did not load",
         "description": "Your data is safe. Check your connection, then try again.",
@@ -401,10 +401,10 @@
     "hostedNotFoundTitle": "Agent not found",
     "hostedNotFoundDescription": "This hosted support chat is unavailable or not published yet.",
     "hostedCountryBlocked": "Chat is not available in your region.",
-    "talkToHuman": "Talk to a human",
+    "talkToHuman": "Ask for a person",
     "escalating": "Connecting...",
     "poweredByBaynun": "Powered by Baynun",
-    "escalatedBanner": "Connected to human support. Messages here go directly to our team.",
+    "escalatedBanner": "A person was requested. Messages here go directly to our team.",
     "escalateError": "Unable to connect to support right now.",
     "hostedWaitingBanner": "The team has your request. Replies will appear here.",
     "hostedNew": "New conversation",
@@ -433,7 +433,7 @@
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
     "analyticsTitle": "Response times and cost",
     "resolutionRate": "Resolution Rate",
-    "escalationRate": "Escalation Rate",
+    "escalationRate": "Rate of requests for a person",
     "avgLatency": "Avg Latency",
     "p95Latency": "p95 Latency",
     "totalCost": "Estimated Cost",
@@ -561,7 +561,7 @@
         "title": "Suggested replies",
         "description": "After each answer, the agent offers up to {{max}} short follow-up questions customers can tap, in the widget and the hosted chat page. Saved changes apply right away.",
         "enable": "Suggest follow-up replies",
-        "enableHint": "Written in the customer's language. Not shown after a handoff to your team, outside business hours or when the agent cannot answer.",
+        "enableHint": "Written in the customer's language. Not shown after a person is requested, outside business hours or when the agent cannot answer.",
         "save": "Save suggested replies",
         "saved": "Suggested replies saved"
       },
@@ -569,7 +569,7 @@
         "title": "Clarifying questions",
         "description": "When a message is unclear, the agent asks one short question instead of guessing or saying it cannot answer. Saved changes apply right away.",
         "enable": "Ask a clarifying question",
-        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or hands off. Never asked when the message is clear or clearly off-topic.",
+        "enableHint": "At most one in a row, then the agent answers, says it cannot answer or asks for a person. Never asked when the message is clear or clearly off-topic.",
         "save": "Save clarifying questions",
         "saved": "Clarifying questions saved"
       },
@@ -623,8 +623,8 @@
         "save": "Save analysis settings",
         "saved": "Analysis settings saved",
         "handoff": {
-          "label": "Hand upset customers to your team",
-          "hint": "When a conversation turns negative, the AI stops answering and the conversation waits for a teammate in the inbox. Off by default."
+          "label": "Ask for a person when a customer is upset",
+          "hint": "When a conversation turns negative, automatic replies pause and the conversation waits for a teammate in the inbox. Off by default."
         },
         "builtin": {
           "sentiment": "Sentiment",
@@ -731,7 +731,7 @@
     },
     "flows": {
       "title": "Flows",
-      "description": "Guided conversations with buttons and questions. When a flow's trigger matches, it answers before the AI, on the widget, the hosted page and WhatsApp. Saved changes are a draft: publish the agent to make them live.",
+      "description": "Guided conversations with buttons and questions. When a flow's trigger matches, it answers before the agent, on the widget, the hosted page and WhatsApp. Saved changes are a draft: publish the agent to make them live.",
       "loadError": "Could not load flows.",
       "readOnly": "Only members who can edit agents can change flows.",
       "draftBanner": "Flow changes are saved as a draft. Publish the agent to make them live.",
@@ -794,19 +794,19 @@
         "question": "Ask a question",
         "condition": "Condition",
         "http": "HTTP action",
-        "handoff": "Hand off to a teammate",
-        "ai": "Hand back to AI",
+        "handoff": "Ask for a person",
+        "ai": "Give back to agent",
         "end": "End"
       },
       "inspector": {
         "title": "Step",
         "stepLabel": "Step to edit",
         "startHint": "The flow begins here when its trigger matches.",
-        "aiHint": "The AI answers from here, with the conversation so far. Connect any exit here to hand back to the AI.",
+        "aiHint": "The agent answers from here, with the conversation so far. Connect any exit here to give the conversation back to the agent.",
         "textLabel": "Message",
         "textHint": "Write {{example}} to insert a saved answer.",
         "buttonsLegend": "Buttons",
-        "buttonsHint": "Up to {{max}} buttons of {{length}} characters. WhatsApp shows up to 3 as buttons and more as a list. A reply that matches no button goes to the AI.",
+        "buttonsHint": "Up to {{max}} buttons of {{length}} characters. WhatsApp shows up to 3 as buttons and more as a list. The agent answers a reply that matches no button.",
         "buttonText": "Button {{number}}",
         "addButton": "Add button",
         "removeButton": "Remove button {{number}}",
@@ -820,7 +820,7 @@
           "number": "Number"
         },
         "retryLabel": "Ask again with",
-        "retryHint": "Optional. Sent when the answer is not valid, up to twice; then the AI takes over.",
+        "retryHint": "Optional. Sent when the answer is not valid, up to twice; then the agent takes over.",
         "conditionVariable": "Saved answer",
         "operatorLabel": "Check",
         "operators": {
@@ -840,7 +840,7 @@
         "toolHint": "The saved answers fill the action's inputs with the same names. Write actions still wait for a teammate's approval.",
         "saveAsLabel": "Save the response as",
         "saveAsHint": "Optional. Fields of the response are saved as {{example}}.",
-        "handoffText": "Message before the handoff",
+        "handoffText": "Message before asking for a person",
         "endText": "Closing message",
         "optionalHint": "Optional.",
         "exitsLegend": "Then go to",
@@ -913,19 +913,19 @@
           "description": "Asks for a name, email and phone number. The answers are saved as a lead.",
           "name": "Lead capture",
           "trigger": "Get a quote",
-          "intro": "Happy to help! A few quick questions so our team can follow up.",
+          "intro": "Happy to help. A few quick questions so our team can follow up.",
           "askName": "What is your name?",
           "askEmail": "Thanks, {{name}}. What is your email address?",
           "emailRetry": "That email address does not look right. Please check it and send it again.",
           "askPhone": "And your phone number?",
           "phoneRetry": "Please send a phone number using digits, for example +966500000000.",
-          "done": "Thanks, {{name}}! Our team will contact you soon."
+          "done": "Thanks, {{name}}. Our team will contact you."
         },
         "faqMenu": {
           "title": "FAQ menu",
-          "description": "Answers common questions with buttons when a conversation starts. Anything else goes to the AI.",
+          "description": "Answers common questions with buttons when a conversation starts. The agent answers anything else.",
           "name": "FAQ menu",
-          "menu": "Hi! What can we help you with?",
+          "menu": "Hi, what can we help you with?",
           "hours": "Opening hours",
           "shipping": "Shipping",
           "returns": "Returns",
@@ -936,7 +936,7 @@
         },
         "booking": {
           "title": "Booking request",
-          "description": "Takes a name, phone number and preferred time, then hands the request to a teammate to confirm.",
+          "description": "Takes a name, phone number and preferred time, then asks for a person to confirm.",
           "name": "Booking request",
           "keywords": "book, booking, appointment",
           "askName": "Happy to book you in. What is your name?",
@@ -946,7 +946,7 @@
           "morning": "Morning",
           "afternoon": "Afternoon",
           "evening": "Evening",
-          "confirm": "Thanks, {{name}}! A teammate will confirm your booking shortly."
+          "confirm": "Thanks, {{name}}. A teammate will confirm your appointment."
         }
       }
     },
@@ -957,7 +957,7 @@
       "unpublishedTitle": "Publish this agent first",
       "unpublishedBody": "The workspace owner must publish first. Then connect a channel and test messaging.",
       "loadError": "Unable to load the deploy settings.",
-      "statusTitle": "Chat widget activity",
+      "statusTitle": "Widget activity",
       "statusLive": "Live on {{domain}} · {{time}}",
       "statusLiveHint": "This is the last site that loaded chat. To check another site, open it and check again.",
       "statusDetected": "Last website chat {{time}}",
@@ -1099,7 +1099,7 @@
     "overviewKnowledgeCount": "Sources: {{total}} ({{ready}} ready)",
     "addSources": "Add sources",
     "defaults": {
-      "instructions": "You are the customer support assistant for this business. Answer questions about its products, services, prices, opening hours and policies using only the verified sources you are given. Keep answers short, friendly and clear. If the sources do not cover a question, say so and offer to connect the customer with the team. Never invent prices, dates or promises. Reply in English unless the customer writes in another language.",
+      "instructions": "You are the customer support agent for this business. Answer questions about its products, services, prices, opening hours and policies using only the verified sources you are given. Keep answers short, friendly and clear. If the sources do not cover a question, say so and offer to connect the customer with the team. Never invent prices, dates or promises. Reply in English unless the customer writes in another language.",
       "refusalPhrase": "I could not verify that from the available sources.",
       "question1": "What services do you offer?",
       "question2": "What are your opening hours?",
@@ -1158,7 +1158,7 @@
         "loadError": "Couldn't load the agent",
         "offlineTitle": "Preview without an AI model",
         "offlineBody": "This preview quotes the closest matching passage or says it couldn’t verify an answer. It doesn’t generate a new reply.",
-        "notConfiguredTitle": "The assistant isn't connected to an AI model",
+        "notConfiguredTitle": "The agent isn't connected to an AI model",
         "notConfiguredBody": "Chat is unavailable to customers. Ask your platform administrator to connect an AI model.",
         "next": "Continue to go live"
       },
@@ -1186,16 +1186,16 @@
         "draft": "{{name}} is a draft. Customers can't reach it until you publish.",
         "publishAgain": "Publish again",
         "publish": "Publish",
-        "snippetTitle": "Add the chat to your website",
-        "snippetBody": "Paste the code before the closing body tag on each page where you want chat.",
+        "snippetTitle": "Add the website widget",
+        "snippetBody": "The widget is the chat icon on your website. Paste the code before the closing body tag on each page where you want it.",
         "domainsTitle": "Allow your website first",
-        "domainsBody": "Allow your domain in Deploy so chat can load on your site.",
-        "domainsAction": "Allow my domain",
+        "domainsBody": "Add your site address in Deploy so chat can load on your site.",
+        "domainsAction": "Allow my site address",
         "domainsSiteBody": "Allow this website to display chat.",
         "domainAllowed": "Allowed",
         "allowingDomain": "Allowing...",
         "domainsExactHint": "This covers this exact address only. Add www or other subdomains in Deploy.",
-        "domainsManage": "Manage domains",
+        "domainsManage": "Manage addresses",
         "whatsappBody": "Prefer WhatsApp? Connect a number so the agent answers there too.",
         "whatsappAction": "Connect WhatsApp",
         "openOverview": "Go to agent overview"
@@ -1822,7 +1822,7 @@
       },
       "outcomes": {
         "answered": "Answers from its sources",
-        "handed_off": "Hands off to a person",
+        "handed_off": "Asks for a person",
         "declined": "Declines (out of scope)"
       },
       "templates": {
@@ -1878,8 +1878,8 @@
         "goalMissed": "Goal missed",
         "grounded": "Grounded",
         "ungrounded": "Not grounded",
-        "handedOff": "Handed off",
-        "notHandedOff": "Not handed off",
+        "handedOff": "Person requested",
+        "notHandedOff": "No person requested",
         "error": "This chat couldn't be played.",
         "transcript": "Show the chat",
         "customer": "Customer",
@@ -1971,14 +1971,14 @@
       "open": "All open",
       "mine": "Mine",
       "unassigned": "Unassigned",
-      "waiting": "Waiting for human",
+      "waiting": "Waiting for a teammate",
       "closed": "Closed"
     },
     "viewCounts": {
       "open": "All open ({{count}})",
       "mine": "Mine ({{count}})",
       "unassigned": "Unassigned ({{count}})",
-      "waiting": "Waiting for human ({{count}})",
+      "waiting": "Waiting for a teammate ({{count}})",
       "closed": "Closed ({{count}})"
     },
     "listLabel": "Conversations",
@@ -2018,9 +2018,9 @@
       "voice": "Phone call"
     },
     "handling": {
-      "ai": "AI",
-      "waiting": "Waiting for human",
-      "human": "Human",
+      "ai": "Agent",
+      "waiting": "Waiting for a teammate",
+      "human": "With a teammate",
       "external": "External inbox",
       "closed": "Resolved"
     },
@@ -2043,7 +2043,7 @@
     },
     "actionDone": {
       "takeover": "You took over the conversation",
-      "resumeAi": "AI replies resumed",
+      "resumeAi": "The agent is replying again",
       "resolve": "Conversation resolved",
       "reopen": "Conversation reopened",
       "assignMe": "Conversation assigned to you"
@@ -2071,7 +2071,7 @@
       "addNote": "Save note",
       "takeoverHint": "Sending takes over the conversation and pauses automatic replies.",
       "noteHint": "Only your team can see this note.",
-      "blockedAi": "The AI is answering this conversation. Take over to reply.",
+      "blockedAi": "The agent is answering this conversation. Take over to reply.",
       "blockedClosed": "Reopen this conversation to reply.",
       "blockedExternal": "This conversation is handled in the external support inbox.",
       "blockedChild": "This is a child ticket. Reply to the customer from its parent conversation.",
@@ -2082,14 +2082,14 @@
       "optedOut": "This customer opted out of WhatsApp messages from your business. You can still reply while they message you, but templates will not be sent."
     },
     "systemEvents": {
-      "handoff": "Handoff requested: waiting for a teammate. AI replies paused.",
-      "external": "Handed off to the external support inbox. AI replies paused.",
-      "takeover": "A teammate took over the conversation. AI replies paused.",
-      "resumeAi": "AI replies resumed.",
+      "handoff": "Person requested: waiting for a teammate. Automatic replies paused.",
+      "external": "Moved to the external support inbox. Automatic replies paused.",
+      "takeover": "A teammate took over the conversation. Automatic replies paused.",
+      "resumeAi": "The agent is replying again.",
       "resolve": "Conversation resolved.",
-      "reopen": "Conversation reopened by a new customer message. AI replies resumed.",
-      "reopenStaff": "Conversation reopened by a teammate. AI replies resumed.",
-      "reopenMerged": "Merged conversation reopened by a new customer message: waiting for a teammate. AI replies paused."
+      "reopen": "Conversation reopened by a new customer message. The agent is replying again.",
+      "reopenStaff": "Conversation reopened by a teammate. The agent is replying again.",
+      "reopenMerged": "Merged conversation reopened by a new customer message: waiting for a teammate. Automatic replies paused."
     },
     "errorForbidden": "You do not have permission to do that. Verify your email or ask a workspace admin.",
     "errorConflict": "The conversation changed in the meantime. It has been refreshed, try again.",
@@ -2383,11 +2383,11 @@
       "tooLong": "That reply would make your draft longer than 4,000 characters. Shorten the draft first.",
       "defaults": {
         "greetingTitle": "Greeting",
-        "greetingBody": "Welcome! How can I help you today?",
+        "greetingBody": "Hello, how can I help you?",
         "detailsTitle": "Ask for details",
         "detailsBody": "Thanks for reaching out. Could you share a few more details so I can help you better?",
         "followUpTitle": "Follow-up",
-        "followUpBody": "Thanks for your patience. We are looking into your request and will get back to you shortly.",
+        "followUpBody": "Thanks for your patience. We are looking into your request and will reply to you.",
         "thanksTitle": "Thanks for reaching out",
         "thanksBody": "Thank you for contacting us. We are always happy to help."
       }
@@ -2431,7 +2431,7 @@
       "openUnread_other": "Notifications, {{formatted}} unread",
       "title": "Notifications",
       "empty": "You are all caught up",
-      "emptyDescription": "Handoffs, new leads, appointment requests and failed messages will show up here.",
+      "emptyDescription": "Requests for a person, new leads, appointment requests and failed messages will show up here.",
       "loadError": "Unable to load notifications",
       "retry": "Retry",
       "markAll": "Mark all as read",
@@ -2443,7 +2443,7 @@
         "earlier": "Earlier"
       },
       "kinds": {
-        "escalation": "A conversation needs a teammate",
+        "escalation": "A conversation needs a person",
         "lead": "New lead captured",
         "appointment": "New appointment request",
         "sendFailed": "A WhatsApp message could not be sent",
@@ -2454,7 +2454,7 @@
       "markOne": "Mark as read",
       "alerts": {
         "label": "Sound and desktop alerts",
-        "description": "When a conversation asks for a teammate. Only in this browser.",
+        "description": "When a conversation needs a person. Only in this browser.",
         "body": "Open the inbox to take over the conversation."
       }
     },
@@ -2580,7 +2580,7 @@
       "noAnswer": "No one answered the transfer · callback requested"
     },
     "rating": {
-      "label": "Rate the AI's handling",
+      "label": "Rate the agent's handling",
       "good": "Mark as handled well",
       "bad": "Mark as handled badly",
       "csatUp": "Customer: satisfied",
@@ -2761,9 +2761,9 @@
     },
     "conversationStatus": {
       "active": "Open",
-      "escalated": "Escalated",
+      "escalated": "External inbox",
       "closed": "Resolved",
-      "waiting": "Waiting",
+      "waiting": "Waiting for a teammate",
       "human_handling": "With your team"
     },
     "actions": {
@@ -2795,8 +2795,8 @@
       "notePlaceholder": "Add a note",
       "addNote": "Add note",
       "noteAdded": "Note added",
-      "memory": "What the assistant remembers",
-      "memoryHint": "Short notes the assistant wrote after earlier conversations, read when this customer comes back. Deleting one makes the assistant forget it.",
+      "memory": "What the agent remembers",
+      "memoryHint": "Short notes the agent wrote after earlier conversations, read when this customer comes back. Deleting one makes the agent forget it.",
       "memoryHappened": "What happened",
       "memoryWhy": "Why",
       "memoryNextStep": "Next step",
@@ -2926,7 +2926,7 @@
     "emptyFilteredTitle": "No matching requests",
     "emptyFilteredDescription": "Try changing the filters or the dates.",
     "status": {
-      "requested": "Requested",
+      "requested": "New appointment request",
       "confirmed": "Confirmed",
       "rescheduled": "Rescheduled",
       "rejected": "Rejected",
@@ -2957,7 +2957,7 @@
     "timeKind": {
       "confirmed": "Confirmed time",
       "requested": "Requested time",
-      "aiRead": "Time read by the AI — check it against the message"
+      "aiRead": "Time read by the agent — check it against the message"
     },
     "customerWords": "Customer's message",
     "visitorWrote": "Visitor wrote: “{{text}}”",
@@ -3016,7 +3016,7 @@
         "confirm": "Confirm anyway",
         "reschedule": "Reschedule anyway"
       },
-      "aiRead": "Time read by the AI: {{time}}. Check it against the customer's message before you confirm."
+      "aiRead": "Time read by the agent: {{time}}. Check it against the customer's message before you confirm."
     },
     "timeRequired": "Pick a date and time.",
     "timeInvalid": "That time does not exist in {{zone}} because the clocks change. Pick another time.",
@@ -3195,8 +3195,8 @@
     "outcome": {
       "resolved": "Resolved",
       "lead": "Lead",
-      "booked": "Booked",
-      "escalated": "Escalated",
+      "booked": "Appointment request",
+      "escalated": "Passed on to your team",
       "unresolved": "Unresolved",
       "ongoing": "Ongoing",
       "none": "Not analyzed yet"
@@ -3243,7 +3243,7 @@
     },
     "website": {
       "title": "Website",
-      "description": "The chat widget and hosted chat link. The embed code lives in each agent's Deploy tab.",
+      "description": "The website widget and hosted chat link. The embed code lives in each agent's Deploy tab.",
       "empty": "Create an agent to get your website embed code.",
       "createAgent": "Create an agent",
       "openDeploy": "Open Deploy tab",
@@ -3280,7 +3280,7 @@
       "formTitle": "Add an email inbox",
       "fields": {
         "address": "Support email address",
-        "replyMode": "AI replies"
+        "replyMode": "Automatic replies"
       },
       "modes": {
         "draft": "Draft for approval",
@@ -3308,7 +3308,7 @@
       "onceTitle": "Shown only once",
       "onceBody": "The URL contains a secret token. Copy it now: it cannot be shown again. To get a new one, create the inbox again.",
       "finish": "Done",
-      "modeFor": "AI replies for {{address}}",
+      "modeFor": "Automatic replies for {{address}}",
       "modeSaved": "Reply mode updated",
       "unconfiguredTitle": "Inbound email is not set up yet",
       "unconfiguredBody": "This Baynun service cannot receive email yet, so emails sent to your inboxes are refused and not saved. Ask the team that runs your Baynun service to set up inbound email.",
@@ -3572,12 +3572,12 @@
         "textRequired": "Write a message.",
         "send": "Send",
         "reply": "Agent reply",
-        "noReply": "No reply yet. The AI may be paused, or the message needs a teammate."
+        "noReply": "No reply yet. Automatic replies may be paused, or the message needs a person."
       }
     },
     "chatwoot": {
       "title": "Chatwoot",
-      "description": "Connect an Agent Bot in your Chatwoot account so your agent answers in every Chatwoot inbox the bot is added to, like Line, TikTok or SMS. When the agent hands off, the conversation opens for your Chatwoot team.",
+      "description": "Connect an Agent Bot in your Chatwoot account so your agent answers in every Chatwoot inbox the bot is added to, like Line, TikTok or SMS. When the agent asks for a person, the conversation opens for your Chatwoot team.",
       "restrictedBody": "Only owners and admins can see and manage Chatwoot bots. Ask an admin to set one up.",
       "loadError": "Unable to load Chatwoot bots.",
       "listLabel": "Chatwoot bots",
@@ -3590,7 +3590,7 @@
         "accountId": "Chatwoot account ID",
         "accountIdHint": "The number after /accounts/ in your Chatwoot address bar.",
         "accessToken": "Bot access token",
-        "accessTokenHint": "From the bot in Chatwoot. Used to send replies and hand off. Stored encrypted and never shown again.",
+        "accessTokenHint": "From the bot in Chatwoot. Used to send replies and ask for a person. Stored encrypted and never shown again.",
         "webhookSecret": "Webhook secret (recommended)",
         "webhookSecretHint": "From the bot in Chatwoot (version 4.13 or later). Proves events really come from your Chatwoot. Stored encrypted and never shown again."
       },
@@ -3630,8 +3630,8 @@
       "newWebhookUrlCreated": "New webhook URL created"
     },
     "helpdesk": {
-      "title": "Helpdesk handoff",
-      "description": "Hand conversations your agent cannot finish to Zendesk, HubSpot or Freshdesk. Each handoff opens a ticket with the full transcript and the customer's contact.",
+      "title": "Send conversations to your helpdesk",
+      "description": "Send conversations your agent cannot finish to Zendesk, HubSpot or Freshdesk. Each request for a person opens a ticket with the full transcript and the customer's contact.",
       "restrictedBody": "Only owners and admins can see and manage the helpdesk connection. Ask an admin to set one up.",
       "loadError": "Unable to load the helpdesk connection.",
       "providers": {
@@ -3642,7 +3642,7 @@
       "account": "Account:",
       "connectTitle": "Connect a helpdesk",
       "updateTitle": "Update the helpdesk connection",
-      "replaceHint": "Enter the API token again to save. Choosing another helpdesk or account replaces this connection: its webhook URL changes, open tickets stop syncing and their conversations go back to the AI.",
+      "replaceHint": "Enter the API token again to save. Choosing another helpdesk or account replaces this connection: its webhook URL changes, open tickets stop syncing and the agent answers their conversations again.",
       "fields": {
         "provider": "Helpdesk",
         "accountId": {
@@ -3676,7 +3676,7 @@
         },
         "webhookSecret": {
           "zendesk": "Shown on your Zendesk webhook once you create it. Without it, agent replies do not sync back. Stored encrypted.",
-          "hubspot": "The client secret of the HubSpot app that sends ticket webhooks. Without it, a closed ticket does not hand the conversation back to the AI. Stored encrypted.",
+          "hubspot": "The client secret of the HubSpot app that sends ticket webhooks. Without it, a closed ticket does not give the conversation back to the agent. Stored encrypted.",
           "freshdesk": "At least {{min}} characters, chosen by you. Your Freshdesk rules send it in the {{header}} header. Without it, replies do not sync back. Stored encrypted."
         }
       },
@@ -3706,15 +3706,15 @@
       "update": "Update credentials",
       "enable": "Turn on",
       "disable": "Turn off",
-      "enabledToast": "Handoffs go to the helpdesk again",
-      "disabledToast": "Helpdesk handoff turned off",
-      "disabledBody": "Turned off: handoffs stay in the Baynun inbox, conversations still with the helpdesk went back to the AI and the helpdesk's webhooks are refused.",
+      "enabledToast": "Conversations go to the helpdesk again",
+      "disabledToast": "Sending to the helpdesk turned off",
+      "disabledBody": "Turned off: requests for a person stay in the Baynun inbox, the agent starts answering the conversations that were with the helpdesk, and the helpdesk's webhooks are refused.",
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{provider}}?",
-      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and conversations still with the helpdesk go back to the AI. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Handoffs go to the Baynun inbox.",
+      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and the agent starts answering the conversations that were with the helpdesk. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Requests for a person go to the Baynun inbox.",
       "disconnectedToast": "Helpdesk disconnected",
       "unreadableTitle": "The saved credentials cannot be read",
-      "unreadableBody": "Handoffs go to the Baynun inbox until you update the credentials.",
+      "unreadableBody": "Requests for a person go to the Baynun inbox until you update the credentials.",
       "syncTitle": "Sync replies back",
       "webhookUrl": "Webhook URL",
       "copyWebhookUrl": "Copy webhook URL",
@@ -3732,7 +3732,7 @@
         },
         "hubspot": {
           "webhook": "In your HubSpot app's webhook settings, set the target URL to the URL above.",
-          "events": "Subscribe to ticket property changes of the pipeline stage. Closing the ticket hands the conversation back to the AI.",
+          "events": "Subscribe to ticket property changes of the pipeline stage. Closing the ticket gives the conversation back to the agent.",
           "secret": "Save the app's client secret here. HubSpot sends no webhook for agent replies, so replies stay in HubSpot."
         },
         "freshdesk": {
@@ -3913,8 +3913,8 @@
           "hint": "Shopify: when an order is fulfilled and shipped. Salla: when a shipment is created for it."
         },
         "appointment_booked": {
-          "title": "Appointment booked",
-          "hint": "When the assistant records an appointment request in a WhatsApp conversation."
+          "title": "Appointment request",
+          "hint": "When the agent records an appointment request in a WhatsApp conversation."
         },
         "cart_abandoned": {
           "title": "Abandoned cart",
@@ -3990,7 +3990,7 @@
       "nav": "Channels",
       "title": "Channels",
       "description": "Channels that route customers to this agent.",
-      "websiteBody": "The website chat widget and hosted chat link are set up in the Deploy tab.",
+      "websiteBody": "The website widget and hosted chat link are set up in the Deploy tab.",
       "whatsappBody": "WhatsApp numbers routed to this agent.",
       "none": "No WhatsApp number routes to this agent."
     },
@@ -4083,9 +4083,9 @@
       "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
       "events": {
         "legend": "Events to send",
-        "message_created": "New AI reply",
+        "message_created": "New agent reply",
         "conversation_created": "New conversation",
-        "conversation_handed_off": "Handed off to your team",
+        "conversation_handed_off": "A conversation needs a person",
         "conversation_resolved": "Conversation resolved",
         "lead_created": "New lead"
       },
@@ -4188,7 +4188,7 @@
     "title": "Trending topics",
     "empty": "No topics yet",
     "unanswered": "Conversations awaiting completion",
-    "escalations": "Conversations escalated to staff"
+    "escalations": "Conversations where a person was requested"
   },
   "journey": {
     "title": "Product setup journey",
@@ -4223,7 +4223,7 @@
     "webhookDesc": "Description (optional)",
     "events": "Subscribed events",
     "eventLead": "New lead",
-    "eventEscalation": "Conversation escalated",
+    "eventEscalation": "Person requested",
     "eventAppointment": "Appointment requested",
     "test": "Test",
     "lastStatus": "Last status",
@@ -4264,7 +4264,7 @@
     "kpiConversations": "Conversations",
     "kpiLeads": "Leads captured",
     "kpiAppointments": "Appointment requests",
-    "kpiEscalation": "Human escalation rate",
+    "kpiEscalation": "Rate of requests for a person",
     "kpiEscalationHint": "of all conversations",
     "kpiCost": "Est. AI cost",
     "resolutionRate": "Resolution rate",
@@ -4300,8 +4300,8 @@
     "kpiConversationsHint": "created in range",
     "kpiMessages": "Messages",
     "kpiMessagesHint": "visitor + AI messages",
-    "kpiAiHandled": "AI-handled",
-    "kpiEscalations": "Human handoffs",
+    "kpiAiHandled": "Answered by the agent",
+    "kpiEscalations": "Requests for a person",
     "kpiResolved": "Resolved",
     "kpiLeads": "Leads captured",
     "kpiAppointments": "Appointment requests",
@@ -4319,7 +4319,7 @@
     "colAgent": "Agent",
     "colConversations": "Conversations",
     "colMessages": "Messages",
-    "colEscalation": "Escalation rate",
+    "colEscalation": "Rate of requests for a person",
     "colLeadRate": "Lead capture rate",
     "colCoverage": "Knowledge coverage",
     "noAgents": "No agents yet — create your first agent to see performance",
@@ -4351,12 +4351,12 @@
     "colAssignedOpen": "Open assigned",
     "staffNote": "Replies are customer-facing messages sent in this period (internal notes excluded) · Open assigned = unresolved conversations currently assigned to the member",
     "gapsTitle": "Knowledge gaps",
-    "gapsNote": "Questions the agent could not answer from the knowledge base — either an explicit insufficient-info escalation or an answer without a knowledge source. Add their answers as knowledge to strengthen the agent.",
+    "gapsNote": "Questions the agent could not answer from Knowledge: it either said the information is missing or answered without a source. Add their answers to Knowledge to strengthen the agent.",
     "gapsEmpty": "No unanswered questions were recorded in this period.",
     "gapsCapped": "Only the most recent 1000 signals are shown",
     "colQuestion": "Question",
     "colGapCount": "Occurrences",
-    "colGapEscalated": "Escalated",
+    "colGapEscalated": "Person requested",
     "colGapUngrounded": "Ungrounded",
     "colLastAsked": "Last asked",
     "gapsOpen": "Open conversation",
@@ -4431,7 +4431,7 @@
     "doneLabel": "Done",
     "stepDoneSr": " — completed",
     "lockedNote": "This step requires an admin",
-    "allDoneTitle": "Nice work — setup complete",
+    "allDoneTitle": "Setup complete",
     "allDoneDesc": "Your AI agent is ready to serve your customers. Follow its performance from the dashboard.",
     "allDoneDismiss": "Hide this card"
   },
@@ -4481,7 +4481,7 @@
       "set_priority": "Set priority",
       "send_canned_reply": "Send canned reply",
       "resolve": "Resolve",
-      "handoff": "Hand to a human",
+      "handoff": "Ask for a person",
       "choose": "Choose…",
       "nothingToPick": "Nothing to choose yet.",
       "replyHint": "WhatsApp replies only go out within 24 hours of the customer's last message. Email replies are not sent yet."

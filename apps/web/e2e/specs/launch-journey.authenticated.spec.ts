@@ -610,7 +610,7 @@ for (const locale of ["ar", "en"] as const) {
   });
 }
 
-// A handoff that leaves an email (the hosted chat's "Talk to a human")
+// A handoff that leaves an email (the hosted chat's "Ask for a person")
 // becomes the conversation's lead (#240).
 test("a handoff with an email appears in Leads", async ({ page }) => {
   test.setTimeout(90_000);

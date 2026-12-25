@@ -62,8 +62,8 @@ export const BOT_TOKEN_PATTERN = /^\d{5,20}:[A-Za-z0-9_-]{30,100}$/;
 export const MAX_TELEGRAM_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const START_GREETING = {
-  ar: "أهلاً بك! كيف نقدر نساعدك اليوم؟",
-  en: "Hi! How can we help you today?",
+  ar: "مرحبًا، كيف يمكننا مساعدتك؟",
+  en: "Hello, how can we help you?",
 } as const;
 
 export interface TelegramActor {

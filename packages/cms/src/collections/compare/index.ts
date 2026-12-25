@@ -105,7 +105,7 @@ const chatbase: Comparison = {
       id: "languages",
       label: { ar: "اللغات", en: "Languages" },
       baynun: {
-        ar: "العربية والإنجليزية. لوحة التحكم وأداة المحادثة من اليمين إلى اليسار.",
+        ar: "العربية والإنجليزية. لوحة التحكم وويدجت الموقع من اليمين إلى اليسار.",
         en: "Arabic and English. The dashboard and the chat widget are right to left.",
       },
       competitor: {

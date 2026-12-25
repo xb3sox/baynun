@@ -83,7 +83,7 @@ export const MAX_VOICE_CODE_ATTEMPTS = 5;
 const MAX_UTTERANCE_CHARS = 2_000;
 
 const GREETING = {
-  ar: "أهلاً بك! كيف أقدر أساعدك؟",
+  ar: "مرحبًا، كيف يمكنني مساعدتك؟",
   en: "Hello! How can I help you?",
 } as const;
 

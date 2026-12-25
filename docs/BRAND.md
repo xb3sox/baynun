@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058) and emails (#1059) follow it. The wording (#1060) still has to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) follow it.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |

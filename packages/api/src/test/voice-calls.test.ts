@@ -689,7 +689,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const done = startCall(numberA.phoneNumber, transport, {
         from: "+966 50 000 0002",
       });
-      await transport.waitForPlayed("ar-SA:أساعدك؟");
+      await transport.waitForPlayed("ar-SA:مساعدتك؟");
       transport.say("متى تفتحون؟");
       await transport.waitForPlayed("ar-SA:الصبح");
       transport.hangUpCaller();
@@ -768,7 +768,7 @@ describe("inbound AI phone calls (issue #526)", () => {
     it("lets the caller interrupt the agent (barge-in)", async () => {
       const transport = createFakeCallTransport();
       const done = startCall(numberA.phoneNumber, transport);
-      await transport.waitForPlayed("ar-SA:أهلاً");
+      await transport.waitForPlayed("ar-SA:مرحبًا،");
       // The caller talks over the greeting.
       transport.say("~");
       transport.say("سؤال");
@@ -777,7 +777,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const outcome = await done;
       expect(outcome).toMatchObject({ answered: true, bargeIns: 1 });
       expect(transport.clears).toBe(1);
-      expect(transport.played).not.toContain("ar-SA:أساعدك؟");
+      expect(transport.played).not.toContain("ar-SA:مساعدتك؟");
     });
 
     it("refuses calls to unknown numbers and redelivered calls", async () => {
@@ -793,7 +793,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const firstDone = startCall(numberA.phoneNumber, first, {
         providerCallId,
       });
-      await first.waitForPlayed("ar-SA:أهلاً");
+      await first.waitForPlayed("ar-SA:مرحبًا،");
       const again = createFakeCallTransport();
       await expect(
         startCall(numberA.phoneNumber, again, { providerCallId }),
@@ -876,7 +876,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       });
       const first = createFakeCallTransport();
       const firstDone = startCall(number.number.phoneNumber, first);
-      await first.waitForPlayed("ar-SA:أهلاً");
+      await first.waitForPlayed("ar-SA:مرحبًا،");
       const second = createFakeCallTransport();
       await expect(
         startCall(number.number.phoneNumber, second),
@@ -896,7 +896,7 @@ describe("inbound AI phone calls (issue #526)", () => {
       const done = startCall(numberA.phoneNumber, transport, {
         from: "+966500000077",
       });
-      await transport.waitForPlayed("ar-SA:أهلاً");
+      await transport.waitForPlayed("ar-SA:مرحبًا،");
       transport.hangUpCaller();
       const outcome = await done;
       if (!outcome.answered) throw new Error("not answered");

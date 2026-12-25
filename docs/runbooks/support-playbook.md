@@ -59,7 +59,7 @@ Each macro names its help article. Replace `<...>` before sending.
   activity** card shows when a visitor last chatted. Guide: `<link>`
 - **AR:** تظهر المحادثة فقط للوكيل المنشور. افتح الوكيل واستخدم **نشر
   الإصدار**، ثم تأكد أن كود التضمين من صفحة **النشر** موجود قبل وسم إغلاق
-  `</body>` مباشرةً. تُظهر بطاقة **نشاط الودجت** آخر مرة تحدّث فيها زائر.
+  `</body>` مباشرةً. تُظهر بطاقة **نشاط الويدجت** آخر مرة تحدّث فيها زائر.
   الدليل: `<link>`
 
 ### 4. How do I connect WhatsApp? (`connect-whatsapp`)
