@@ -213,7 +213,8 @@ backup. Always SEV1.
 - **`SECRETS_ENCRYPTION_KEY` is the exception:** do not just replace it. There
   is one key and no re-encryption, so every stored channel and tool secret
   becomes unreadable. Revoke those tokens at their providers first; then change
-  the key and have each workspace connect again.
+  the key and have each workspace connect again. Keep the old key in escrow:
+  audit rows and exports from before the change verify only with it.
 - **Evidence to keep** (in private storage, access limited to the incident
   team):
   - the timeline with UTC times, including **when Baynun became aware**;

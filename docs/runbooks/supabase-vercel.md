@@ -105,7 +105,7 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 **First release: bring the code to `main` (owner).** The launch work is on `release-candidate`, and only a commit on `main` can be released.
 
 1. Finish the launch items in the repository's private security advisories. Their fixes go into `release-candidate` last, right before this release, never earlier: the repository is public.
-2. Wait until Checks and Advisories are green on `release-candidate`, and run the browser tests on it once more.
+2. Run **CI / Tests** by hand on `release-candidate` (Actions → Run workflow; a push there starts nothing) and wait until Checks and Advisories are green. Then run **CI / E2E / Web** the same way.
 3. Open a pull request from `release-candidate` to `main` and squash-merge it when it is green. This does not go live.
 4. Release that new commit on `main`, as below.
 
