@@ -122,7 +122,7 @@ pnpm -F @workspace/db restore:check
 
 It only reads, never prints the connection string, and exits 0 only when migrations, pgvector, every trigger, every index and every referenced file pass.
 
-It **cannot see lost rows**. Compare the row counts it prints with those saved from the source: each must be the same.
+It **cannot judge lost rows or constraints** (keys and rules between tables). Compare the counts it prints with those saved from the source. Constraints must be the same. Rows may differ only by what was written between the count and the backup's moment; after a restore to a point in time there are no saved counts, so compare with the original if it can still be read.
 
 To open a conversation and a file, start the app against the copy with the escrowed key, under these rules:
 
@@ -141,7 +141,7 @@ Only when the copy becomes the live database. It knows nothing that happened aft
 
    ```sql
    select created_at, workspace_id, action, resource_id from audit_event
-   where action in ('contact.erased', 'workspace.erased') and created_at > '<backup time, UTC>'
+   where action in ('contact.erased', 'workspace.erased', 'contact.memory_delete', 'integration.shopify_data_erased') and created_at > '<backup time, UTC>'
    order by created_at;
    ```
 
@@ -154,8 +154,12 @@ Only when the copy becomes the live database. It knows nothing that happened aft
    join conversation c on c.id = m.conversation_id where m.delivery_status = 'pending' group by 1;
    select status, count(*) from outbox_event group by 1;
    select workspace_id, status, count(*) from mission group by 1, 2;
+   select workspace_id, status, count(*) from whatsapp_campaign group by 1, 2;
+   select workspace_id, status, count(*) from voice_campaign group by 1, 2;
+   select workspace_id, status, count(*) from abandoned_cart group by 1, 2;
+   select workspace_id, status, count(*) from automation_event group by 1, 2;
    ```
 
    Some of these may already have reached the customer. The incident lead decides with the workspace owner what is stopped before the worker starts.
 
-Then start the worker and check `/api/worker-health`.
+Then start the worker and check that its container is healthy and `/api/worker-health` answers 200.

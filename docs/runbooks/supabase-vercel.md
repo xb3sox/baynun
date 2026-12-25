@@ -120,12 +120,13 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 4. asks the new build for `/api/health` and `/api/ready`;
 5. moves the domain, confirms that the new build is live, then checks the live site.
 
-A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema. If step 3 stops with `lock timeout`, nothing was applied: find the open transaction (query above) and run the release again.
+A failure before step 5 leaves customers on the release they had. From step 3 on, the database already has the new schema. If "Apply migrations" itself fails, nothing was applied, but the run does not say why: look in the Postgres logs (Supabase → Logs). For `canceling statement due to lock timeout`, find the open transaction (query above) and run the release again.
 
 **Right after it is live, update the worker.** The workflow does not do it, and the run's summary reminds you:
 
 1. Stop the old worker with `docker stop --time 45 <container>`, so it finishes what it is doing. Then start the new image.
-2. After about 2 minutes, `<address>/api/worker-health` must answer 200. The first sign of life comes about a minute after the start; before that it answers 503.
-3. Sign in, send one chat message, upload one file and send one email reply.
+2. After a minute, `docker ps` must show the new container as healthy.
+3. **At least 6 minutes after stopping the old worker**, `<address>/api/worker-health` must answer 200. Earlier, 200 proves nothing: the old worker's last sign of life counts for 5 minutes.
+4. Sign in, send one chat message, upload one file and send one email reply.
 
 **Roll back:** `npx vercel rollback <address>`, signed in to the project, then put the worker image of that release back ([full plan](go-live.md#rollback-plan)). The run's summary page prints this command with the address of the release before it. Roll back first; do not re-run a release that failed after it went live, because on the Hobby plan only one step back is possible. Migrations stay applied, so each migration must also work with the release before it.

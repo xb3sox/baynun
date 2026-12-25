@@ -69,7 +69,8 @@ export const listBucketKeys = async (prefix: string): Promise<string[]> =>
  * Checks that a restored database and bucket are usable: no pending
  * migrations, pgvector recent enough, every trigger enabled, every index of
  * the schema usable and every stored object a row references present. Lost
- * rows are not seen: compare the row counts with the source. Only reads.
+ * rows and constraints are not judged, only counted: compare the counts with
+ * the source. Only reads.
  */
 export const runRestoreCheck = async ({
   database,
@@ -82,6 +83,7 @@ export const runRestoreCheck = async ({
   const indexes = await checkIndexes(database, journalPath);
   const objects = await checkObjects(database, listKeys);
   const rowCounts = await countRows(database);
+  const constraintCounts = await countConstraints(database);
 
   const ok =
     pending.length === 0 &&
@@ -98,6 +100,7 @@ export const runRestoreCheck = async ({
     indexes,
     objects,
     rowCounts,
+    constraintCounts,
   };
 };
 
@@ -152,7 +155,10 @@ export const formatRestoreCheckReport = (
     `rows: ${Object.entries(report.rowCounts)
       .map(([table, count]) => `${table}=${count}`)
       .join(" ")}`,
-    "Compare these row counts with the source: lost rows do not fail this check.",
+    `constraints: ${Object.entries(report.constraintCounts)
+      .map(([type, count]) => `${type}=${count}`)
+      .join(" ")}`,
+    "Compare these counts with the source: lost rows or constraints do not fail this check.",
     report.ok ? "restore:check passed" : "restore:check FAILED",
   );
   return lines;
@@ -197,8 +203,8 @@ const checkTriggers = async (
 
 /**
  * Compares the indexes of the newest migration's snapshot with the database.
- * Primary keys and unique constraints are not in it: `pg_restore` stops when
- * one cannot be made. An index is invalid when building it was interrupted.
+ * Primary keys and unique constraints are not in it: they are counted
+ * instead (`countConstraints`). An index is invalid when building it was interrupted.
  */
 const checkIndexes = async (
   database: Pick<Database, "execute">,
@@ -296,6 +302,27 @@ const countRows = async (
   };
 };
 
+const countConstraints = async (
+  database: Pick<Database, "execute">,
+): Promise<ConstraintCounts> => {
+  const [row] = await database.execute<Record<keyof ConstraintCounts, string>>(
+    sql`
+      SELECT
+        count(*) FILTER (WHERE contype = 'p') AS primary,
+        count(*) FILTER (WHERE contype = 'f') AS foreign,
+        count(*) FILTER (WHERE contype = 'u') AS unique,
+        count(*) FILTER (WHERE contype = 'c') AS check
+      FROM pg_constraint
+      WHERE connamespace = 'public'::regnamespace`,
+  );
+  return {
+    primary: Number(row?.primary ?? 0),
+    foreign: Number(row?.foreign ?? 0),
+    unique: Number(row?.unique ?? 0),
+    check: Number(row?.check ?? 0),
+  };
+};
+
 /**
  * The key's top-level folder ("ws_1/" for "ws_1/sources/a.pdf"), or null
  * when it cannot be listed as a folder (no "/", or a ".." the storage layer
@@ -350,6 +377,13 @@ export interface ObjectCheck {
   pendingWithoutFile: string[];
 }
 
+export interface ConstraintCounts {
+  primary: number;
+  foreign: number;
+  unique: number;
+  check: number;
+}
+
 export interface RestoreCheckReport {
   ok: boolean;
   pendingMigrations: string[];
@@ -358,4 +392,5 @@ export interface RestoreCheckReport {
   indexes: IndexCheck;
   objects: ObjectCheck;
   rowCounts: Record<RowCountTable, number>;
+  constraintCounts: ConstraintCounts;
 }

@@ -239,7 +239,7 @@ jobs:
           {
             echo "### ⚠️ The worker still runs the old release"
             echo "1. Stop the old worker (\`docker stop --time 45\`), then start the image of \`$SHA\`."
-            echo "2. After 2 minutes, ${PRODUCTION_VERCEL_URL%/}/api/worker-health must answer 200."
+            echo "2. \`docker ps\` must show it healthy after a minute. At least 6 minutes after stopping the old one, ${PRODUCTION_VERCEL_URL%/}/api/worker-health must answer 200 (earlier, the old worker's last sign of life still counts)."
             echo ""
             echo "Rolling back? Put the earlier worker image back too (docs/runbooks/go-live.md, Rollback plan)."
           } >> "$GITHUB_STEP_SUMMARY"

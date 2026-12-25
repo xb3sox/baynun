@@ -11,6 +11,7 @@ import {
 } from "@workspace/storage/server";
 
 import { env } from "../env";
+import { loadSnapshotIndexes } from "../migration-status";
 import {
   createRestoreCheckDatabase,
   formatRestoreCheckReport,
@@ -44,7 +45,7 @@ const databaseUrl = (name: string) => {
   return url.toString();
 };
 
-const describeTrigger = ({ name, table }: { name: string; table: string }) =>
+const describeOnTable = ({ name, table }: { name: string; table: string }) =>
   `${name} on ${table}`;
 
 describe("restore:check", () => {
@@ -183,8 +184,25 @@ describe("restore:check", () => {
       SELECT tgname AS name, relname AS table
       FROM pg_trigger JOIN pg_class ON pg_class.oid = tgrelid
       WHERE NOT tgisinternal`);
-    expect(SCHEMA_TRIGGERS.map(describeTrigger).sort()).toEqual(
-      Array.from(rows).map(describeTrigger).sort(),
+    expect(SCHEMA_TRIGGERS.map(describeOnTable).sort()).toEqual(
+      Array.from(rows).map(describeOnTable).sort(),
+    );
+  });
+
+  it("knows every index of the schema", async () => {
+    // Fails when a migration makes an index its snapshot does not have.
+    const rows = await writer.execute<{ name: string; table: string }>(sql`
+      SELECT i.relname AS name, t.relname AS table
+      FROM pg_index x
+      JOIN pg_class i ON i.oid = x.indexrelid
+      JOIN pg_class t ON t.oid = x.indrelid
+      WHERE t.relnamespace = 'public'::regnamespace
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint c
+          WHERE c.conindid = x.indexrelid AND c.contype IN ('p', 'u', 'x')
+        )`);
+    expect(loadSnapshotIndexes(JOURNAL).map(describeOnTable).sort()).toEqual(
+      Array.from(rows).map(describeOnTable).sort(),
     );
   });
 
@@ -239,13 +257,28 @@ describe("restore:check", () => {
     expect(invalid.ok).toBe(false);
   });
 
-  it("asks to compare the row counts, which it cannot judge itself", async () => {
-    const lines = formatRestoreCheckReport(await check());
+  it("counts rows and constraints to compare, which it cannot judge", async () => {
+    const complete = await check();
+    const damaged = await checkDamaged(
+      `ALTER TABLE agent DROP CONSTRAINT agent_default_team_workspace_fk`,
+    );
+    expect(damaged.constraintCounts).toEqual({
+      ...complete.constraintCounts,
+      foreign: complete.constraintCounts.foreign - 1,
+    });
+    expect(complete.constraintCounts.primary).toBeGreaterThan(100);
+
+    const lines = formatRestoreCheckReport(complete);
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^constraints: primary=\d+ foreign=\d+ unique=\d+ check=\d+$/,
+      ),
+    );
     expect(lines).toContainEqual(
       expect.stringMatching(/^rows: .*message=0 document_chunk=0$/),
     );
     expect(lines).toContain(
-      "Compare these row counts with the source: lost rows do not fail this check.",
+      "Compare these counts with the source: lost rows or constraints do not fail this check.",
     );
   });
 
