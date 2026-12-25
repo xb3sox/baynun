@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts (#1056), landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -27,7 +27,7 @@ The shared parts (#1056), landing page (#1057), inbox (#1058), emails (#1059) an
 **The rule:** mark first, then the name, on a plain surface, in the colours below. Change nothing else.
 
 - **Mark:** "Rotational Relay", two half-turn arms. It never mirrors, in either language.
-- **Name:** live text in the page's language, weight 600: `بينون` without vowel marks in IBM Plex Sans Arabic, or lowercase `baynun` in Albert Sans. Running text keeps بَيْنُون and Baynun.
+- **Name:** outlines in the page's language, drawn from weight 600: `بينون` without vowel marks in IBM Plex Sans Arabic, or lowercase `baynun` in Albert Sans. Outlines never wait for a font. Screen readers get the name as text. Running text keeps بَيْنُون and Baynun.
 - **Order:** the mark is on the right in Arabic and on the left in English.
 - **Clear space:** one arm width, 14% of the mark's width, on every side.
 - **Smallest mark:** 16 px. The "powered by" line is the one exception, at 12 px.
@@ -340,7 +340,7 @@ Emails use Segoe UI, then Arial, from the reader's device. The widget uses the d
 | File                                                  | Size               | Use                             |
 | ----------------------------------------------------- | ------------------ | ------------------------------- |
 | `packages/ui/shared/src/assets/svg/logo.svg`          | vector             | The mark, follows the theme     |
-| `apps/web/src/modules/common/wordmark.tsx`            | live text          | The name, and mark with name    |
+| `apps/web/src/modules/common/wordmark.tsx`            | vector             | The name, and mark with name    |
 | `apps/web/src/app/icon.svg`                           | vector             | Favicon on a paper tile         |
 | `apps/web/src/app/favicon.ico`                        | 16, 32, 48 px      | Favicon for older browsers      |
 | `apps/web/src/app/apple-icon.png`                     | 180 × 180          | Apple home screen               |

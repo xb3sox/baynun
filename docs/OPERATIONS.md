@@ -266,3 +266,13 @@ Every workspace starts at 100 and loses each signal's points; the weights add up
 Below 50 is **at risk**, below 75 **watch**, the rest **healthy**. A signed-out session is deleted and no durable last sign-in is stored, so an owner with no session on record is "unknown" and costs nothing (not "idle").
 
 **Weekly digest**: the worker (`runHealthDigestLoop`, hourly; one worker at a time under a Postgres advisory lock) emails every verified platform admin the 10 riskiest stores that are not healthy, each with its score and the signals that cost it points, once per ISO week (UTC), in the first pass of the week. The week is claimed in `health_digest` before the email is sent and stamped `sent_at` after: if every send fails the claim is released and the next pass retries; a claim still unsent after 15 minutes is sent again (at least once). Email must be configured and `URL` set. A worker scoped to one workspace does not run it.
+
+## 8. "A customer is waiting" email
+
+The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a built-in handoff has had no reply from a person for 5 minutes (`HANDOFF_EMAIL_DELAY_MS`, issue #1050). A reply, resolving the conversation or giving it back to the AI cancels the email. Taking the conversation over is not a reply, nor is a WhatsApp campaign message or a reply that failed to reach the customer. An appointment notice is one: only a staff action on the request sends it.
+
+- **Who:** the assignee, else the team's members, else owners and admins; only verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. It names the AI agent and links to the conversation, with no customer text.
+- **Once:** the due time is stored on the handoff's own `system` message (`message.next_attempt_at`) and cleared before the send, so several workers, or a restart, never send it twice. A send the mail server refused for everyone, or that never got past connecting to it, is retried, 5 tries in all; so is a handoff whose email could not be prepared, without holding up the others. A send whose outcome is unknown (a stall once connected, a crash) is not.
+- **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
+- **Business hours:** it is sent at any hour. There is no setting to turn it off.
+- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).

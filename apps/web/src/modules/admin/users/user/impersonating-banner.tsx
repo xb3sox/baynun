@@ -11,6 +11,9 @@ import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 
+/** Room for the 44 px button on phones. */
+const BANNER_HEIGHT = "3rem";
+
 export const ImpersonatingBanner = () => {
   const { t } = useTranslation("common");
   const session = authClient.useSession();
@@ -39,8 +42,8 @@ export const ImpersonatingBanner = () => {
       return;
     }
 
-    document.body.style.setProperty("--banner-height", "2.5rem");
-    document.body.style.paddingTop = "2.5rem";
+    document.body.style.setProperty("--banner-height", BANNER_HEIGHT);
+    document.body.style.paddingTop = BANNER_HEIGHT;
     // Rendered by the signed-in segments: leaving them removes the banner.
     return () => {
       document.body.style.removeProperty("--banner-height");
@@ -53,18 +56,17 @@ export const ImpersonatingBanner = () => {
   }
 
   return (
-    <div className="bg-primary fixed start-0 top-0 z-50 flex h-10 w-full items-center justify-center gap-2 px-4">
-      <span className="text-primary-foreground truncate text-sm">
+    <div className="fixed start-0 top-0 z-50 flex h-(--banner-height,3rem) w-full items-center justify-center gap-2 bg-(--stage-indigo) px-4 text-(--stage-indigo-ink)">
+      <span className="truncate text-sm">
         {t("impersonating")}{" "}
         <span className="font-medium">{session.data?.user.email}</span>
       </span>
 
       <Button
-        variant="outline"
+        variant="band"
         onClick={() => stop.mutate()}
         disabled={stop.isPending}
-        size="sm"
-        className="h-6 px-2 text-xs"
+        size="xs"
       >
         {stop.isPending ? <Spinner className="size-3" /> : "End"}
       </Button>

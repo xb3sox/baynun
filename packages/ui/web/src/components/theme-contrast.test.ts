@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { ThemeMode, themes } from "@workspace/ui";
@@ -43,17 +44,61 @@ const toSrgb8 = ([l = 0, c = 0, h = 0]: Oklch) => {
   });
 };
 
-const luminance = (color: Oklch) => {
-  const [r = 0, g = 0, b = 0] = toSrgb8(color).map((v) => {
+type Rgb = readonly number[];
+
+const luminance8 = (rgb: Rgb) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
     const s = v / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-const contrast = (x: Oklch, y: Oklch) => {
-  const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+const contrast8 = (x: Rgb, y: Rgb) => {
+  const [hi, lo] = [luminance8(x), luminance8(y)].sort((p, q) => q - p);
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+};
+
+const contrast = (x: Oklch, y: Oklch) => contrast8(toSrgb8(x), toSrgb8(y));
+
+const fromHex = (hex: string): Rgb =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+const toHex = (rgb: Rgb) =>
+  `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+const brandCss = readFileSync(
+  new URL("../../../shared/src/styles/themes/brand.css", import.meta.url),
+  "utf8",
+);
+
+const globalsCss = readFileSync(
+  new URL("../../../shared/src/styles/globals.css", import.meta.url),
+  "utf8",
+);
+
+/** The colour a `color-mix(in srgb, A n%, B)` token draws; A may be a
+    `var(--x, #fallback)`, which draws its fallback in our own themes. */
+const mixedToken = (token: string, mode: keyof typeof themes.baynun) => {
+  const [, top = "", share = "", bottom = ""] =
+    new RegExp(
+      String.raw`--(?:color-)?${token}:\s*color-mix\(\s*in srgb,\s*(?:var\(--[\w-]+, (?=#))?([^\s)]+\)?) (\d+)%,\s*([^\s]+)\s*\)`,
+    ).exec(`${brandCss}${globalsCss}`) ?? [];
+  const color = (value: string): Rgb => {
+    if (value.startsWith("#")) {
+      return fromHex(value.slice(0, 7));
+    }
+    const name = value.replace(/^var\(--|\)$/g, "");
+    const colors: Record<string, Oklch | undefined> = {
+      ...themes.baynun[mode],
+    };
+    return toSrgb8(colors[name] ?? []);
+  };
+  const [over, under] = [color(top), color(bottom)];
+  const weight = Number(share) / 100;
+  return over.map((v, i) =>
+    Math.round(v * weight + (under[i] ?? 0) * (1 - weight)),
+  );
 };
 
 const cases = Object.entries(themes).flatMap(([name, theme]) =>
@@ -75,6 +120,47 @@ describe("control boundary contrast", () => {
       const colors = theme[mode];
       const ratio = contrast(colors.input, colors[surface]);
       expect(ratio).toBeGreaterThanOrEqual(3);
+    },
+  );
+});
+
+/** The mixed tokens and the pairs BRAND.md §4.1 and §4.5 list. */
+describe("mixed token contrast", () => {
+  it.each([
+    ["warning-tint", ThemeMode.LIGHT, "#ece6db"],
+    ["warning-tint", ThemeMode.DARK, "#29241f"],
+    ["panel-edge", ThemeMode.LIGHT, "#b3afa7"],
+    ["panel-edge", ThemeMode.DARK, "#515157"],
+    ["primary-hover", ThemeMode.LIGHT, "#3f3c92"],
+    ["primary-hover", ThemeMode.DARK, "#abaafe"],
+  ] as const)("%s %s is %s", (token, mode, hex) => {
+    expect(toHex(mixedToken(token, mode))).toBe(hex);
+  });
+
+  it.each([
+    ["warning", "warning-tint", ThemeMode.LIGHT, 4.75],
+    ["warning", "warning-tint", ThemeMode.DARK, 8.1],
+    ["foreground", "warning-tint", ThemeMode.LIGHT, 14.81],
+    ["foreground", "warning-tint", ThemeMode.DARK, 14.11],
+    ["primary-foreground", "primary-hover", ThemeMode.LIGHT, 8.48],
+    ["primary-foreground", "primary-hover", ThemeMode.DARK, 8.09],
+  ] as const)("%s on %s %s is %s:1", (text, surface, mode, ratio) => {
+    const measured = contrast8(
+      toSrgb8(themes.baynun[mode][text]),
+      mixedToken(surface, mode),
+    );
+    expect(measured).toBeGreaterThanOrEqual(4.5);
+    expect(measured).toBeCloseTo(ratio, 1);
+  });
+
+  // Previews and times stay in soft ink on a waiting row.
+  it.each([ThemeMode.LIGHT, ThemeMode.DARK] as const)(
+    "%s: soft ink on the amber tint is at least 4.5:1",
+    (mode) => {
+      const softInk = toSrgb8(themes.baynun[mode]["muted-foreground"]);
+      expect(
+        contrast8(softInk, mixedToken("warning-tint", mode)),
+      ).toBeGreaterThanOrEqual(4.5);
     },
   );
 });

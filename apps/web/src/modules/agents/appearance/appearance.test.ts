@@ -13,6 +13,7 @@ describe("widget appearance", () => {
     expect(toAppearanceDraft(undefined)).toEqual({
       primaryColor: DEFAULT_WIDGET_COLOR,
       position: "bottom-right",
+      theme: "light",
       avatarUrl: "",
       showPoweredBy: true,
     });
@@ -20,12 +21,14 @@ describe("widget appearance", () => {
       toAppearanceDraft({
         primaryColor: "#112233",
         position: "bottom-left",
+        theme: "auto",
         avatarUrl: "https://cdn.example.com/logo.png",
         showPoweredBy: false,
       }),
     ).toEqual({
       primaryColor: "#112233",
       position: "bottom-left",
+      theme: "auto",
       avatarUrl: "https://cdn.example.com/logo.png",
       showPoweredBy: false,
     });
@@ -77,6 +80,14 @@ describe("widget appearance", () => {
     expect(
       buildBrandingPatch(saved, { ...saved, showPoweredBy: false }),
     ).toEqual({ ok: true, patch: { showPoweredBy: false } });
+  });
+
+  it("sends the theme only when it changed", () => {
+    const saved = toAppearanceDraft(undefined);
+    expect(buildBrandingPatch(saved, { ...saved, theme: "dark" })).toEqual({
+      ok: true,
+      patch: { theme: "dark" },
+    });
   });
 
   it("reads the badge entitlement, and treats a missing one as not allowed", () => {

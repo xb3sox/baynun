@@ -474,6 +474,18 @@
         [data-not-typeset] *
       )
     ),
+  /* The Markdown renderer wraps each block in its own direction. */
+  .typeset
+    > :where(:first-child)
+    > :where([dir]:first-child)
+    > :where(:first-child):not(
+      :where(
+        .not-typeset,
+        [data-not-typeset],
+        .not-typeset *,
+        [data-not-typeset] *
+      )
+    ),
   .typeset
     :where(
       li > :first-child,
@@ -540,6 +552,8 @@
     --typeset-size: 1em;
     --typeset-leading: 1.6;
     --typeset-flow: 1em;
+    /* The bubble sets the size on phones too, as for the visitor's text. */
+    font-size: var(--typeset-size);
   }
 
   /* Arabic needs room for its marks; `dir="auto"` resolves per block. */
