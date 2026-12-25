@@ -606,7 +606,7 @@ describe("following up until goal, opt-out or limit", () => {
   });
 
   it("hears a refusal on WhatsApp after the mission ended (#1120)", async () => {
-    const ws = await seedWorkspace("l", 3);
+    const ws = await seedWorkspace("late", 3);
     const first = await createMission(ws);
     const t0 = new Date();
     expect((await pass(ws, t0)).sent).toBe(3);
