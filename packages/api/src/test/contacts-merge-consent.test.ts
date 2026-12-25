@@ -4,6 +4,7 @@
  * a send (a mission's start, the WhatsApp send policy, the call check), and
  * the chats through a contact erase. No provider is called.
  */
+import { EventEmitter, once } from "node:events";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { and, eq, inArray, sql } from "@workspace/db";
@@ -16,6 +17,7 @@ import {
   contactSegment,
   conversation,
   lead,
+  message,
   metaChannel,
   mission,
   missionContact,
@@ -531,6 +533,15 @@ const countOf = async (missionId: string) => {
   return { contactCount: row!.contactCount, stats };
 };
 
+/** Judges each chat by its latest customer message. */
+const judge = () =>
+  fakeAnalysisModel((prompt) => {
+    const last = prompt.split("<conversation>")[1]?.split("Customer: ").pop();
+    if (last?.includes("not interested")) return { status: "declined" };
+    if (last?.includes("stop messaging me")) return { status: "opt_out" };
+    return { status: "open" };
+  });
+
 describe("missions of a merged contact", () => {
   /** A pass whose judge reads every reply as a no. */
   const pass = (minutes = 0) =>
@@ -571,6 +582,11 @@ describe("missions of a merged contact", () => {
     { sourceStatus: "opted_out", keptStatus: "declined", wins: "declined" },
     { sourceStatus: "declined", keptStatus: "opted_out", wins: "declined" },
     { sourceStatus: "stopped", keptStatus: "active", wins: "stopped" },
+    {
+      sourceStatus: "goal_reached",
+      keptStatus: "stopped",
+      wins: "goal_reached",
+    },
     {
       sourceStatus: "awaiting_approval",
       keptStatus: "goal_reached",
@@ -621,7 +637,7 @@ describe("missions of a merged contact", () => {
     expect(await missionRows(id)).toMatchObject([{ status: "limit_reached" }]);
   });
 
-  it("keeps one follow-up when a shared mission ends in the merge", async () => {
+  it("keeps one follow-up when only the source was open in another mission", async () => {
     const { source, kept } = await twoChats();
     const own = await addMission("telegram", [source]);
     await pass();
@@ -634,10 +650,236 @@ describe("missions of a merged contact", () => {
     await merge(kept, source);
     await pass();
 
-    expect(await missionRows(shared)).toMatchObject([{ status: "skipped" }]);
-    expect(await missionRows(own)).toMatchObject([
+    expect(await missionRows(shared)).toMatchObject([
       { contactId: kept, status: "awaiting_approval" },
     ]);
+    expect(await missionRows(own)).toMatchObject([
+      { contactId: kept, status: "skipped", statusReason: "in_other_mission" },
+    ]);
+  });
+
+  it.each(["no_phone", "not_reachable", "in_other_mission"])(
+    "goes on with an open follow-up when the other contact was skipped (%s)",
+    async (statusReason) => {
+      const { source, kept } = await twoChats();
+      const id = await addMission("telegram", [source, kept]);
+      await pass();
+      await setRow(id, kept, { status: "skipped", statusReason });
+
+      await merge(kept, source);
+
+      expect(await missionRows(id)).toMatchObject([
+        { contactId: kept, status: "awaiting_approval" },
+      ]);
+    },
+  );
+
+  it.each([
+    { on: "the bot", isDeclineKept: true },
+    { on: "another bot", isDeclineKept: true },
+    { on: "the bot", isDeclineKept: false },
+    { on: "another bot", isDeclineKept: false },
+  ])(
+    "sends nothing on $on after a skip for a decline (its mission kept: $isDeclineKept)",
+    async ({ on, isDeclineKept }) => {
+      const bot = on === "the bot" ? ws.bot : ws.otherBot;
+      const source = await writes("telegram", next(), "hi", at(1), bot);
+      const kept = await writes("telegram", next(), "hi", at(2), bot);
+      const asked = await addMission("telegram", [kept.contactId], bot);
+      await pass();
+      await setRow(asked, kept.contactId, { status: "declined" });
+      const both = [source.contactId, kept.contactId];
+      const id = await addMission("telegram", both, bot);
+      await pass();
+      expect(
+        new Set((await missionRows(id)).map((row) => row.statusReason)),
+      ).toEqual(new Set(["contact_declined", null]));
+      if (!isDeclineKept) await db.delete(mission).where(eq(mission.id, asked));
+      // The next pass would send without waiting for staff.
+      await db
+        .update(mission)
+        .set({ approval: "none" })
+        .where(eq(mission.id, id));
+      await setRow(id, source.contactId, {
+        status: "active",
+        nextActionAt: at(0),
+      });
+
+      await merge(kept.contactId, source.contactId);
+      const result = await pass();
+
+      expect(result.sent).toBe(0);
+      expect(await missionRows(id)).toMatchObject([
+        { status: "skipped", statusReason: "contact_declined", attempts: 0 },
+      ]);
+    },
+  );
+
+  const judgingPass = (model = judge(), minutes = 10) =>
+    runMissionPass({
+      workspaceId: ws.id,
+      now: new Date(Date.now() + minutes * 60_000),
+      model,
+      modelName: "gpt-4o-mini",
+    });
+  /** Two people a mission wrote to once, who may be written to again. */
+  const asked = async (inMission: "source" | "both") => {
+    const people = { source: next(), kept: next() };
+    const source = (await writes("telegram", people.source, "hi", at(1)))
+      .contactId;
+    const kept = (await writes("telegram", people.kept, "hi", at(2))).contactId;
+    const id = await addMission(
+      "telegram",
+      inMission === "both" ? [source, kept] : [source],
+    );
+    await db
+      .update(mission)
+      .set({ approval: "none", maxAttempts: 5 })
+      .where(eq(mission.id, id));
+    await judgingPass(judge(), 0);
+    return { people, source, kept, id };
+  };
+
+  it.each([
+    { inMission: "source", no: "not interested", status: "declined" },
+    { inMission: "both", no: "not interested", status: "declined" },
+    { inMission: "source", no: "stop messaging me", status: "opted_out" },
+    { inMission: "both", no: "stop messaging me", status: "opted_out" },
+  ] as const)(
+    "judges '$no' although the other chat is newer (in the mission: $inMission)",
+    async ({ inMission, no, status }) => {
+      const { people, source, kept, id } = await asked(inMission);
+      const sent = (await countOf(id)).stats.messagesSent;
+      await writes("telegram", people.source, no, new Date());
+      await writes("telegram", people.kept, "hello, any news?", new Date());
+
+      await merge(kept, source);
+      await judgingPass();
+      await judgingPass(judge(), 60 * 24 * 10);
+
+      expect(await missionRows(id)).toMatchObject([
+        { contactId: kept, status, attempts: sent },
+      ]);
+      // The next mission does not write to them either.
+      expect(await missionStatus("telegram", kept)).toBe(
+        status === "opted_out" ? "opted_out" : "skipped",
+      );
+    },
+  );
+
+  it("judges a no between two replies of the other chat", async () => {
+    const { people, source, kept, id } = await asked("both");
+    await writes("telegram", people.kept, "hello", new Date());
+    await writes("telegram", people.source, "not interested", new Date());
+    await writes("telegram", people.kept, "anyone there?", new Date());
+
+    await merge(kept, source);
+    await judgingPass();
+
+    expect(await missionRows(id)).toMatchObject([{ status: "declined" }]);
+  });
+
+  it("keeps a no judged in a mission that ends for the other one", async () => {
+    const one = await asked("source");
+    const second = await addMission("telegram", [one.kept]);
+    await judgingPass(judge(), 0);
+    await writes("telegram", one.people.source, "not interested", new Date());
+    await setRow(second, one.kept, {
+      evaluatedAt: new Date(Date.now() + 1000),
+    });
+
+    await merge(one.kept, one.source);
+    await judgingPass();
+
+    expect(await missionRows(second)).toMatchObject([{ status: "declined" }]);
+  });
+
+  it("judges a waiting reply on time, and writes no sooner than allowed", async () => {
+    const { people, source, kept, id } = await asked("both");
+    const said = await writes(
+      "telegram",
+      people.source,
+      "maybe later",
+      new Date(),
+    );
+    // The source's chat went quiet long ago, the kept one a moment ago.
+    const old = new Date(Date.now() - 100 * 60 * 60_000);
+    await db
+      .update(message)
+      .set({ createdAt: old })
+      .where(eq(message.conversationId, said.conversationId));
+    await setRow(id, source, {
+      evaluatedAt: new Date(old.getTime() - 60_000),
+      nextActionAt: at(0),
+    });
+    const late = new Date(Date.now() + 48 * 60 * 60_000);
+    await setRow(id, kept, { nextActionAt: late });
+
+    await merge(kept, source);
+    const judged = await judgingPass();
+    expect(judged).toMatchObject({ judged: 1, sent: 0 });
+    const early = await judgingPass(judge(), 47 * 60);
+    expect(early.sent).toBe(0);
+    const [row] = await missionRows(id);
+    expect(row).toMatchObject({ status: "active", attempts: 2 });
+    expect((await judgingPass(judge(), 49 * 60)).sent).toBe(1);
+  });
+
+  it("locks the mission rows before the chats, as a pass that sends", async () => {
+    const { source, kept, id } = await asked("source");
+    const running: Promise<unknown>[] = [];
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: missionContact.id })
+          .from(missionContact)
+          .where(eq(missionContact.missionId, id))
+          .for("update");
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        running.push(merge(kept, source));
+        await waiterOn(self!.pid);
+        // The merge waits for the row and does not hold the chat yet.
+        const chats = await tx
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(eq(conversation.contactId, source))
+          .for("update", { noWait: true });
+        expect(chats).toHaveLength(1);
+      });
+    } finally {
+      await Promise.allSettled(running);
+    }
+    await Promise.all(running);
+  });
+
+  it("ignores what a pass decided about the row before the merge", async () => {
+    const { people, source, kept, id } = await asked("source");
+    await writes("telegram", people.source, "not interested", new Date());
+    const model = judge();
+    const answer = model.doGenerate;
+    const gate = new EventEmitter();
+    const held = once(gate, "release");
+    const running: Promise<unknown>[] = [];
+    await new Promise<void>((asked) => {
+      model.doGenerate = async (options) => {
+        asked();
+        await held;
+        return answer(options);
+      };
+      running.push(judgingPass(model));
+    });
+    await merge(kept, source);
+    const before = await missionRows(id);
+    gate.emit("release");
+    await Promise.all(running);
+
+    expect(await missionRows(id)).toEqual(before);
+    expect(before).toMatchObject([{ contactId: kept, status: "active" }]);
+    // The next one judges it for the kept contact.
+    await judgingPass(judge(), 30);
+    expect(await missionRows(id)).toMatchObject([{ status: "declined" }]);
   });
 
   it("lets one of two missions on a bot follow the person up", async () => {

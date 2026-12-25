@@ -662,7 +662,10 @@ async function processContact(
   if (!parent || parent.status !== "running") return "waiting";
 
   let target: SendTarget;
+  /** The chat the next message goes to. */
   let threadKey: string;
+  /** Every chat of the contact on the number, bot or Page. */
+  let threadKeys: string[];
   if (parent.channel === "whatsapp") {
     const conn = await findLiveConnection(db, parent);
     if (!conn) {
@@ -687,13 +690,15 @@ async function processContact(
     if (!person?.phone) return finish(row, now, "skipped", "no_phone");
     target = { channel: "whatsapp", conn, template };
     threadKey = whatsappThreadKey(conn.id, row.contactId);
+    threadKeys = [threadKey];
   } else {
     const channel = await findLiveChannel(db, parent);
     if (!channel) {
       await failMission(parent, "connection_disabled", now);
       return "finished";
     }
-    const thread = await latestChatThread(parent, row.contactId);
+    const threads = await chatThreads(parent, row.contactId);
+    const [thread] = threads;
     if (!thread) return finish(row, now, "skipped", "not_reachable");
     target = {
       channel: parent.channel,
@@ -701,6 +706,7 @@ async function processContact(
       conversationId: thread.id,
     };
     threadKey = thread.visitorId;
+    threadKeys = [...new Set(threads.map((one) => one.visitorId))];
   }
   const agentId =
     target.channel === "whatsapp" ? target.conn.agentId : target.agentId;
@@ -716,18 +722,19 @@ async function processContact(
     return finish(row, now, "skipped", "contact_declined");
   }
 
-  const activity = await threadActivity(parent, threadKey);
+  const activity = await threadActivity(parent, threadKeys);
   const followUpMs = parent.followUpAfterHours * HOUR_MS;
 
-  // 1. A reply nobody judged yet.
-  if (
-    activity.lastInboundAt &&
-    (!row.evaluatedAt || activity.lastInboundAt > row.evaluatedAt)
-  ) {
+  // 1. A reply nobody judged yet. A merged contact may have several chats:
+  // the latest one must not hide a no in another.
+  const unjudged = [...activity.inboundAt]
+    .filter(([, at]) => !row.evaluatedAt || at > row.evaluatedAt)
+    .map(([key]) => key);
+  if (activity.lastInboundAt && unjudged.length > 0) {
     // A STOP among the new replies, not undone by a later START, ends it
     // without a model call (ingest normally listed it already).
     if (target.channel !== "whatsapp") {
-      const stop = await lastStopSince(parent, threadKey, row.evaluatedAt);
+      const stop = await lastStopSince(parent, unjudged, row.evaluatedAt);
       if (stop) {
         await recordChannelOptOut({
           workspaceId: row.workspaceId,
@@ -742,19 +749,11 @@ async function processContact(
         return finish(row, now, "opted_out", "contact_opted_out");
       }
     }
-    const { verdict, reply } = await judgeReply(
-      row,
-      parent,
-      threadKey,
-      agentId,
-      ctx,
-    );
-    // A START (or STOP) keyword is the customer's own latest word on
-    // consent: the model never overrides it with an opt-out.
-    const judged =
-      verdict === "opt_out" && reply && classifyOptKeyword(reply.content)
-        ? "open"
-        : verdict;
+    const verdicts: Verdict[] = [];
+    for (const key of unjudged) {
+      verdicts.push(await judgeReply(row, parent, key, agentId, ctx));
+    }
+    const { verdict: judged, reply } = strongest(verdicts);
     if (judged === "deferred") {
       await later(row, new Date(now.getTime() + SPEND_CAP_RETRY_MS));
       return "deferred";
@@ -938,31 +937,32 @@ async function isWindowOpen(
 }
 
 /**
- * The contact's latest thread on the mission's bot or Page in which they
- * wrote; null when they never did (the bot or Page may not write first).
+ * The contact's threads on the mission's bot or Page in which they wrote, the
+ * latest first; none when they never did (the bot or Page may not write
+ * first).
  */
-async function latestChatThread(parent: MissionRow, contactId: string) {
+async function chatThreads(parent: MissionRow, contactId: string) {
   const prefix = threadPrefix(parent);
-  const [thread] = await db
-    .select({ id: conversation.id, visitorId: conversation.visitorId })
-    .from(conversation)
-    .where(
-      and(
-        eq(conversation.workspaceId, parent.workspaceId),
-        eq(conversation.contactId, contactId),
-        eq(conversation.channel, parent.channel),
-        sql`left(${conversation.visitorId}, ${prefix.length}) = ${prefix}`,
-        sql`exists (select 1 from ${message} where ${message.conversationId} = ${conversation.id} and ${message.senderType} = 'visitor')`,
-      ),
-    )
-    // A merged-away thread only when nothing else is left (as ingest does).
-    .orderBy(
-      desc(sql`${conversation.mergedIntoId} is null`),
-      desc(conversation.lastMessageAt),
-      desc(conversation.id),
-    )
-    .limit(1);
-  return thread ?? null;
+  return (
+    db
+      .select({ id: conversation.id, visitorId: conversation.visitorId })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.workspaceId, parent.workspaceId),
+          eq(conversation.contactId, contactId),
+          eq(conversation.channel, parent.channel),
+          sql`left(${conversation.visitorId}, ${prefix.length}) = ${prefix}`,
+          sql`exists (select 1 from ${message} where ${message.conversationId} = ${conversation.id} and ${message.senderType} = 'visitor')`,
+        ),
+      )
+      // A merged-away thread only when nothing else is left (as ingest does).
+      .orderBy(
+        desc(sql`${conversation.mergedIntoId} is null`),
+        desc(conversation.lastMessageAt),
+        desc(conversation.id),
+      )
+  );
 }
 
 async function liveTemplate(parent: MissionRow, connectionId: string) {
@@ -990,11 +990,18 @@ async function liveTemplate(parent: MissionRow, connectionId: string) {
   return template;
 }
 
-/** The latest customer message and the latest message of any kind. */
-async function threadActivity(parent: MissionRow, threadKey: string) {
+const lastOf = (dates: (Date | null)[]) =>
+  dates.reduce((a, b) => (a && b && a > b ? a : (b ?? a)), null);
+
+/**
+ * The latest customer message (of each chat, and of all) and the latest
+ * message of any kind.
+ */
+async function threadActivity(parent: MissionRow, threadKeys: string[]) {
   const { workspaceId } = parent;
-  const [activity] = await db
+  const chats = await db
     .select({
+      threadKey: conversation.visitorId,
       lastInboundAt:
         sql<Date | null>`max(${message.createdAt}) filter (where ${message.senderType} = 'visitor')`.mapWith(
           message.createdAt,
@@ -1006,14 +1013,20 @@ async function threadActivity(parent: MissionRow, threadKey: string) {
     .where(
       and(
         eq(conversation.workspaceId, workspaceId),
-        eq(conversation.visitorId, threadKey),
+        inArray(conversation.visitorId, threadKeys),
         eq(conversation.channel, parent.channel),
         inArray(message.senderType, ["visitor", "agent", "human"]),
       ),
-    );
+    )
+    .groupBy(conversation.visitorId);
   return {
-    lastInboundAt: activity?.lastInboundAt ?? null,
-    lastMessageAt: activity?.lastMessageAt ?? null,
+    inboundAt: new Map(
+      chats.flatMap((chat) =>
+        chat.lastInboundAt ? [[chat.threadKey, chat.lastInboundAt]] : [],
+      ),
+    ),
+    lastInboundAt: lastOf(chats.map((chat) => chat.lastInboundAt)),
+    lastMessageAt: lastOf(chats.map((chat) => chat.lastMessageAt)),
   };
 }
 
@@ -1030,7 +1043,7 @@ const providerTime = sql`coalesce(
  */
 async function lastStopSince(
   parent: MissionRow,
-  threadKey: string,
+  threadKeys: string[],
   since: Date | null,
 ) {
   const replies = await db
@@ -1045,7 +1058,7 @@ async function lastStopSince(
     .where(
       and(
         eq(conversation.workspaceId, parent.workspaceId),
-        eq(conversation.visitorId, threadKey),
+        inArray(conversation.visitorId, threadKeys),
         eq(conversation.channel, parent.channel),
         eq(message.senderType, "visitor"),
         sql`${message.metadata} ->> 'type' = 'text'`,
@@ -1184,8 +1197,37 @@ async function judgeReply(
     result.ok ? "completed" : result.status,
     result.usage,
   );
-  return { verdict: result.ok ? result.judgment : "failed", reply };
+  const verdict = result.ok ? result.judgment : "failed";
+  // A START (or STOP) keyword is the customer's own latest word on
+  // consent: the model never overrides it with an opt-out.
+  return {
+    verdict:
+      verdict === "opt_out" && reply && classifyOptKeyword(reply.content)
+        ? "open"
+        : verdict,
+    reply,
+  };
 }
+
+type Verdict = Awaited<ReturnType<typeof judgeReply>>;
+
+/**
+ * What the chats of one contact say together: a no in any of them holds, and
+ * a chat that could not be judged (it may hold one) is tried again first.
+ */
+const VERDICTS: readonly Verdict["verdict"][] = [
+  "opt_out",
+  "declined",
+  "failed",
+  "deferred",
+  "reached",
+  "open",
+];
+
+const strongest = (verdicts: Verdict[]): Verdict =>
+  verdicts.reduce((a, b) =>
+    VERDICTS.indexOf(b.verdict) < VERDICTS.indexOf(a.verdict) ? b : a,
+  );
 
 /** A model-written follow-up; no text when the call fails (template then). */
 async function draftReply(

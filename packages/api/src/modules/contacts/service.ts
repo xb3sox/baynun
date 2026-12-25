@@ -1230,6 +1230,11 @@ export async function mergeContacts(
       .set(fill)
       .where(and(eq(contact.id, targetId), eq(contact.workspaceId, ws)));
 
+    // Before the chats are locked: a mission that sends locks its row first,
+    // then the chat.
+    const ids = { workspaceId: ws, targetId, sourceId };
+    await moveMissionContacts(tx, ids);
+
     // Another contact of the same browser (two website users who share it):
     // a chat or lead nobody claims may be theirs, so it stays unclaimed.
     const [sharesBrowser] = source.visitorId
@@ -1347,7 +1352,6 @@ export async function mergeContacts(
     }
     // Consent. The opt-out writers lock the contact first
     // (`lockConsentContact`), so none of these rows changes meanwhile.
-    const ids = { workspaceId: ws, targetId, sourceId };
     await moveOptOuts(
       tx,
       whatsappOptOut,
@@ -1361,7 +1365,6 @@ export async function mergeContacts(
       sql`t.channel = s.channel and coalesce(t.telegram_channel_id, t.meta_channel_id) = coalesce(s.telegram_channel_id, s.meta_channel_id)`,
     );
     await moveOptOuts(tx, voiceOptOut, ids, sql`true`);
-    await moveMissionContacts(tx, ids);
     await tx
       .delete(contact)
       .where(and(eq(contact.id, sourceId), eq(contact.workspaceId, ws)));
