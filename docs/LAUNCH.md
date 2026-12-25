@@ -2,7 +2,7 @@
 
 Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-25.
 
-**Status: approved by the owner on 2026-12-24; built, waiting for the owner to approve the merges ([section 11](#11-where-things-stand)).** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
+**Status: approved by the owner on 2026-12-24; almost all of it is built and on `release-candidate` ([section 11](#11-where-things-stand)).** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
 
 ## 1. Readiness
 
@@ -78,6 +78,8 @@ The example names and messages in the inbox mockups are invented and are not fin
 ## 3. P0 and P1
 
 P0 = unsafe, data loss, or a core flow broken. P1 = blocks launch (in the Next milestone: first after launch).
+
+This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1, 3 to 8, and 10 to 12. Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
 
 | #   | Problem                                                                                                                                     | Level | How we know                                                                                                    | Fix                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -275,31 +277,18 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 
 As of 2026-12-25. Live status is in the issues and the board.
 
-**Done, on `release-candidate`:** the other Launch fixes, all closed with evidence. At commit `34641979` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51744845131), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51744850917), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51744857031) and [images](https://github.com/xb3sox/baynun/actions/runs/51744863053).
+**Done, on `release-candidate`:** the Launch fixes that need no owner decision, except the six below. That includes erasing a customer, invite-only sign-up, the conversation limit, emails, the landing page, the inbox, founding seats, the restore check and the steps for the [first admin](./runbooks/go-live.md#first-admin). At commit `43226e76` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51796825681), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51796830055), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51796834686) and [images](https://github.com/xb3sox/baynun/actions/runs/51796842575). Only runbook and planning text changed after that commit.
 
-**Finished, green, and waiting for the owner's approval.** Merge in this order, one at a time, each only after its checks are green on the new base. Close the issues by hand: GitHub does not do it for merges outside `main`. Never release the landing page without the inbox; its sample shows the new inbox.
+**Open pull requests, reviewed.** Merge the three opt-out ones in this order, each after its checks are green on the new base. All but the last need the owner's approval. Close the issues by hand: GitHub does not do it for merges outside `main`.
 
-| Order | PR                                                  | Outcome                                            | Issues                                                                                                       |
-| ----- | --------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 1     | [#1099](https://github.com/xb3sox/baynun/pull/1099) | shared design parts                                | [#1056](https://github.com/xb3sox/baynun/issues/1056)                                                        |
-| 2     | [#1091](https://github.com/xb3sox/baynun/pull/1091) | erasing a customer removes every copy              | [#1027](https://github.com/xb3sox/baynun/issues/1027)                                                        |
-| 3     | [#1098](https://github.com/xb3sox/baynun/pull/1098) | customers see a staff reply after closing the chat | [#1025](https://github.com/xb3sox/baynun/issues/1025), [#1053](https://github.com/xb3sox/baynun/issues/1053) |
-| 4     | [#1103](https://github.com/xb3sox/baynun/pull/1103) | sign-up by invitation only                         | [#1030](https://github.com/xb3sox/baynun/issues/1030)                                                        |
-| 5     | [#1109](https://github.com/xb3sox/baynun/pull/1109) | conversation limit shown, with a warning before it | [#1028](https://github.com/xb3sox/baynun/issues/1028)                                                        |
-| 6     | [#1110](https://github.com/xb3sox/baynun/pull/1110) | one logo and the new message in emails             | [#1059](https://github.com/xb3sox/baynun/issues/1059)                                                        |
-| 7     | [#1112](https://github.com/xb3sox/baynun/pull/1112) | landing page                                       | [#1057](https://github.com/xb3sox/baynun/issues/1057)                                                        |
-| 8     | [#1114](https://github.com/xb3sox/baynun/pull/1114) | waiting customers first in the inbox               | [#1058](https://github.com/xb3sox/baynun/issues/1058)                                                        |
-| 9     | [#1113](https://github.com/xb3sox/baynun/pull/1113) | founding seats granted by an admin                 | [#1033](https://github.com/xb3sox/baynun/issues/1033)                                                        |
-| 10    | [#1136](https://github.com/xb3sox/baynun/pull/1136) | restore check and worker release steps             | [#1134](https://github.com/xb3sox/baynun/issues/1134), [#1135](https://github.com/xb3sox/baynun/issues/1135) |
-
-The first nine were rehearsed together. Expect small conflicts in the waitlist section, the inbox thread, `docs/BRAND.md` and the pricing screenshots, which are drawn again after the merge. After [#1109](https://github.com/xb3sox/baynun/pull/1109), the email samples in [#1110](https://github.com/xb3sox/baynun/pull/1110) need the new conversation fields.
-
-**Built on top of them, pull requests to follow:**
-
-- [#1095](https://github.com/xb3sox/baynun/issues/1095): branch `fix/merge-opt-outs`, not pushed yet
-- [#1115](https://github.com/xb3sox/baynun/issues/1115) and [#1116](https://github.com/xb3sox/baynun/issues/1116): branch `fix/consent-retry`
-- [#1120](https://github.com/xb3sox/baynun/issues/1120): branch `fix/late-refusal`
-- [#1060](https://github.com/xb3sox/baynun/issues/1060): branch `fix/arabic-voice`; 16 screenshots are drawn again once the wording is final
+| PR                                                  | Outcome                                               | Issues                                                                                                       |
+| --------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [#1143](https://github.com/xb3sox/baynun/pull/1143) | limit emails reach the owner on Vercel                | [#1138](https://github.com/xb3sox/baynun/issues/1138)                                                        |
+| [#1147](https://github.com/xb3sox/baynun/pull/1147) | team member count stays right                         | [#1146](https://github.com/xb3sox/baynun/issues/1146)                                                        |
+| [#1148](https://github.com/xb3sox/baynun/pull/1148) | opt-outs survive when two contacts merge              | [#1095](https://github.com/xb3sox/baynun/issues/1095)                                                        |
+| [#1149](https://github.com/xb3sox/baynun/pull/1149) | a stop or a refusal survives a failed save or a merge | [#1115](https://github.com/xb3sox/baynun/issues/1115), [#1116](https://github.com/xb3sox/baynun/issues/1116) |
+| [#1150](https://github.com/xb3sox/baynun/pull/1150) | a late refusal is still heard                         | [#1120](https://github.com/xb3sox/baynun/issues/1120)                                                        |
+| [#1151](https://github.com/xb3sox/baynun/pull/1151) | one Arabic voice                                      | [#1060](https://github.com/xb3sox/baynun/issues/1060)                                                        |
 
 **Waiting for the owner:**
 
@@ -314,9 +303,9 @@ The first nine were rehearsed together. Expect small conflicts in the waitlist s
 | Trademark, mailbox, social accounts, design partners, screen reader pass | [#947](https://github.com/xb3sox/baynun/issues/947), [#863](https://github.com/xb3sox/baynun/issues/863), [#505](https://github.com/xb3sox/baynun/issues/505), [#131](https://github.com/xb3sox/baynun/issues/131), [#1048](https://github.com/xb3sox/baynun/issues/1048)       |
 | Go-live checklist, last                                                  | [#142](https://github.com/xb3sox/baynun/issues/142)                                                                                                                                                                                                                             |
 
-**Tested with all of it together** (without [#1136](https://github.com/xb3sox/baynun/pull/1136)), on a PC, not in production:
+**Tested on a PC, not in production,** with the open pull requests on opt-outs and Arabic included, before the last merges:
 
 - Main journeys in Arabic and English, on phone and desktop: no launch blocker. Smaller gaps: [#1126](https://github.com/xb3sox/baynun/issues/1126), [#1127](https://github.com/xb3sox/baynun/issues/1127), [#1128](https://github.com/xb3sox/baynun/issues/1128), [#1129](https://github.com/xb3sox/baynun/issues/1129), [#1130](https://github.com/xb3sox/baynun/issues/1130), [#1131](https://github.com/xb3sox/baynun/issues/1131), [#1132](https://github.com/xb3sox/baynun/issues/1132) and the list in [#1133](https://github.com/xb3sox/baynun/issues/1133).
 - Upgrade, old release on the new database, backup and restore, worker crash: all worked. The two launch blockers it found are fixed in [#1136](https://github.com/xb3sox/baynun/pull/1136).
 
-**Still to do after the merges:** run all checks and the main journeys again on `release-candidate`, audit it again, then give the owner a go or no-go. Production goes live only through the steps in [supabase-vercel.md](./runbooks/supabase-vercel.md#8-release-and-roll-back).
+**Still to do after these merges:** run all checks and the main journeys again on `release-candidate`, audit it again, then give the owner a go or no-go. Production goes live only through the steps in [supabase-vercel.md](./runbooks/supabase-vercel.md#8-release-and-roll-back).
