@@ -1279,7 +1279,10 @@ export function HostedChatView({
 /** The page's shape while the agent loads: bar, then the composer. */
 export function HostedChatSkeleton() {
   return (
-    <div className="flex h-dvh min-h-[22rem] w-full flex-col">
+    <div
+      data-slot="hosted-chat-skeleton"
+      className="flex h-dvh min-h-[22rem] w-full flex-col"
+    >
       <div className="bg-card border-be">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2.5 sm:px-6">
           <Skeleton className="size-10 rounded-lg" />

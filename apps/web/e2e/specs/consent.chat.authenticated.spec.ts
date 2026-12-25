@@ -159,6 +159,51 @@ for (const locale of ["ar", "en"] as const) {
   });
 }
 
+test("the consent card waits for the hosted chat to load", async ({
+  page,
+  browser,
+}) => {
+  await withWorkspace(page, "consent-load", async (workspace) => {
+    await configureAndPublish(page, workspace, {});
+    const path = `/chat/${workspace.slug}/${workspace.agentSlug}`;
+    await asVisitor(browser, async (visitor) => {
+      await visitor.setViewportSize(VIEWPORTS[0]);
+      await visitor.goto(localized(path, "en"));
+      const card = consentCard(visitor);
+      await expect(card).toBeVisible();
+      const settled = (await card.boundingBox())?.y;
+
+      // The server sends a loading shape and swaps the chat in just after, so
+      // the card can mount in between (#1164). Put that moment back with the
+      // shape the server really sent.
+      const main = await visitor.locator("main").elementHandle();
+      if (!main) throw new Error("no chat page");
+      const chat = await main.evaluateHandle(async (element) => {
+        const response = await fetch(window.location.href);
+        const sent = new DOMParser().parseFromString(
+          await response.text(),
+          "text/html",
+        );
+        const shape = sent.querySelector("main > div");
+        const current = element.querySelector(":scope > div");
+        if (!shape || !current) throw new Error("no loading shape or chat");
+        if (shape.querySelector('[data-slot="hosted-chat-body"]')) {
+          throw new Error("the server sent the chat without a loading shape");
+        }
+        current.replaceWith(document.adoptNode(shape));
+        return current;
+      });
+      await expect(card).toBeHidden();
+
+      await main.evaluate((element, current) => {
+        element.querySelector(":scope > div")?.replaceWith(current);
+      }, chat);
+      await expect(card).toBeVisible();
+      expect((await card.boundingBox())?.y).toBe(settled);
+    });
+  });
+});
+
 test("the consent card hides no focused control on the demo page", async ({
   browser,
   browserName,
