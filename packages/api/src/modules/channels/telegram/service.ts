@@ -41,7 +41,7 @@ import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import { safeErrorInfo, THREAD_CONTINUITY_MS } from "../../whatsapp/service";
-import { applyChannelOptKeyword } from "../opt-out";
+import { applyChannelOptKeyword, contactOfChat } from "../opt-out";
 import { getTelegramClient } from "./client";
 import { deliverPendingTelegramReplies } from "./outbound";
 import { TELEGRAM_ALLOWED_UPDATES, TELEGRAM_IMAGE_TYPES } from "./parse";
@@ -326,6 +326,7 @@ export function telegramThreadKey(channelId: string, chatId: string) {
 
 async function findOrCreateContact(
   workspaceId: string,
+  channelId: string,
   update: InboundTelegramUpdate,
 ): Promise<string> {
   // Telegram user ids are global: one contact per user per workspace.
@@ -334,14 +335,23 @@ async function findOrCreateContact(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`tg-contact:${workspaceId}:${update.userId}`}))`,
     );
+    const chatContactId = await contactOfChat(tx, {
+      workspaceId,
+      channel: "telegram",
+      threadKey: telegramThreadKey(channelId, update.chatId),
+    });
     const [found] = await tx
       .select({ id: contact.id, name: contact.name })
       .from(contact)
       .where(
         and(
           eq(contact.workspaceId, workspaceId),
-          eq(contact.channel, "telegram"),
-          eq(contact.visitorId, visitorId),
+          chatContactId
+            ? eq(contact.id, chatContactId)
+            : and(
+                eq(contact.channel, "telegram"),
+                eq(contact.visitorId, visitorId),
+              ),
         ),
       )
       .limit(1);
@@ -449,7 +459,11 @@ export async function storeTelegramUpdate(
     .limit(1);
   if (dupe) return null;
 
-  const contactId = await findOrCreateContact(channel.workspaceId, update);
+  const contactId = await findOrCreateContact(
+    channel.workspaceId,
+    channel.id,
+    update,
+  );
   const conversationId = await findOrCreateConversation(
     channel,
     contactId,

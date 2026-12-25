@@ -1,0 +1,889 @@
+/**
+ * Issue #1095: a merge keeps the merged contact's opt-outs on every channel
+ * and its chats and leads. Consent is read through the functions that decide
+ * a send (a mission's start, the WhatsApp send policy, the call check), and
+ * the chats through a contact erase. No provider is called.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { and, eq, inArray, sql } from "@workspace/db";
+import {
+  agent,
+  channelConnection,
+  channelOptOut,
+  contact,
+  contactNote,
+  contactSegment,
+  conversation,
+  lead,
+  metaChannel,
+  mission,
+  missionContact,
+  organization,
+  telegramChannel,
+  voiceCall,
+  voiceOptOut,
+  whatsappEventTemplate,
+  whatsappOptOut,
+  whatsappTemplate,
+} from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
+import { generateId } from "@workspace/shared/utils";
+
+import { storeMetaEvent } from "../modules/channels/meta/service";
+import { recordChannelOptOut } from "../modules/channels/opt-out";
+import { storeTelegramUpdate } from "../modules/channels/telegram/service";
+import { mergeContacts } from "../modules/contacts/service";
+import { runMissionPass } from "../modules/missions/worker";
+import { eraseContact } from "../modules/privacy/service";
+import { isContactOptedOut, recordVoiceOptOut } from "../modules/voice/consent";
+import { dispatchWhatsAppEvent } from "../modules/whatsapp/event-templates";
+import { recordOptOut } from "../modules/whatsapp/opt-out";
+import { checkWhatsAppSendPolicy } from "../modules/whatsapp/outbox";
+import {
+  storeInboundMessage,
+  toInboundMessage,
+} from "../modules/whatsapp/service";
+import { getWhatsAppThreadState } from "../modules/whatsapp/window";
+import { assertConversationIdentity } from "../modules/widget/identity";
+
+vi.mock("../modules/missions/enabled", () => ({
+  isMissionsEnabled: vi.fn<() => boolean>(() => true),
+}));
+vi.mock("@workspace/storage/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/storage/server")>()),
+  listObjects: async () => ({ paths: [] }),
+  deleteObject: async () => undefined,
+}));
+
+const RUN_ID = crypto.randomUUID().slice(0, 8);
+const RUN_DIGITS = `${Date.now()}`.slice(-7);
+const ACTOR = `merger-${RUN_ID}`;
+const T0 = Date.now() - 60 * 60_000;
+/** Minutes after `T0`. */
+const at = (minutes: number) => new Date(T0 + minutes * 60_000);
+const CHAT_CHANNELS = ["telegram", "messenger", "instagram"] as const;
+type ChatChannel = (typeof CHAT_CHANNELS)[number];
+
+let seq = 0;
+const next = () => {
+  seq += 1;
+  return `${RUN_DIGITS}${String(seq).padStart(4, "0")}`;
+};
+
+async function seedWorkspace(label: string) {
+  const id = `merge-${label}-${RUN_ID}`;
+  await db
+    .insert(organization)
+    .values({ id, name: id, slug: id, createdAt: new Date() });
+  const [bot] = await db
+    .insert(agent)
+    .values({ workspaceId: id, name: label, slug: id, status: "active" })
+    .returning();
+  const base = { workspaceId: id, agentId: bot!.id };
+  const numbers = await db
+    .insert(channelConnection)
+    .values(
+      [1, 2].map(() => ({
+        ...base,
+        phoneNumberId: `merge-${next()}`,
+        sandbox: true,
+        status: "connected" as const,
+      })),
+    )
+    .returning();
+  const bots = await db
+    .insert(telegramChannel)
+    .values(
+      [1, 2].map(() => ({
+        ...base,
+        botId: next(),
+        botUsername: "merge_bot",
+        botTokenEncrypted: "not-a-token",
+        webhookSecretHash: next(),
+        status: "connected" as const,
+      })),
+    )
+    .returning();
+  const [page] = await db
+    .insert(metaChannel)
+    .values({
+      ...base,
+      pageId: next(),
+      instagramAccountId: next(),
+      pageTokenEncrypted: "not-a-token",
+      sandbox: true,
+      status: "connected",
+    })
+    .returning();
+  return {
+    id,
+    agentId: bot!.id,
+    number: numbers[0]!,
+    otherNumber: numbers[1]!,
+    bot: bots[0]!,
+    otherBot: bots[1]!,
+    page: page!,
+  };
+}
+
+let ws: Awaited<ReturnType<typeof seedWorkspace>>;
+let other: Awaited<ReturnType<typeof seedWorkspace>>;
+
+beforeAll(async () => {
+  ws = await seedWorkspace("a");
+  other = await seedWorkspace("b");
+}, 60_000);
+
+afterAll(async () => {
+  await db
+    .delete(organization)
+    .where(inArray(organization.id, [ws.id, other.id]));
+});
+
+const merge = (keptId: string, sourceId: string) =>
+  mergeContacts({ workspaceId: ws.id, userId: ACTOR }, keptId, sourceId);
+
+async function addContact(values: Partial<typeof contact.$inferInsert> = {}) {
+  const [row] = await db
+    .insert(contact)
+    .values({ workspaceId: ws.id, name: "Person", ...values })
+    .returning();
+  return row!.id;
+}
+
+async function contactOf(conversationId: string) {
+  const [row] = await db
+    .select({ contactId: conversation.contactId })
+    .from(conversation)
+    .where(eq(conversation.id, conversationId));
+  return row!.contactId!;
+}
+
+/** A customer writes on a channel, through its real ingest. */
+async function writes(
+  channel: ChatChannel,
+  personId: string,
+  text: string,
+  sentAt: Date,
+  bot = ws.bot,
+) {
+  const input = { type: "text", content: text, aiText: text, sentAt };
+  const stored =
+    channel === "telegram"
+      ? await storeTelegramUpdate(bot, {
+          ...input,
+          updateId: Number(next()),
+          chatId: personId,
+          userId: personId,
+          name: null,
+          username: null,
+          callbackQueryId: null,
+          details: {},
+        })
+      : await storeMetaEvent(ws.page, {
+          ...input,
+          platform: channel,
+          accountId:
+            channel === "messenger"
+              ? ws.page.pageId
+              : ws.page.instagramAccountId!,
+          senderId: personId,
+          eventKey: `m_${next()}`,
+          details: {},
+        });
+  return {
+    contactId: await contactOf(stored!.conversationId),
+    conversationId: stored!.conversationId,
+    messageId: stored!.recorded.messageId,
+  };
+}
+
+async function whatsappWrites(from: string, text: string) {
+  const msg = toInboundMessage(
+    { id: `wamid.${generateId()}`, from, type: "text", text: { body: text } },
+    new Map(),
+  );
+  const stored = await storeInboundMessage(ws.number, msg!);
+  return {
+    contactId: await contactOf(stored!.conversationId),
+    conversationId: stored!.conversationId,
+  };
+}
+
+/** What a new mission on this channel decides for the contact. */
+async function missionStatus(
+  channel: ChatChannel,
+  contactId: string,
+  bot = ws.bot,
+) {
+  const tier = generateId();
+  await db
+    .update(contact)
+    .set({ customFields: { tier } })
+    .where(eq(contact.id, contactId));
+  const [segment] = await db
+    .insert(contactSegment)
+    .values({
+      workspaceId: ws.id,
+      name: tier,
+      filter: { fields: [{ key: "tier", op: "eq", value: tier }] },
+    })
+    .returning();
+  const [created] = await db
+    .insert(mission)
+    .values({
+      workspaceId: ws.id,
+      name: "Visits",
+      goal: "Books a visit",
+      channel,
+      ...(channel === "telegram"
+        ? { telegramChannelId: bot.id }
+        : { metaChannelId: ws.page.id }),
+      openingText: "Hello",
+      segmentId: segment!.id,
+      maxAttempts: 1,
+      followUpAfterHours: 48,
+      // A contact it may write to waits for staff: nothing is sent.
+      approval: "all",
+      quietStart: 0,
+      quietEnd: 0,
+    })
+    .returning();
+  await runMissionPass({ workspaceId: ws.id, now: new Date() });
+  const [row] = await db
+    .select({ status: missionContact.status })
+    .from(missionContact)
+    .where(
+      and(
+        eq(missionContact.missionId, created!.id),
+        eq(missionContact.contactId, contactId),
+      ),
+    );
+  await db.delete(mission).where(eq(mission.id, created!.id));
+  return row?.status;
+}
+
+const templateRefusal = (conversationId: string) =>
+  checkWhatsAppSendPolicy(db, {
+    workspaceId: ws.id,
+    conversationId,
+    kind: "template",
+  });
+
+const channelRows = (contactId: string) =>
+  db.select().from(channelOptOut).where(eq(channelOptOut.contactId, contactId));
+
+describe("Issue #1095: opt-outs of a merged contact", () => {
+  it.each(CHAT_CHANNELS)("keeps a STOP on %s", async (channel) => {
+    const source = await writes(channel, next(), "STOP", at(1));
+    const kept = await addContact();
+
+    await merge(kept, source.contactId);
+
+    expect(await missionStatus(channel, kept)).toBe("opted_out");
+    expect(await isContactOptedOut(ws.id, kept)).toBe(true);
+  });
+
+  it("keeps a request to stop calls", async () => {
+    const source = await addContact();
+    await recordVoiceOptOut({
+      workspaceId: ws.id,
+      contactId: source,
+      callId: await addCall(source),
+      eventAt: at(1),
+    });
+    const kept = await addContact();
+
+    await merge(kept, source);
+
+    expect(await isContactOptedOut(ws.id, kept)).toBe(true);
+  });
+
+  it("keeps a STOP on WhatsApp", async () => {
+    const source = await whatsappWrites(`9665${next().slice(-8)}`, "STOP");
+    const kept = await addContact();
+
+    await merge(kept, source.contactId);
+
+    expect(await templateRefusal(source.conversationId)).toBe(
+      "contact_opted_out",
+    );
+    expect(await isContactOptedOut(ws.id, kept)).toBe(true);
+  });
+
+  it.each([
+    { stopped: "kept", first: "stop" },
+    { stopped: "kept", first: "start" },
+    { stopped: "merged", first: "stop" },
+    { stopped: "merged", first: "start" },
+    // A mission's opt-out has no keyword, and loses a tie against a START.
+    { stopped: "kept", first: "stop", keyword: null },
+    { stopped: "merged", first: "stop", keyword: null },
+  ])(
+    "lets the opt-out win when both have a row ($stopped stopped, $first first, keyword $keyword)",
+    async ({ stopped, first, keyword = "stop" }) => {
+      const kept = await addContact();
+      const source = await addContact();
+      const [out, back] = stopped === "kept" ? [kept, source] : [source, kept];
+      const [outAt, backAt] =
+        first === "stop" ? [at(1), at(2)] : [at(2), at(1)];
+      const stop = { optedOut: true, eventAt: outAt, keyword };
+      const start = { optedOut: false, eventAt: backAt, keyword: "start" };
+      const scope = { workspaceId: ws.id };
+      const number = { ...scope, connectionId: ws.number.id };
+      const chat = {
+        ...scope,
+        channel: "telegram" as const,
+        telegramChannelId: ws.bot.id,
+      };
+      await db.insert(whatsappOptOut).values([
+        { ...number, contactId: out, ...stop },
+        { ...number, contactId: back, ...start },
+      ]);
+      await db.insert(channelOptOut).values([
+        { ...chat, contactId: out, ...stop },
+        { ...chat, contactId: back, ...start },
+      ]);
+      await db.insert(voiceOptOut).values([
+        {
+          ...scope,
+          contactId: out,
+          optedOut: true,
+          eventAt: outAt,
+          source: "call",
+        },
+        {
+          ...scope,
+          contactId: back,
+          optedOut: false,
+          eventAt: backAt,
+          source: "staff",
+        },
+      ]);
+
+      await merge(kept, source);
+
+      // Never lifted by the START that lost, also when it is delivered again.
+      const redelivered = {
+        ...scope,
+        contactId: kept,
+        messageId: "again",
+        eventAt: backAt,
+        optedOut: false,
+        source: { kind: "keyword" as const, keyword: "start" },
+      };
+      await recordOptOut({ ...redelivered, connectionId: ws.number.id });
+      await recordChannelOptOut({
+        ...redelivered,
+        channel: "telegram",
+        channelId: ws.bot.id,
+      });
+      // Just after the START it beats, so the same START never ties with it.
+      const eventAt = new Date(at(2).getTime() + (first === "stop" ? 1 : 0));
+      const winner = { optedOut: true, eventAt, keyword };
+      expect(
+        await db
+          .select()
+          .from(whatsappOptOut)
+          .where(eq(whatsappOptOut.contactId, kept)),
+      ).toEqual([expect.objectContaining(winner)]);
+      expect(await channelRows(kept)).toEqual([
+        expect.objectContaining(winner),
+      ]);
+      expect(
+        await db
+          .select()
+          .from(voiceOptOut)
+          .where(eq(voiceOptOut.contactId, kept)),
+      ).toEqual([
+        expect.objectContaining({
+          optedOut: true,
+          eventAt,
+          source: "call",
+        }),
+      ]);
+
+      // The customer's own later START still counts.
+      await recordChannelOptOut({
+        ...redelivered,
+        channel: "telegram",
+        channelId: ws.bot.id,
+        eventAt: at(3),
+      });
+      expect(await channelRows(kept)).toEqual([
+        expect.objectContaining({ optedOut: false }),
+      ]);
+    },
+  );
+
+  it("keeps each bot, Page platform and number apart", async () => {
+    const person = next();
+    const source = await writes("telegram", person, "STOP", at(1));
+    await writes("telegram", person, "START", at(1), ws.otherBot);
+    const kept = (await writes("instagram", next(), "START", at(1))).contactId;
+    const messenger = await writes("messenger", next(), "STOP", at(1));
+    await db.insert(whatsappOptOut).values([
+      {
+        workspaceId: ws.id,
+        connectionId: ws.number.id,
+        contactId: source.contactId,
+        eventAt: at(1),
+      },
+      {
+        workspaceId: ws.id,
+        connectionId: ws.otherNumber.id,
+        contactId: kept,
+        optedOut: false,
+        eventAt: at(1),
+      },
+    ]);
+
+    await merge(kept, source.contactId);
+    await merge(kept, messenger.contactId);
+
+    expect(await missionStatus("telegram", kept)).toBe("opted_out");
+    expect(await missionStatus("messenger", kept)).toBe("opted_out");
+    expect(await missionStatus("telegram", kept, ws.otherBot)).toBe(
+      "awaiting_approval",
+    );
+    expect(await missionStatus("instagram", kept)).toBe("awaiting_approval");
+    const numbers = await db
+      .select({
+        connectionId: whatsappOptOut.connectionId,
+        optedOut: whatsappOptOut.optedOut,
+      })
+      .from(whatsappOptOut)
+      .where(eq(whatsappOptOut.contactId, kept));
+    expect(numbers).toHaveLength(2);
+    expect(numbers).toEqual(
+      expect.arrayContaining([
+        { connectionId: ws.number.id, optedOut: true },
+        { connectionId: ws.otherNumber.id, optedOut: false },
+      ]),
+    );
+  });
+
+  it.each(CHAT_CHANNELS)(
+    "still knows the person when they write again on %s",
+    async (channel) => {
+      const person = next();
+      const source = await writes(channel, person, "STOP", at(1));
+      const kept = await addContact({
+        channel: "whatsapp",
+        phone: `+9665${next().slice(-8)}`,
+      });
+      await merge(kept, source.contactId);
+
+      const again = await writes(channel, person, "hello?", at(2));
+
+      expect(again.contactId).toBe(kept);
+      expect(await missionStatus(channel, again.contactId)).toBe("opted_out");
+    },
+  );
+
+  it("takes the merged chat identity when the kept contact has none", async () => {
+    const person = next();
+    const source = await writes("telegram", person, "STOP", at(1));
+    const kept = await addContact();
+    await merge(kept, source.contactId);
+    // Retention deletes the chat: only the contact knows the person now.
+    await db
+      .delete(conversation)
+      .where(eq(conversation.id, source.conversationId));
+
+    const again = await writes("telegram", person, "hello?", at(2));
+
+    expect(again.contactId).toBe(kept);
+  });
+});
+
+describe("Issue #1095: event templates of a merged contact", () => {
+  it("sends nothing when a handled store event is delivered again", async () => {
+    const from = `9665${next().slice(-8)}`;
+    const chat = await whatsappWrites(from, "hi");
+    const scope = { workspaceId: ws.id, connectionId: ws.number.id };
+    const [template] = await db
+      .insert(whatsappTemplate)
+      .values({
+        ...scope,
+        name: "order_created",
+        languageCode: "en",
+        category: "utility",
+        bodyText: "Thank you for your order",
+      })
+      .returning();
+    await db.insert(whatsappEventTemplate).values({
+      ...scope,
+      event: "order_created",
+      templateId: template!.id,
+    });
+    const deliver = (eventKey: string) =>
+      db.transaction((tx) =>
+        dispatchWhatsAppEvent(tx, {
+          workspaceId: ws.id,
+          event: "order_created",
+          eventKey,
+          target: { phone: `+${from}` },
+          language: "en",
+          values: () => ({}),
+        }),
+      );
+    expect(await deliver("order-1")).toMatchObject({ outcome: "queued" });
+    const kept = await addContact();
+
+    await merge(kept, chat.contactId);
+
+    expect(await deliver("order-1")).toEqual({ outcome: "repeated" });
+    // The kept contact still gets the next order's message.
+    expect(await deliver("order-2")).toMatchObject({ outcome: "queued" });
+  });
+});
+
+/** The backend that waits on a lock `pid` holds, once there is one. */
+const waiterOn = (pid: number) =>
+  vi.waitFor(
+    async () => {
+      const [row] = await db.execute<{ pid: number }>(
+        sql`select pid from pg_stat_activity where ${pid}::int = any(pg_blocking_pids(pid)) limit 1`,
+      );
+      if (!row) throw new Error(`no backend waits on ${pid}`);
+      return row.pid;
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+
+describe("Issue #1095: work in flight during a merge", () => {
+  /** Runs `work` while a merge holds both contacts, then lets it finish. */
+  async function duringMerge(
+    kept: string,
+    source: string,
+    work: () => Promise<unknown>,
+  ) {
+    const [note] = await db
+      .insert(contactNote)
+      .values({ workspaceId: ws.id, contactId: source, body: "held" })
+      .returning();
+    const running: Promise<unknown>[] = [];
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: contactNote.id })
+          .from(contactNote)
+          .where(eq(contactNote.id, note!.id))
+          .for("update");
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        running.push(merge(kept, source));
+        const mergePid = await waiterOn(self!.pid);
+        // It waits for the merge instead of writing past it.
+        running.push(work());
+        await waiterOn(mergePid);
+      });
+    } finally {
+      // Both finish before a polling error ends the test.
+      await Promise.allSettled(running);
+    }
+    await Promise.all(running);
+  }
+
+  it("records a STOP of the merged contact on the kept one", async () => {
+    const chat = await writes("telegram", next(), "hi", at(1));
+    const kept = await addContact();
+
+    await duringMerge(kept, chat.contactId, () =>
+      recordChannelOptOut({
+        workspaceId: ws.id,
+        channel: "telegram",
+        channelId: ws.bot.id,
+        contactId: chat.contactId,
+        messageId: chat.messageId,
+        eventAt: at(2),
+        optedOut: true,
+        source: { kind: "keyword", keyword: "stop" },
+      }),
+    );
+
+    expect(await missionStatus("telegram", kept)).toBe("opted_out");
+  });
+
+  it("records a WhatsApp STOP over a row the merge is moving", async () => {
+    const chat = await whatsappWrites(`9665${next().slice(-8)}`, "START");
+    const [message] = await db.query.message.findMany({
+      where: (row, { eq: is }) => is(row.conversationId, chat.conversationId),
+    });
+    const kept = await addContact();
+
+    await duringMerge(kept, chat.contactId, () =>
+      recordOptOut({
+        workspaceId: ws.id,
+        connectionId: ws.number.id,
+        contactId: chat.contactId,
+        messageId: message!.id,
+        eventAt: new Date(Date.now() + 60_000),
+        optedOut: true,
+        source: { kind: "keyword", keyword: "stop" },
+      }),
+    );
+
+    expect(await templateRefusal(chat.conversationId)).toBe(
+      "contact_opted_out",
+    );
+  });
+
+  it("records a request on a call of the merged contact", async () => {
+    const source = await addContact();
+    const callId = await addCall(source);
+    const kept = await addContact();
+
+    await duringMerge(kept, source, () =>
+      recordVoiceOptOut({
+        workspaceId: ws.id,
+        contactId: source,
+        callId,
+        eventAt: at(2),
+      }),
+    );
+
+    expect(await isContactOptedOut(ws.id, kept)).toBe(true);
+  });
+
+  it("refuses a template checked while the merge commits", async () => {
+    const chat = await whatsappWrites(`9665${next().slice(-8)}`, "STOP");
+    const kept = await addContact();
+    let reads = 0;
+    // The merge lands between the check's reads of the chat and the opt-out.
+    const executor = Object.create(db, {
+      select: {
+        value: (fields: Parameters<typeof db.select>[0] & object) => {
+          reads += 1;
+          if (reads !== 2) return db.select(fields);
+          const where = async () => {
+            await merge(kept, chat.contactId);
+            return [];
+          };
+          return { from: () => ({ innerJoin: () => ({ where }) }) };
+        },
+      },
+    });
+
+    const state = await getWhatsAppThreadState(
+      executor,
+      ws.id,
+      chat.conversationId,
+    );
+
+    expect(reads).toBe(3);
+    expect(state?.optedOut).toBe(true);
+  });
+});
+
+async function addCall(contactId: string | null) {
+  const [call] = await db
+    .insert(voiceCall)
+    .values({
+      workspaceId: ws.id,
+      contactId,
+      provider: "fake",
+      providerCallId: `call-${next()}`,
+      fromNumber: "anonymous",
+      toNumber: "+966110000001",
+    })
+    .returning();
+  return call!.id;
+}
+
+const ownersOf = async (
+  table: typeof conversation | typeof lead,
+  ids: string[],
+) => {
+  const rows = await db
+    .select({ id: table.id, contactId: table.contactId })
+    .from(table)
+    .where(inArray(table.id, ids));
+  return ids.map((id) => rows.find((row) => row.id === id)?.contactId);
+};
+
+describe("Issue #1095: chats and leads of a merged contact", () => {
+  const chatOf = async (
+    visitorId: string,
+    values: Partial<typeof conversation.$inferInsert> = {},
+  ) => {
+    const [row] = await db
+      .insert(conversation)
+      .values({
+        workspaceId: ws.id,
+        agentId: ws.agentId,
+        visitorId,
+        channel: "widget",
+        ...values,
+      })
+      .returning();
+    return row!.id;
+  };
+  const leadOf = async (
+    visitorId: string,
+    values: Partial<typeof lead.$inferInsert> = {},
+  ) => {
+    const [row] = await db
+      .insert(lead)
+      .values({
+        workspaceId: ws.id,
+        agentId: ws.agentId,
+        visitorId,
+        name: "Form",
+        ...values,
+      })
+      .returning();
+    return row!.id;
+  };
+  it("moves the visitor's chats and form leads that had no contact, and an erase finds them", async () => {
+    const visitorId = `v-${next()}`;
+    const source = await addContact({ visitorId, channel: "widget" });
+    const somebody = await addContact();
+    const kept = await addContact({ channel: "email" });
+    const linked = await chatOf(visitorId, { contactId: source });
+    const early = await chatOf(visitorId);
+    const child = await chatOf(`ticket:${linked}`, {
+      parentConversationId: linked,
+    });
+    const chats = [linked, early, child];
+    const leads = [
+      await leadOf(visitorId),
+      await leadOf(visitorId, { conversationId: early }),
+    ];
+    const callId = await addCall(source);
+    // The same id on another channel or workspace is not the same browser.
+    await addContact({ visitorId, channel: "hosted" });
+    await db
+      .insert(contact)
+      .values({ workspaceId: other.id, visitorId, channel: "widget" });
+    // Not theirs: another contact's, an API caller's, another workspace's.
+    const foreign = { workspaceId: other.id, agentId: other.agentId };
+    const notTheirs = [
+      await chatOf(visitorId, { contactId: somebody }),
+      await chatOf(`ticket:x${linked}`, {
+        contactId: somebody,
+        parentConversationId: linked,
+      }),
+      await chatOf(visitorId, { channel: "api" }),
+      await chatOf(visitorId, foreign),
+    ];
+    const otherLeads = [
+      await leadOf(visitorId, { contactId: somebody }),
+      await leadOf(visitorId, { contactId: somebody, conversationId: early }),
+      await leadOf(visitorId, foreign),
+    ];
+
+    await merge(kept, source);
+
+    expect(await ownersOf(conversation, chats)).toEqual([kept, kept, kept]);
+    expect(await ownersOf(lead, leads)).toEqual([kept, kept]);
+    expect(await ownersOf(conversation, notTheirs)).toEqual([
+      somebody,
+      somebody,
+      null,
+      null,
+    ]);
+    expect(await ownersOf(lead, otherLeads)).toEqual([
+      somebody,
+      somebody,
+      null,
+    ]);
+    const [call] = await db
+      .select({ contactId: voiceCall.contactId })
+      .from(voiceCall)
+      .where(eq(voiceCall.id, callId));
+    expect(call?.contactId).toBe(kept);
+
+    await eraseContact({
+      workspaceId: ws.id,
+      contactId: kept,
+      actor: { userId: ACTOR },
+    });
+    expect(await ownersOf(conversation, chats)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(await ownersOf(lead, leads)).toEqual([undefined, undefined]);
+  });
+
+  it("leaves a logged-out chat of a browser two users share", async () => {
+    const visitorId = `v-${next()}`;
+    const browser = { visitorId, channel: "widget" as const };
+    const user = (label: string) =>
+      addContact({ ...browser, externalId: `${label}-${visitorId}` });
+    await user("one");
+    const two = await user("two");
+    const kept = await addContact();
+    const chat = await chatOf(visitorId, { contactId: two });
+    const loggedOut = await chatOf(visitorId);
+    const child = await chatOf(`ticket:${loggedOut}`, {
+      parentConversationId: loggedOut,
+    });
+    const leads = [
+      await leadOf(visitorId),
+      await leadOf(visitorId, { conversationId: loggedOut }),
+    ];
+
+    await merge(kept, two);
+
+    expect(await ownersOf(conversation, [chat, loggedOut, child])).toEqual([
+      kept,
+      null,
+      null,
+    ]);
+    expect(await ownersOf(lead, leads)).toEqual([null, null]);
+    // The logged-out visitor can still open it.
+    await expect(
+      assertConversationIdentity({
+        workspaceId: ws.id,
+        contactId: (await ownersOf(conversation, [loggedOut]))[0] ?? null,
+        identity: undefined,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("moves a logged-out chat when the two contacts of the browser merge", async () => {
+    const browser = { visitorId: `v-${next()}`, channel: "widget" as const };
+    const source = await addContact(browser);
+    const kept = await addContact(browser);
+    const chat = await chatOf(browser.visitorId);
+
+    await merge(kept, source);
+
+    expect(await ownersOf(conversation, [chat])).toEqual([kept]);
+  });
+
+  it("refuses a second merge and a contact of another workspace", async () => {
+    const source = await writes("telegram", next(), "STOP", at(1));
+    const kept = await addContact();
+    await merge(kept, source.contactId);
+    await expect(merge(kept, source.contactId)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(await channelRows(kept)).toHaveLength(1);
+
+    const [foreign] = await db
+      .insert(contact)
+      .values({ workspaceId: other.id, name: "Foreign" })
+      .returning();
+    await db.insert(channelOptOut).values({
+      workspaceId: other.id,
+      channel: "telegram",
+      telegramChannelId: other.bot.id,
+      contactId: foreign!.id,
+      eventAt: at(1),
+    });
+    await expect(merge(kept, foreign!.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(merge(foreign!.id, kept)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(await channelRows(foreign!.id)).toHaveLength(1);
+    expect(await channelRows(kept)).toHaveLength(1);
+  });
+});

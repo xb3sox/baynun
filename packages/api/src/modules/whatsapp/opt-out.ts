@@ -31,10 +31,18 @@
  *   lift the opt-out (writing to ask a question is not consent to marketing).
  */
 import { and, eq, sql } from "@workspace/db";
-import { whatsappOptOut } from "@workspace/db/schema";
+import {
+  contact,
+  conversation,
+  message,
+  whatsappOptOut,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../audit/service";
+
+import type { AuditTx } from "../audit/service";
+import type { SQL } from "@workspace/db";
 
 /** Normalised forms (see `normalizeKeyword`); edit here to extend. */
 export const OPT_OUT_KEYWORDS: readonly string[] = [
@@ -133,6 +141,38 @@ export type OptOutSource =
   | { kind: "mission"; missionId: string };
 
 /**
+ * Locks the contact a consent change belongs to and returns its id (#1095).
+ * A merge may have replaced the contact since the caller read its id: this
+ * waits for it, then follows `currentContact` (the contact of the chat or
+ * call the request came from), so the opt-out is not lost. Null: erased.
+ */
+export async function lockConsentContact(
+  tx: AuditTx,
+  workspaceId: string,
+  contactId: string,
+  currentContact: SQL,
+): Promise<string | null> {
+  let id: string | null = contactId;
+  while (id) {
+    const [locked] = await tx
+      .select({ id: contact.id })
+      .from(contact)
+      .where(and(eq(contact.id, id), eq(contact.workspaceId, workspaceId)))
+      .for("key share");
+    if (locked) return locked.id;
+    const [current]: { id: string | null }[] = await tx.execute<{
+      id: string | null;
+    }>(sql`select ${currentContact} as id`);
+    id = current?.id === id ? null : (current?.id ?? null);
+  }
+  return null;
+}
+
+/** The contact of the chat a stored message is in, for the lock above. */
+export const contactOfMessage = (workspaceId: string, messageId: string) =>
+  sql`(select c.contact_id from ${conversation} c join ${message} m on m.conversation_id = c.id where m.id = ${messageId} and c.workspace_id = ${workspaceId})`;
+
+/**
  * Records an opt-out (or opt-in) of a contact on a number from an inbound
  * message. Consent follows Meta's timestamp of that message (`eventAt`),
  * not delivery order: a message older than the stored one is ignored, so a
@@ -159,15 +199,22 @@ export async function recordOptOut(input: {
   const keywordOptOut = optedOut && source.kind === "keyword";
 
   return db.transaction(async (tx) => {
+    const contactId = await lockConsentContact(
+      tx,
+      input.workspaceId,
+      input.contactId,
+      contactOfMessage(input.workspaceId, input.messageId),
+    );
+    if (!contactId) return null;
     // Serialises consent changes of one contact on one number, also before
     // the first row exists, so each transition is read and audited once.
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`wa-consent:${input.connectionId}:${input.contactId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`wa-consent:${input.connectionId}:${contactId}`}))`,
     );
     const scope = and(
       eq(whatsappOptOut.workspaceId, input.workspaceId),
       eq(whatsappOptOut.connectionId, input.connectionId),
-      eq(whatsappOptOut.contactId, input.contactId),
+      eq(whatsappOptOut.contactId, contactId),
     );
     const [previous] = await tx
       .select({
@@ -194,7 +241,7 @@ export async function recordOptOut(input: {
       .values({
         workspaceId: input.workspaceId,
         connectionId: input.connectionId,
-        contactId: input.contactId,
+        contactId,
         optedOut,
         eventAt: input.eventAt,
         keyword,
@@ -223,7 +270,7 @@ export async function recordOptOut(input: {
           ? "whatsapp.contact_opted_out"
           : "whatsapp.contact_opted_in",
         resourceType: "contact",
-        resourceId: input.contactId,
+        resourceId: contactId,
         diff:
           source.kind === "keyword"
             ? {

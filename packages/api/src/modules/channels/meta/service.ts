@@ -70,7 +70,7 @@ import {
   verifyMetaSignature,
 } from "../../whatsapp/service";
 import { isServiceWindowOpen } from "../../whatsapp/window";
-import { applyChannelOptKeyword } from "../opt-out";
+import { applyChannelOptKeyword, contactOfChat } from "../opt-out";
 import { getMetaClient } from "./client";
 import { getMetaAppConfig, metaRedirectUri } from "./config";
 import { deliverPendingMetaReplies } from "./outbound";
@@ -897,6 +897,7 @@ export function metaProviderKey(channelId: string, eventKey: string) {
 
 async function findOrCreateContact(
   workspaceId: string,
+  channelId: string,
   event: InboundMetaEvent,
 ): Promise<string> {
   // PSIDs and IGSIDs are scoped to the Page / account that received them.
@@ -905,6 +906,12 @@ async function findOrCreateContact(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`meta-contact:${workspaceId}:${visitorId}`}))`,
     );
+    const chatContactId = await contactOfChat(tx, {
+      workspaceId,
+      channel: event.platform,
+      threadKey: metaThreadKey(event.platform, channelId, event.senderId),
+    });
+    if (chatContactId) return chatContactId;
     const [found] = await tx
       .select({ id: contact.id })
       .from(contact)
@@ -1006,7 +1013,11 @@ export async function storeMetaEvent(
     .limit(1);
   if (dupe) return null;
 
-  const contactId = await findOrCreateContact(channel.workspaceId, event);
+  const contactId = await findOrCreateContact(
+    channel.workspaceId,
+    channel.id,
+    event,
+  );
   const conversationId = await findOrCreateConversation(
     channel,
     contactId,
