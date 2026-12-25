@@ -1,12 +1,12 @@
 # Launch plan
 
-Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-24.
+Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-25.
 
-**Status: approved by the owner on 2026-12-24; building.** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
+**Status: approved by the owner on 2026-12-24; built, waiting for the owner to approve the merges ([section 10](#10-where-things-stand)).** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
 
 ## 1. Readiness
 
-Overall today: **not ready**. The product works in the browser; what is missing is mostly delivery to the customer, operations and owner decisions.
+These are the scores of the first audit (2026-12-24). The final audit on `release-candidate` gives new ones. Overall: **not ready**. The product works in the browser; what is missing is mostly delivery to the customer, operations and owner decisions.
 
 | Area                     | Score /10 | Main evidence                                                                                                                                                                                                                                                                                         |
 | ------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -270,3 +270,53 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 3. One small PR per issue into `release-candidate`. Never merge to `main`.
 4. A push builds a preview only. Production goes live only through one approved run ([release and roll back](runbooks/supabase-vercel.md#8-release-and-roll-back)).
 5. Update sections 1, 3 and 9 after each merge.
+
+## 10. Where things stand
+
+As of 2026-12-25. Live status is in the issues and the board.
+
+**Done, on `release-candidate`:** the other Launch fixes, all closed with evidence. At commit `34641979` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51744845131), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51744850917), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51744857031) and [images](https://github.com/xb3sox/baynun/actions/runs/51744863053).
+
+**Finished, green, and waiting for the owner's approval.** Merge in this order, one at a time, each only after its checks are green on the new base:
+
+| Order | PR                                                  | Outcome                                            | Closes                                                                                                       |
+| ----- | --------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| 1     | [#1099](https://github.com/xb3sox/baynun/pull/1099) | shared design parts                                | [#1056](https://github.com/xb3sox/baynun/issues/1056)                                                        |
+| 2     | [#1091](https://github.com/xb3sox/baynun/pull/1091) | erasing a customer removes every copy              | [#1027](https://github.com/xb3sox/baynun/issues/1027)                                                        |
+| 3     | [#1098](https://github.com/xb3sox/baynun/pull/1098) | customers see a staff reply after closing the chat | [#1025](https://github.com/xb3sox/baynun/issues/1025), [#1053](https://github.com/xb3sox/baynun/issues/1053) |
+| 4     | [#1103](https://github.com/xb3sox/baynun/pull/1103) | sign-up by invitation only                         | [#1030](https://github.com/xb3sox/baynun/issues/1030)                                                        |
+| 5     | [#1109](https://github.com/xb3sox/baynun/pull/1109) | conversation limit shown, with a warning before it | [#1028](https://github.com/xb3sox/baynun/issues/1028)                                                        |
+| 6     | [#1110](https://github.com/xb3sox/baynun/pull/1110) | one logo and the new message in emails             | [#1059](https://github.com/xb3sox/baynun/issues/1059)                                                        |
+| 7     | [#1112](https://github.com/xb3sox/baynun/pull/1112) | landing page                                       | [#1057](https://github.com/xb3sox/baynun/issues/1057)                                                        |
+| 8     | [#1114](https://github.com/xb3sox/baynun/pull/1114) | waiting customers first in the inbox               | [#1058](https://github.com/xb3sox/baynun/issues/1058)                                                        |
+| 9     | [#1113](https://github.com/xb3sox/baynun/pull/1113) | founding seats granted by an admin                 | [#1033](https://github.com/xb3sox/baynun/issues/1033)                                                        |
+| 10    | [#1136](https://github.com/xb3sox/baynun/pull/1136) | restore check and worker release steps             | [#1134](https://github.com/xb3sox/baynun/issues/1134), [#1135](https://github.com/xb3sox/baynun/issues/1135) |
+
+The first nine were rehearsed together. Expect small conflicts in the waitlist section, the inbox thread, `docs/BRAND.md` and the pricing screenshots, which are drawn again after the merge. After [#1109](https://github.com/xb3sox/baynun/pull/1109), the email samples in [#1110](https://github.com/xb3sox/baynun/pull/1110) need the new conversation fields.
+
+**Built on top of them, pull requests to follow:**
+
+- [#1095](https://github.com/xb3sox/baynun/issues/1095): branch `fix/merge-opt-outs`, not pushed yet
+- [#1115](https://github.com/xb3sox/baynun/issues/1115) and [#1116](https://github.com/xb3sox/baynun/issues/1116): branch `fix/consent-retry`
+- [#1120](https://github.com/xb3sox/baynun/issues/1120): branch `fix/late-refusal`
+- [#1060](https://github.com/xb3sox/baynun/issues/1060): branch `fix/arabic-voice`; 16 screenshots are drawn again once the wording is final
+
+**Waiting for the owner:**
+
+| What                                                                     | Issues                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Choose the AI model before 14 January, after one capped paid test (D3)   | [#136](https://github.com/xb3sox/baynun/issues/136)                                                                                                                                                                                                                             |
+| Costs, worker host, storage and a test environment (D5, D9)              | [#135](https://github.com/xb3sox/baynun/issues/135), [#1037](https://github.com/xb3sox/baynun/issues/1037), [#1040](https://github.com/xb3sox/baynun/issues/1040), [#1035](https://github.com/xb3sox/baynun/issues/1035), [#1100](https://github.com/xb3sox/baynun/issues/1100) |
+| Tests that need that environment                                         | [#1041](https://github.com/xb3sox/baynun/issues/1041), [#1045](https://github.com/xb3sox/baynun/issues/1045), [#1046](https://github.com/xb3sox/baynun/issues/1046), [#1047](https://github.com/xb3sox/baynun/issues/1047)                                                      |
+| Who is called when it is down (D10)                                      | [#1038](https://github.com/xb3sox/baynun/issues/1038)                                                                                                                                                                                                                           |
+| Agreement text, hosting answer, claims (D13)                             | [#118](https://github.com/xb3sox/baynun/issues/118), [#910](https://github.com/xb3sox/baynun/issues/910), [#1031](https://github.com/xb3sox/baynun/issues/1031), [#1044](https://github.com/xb3sox/baynun/issues/1044), [#121](https://github.com/xb3sox/baynun/issues/121)     |
+| Tax, then exact price wording, then the first live payment               | [#1042](https://github.com/xb3sox/baynun/issues/1042), [#1049](https://github.com/xb3sox/baynun/issues/1049), [#1043](https://github.com/xb3sox/baynun/issues/1043)                                                                                                             |
+| Trademark, mailbox, social accounts, design partners, screen reader pass | [#947](https://github.com/xb3sox/baynun/issues/947), [#863](https://github.com/xb3sox/baynun/issues/863), [#505](https://github.com/xb3sox/baynun/issues/505), [#131](https://github.com/xb3sox/baynun/issues/131), [#1048](https://github.com/xb3sox/baynun/issues/1048)       |
+| Go-live checklist, last                                                  | [#142](https://github.com/xb3sox/baynun/issues/142)                                                                                                                                                                                                                             |
+
+**Tested with all of it together** (without [#1136](https://github.com/xb3sox/baynun/pull/1136)), on a PC, not in production:
+
+- Main journeys in Arabic and English, on phone and desktop: no launch blocker. Smaller gaps: [#1126](https://github.com/xb3sox/baynun/issues/1126), [#1127](https://github.com/xb3sox/baynun/issues/1127), [#1128](https://github.com/xb3sox/baynun/issues/1128), [#1129](https://github.com/xb3sox/baynun/issues/1129), [#1130](https://github.com/xb3sox/baynun/issues/1130), [#1131](https://github.com/xb3sox/baynun/issues/1131), [#1132](https://github.com/xb3sox/baynun/issues/1132) and the list in [#1133](https://github.com/xb3sox/baynun/issues/1133).
+- Upgrade, old release on the new database, backup and restore, worker crash: all worked. The two launch blockers it found are fixed in [#1136](https://github.com/xb3sox/baynun/pull/1136).
+
+**Still to do after the merges:** run all checks and the main journeys again on `release-candidate`, audit it again, then give the owner a go or no-go. Production goes live only through the steps in [supabase-vercel.md](./runbooks/supabase-vercel.md#8-release-and-roll-back).
