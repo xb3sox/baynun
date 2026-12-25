@@ -120,7 +120,9 @@ Set `DATABASE_URL` (the copy, session pooler) and `S3_BUCKET`, `S3_ENDPOINT`, `S
 pnpm -F @workspace/db restore:check
 ```
 
-It only reads, never prints the connection string, and exits 0 only when migrations, pgvector, the protective triggers and every referenced file pass. It also prints row counts.
+It only reads, never prints the connection string, and exits 0 only when migrations, pgvector, every trigger, every index and every referenced file pass.
+
+It **cannot judge lost rows or constraints** (keys and rules between tables). Compare the counts it prints with those saved from the source. Constraints must be the same. Rows may differ only by what was written between the count and the backup's moment; after a restore to a point in time there are no saved counts, so compare with the original if it can still be read.
 
 To open a conversation and a file, start the app against the copy with the escrowed key, under these rules:
 
@@ -130,3 +132,34 @@ To open a conversation and a file, start the app against the copy with the escro
 - outbound traffic blocked except to them: stored tool secrets become usable.
 
 Then, as a workspace owner, call `GET /api/organizations/<workspaceId>/audit/verify`: a valid chain proves the key matches. Delete the copy project and files after the drill.
+
+## 6. After the backup's moment
+
+Only when the copy becomes the live database. It knows nothing that happened after the backup: people erased since then are back, and messages sent since then can look unsent. Not rehearsed yet (#1041). Keep the worker **stopped** until both steps are done.
+
+1. **Erase again.** In the original database, if it can still be read, list what was erased after the backup:
+
+   ```sql
+   select created_at, workspace_id, action, resource_id from audit_event
+   where action in ('contact.erased', 'workspace.erased', 'contact.memory_delete', 'integration.shopify_data_erased') and created_at > '<backup time, UTC>'
+   order by created_at;
+   ```
+
+   A platform admin's delete also moves that workspace's audit rows to a file in the bucket (folder in `packages/api/src/modules/audit/retention.ts`), so look there too. Accounts that people deleted themselves are not in this list. Erase each one again in the app. If the original cannot be read, use the support inbox's erase requests and write the gap in the incident note.
+
+2. **Review waiting messages.** In the copy, look at what the worker would send:
+
+   ```sql
+   select c.workspace_id, count(*), min(m.created_at) from message m
+   join conversation c on c.id = m.conversation_id where m.delivery_status = 'pending' group by 1;
+   select status, count(*) from outbox_event group by 1;
+   select workspace_id, status, count(*) from mission group by 1, 2;
+   select workspace_id, status, count(*) from whatsapp_campaign group by 1, 2;
+   select workspace_id, status, count(*) from voice_campaign group by 1, 2;
+   select workspace_id, status, count(*) from abandoned_cart group by 1, 2;
+   select workspace_id, status, count(*) from automation_event group by 1, 2;
+   ```
+
+   Some of these may already have reached the customer. The incident lead decides with the workspace owner what is stopped before the worker starts.
+
+Then start the worker and check that its container is healthy and `/api/worker-health` answers 200.
