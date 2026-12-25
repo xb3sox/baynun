@@ -3,12 +3,13 @@
  * loop. A full batch runs the next pass at once; a failed pass is logged and
  * retried on the next tick.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { deleteStaleWaitlistEntries } from "@workspace/api/waitlist-retention";
 import { eq } from "@workspace/db";
 import {
   agent,
+  contact,
   conversation,
   message,
   organization,
@@ -22,13 +23,18 @@ const RUN_ID = crypto.randomUUID().slice(0, 8);
 const ORG_ID = `wrk_retention_${RUN_ID}`;
 const DAY = 24 * 60 * 60 * 1000;
 
-async function seedExpiredConversation(agentId: string) {
-  const at = new Date(Date.now() - 200 * DAY);
+async function seedExpiredConversation(
+  agentId: string,
+  contactId: string | null = null,
+  daysAgo = 200,
+) {
+  const at = new Date(Date.now() - daysAgo * DAY);
   const [row] = await db
     .insert(conversation)
     .values({
       workspaceId: ORG_ID,
       agentId,
+      contactId,
       visitorId: `v-${RUN_ID}`,
       lastMessageAt: at,
       createdAt: at,
@@ -86,6 +92,69 @@ describe("retention sweep loop", () => {
       .from(conversation)
       .where(eq(conversation.workspaceId, ORG_ID));
     expect(left.filter((r) => seeded.has(r.id))).toEqual([]);
+  });
+
+  it("goes on past the chats of a contact being erased, without retrying them (#1027)", async () => {
+    const [held] = await db
+      .insert(contact)
+      .values({ workspaceId: ORG_ID, name: "Held" })
+      .returning();
+    // The held chats are the oldest: they come first in every batch.
+    const heldChats = [
+      await seedExpiredConversation(agentId, held!.id, 300),
+      await seedExpiredConversation(agentId, held!.id, 300),
+    ];
+    const others = [
+      await seedExpiredConversation(agentId),
+      await seedExpiredConversation(agentId),
+      await seedExpiredConversation(agentId),
+    ];
+    const chatsLeft = async () =>
+      (
+        await db
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(eq(conversation.workspaceId, ORG_ID))
+      ).map((row) => row.id);
+    let passes = 0;
+    const stop = new AbortController();
+    let run: Promise<number> | undefined;
+
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: contact.id })
+        .from(contact)
+        .where(eq(contact.id, held!.id))
+        .for("update");
+      run = runRetentionSweepLoop({
+        workspaceId: ORG_ID,
+        signal: stop.signal,
+        retentionSweepIntervalMs: 60_000,
+        retentionDeps: { batchSize: 2, deleteObject: () => Promise.resolve() },
+        waitlistSweep: async () => {
+          passes += 1;
+          return 0;
+        },
+      });
+      await vi.waitFor(async () => {
+        expect((await chatsLeft()).sort()).toEqual([...heldChats].sort());
+      }, 4000);
+      // Long enough for a spinning loop to run many more passes.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    stop.abort();
+
+    expect(await run).toBe(others.length);
+    // Two held; two deleted; the last one deleted; no more.
+    expect(passes).toBe(3);
+
+    expect(
+      await runRetentionSweepLoop({
+        workspaceId: ORG_ID,
+        maxIterations: 1,
+        retentionDeps: { deleteObject: () => Promise.resolve() },
+      }),
+    ).toBe(heldChats.length);
   });
 
   it("runs the waitlist sweep in the same pass, failures logged only (#582)", async () => {

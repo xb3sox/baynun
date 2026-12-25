@@ -28,7 +28,14 @@ import { DEFAULT_REGION } from "@workspace/shared/schema";
 import { env } from "./env";
 import { hooks } from "./hooks";
 import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
+import { keepAlive } from "./lib/background";
 import { breachedPassword } from "./lib/breached-password";
+import { onExistingUserSignUp } from "./lib/existing-signup";
+import { resendInvitationAfterHook } from "./lib/invitation-email";
+import {
+  getInvitationLimit,
+  hasReachedWorkspaceLimit,
+} from "./lib/invitation-limits";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
 import {
   getOrganizationMembershipLimit,
@@ -38,9 +45,19 @@ import {
   MAGIC_LINK_TOKEN_STORAGE,
   SIGN_IN_OTP_STORAGE,
 } from "./lib/token-storage";
-import { getUrl, isVerifiedUser, trustedOrigins } from "./lib/utils";
+import {
+  getUrl,
+  isVerifiedUser,
+  resolveUserName,
+  trustedOrigins,
+} from "./lib/utils";
 import { ac, roles } from "./rbac";
-import { AuthProvider, SocialProvider, VerificationType } from "./types";
+import {
+  AuthProvider,
+  SocialProvider,
+  UserRole,
+  VerificationType,
+} from "./types";
 
 /**
  * Registered only when AUTH_ANONYMOUS=true (default off). The tuple cast keeps
@@ -106,6 +123,16 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     revokeSessionsOnPasswordReset: true,
+    onExistingUserSignUp,
+    // The answer for an email that gets no account must equal a real one.
+    customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
+      ...coreFields,
+      ...additionalFields,
+      name: resolveUserName(coreFields),
+      role: UserRole.USER,
+      isAnonymous: false,
+      id,
+    }),
     sendResetPassword: async ({ user, url }, request) =>
       sendEmail({
         to: user.email,
@@ -118,6 +145,7 @@ export const auth = betterAuth({
   },
   emailVerification: {
     sendOnSignUp: true,
+    sendOnSignIn: true,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }, request) =>
       sendEmail({
@@ -143,6 +171,7 @@ export const auth = betterAuth({
   hooks: {
     before: twoFactorPolicyBeforeHook,
     after: createAuthMiddleware(async (ctx) => {
+      await resendInvitationAfterHook(ctx);
       if (ctx.path !== "/organization/leave") {
         return;
       }
@@ -211,27 +240,10 @@ export const auth = betterAuth({
       // Plan member limit (#71), checked on add-member and invite accept.
       membershipLimit: (_user, organization) =>
         getOrganizationMembershipLimit(organization.id),
-      sendInvitationEmail: async (
-        { invitation, inviter, organization },
-        request,
-      ) => {
-        const url = getUrl({
-          request,
-        });
-        url.searchParams.set("invitationId", invitation.id);
-        url.searchParams.set("email", invitation.email);
-
-        return sendEmail({
-          to: invitation.email,
-          template: EmailTemplate.ORGANIZATION_INVITATION,
-          locale: getLocaleFromRequest(request),
-          variables: {
-            url: url.toString(),
-            inviter: inviter.user.name,
-            organization: organization.name,
-          },
-        });
-      },
+      // Open invitations take member places too.
+      invitationLimit: ({ organization }) =>
+        getInvitationLimit(organization.id),
+      organizationLimit: (user) => hasReachedWorkspaceLimit(user.id),
       ac,
       roles,
       // Inbox teams (issue #478): owners/admins create teams and add members.
@@ -289,6 +301,7 @@ export const auth = betterAuth({
     },
   },
   advanced: {
+    backgroundTasks: { handler: keepAlive },
     cookiePrefix: "baynun",
     // Only the API-resolved client IP is trusted (see CLIENT_IP_HEADER).
     ipAddress: {
@@ -330,5 +343,9 @@ export {
   getDefaultCannedResponses,
   seedDefaultCannedResponses,
 } from "./lib/canned-defaults";
+export { hasReachedWorkspaceLimit } from "./lib/invitation-limits";
+export { runWithWaitUntil } from "./lib/background";
+export { isInviteOnlySignup } from "./lib/invite-only";
+export { createInviteToken, INVITE_TOKEN_PARAM } from "./lib/invite-token";
 export { CLIENT_IP_HEADER } from "./lib/rate-limit";
 export { eraseUserSignupAttribution } from "./lib/signup-attribution";

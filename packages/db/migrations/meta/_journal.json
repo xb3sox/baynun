@@ -820,6 +820,13 @@
       "when": 1798119459241,
       "tag": "0116_usage_survives_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798122000115,
+      "tag": "0117_erase_contact_links",
+      "breakpoints": true
     }
   ]
 }

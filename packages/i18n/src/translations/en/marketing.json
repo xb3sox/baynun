@@ -28,8 +28,8 @@
       }
     },
     "email": {
-      "subject": "You've received a new contact form submission",
-      "body": "New contact form submission"
+      "subject": "New message from the contact form",
+      "body": "New message from the contact form"
     },
     "emailUs": "Or email us at",
     "demo": "Try a demo with your store",

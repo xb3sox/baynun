@@ -4,6 +4,7 @@ import {
   getActivePlan,
   getPlanEntitlements,
   isSubscriptionActive,
+  PLAN_ENTITLEMENTS,
   resolveEntitlements,
 } from "@workspace/billing";
 import {
@@ -42,6 +43,8 @@ import { marginPeriod } from "../admin/margins/calc";
 import { DEMO_WORKSPACE_ENTITLEMENTS, isDemoWorkspace } from "../demo/config";
 import { countActiveCredits } from "./credits";
 import { workspaceStorageBytes } from "./storage-usage";
+
+import type { PlanEntitlements } from "@workspace/billing";
 
 export const QUOTA_EXCEEDED_NOTICE =
   "Monthly message limit reached for your current plan. Please upgrade your workspace plan to continue.";
@@ -343,6 +346,23 @@ export async function getWorkspaceQuotaUsage(
 }
 
 /**
+ * The monthly conversation limit as enforced, or null when there is none:
+ * purchased credits (#412) lift it while they are active.
+ */
+export const enforcedConversationLimit = (
+  limits: Pick<PlanEntitlements, "maxMonthlyConversations">,
+  activeCredits: number,
+): number | null => (activeCredits > 0 ? null : limits.maxMonthlyConversations);
+
+/** Whether a plan we sell raises both monthly limits above `limits`. */
+const hasHigherPlan = (limits: PlanEntitlements) =>
+  Object.values(PLAN_ENTITLEMENTS).some(
+    (plan) =>
+      plan.maxMonthlyConversations > limits.maxMonthlyConversations &&
+      plan.maxMonthlyMessages > limits.maxMonthlyMessages,
+  );
+
+/**
  * Whether the workspace may answer a turn now. Two limits apply: the plan's
  * monthly conversations (a conversation already answered this month may go
  * on; purchased credits lift this cap) and the credit-weighted monthly
@@ -364,9 +384,11 @@ export async function checkWorkspaceChatQuota(
   // Purchased credits (#412) are spent only after the plan allowance: they
   // extend it while unexpired, so the turn is allowed below their sum.
   const limit = planLimit + credits;
-  const conversationLimit = limits.maxMonthlyConversations;
+  const conversationLimit = enforcedConversationLimit(limits, credits);
   const isConversationAllowed =
-    credits > 0 || usage.isCounted || usage.conversations < conversationLimit;
+    conversationLimit === null ||
+    usage.isCounted ||
+    usage.conversations < conversationLimit;
   const isWithinMessageLimit = usage.credits < limit;
   const allowed = isWithinMessageLimit && isConversationAllowed;
   const hasTrialEnded =
@@ -382,7 +404,11 @@ export async function checkWorkspaceChatQuota(
     planLimit,
     credits,
     conversationsUsed: usage.conversations,
+    /** Null while purchased credits lift the conversation limit. */
     conversationLimit,
+    hasHigherPlan: hasHigherPlan(limits),
+    /** When it was checked: the usage is of this moment's UTC month. */
+    checkedAt: now,
     trialEndsAt: trial?.endsAt.toISOString() ?? null,
     notice: hasTrialEnded
       ? TRIAL_ENDED_NOTICE

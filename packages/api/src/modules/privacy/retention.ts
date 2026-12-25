@@ -32,6 +32,11 @@ import { db } from "@workspace/db/server";
 import { getDeleteUrl } from "@workspace/storage/server";
 
 import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
+import {
+  keepContactLinks,
+  lockChatContacts,
+  readChatContacts,
+} from "./contact-links";
 
 import type { SQL } from "@workspace/db";
 
@@ -114,6 +119,8 @@ export interface RetentionSweepDependencies {
 export interface RetentionSweepOptions extends RetentionSweepDependencies {
   workspaceId?: string;
   now?: Date;
+  /** Conversations to leave out: the ones earlier passes found `held`. */
+  except?: readonly string[];
   /** Shutdown: no further files are deleted (their threads wait). */
   signal?: AbortSignal;
 }
@@ -123,6 +130,8 @@ export interface RetentionSweepResult {
   deleted: number;
   /** Candidates left for a later pass (file not deleted, new activity, busy). */
   skipped: number;
+  /** The skipped ones that another transaction (an erase, a merge) held. */
+  held: string[];
   filesDeleted: number;
 }
 
@@ -202,7 +211,9 @@ function expiredConversation(now: Date): SQL {
  * The rows are then deleted under a row lock after the expiry is checked
  * again. Messages, attachment rows, feedback, labels and appointment
  * requests cascade; leads, tool runs and inquiries keep their row with the
- * link cleared. Several worker instances may run it: locks SKIP LOCKED.
+ * link cleared, and the contact's id written on them and on the webhook
+ * events and notifications about the thread, so a later contact erase still
+ * finds them (#1027). Several worker instances may run it: locks SKIP LOCKED.
  */
 export async function sweepExpiredConversations(
   options: RetentionSweepOptions = {},
@@ -218,11 +229,19 @@ export async function sweepExpiredConversations(
     .select({ id: conversation.id })
     .from(conversation)
     .innerJoin(organization, eq(organization.id, conversation.workspaceId))
-    .where(and(expired, workspaceCond))
+    .where(
+      and(
+        expired,
+        workspaceCond,
+        options.except?.length
+          ? sql`${conversation.id} not in (select jsonb_array_elements_text(${JSON.stringify(options.except)}::jsonb))`
+          : undefined,
+      ),
+    )
     .orderBy(asc(conversation.lastMessageAt), asc(conversation.id))
     .limit(options.batchSize ?? RETENTION_SWEEP_BATCH_SIZE);
   if (candidates.length === 0) {
-    return { deleted: 0, skipped: 0, filesDeleted: 0 };
+    return { deleted: 0, skipped: 0, held: [], filesDeleted: 0 };
   }
   const candidateIds = candidates.map((row) => row.id);
 
@@ -254,12 +273,22 @@ export async function sweepExpiredConversations(
   return db.transaction(async (tx) => {
     const eligible = candidateIds.filter((id) => !fileFailed.has(id));
     const deletedRows: { id: string; workspaceId: string }[] = [];
+    let held: string[] = [];
     if (eligible.length > 0) {
+      // A contact being erased or merged keeps its chats for the next pass:
+      // waiting for it would hold up every workspace.
+      const owners = new Map(
+        (
+          await lockChatContacts(tx, inArray(conversation.id, eligible), {
+            skipLocked: true,
+          })
+        ).map((chat) => [chat.conversationId, chat.contactId]),
+      );
       const locked = await tx
         .select({ id: conversation.id })
         .from(conversation)
         .innerJoin(organization, eq(organization.id, conversation.workspaceId))
-        .where(and(inArray(conversation.id, eligible), expired))
+        .where(and(inArray(conversation.id, [...owners.keys()]), expired))
         .for("update", { of: conversation, skipLocked: true });
       const lockedIds = locked.map((row) => row.id);
       // A file added since the files were deleted keeps its thread.
@@ -278,8 +307,19 @@ export async function sweepExpiredConversations(
           .filter((file) => !filesGone.has(file.id))
           .map((file) => file.conversationId),
       );
-      const deletable = lockedIds.filter((id) => !kept.has(id));
+      // Moved to another contact before its lock was held: next pass.
+      const currentOwners = await readChatContacts(
+        tx,
+        inArray(conversation.id, lockedIds),
+      );
+      const chats = currentOwners.filter(
+        ({ conversationId, contactId }) =>
+          !kept.has(conversationId) && owners.get(conversationId) === contactId,
+      );
+      const deletable = chats.map((chat) => chat.conversationId);
+      held = eligible.filter((id) => !deletable.includes(id) && !kept.has(id));
       if (deletable.length > 0) {
+        await keepContactLinks(tx, chats);
         // Never delete its messages first: the conversation's count (#1026) is lost.
         deletedRows.push(
           ...(await tx
@@ -327,6 +367,7 @@ export async function sweepExpiredConversations(
     return {
       deleted: deletedRows.length,
       skipped: candidateIds.length - deletedRows.length,
+      held,
       filesDeleted: filesGone.size,
     };
   });

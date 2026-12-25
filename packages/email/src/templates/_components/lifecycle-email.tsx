@@ -1,10 +1,10 @@
 import * as React from "react";
-import { Heading, Link, Preview, Text } from "react-email";
 
 import { getOrigin } from "@workspace/shared/utils";
 
 import { Button } from "./button";
 import { Layout } from "./layout/layout";
+import { Heading, Link, Text } from "./text";
 
 interface LifecycleEmailProps {
   readonly locale?: string;
@@ -33,14 +33,13 @@ export const LifecycleEmail = ({
   cta,
   unsubscribe,
 }: LifecycleEmailProps) => (
-  <Layout origin={getOrigin(url)} locale={locale}>
-    <Preview>{preview}</Preview>
-    <Heading className="leading-tight tracking-tight">{heading}</Heading>
+  <Layout origin={getOrigin(url)} locale={locale} preview={preview}>
+    <Heading>{heading}</Heading>
     <Text>{body}</Text>
     <Button href={url}>{cta}</Button>
-    {note && <Text className="text-muted-foreground">{note}</Text>}
+    {note && <Text muted>{note}</Text>}
     {unsubscribe && (
-      <Text className="text-muted-foreground">
+      <Text muted>
         <Link href={unsubscribe.url}>{unsubscribe.label}</Link>
       </Text>
     )}

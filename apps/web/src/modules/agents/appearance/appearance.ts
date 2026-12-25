@@ -6,12 +6,16 @@ export const DEFAULT_WIDGET_COLOR = "#2B2788";
 export const WIDGET_POSITIONS = ["bottom-right", "bottom-left"] as const;
 export type WidgetPosition = (typeof WIDGET_POSITIONS)[number];
 
+export const WIDGET_THEMES = ["light", "dark", "auto"] as const;
+export type WidgetTheme = (typeof WIDGET_THEMES)[number];
+
 /** The saved `agent.branding` fields this editor owns (others are kept). */
 export const brandingSchema = z
   .object({
     primaryColor: z.string().optional(),
     avatarUrl: z.string().optional(),
     position: z.enum(WIDGET_POSITIONS).optional(),
+    theme: z.enum(WIDGET_THEMES).optional(),
     showPoweredBy: z.boolean().optional(),
   })
   .nullish();
@@ -21,6 +25,7 @@ export type SavedBranding = z.infer<typeof brandingSchema>;
 export interface AppearanceDraft {
   primaryColor: string;
   position: WidgetPosition;
+  theme: WidgetTheme;
   /** Empty when there is no logo. */
   avatarUrl: string;
   showPoweredBy: boolean;
@@ -30,6 +35,7 @@ export interface AppearanceDraft {
 export interface BrandingPatch {
   primaryColor?: string;
   position?: WidgetPosition;
+  theme?: WidgetTheme;
   avatarUrl?: string | null;
   showPoweredBy?: boolean;
 }
@@ -58,6 +64,7 @@ export function toAppearanceDraft(saved: SavedBranding): AppearanceDraft {
         ? saved.primaryColor.toLowerCase()
         : DEFAULT_WIDGET_COLOR,
     position: saved?.position ?? "bottom-right",
+    theme: saved?.theme ?? "light",
     avatarUrl: saved?.avatarUrl ?? "",
     showPoweredBy: saved?.showPoweredBy !== false,
   };
@@ -76,6 +83,7 @@ export function buildBrandingPatch(
   const patch: BrandingPatch = {};
   if (color !== saved.primaryColor.toLowerCase()) patch.primaryColor = color;
   if (draft.position !== saved.position) patch.position = draft.position;
+  if (draft.theme !== saved.theme) patch.theme = draft.theme;
   if (logo !== saved.avatarUrl) patch.avatarUrl = logo || null;
   if (draft.showPoweredBy !== saved.showPoweredBy) {
     patch.showPoweredBy = draft.showPoweredBy;
