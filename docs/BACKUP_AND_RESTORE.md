@@ -1,27 +1,40 @@
 # Baynun — Backup, Recovery & Disaster Restoration Guide
 
-Purpose: backups and restore drills. Last reviewed: 2026-12-15.
+Purpose: backups and restore drills. Last reviewed: 2026-12-24.
 
-**Version:** 1.2.0  
-**Date:** 2026-12-12  
-**Status:** Backups are defined as code for Google Cloud staging in me-central2 ([`infra/gcp/`](../infra/gcp/README.md), #134, #135) but **not applied or drilled yet**. The drills are launch gates G5–G7 in [`runbooks/go-live.md`](runbooks/go-live.md) (#142), which has the detailed drill steps.
+**Version:** 2.0.0  
+**Date:** 2026-12-24  
+**Status:** for Supabase (`eu-west-1`). **No drill has been run on a live project yet.** Drills are go-live gates G5–G7 in [`runbooks/go-live.md`](runbooks/go-live.md) (#1041). Google Cloud steps: [Later: Saudi host](runbooks/go-live.md#later-saudi-host).
 
 ---
 
 ## 1. Objectives (targets)
 
-| Objective                      | Target   | Status                                                                                                                                                                                                      |
-| :----------------------------- | :------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovery Point Objective (RPO) | < 1 hour | Supabase point-in-time recovery, once the project is on a [paid plan](runbooks/supabase-vercel.md#7-free-plan-limits) (before launch); on Google Cloud, Cloud SQL (section 3.1). Not drilled yet (G5, #142) |
-| Recovery Time Objective (RTO)  | < 30 min | Planned: a timed restore drill is go-live gate G5 (#142)                                                                                                                                                    |
+| Objective                      | Target   | How                                    |
+| :----------------------------- | :------- | :------------------------------------- |
+| Recovery Point Objective (RPO) | < 1 hour | Supabase point-in-time recovery (PITR) |
+| Recovery Time Objective (RTO)  | < 30 min | Timed restore drill (G5)               |
 
 ---
 
-## 2. What holds data
+## 2. Backups by plan
+
+Checked 2026-12-24 in [Supabase's backup docs](https://supabase.com/docs/guides/platform/backups).
+
+| Plan              | Database backups by Supabase                          | Use for Baynun             |
+| :---------------- | :---------------------------------------------------- | :------------------------- |
+| Free              | **None.** The project can pause after low activity    | **Testing only**           |
+| Pro               | Daily, kept 7 days                                    | Not enough for RPO < 1 h   |
+| Pro + PITR add-on | Any point in time, about 2 min of loss; no more daily | **Required before launch** |
+| Team / Enterprise | Daily, kept 14 / up to 30 days; PITR add-on           | Not planned                |
+
+No plan's database backup holds storage **files** or custom role passwords. Cost: [supabase-vercel.md](runbooks/supabase-vercel.md#7-free-plan-limits).
+
+### What holds data
 
 | Store                    | Holds                                                                                                     | Evidence                                                                                                            |
 | :----------------------- | :-------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL 18 + pgvector | Users, workspaces, billing, agents, conversations, audit events, **and knowledge chunks with embeddings** | `docker-compose.yml` (`pgvector/pgvector:pg18`), `packages/db/src/schema/knowledge.ts`                              |
+| PostgreSQL + pgvector    | Users, workspaces, billing, agents, conversations, audit events, **and knowledge chunks with embeddings** | `packages/db/src/schema/knowledge.ts`                                                                               |
 | S3-compatible storage    | Uploaded source documents, chat attachments, audit exports                                                | `packages/storage/`, `packages/api/src/modules/knowledge/router.ts`, `packages/api/src/modules/chat/attachments.ts` |
 | `SECRETS_ENCRYPTION_KEY` | Key for encrypted tool secrets and WhatsApp tokens; restored data is unreadable without it                | `packages/api/src/modules/tools/secrets-vault.ts`                                                                   |
 
@@ -31,39 +44,89 @@ There is no separate vector database: backing up Postgres backs up the vectors.
 
 ## 3. Backup procedures
 
-### 3.1 PostgreSQL (includes vectors)
+Never put a password or key on the command line or in the repo. The copies hold customer data: keep them encrypted and private.
 
-Cloud SQL `google_sql_database_instance.db` in [`infra/gcp/main.tf`](../infra/gcp/main.tf) (`backup_configuration`):
+### 3.1 Database
 
-- Daily automated backups at 23:00 UTC (02:00 Riyadh), stored in me-central2; `db_backup_retention_days` kept (default 7).
-- Point-in-time recovery on, with `db_pitr_days` of write-ahead log (default 7). This is what meets the 1-hour RPO.
-- Restore by cloning to a point in time: `gcloud sql instances clone <instance> <new-instance> --point-in-time <RFC 3339 time>` ([`runbooks/deploy.md`](runbooks/deploy.md#rollback-on-gcp)).
-
-Host-independent fallback (a nightly dump alone gives up to 24 h RPO):
+PITR is automatic once the add-on is on. Also take your own dump (required on the free plan, and a copy outside Supabase on any plan). Use the **session pooler** (port `5432`) and Postgres client tools at least as new as the server.
 
 ```bash
-# Logical dump (custom format)
-pg_dump -U baynun -d baynun -F c -b -v -f /backups/postgres_$(date +%Y%m%d_%H%M%S).dump
+read -rs PGPASSWORD && export PGPASSWORD   # type the database password
+SOURCE_URL="postgresql://postgres.<ref>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
+DUMP="baynun_$(date +%Y%m%d_%H%M%S).dump"
+pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle \
+  --file="$DUMP" "$SOURCE_URL"
 ```
 
-### 3.2 S3 source documents
+`public` holds the app's tables, `drizzle` the migration history. Supabase's own schemas are left out. Save the row counts that `restore:check` prints, to compare after a restore.
 
-GCS bucket `google_storage_bucket.files` in [`infra/gcp/main.tf`](../infra/gcp/main.tf): object versioning on; noncurrent versions are kept 30 days, then deleted. Single region (me-central2); no cross-region copy without the owner's and counsel's approval (PDPL, see [`runbooks/deploy.md`](runbooks/deploy.md#pdpl-data-stays-in-me-central2)). Drill: go-live gate G6 (#142).
+### 3.2 Files (storage bucket)
+
+Supabase's S3 API has [no versioning](https://supabase.com/docs/guides/storage/s3/compatibility), so copy the bucket on a schedule. Create S3 access keys under the project's Storage settings ([docs](https://supabase.com/docs/guides/storage/s3/authentication)) and store them with `aws configure --profile baynun`.
+
+```bash
+aws s3 sync "s3://<bucket>" "<private folder>/<bucket>" --profile baynun \
+  --endpoint-url https://<ref>.storage.supabase.co/storage/v1/s3 --region eu-west-1
+```
+
+- Without `--delete`, a file deleted in Baynun stays in the copy. Set how long copies are kept (**Owner**, with the retention decision #1068).
+- How often and where the copy runs: **Owner** to decide. Copy right after each database dump.
+- If the storage host changes (D9), use that host's S3 endpoint.
 
 ### 3.3 Encryption key
 
-`SECRETS_ENCRYPTION_KEY` lives in Secret Manager ([`infra/gcp/secrets.tf`](../infra/gcp/secrets.tf)). The owner escrows a copy outside Google Cloud and checks its SHA-256 against Secret Manager; the restore drill uses that copy (go-live gate G7, #142).
+Keep a copy of `SECRETS_ENCRYPTION_KEY` outside Vercel and the worker host ([G7](runbooks/go-live.md#g7-secrets_encryption_key-escrowed)).
 
 ---
 
 ## 4. Restoration
 
-1. **Restore PostgreSQL** (restores relational data and pgvector embeddings together): on Cloud SQL, clone to a point in time (section 3.1); with a dump:
-   ```bash
-   pg_restore -U baynun -d baynun -v /backups/postgres_latest.dump
-   ```
-   The pgvector extension must exist in the target database. Run the restore checks in [`runbooks/go-live.md`](runbooks/go-live.md#postgres-backup-and-restore-drill).
-2. **Restore S3 objects** from versioning or the copy (recipe in the runbook).
-3. **Re-embedding fallback:** embeddings can be regenerated per agent from the stored chunk text with `POST …/migrate-embeddings` (`packages/api/src/modules/knowledge/router.ts`, `packages/api/src/modules/knowledge/embedding-migration.ts`). A one-shot script that re-embeds every workspace is not built; planned with embedding provenance (#199).
+Restore into a **new** Supabase project, never over production. First: turn off its [Data API](runbooks/supabase-vercel.md#0-turn-off-the-data-api-first).
 
-Drill steps and restore checks: [`runbooks/go-live.md`](runbooks/go-live.md) (G5–G7, [Postgres](runbooks/go-live.md#postgres-backup-and-restore-drill), [S3](runbooks/go-live.md#s3-bucket-backup-and-restore)).
+**A. From Supabase (paid, preferred):** Database → Backups → **Restore to a New Project**, pick the time ([docs](https://supabase.com/docs/guides/platform/clone-project)). It copies the database, not storage files, API keys or project settings.
+
+**B. From a dump** (free plan, or Supabase unavailable), into an empty project:
+
+```bash
+read -rs PGPASSWORD && export PGPASSWORD   # the new project's password
+TARGET_URL="postgresql://postgres.<new-ref>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
+psql "$TARGET_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+# the project already has a "public" schema: leave it out of the restore list
+pg_restore -l "$DUMP" | grep -vE " (SCHEMA - public|COMMENT - SCHEMA public) " > restore.list
+pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+  -L restore.list --dbname="$TARGET_URL" "$DUMP"
+```
+
+- Do not run migrations on the target first, and never use `--data-only` into an existing schema: invoice triggers reject it.
+- The `vector` extension must be in the same schema as on the source.
+- Path B passed `restore:check` on a local Postgres 18 copy (2026-12-24). It has **not** been run on Supabase.
+
+**Then, for both:**
+
+1. Set the [role timeouts](runbooks/supabase-vercel.md#2-set-the-timeouts-on-the-database-role).
+2. Put the files into a new private bucket:
+   ```bash
+   aws s3 sync "<private folder>/<bucket>" "s3://<new-bucket>" --profile baynun-restore \
+     --endpoint-url https://<new-ref>.storage.supabase.co/storage/v1/s3 --region eu-west-1
+   ```
+   One file only: `aws s3 cp` with the same two paths ending in the object key. If the upload fails on a checksum, set `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` (not tested against Supabase).
+3. **Re-embedding fallback:** embeddings can be rebuilt per agent from stored chunk text with `POST …/migrate-embeddings` (`packages/api/src/modules/knowledge/router.ts`). A one-shot script for all workspaces is not built (#199).
+
+## 5. Check the restored copy
+
+Set `DATABASE_URL` (the copy, session pooler) and `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (the copy's bucket) in the shell without echoing them, then:
+
+```bash
+pnpm -F @workspace/db restore:check
+```
+
+It only reads, never prints the connection string, and exits 0 only when migrations, pgvector, the protective triggers and every referenced file pass. It also prints row counts.
+
+To open a conversation and a file, start the app against the copy with the escrowed key, under these rules:
+
+- reachable only by the person drilling; no public address;
+- no live Stripe, email, WhatsApp or other integration keys; no worker;
+- only the copy's database and bucket credentials, never production's;
+- outbound traffic blocked except to them: stored tool secrets become usable.
+
+Then, as a workspace owner, call `GET /api/organizations/<workspaceId>/audit/verify`: a valid chain proves the key matches. Delete the copy project and files after the drill.

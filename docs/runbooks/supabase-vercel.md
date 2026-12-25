@@ -4,6 +4,12 @@ For now: **Supabase free** (project `baynun`, Ireland `eu-west-1`) + **Vercel Ho
 
 The organisation region `ksa` is only a name for "the database in `DATABASE_URL`". Regions map by variable, never by host name (`packages/db/src/region.ts`), so this Ireland database is not detected or reported as KSA hosting anywhere in code.
 
+## 0. Turn off the Data API first
+
+Required in **every** Supabase project Baynun uses (production, test, restore drill), before any data is loaded (#1100). The app connects to Postgres directly and never uses this API.
+
+Supabase dashboard → project → **Integrations → Data API → Overview** → turn **Enable Data API** off ([Supabase's guide](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api)). Prove it with the [public-key test](go-live.md#data-api-off) (go-live G28).
+
 ## 1. Copy the connection strings
 
 Supabase dashboard → project `baynun` → **Connect**:

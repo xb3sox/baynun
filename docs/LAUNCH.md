@@ -268,5 +268,5 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 1. Read this file, then [AGENTS.md](../AGENTS.md).
 2. Take the next open issue of the **Launch** milestone in the order of section 5.
 3. One small PR per issue into `release-candidate`. Never merge to `main`.
-4. A push builds a preview only. A merge to `main` tries a production deploy.
+4. A push builds a preview only. Production goes live only through one approved run ([release and roll back](runbooks/supabase-vercel.md#8-release-and-roll-back)).
 5. Update sections 1, 3 and 9 after each merge.
