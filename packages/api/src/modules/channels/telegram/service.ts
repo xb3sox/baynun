@@ -41,7 +41,7 @@ import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import { safeErrorInfo, THREAD_CONTINUITY_MS } from "../../whatsapp/service";
-import { applyChannelOptKeyword, contactOfChat } from "../opt-out";
+import { applyStoredChannelKeyword, contactOfChat } from "../opt-out";
 import { getTelegramClient } from "./client";
 import { deliverPendingTelegramReplies } from "./outbound";
 import { TELEGRAM_ALLOWED_UPDATES, TELEGRAM_IMAGE_TYPES } from "./parse";
@@ -457,7 +457,19 @@ export async function storeTelegramUpdate(
     .from(message)
     .where(eq(message.providerMessageId, providerMessageId))
     .limit(1);
-  if (dupe) return null;
+  const applyKeyword = (messageId: string) =>
+    applyStoredChannelKeyword({
+      workspaceId: channel.workspaceId,
+      channel: "telegram",
+      channelId: channel.id,
+      messageId,
+    });
+  if (dupe) {
+    // Delivered again when the consent write failed after the message was
+    // stored: applied now, a no-op otherwise.
+    await applyKeyword(dupe.id);
+    return null;
+  }
 
   const contactId = await findOrCreateContact(
     channel.workspaceId,
@@ -491,16 +503,7 @@ export async function storeTelegramUpdate(
       },
     });
     // A STOP or START keyword sets the chat's consent on this bot (#648).
-    await applyChannelOptKeyword({
-      workspaceId: channel.workspaceId,
-      channel: "telegram",
-      channelId: channel.id,
-      contactId,
-      messageId: recorded.messageId,
-      type: update.type,
-      text: update.content,
-      eventAt: update.sentAt ?? new Date(),
-    });
+    await applyKeyword(recorded.messageId);
     // Makes the chat's open missions on this bot judge the reply (#648).
     await recordMissionReply({
       workspaceId: channel.workspaceId,

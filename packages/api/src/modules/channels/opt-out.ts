@@ -7,12 +7,13 @@
  * of the message, not delivery order, with WhatsApp's tie rules.
  */
 import { and, desc, eq, isNotNull, sql } from "@workspace/db";
-import { channelOptOut, conversation } from "@workspace/db/schema";
+import { channelOptOut, conversation, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../audit/service";
 import {
   classifyOptKeyword,
+  consentTimeOf,
   contactOfMessage,
   lockConsentContact,
   normalizeKeyword,
@@ -72,27 +73,42 @@ export async function contactOfChat(
 }
 
 /**
- * Applies a STOP or START keyword from a typed text message; anything else
- * does nothing, and a button, quick-reply or postback tap is never a
- * keyword (as on WhatsApp, #510). Idempotent. Returns the transition that
- * happened, or null.
+ * Applies the STOP or START keyword of a STORED message (its stored text and
+ * consent time, never the delivery's); anything else does nothing, and a
+ * button, quick-reply or postback tap is never a keyword (as on WhatsApp,
+ * #510). Idempotent, so every delivery of the same message calls it: a
+ * provider delivers again when the consent write failed after the message
+ * was stored. Returns the transition that happened, or null.
  */
-export async function applyChannelOptKeyword(
-  input: ConsentTarget & {
-    messageId: string;
-    /** The inbound kind: only `text` can carry a keyword. */
-    type: string;
-    text: string;
-    eventAt: Date;
-  },
+export async function applyStoredChannelKeyword(
+  input: Omit<ConsentTarget, "contactId"> & { messageId: string },
 ): Promise<"opted_out" | "opted_in" | null> {
-  if (input.type !== "text") return null;
-  const kind = classifyOptKeyword(input.text);
+  const [stored] = await db
+    .select({
+      content: message.content,
+      metadata: message.metadata,
+      createdAt: message.createdAt,
+      contactId: conversation.contactId,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        eq(message.id, input.messageId),
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(conversation.channel, input.channel),
+      ),
+    )
+    .limit(1);
+  if (!stored?.contactId || stored.metadata?.type !== "text") return null;
+  const kind = classifyOptKeyword(stored.content);
   if (!kind) return null;
   return recordChannelOptOut({
     ...input,
+    contactId: stored.contactId,
+    eventAt: consentTimeOf(stored),
     optedOut: kind === "opt_out",
-    source: { kind: "keyword", keyword: normalizeKeyword(input.text) },
+    source: { kind: "keyword", keyword: normalizeKeyword(stored.content) },
   });
 }
 
