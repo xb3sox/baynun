@@ -201,10 +201,23 @@ for (const { locale } of MATRIX_LOCALES) {
           name: t("inbox.labels.pickerTitle"),
         });
         await expect(picker).toBeVisible();
-        await tabTo(
-          page,
-          picker.getByRole("button", { name: t("inbox.labels.manage") }),
-        );
+        // Tab goes round the picker, never to an unseen element behind it.
+        const manage = picker.getByRole("button", {
+          name: t("inbox.labels.manage"),
+        });
+        const close = picker.getByRole("button", {
+          name: translator(locale, "common")("close"),
+        });
+        await expect(manage).toBeFocused();
+        for (const [key, stop] of [
+          ["Tab", close],
+          ["Tab", manage],
+          ["Shift+Tab", close],
+          ["Shift+Tab", manage],
+        ] as const) {
+          await page.keyboard.press(key);
+          await expect(stop).toBeFocused();
+        }
         await page.keyboard.press("Escape");
         await expect(picker).toBeHidden();
         await expect(menu).toBeFocused();
