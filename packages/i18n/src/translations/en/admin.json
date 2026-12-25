@@ -309,7 +309,7 @@
     "signals": {
       "activation": "Activation",
       "conversations": "Weekly conversations",
-      "handover": "Handover rate",
+      "handover": "Conversations that needed a person",
       "quota": "Quota use",
       "ownerLogin": "Last owner login",
       "payments": "Failed payments"

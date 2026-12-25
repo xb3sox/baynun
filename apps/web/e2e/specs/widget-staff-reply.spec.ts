@@ -175,7 +175,7 @@ test("a closed chat asks once when the AI answers, and backs off while a person 
   await page.getByRole("button", { name: "Open chat" }).click();
   await sendMessage(page, "hello");
   await expect(
-    page.getByRole("button", { name: "Talk to a person" }),
+    page.getByRole("button", { name: "Ask for a person" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await tick(page, 10 * 60_000);
@@ -206,7 +206,7 @@ async function closedChat(page: Page) {
   await page.getByRole("button", { name: "Open chat" }).click();
   await sendMessage(page, "hello");
   await expect(
-    page.getByRole("button", { name: "Talk to a person" }),
+    page.getByRole("button", { name: "Ask for a person" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   return stub;

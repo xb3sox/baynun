@@ -12,9 +12,9 @@ language.** Grammatical forms of the canonical term (possessives, bare,
 with/without article) are fine; synonyms are not.
 
 The drift guard: `pnpm i18n:check` (`tooling/scripts/src/i18n-check.mjs`, run
-by `pnpm lint`) flags the confusable variants below as warnings in its output.
-It does not fail the build on them yet, so review those warnings on every PR.
-When a banned word names a different concept in one string (e.g. a lead's
+by `pnpm lint`) fails on the confusable variants below, on dialect and on the
+banned English words, in the translations and in the replies written in code
+(`REPLY_FILES` in the script). When a banned word names a different concept in one string (e.g. a lead's
 employer), add that key to `ALLOWED` in the script with a one-line reason.
 
 ## Canonical nouns
@@ -35,11 +35,13 @@ employer), add that key to `ALLOWED` in the script with a one-line reason.
 | lead                          | عميل محتمل         |                                                                                                   |
 | conversation                  | محادثة             | **Never** دردشة (banned).                                                                         |
 | playground                    | ساحة التجربة       |                                                                                                   |
-| widget                        | الويدجت            | ويدجت in flowing text without the article.                                                        |
+| widget                        | الويدجت            | ويدجت in flowing text without the article. **Never** نافذة المحادثة · أداة المحادثة · ودجت.       |
 | channel                       | قناة               | قنوات                                                                                             |
 | knowledge source              | مصدر معرفة         | المصادر · مصادر المعرفة                                                                           |
 | business hours                | ساعات العمل        | دوام acceptable in flowing copy (مواعيد دوامك).                                                   |
-| plan                          | الخطة              |                                                                                                   |
+| plan                          | الخطة              | **Never** باقة. A pack of ready answers (الباقة) is not a plan.                                   |
+| quota                         | الحد               | **Never** حصة.                                                                                    |
+| ask for a person              | طلب موظف           | طُلب موظف once done. **Never** تحويل · تسليم · تصعيد for a conversation.                          |
 | organization                  | — (internal)       | User-facing copy says workspace. "Organization" stays in API/dev docs only.                       |
 
 ## Rules

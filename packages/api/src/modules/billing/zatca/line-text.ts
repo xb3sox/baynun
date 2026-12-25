@@ -33,7 +33,7 @@ export const lineText = (
 ): { ar: string; en: string } => {
   const plan = planId && isPlan(planId) ? PLAN_NAMES[planId] : null;
   const period = interval && isInterval(interval) ? INTERVALS[interval] : null;
-  const ar = plan ? `باقة ${BRAND.nameAr} ${plan.ar}` : BRAND.nameAr;
+  const ar = plan ? `خطة ${BRAND.nameAr} ${plan.ar}` : BRAND.nameAr;
   const en = plan ? `${BRAND.name} ${plan.en} plan` : BRAND.name;
   return period
     ? {

@@ -3,8 +3,10 @@
 // - Fails when a namespace file or a key exists in one locale only.
 //   Plural keys (`<base>_<form>` with a `<base>_other` sibling) compare by base;
 //   each locale must carry its CLDR forms (en: one/other, ar: all six).
-// - Warns (never fails) when an Arabic value uses a banned variant of a glossary term,
-//   unless that key and term are in ALLOWED (a stale ALLOWED entry warns too).
+// - Fails when a value uses a banned variant of a glossary term, or Saudi dialect
+//   (the product speaks formal Arabic, docs/BRAND.md §3), unless that key and term
+//   are in ALLOWED. A stale ALLOWED entry only warns.
+// - Does the same for the fixed replies that live in code (REPLY_FILES).
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,7 +33,117 @@ export const BANNED = [
   { pattern: ar("دردش"), banned: "دردشة", use: "محادثة" },
   { pattern: ar("شرك[ةت]"), banned: "شركة", use: "النشاط التجاري" },
   { pattern: /بدون كود/u, banned: "بدون كود", use: "بدون برمجة" },
-  { pattern: /الذكاء متوقف/u, banned: "الذكاء متوقف", use: "الرد الآلي متوقف" },
+  { pattern: /موظف ذكي/u, banned: "موظف ذكي", use: "وكيل" },
+  {
+    // A whole label. An order badge says the same words: see ALLOWED.
+    pattern: /^طلب جديد$/u,
+    banned: "طلب جديد",
+    use: "طلب موعد جديد",
+  },
+  {
+    pattern: /الذكاء متوقف|(?:استئناف|يديرها|ملخص) الذكاء(?! الاصطناعي)/u,
+    banned: "الذكاء",
+    use: "الردود الآلية / الوكيل",
+  },
+  { pattern: ar("باق[ةت]"), banned: "باقة", use: "الخطة" },
+  { pattern: ar("حص[ةت](?:ك|كم)?(?![ء-ي])"), banned: "حصة", use: "الحد" },
+  { pattern: ar("مساعد(?:ك)?(?![ء-ي])"), banned: "المساعد", use: "الوكيل" },
+  {
+    pattern: ar("ودجت|(?:نافذة|أداة|مربع) (?:ال)?محادثة"),
+    banned: "نافذة المحادثة",
+    use: "الويدجت",
+  },
+  {
+    // A person joining a chat; a lead that "converted" or a currency is not this.
+    pattern:
+      /(?:تحويل|تحويلك|تحويلات|حول(?:ت|ها)?|يحول|[تي]تحول|محولة|تسليم)(?: محادثة| المحادثة)? (?:إلى |ل)(?:ال|أحد )?(?:ي(?![ء-ي])|موظف|فريق|لموظف|لفريق|شخص|دعم|عضاء|أعضاء)/u,
+    banned: "تحويل إلى موظف",
+    use: "طلب موظف",
+  },
+  { pattern: ar("(?:تصعيد|مصعد[ةه])"), banned: "تصعيد", use: "طلب موظف" },
+  {
+    pattern: /بانتظار (?:استلام )?أحد (?:أعضاء )?الفريق/u,
+    banned: "بانتظار أحد الفريق",
+    use: "بانتظار أحد من الفريق",
+  },
+];
+
+/** A whole Arabic word, with an attached و or ف allowed. */
+const word = (words) =>
+  new RegExp(String.raw`(?<![ء-ي])[وف]?(?:${words})(?![ء-ي])`, "u");
+
+const DIALECT_USE = "formal Arabic (docs/BRAND.md §3)";
+
+/**
+ * Saudi dialect. Only words formal Arabic does not use: a word that is also
+ * formal (حق، فيه، وحدة) is listed inside the phrase that makes it dialect.
+ */
+export const DIALECT = [
+  "عشان|علشان|اللي|الحين|للحين|دحين|هذي|لهذي|هذول|كذا|لسا|لسه|شوي|شوية|زي|بس",
+  "وش|ايش|إيش|ليش|شلون|وين|لازم|مو|مب|يبغى|تبغى|أبغى|أبي|يبي|تبي|تبيه|ودك",
+  "[أتين]قدر(?:ون)?|[تيب]+شوف(?:ه|ون)?|[تي]شتغل|[تي]سوي|[تي]صير|تروح|روح|يمشي",
+  "توصلك|توصلهم|يوصلك|جاية|فاضي|حقه|حياك|أبشر|كمل|جاوب|لين|ثاني|غلط",
+  "ب[يت](?:وصل|تواصل|أكد|رد|نرسل)|[تي]ن(?:ربط|حذف|رسل|عاد|فحص|حسب)|ان(?:ربط|حذف)ت",
+  // "كل ما فيه" and "لا يوجد ما يمكن" are formal: there ما means "what".
+  "(?<!(?:كل|يوجد) )ما (?:فيه|عندك|عندنا|عاد|عادت|راح|قدرنا|لقينا|لقى|وصل|وصلتهم|توصل|تنفحص|جاها|يمكن|رجع|نعرض|بدأ|تحددت|يعرف|يحتاج|تحفظ|يشبه|يستقبل)",
+  "ما تم حجز|الخاص فيك|(?:مرة|صفحة|عمل) وحدة|راح [أتين][ء-ي]+",
+].map((words) => ({
+  pattern: word(words),
+  banned: "dialect",
+  use: DIALECT_USE,
+}));
+
+/** Banned English: BRAND.md §6 "ask for a person" and "waiting for a teammate". */
+export const BANNED_EN = [
+  {
+    pattern: /\bhand(?:s|ed|ing)?[- ]?(?:off|over)s?\b|\bescalat/i,
+    banned: "handoff",
+    use: "ask for a person",
+  },
+  {
+    pattern: /\bwaiting (?:for|on) (?:a )?human\b/i,
+    banned: "waiting for human",
+    use: "waiting for a teammate",
+  },
+  { pattern: /\bAI employee/i, banned: "AI employee", use: "AI agent" },
+];
+
+/** Code files whose Arabic strings customers hear or read as they are. */
+export const REPLY_FILES = [
+  "apps/web/widget/src/i18n.ts",
+  "packages/api/src/modules/billing/zatca/line-text.ts",
+  "packages/api/src/modules/channels/telegram/service.ts",
+  "packages/api/src/modules/voice/campaigns.ts",
+  "packages/api/src/modules/voice/recording.ts",
+  "packages/api/src/modules/voice/service.ts",
+  "packages/api/src/modules/voice/transfer.ts",
+  "packages/shared/src/constants/agent-templates.ts",
+];
+
+/** What a customer types in a sample chat stays in dialect (BRAND.md §3). */
+const CUSTOMER_WORDS = {
+  "ar/agents.json": ["agents.pgSuggest3"],
+  "ar/marketing.json": [
+    "landing.booking.message.ask",
+    "landing.inbox.rows.lama.text",
+    "landing.inbox.rows.sara.text",
+    "landing.picture.rows.appointment.message",
+    "landing.picture.rows.waiting.message",
+    "landing.steps.chat.person",
+    "landing.steps.chat.reason",
+  ],
+  "ar/organization.json": ["ch.simTextPh"],
+};
+
+/** The Ramadan and Eid pack is a set of ready answers, not a plan. */
+const CONTENT_PACK_KEYS = [
+  "added",
+  "adding",
+  "description",
+  "failed",
+  "fieldRequired",
+  "submit",
+  "tooLong",
 ];
 
 /**
@@ -52,6 +164,26 @@ export const ALLOWED = [
     reason:
       "Baynun's own registered company (CR, VAT), not the customer's business",
   },
+  {
+    file: "ar/dashboard.json",
+    key: "channels.events.event.order_created.title",
+    banned: "طلب جديد",
+    reason: "A store order, not an appointment request",
+  },
+  ...CONTENT_PACK_KEYS.map((key) => ({
+    file: "ar/dashboard.json",
+    key: `agents.create.pack.${key}`,
+    banned: "باقة",
+    reason: "A pack of ready answers, not a plan",
+  })),
+  ...Object.entries(CUSTOMER_WORDS).flatMap(([file, keys]) =>
+    keys.map((key) => ({
+      file,
+      key,
+      banned: "dialect",
+      reason: "What a customer types in a sample chat",
+    })),
+  ),
 ];
 
 /**
@@ -117,10 +249,31 @@ function* entries(tree, prefix = "") {
   }
 }
 
-/** Banned glossary variants used in a string (diacritics and tatweel ignored). */
-export function findBanned(text) {
-  const plain = text.replace(/[ـً-ْ]/gu, "");
-  return BANNED.filter((rule) => rule.pattern.test(plain));
+/**
+ * Banned variants used in a string (diacritics, tatweel and {{placeholders}}
+ * ignored).
+ */
+export function findBanned(text, locale = "ar") {
+  const plain = text.replace(/\{\{\w+\}\}|[\u0640\u064B-\u0652]/gu, "");
+  const rules = locale === "ar" ? [...BANNED, ...DIALECT] : BANNED_EN;
+  return rules.flatMap((rule) => {
+    const found = rule.pattern.exec(plain)?.[0].trim();
+    return found ? [{ ...rule, found }] : [];
+  });
+}
+
+const complaint = (where, { banned, found, use }) =>
+  `${where}: uses "${banned}" (${found}), use "${use}"`;
+
+/** Banned variants in the Arabic lines of code files, given as `{ path: text }`. */
+export function checkReplies(files) {
+  return Object.entries(files).flatMap(([path, text]) =>
+    text
+      .split("\n")
+      .flatMap((line, index) =>
+        findBanned(line).map((rule) => complaint(`${path}:${index + 1}`, rule)),
+      ),
+  );
 }
 
 /** Identifies one allowlisted (file, key, banned term) exception. */
@@ -128,8 +281,8 @@ const exception = (file, key, banned) => `${file} "${key}" ${banned}`;
 
 /**
  * Compares locales given as `{ [locale]: { [namespace]: tree } }`.
- * Returns `errors` (missing files/keys) and `warnings` (banned terms in ar,
- * minus `allowlist` exceptions, plus stale exceptions).
+ * Returns `errors` (missing files/keys, and banned terms that `allowlist` does
+ * not name) and `warnings` (stale exceptions).
  */
 export function check(trees, allowlist = ALLOWED) {
   const errors = [];
@@ -144,15 +297,12 @@ export function check(trees, allowlist = ALLOWED) {
   );
 
   for (const ns of [...namespaces].sort()) {
-    if (trees.ar?.[ns])
-      for (const [key, value] of entries(trees.ar[ns]))
-        for (const rule of findBanned(value)) {
-          const id = exception(`ar/${ns}.json`, key, rule.banned);
+    for (const locale of Object.keys(trees))
+      for (const [key, value] of entries(trees[locale][ns] ?? {}))
+        for (const rule of findBanned(value, locale)) {
+          const id = exception(`${locale}/${ns}.json`, key, rule.banned);
           if (allowed.has(id)) used.add(id);
-          else
-            warnings.push(
-              `ar/${ns}.json "${key}": uses "${rule.banned}", glossary term is "${rule.use}"`,
-            );
+          else errors.push(complaint(`${locale}/${ns}.json "${key}"`, rule));
         }
 
     const missingIn = Object.keys(trees).filter((l) => !(ns in trees[l]));
@@ -224,11 +374,18 @@ export function load(root = ROOT, locales = LOCALES) {
   );
 }
 
+/** Reads the REPLY_FILES. */
+export const loadReplies = (root = ROOT) =>
+  Object.fromEntries(
+    REPLY_FILES.map((path) => [path, readFileSync(join(root, path), "utf8")]),
+  );
+
 if (
   process.argv[1] &&
   fileURLToPath(import.meta.url) === resolve(process.argv[1])
 ) {
   const { errors, warnings } = check(load());
+  errors.push(...checkReplies(loadReplies()));
   for (const w of warnings) console.warn(`warning: ${w}`);
   for (const e of errors) console.error(`error: ${e}`);
   if (errors.length) {

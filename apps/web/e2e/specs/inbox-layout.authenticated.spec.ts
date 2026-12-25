@@ -608,7 +608,7 @@ test("while rows keep their place, the list says who waits and who left", async 
       .getByRole("link");
     await expect(rows).toHaveCount(4, { timeout: 20_000 });
     const omar = page.locator(`[data-conversation-id="${waiting}"]`);
-    await expect(omar).toContainText("Waiting for human");
+    await expect(omar).toContainText("Waiting for a teammate");
     const first = await rows.first().boundingBox();
 
     await postInbox(page, id, `conversations/${waiting}/resolve`, {}, 200);
@@ -618,7 +618,7 @@ test("while rows keep their place, the list says who waits and who left", async 
     // No row moved, and the closed conversation does not claim to wait.
     expect(await rows.first().boundingBox()).toEqual(first);
     await expect(omar).toContainText("Moved from here");
-    await expect(omar).not.toContainText("Waiting for human");
+    await expect(omar).not.toContainText("Waiting for a teammate");
     // The notice covers no row.
     const box = (await notice.boundingBox())!;
     for (const row of await rows.all()) {
@@ -798,7 +798,7 @@ test("an empty waiting view says when customers appear there", async ({
 }) => {
   await withWorkspace(page, "empty", async ({ routes }) => {
     await page.goto(localized(routes.inbox.index));
-    await page.getByRole("button", { name: /^Waiting for human/ }).click();
+    await page.getByRole("button", { name: /^Waiting for a teammate/ }).click();
     await expect(page.getByText("Nothing waiting for you")).toBeVisible();
   });
 });

@@ -16,3 +16,8 @@ pre-commit:
       glob:
         - "packages/i18n/src/translations/**/*.json"
         - "tooling/scripts/src/i18n-check*.mjs"
+        - "apps/web/widget/src/i18n.ts"
+        - "packages/api/src/modules/billing/zatca/line-text.ts"
+        - "packages/api/src/modules/channels/telegram/service.ts"
+        - "packages/api/src/modules/voice/*.ts"
+        - "packages/shared/src/constants/agent-templates.ts"

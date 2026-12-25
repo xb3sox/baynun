@@ -33,7 +33,7 @@ const PROMPTS = {
     connecting: "لحظة من فضلك، أحوّلك الآن لأحد الموظفين.",
     voicemail:
       "للأسف لا أحد متاح الآن. اترك رسالتك بعد هذه الرسالة وسنعاود الاتصال بك.",
-    thanks: "وصلت رسالتك، وسنتصل بك قريباً. مع السلامة.",
+    thanks: "وصلت رسالتك، وسنتصل بك. مع السلامة.",
   },
   en: {
     connecting: "One moment please, I'm connecting you to a team member.",

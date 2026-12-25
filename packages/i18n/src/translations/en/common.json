@@ -138,6 +138,7 @@
   "unban": "Unban",
   "impersonate": "Impersonate",
   "impersonating": "Impersonating",
+  "impersonatingEnd": "End",
   "user": "User",
   "member": "Member",
   "admin": "Admin",
@@ -320,7 +321,7 @@
     "unauthorized": "Sign in to continue.",
     "forbidden": "You don’t have permission to do this.",
     "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
-    "assistantNotConfigured": "The assistant isn’t connected to an AI model yet.",
+    "assistantNotConfigured": "The agent isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {
       "image": "Please select an image file.",
@@ -343,15 +344,15 @@
     "unknownStatus": "status not available yet"
   },
   "chatTurn": {
-    "timedOut": "The assistant took too long to reply. Please send your message again.",
+    "timedOut": "The agent took too long to reply. Please send your message again.",
     "quotaReached": "Sorry, we can't reply automatically right now. Please try again later.",
     "webSources": "Sources:"
   },
   "handoff": {
-    "teammateWillReply": "Thanks! A teammate will reply here shortly.",
-    "connecting": "Connecting you with a human support agent. Our team has received your conversation history.",
-    "offlineEmail": "Our support team is currently offline. We have queued your request and will follow up via email as soon as an agent is available.",
-    "offlineQueued": "Our support team is currently offline. Your request has been queued for the next available agent."
+    "teammateWillReply": "Thanks. A teammate will reply here.",
+    "connecting": "A person was requested. Our team has received your conversation history.",
+    "offlineEmail": "Our team is currently offline. We have your request and will follow up by email.",
+    "offlineQueued": "Our team is currently offline. We have your request and a teammate will reply here."
   },
   "leads": "Leads",
   "appointments": "Appointments",
@@ -624,9 +625,9 @@
     "PENDING": "Pending",
     "FAILED": "Failed",
     "OPEN": "Open",
-    "AI_HANDLING": "AI handling",
-    "ESCALATED": "Escalated",
-    "HUMAN_HANDLING": "Human handling",
+    "AI_HANDLING": "Agent is answering",
+    "ESCALATED": "Waiting for a teammate",
+    "HUMAN_HANDLING": "A teammate is answering",
     "WAITING": "Waiting on customer",
     "RESOLVED": "Resolved",
     "NEW": "New",
@@ -634,7 +635,7 @@
     "CONTACTED": "Contacted",
     "CONVERTED": "Converted",
     "LOST": "Lost",
-    "REQUESTED": "Requested",
+    "REQUESTED": "New appointment request",
     "CONFIRMED": "Confirmed",
     "REJECTED": "Rejected",
     "CANCELLED": "Cancelled",
@@ -711,12 +712,12 @@
     "trialEndsOne": "Your trial ends in 1 day — upgrade to continue",
     "trialEndsFew": "Your trial ends in {{days}} days — upgrade to continue",
     "trialEndsMany": "Your trial ends in {{days}} days — upgrade to continue",
-    "quotaTitle": "{{pct}}% of your message quota used"
+    "quotaTitle": "{{pct}}% of your message limit used"
   },
   "notif": {
     "title": "Notifications",
     "markAllRead": "Mark all as read",
-    "empty": "No new notifications — escalations and new leads will appear here",
+    "empty": "No new notifications. Requests for a person and new leads will appear here.",
     "a11yBell": "Notifications",
     "a11yBellUnread": "Notifications — {{count}} unread"
   },
@@ -784,10 +785,10 @@
       "dropped": "Conversations fell from {{previous}} to {{count}} this week"
     },
     "handover": {
-      "tooFew": "Too few conversations to rate handovers",
-      "ok": "{{percent}}% of conversations handed to a person",
-      "elevated": "{{percent}}% of conversations handed to a person",
-      "high": "{{percent}}% of conversations handed to a person"
+      "tooFew": "Too few conversations to rate how many needed a person",
+      "ok": "{{percent}}% of conversations needed a person",
+      "elevated": "{{percent}}% of conversations needed a person",
+      "high": "{{percent}}% of conversations needed a person"
     },
     "quota": {
       "noLimit": "No monthly AI quota",

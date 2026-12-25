@@ -365,7 +365,7 @@
     "emailPartial": "Awaiting send provider",
     "emailSandboxBanner": "Outbound email needs a mail provider (Resend) — replies are currently logged in sandbox, not actually sent.",
     "emailHowTitle": "How it works",
-    "emailHow": "A new email opens a conversation titled with its subject; a reply to a previous email continues the same thread. The agent answers automatically, and escalation to your team works as usual.",
+    "emailHow": "A new email opens a conversation titled with its subject; a reply to a previous email continues the same thread. The agent answers automatically, and customers can ask for a person as usual.",
     "emailRoutingNote": "Single-workspace deployments route inbound email to your workspace automatically; multi-workspace deployments register a mailbox per workspace."
   },
   "st": {
@@ -478,10 +478,10 @@
         "delete": "Knowledge source deleted"
       },
       "conversation": {
-        "escalate": "Conversation escalated",
+        "escalate": "Person requested",
         "assign": "Conversation assigned",
         "takeover": "Conversation taken over",
-        "resume_ai": "AI replies resumed",
+        "resume_ai": "Automatic replies resumed",
         "resolve": "Conversation resolved"
       },
       "lead": {
@@ -549,7 +549,7 @@
       "success": "Team created"
     },
     "empty": "No teams yet.",
-    "emptyAdminHint": "Create a team, add members and choose it for handoffs.",
+    "emptyAdminHint": "Create a team, add members and choose it for requests for a person.",
     "emptyMemberHint": "Ask a workspace owner or admin to create teams.",
     "members": "Members",
     "noMembers": "No members yet.",
@@ -583,13 +583,13 @@
       "saved": "Capacity saved"
     },
     "routing": {
-      "title": "AI handoff routing",
-      "description": "Handoffs go to members of the agent’s team.",
+      "title": "Who receives requests for a person",
+      "description": "Conversations where a person is requested go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
-      "teamLabel": "Handoff team for {{agent}}",
+      "teamLabel": "Receiving team for {{agent}}",
       "none": "No team",
-      "saved": "Handoff team saved",
+      "saved": "Receiving team saved",
       "noAgents": "No AI agents yet."
     },
     "retry": "Retry"
