@@ -69,8 +69,6 @@
   );
   --color-warning-tint: var(--warning-tint);
   --color-panel-edge: var(--panel-edge);
-  --color-glow: var(--glow);
-  --color-glow-foreground: var(--glow-foreground);
 
   /* Every size is the one radius. */
   --radius-md: var(--radius);
@@ -163,7 +161,7 @@
   line-height: 1.7;
 }
 @utility type-body {
-  font-size: 1.0625rem;
+  font-size: var(--text-body);
   line-height: 1.7;
 }
 /* App: a conversation or list title, and a chat message. */

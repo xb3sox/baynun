@@ -11,7 +11,7 @@ const links = [
   {
     label: "marketing:landing.footer.product",
     items: [
-      { title: "marketing:nav.how", href: `${pathsConfig.index}#how-it-works` },
+      { title: "marketing:nav.how", href: `${pathsConfig.index}#how` },
       { title: "marketing:nav.pricing", href: pathsConfig.marketing.pricing },
       { title: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
       { title: "docs.label", href: pathsConfig.marketing.docs.index },
@@ -80,22 +80,22 @@ export const FooterNavigation = () => {
         <nav
           key={link.label}
           aria-label={t(link.label)}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-2"
         >
           <h2 className="text-foreground text-sm font-semibold">
             {t(link.label)}
           </h2>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col">
             {link.items.map((item) => (
               <li key={item.title} className="text-sm">
                 {"component" in item ? (
-                  <item.component className="text-muted-foreground hover:text-foreground inline-flex min-h-7 cursor-pointer items-center text-start transition-colors">
+                  <item.component className="text-muted-foreground hover:text-foreground inline-flex min-h-11 cursor-pointer items-center text-start transition-colors">
                     {t(item.title)}
                   </item.component>
                 ) : (
                   <TurboLink
                     href={item.href}
-                    className="text-muted-foreground hover:text-foreground inline-flex min-h-7 items-center transition-colors"
+                    className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center transition-colors"
                   >
                     {t(item.title)}
                   </TurboLink>
