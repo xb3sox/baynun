@@ -130,7 +130,10 @@ export const undoMemberOverLimit = async ({
         ),
       )
       .limit(1);
-    if (earlier) return true;
+    if (earlier) {
+      await recountTeams(tx, organizationId);
+      return true;
+    }
 
     const teams = tx
       .select({ id: team.id })
