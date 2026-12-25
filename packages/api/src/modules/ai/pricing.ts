@@ -12,6 +12,7 @@ export interface ModelPrice {
   outputUsd: number;
 }
 
+export const OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1";
 export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
 
 /**
@@ -33,6 +34,16 @@ const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
   "google:gemini-3.5-flash-lite": { inputUsd: 0.3, outputUsd: 2.5 },
   "deterministic-test": { inputUsd: 0.15, outputUsd: 0.6 },
 };
+
+/** Models OpenAI switched off (or will, on 14 January 2027): issue #136. */
+const RETIRED_CHAT_MODELS: ReadonlySet<string> = new Set([
+  "gpt-4.1-nano",
+  "gpt-4o-mini",
+  "gpt-4o",
+]);
+
+export const isRetiredChatModel = (model: string): boolean =>
+  RETIRED_CHAT_MODELS.has(canonicalChatModelId(model));
 
 export function builtInModelPrice(model: string): ModelPrice | undefined {
   const id = canonicalChatModelId(model);

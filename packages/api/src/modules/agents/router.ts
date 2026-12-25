@@ -60,6 +60,7 @@ import {
   planDefaultChatModel,
 } from "../ai/model-catalog";
 import { canonicalChatModelId } from "../ai/model-id";
+import { isRetiredChatModel } from "../ai/pricing";
 import {
   aiConfig,
   isChatLive,
@@ -1433,8 +1434,11 @@ export const agentsRouter = new Hono()
           message: "Agent version not found",
         });
       }
+      // A retired model cannot come back: the platform's answers instead.
+      const isRetired = isRetiredChatModel(target.modelName);
       if (
         scope === "all" &&
+        !isRetired &&
         target.modelName !== (await latestAgentModelName(found.id))
       ) {
         const { plan } = await resolveWorkspaceEntitlements(workspaceId);
@@ -1468,7 +1472,10 @@ export const agentsRouter = new Hono()
             versionNumber: (latest?.versionNumber ?? 0) + 1,
             systemPrompt: base.systemPrompt,
             modelProvider: base.modelProvider,
-            modelName: base.modelName,
+            modelName:
+              scope === "all" && isRetired
+                ? aiConfig.chatModel
+                : base.modelName,
             temperature: base.temperature,
             maxTokens: base.maxTokens,
             refusalPhrase: base.refusalPhrase,

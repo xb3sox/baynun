@@ -385,13 +385,46 @@ describe("validateProductionConfig", () => {
     });
 
     it("accepts a built-in or operator-priced model", () => {
-      expect(names(withValue({ AI_CHAT_MODEL: "gpt-4o" }))).toEqual([]);
+      expect(names(withValue({ AI_CHAT_MODEL: "gpt-5.6-luna" }))).toEqual([]);
       expect(
         names(
           withValue({
             AI_CHAT_MODEL: "qwen3:8b",
-            AI_UTILITY_MODEL: "gpt-4.1-nano",
+            AI_UTILITY_MODEL: "gpt-5.6-luna",
             AI_MODEL_PRICES: "qwen3:8b=0.05/0.2",
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it("refuses a model OpenAI has retired, on OpenAI's own endpoint", () => {
+      for (const name of [
+        "AI_CHAT_MODEL",
+        "AI_UTILITY_MODEL",
+        "AI_CASCADE_MODEL",
+      ]) {
+        for (const model of [
+          "gpt-4o",
+          "gpt-4o-mini",
+          "gpt-4.1-nano",
+          "openai:gpt-4o-mini",
+        ]) {
+          expect(names(withValue({ [name]: model }))).toEqual([name]);
+        }
+      }
+      expect(
+        names(
+          withValue({
+            AI_CHAT_MODEL: "gpt-4o",
+            AI_BASE_URL: "https://api.openai.com/v1/",
+          }),
+        ),
+      ).toEqual(["AI_CHAT_MODEL"]);
+      expect(
+        names(
+          withValue({
+            AI_CHAT_MODEL: "gpt-4o",
+            AI_BASE_URL: "https://gateway.example.com/v1",
           }),
         ),
       ).toEqual([]);

@@ -17,6 +17,7 @@ import {
   turnsThinkingOff,
 } from "./model-id";
 import {
+  OPENAI_DEFAULT_BASE_URL,
   builtInModelPrice,
   DEFAULT_CHAT_MODEL,
   parseModelPrices,
@@ -45,7 +46,7 @@ export { DEFAULT_CHAT_MODEL } from "./pricing";
  */
 export type AiProviderMode = "openai" | "offline" | "unconfigured";
 
-export const OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1";
+export { OPENAI_DEFAULT_BASE_URL };
 export const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
 /** The model id the offline deterministic embedder reports. */
 export const OFFLINE_EMBEDDING_MODEL = "deterministic-test-1536";
