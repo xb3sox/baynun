@@ -785,10 +785,10 @@
       "dropped": "Conversations fell from {{previous}} to {{count}} this week"
     },
     "handover": {
-      "tooFew": "Too few conversations to rate how many needed a person",
-      "ok": "{{percent}}% of conversations needed a person",
-      "elevated": "{{percent}}% of conversations needed a person",
-      "high": "{{percent}}% of conversations needed a person"
+      "tooFew": "Too few conversations to rate how many were passed on to the team",
+      "ok": "{{percent}}% of conversations were passed on to the team",
+      "elevated": "{{percent}}% of conversations were passed on to the team",
+      "high": "{{percent}}% of conversations were passed on to the team"
     },
     "quota": {
       "noLimit": "No monthly AI limit",

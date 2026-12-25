@@ -4431,7 +4431,7 @@
     "doneLabel": "Done",
     "stepDoneSr": " — completed",
     "lockedNote": "This step requires an admin",
-    "allDoneTitle": "Nice work — setup complete",
+    "allDoneTitle": "Setup complete",
     "allDoneDesc": "Your AI agent is ready to serve your customers. Follow its performance from the dashboard.",
     "allDoneDismiss": "Hide this card"
   },
