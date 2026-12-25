@@ -224,9 +224,10 @@ describe("translation namespaces shipped per segment", () => {
           join(SRC, "modules/agents/components", file + ".tsx"),
           "utf8",
         );
-        for (const match of source.matchAll(/\bt\(["`']agents\.([\w.]+)/g)) {
+        // Every dotted key, whatever its group: only `agents` is shipped.
+        for (const match of source.matchAll(/\bt\(\s*["`'](\w+\.[\w.]+)/g)) {
           const path = match[1]?.replace(/\.$/, "");
-          if (path) expect(labels).toHaveProperty(path);
+          if (path) expect(resources[locale]?.dashboard).toHaveProperty(path);
         }
       }
     },

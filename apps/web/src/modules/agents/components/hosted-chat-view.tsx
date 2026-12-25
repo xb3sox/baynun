@@ -14,6 +14,7 @@ import { flushSync } from "react-dom";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardDescription, CardHeader } from "@workspace/ui-web/card";
@@ -35,12 +36,14 @@ import {
   MessageScrollerViewport,
 } from "@workspace/ui-web/message-scroller";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 
 import { pathsConfig } from "~/config/paths";
 
 import { withDeadline } from "../../../../widget/src/deadline";
 import { isIdentityMismatch } from "../../../../widget/src/identity";
 import {
+  citationLabel,
   createLatestGate,
   createRetryTarget,
   createWriteClock,
@@ -684,7 +687,11 @@ function HostedChatSession({
 
   return (
     <div
-      className="flex h-dvh min-h-[22rem] w-full flex-col"
+      className={cn(
+        "flex w-full flex-col",
+        // The form is taller than a phone: the page scrolls, not the chat.
+        needsPreChat ? "min-h-dvh" : "h-dvh min-h-[22rem]",
+      )}
       style={readBrandTheme(agent.branding?.primaryColor)}
     >
       {/* Slim full-width bar: the business, then the chat fills the page. */}
@@ -780,7 +787,10 @@ function HostedChatSession({
         ) : null}
       </header>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-3 pb-3 sm:px-6">
+      <div
+        data-slot="hosted-chat-body"
+        className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-3 pb-3 sm:px-6"
+      >
         <div
           role="status"
           hidden={handling !== "waiting" && handling !== "human"}
@@ -933,37 +943,27 @@ function HostedChatSession({
                                       const isSelected =
                                         selectedCitation?.id === src.id;
                                       return (
-                                        <Button
+                                        <SourcePill
                                           key={src.id}
-                                          type="button"
-                                          size="xs"
-                                          data-slot="source-chip"
-                                          // The Mirsal source pill (#271): a
-                                          // book, then [n] and the name.
-                                          className="max-w-full rounded-full"
-                                          aria-pressed={isSelected}
-                                          variant={
-                                            isSelected ? "default" : "outline"
+                                          name={
+                                            src.sourceName ??
+                                            t("agents.citationsHeading")
                                           }
+                                          aria-label={citationLabel(
+                                            src,
+                                            (page) =>
+                                              t("agents.hostedCitationPage", {
+                                                page,
+                                              }),
+                                            t("agents.citationsHeading"),
+                                          )}
+                                          aria-pressed={isSelected}
                                           onClick={() =>
                                             setSelectedCitation(
                                               isSelected ? null : src,
                                             )
                                           }
-                                        >
-                                          <Icons.BookOpen aria-hidden />
-                                          <bdi className="tabular-nums">{`[${src.citationIndex}]`}</bdi>
-                                          <bdi className="truncate">
-                                            {src.sourceName ?? ""}
-                                          </bdi>
-                                          {src.pageNumber ? (
-                                            <span className="opacity-80">
-                                              {t("agents.hostedCitationPage", {
-                                                page: src.pageNumber,
-                                              })}
-                                            </span>
-                                          ) : null}
-                                        </Button>
+                                        />
                                       );
                                     })}
                                   </div>

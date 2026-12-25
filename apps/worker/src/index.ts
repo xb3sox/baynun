@@ -14,6 +14,7 @@ import {
 } from "@workspace/api/conversation-analysis";
 import { deleteExpiredDemoBots } from "@workspace/api/demo-retention";
 import { sweepEmailOutbox } from "@workspace/api/email-outbox";
+import { sweepHandoffEmails } from "@workspace/api/handoff-emails";
 import { runHealthDigestPass } from "@workspace/api/health-digest";
 import {
   AUTOMATION_BATCH_SIZE,
@@ -77,6 +78,7 @@ import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-o
 import type { ReconcileResult } from "@workspace/api/billing-reconcile";
 import type { WinBackPassResult } from "@workspace/api/billing-win-back";
 import type { AnalysisPassResult } from "@workspace/api/conversation-analysis";
+import type { HandoffEmailDependencies } from "@workspace/api/handoff-emails";
 import type { HealthDigestPassResult } from "@workspace/api/health-digest";
 import type { AutomationPassOptions } from "@workspace/api/inbox-automation";
 import type { SlaSweepOptions } from "@workspace/api/inbox-sla";
@@ -106,6 +108,8 @@ const DEFAULT_MEMORY_CHECK_INTERVAL_MS = 5_000;
 const DEFAULT_OUTBOX_SWEEP_INTERVAL_MS = 60_000;
 /** One appointment notice email pass (a small batch of due emails) this often. */
 const DEFAULT_NOTICE_EMAIL_INTERVAL_MS = 15_000;
+/** One pass over the handoffs nobody answered (a small batch) this often. */
+const DEFAULT_HANDOFF_EMAIL_INTERVAL_MS = 30_000;
 /** One outbound webhook pass (a small batch of due deliveries) this often. */
 const DEFAULT_WEBHOOK_INTERVAL_MS = 5_000;
 /** One Telegram outbox sweep (replies no push is left to send) this often. */
@@ -408,6 +412,9 @@ export interface WorkerLoopOptions {
   outboxSweepIntervalMs?: number;
   noticeEmailIntervalMs?: number;
   noticeEmailDeps?: NoticeEmailDependencies;
+  handoffEmailIntervalMs?: number;
+  /** Null turns the "a customer is waiting" emails off (tests). */
+  handoffEmailDeps?: HandoffEmailDependencies | null;
   webhookIntervalMs?: number;
   webhookDeps?: WebhookDeliveryDeps;
   telegramOutboxIntervalMs?: number;
@@ -580,6 +587,7 @@ export async function startWorkerLoop(
         start("source-schedule", runSourceScheduleLoop),
         start("retention", runRetentionSweepLoop),
         start("sla", runSlaSweepLoop),
+        start("handoff-emails", runHandoffEmailLoop),
         start("campaigns", runCampaignLoop),
         start("missions", runMissionLoop),
         start("voice-campaigns", runVoiceCampaignLoop),
@@ -1226,8 +1234,9 @@ export async function runSourceScheduleLoop(
  * conversations past their workspace's retention window, stored files
  * first, then waitlist entries unconfirmed after 30 days (#582), demo bots
  * unclaimed after 14 days (#580) and audit exports past their period (#996).
- * A full batch runs the next pass at once. Several worker instances may run
- * it: conversations are locked with SKIP LOCKED.
+ * A full batch, or one with conversations held by an erase or a merge, runs
+ * the next pass at once; the held ones wait for the next interval. Several
+ * worker instances may run it: conversations are locked with SKIP LOCKED.
  */
 export async function runRetentionSweepLoop(
   options: WorkerLoopOptions,
@@ -1261,22 +1270,28 @@ export async function runRetentionSweepLoop(
   ];
   let deleted = 0;
   let iterations = 0;
+  let except: string[] = [];
 
   while (!options.signal?.aborted) {
     iterations += 1;
     options.pass?.begin();
-    let fullBatch = false;
+    let hasMore = false;
     try {
-      const result = await sweepExpiredConversations({
+      const { held, ...result } = await sweepExpiredConversations({
         ...options.retentionDeps,
+        except,
         workspaceId: options.workspaceId,
         signal: options.signal,
       });
       deleted += result.deleted;
-      fullBatch = result.deleted >= batchSize;
+      except.push(...held);
+      hasMore = result.deleted >= batchSize || held.length > 0;
       if (result.deleted + result.skipped > 0) {
         // Counts only: no ids or content.
-        logger.info(result, "Conversation retention pass");
+        logger.info(
+          { ...result, held: held.length },
+          "Conversation retention pass",
+        );
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Conversation retention failed");
@@ -1298,7 +1313,10 @@ export async function runRetentionSweepLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitForNextPass(intervalMs, options);
+    if (!hasMore) {
+      except = [];
+      await waitForNextPass(intervalMs, options);
+    }
   }
 
   return deleted;
@@ -1602,6 +1620,49 @@ export async function runMailboxPushLoop(
   }
 
   return renewed;
+}
+
+/**
+ * "A customer is waiting" emails (issue #1050): each pass emails the team of
+ * every handoff no person answered in time, once per handoff. Several worker
+ * instances may run it: every handoff is claimed before it is emailed.
+ */
+export async function runHandoffEmailLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const deps = options.handoffEmailDeps;
+  if (deps === null) return 0;
+  const intervalMs =
+    options.handoffEmailIntervalMs ?? DEFAULT_HANDOFF_EMAIL_INTERVAL_MS;
+  let sent = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    options.pass?.begin();
+    try {
+      const result = await sweepHandoffEmails(
+        { workspaceId: options.workspaceId },
+        deps,
+      );
+      sent += result.sent;
+      if (result.sent + result.failed + result.skipped > 0) {
+        // Counts only: no ids or addresses.
+        logger.info(result, "Handoff emails processed");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Handoff email pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitForNextPass(intervalMs, options);
+  }
+
+  return sent;
 }
 
 /**

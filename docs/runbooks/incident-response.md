@@ -52,7 +52,7 @@ from G24, not in this repo):
 
 | Step | Who                               | When                                                                                                                   |
 | ---- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                                                       |
+| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G29 alerts or by support (S1)                                                                       |
 | 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                                                      |
 | 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund                                          |
 | 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible                                          |
@@ -64,7 +64,7 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
 
 1. **Acknowledge** the alert; open the incident channel; name the incident
    lead and comms; set a first severity.
-2. **Confirm from outside** (the public checks the G9 monitors use):
+2. **Confirm from outside** (the public checks the G9 and G29 monitors use):
 
    ```bash
    DOMAIN=<domain>
