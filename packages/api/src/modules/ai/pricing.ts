@@ -12,20 +12,19 @@ export interface ModelPrice {
   outputUsd: number;
 }
 
-export const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
+export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
 
 /**
  * Built-in prices, USD per 1M tokens, by canonical model id (model-id.ts).
  * Self-hosted (`compat:`) models have none: the operator prices them.
  */
 const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
-  "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
-  // Retired by OpenAI; kept so stored usage stays priced.
-  "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
-  // Issue #610: OpenAI's smallest GA chat model, the default cascade model.
-  "gpt-5.6-luna": { inputUsd: 0.2, outputUsd: 1.2 },
-  // OpenAI's named replacement for gpt-4o-mini, off from 14 January 2027.
   "gpt-6-luna": { inputUsd: 0.1, outputUsd: 0.5 },
+  "gpt-5.6-luna": { inputUsd: 0.2, outputUsd: 1.2 },
+  // Retired by OpenAI (the gpt-4o pair on 14 January 2027): never offered,
+  // kept so stored usage stays priced (issue #136).
+  "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
+  "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
   "gpt-4o": { inputUsd: 2.5, outputUsd: 10.0 },
   // Issue #534: list prices of the other providers' catalog models.
   // Claude Haiku 5.5: prompts over 100K tokens cost $0.50 / $2.50.

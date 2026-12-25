@@ -276,7 +276,7 @@ export const seedEmailDraft = async ({
     return id;
   });
 
-/** Starter, monthly (`@workspace/billing` config): the plan gpt-4o needs. */
+/** Starter, monthly (`@workspace/billing` config). */
 const PREMIUM_MONTHLY_VARIANT = "starter-month-sar";
 
 /**
@@ -307,6 +307,14 @@ export const seedPremiumSandboxInvoice = async (workspaceId: string) =>
 export const removeBillingCustomer = async (workspaceId: string) =>
   withSql(async (sql) => {
     await sql`delete from customer where reference_id = ${workspaceId}`;
+  });
+
+/** Saves `model` on every version of the agent, as an older release did. */
+export const setAgentModel = async (agentId: string, model: string) =>
+  withSql(async (sql) => {
+    await sql`
+      update agent_version set model_name = ${model}
+      where agent_id = ${agentId}`;
   });
 
 /** The model and credits each Playground reply recorded, oldest first. */

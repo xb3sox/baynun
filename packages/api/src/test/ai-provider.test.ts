@@ -115,8 +115,8 @@ describe("resolveAiConfig", () => {
       baseURL: OPENAI_DEFAULT_BASE_URL,
       compatibleEndpoint: false,
       chatProvider: "offline",
-      chatModel: "gpt-4o-mini",
-      utilityModel: "gpt-4o-mini",
+      chatModel: "gpt-6-luna",
+      utilityModel: "gpt-6-luna",
       embeddingProvider: "offline",
       embeddingModel: "text-embedding-3-small",
       embeddingDimensions: 1536,
@@ -329,7 +329,7 @@ describe("resolveChatModel", () => {
   it("keeps a stored OpenAI model on OpenAI until a platform model is pinned", () => {
     const openai = resolveAiConfig({ OPENAI_API_KEY: "k" });
     expect(resolveChatModel("gpt-4o", openai)).toBe("gpt-4o");
-    expect(resolveChatModel(undefined, openai)).toBe("gpt-4o-mini");
+    expect(resolveChatModel(undefined, openai)).toBe("gpt-6-luna");
     const pinned = resolveAiConfig({
       OPENAI_API_KEY: "k",
       AI_CHAT_MODEL: "gpt-4.1-nano",
@@ -340,7 +340,7 @@ describe("resolveChatModel", () => {
       OPENAI_API_KEY: "k",
       AI_BASE_URL: "http://localhost:11434/v1",
     });
-    expect(resolveChatModel("gpt-4o-mini", local)).toBe("gpt-4o-mini");
+    expect(resolveChatModel("gpt-5.6-luna", local)).toBe("gpt-6-luna");
     const localPinned = resolveAiConfig({
       OPENAI_API_KEY: "k",
       AI_BASE_URL: "http://localhost:11434/v1",
@@ -574,7 +574,7 @@ describe("operator model prices (issue #228)", () => {
       OPENAI_API_KEY: "k",
     });
     expect(resolveChatModel("gpt-4o", production)).toBe("gpt-4o");
-    expect(resolveChatModel("unpriced-model", production)).toBe("gpt-4o-mini");
+    expect(resolveChatModel("unpriced-model", production)).toBe("gpt-6-luna");
     const priced = resolveAiConfig({
       NODE_ENV: NodeEnv.PRODUCTION,
       OPENAI_API_KEY: "k",

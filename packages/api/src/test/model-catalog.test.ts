@@ -22,22 +22,67 @@ import {
   CHAT_MODEL_PROVIDER_DATA_LOCATION,
   parseChatModelId,
 } from "../modules/ai/model-id";
-import { modelPrice, resolveAiConfig } from "../modules/ai/provider";
+import {
+  DEFAULT_CHAT_MODEL,
+  modelPrice,
+  resolveAiConfig,
+} from "../modules/ai/provider";
+import {
+  LIVE_EVAL_DEFAULT_CASCADE_MODEL,
+  LIVE_EVAL_DEFAULT_CHAT_MODEL,
+} from "../modules/evaluations/live-eval-provider";
 
 import type { GoldenSetRun } from "../modules/ai/golden-gate";
 import type { ChatModelEntry } from "../modules/ai/model-catalog";
 
 const openai = resolveAiConfig({ OPENAI_API_KEY: "k" });
 
+/** The catalog plus a dearer OpenAI model above the free plan. */
+const PAID = "gpt-5.6-luna";
+const withPaid: ChatModelEntry[] = [
+  ...CHAT_MODEL_CATALOG,
+  { id: PAID, minPlan: BillingPlan.STARTER },
+];
+
+/** Switched off by OpenAI: GPT-4.1 nano already, the others on 2027-01-14. */
+const RETIRED_MODELS = ["gpt-4.1-nano", "gpt-4o-mini", "gpt-4o"];
+
+describe("retired models (issue #136)", () => {
+  it("are neither offered nor used as a default", () => {
+    const inUse = [
+      DEFAULT_CHAT_MODEL,
+      ...CHAT_MODEL_CATALOG.map((entry) => entry.id),
+      ...Object.values(LIVE_EVAL_DEFAULT_CHAT_MODEL),
+      ...Object.values(LIVE_EVAL_DEFAULT_CASCADE_MODEL),
+    ];
+    for (const model of RETIRED_MODELS) expect(inUse).not.toContain(model);
+  });
+
+  it.each(RETIRED_MODELS)(
+    "answers with the default model for an agent saved with %s, on every plan",
+    (stored) => {
+      for (const plan of [...Object.values(BillingPlan), undefined]) {
+        expect(agentChatModel(stored, plan, openai)).toBe("gpt-6-luna");
+        expect(agentChatModel(`openai:${stored}`, plan, openai)).toBe(
+          "gpt-6-luna",
+        );
+      }
+      expect(creditMultiplier("gpt-6-luna", openai)).toBe(1);
+      // Usage already stored under the old name stays priced.
+      expect(modelPrice(stored, openai)).toBeDefined();
+    },
+  );
+});
+
 describe("creditMultiplier", () => {
   it("is 1 for the platform model and models no dearer than it", () => {
-    expect(creditMultiplier("gpt-4o-mini", openai)).toBe(1);
-    expect(creditMultiplier("gpt-4.1-nano", openai)).toBe(1);
+    expect(creditMultiplier("gpt-6-luna", openai)).toBe(1);
+    expect(creditMultiplier("anthropic:claude-haiku-5-5", openai)).toBe(1);
   });
 
   it("weights a larger model by its price against the platform model", () => {
-    // (2.5 + 10) / (0.15 + 0.6) = 16.67, rounded up.
-    expect(creditMultiplier("gpt-4o", openai)).toBe(17);
+    // (0.2 + 1.2) / (0.1 + 0.5) = 2.33, rounded up.
+    expect(creditMultiplier(PAID, openai)).toBe(3);
   });
 
   it("uses operator prices and never goes below 1", () => {
@@ -45,7 +90,7 @@ describe("creditMultiplier", () => {
       OPENAI_API_KEY: "k",
       AI_MODEL_PRICES: "big=1.5/6,free=0/0",
     });
-    expect(creditMultiplier("big", config)).toBe(10);
+    expect(creditMultiplier("big", config)).toBe(13);
     expect(creditMultiplier("free", config)).toBe(1);
   });
 
@@ -56,125 +101,139 @@ describe("creditMultiplier", () => {
 
 describe("plan model picker", () => {
   it("limits the free plan to the small models", () => {
-    const free = chatModelsForPlan(BillingPlan.FREE, openai).map(
+    const free = chatModelsForPlan(BillingPlan.FREE, openai, withPaid).map(
       (m) => m.model,
     );
-    expect(free).toContain("gpt-4o-mini");
-    expect(free).not.toContain("gpt-4o");
-    expect(isChatModelAllowed("gpt-4o", BillingPlan.FREE, openai)).toBe(false);
+    expect(free).toContain("gpt-6-luna");
+    expect(free).not.toContain(PAID);
+    expect(isChatModelAllowed(PAID, BillingPlan.FREE, openai, withPaid)).toBe(
+      false,
+    );
   });
 
   it("opens larger models to paid plans, with their multiplier", () => {
     for (const plan of [BillingPlan.STARTER, BillingPlan.GROWTH]) {
-      expect(isChatModelAllowed("gpt-4o", plan, openai)).toBe(true);
+      expect(isChatModelAllowed(PAID, plan, openai, withPaid)).toBe(true);
     }
-    const premium = chatModelsForPlan(BillingPlan.STARTER, openai);
-    expect(premium.find((m) => m.model === "gpt-4o")?.creditMultiplier).toBe(
-      17,
-    );
+    const premium = chatModelsForPlan(BillingPlan.STARTER, openai, withPaid);
+    expect(premium.find((m) => m.model === PAID)?.creditMultiplier).toBe(3);
   });
 
   it("rejects models outside the curated list on every plan", () => {
-    expect(isChatModelAllowed("o1-pro", BillingPlan.GROWTH, openai)).toBe(
-      false,
-    );
+    expect(
+      isChatModelAllowed("o1-pro", BillingPlan.GROWTH, openai, withPaid),
+    ).toBe(false);
   });
 
   it("offers only the platform model when it is pinned or not OpenAI", () => {
     const pinned = resolveAiConfig({
       OPENAI_API_KEY: "k",
-      AI_CHAT_MODEL: "gpt-4.1-nano",
+      AI_CHAT_MODEL: "gpt-5-pinned",
     });
     expect(
-      chatModelsForPlan(BillingPlan.GROWTH, pinned).map((m) => m.model),
-    ).toEqual(["gpt-4.1-nano"]);
+      chatModelsForPlan(BillingPlan.GROWTH, pinned, withPaid).map(
+        (m) => m.model,
+      ),
+    ).toEqual(["gpt-5-pinned"]);
     const local = resolveAiConfig({
       OPENAI_API_KEY: "k",
       AI_BASE_URL: "http://localhost:11434/v1",
       AI_CHAT_MODEL: "qwen3:4b",
     });
-    expect(isChatModelAllowed("qwen3:4b", BillingPlan.FREE, local)).toBe(true);
-    expect(isChatModelAllowed("gpt-4o", BillingPlan.GROWTH, local)).toBe(false);
+    expect(
+      isChatModelAllowed("qwen3:4b", BillingPlan.FREE, local, withPaid),
+    ).toBe(true);
+    expect(isChatModelAllowed(PAID, BillingPlan.GROWTH, local, withPaid)).toBe(
+      false,
+    );
   });
 });
 
 describe("picker extras (issue #416)", () => {
   it("lists the catalog models above the plan, which the picker locks", () => {
-    const locked = lockedChatModelsForPlan(BillingPlan.FREE, openai);
+    const locked = lockedChatModelsForPlan(BillingPlan.FREE, openai, withPaid);
     expect(locked).toEqual([
       {
-        model: "gpt-4o",
+        model: PAID,
         provider: "openai",
         dataLocation: "us",
-        creditMultiplier: 17,
+        creditMultiplier: 3,
       },
     ]);
-    expect(lockedChatModelsForPlan(BillingPlan.STARTER, openai)).toEqual([]);
+    expect(
+      lockedChatModelsForPlan(BillingPlan.STARTER, openai, withPaid),
+    ).toEqual([]);
   });
 
   it("locks nothing when only the platform model is offered", () => {
     const pinned = resolveAiConfig({
       OPENAI_API_KEY: "k",
-      AI_CHAT_MODEL: "gpt-4.1-nano",
+      AI_CHAT_MODEL: "gpt-5-pinned",
     });
-    expect(lockedChatModelsForPlan(BillingPlan.FREE, pinned)).toEqual([]);
+    expect(lockedChatModelsForPlan(BillingPlan.FREE, pinned, withPaid)).toEqual(
+      [],
+    );
   });
 
   it("names the plan default: the model an off-plan stored model gets", () => {
-    expect(planDefaultChatModel(BillingPlan.FREE, openai)).toBe("gpt-4o-mini");
-    expect(planDefaultChatModel(BillingPlan.FREE, openai)).toBe(
-      agentChatModel("gpt-4o", BillingPlan.FREE, openai),
+    expect(planDefaultChatModel(BillingPlan.FREE, openai, withPaid)).toBe(
+      "gpt-6-luna",
+    );
+    expect(planDefaultChatModel(BillingPlan.FREE, openai, withPaid)).toBe(
+      agentChatModel(PAID, BillingPlan.FREE, openai, withPaid),
     );
   });
 });
 
 describe("fallbackChatModel", () => {
   it("falls back to the platform model when another model answers", () => {
-    expect(fallbackChatModel("gpt-4o", openai)).toBe("gpt-4o-mini");
+    expect(fallbackChatModel(PAID, openai)).toBe("gpt-6-luna");
   });
 
   it("has no fallback when the platform model already answers", () => {
-    expect(fallbackChatModel("gpt-4o-mini", openai)).toBeUndefined();
+    expect(fallbackChatModel("gpt-6-luna", openai)).toBeUndefined();
   });
 });
 
 describe("agentChatModel", () => {
   it("keeps a stored model the plan allows", () => {
-    expect(agentChatModel("gpt-4o", BillingPlan.STARTER, openai)).toBe(
-      "gpt-4o",
+    expect(agentChatModel(PAID, BillingPlan.STARTER, openai, withPaid)).toBe(
+      PAID,
     );
-    expect(agentChatModel(undefined, BillingPlan.FREE, openai)).toBe(
-      "gpt-4o-mini",
+    expect(agentChatModel(undefined, BillingPlan.FREE, openai, withPaid)).toBe(
+      "gpt-6-luna",
     );
   });
 
   it("gives a model outside the catalog or plan the plan default, with a warning", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-    expect(agentChatModel("gpt-4.1", BillingPlan.GROWTH, openai)).toBe(
-      "gpt-4o-mini",
-    );
-    expect(agentChatModel("gpt-4o", BillingPlan.FREE, openai)).toBe(
-      "gpt-4o-mini",
+    expect(
+      agentChatModel("gpt-4.1", BillingPlan.GROWTH, openai, withPaid),
+    ).toBe("gpt-6-luna");
+    expect(agentChatModel(PAID, BillingPlan.FREE, openai, withPaid)).toBe(
+      "gpt-6-luna",
     );
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ storedModel: "gpt-4.1", model: "gpt-4o-mini" }),
+      expect.objectContaining({ storedModel: "gpt-4.1", model: "gpt-6-luna" }),
       expect.any(String),
     );
     warn.mockRestore();
   });
 
   it("treats an unknown plan as the free plan (no silent upgrade)", () => {
-    expect(agentChatModel("gpt-4o", undefined, openai)).toBe("gpt-4o-mini");
+    expect(agentChatModel(PAID, undefined, openai, withPaid)).toBe(
+      "gpt-6-luna",
+    );
   });
 
   it("lets the pinned platform model answer without a warning", () => {
     const pinned = resolveAiConfig({
       OPENAI_API_KEY: "k",
-      AI_CHAT_MODEL: "gpt-4.1-nano",
+      AI_CHAT_MODEL: "gpt-5-pinned",
     });
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-    expect(agentChatModel("gpt-4o", BillingPlan.FREE, pinned)).toBe(
-      "gpt-4.1-nano",
+    expect(agentChatModel(PAID, BillingPlan.FREE, pinned, withPaid)).toBe(
+      "gpt-5-pinned",
     );
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
@@ -222,9 +281,9 @@ describe("provider-qualified catalog (issue #534)", () => {
       "google",
       "openai",
     ]);
-    // Stored models from today stay valid: OpenAI keeps its bare names.
+    // OpenAI keeps its bare names.
     expect(ids(CHAT_MODEL_CATALOG.map((e) => ({ model: e.id })))).toEqual(
-      expect.arrayContaining(["gpt-4.1-nano", "gpt-4o-mini", "gpt-4o"]),
+      expect.arrayContaining(["gpt-6-luna"]),
     );
   });
 
@@ -239,9 +298,9 @@ describe("provider-qualified catalog (issue #534)", () => {
         1,
       );
     }
-    // (2 + 10) / (0.15 + 0.6) = 16.
+    // (2 + 10) / (0.1 + 0.5) = 20.
     expect(creditMultiplier("anthropic:claude-sonnet-5-5", allProviders)).toBe(
-      16,
+      20,
     );
     // Cheaper than the platform model: never below 1.
     expect(creditMultiplier("anthropic:claude-haiku-5-5", allProviders)).toBe(
@@ -255,14 +314,15 @@ describe("provider-qualified catalog (issue #534)", () => {
         "anthropic:claude-haiku-5-5",
         BillingPlan.GROWTH,
         allProviders,
+        withPaid,
       ),
     ).toBe(false);
-    expect(ids(chatModelsForPlan(BillingPlan.GROWTH, allProviders))).toEqual(
-      expect.not.arrayContaining(["anthropic:claude-haiku-5-5"]),
-    );
     expect(
-      ids(lockedChatModelsForPlan(BillingPlan.FREE, allProviders)),
-    ).toEqual(["gpt-4o"]);
+      ids(chatModelsForPlan(BillingPlan.GROWTH, allProviders, withPaid)),
+    ).toEqual(expect.not.arrayContaining(["anthropic:claude-haiku-5-5"]));
+    expect(
+      ids(lockedChatModelsForPlan(BillingPlan.FREE, allProviders, withPaid)),
+    ).toEqual([PAID]);
   });
 
   it("offers an evaluated model once its provider is configured", () => {
@@ -304,8 +364,8 @@ describe("provider-qualified catalog (issue #534)", () => {
       model: "google:gemini-3.5-flash-lite",
       provider: "google",
       dataLocation: "global",
-      // (0.3 + 2.5) / 0.75 = 3.73, rounded up.
-      creditMultiplier: 4,
+      // (0.3 + 2.5) / 0.6 = 4.67, rounded up.
+      creditMultiplier: 5,
     });
   });
 
@@ -341,11 +401,16 @@ describe("provider-qualified catalog (issue #534)", () => {
 
   it("accepts the qualified form of a stored OpenAI name", () => {
     expect(
-      isChatModelAllowed("openai:gpt-4o", BillingPlan.STARTER, openai),
+      isChatModelAllowed(
+        `openai:${PAID}`,
+        BillingPlan.STARTER,
+        openai,
+        withPaid,
+      ),
     ).toBe(true);
-    expect(isChatModelAllowed("openai:gpt-4o", BillingPlan.FREE, openai)).toBe(
-      false,
-    );
+    expect(
+      isChatModelAllowed(`openai:${PAID}`, BillingPlan.FREE, openai, withPaid),
+    ).toBe(false);
   });
 
   it("still refuses unknown models from every provider", () => {
@@ -370,7 +435,7 @@ describe("provider-qualified catalog (issue #534)", () => {
         openai,
         evaluated,
       ),
-    ).toBe("gpt-4o-mini");
+    ).toBe("gpt-6-luna");
     expect(
       agentChatModel(
         "anthropic:claude-haiku-5-5",
@@ -396,8 +461,8 @@ describe("provider data location (issue #671)", () => {
 
   it("gives each picker option its provider's data location", () => {
     const options = [
-      ...chatModelsForPlan(BillingPlan.FREE, openai),
-      ...lockedChatModelsForPlan(BillingPlan.FREE, openai),
+      ...chatModelsForPlan(BillingPlan.FREE, openai, withPaid),
+      ...lockedChatModelsForPlan(BillingPlan.FREE, openai, withPaid),
     ];
     expect(options.length).toBeGreaterThan(0);
     for (const option of options) {
@@ -412,7 +477,7 @@ describe("provider data location (issue #671)", () => {
       AI_BASE_URL: "http://localhost:11434/v1",
       AI_CHAT_MODEL: "qwen3:4b",
     });
-    const [option] = chatModelsForPlan(BillingPlan.FREE, local);
+    const [option] = chatModelsForPlan(BillingPlan.FREE, local, withPaid);
     expect(option?.model).toBe("qwen3:4b");
     expect(option?.dataLocation).toBeUndefined();
   });

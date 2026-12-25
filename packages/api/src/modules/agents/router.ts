@@ -510,6 +510,7 @@ export const agentsRouter = new Hono()
                 body.refusalPhrase ??
                 defaults?.refusalPhrase ??
                 DEFAULT_REFUSAL_PHRASE,
+              modelName: aiConfig.chatModel,
               createdBy: userId,
             })
             .returning();
@@ -591,6 +592,7 @@ export const agentsRouter = new Hono()
                 versionNumber: 1,
                 systemPrompt: effectiveSystemPrompt,
                 refusalPhrase: DEFAULT_REFUSAL_PHRASE,
+                modelName: aiConfig.chatModel,
                 createdBy: userId,
               })
               .returning();

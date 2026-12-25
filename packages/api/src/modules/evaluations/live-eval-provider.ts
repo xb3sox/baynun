@@ -26,7 +26,7 @@ export const LIVE_EVAL_PROVIDER_KEY: Readonly<
 export const LIVE_EVAL_DEFAULT_CHAT_MODEL: Readonly<
   Record<LiveEvalProvider, string>
 > = {
-  openai: "gpt-4o-mini",
+  openai: "gpt-6-luna",
   google: "google:gemini-3.5-flash-lite",
   anthropic: "anthropic:claude-haiku-5-5",
 };
@@ -35,7 +35,7 @@ export const LIVE_EVAL_DEFAULT_CHAT_MODEL: Readonly<
 export const LIVE_EVAL_DEFAULT_CASCADE_MODEL: Readonly<
   Record<LiveEvalProvider, string | undefined>
 > = {
-  openai: "gpt-5.6-luna",
+  openai: undefined,
   google: undefined,
   anthropic: undefined,
 };
