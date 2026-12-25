@@ -52,6 +52,26 @@ export const getMigrationStatus = async (
   };
 };
 
+/** The indexes of the schema as the newest migration leaves it. */
+export const loadSnapshotIndexes = (
+  journalPath: string = DEFAULT_JOURNAL_PATH,
+): SnapshotIndex[] => {
+  const newest = loadJournalEntries(journalPath).at(-1);
+  if (!newest) {
+    throw new Error(`No migrations in ${journalPath}`);
+  }
+  const snapshotPath = path.join(
+    path.dirname(journalPath),
+    `${newest.tag.split("_")[0]}_snapshot.json`,
+  );
+  const { tables } = JSON.parse(fs.readFileSync(snapshotPath, "utf-8")) as {
+    tables: Record<string, { name: string; indexes: Record<string, unknown> }>;
+  };
+  return Object.values(tables).flatMap((table) =>
+    Object.keys(table.indexes).map((name) => ({ name, table: table.name })),
+  );
+};
+
 const toTimestamp = (value: unknown): number | null => {
   if (typeof value === "number") {
     return value;
@@ -82,4 +102,9 @@ export interface JournalEntry {
 export interface MigrationStatus {
   applied: JournalEntry[];
   pending: JournalEntry[];
+}
+
+export interface SnapshotIndex {
+  name: string;
+  table: string;
 }

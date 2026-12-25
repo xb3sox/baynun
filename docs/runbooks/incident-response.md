@@ -137,7 +137,7 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
      `vercel promote <deployment URL>` for the fixed one.
 
    Never run a destructive migration as a rollback. A bad migration or data
-   corruption follows step 3 of the go-live [Rollback
+   corruption follows step 4 of the go-live [Rollback
    plan](go-live.md#rollback-plan), and is a SEV1 decided by the incident lead
    and the owner. On the Supabase free plan there is no point-in-time recovery:
    the last `pg_dump` is all there is ([limits](supabase-vercel.md#7-free-plan-limits)).
