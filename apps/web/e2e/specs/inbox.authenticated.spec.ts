@@ -175,7 +175,9 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
       2 + SEEDED_REPLIES.length,
     );
     for (const title of ["Opening hours", "Refund policy", ...SEEDED_REPLIES]) {
-      await expect(page.getByRole("option", { name: title })).toBeVisible();
+      await expect(
+        page.getByRole("option", { name: new RegExp(`^${title}`) }),
+      ).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await expect(page.getByRole("option")).toHaveCount(0);
