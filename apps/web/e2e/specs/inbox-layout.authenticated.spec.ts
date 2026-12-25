@@ -767,6 +767,10 @@ test("offline, the notice leaves the conversation's controls free", async ({
     await page.goto(localized(routes.inbox.conversation(longest)));
     const header = threadHeader(page);
     await expect(header).toBeVisible();
+    // The bar also shows while the conversation loads: going offline then
+    // leaves the load error, without a composer.
+    const send = page.getByRole("button", { name: t("inbox.composer.send") });
+    await expect(send).toBeVisible();
     try {
       await context.setOffline(true);
       const notice = page.getByText(
@@ -782,7 +786,6 @@ test("offline, the notice leaves the conversation's controls free", async ({
           return above && below ? below.y - (above.y + above.height) : null;
         })
         .toBeGreaterThanOrEqual(0);
-      const send = page.getByRole("button", { name: t("inbox.composer.send") });
       const box = (await send.boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height);
     } finally {
