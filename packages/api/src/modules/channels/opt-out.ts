@@ -6,13 +6,19 @@
  * all messages opts them out too. Consent follows the platform's timestamp
  * of the message, not delivery order, with WhatsApp's tie rules.
  */
-import { and, eq, sql } from "@workspace/db";
-import { channelOptOut } from "@workspace/db/schema";
+import { and, desc, eq, isNotNull, sql } from "@workspace/db";
+import { channelOptOut, conversation } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordAuditEvent } from "../audit/service";
-import { classifyOptKeyword, normalizeKeyword } from "../whatsapp/opt-out";
+import {
+  classifyOptKeyword,
+  contactOfMessage,
+  lockConsentContact,
+  normalizeKeyword,
+} from "../whatsapp/opt-out";
 
+import type { AuditTx } from "../audit/service";
 import type { OptOutSource } from "../whatsapp/opt-out";
 
 export type OptOutChannel = (typeof channelOptOut.channel.enumValues)[number];
@@ -38,6 +44,31 @@ export function channelConsentOf(input: ConsentTarget) {
     sql`coalesce(${channelOptOut.telegramChannelId}, ${channelOptOut.metaChannelId}) = ${input.channelId}`,
     eq(channelOptOut.contactId, input.contactId),
   );
+}
+
+/**
+ * The contact of the chat with this thread key, or null for a new chat. A
+ * merge (#1095) gives a chat to a contact that may have another channel's
+ * identity, so the chat names the person before the contact's own id does.
+ */
+export async function contactOfChat(
+  tx: AuditTx,
+  input: { workspaceId: string; channel: OptOutChannel; threadKey: string },
+): Promise<string | null> {
+  const [chat] = await tx
+    .select({ contactId: conversation.contactId })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.workspaceId, input.workspaceId),
+        eq(conversation.channel, input.channel),
+        eq(conversation.visitorId, input.threadKey),
+        isNotNull(conversation.contactId),
+      ),
+    )
+    .orderBy(desc(conversation.lastMessageAt))
+    .limit(1);
+  return chat?.contactId ?? null;
 }
 
 /**
@@ -85,10 +116,17 @@ export async function recordChannelOptOut(
   const keywordOptOut = optedOut && source.kind === "keyword";
 
   return db.transaction(async (tx) => {
+    const contactId = await lockConsentContact(
+      tx,
+      input.workspaceId,
+      input.contactId,
+      contactOfMessage(input.workspaceId, input.messageId),
+    );
+    if (!contactId) return null;
     // Serialises consent changes of one contact on one bot or Page, also
     // before the first row exists, so each one is read and audited once.
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`ch-consent:${input.channel}:${input.channelId}:${input.contactId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`ch-consent:${input.channel}:${input.channelId}:${contactId}`}))`,
     );
     const [previous] = await tx
       .select({
@@ -98,7 +136,7 @@ export async function recordChannelOptOut(
         keyword: channelOptOut.keyword,
       })
       .from(channelOptOut)
-      .where(channelConsentOf(input))
+      .where(channelConsentOf({ ...input, contactId }))
       .limit(1)
       .for("update");
     if (previous) {
@@ -122,7 +160,7 @@ export async function recordChannelOptOut(
         workspaceId: input.workspaceId,
         channel: input.channel,
         ...targetColumns(input),
-        contactId: input.contactId,
+        contactId,
         optedOut,
         eventAt: input.eventAt,
         keyword,
@@ -141,7 +179,7 @@ export async function recordChannelOptOut(
           ? "channel.contact_opted_out"
           : "channel.contact_opted_in",
         resourceType: "contact",
-        resourceId: input.contactId,
+        resourceId: contactId,
         diff: {
           channel: input.channel,
           channelId: input.channelId,

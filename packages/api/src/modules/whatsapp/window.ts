@@ -131,7 +131,12 @@ export async function getWhatsAppThreadState(
       and(
         eq(whatsappOptOut.workspaceId, workspaceId),
         eq(whatsappOptOut.connectionId, thread.connectionId),
-        eq(whatsappOptOut.contactId, thread.contactId),
+        // The chat's contact as of this read: a merge (#1095) since the
+        // first one moved the chat and the opt-out together.
+        eq(
+          whatsappOptOut.contactId,
+          sql`(select split_part(c.visitor_id, ':', 3) from ${conversation} c where c.id = ${conversationId} and c.workspace_id = ${workspaceId})`,
+        ),
         eq(whatsappOptOut.optedOut, true),
       ),
     )

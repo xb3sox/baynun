@@ -11,10 +11,21 @@
  * or email never links on its own (anyone could type somebody else's): the
  * contact page lists the matching contacts and staff merge them.
  */
-import { and, asc, desc, eq, inArray, ne, or, sql } from "@workspace/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "@workspace/db";
 import {
   appointmentRequest,
   channelConnection,
+  channelOptOut,
   contact,
   contactField,
   contactMemory,
@@ -30,6 +41,8 @@ import {
   toolInvocation,
   unresolvedInquiry,
   user,
+  voiceCall,
+  voiceOptOut,
   whatsappOptOut,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -42,6 +55,7 @@ import {
   encodeCreatedCursor,
   notFound,
 } from "../leads/service";
+import { contactConversations, contactLeads } from "../privacy/contact-links";
 import {
   ContactImportError,
   MAX_REPORTED_ERRORS,
@@ -1085,11 +1099,47 @@ function mergeConflict(message: string): HttpException {
 }
 
 /**
+ * Moves the source's opt-outs to the target (#1095). Where both have a row
+ * for the same place (`samePlace`, on `s` and `t`), an opt-out wins over an
+ * opt-in, whichever is newer: two records of one person may not lift a STOP.
+ * The later time is kept, so only a START after both lifts it.
+ */
+async function moveOptOuts(
+  tx: AuditTx,
+  table: typeof whatsappOptOut | typeof channelOptOut | typeof voiceOptOut,
+  ids: { workspaceId: string; targetId: string; sourceId: string },
+  samePlace: SQL,
+) {
+  const [detail, origin] =
+    table === voiceOptOut
+      ? [sql`source`, sql`call_id`]
+      : [sql`keyword`, sql`source_message_id`];
+  const isSource = sql`s.contact_id = ${ids.sourceId} and s.workspace_id = ${ids.workspaceId}`;
+  const isTarget = sql`t.contact_id = ${ids.targetId} and t.workspace_id = ${ids.workspaceId}`;
+  const sourceWins = sql`(s.opted_out, s.event_at) > (t.opted_out, t.event_at)`;
+  await tx.execute(sql`
+    update ${table} as t
+    set opted_out = t.opted_out or s.opted_out,
+        event_at = greatest(t.event_at, s.event_at),
+        ${detail} = case when ${sourceWins} then s.${detail} else t.${detail} end,
+        ${origin} = case when ${sourceWins} then s.${origin} else t.${origin} end,
+        updated_at = now()
+    from ${table} as s
+    where ${isSource} and ${isTarget} and ${samePlace}`);
+  await tx.execute(sql`
+    update ${table} as s set contact_id = ${ids.targetId}
+    where ${isSource} and not exists (
+      select 1 from ${table} as t where ${isTarget} and ${samePlace})`);
+}
+
+/**
  * Merges `sourceId` into `targetId` (staff decision): conversations, leads,
- * appointments, notes and WhatsApp consent move to the target, which keeps
- * its own values and fills its gaps from the source; then the source is
- * deleted. Two different phones or two trusted emails cannot be merged (one
- * channel identity would be lost): that is a 409.
+ * appointments, calls, notes and the opt-outs of every channel move to the
+ * target, which keeps its own values and fills its gaps from the source;
+ * then the source is deleted. Chats and leads of the source's browser that
+ * no contact claims move too, by the rules of a contact erase (#1095). Two
+ * different phones or two trusted emails cannot be merged (one channel
+ * identity would be lost): that is a 409.
  */
 export async function mergeContacts(
   actor: StaffActor,
@@ -1140,6 +1190,15 @@ export async function mergeContacts(
     };
     if (!target.name && source.name) fill.name = source.name;
     if (!target.channel && source.channel) fill.channel = source.channel;
+    // The chat identity (Telegram, Messenger, Instagram or a browser) is the
+    // visitor id on its channel: it moves only as that pair.
+    if (
+      !target.visitorId &&
+      source.visitorId &&
+      (!target.channel || target.channel === source.channel)
+    ) {
+      fill.visitorId = source.visitorId;
+    }
     const movePhone = !target.phone && source.phone;
     if (movePhone) fill.phone = source.phone;
     // The verified website identity moves too, so its conversations stay bound.
@@ -1163,6 +1222,24 @@ export async function mergeContacts(
       .set(fill)
       .where(and(eq(contact.id, targetId), eq(contact.workspaceId, ws)));
 
+    // Locked in id order after the contacts, as an erase locks them. A chat
+    // or lead that another contact claims stays that contact's.
+    const conversations = await tx
+      .select({ id: conversation.id })
+      .from(conversation)
+      .where(
+        and(
+          contactConversations(ws, source),
+          or(
+            isNull(conversation.contactId),
+            eq(conversation.contactId, sourceId),
+          ),
+        ),
+      )
+      .orderBy(asc(conversation.id))
+      .for("update");
+    const conversationIds = conversations.map((row) => row.id);
+
     // WhatsApp threads are keyed `wa:<connection>:<contact>`: rekey them so
     // the next inbound message continues the same thread.
     await tx
@@ -1178,20 +1255,24 @@ export async function mergeContacts(
           sql`${conversation.visitorId} = 'wa:' || split_part(${conversation.visitorId}, ':', 2) || ':' || ${sourceId}`,
         ),
       );
-    const movedConversations = await tx
+    await tx
       .update(conversation)
       .set({ contactId: targetId })
       .where(
         and(
           eq(conversation.workspaceId, ws),
-          eq(conversation.contactId, sourceId),
+          inArray(conversation.id, conversationIds),
         ),
-      )
-      .returning({ id: conversation.id });
+      );
     const movedLeads = await tx
       .update(lead)
       .set({ contactId: targetId })
-      .where(and(eq(lead.workspaceId, ws), eq(lead.contactId, sourceId)))
+      .where(
+        and(
+          contactLeads(ws, source, conversationIds),
+          or(isNull(lead.contactId), eq(lead.contactId, sourceId)),
+        ),
+      )
       .returning({ id: lead.id });
     const movedAppointments = await tx
       .update(appointmentRequest)
@@ -1222,33 +1303,36 @@ export async function mergeContacts(
           eq(contactMemory.contactId, sourceId),
         ),
       );
-    // What outlived a deleted conversation (#1027).
+    // What outlived a deleted conversation (#1027), and calls: a request to
+    // stop calls is recorded on the call's contact.
     for (const table of [
       notification,
       toolInvocation,
       outboxEvent,
       unresolvedInquiry,
+      voiceCall,
     ] as const) {
       await tx
         .update(table)
         .set({ contactId: targetId })
         .where(and(eq(table.workspaceId, ws), eq(table.contactId, sourceId)));
     }
-    // Consent: per connection the latest keyword wins (#143).
-    await tx.execute(sql`
-      update ${whatsappOptOut} as t
-      set opted_out = s.opted_out, event_at = s.event_at, keyword = s.keyword,
-          source_message_id = s.source_message_id, updated_at = now()
-      from ${whatsappOptOut} as s
-      where s.contact_id = ${sourceId} and s.workspace_id = ${ws}
-        and t.contact_id = ${targetId} and t.workspace_id = ${ws}
-        and t.connection_id = s.connection_id and s.event_at > t.event_at`);
-    await tx.execute(sql`
-      update ${whatsappOptOut} as s set contact_id = ${targetId}
-      where s.contact_id = ${sourceId} and s.workspace_id = ${ws}
-        and not exists (
-          select 1 from ${whatsappOptOut} as t
-          where t.contact_id = ${targetId} and t.connection_id = s.connection_id)`);
+    // Consent. The opt-out writers lock the contact first
+    // (`lockConsentContact`), so none of these rows changes meanwhile.
+    const ids = { workspaceId: ws, targetId, sourceId };
+    await moveOptOuts(
+      tx,
+      whatsappOptOut,
+      ids,
+      sql`t.connection_id = s.connection_id`,
+    );
+    await moveOptOuts(
+      tx,
+      channelOptOut,
+      ids,
+      sql`t.channel = s.channel and coalesce(t.telegram_channel_id, t.meta_channel_id) = coalesce(s.telegram_channel_id, s.meta_channel_id)`,
+    );
+    await moveOptOuts(tx, voiceOptOut, ids, sql`true`);
     await tx
       .delete(contact)
       .where(and(eq(contact.id, sourceId), eq(contact.workspaceId, ws)));
@@ -1258,7 +1342,7 @@ export async function mergeContacts(
       targetId,
       {
         sourceContactId: sourceId,
-        conversations: movedConversations.length,
+        conversations: conversationIds.length,
         leads: movedLeads.length,
         appointments: movedAppointments.length,
         notes: movedNotes.length,
