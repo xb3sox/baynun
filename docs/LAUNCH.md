@@ -212,13 +212,13 @@ Already open: [#68](https://github.com/xb3sox/baynun/issues/68), [#140](https://
 
 ## 7. Decisions for the owner
 
-Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. D3 on 2026-12-26: GPT-6 Luna ([results](https://github.com/xb3sox/baynun/issues/136#issuecomment-8076045258)). **Still open:** D5, D9, D10, D13, D16; a general yes does not cover spending, a named on-call person or legal text.
+Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. D3 on 2026-12-25: GPT-6 Luna ([results](https://github.com/xb3sox/baynun/issues/136#issuecomment-8076045258)). **Still open:** D5, D9, D10, D13, D16; a general yes does not cover spending, a named on-call person or legal text.
 
 | #   | Decision                                                                                                                                                         | Recommendation                                                                                                                                                                                                            |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Positioning: what we say Baynun is ([section 2](#2-brand-and-positioning))                                                                                       | The combined message in section 2: "Your AI agent replies to customers. You see what needs you."                                                                                                                          |
 | D2  | Visual direction: A, B or C ([mockups](./launch/directions/))                                                                                                    | A, "Evidence". It keeps the look you approved on 18 December and adds one idea: a line from the customer's words to what your team receives                                                                               |
-| D3  | AI model ([#136](https://github.com/xb3sox/baynun/issues/136))                                                                                                   | **Decided 2026-12-26: GPT-6 Luna.** All 13 test conversations passed on all 5 repeats, at the lowest price. It misses two floors in the capped run: faithfulness 0.947 of 0.95, answer relevance 0.842 of 0.90            |
+| D3  | AI model ([#136](https://github.com/xb3sox/baynun/issues/136))                                                                                                   | **Decided 2026-12-25: GPT-6 Luna.** All 13 test conversations passed on all 5 repeats, at the lowest price. It misses two floors in the capped run: faithfulness 0.947 of 0.95, answer relevance 0.842 of 0.90            |
 | D4  | How production goes live                                                                                                                                         | Switch off automatic production deploys from `main`; one approved run releases                                                                                                                                            |
 | D5  | Running costs, about $157 a month without web hosting: database $130, worker $7, email $20                                                                       | Approve, and start the database plan when the test environment is ready                                                                                                                                                   |
 | D6  | Who can sign up at launch                                                                                                                                        | Invited people only; others join the waitlist                                                                                                                                                                             |
@@ -251,7 +251,7 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 - Must not change: name, logo mark, web addresses, API, stored ids.
 - WhatsApp and Salla are not part of this launch.
 - Hosting is Ireland (Vercel Dublin and Supabase `eu-west-1`); PR [#1021](https://github.com/xb3sox/baynun/pull/1021) corrects the docs that said Frankfurt.
-- Margins assume 5 AI replies per conversation at the measured cost of the old model.
+- Margins assume 5 AI replies per conversation at the measured cost of the old model (GPT-4o mini). GPT-6 Luna costs less per token; not yet measured on real traffic.
 
 ## 9. Unverified
 
