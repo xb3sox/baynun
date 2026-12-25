@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { and, eq, inArray } from "@workspace/db";
+import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   channelConnection,
@@ -23,7 +23,9 @@ import {
   telegramChannel,
   voiceCall,
   voiceOptOut,
+  whatsappEventTemplate,
   whatsappOptOut,
+  whatsappTemplate,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { generateId } from "@workspace/shared/utils";
@@ -35,6 +37,7 @@ import { mergeContacts } from "../modules/contacts/service";
 import { runMissionPass } from "../modules/missions/worker";
 import { eraseContact } from "../modules/privacy/service";
 import { isContactOptedOut, recordVoiceOptOut } from "../modules/voice/consent";
+import { dispatchWhatsAppEvent } from "../modules/whatsapp/event-templates";
 import { recordOptOut } from "../modules/whatsapp/opt-out";
 import { checkWhatsAppSendPolicy } from "../modules/whatsapp/outbox";
 import {
@@ -42,6 +45,7 @@ import {
   toInboundMessage,
 } from "../modules/whatsapp/service";
 import { getWhatsAppThreadState } from "../modules/whatsapp/window";
+import { assertConversationIdentity } from "../modules/widget/identity";
 
 vi.mock("../modules/missions/enabled", () => ({
   isMissionsEnabled: vi.fn<() => boolean>(() => true),
@@ -494,6 +498,61 @@ describe("Issue #1095: opt-outs of a merged contact", () => {
   });
 });
 
+describe("Issue #1095: event templates of a merged contact", () => {
+  it("sends nothing when a handled store event is delivered again", async () => {
+    const from = `9665${next().slice(-8)}`;
+    const chat = await whatsappWrites(from, "hi");
+    const scope = { workspaceId: ws.id, connectionId: ws.number.id };
+    const [template] = await db
+      .insert(whatsappTemplate)
+      .values({
+        ...scope,
+        name: "order_created",
+        languageCode: "en",
+        category: "utility",
+        bodyText: "Thank you for your order",
+      })
+      .returning();
+    await db.insert(whatsappEventTemplate).values({
+      ...scope,
+      event: "order_created",
+      templateId: template!.id,
+    });
+    const deliver = (eventKey: string) =>
+      db.transaction((tx) =>
+        dispatchWhatsAppEvent(tx, {
+          workspaceId: ws.id,
+          event: "order_created",
+          eventKey,
+          target: { phone: `+${from}` },
+          language: "en",
+          values: () => ({}),
+        }),
+      );
+    expect(await deliver("order-1")).toMatchObject({ outcome: "queued" });
+    const kept = await addContact();
+
+    await merge(kept, chat.contactId);
+
+    expect(await deliver("order-1")).toEqual({ outcome: "repeated" });
+    // The kept contact still gets the next order's message.
+    expect(await deliver("order-2")).toMatchObject({ outcome: "queued" });
+  });
+});
+
+/** The backend that waits on a lock `pid` holds, once there is one. */
+const waiterOn = (pid: number) =>
+  vi.waitFor(
+    async () => {
+      const [row] = await db.execute<{ pid: number }>(
+        sql`select pid from pg_stat_activity where ${pid}::int = any(pg_blocking_pids(pid)) limit 1`,
+      );
+      if (!row) throw new Error(`no backend waits on ${pid}`);
+      return row.pid;
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+
 describe("Issue #1095: work in flight during a merge", () => {
   /** Runs `work` while a merge holds both contacts, then lets it finish. */
   async function duringMerge(
@@ -505,26 +564,28 @@ describe("Issue #1095: work in flight during a merge", () => {
       .insert(contactNote)
       .values({ workspaceId: ws.id, contactId: source, body: "held" })
       .returning();
-    let running: Promise<unknown[]> | undefined;
-    await db.transaction(async (tx) => {
-      await tx
-        .select({ id: contactNote.id })
-        .from(contactNote)
-        .where(eq(contactNote.id, note!.id))
-        .for("update");
-      const merging = merge(kept, source);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const working = work();
-      running = Promise.all([merging, working]);
-      // It waits for the merge instead of writing past it.
-      expect(
-        await Promise.race([
-          working.then(() => "done"),
-          new Promise((resolve) => setTimeout(resolve, 300, "waiting")),
-        ]),
-      ).toBe("waiting");
-    });
-    await running;
+    const running: Promise<unknown>[] = [];
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: contactNote.id })
+          .from(contactNote)
+          .where(eq(contactNote.id, note!.id))
+          .for("update");
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        running.push(merge(kept, source));
+        const mergePid = await waiterOn(self!.pid);
+        // It waits for the merge instead of writing past it.
+        running.push(work());
+        await waiterOn(mergePid);
+      });
+    } finally {
+      // Both finish before a polling error ends the test.
+      await Promise.allSettled(running);
+    }
+    await Promise.all(running);
   }
 
   it("records a STOP of the merged contact on the kept one", async () => {
@@ -693,6 +754,11 @@ describe("Issue #1095: chats and leads of a merged contact", () => {
       await leadOf(visitorId, { conversationId: early }),
     ];
     const callId = await addCall(source);
+    // The same id on another channel or workspace is not the same browser.
+    await addContact({ visitorId, channel: "hosted" });
+    await db
+      .insert(contact)
+      .values({ workspaceId: other.id, visitorId, channel: "widget" });
     // Not theirs: another contact's, an API caller's, another workspace's.
     const foreign = { workspaceId: other.id, agentId: other.agentId };
     const notTheirs = [
@@ -742,6 +808,53 @@ describe("Issue #1095: chats and leads of a merged contact", () => {
       undefined,
     ]);
     expect(await ownersOf(lead, leads)).toEqual([undefined, undefined]);
+  });
+
+  it("leaves a logged-out chat of a browser two users share", async () => {
+    const visitorId = `v-${next()}`;
+    const browser = { visitorId, channel: "widget" as const };
+    const user = (label: string) =>
+      addContact({ ...browser, externalId: `${label}-${visitorId}` });
+    await user("one");
+    const two = await user("two");
+    const kept = await addContact();
+    const chat = await chatOf(visitorId, { contactId: two });
+    const loggedOut = await chatOf(visitorId);
+    const child = await chatOf(`ticket:${loggedOut}`, {
+      parentConversationId: loggedOut,
+    });
+    const leads = [
+      await leadOf(visitorId),
+      await leadOf(visitorId, { conversationId: loggedOut }),
+    ];
+
+    await merge(kept, two);
+
+    expect(await ownersOf(conversation, [chat, loggedOut, child])).toEqual([
+      kept,
+      null,
+      null,
+    ]);
+    expect(await ownersOf(lead, leads)).toEqual([null, null]);
+    // The logged-out visitor can still open it.
+    await expect(
+      assertConversationIdentity({
+        workspaceId: ws.id,
+        contactId: (await ownersOf(conversation, [loggedOut]))[0] ?? null,
+        identity: undefined,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("moves a logged-out chat when the two contacts of the browser merge", async () => {
+    const browser = { visitorId: `v-${next()}`, channel: "widget" as const };
+    const source = await addContact(browser);
+    const kept = await addContact(browser);
+    const chat = await chatOf(browser.visitorId);
+
+    await merge(kept, source);
+
+    expect(await ownersOf(conversation, [chat])).toEqual([kept]);
   });
 
   it("refuses a second merge and a contact of another workspace", async () => {

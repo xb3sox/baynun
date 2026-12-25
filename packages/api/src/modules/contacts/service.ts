@@ -19,6 +19,7 @@ import {
   inArray,
   isNull,
   ne,
+  notInArray,
   or,
   sql,
 } from "@workspace/db";
@@ -43,6 +44,7 @@ import {
   user,
   voiceCall,
   voiceOptOut,
+  whatsappEventSend,
   whatsappOptOut,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -1142,9 +1144,9 @@ async function moveOptOuts(
  * appointments, calls, notes and the opt-outs of every channel move to the
  * target, which keeps its own values and fills its gaps from the source;
  * then the source is deleted. Chats and leads of the source's browser that
- * no contact claims move too, by the rules of a contact erase (#1095). Two
- * different phones or two trusted emails cannot be merged (one channel
- * identity would be lost): that is a 409.
+ * no contact claims move too, by the rules of a contact erase (#1095), unless
+ * a third contact shares that browser. Two different phones or two trusted
+ * emails cannot be merged (one channel identity would be lost): that is a 409.
  */
 export async function mergeContacts(
   actor: StaffActor,
@@ -1227,6 +1229,24 @@ export async function mergeContacts(
       .set(fill)
       .where(and(eq(contact.id, targetId), eq(contact.workspaceId, ws)));
 
+    // Another contact of the same browser (two website users who share it):
+    // a chat or lead nobody claims may be theirs, so it stays unclaimed.
+    const [sharesBrowser] = source.visitorId
+      ? await tx
+          .select({ id: contact.id })
+          .from(contact)
+          .where(
+            and(
+              eq(contact.workspaceId, ws),
+              eq(contact.visitorId, source.visitorId),
+              source.channel ? eq(contact.channel, source.channel) : undefined,
+              notInArray(contact.id, [targetId, sourceId]),
+            ),
+          )
+          .limit(1)
+      : [];
+    const subject = sharesBrowser ? { ...source, visitorId: null } : source;
+
     // Locked in id order after the contacts, as an erase locks them. A chat
     // or lead that another contact claims stays that contact's.
     const conversations = await tx
@@ -1234,7 +1254,7 @@ export async function mergeContacts(
       .from(conversation)
       .where(
         and(
-          contactConversations(ws, source),
+          contactConversations(ws, subject),
           or(
             isNull(conversation.contactId),
             eq(conversation.contactId, sourceId),
@@ -1274,7 +1294,7 @@ export async function mergeContacts(
       .set({ contactId: targetId })
       .where(
         and(
-          contactLeads(ws, source, conversationIds),
+          contactLeads(ws, subject, conversationIds),
           or(isNull(lead.contactId), eq(lead.contactId, sourceId)),
         ),
       )
@@ -1308,14 +1328,16 @@ export async function mergeContacts(
           eq(contactMemory.contactId, sourceId),
         ),
       );
-    // What outlived a deleted conversation (#1027), and calls: a request to
-    // stop calls is recorded on the call's contact.
+    // What outlived a deleted conversation (#1027); calls, as a request to
+    // stop calls is recorded on the call's contact; and the event templates
+    // sent, so a repeated event sends nothing.
     for (const table of [
       notification,
       toolInvocation,
       outboxEvent,
       unresolvedInquiry,
       voiceCall,
+      whatsappEventSend,
     ] as const) {
       await tx
         .update(table)
