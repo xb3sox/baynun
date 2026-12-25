@@ -791,10 +791,10 @@
       "high": "{{percent}}% of conversations needed a person"
     },
     "quota": {
-      "noLimit": "No monthly AI quota",
-      "ok": "{{percent}}% of the monthly AI quota used",
-      "near": "{{percent}}% of the monthly AI quota used",
-      "reached": "Monthly AI quota used up ({{percent}}%)"
+      "noLimit": "No monthly AI limit",
+      "ok": "{{percent}}% of the monthly AI limit used",
+      "near": "{{percent}}% of the monthly AI limit used",
+      "reached": "Monthly AI limit reached ({{percent}}%)"
     },
     "ownerLogin": {
       "recent": "An owner signed in {{days}} days ago",

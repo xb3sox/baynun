@@ -587,9 +587,9 @@
       "description": "Conversations where a person is requested go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
-      "teamLabel": "Receiving team for {{agent}}",
+      "teamLabel": "Team for {{agent}}",
       "none": "No team",
-      "saved": "Receiving team saved",
+      "saved": "Team saved",
       "noAgents": "No AI agents yet."
     },
     "retry": "Retry"

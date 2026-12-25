@@ -260,7 +260,7 @@ test("notification bell: zero, then one unread, then read", async ({
     await seedNotification({
       workspaceId: id,
       type: "escalation",
-      title: "A conversation needs a teammate",
+      title: "A conversation needs a person",
       resourceRef: conversationId,
     });
     await page.reload();
@@ -271,7 +271,7 @@ test("notification bell: zero, then one unread, then read", async ({
     await expect(bell).toBeVisible();
     await bell.click();
     const row = page.getByRole("link", {
-      name: /A conversation needs a teammate/,
+      name: /A conversation needs a person/,
     });
     await expect(row).toHaveAttribute("href", new RegExp(`${conversationId}$`));
     await page.keyboard.press("Escape");

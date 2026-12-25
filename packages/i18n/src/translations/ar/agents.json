@@ -223,7 +223,7 @@
     "draftHint": "مسودة — افتحها لإكمال النشر",
     "statConversations": "محادثات 30 يومًا",
     "statMessages": "الرسائل",
-    "statEscalations": "طلبات موظف",
+    "statEscalations": "طلبات التحدث مع موظف",
     "statLeads": "عملاء محتملون",
     "coverage": "تغطية المعرفة",
     "coverageHint": "{{percent}} من ردود الوكيل مدعومة بمصادر معرفة جاهزة",

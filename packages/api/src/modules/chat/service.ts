@@ -3697,7 +3697,7 @@ export async function executeConversationEscalation(input: {
       await tx.insert(notification).values({
         workspaceId: input.workspaceId,
         type: "escalation",
-        title: "A conversation needs a teammate",
+        title: "A conversation needs a person",
         body: `Reason: ${input.reason}`,
         resourceRef: conv.id,
       });

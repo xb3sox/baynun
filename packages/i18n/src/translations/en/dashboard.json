@@ -99,7 +99,7 @@
       "title": "Activity",
       "noData": "No data yet",
       "conversations": "Conversations started",
-      "handedOff": "Needed a person",
+      "handedOff": "Passed on to your team",
       "share": "{{percent}} of conversations started",
       "leads": "Leads captured",
       "appointments": "Appointment requests",
@@ -138,7 +138,7 @@
     },
     "assistant": {
       "title": "Ask about your workspace",
-      "description": "Answers come from your workspace's conversations. It only reads: any change it suggests needs your click.",
+      "description": "Answers come from your workspace's conversations. Baynun only reads the data, and any change it suggests needs your approval.",
       "label": "Your question",
       "placeholder": "For example: what were the top unanswered questions this week?",
       "send": "Ask",
@@ -207,8 +207,8 @@
       "none": "No SLA results yet"
     },
     "chart": {
-      "title": "Conversations and those that needed a person, per day",
-      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} needed a person.",
+      "title": "Conversations and those passed on to your team, per day",
+      "summary": "{{period}}: {{total}} conversations in total, {{handedOff}} passed on to your team.",
       "empty": "{{period}}: no conversations to chart yet. They appear here as customers write in."
     },
     "channels": {
@@ -267,8 +267,8 @@
         "title": "How conversations ended",
         "resolved": "Resolved",
         "lead": "Lead captured",
-        "booked": "Booked",
-        "escalated": "Needed a person",
+        "booked": "Appointment request",
+        "escalated": "Passed on to your team",
         "unresolved": "Unresolved",
         "ongoing": "Still going on"
       },
@@ -806,7 +806,7 @@
         "textLabel": "Message",
         "textHint": "Write {{example}} to insert a saved answer.",
         "buttonsLegend": "Buttons",
-        "buttonsHint": "Up to {{max}} buttons of {{length}} characters. WhatsApp shows up to 3 as buttons and more as a list. A reply that matches no button goes to the AI.",
+        "buttonsHint": "Up to {{max}} buttons of {{length}} characters. WhatsApp shows up to 3 as buttons and more as a list. The agent answers a reply that matches no button.",
         "buttonText": "Button {{number}}",
         "addButton": "Add button",
         "removeButton": "Remove button {{number}}",
@@ -820,7 +820,7 @@
           "number": "Number"
         },
         "retryLabel": "Ask again with",
-        "retryHint": "Optional. Sent when the answer is not valid, up to twice; then the AI takes over.",
+        "retryHint": "Optional. Sent when the answer is not valid, up to twice; then the agent takes over.",
         "conditionVariable": "Saved answer",
         "operatorLabel": "Check",
         "operators": {
@@ -923,7 +923,7 @@
         },
         "faqMenu": {
           "title": "FAQ menu",
-          "description": "Answers common questions with buttons when a conversation starts. Anything else goes to the AI.",
+          "description": "Answers common questions with buttons when a conversation starts. The agent answers anything else.",
           "name": "FAQ menu",
           "menu": "Hi, what can we help you with?",
           "hours": "Opening hours",
@@ -2387,7 +2387,7 @@
         "detailsTitle": "Ask for details",
         "detailsBody": "Thanks for reaching out. Could you share a few more details so I can help you better?",
         "followUpTitle": "Follow-up",
-        "followUpBody": "Thanks for your patience. We are looking into your request and will get back to you shortly.",
+        "followUpBody": "Thanks for your patience. We are looking into your request and will reply to you.",
         "thanksTitle": "Thanks for reaching out",
         "thanksBody": "Thank you for contacting us. We are always happy to help."
       }
@@ -2443,7 +2443,7 @@
         "earlier": "Earlier"
       },
       "kinds": {
-        "escalation": "A conversation needs a teammate",
+        "escalation": "A conversation needs a person",
         "lead": "New lead captured",
         "appointment": "New appointment request",
         "sendFailed": "A WhatsApp message could not be sent",
@@ -2454,7 +2454,7 @@
       "markOne": "Mark as read",
       "alerts": {
         "label": "Sound and desktop alerts",
-        "description": "When a conversation asks for a teammate. Only in this browser.",
+        "description": "When a conversation needs a person. Only in this browser.",
         "body": "Open the inbox to take over the conversation."
       }
     },
@@ -2761,9 +2761,9 @@
     },
     "conversationStatus": {
       "active": "Open",
-      "escalated": "Waiting for a teammate",
+      "escalated": "External inbox",
       "closed": "Resolved",
-      "waiting": "Waiting",
+      "waiting": "Waiting for a teammate",
       "human_handling": "With your team"
     },
     "actions": {
@@ -3195,8 +3195,8 @@
     "outcome": {
       "resolved": "Resolved",
       "lead": "Lead",
-      "booked": "Booked",
-      "escalated": "Person requested",
+      "booked": "Appointment request",
+      "escalated": "Passed on to your team",
       "unresolved": "Unresolved",
       "ongoing": "Ongoing",
       "none": "Not analyzed yet"
@@ -3572,7 +3572,7 @@
         "textRequired": "Write a message.",
         "send": "Send",
         "reply": "Agent reply",
-        "noReply": "No reply yet. Automatic replies may be paused, or the message needs a teammate."
+        "noReply": "No reply yet. Automatic replies may be paused, or the message needs a person."
       }
     },
     "chatwoot": {
@@ -3708,10 +3708,10 @@
       "disable": "Turn off",
       "enabledToast": "Conversations go to the helpdesk again",
       "disabledToast": "Sending to the helpdesk turned off",
-      "disabledBody": "Turned off: requests for a person stay in the Baynun inbox, the agent answers the conversations that were with the helpdesk again, and the helpdesk's webhooks are refused.",
+      "disabledBody": "Turned off: requests for a person stay in the Baynun inbox, the agent starts answering the conversations that were with the helpdesk, and the helpdesk's webhooks are refused.",
       "disconnect": "Disconnect",
       "disconnectTitle": "Disconnect {{provider}}?",
-      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and the agent answers conversations still with the helpdesk again. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Requests for a person go to the Baynun inbox.",
+      "disconnectBody": "The saved credentials and the links to open tickets are deleted, and the agent starts answering the conversations that were with the helpdesk. Tickets stay in the helpdesk, but their replies no longer reach these conversations. Requests for a person go to the Baynun inbox.",
       "disconnectedToast": "Helpdesk disconnected",
       "unreadableTitle": "The saved credentials cannot be read",
       "unreadableBody": "Requests for a person go to the Baynun inbox until you update the credentials.",

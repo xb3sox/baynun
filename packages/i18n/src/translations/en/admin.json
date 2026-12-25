@@ -310,7 +310,7 @@
       "activation": "Activation",
       "conversations": "Weekly conversations",
       "handover": "Conversations that needed a person",
-      "quota": "Quota use",
+      "quota": "Monthly limit use",
       "ownerLogin": "Last owner login",
       "payments": "Failed payments"
     },
