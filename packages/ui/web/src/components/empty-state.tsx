@@ -1,7 +1,5 @@
 import { cn } from "@workspace/ui";
 
-import { Card } from "#components/card";
-
 import type { ReactNode } from "react";
 
 interface EmptyStateProps extends Omit<React.ComponentProps<"div">, "title"> {
@@ -12,7 +10,10 @@ interface EmptyStateProps extends Omit<React.ComponentProps<"div">, "title"> {
   readonly children?: ReactNode;
 }
 
-/** Centered card for empty, error and blocked states. */
+/**
+ * Empty, error and blocked states (BRAND §4.5): one icon, one sentence that
+ * says what will appear here, one button. No card, tile or illustration.
+ */
 function EmptyState({
   icon,
   title,
@@ -22,24 +23,21 @@ function EmptyState({
   ...props
 }: EmptyStateProps) {
   return (
-    <Card
+    <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center gap-4 border-dashed px-4 py-10 text-center",
+        "flex flex-col items-center gap-4 px-4 py-10 text-center",
         className,
       )}
       {...props}
     >
       {icon ? (
-        <span
-          aria-hidden
-          className="bg-accent text-accent-foreground grid size-10 place-items-center rounded-lg [&_svg]:size-5"
-        >
+        <span aria-hidden className="text-muted-foreground [&_svg]:size-5">
           {icon}
         </span>
       ) : null}
       <div className="flex flex-col gap-1">
-        <h2 className="font-semibold">{title}</h2>
+        <h2 className="text-base">{title}</h2>
         {description ? (
           <p className="text-muted-foreground max-w-md text-sm">
             {description}
@@ -51,7 +49,7 @@ function EmptyState({
           {children}
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 

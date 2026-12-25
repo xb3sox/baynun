@@ -1,5 +1,6 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
+import { createInviteToken, INVITE_TOKEN_PARAM } from "@workspace/auth/server";
 import { and, count, desc, eq, isNotNull, isNull, lt, or } from "@workspace/db";
 import { waitlistEntry } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -114,19 +115,23 @@ const signupUrl = (
   base: string,
   entry: { email: string; locale: string },
   campaign: string,
+  inviteToken?: string,
 ) => {
   const query = new URLSearchParams({
     email: entry.email,
+    ...(inviteToken ? { [INVITE_TOKEN_PARAM]: inviteToken } : {}),
     utm_source: "waitlist",
     utm_campaign: campaign,
   });
   return `${base}/${resolveLocale(entry.locale)}/auth/register?${query}`;
 };
 
+/** Its token lets the invited person, and no one else, set a password. */
 export const waitlistInviteUrl = (
   base: string,
   entry: { email: string; locale: string },
-) => signupUrl(base, entry, "beta_invite");
+  now = new Date(),
+) => signupUrl(base, entry, "beta_invite", createInviteToken(entry.email, now));
 
 type WaitlistEntry = typeof waitlistEntry.$inferSelect;
 
@@ -332,7 +337,7 @@ export const inviteWaitlistEntry = async (id: string, now = new Date()) => {
       base,
       entry,
       EmailTemplate.WAITLIST_INVITE,
-      waitlistInviteUrl(base, entry),
+      waitlistInviteUrl(base, entry, now),
     );
   } catch (error) {
     await db

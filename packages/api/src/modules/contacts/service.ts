@@ -25,6 +25,10 @@ import {
   label,
   lead,
   member,
+  notification,
+  outboxEvent,
+  toolInvocation,
+  unresolvedInquiry,
   user,
   whatsappOptOut,
 } from "@workspace/db/schema";
@@ -1218,6 +1222,18 @@ export async function mergeContacts(
           eq(contactMemory.contactId, sourceId),
         ),
       );
+    // What outlived a deleted conversation (#1027).
+    for (const table of [
+      notification,
+      toolInvocation,
+      outboxEvent,
+      unresolvedInquiry,
+    ] as const) {
+      await tx
+        .update(table)
+        .set({ contactId: targetId })
+        .where(and(eq(table.workspaceId, ws), eq(table.contactId, sourceId)));
+    }
     // Consent: per connection the latest keyword wins (#143).
     await tx.execute(sql`
       update ${whatsappOptOut} as t

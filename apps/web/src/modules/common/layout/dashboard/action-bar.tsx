@@ -152,7 +152,7 @@ export const DashboardActionBar = ({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 max-sm:gap-0">
         <CommandPalette menu={menu} organization={organization} />
         {organization ? (
           <NotificationBell

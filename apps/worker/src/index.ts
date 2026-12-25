@@ -1234,8 +1234,9 @@ export async function runSourceScheduleLoop(
  * conversations past their workspace's retention window, stored files
  * first, then waitlist entries unconfirmed after 30 days (#582), demo bots
  * unclaimed after 14 days (#580) and audit exports past their period (#996).
- * A full batch runs the next pass at once. Several worker instances may run
- * it: conversations are locked with SKIP LOCKED.
+ * A full batch, or one with conversations held by an erase or a merge, runs
+ * the next pass at once; the held ones wait for the next interval. Several
+ * worker instances may run it: conversations are locked with SKIP LOCKED.
  */
 export async function runRetentionSweepLoop(
   options: WorkerLoopOptions,
@@ -1269,22 +1270,28 @@ export async function runRetentionSweepLoop(
   ];
   let deleted = 0;
   let iterations = 0;
+  let except: string[] = [];
 
   while (!options.signal?.aborted) {
     iterations += 1;
     options.pass?.begin();
-    let fullBatch = false;
+    let hasMore = false;
     try {
-      const result = await sweepExpiredConversations({
+      const { held, ...result } = await sweepExpiredConversations({
         ...options.retentionDeps,
+        except,
         workspaceId: options.workspaceId,
         signal: options.signal,
       });
       deleted += result.deleted;
-      fullBatch = result.deleted >= batchSize;
+      except.push(...held);
+      hasMore = result.deleted >= batchSize || held.length > 0;
       if (result.deleted + result.skipped > 0) {
         // Counts only: no ids or content.
-        logger.info(result, "Conversation retention pass");
+        logger.info(
+          { ...result, held: held.length },
+          "Conversation retention pass",
+        );
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Conversation retention failed");
@@ -1306,7 +1313,10 @@ export async function runRetentionSweepLoop(
     ) {
       break;
     }
-    if (!fullBatch) await waitForNextPass(intervalMs, options);
+    if (!hasMore) {
+      except = [];
+      await waitForNextPass(intervalMs, options);
+    }
   }
 
   return deleted;

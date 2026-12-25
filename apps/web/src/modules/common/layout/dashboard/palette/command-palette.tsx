@@ -161,7 +161,7 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
         aria-keyshortcuts="Control+K Meta+K"
         onClick={() => toggle(true)}
         className={cn(
-          "text-muted-foreground bg-muted/50 hover:bg-muted max-lg:px-0 max-md:size-11 md:max-lg:size-9 lg:h-9 lg:w-64 lg:justify-start lg:gap-2 lg:px-3 pointer-coarse:size-11",
+          "text-muted-foreground bg-muted/50 hover:bg-muted dark:hover:bg-muted max-lg:px-0 max-md:size-11 md:max-lg:size-9 lg:h-9 lg:w-64 lg:justify-start lg:gap-2 lg:px-3 dark:bg-transparent pointer-coarse:size-11",
         )}
       >
         <Icons.Search aria-hidden className="size-4 shrink-0" />

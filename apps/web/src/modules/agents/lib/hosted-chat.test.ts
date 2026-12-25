@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  citationLabel,
   createLatestGate,
   createRetryTarget,
   createWriteClock,
@@ -288,3 +289,19 @@ function cards(interactive: unknown) {
     ],
   };
 }
+
+describe("source pill label", () => {
+  it("names a source that has no name of its own", () => {
+    const source = { citationIndex: 2, sourceName: null, pageNumber: 3 };
+    expect(citationLabel(source, (page) => `p. ${page}`, "Sources")).toBe(
+      "[2] Sources, p. 3",
+    );
+    expect(
+      citationLabel(
+        { ...source, sourceName: "Returns.pdf" },
+        (page) => `p. ${page}`,
+        "Sources",
+      ),
+    ).toBe("[2] Returns.pdf, p. 3");
+  });
+});

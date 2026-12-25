@@ -33,6 +33,8 @@ const serverEnv = {
   AUTH_RATE_LIMIT_MULTIPLIER: "10",
   // No Have I Been Pwned calls from E2E runs (#913).
   AUTH_BREACHED_PASSWORD_CHECK: "false",
+  // A production build is invite-only by default (#1030); the suite signs up.
+  AUTH_INVITE_ONLY: "false",
   IP_RATE_LIMIT_MULTIPLIER: "10",
   // The suite runs a PRODUCTION build on localhost, which the production
   // configuration check (packages/api/src/production-config.ts) would

@@ -884,6 +884,8 @@ export async function recordUnresolvedInquiry(input: {
         occurrenceCount: sql`${unresolvedInquiry.occurrenceCount} + 1`,
         sampleQuestion,
         lastConversationId: input.conversationId,
+        // The sample is this asker's now (#1027).
+        contactId: null,
         // Ignored stays ignored; a resolved question asked again reopens.
         status: sql`case when ${unresolvedInquiry.status} = 'dismissed' then 'dismissed'::unresolved_inquiry_status else 'open'::unresolved_inquiry_status end`,
         resolvedSourceId: sql`case when ${unresolvedInquiry.status} = 'dismissed' then ${unresolvedInquiry.resolvedSourceId} else null end`,

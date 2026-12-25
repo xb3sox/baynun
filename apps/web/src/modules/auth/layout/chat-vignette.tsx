@@ -76,8 +76,8 @@ export const AuthChatVignette = async () => {
                 <Icons.Bot aria-hidden className="size-3.5" />
                 <span>{t("landing.demo.aiChip")}</span>
               </MessageHeader>
-              <Bubble variant="muted" className="max-w-[88%]">
-                <BubbleContent className="bg-ai! text-ai-foreground! text-sm">
+              <Bubble variant="ai" className="max-w-[88%]">
+                <BubbleContent className="text-sm">
                   <p dir="auto">{t("landing.demo.a1")}</p>
                 </BubbleContent>
               </Bubble>
