@@ -9,7 +9,7 @@ import {
   stubSiteAndApi,
 } from "../helpers/widget-stub";
 
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 /**
  * Issue #1025: a visitor who closed the chat sees that a person answered.
@@ -85,10 +85,21 @@ const setHidden = (page: Page, hidden: boolean) =>
   }, hidden);
 
 const tick = async (page: Page, ms: number) => {
-  // In steps, so each poll's answer lands before the next timer.
+  // In steps, and each waits for the answers on their way: the held clock
+  // would otherwise run past the widget's own timeout, which asks again.
+  const open = new Set<Request>();
+  const add = (request: Request) => open.add(request);
+  const remove = (request: Request) => open.delete(request);
+  page.on("request", add);
+  page.on("requestfinished", remove);
+  page.on("requestfailed", remove);
   for (let passed = 0; passed < ms; passed += 5000) {
     await page.clock.runFor(5000);
+    await expect.poll(() => open.size, { intervals: [5, 20, 100] }).toBe(0);
   }
+  page.off("request", add);
+  page.off("requestfinished", remove);
+  page.off("requestfailed", remove);
 };
 
 for (const lang of ["ar", "en"] as const) {
