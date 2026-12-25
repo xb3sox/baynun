@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { generateText, streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NodeEnv } from "@workspace/shared/constants";
@@ -35,12 +35,14 @@ const WORKSPACE_ID = "org_ai_provider_test";
 function capture() {
   const urls: string[] = [];
   const headers: string[] = [];
+  const bodies: unknown[] = [];
   const fetchSpy = vi.fn<typeof fetch>((input, init) => {
     urls.push(String(input instanceof Request ? input.url : input));
     headers.push(new Headers(init?.headers).get("authorization") ?? "");
+    if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
     return Promise.resolve(new Response("{}", { status: 500 }));
   });
-  return { urls, headers, fetch: fetchSpy };
+  return { urls, headers, bodies, fetch: fetchSpy };
 }
 
 /** Imports a module graph fresh against the given env values. */
@@ -379,6 +381,61 @@ describe("provider factory requests", () => {
       }),
     ).rejects.toBeInstanceOf(Error);
     expect(spy.urls).toEqual([`${OPENAI_DEFAULT_BASE_URL}/responses`]);
+  });
+
+  it.each([
+    ["gpt-6-luna", { reasoning: { effort: "none" } }],
+    ["anthropic:claude-haiku-5-5", { thinking: { type: "disabled" } }],
+    [
+      "google:gemini-3.5-flash-lite",
+      { generationConfig: { thinkingConfig: { thinkingLevel: "minimal" } } },
+    ],
+  ])(
+    "turns thinking off for %s, streamed or not (#136)",
+    async (model, expected) => {
+      const spy = capture();
+      const config = resolveAiConfig({
+        OPENAI_API_KEY: "k",
+        ANTHROPIC_API_KEY: "k",
+        GOOGLE_GENERATIVE_AI_API_KEY: "k",
+      });
+      const input = {
+        model: resolveLanguageModel(model, config, { fetch: spy.fetch }),
+        prompt: "hi",
+        temperature: 0.2,
+        maxOutputTokens: 300,
+        maxRetries: 0,
+      };
+      await expect(generateText(input)).rejects.toBeInstanceOf(Error);
+      await streamText({ ...input, onError: () => undefined }).consumeStream();
+      expect(spy.bodies).toHaveLength(2);
+      for (const body of spy.bodies) expect(body).toMatchObject(expected);
+      // Claude Haiku 5.5's guide: send no sampling parameters.
+      if (model.startsWith("anthropic:")) {
+        for (const body of spy.bodies) {
+          expect(body).not.toHaveProperty("temperature");
+        }
+      }
+    },
+  );
+
+  it("says nothing about thinking to a model that has none", async () => {
+    const spy = capture();
+    await expect(
+      generateText({
+        model: resolveLanguageModel(
+          "gpt-4o-mini",
+          resolveAiConfig({ OPENAI_API_KEY: "k" }),
+          { fetch: spy.fetch },
+        ),
+        prompt: "hi",
+        temperature: 0.2,
+        maxRetries: 0,
+      }),
+    ).rejects.toBeInstanceOf(Error);
+    expect(spy.bodies).toHaveLength(1);
+    expect(spy.bodies[0]).not.toHaveProperty("reasoning");
+    expect(spy.bodies[0]).toMatchObject({ temperature: 0.2 });
   });
 
   it("sends embeddings to the configured base URL", async () => {

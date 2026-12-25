@@ -2,6 +2,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { wrapLanguageModel } from "ai";
 
 import { EMBEDDING_VECTOR_DIMENSIONS } from "@workspace/db/schema";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
@@ -10,7 +11,11 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../env";
 import { parseCascadeAgentIds } from "./model-cascade";
-import { canonicalChatModelId, parseChatModelId } from "./model-id";
+import {
+  canonicalChatModelId,
+  parseChatModelId,
+  turnsThinkingOff,
+} from "./model-id";
 import {
   builtInModelPrice,
   DEFAULT_CHAT_MODEL,
@@ -20,6 +25,8 @@ import {
 import type { ChatModelProvider } from "./model-id";
 import type { ModelPrice } from "./pricing";
 import type { EmbeddingModel, LanguageModel } from "ai";
+
+type LanguageModelV4 = Extract<LanguageModel, { specificationVersion: "v4" }>;
 
 export { DEFAULT_CHAT_MODEL } from "./pricing";
 
@@ -254,6 +261,31 @@ export function isModelProviderConfigured(
 }
 
 /**
+ * The model with thinking off on every call, unless a call asks for it.
+ * Claude also gets no temperature: Haiku 5.5's guide says to omit it.
+ */
+function withoutThinking(
+  model: LanguageModelV4,
+  provider: ChatModelProvider,
+): LanguageModelV4 {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v4",
+      transformParams: async ({ params }) => ({
+        ...params,
+        reasoning:
+          params.reasoning === undefined ||
+          params.reasoning === "provider-default"
+            ? "none"
+            : params.reasoning,
+        ...(provider === "anthropic" && { temperature: undefined }),
+      }),
+    },
+  });
+}
+
+/**
  * A chat model by (provider-qualified) name. OpenAI itself keeps the
  * Responses API the SDK defaults to; compatible servers (Ollama, vLLM,
  * gateways, the `compat:` endpoint) get Chat Completions, the endpoint they
@@ -265,6 +297,20 @@ export function resolveLanguageModel(
   config: AiConfig = aiConfig,
   options: { fetch?: typeof globalThis.fetch } = {},
 ): LanguageModel {
+  const { provider } = parseChatModelId(modelName);
+  const model = createLanguageModel(modelName, config, options);
+  // Another server behind AI_BASE_URL may not know the setting.
+  const isOwnEndpoint = provider !== "openai" || !config.compatibleEndpoint;
+  return isOwnEndpoint && turnsThinkingOff(modelName)
+    ? withoutThinking(model, provider)
+    : model;
+}
+
+function createLanguageModel(
+  modelName: string,
+  config: AiConfig,
+  options: { fetch?: typeof globalThis.fetch },
+): LanguageModelV4 {
   const { provider, name } = parseChatModelId(modelName);
   if (!isModelProviderConfigured(provider, config)) {
     throw new Error(

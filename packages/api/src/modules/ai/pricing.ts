@@ -24,6 +24,8 @@ const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
   "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
   // Issue #610: OpenAI's smallest GA chat model, the default cascade model.
   "gpt-5.6-luna": { inputUsd: 0.2, outputUsd: 1.2 },
+  // OpenAI's named replacement for gpt-4o-mini, off from 14 January 2027.
+  "gpt-6-luna": { inputUsd: 0.1, outputUsd: 0.5 },
   "gpt-4o": { inputUsd: 2.5, outputUsd: 10.0 },
   // Issue #534: list prices of the other providers' catalog models.
   // Claude Haiku 5.5: prompts over 100K tokens cost $0.50 / $2.50.
