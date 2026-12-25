@@ -202,6 +202,7 @@ const agentBrandingSchema = z.object({
     .nullable()
     .optional(),
   position: z.enum(["bottom-right", "bottom-left"]).optional(),
+  theme: z.enum(["light", "dark", "auto"]).optional(),
   showPoweredBy: z.boolean().optional(),
 });
 

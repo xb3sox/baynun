@@ -407,6 +407,10 @@
     "escalatedBanner": "Connected to human support. Messages here go directly to our team.",
     "escalateError": "Unable to connect to support right now.",
     "hostedWaitingBanner": "The team has your request. Replies will appear here.",
+    "hostedNew": "New conversation",
+    "hostedNewConfirm": "Start a new conversation? This one will be removed from this device.",
+    "hostedNewStart": "Start new",
+    "hostedNewKeep": "Keep this one",
     "hostedTeamMember": "Team member",
     "hostedEmailLabel": "Your email",
     "hostedEmailPlaceholder": "Email (optional)",
@@ -450,6 +454,13 @@
       "colorLabel": "Brand color",
       "colorPicker": "Pick a brand color",
       "colorError": "Enter a color as # and six hex digits, for example #2B2788.",
+      "themeLabel": "Light or dark",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "auto": "Match the visitor’s device"
+      },
+      "themeHint": "For the chat on your site. If your embed code sets the theme itself, that choice is used.",
       "positionLabel": "Corner",
       "positions": {
         "bottom-right": "Bottom right",
@@ -2045,6 +2056,7 @@
       "loadingOlder": "Loading...",
       "error": "Unable to load messages",
       "queued": "Queued for delivery",
+      "notSeen": "Not seen yet",
       "failed": "Not delivered",
       "notFoundTitle": "Conversation not found",
       "notFoundDescription": "It may have been deleted, or the link is wrong."

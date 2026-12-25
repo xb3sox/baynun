@@ -4,6 +4,7 @@ export type Lang = "ar" | "en";
 export const STRINGS = {
   ar: {
     open: "افتح المحادثة",
+    unread: "ردود جديدة من فريقنا",
     close: "إغلاق المحادثة",
     title: "الدعم",
     sub: "وكيل ذكي",
@@ -64,6 +65,7 @@ export const STRINGS = {
   },
   en: {
     open: "Open chat",
+    unread: "New replies from our team",
     close: "Close chat",
     title: "Support",
     sub: "AI agent",
