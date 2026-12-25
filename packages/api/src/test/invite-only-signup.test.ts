@@ -1033,6 +1033,27 @@ describe("limits while sign-up is invite-only", () => {
     expect(await usersWith(email)).toHaveLength(1);
   });
 
+  it("sends the sign-in link it made, whatever the request asks", async () => {
+    await insertUser("own-link");
+    const email = emailFor("own-link");
+    await request("/sign-in/magic-link", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-url": `${ORIGIN}/api/auth/magic-link/verify?token=other&callbackURL=/x`,
+        origin: ORIGIN,
+      },
+      body: JSON.stringify({ email, callbackURL: "/dashboard" }),
+    });
+    await vi.waitFor(() => expect(mailTo(email)).toBeDefined());
+
+    const link = new URL(mailTo(email)?.variables.url ?? "");
+    expect(link.searchParams.get("token")).not.toBe("other");
+    expect(link.searchParams.get("callbackURL")).toBe("/dashboard");
+    const res = await request(`/magic-link/verify${link.search}`);
+    expect(res.headers.get("location")).toContain("/dashboard");
+  });
+
   it("links the invitation to the app, whatever the request asks", async () => {
     const { id, cookie } = await setUpWorkspace("link");
     const email = emailFor("link-mate");

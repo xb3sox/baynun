@@ -262,19 +262,18 @@ export const dbShopifyCredentialStore = createDbShopifyCredentialStore();
 
 const webhookShopSchema = z
   .object({
-    shop_domain: z.string().optional(),
-    myshopify_domain: z.string().optional(),
+    shop_domain: z.string().nullish(),
+    myshopify_domain: z.string().nullish(),
   })
   .loose();
 
 /**
  * The shop a webhook is about; null when the request is no Shopify webhook.
- * Only the body is signed, not the headers: it must be a JSON object, and the
- * shop it names must be the header's. A topic that disconnects a shop must
- * name it in the body (order payloads do not carry the shop).
+ * Only the body is signed, not the headers: it must be a JSON object, which
+ * nothing else signed with the client secret is, and a shop it names must be
+ * the header's. Orders name none, and an uninstall may send null.
  */
 function shopFromRequest(
-  topic: string,
   headerShop: string | undefined,
   rawBody: Buffer,
 ): string | null {
@@ -287,8 +286,7 @@ function shopFromRequest(
   const parsed = webhookShopSchema.safeParse(body);
   if (!parsed.success) return null;
   const signedShop = parsed.data.shop_domain ?? parsed.data.myshopify_domain;
-  if (!signedShop)
-    return DISCONNECT_TOPICS.has(topic) ? null : (headerShop ?? "");
+  if (!signedShop) return headerShop ?? "";
   if (headerShop && headerShop.toLowerCase() !== signedShop.toLowerCase()) {
     return null;
   }
@@ -325,11 +323,13 @@ export function createShopifyWebhookRouter(
 
     const topic = c.req.header("x-shopify-topic") ?? "";
     const shop = shopFromRequest(
-      topic,
       c.req.header("x-shopify-shop-domain"),
       rawBody,
     );
-    if (shop === null) return c.json({ error: "invalid_payload" }, 401);
+    if (shop === null) {
+      logger.warn({ topic }, "Shopify webhook refused: not about its shop");
+      return c.json({ error: "invalid_payload" }, 401);
+    }
 
     if (DISCONNECT_TOPICS.has(topic)) {
       const disconnect = await disconnectShopifyShop(

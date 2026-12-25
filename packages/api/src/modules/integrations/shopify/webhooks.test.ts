@@ -223,7 +223,21 @@ describe("Shopify mandatory webhooks", () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
-  it("refuses a webhook whose signed body names another shop, or none", async () => {
+  it.each([{ id: 1, domain: null, myshopify_domain: null }, { id: 1 }])(
+    "takes the header's shop when the signed body names none: %j",
+    async (payload) => {
+      const { store } = memoryStore();
+      const disconnect = vi.spyOn(store, "disconnectShop");
+      const body = JSON.stringify(payload);
+      const response = await post(buildApp(store), "app/uninstalled", body);
+      expect(response.status).toBe(200);
+      expect(disconnect).toHaveBeenCalledWith(
+        expect.objectContaining({ shop: SHOP }),
+      );
+    },
+  );
+
+  it("refuses a webhook whose signed body names another shop", async () => {
     const { store } = memoryStore();
     const disconnect = vi.spyOn(store, "disconnectShop");
     const app = buildApp(store);
@@ -231,7 +245,6 @@ describe("Shopify mandatory webhooks", () => {
       for (const named of [
         { shop_domain: "other.myshopify.com" },
         { myshopify_domain: "other.myshopify.com" },
-        {},
       ]) {
         const other = JSON.stringify(named);
         expect((await post(app, topic, other)).status).toBe(401);
