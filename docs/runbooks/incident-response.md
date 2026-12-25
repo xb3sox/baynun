@@ -133,8 +133,9 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    - On Hobby you can only go back **one** production deployment.
    - A rollback brings back that deployment's old environment variables. After
      rotating a secret, deploy again instead of rolling back.
-   - New deployments don't go live after a rollback until you run
-     `vercel promote <deployment URL>` for the fixed one.
+   - To go live again with the fix, use the release workflow
+     ([steps](supabase-vercel.md#8-release-and-roll-back)). Do not run
+     `vercel promote` by hand: it skips the approval and the migrations.
 
    Never run a destructive migration as a rollback. A bad migration or data
    corruption follows step 4 of the go-live [Rollback
@@ -207,8 +208,12 @@ backup. Always SEV1.
   whether it is a notifiable breach, with counsel. Engineers do not notify
   regulators or customers on their own.
 - **Contain first:** rotate the exposed secret (new value in Vercel and on the
-  worker host, then deploy both again), revoke the exposed link or key, close the faulty route or
+  worker host, then release again and restart the worker), revoke the exposed link or key, close the faulty route or
   roll back. Do not delete logs or data to "clean up".
+- **`SECRETS_ENCRYPTION_KEY` is the exception:** do not just replace it. There
+  is one key and no re-encryption, so every stored channel and tool secret
+  becomes unreadable. Revoke those tokens at their providers first; then change
+  the key and have each workspace connect again.
 - **Evidence to keep** (in private storage, access limited to the incident
   team):
   - the timeline with UTC times, including **when Baynun became aware**;

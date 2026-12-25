@@ -102,6 +102,13 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 
 `PRODUCTION_VERCEL_URL` must be the custom domain, never a `*.vercel.app` address: those can show a build before it is promoted. The first run also creates a project secret (`VERCEL_AUTOMATION_BYPASS_SECRET`), so CI can open the new build behind Vercel's login.
 
+**First release: bring the code to `main` (owner).** The launch work is on `release-candidate`, and only a commit on `main` can be released.
+
+1. Finish the launch items in the repository's private security advisories. Their fixes go into `release-candidate` last, right before this release, never earlier: the repository is public.
+2. Wait until Checks and Advisories are green on `release-candidate`, and run the browser tests on it once more.
+3. Open a pull request from `release-candidate` to `main` and squash-merge it when it is green. This does not go live.
+4. Release that new commit on `main`, as below.
+
 **Before a release:**
 
 1. Have the worker image of the same commit ready ([section 6](#6-where-the-worker-runs)), and keep the one that runs now.
