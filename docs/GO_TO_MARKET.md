@@ -71,7 +71,7 @@ The first post moves to the day the site is live (approved 2026-12-24); the cale
 - **T-0 morning (KSA):**
   - Announce on X and LinkedIn in Arabic.
   - Partners and agencies repost.
-  - Email the waitlist the beta invites.
+  - Email the waitlist the beta invites. Sign-up stays invite-only until `AUTH_INVITE_ONLY=false` ([OPERATIONS](./OPERATIONS.md) section 4).
   - Start the dialect challenge.
 - **T-0 → T+7:** same-day fixes. Support replies within 4h. Daily KPI check.
 - **Product Hunt:** optional, any later Tuesday. The audience is not the ICP.

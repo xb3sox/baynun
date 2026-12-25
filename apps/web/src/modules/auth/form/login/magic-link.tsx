@@ -18,6 +18,7 @@ import { pathsConfig } from "~/config/paths";
 import { onPromise } from "~/utils";
 
 import { auth } from "../../lib/api";
+import { authErrorPath } from "../../lib/invite-only";
 
 interface MagicLinkLoginFormProps {
   readonly redirectTo?: string;
@@ -68,7 +69,7 @@ export const MagicLinkLoginForm = memo<MagicLinkLoginFormProps>(
                   email: data.email,
                   name: generateName(data.email),
                   callbackURL: redirectTo,
-                  errorCallbackURL: pathsConfig.auth.error,
+                  errorCallbackURL: authErrorPath(redirectTo),
                 }),
               ),
             )}

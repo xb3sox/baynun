@@ -75,6 +75,10 @@ export const generateName = (email?: string) => {
   return email?.split("@")[0]?.trim() ?? "Anonymous";
 };
 
+/** The name a new account is stored with; a blank one comes from the email. */
+export const resolveUserName = (user: { name?: string; email: string }) =>
+  user.name?.trim() || generateName(user.email);
+
 /**
  * A generated gradient avatar as an inline SVG data URL, stable per name.
  * Used for seeded users: `data:` is in the web app's img-src, so it renders
