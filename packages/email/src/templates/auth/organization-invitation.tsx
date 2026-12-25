@@ -1,12 +1,13 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { Trans } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { ESCAPE_VALUES, personal } from "../../utils/personal";
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
   EmailVariables,
@@ -19,19 +20,21 @@ type Props = EmailVariables[typeof EmailTemplate.ORGANIZATION_INVITATION] &
 
 export const OrganizationInvitation = async ({
   url,
-  inviter,
-  organization,
   locale,
+  ...props
 }: Props) => {
+  const inviter = personal(props.inviter);
+  const organization = personal(props.organization);
   const { t, i18n } = await getTranslation({ locale, ns: "organization" });
   const origin = getOrigin(url);
 
   return (
-    <Layout origin={origin} locale={locale}>
-      <Preview>{t("members.invite.email.preview", { inviter })}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("members.invite.email.subject")}
-      </Heading>
+    <Layout
+      origin={origin}
+      locale={locale}
+      preview={t("members.invite.email.preview", { inviter })}
+    >
+      <Heading>{t("members.invite.email.subject")}</Heading>
 
       <Text>
         <Trans
@@ -39,25 +42,17 @@ export const OrganizationInvitation = async ({
           i18nKey="members.invite.email.body"
           ns="organization"
           values={{ inviter, organization }}
+          {...ESCAPE_VALUES}
           components={{
             bold: <strong />,
           }}
         />
       </Text>
 
-      <Button href={url}>
-        {t("members.invite.email.cta", { organization })}
-      </Button>
+      <Button href={url}>{t("members.invite.email.cta")}</Button>
+      <CopyLink url={url} label={t("members.invite.email.or")} />
 
-      <Text>{t("members.invite.email.or")}</Text>
-
-      <code className="border-border bg-muted inline-block rounded-md border border-solid px-5 py-3.5 font-mono text-xs">
-        {url}
-      </code>
-
-      <Text className="text-muted-foreground">
-        {t("members.invite.email.disclaimer")}
-      </Text>
+      <Text muted>{t("members.invite.email.disclaimer")}</Text>
     </Layout>
   );
 };

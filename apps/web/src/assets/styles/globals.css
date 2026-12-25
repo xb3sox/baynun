@@ -33,195 +33,6 @@ html {
     U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
 
-/* Landing motion (#271). One easing (--ease-baynun) and one rise distance
-   (--rise, themes/brand.css) for every entrance. Everything is
-   server-rendered in its final state; motion is opt-in and plays once:
-   - Headline words rise on load (transform + blur only, never opacity, so
-     the LCP text is painted on the first frame).
-   - Scenes (chat, bento mini UIs) play a CSS timeline only once their stage
-     has `data-live` (set after load by a tiny client island, or when
-     scrolled into view). Each step sets --at; typed answers stagger per
-     word (--i). Never per letter: Arabic letters join.
-   - Section blocks marked `.reveal` rise in from the inline start as they
-     scroll into view (`--dir` flips it: from the right in RTL), only where
-     scroll-driven animations exist.
-   Reduced motion, print, or no support: none of this runs, the final state
-   stays. Only the hero scene loops (#278), with a pause control; a preset
-   question shifts its timeline by --shift. `?motion=force` (dev only, set as
-   data-motion on the stage) plays the chat timeline under reduced motion so
-   the owner can review it. */
-[data-at],
-[data-typed],
-[data-thinking] {
-  --t: calc(var(--at, 0ms) + var(--shift, 0ms));
-}
-
-@media screen and (prefers-reduced-motion: no-preference) {
-  .word-rise > span {
-    display: inline-block;
-    animation: word-rise 720ms var(--ease-baynun)
-      calc(120ms + var(--i, 0) * 45ms) both;
-  }
-
-  [data-live] [data-at] {
-    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live] [data-typed] > span {
-    animation: word-in 260ms var(--ease-baynun)
-      calc(var(--t) + var(--i, 0) * 55ms) both;
-  }
-
-  [data-live] [data-thinking] {
-    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live] [data-thinking] > span:nth-child(-n + 3) {
-    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
-  }
-  [data-live] [data-thinking] > span:nth-child(2) {
-    animation-delay: calc(var(--t) + 0.13s);
-  }
-  [data-live] [data-thinking] > span:nth-child(3) {
-    animation-delay: calc(var(--t) + 0.26s);
-  }
-
-  /* Bars grow from their baseline; meters fill from the inline start. */
-  [data-live] [data-grow] {
-    transform-origin: 50% 100%;
-    animation: grow-y 640ms var(--ease-baynun) var(--at, 0ms) both;
-  }
-  [data-live] [data-fill] {
-    transform-origin: calc(50% - var(--dir) * 50%) 50%;
-    animation: grow-x 900ms var(--ease-baynun) var(--at, 0ms) both;
-  }
-
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: reveal var(--ease-baynun) both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
-    }
-  }
-}
-
-@media screen {
-  [data-live][data-motion="force"] [data-at] {
-    animation: chat-pop 420ms var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live][data-motion="force"] [data-typed] > span {
-    animation: word-in 260ms var(--ease-baynun)
-      calc(var(--t) + var(--i, 0) * 55ms) both;
-  }
-
-  [data-live][data-motion="force"] [data-thinking] {
-    animation: thinking 0.8s var(--ease-baynun) var(--t) both;
-  }
-
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(-n + 3) {
-    animation: thinking-dot 0.4s ease-in-out var(--t) 2;
-  }
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(2) {
-    animation-delay: calc(var(--t) + 0.13s);
-  }
-  [data-live][data-motion="force"] [data-thinking] > span:nth-child(3) {
-    animation-delay: calc(var(--t) + 0.26s);
-  }
-}
-
-/* The blurs end at blur(0), not none: none froze Linux WebKit in tests (#1010). */
-@keyframes word-rise {
-  from {
-    transform: translateY(var(--rise));
-    filter: blur(4px);
-  }
-  to {
-    transform: none;
-    filter: blur(0);
-  }
-}
-
-@keyframes chat-pop {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise)) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Position only, never opacity: scroll can rest anywhere in the range, and
-   text must keep its full contrast there. */
-@keyframes reveal {
-  from {
-    translate: calc(var(--dir) * -1 * var(--rise)) var(--rise);
-  }
-  to {
-    translate: none;
-  }
-}
-
-@keyframes grow-y {
-  from {
-    transform: scaleY(0.08);
-  }
-  to {
-    transform: none;
-  }
-}
-
-@keyframes grow-x {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: none;
-  }
-}
-
-@keyframes word-in {
-  from {
-    opacity: 0;
-    filter: blur(3px);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
-/* Visible for the beat before the answer, then gone (out of flow: no shift). */
-@keyframes thinking {
-  0% {
-    opacity: 0;
-  }
-  15%,
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes thinking-dot {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* Without the timeline the thinking dots are never shown. */
-[data-thinking] {
-  opacity: 0;
-}
-
 /* c15t consent styles */
 html:root[data-theme] {
   --c15t-primary: var(--primary);
@@ -252,6 +63,18 @@ html:root[data-theme] {
   --consent-auth-reserve: 19rem;
   /* The same at lg+, where the card is wider and shorter. */
   --consent-auth-reserve-lg: 17rem;
+  /* Under the hosted chat's header, above its content. */
+  --consent-chat-reserve: 17.75rem;
+  /* Above the demo page, and below every other public page. */
+  --consent-page-reserve: 19rem;
+}
+
+@media (width >= 40rem) {
+  /* From 40rem the card has one fixed width and is shorter. */
+  html:root[data-theme] {
+    --consent-chat-reserve: 14.75rem;
+    --consent-page-reserve: 17rem;
+  }
 }
 
 /* c15t sets `outline: none` on its legal links: give them the app's solid
@@ -303,15 +126,104 @@ html:root[data-theme] {
   }
 }
 
-/* On phones, pin first-visit consent to the top of the dashboard and the
-   hosted chat, so it never covers the chat composer. An overlay, not a row
-   in the flow: the banner mounts after hydration, and a row pushed the whole
-   chat down (CLS 0.35 on the hosted chat, #97). */
+/* The card fades in. In the placements below it is absolute, so without a
+   layer of its own the fade repaints the page, and the card's late text counts
+   as the largest contentful paint (5.7 s on the hosted chat). Fixed placements
+   get a layer from the browser. */
+html:has(
+    [data-consent-placement="chat"] [data-slot="hosted-chat-body"],
+    [data-consent-placement="demo"]
+  )
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  will-change: opacity;
+}
+
+/* Hosted chat (#1052): the card sits under the chat's header, over the
+   greeting, so the message box and email field are free at any width. An
+   overlay: the card mounts after hydration, and content pushed by it is a
+   layout shift (0.2-0.37 measured on phones, #97). */
+html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  position: absolute;
+  inset-block: 3.5rem auto;
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+@media (width >= 40rem) {
+  html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-block-start: 3rem;
+    width: fit-content;
+  }
+}
+
+/* The conversation starts below the card, and keyboard focus on a suggestion
+   moves the suggestions out from under it (WCAG 2.4.11). */
+html:has([data-testid="consent-banner-root"][data-variant="floating"])
+  [data-consent-placement="chat"]
+  [data-slot="hosted-chat-body"]:is(
+    :has([data-slot="message-scroller"]),
+    :has([data-slot="hosted-empty"] :focus-visible)
+  ) {
+  padding-block-start: var(--consent-chat-reserve);
+}
+
+/* No room for the card above the email field (a phone on its side): the chat
+   starts below the card and the page scrolls. */
+@media (height < 34rem) {
+  html:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-consent-placement="chat"]
+    [data-slot="hosted-chat-body"] {
+    padding-block-start: var(--consent-chat-reserve);
+  }
+}
+
+/* The pre-chat form starts under the header, so the card goes after it, at
+   the end of the page. */
+html:has([data-consent-placement="chat"] [data-consent-pre-chat]) {
+  position: relative;
+
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-block: auto 0;
+  }
+
+  &:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-consent-placement="chat"]
+    [data-slot="hosted-chat-body"] {
+    padding-block: 0.75rem var(--consent-page-reserve);
+  }
+}
+
+/* The demo page scrolls with a chat inside it: the card goes above it all. */
+html:has([data-consent-placement="demo"])
+  [data-testid="consent-banner-root"][data-variant="floating"] {
+  position: absolute;
+  inset-block: 0 auto;
+}
+
+html:has([data-testid="consent-banner-root"][data-variant="floating"])
+  [data-consent-placement="demo"]
+  > main {
+  padding-block-start: var(--consent-page-reserve);
+}
+
+/* Every other public page keeps the card at the bottom of the window. Focus
+   scrolls clear of it, and the last links have room to (WCAG 2.4.11). */
+html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
+    :has([data-consent-placement])
+  ) {
+  scroll-padding-block-end: var(--consent-page-reserve);
+
+  body {
+    padding-block-end: var(--consent-page-reserve);
+  }
+}
+
+/* On phones, pin first-visit consent to the top of the dashboard, so it never
+   covers the inbox composer. */
 @media (width < 40rem) {
-  html:has(
-      [data-consent-placement="dashboard"],
-      [data-consent-placement="chat"]
-    )
+  html:has([data-consent-placement="dashboard"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     position: fixed;
     inset-block: 0 auto;

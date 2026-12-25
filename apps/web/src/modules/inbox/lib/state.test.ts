@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  TELEGRAM_THREAD,
   actionsFor,
   composerModeFor,
   contactLabel,
@@ -12,12 +13,12 @@ import {
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
+  isUnseenByVisitor,
   metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
   systemEventKey,
-  TELEGRAM_THREAD,
   telegramFailureReasonKey,
   threadActionLayout,
   viewCountLabel,
@@ -410,5 +411,58 @@ describe("viewCountLabel", () => {
     expect(viewCountLabel(0)).toBe("0");
     expect(viewCountLabel(99)).toBe("99");
     expect(viewCountLabel(100)).toBe("99+");
+  });
+});
+
+describe("isUnseenByVisitor (#1025)", () => {
+  const WIDGET = { id: "c1", channel: "widget" };
+  const reply = {
+    id: "s1",
+    conversationId: "c1",
+    senderType: "human",
+    deliveryStatus: "sent",
+    metadata: null,
+  };
+  const visitor = { ...reply, id: "v1", senderType: "visitor" };
+
+  it("is true for a staff reply the website or hosted chat has not loaded", () => {
+    expect(isUnseenByVisitor(reply, WIDGET, [visitor, reply])).toBe(true);
+    expect(
+      isUnseenByVisitor(reply, { ...WIDGET, channel: "hosted" }, [
+        visitor,
+        reply,
+      ]),
+    ).toBe(true);
+  });
+
+  it("is false once loaded, or once the visitor wrote again", () => {
+    const read = { ...reply, deliveryStatus: "read" };
+    expect(isUnseenByVisitor(read, WIDGET, [visitor, read])).toBe(false);
+    // Replies sent before this was recorded: the answer shows they were seen.
+    expect(isUnseenByVisitor(reply, WIDGET, [reply, visitor])).toBe(false);
+  });
+
+  it("reads each merged conversation on its own", () => {
+    // The thread also holds the messages of conversations merged into it.
+    const merged = { ...reply, id: "s2", conversationId: "c2" };
+    const mergedVisitor = { ...visitor, id: "v2", conversationId: "c2" };
+    expect(isUnseenByVisitor(merged, WIDGET, [reply, merged])).toBe(false);
+    expect(isUnseenByVisitor(reply, WIDGET, [reply, mergedVisitor])).toBe(true);
+  });
+
+  it("says nothing where it is not known", () => {
+    expect(
+      isUnseenByVisitor(reply, { ...WIDGET, channel: "email" }, [reply]),
+    ).toBe(false);
+    expect(
+      isUnseenByVisitor(reply, { ...WIDGET, channel: "whatsapp" }, [reply]),
+    ).toBe(false);
+    const ai = { ...reply, senderType: "agent" };
+    expect(isUnseenByVisitor(ai, WIDGET, [ai])).toBe(false);
+    const emailed = {
+      ...reply,
+      metadata: { appointmentNotice: { channel: "email" } },
+    };
+    expect(isUnseenByVisitor(emailed, WIDGET, [emailed])).toBe(false);
   });
 });

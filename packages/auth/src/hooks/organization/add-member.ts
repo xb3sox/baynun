@@ -1,7 +1,19 @@
+import { APIError } from "better-auth/api";
+
+import { sendNewInvitationEmail } from "../../lib/invitation-email";
+import {
+  cancelInvitationOverLimit,
+  undoMemberOverLimit,
+} from "../../lib/invitation-limits";
 import { syncSubscriptionSeats } from "../../lib/server";
 import { OrganizationHooks } from "./types";
 
-export const { beforeAddMember, afterAddMember, afterAcceptInvitation } = {
+export const {
+  beforeAddMember,
+  afterAddMember,
+  afterAcceptInvitation,
+  afterCreateInvitation,
+} = {
   beforeAddMember: async () => {
     /**
      * Here you can enforce any business logic before adding a member to the organization.
@@ -12,7 +24,27 @@ export const { beforeAddMember, afterAddMember, afterAcceptInvitation } = {
   afterAddMember: async ({ organization }) => {
     await syncSubscriptionSeats(organization.id);
   },
-  afterAcceptInvitation: async ({ organization }) => {
+  /** Keeps the member limit, and only then sends the email. */
+  afterCreateInvitation: async ({ invitation, inviter, organization }) => {
+    if (await cancelInvitationOverLimit(invitation)) {
+      throw new APIError("FORBIDDEN", {
+        code: "INVITATION_LIMIT_REACHED",
+        message: "Invitation limit reached",
+      });
+    }
+    await sendNewInvitationEmail(invitation, {
+      inviter: inviter.name,
+      workspace: organization.name,
+    });
+  },
+  /** Keeps the member limit when invitations are accepted together. */
+  afterAcceptInvitation: async ({ invitation, member, organization }) => {
+    if (await undoMemberOverLimit({ invitationId: invitation.id, member })) {
+      throw new APIError("FORBIDDEN", {
+        code: "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED",
+        message: "Organization membership limit reached",
+      });
+    }
     await syncSubscriptionSeats(organization.id);
   },
 } satisfies OrganizationHooks;

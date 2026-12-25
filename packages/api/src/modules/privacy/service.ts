@@ -28,6 +28,14 @@ import {
   recordAuditEvent,
 } from "../audit/service";
 import { sallaEventsOfContact } from "../integrations/salla/events";
+import { redactContactCarts } from "../whatsapp/abandoned-carts";
+import {
+  contactIdentifiers,
+  couldMention,
+  mentions,
+  phoneField,
+} from "./contact-identifiers";
+import { VISITOR_CHANNELS, webhookData } from "./contact-links";
 import {
   conversationStoragePrefix,
   pathsWithin,
@@ -36,6 +44,8 @@ import {
   workspaceStoragePrefixes,
 } from "./storage";
 
+import type { AuditTx } from "../audit/service";
+import type { ContactIdentifier } from "./contact-identifiers";
 import type { WorkspaceEraseRequest } from "@workspace/auth/server";
 import type { SQL } from "@workspace/db";
 
@@ -56,6 +66,7 @@ export interface ContactEraseCounts {
   unresolvedInquiries: number;
   segments: number;
   storeEvents: number;
+  carts: number;
   storedObjects: number;
 }
 
@@ -71,12 +82,6 @@ export interface EraseWorkspaceResult {
   storedObjects: number;
 }
 
-/**
- * Channels whose visitor id is one browser's own, made by Baynun's widget or
- * hosted page. The API's defaults to one per API key, so it never links.
- */
-const VISITOR_CHANNELS = ["widget", "hosted"] as const;
-
 /** What finds a contact's conversations. */
 interface ContactSubject {
   id: string;
@@ -91,14 +96,23 @@ interface ContactSubject {
  * captured in one of its conversations, the notifications about them, tool
  * calls and outbound webhook events of those conversations, unanswered
  * questions whose stored sample is the contact's own words, saved segments
- * that name the contact (see `segmentNames`), Salla orders and abandoned
+ * about the contact (see `segmentsAbout`), Salla orders and abandoned
  * carts with the contact's phone or email, and the contact itself (its
  * WhatsApp opt-out and notes cascade). Every query is scoped to
  * `workspaceId`.
  *
+ * A conversation deleted earlier (retention) left its contact's id on those
+ * rows (`keepContactLinks`). Rows with no link at all go when they hold the
+ * contact's own verified phone or email (`provenIdentifiers`); a row linked
+ * to another contact or a live conversation never does (#1027).
+ * docs/data-map.md lists what is covered and what is kept.
+ *
  * Order: stored files first, outside any transaction, so a storage failure
  * (502) leaves every row for a retry. Then the rows and a PII-free audit
  * event commit together. Then a sweep catches files uploaded meanwhile.
+ * The rows are the only record of the files, so this order never leaves a
+ * file nothing points to: if the transaction fails, part of what was asked
+ * to be erased is already gone and a retry finishes it.
  * A repeated request answers `alreadyErased` from the audit log.
  */
 export async function eraseContact(input: {
@@ -114,6 +128,7 @@ export async function eraseContact(input: {
     name: contact.name,
     phone: contact.phone,
     email: contact.email,
+    emailTrusted: contact.emailTrusted,
   };
   const [found] = await db
     .select(subjectColumns)
@@ -149,8 +164,16 @@ export async function eraseContact(input: {
   });
 
   const outcome = await db.transaction(async (tx) => {
-    // Row locks first: a concurrent capture for this contact waits, then
-    // fails its foreign key, instead of landing after the erase.
+    // Carts before the contact: the reminder worker locks a cart, then the
+    // contact it writes to.
+    const carts = await redactContactCarts(
+      tx,
+      workspaceId,
+      provenIdentifiers(found),
+    );
+
+    // Then the contact and its rows: a concurrent capture for this contact
+    // waits, then fails its foreign key, instead of landing after the erase.
     const [locked] = await tx
       .select(subjectColumns)
       .from(contact)
@@ -175,17 +198,13 @@ export async function eraseContact(input: {
     const leads = await tx
       .select({ id: lead.id })
       .from(lead)
-      .where(
-        and(
-          eq(lead.workspaceId, workspaceId),
-          or(
-            eq(lead.contactId, contactId),
-            inArray(lead.conversationId, lockedConversationIds),
-          ),
-        ),
-      )
+      .where(contactLeads(workspaceId, locked, lockedConversationIds))
       .for("update");
-    const leadIds = leads.map((row) => row.id);
+    const identifiers = provenIdentifiers(locked);
+    const leadIds = [
+      ...leads.map((row) => row.id),
+      ...(await unlinkedLeads(tx, workspaceId, identifiers)),
+    ];
 
     const appointments = await tx
       .select({ id: appointmentRequest.id })
@@ -207,11 +226,18 @@ export async function eraseContact(input: {
       .where(
         and(
           eq(notification.workspaceId, workspaceId),
-          inArray(notification.resourceRef, [
-            ...lockedConversationIds,
-            ...leadIds,
-            ...appointmentIds,
-          ]),
+          or(
+            eq(notification.contactId, contactId),
+            inArray(notification.resourceRef, [
+              ...lockedConversationIds,
+              ...leadIds,
+              ...appointmentIds,
+            ]),
+            inArray(
+              notification.id,
+              await unlinkedNotifications(tx, workspaceId, identifiers),
+            ),
+          ),
         ),
       )
       .returning({ id: notification.id });
@@ -220,7 +246,14 @@ export async function eraseContact(input: {
       .where(
         and(
           eq(toolInvocation.workspaceId, workspaceId),
-          inArray(toolInvocation.conversationId, lockedConversationIds),
+          or(
+            eq(toolInvocation.contactId, contactId),
+            inArray(toolInvocation.conversationId, lockedConversationIds),
+            inArray(
+              toolInvocation.id,
+              await unlinkedToolCalls(tx, workspaceId, identifiers),
+            ),
+          ),
         ),
       )
       .returning({ id: toolInvocation.id });
@@ -231,8 +264,14 @@ export async function eraseContact(input: {
         and(
           eq(outboxEvent.workspaceId, workspaceId),
           inArray(
-            sql`(${outboxEvent.body}::jsonb #>> '{data,conversationId}')`,
-            lockedConversationIds,
+            outboxEvent.id,
+            await contactWebhookEvents(tx, {
+              workspaceId,
+              contactId,
+              conversationIds: lockedConversationIds,
+              leadIds,
+              identifiers,
+            }),
           ),
         ),
       )
@@ -244,28 +283,45 @@ export async function eraseContact(input: {
       .where(
         and(
           eq(unresolvedInquiry.workspaceId, workspaceId),
-          inArray(unresolvedInquiry.lastConversationId, lockedConversationIds),
+          or(
+            eq(unresolvedInquiry.contactId, contactId),
+            inArray(
+              unresolvedInquiry.lastConversationId,
+              lockedConversationIds,
+            ),
+            and(
+              // Asked again by someone else meanwhile: theirs now.
+              isNull(unresolvedInquiry.lastConversationId),
+              inArray(
+                unresolvedInquiry.id,
+                await unlinkedInquiries(tx, workspaceId, identifiers),
+              ),
+            ),
+          ),
         ),
       )
       .returning({ id: unresolvedInquiry.id });
-    // Too short to name anyone (a profile name like "."): never matched, so
-    // it cannot sweep every segment.
-    const identifiers = [locked.name, locked.phone, locked.email]
-      .map((value) => value?.trim().toLowerCase() ?? "")
-      .filter((value) => value.length >= 3);
-    const segments =
-      identifiers.length > 0
-        ? await tx
-            .delete(contactSegment)
-            .where(
-              and(
-                eq(contactSegment.workspaceId, workspaceId),
-                segmentNames(identifiers),
-              ),
-            )
-            .returning({ id: contactSegment.id })
-        : [];
-    const storeEventsMatch = sallaEventsOfContact(locked);
+    const segments = await tx
+      .delete(contactSegment)
+      .where(
+        and(
+          eq(contactSegment.workspaceId, workspaceId),
+          inArray(
+            contactSegment.id,
+            await segmentsAbout(tx, workspaceId, locked.name, identifiers),
+          ),
+        ),
+      )
+      .returning({ id: contactSegment.id });
+    const storeEventsMatch = or(
+      ...identifiers.flatMap(({ kind, value }) => {
+        const match = sallaEventsOfContact({
+          phone: kind === "phone" ? value : null,
+          email: kind === "email" ? value : null,
+        });
+        return match ? [match] : [];
+      }),
+    );
     const storeEvents = storeEventsMatch
       ? await tx
           .delete(sallaStoreEvent)
@@ -312,6 +368,10 @@ export async function eraseContact(input: {
           or(
             eq(voiceCall.contactId, contactId),
             inArray(voiceCall.conversationId, lockedConversationIds),
+            inArray(
+              voiceCall.id,
+              await unlinkedCalls(tx, workspaceId, identifiers),
+            ),
           ),
         ),
       );
@@ -331,6 +391,7 @@ export async function eraseContact(input: {
       unresolvedInquiries: unresolvedInquiries.length,
       segments: segments.length,
       storeEvents: storeEvents.length,
+      carts,
       storedObjects,
     };
     // Ids and counts only: never the contact's name, phone or email.
@@ -510,18 +571,258 @@ function contactConversations(
 }
 
 /**
- * A saved segment (issue #480) names a person when its search term or one of
- * its condition values holds their name, phone or email (`identifiers`,
- * lower-cased): staff typed it, so it is that person's data.
+ * The contact's leads: linked to it, captured in one of its conversations,
+ * or left by the same browser on the same channel when their chat is gone
+ * and no contact claims them (the widget's form stores no contact).
  */
-function segmentNames(identifiers: string[]): SQL {
-  const terms = sql`select ${contactSegment.filter} ->> 'q' as term union all select condition ->> 'value' from jsonb_array_elements(coalesce(${contactSegment.filter} -> 'fields', '[]'::jsonb)) as condition`;
-  return sql`exists (select 1 from (${terms}) as terms where ${sql.join(
-    identifiers.map(
-      (value) => sql`position(${value} in lower(terms.term)) > 0`,
+function contactLeads(
+  workspaceId: string,
+  subject: ContactSubject,
+  conversationIds: string[],
+): SQL | undefined {
+  const channel = VISITOR_CHANNELS.find((value) => value === subject.channel);
+  const sameVisitor =
+    subject.visitorId && channel
+      ? and(
+          isNull(lead.contactId),
+          isNull(lead.conversationId),
+          eq(lead.visitorId, subject.visitorId),
+          eq(lead.source, channel),
+        )
+      : undefined;
+  return and(
+    eq(lead.workspaceId, workspaceId),
+    or(
+      eq(lead.contactId, subject.id),
+      inArray(lead.conversationId, conversationIds),
+      sameVisitor,
     ),
-    sql` or `,
-  )})`;
+  );
+}
+
+/**
+ * The phone and email that are certainly this person's: the contact's phone
+ * and trusted email (each unique per workspace). An untrusted email, or the
+ * details of a lead, were only typed by a visitor and may be a stranger's,
+ * so they never decide whose an unlinked row is.
+ */
+function provenIdentifiers(subject: {
+  phone: string | null;
+  email: string | null;
+  emailTrusted: boolean;
+}): ContactIdentifier[] {
+  return contactIdentifiers({
+    phones: [subject.phone],
+    emails: subject.emailTrusted ? [subject.email] : [],
+  });
+}
+
+/** The ids of the rows whose text holds one of the identifiers. */
+function mentioning(
+  rows: readonly { id: string; text: string | null }[],
+  identifiers: readonly ContactIdentifier[],
+): string[] {
+  return rows
+    .filter((row) => mentions(row.text, identifiers))
+    .map((row) => row.id);
+}
+
+/** Leads with neither a contact nor a conversation left, by their details. */
+async function unlinkedLeads(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  const text = sql<string>`concat_ws(' ', ${phoneField(lead.phone)}, ${lead.email})`;
+  const rows = await tx
+    .select({ id: lead.id, text })
+    .from(lead)
+    .where(
+      and(
+        eq(lead.workspaceId, workspaceId),
+        isNull(lead.contactId),
+        isNull(lead.conversationId),
+        couldMention(text, identifiers),
+      ),
+    )
+    .for("update");
+  return mentioning(rows, identifiers);
+}
+
+/** Notifications about something already gone. */
+async function unlinkedNotifications(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  if (identifiers.length === 0) return [];
+  // Materialized: the texts are searched only once the rows are known.
+  const rows = await tx.execute<{ id: string; text: string }>(sql`
+    with orphan as materialized (
+      select n.id, concat_ws(' ', n.title, n.body) as text
+      from ${notification} n
+      where n.workspace_id = ${workspaceId} and n.contact_id is null
+        and not exists (select 1 from ${conversation} c
+          where c.id = n.resource_ref and c.workspace_id = ${workspaceId})
+        and not exists (select 1 from ${lead} l
+          where l.id = n.resource_ref and l.workspace_id = ${workspaceId})
+        and not exists (select 1 from ${appointmentRequest} r
+          where r.id = n.resource_ref and r.workspace_id = ${workspaceId})
+    )
+    select id, text from orphan
+    where ${couldMention(sql`text`, identifiers)}`);
+  return mentioning(rows, identifiers);
+}
+
+/** Tool calls of no conversation: it was deleted, or staff ran the tool. */
+async function unlinkedToolCalls(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  const text = sql<string>`concat_ws(' ', ${toolInvocation.inputArgs}::text, ${toolInvocation.outputResult}::text, ${toolInvocation.errorMessage}, ${toolInvocation.decisionReason})`;
+  const rows = await tx
+    .select({ id: toolInvocation.id, text })
+    .from(toolInvocation)
+    .where(
+      and(
+        eq(toolInvocation.workspaceId, workspaceId),
+        isNull(toolInvocation.contactId),
+        isNull(toolInvocation.conversationId),
+        couldMention(text, identifiers),
+      ),
+    );
+  return mentioning(rows, identifiers);
+}
+
+const oneOf = (column: SQL, ids: string[]) =>
+  sql`${column} in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
+
+/**
+ * The webhook events of a contact: linked to it, about one of its
+ * conversations or leads, or about a conversation and lead that are both
+ * gone and holding one of its identifiers. Each body is read as JSON once,
+ * and only the last kind is searched as text (`offset 0` keeps the search
+ * from running before the rows are known).
+ */
+async function contactWebhookEvents(
+  tx: AuditTx,
+  input: {
+    workspaceId: string;
+    contactId: string;
+    conversationIds: string[];
+    leadIds: string[];
+    identifiers: readonly ContactIdentifier[];
+  },
+): Promise<string[]> {
+  const { workspaceId, identifiers } = input;
+  const rows = await tx.execute<{ id: string; text: string | null }>(sql`
+    with event as materialized (
+      select o.id, o.contact_id,
+        d."conversationId" as conversation_id, d."leadId" as lead_id
+      from ${outboxEvent} o, jsonb_to_record(${webhookData(sql`o.body`)})
+        as d("conversationId" text, "leadId" text)
+      where o.workspace_id = ${workspaceId}
+    ), orphan as (
+      select o.id, o.body
+      from event e join ${outboxEvent} o on o.id = e.id
+      where e.contact_id is null and ${identifiers.length > 0}
+        and not exists (select 1 from ${conversation} c
+          where c.id = e.conversation_id and c.workspace_id = ${workspaceId})
+        and not exists (select 1 from ${lead} l
+          where l.id = e.lead_id and l.workspace_id = ${workspaceId})
+      offset 0
+    )
+    select id, null as text from event
+    where contact_id = ${input.contactId}
+      or ${oneOf(sql`conversation_id`, input.conversationIds)}
+      or ${oneOf(sql`lead_id`, input.leadIds)}
+    union all
+    select id, body from orphan
+    where ${couldMention(sql`body`, identifiers)}`);
+  return [
+    ...rows.filter((row) => row.text === null).map((row) => row.id),
+    ...mentioning(rows, identifiers),
+  ];
+}
+
+/** Unanswered questions whose latest asker's conversation is gone. */
+async function unlinkedInquiries(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  const text = sql<string>`concat_ws(' ', ${unresolvedInquiry.normalizedQuestion}, ${unresolvedInquiry.sampleQuestion})`;
+  const rows = await tx
+    .select({ id: unresolvedInquiry.id, text })
+    .from(unresolvedInquiry)
+    .where(
+      and(
+        eq(unresolvedInquiry.workspaceId, workspaceId),
+        isNull(unresolvedInquiry.contactId),
+        isNull(unresolvedInquiry.lastConversationId),
+        couldMention(text, identifiers),
+      ),
+    );
+  return mentioning(rows, identifiers);
+}
+
+/** Calls of no contact or conversation, by the customer's number. */
+async function unlinkedCalls(
+  tx: AuditTx,
+  workspaceId: string,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  const text = sql<string>`${phoneField(sql`case when ${voiceCall.direction} = 'outbound' then ${voiceCall.toNumber} else ${voiceCall.fromNumber} end`)}`;
+  const rows = await tx
+    .select({ id: voiceCall.id, text })
+    .from(voiceCall)
+    .where(
+      and(
+        eq(voiceCall.workspaceId, workspaceId),
+        isNull(voiceCall.contactId),
+        isNull(voiceCall.conversationId),
+        couldMention(text, identifiers),
+      ),
+    );
+  return mentioning(rows, identifiers);
+}
+
+/**
+ * The saved segments (issue #480) about a person: the segment's name, its
+ * search term or a condition's value holds their phone or email, or the
+ * search term is exactly their name. Staff typed it, so it is that person's
+ * data. A name elsewhere ("Mohammed Ali follow-up", "VIP customers") may be
+ * somebody else's or nobody's: that segment stays.
+ */
+async function segmentsAbout(
+  tx: AuditTx,
+  workspaceId: string,
+  name: string | null,
+  identifiers: readonly ContactIdentifier[],
+): Promise<string[]> {
+  const person = name?.trim().toLowerCase() ?? "";
+  const rows = await tx
+    .select({
+      id: contactSegment.id,
+      name: contactSegment.name,
+      filter: contactSegment.filter,
+    })
+    .from(contactSegment)
+    .where(eq(contactSegment.workspaceId, workspaceId));
+  return rows
+    .filter(
+      ({ name: segmentName, filter }) =>
+        (person !== "" && filter.q?.trim().toLowerCase() === person) ||
+        [
+          segmentName,
+          filter.q ?? null,
+          // Contacts are searched by it: digits alone are a phone.
+          JSON.stringify({ phone: filter.q }),
+          ...(filter.fields ?? []).map((condition) => condition.value ?? null),
+        ].some((term) => mentions(term, identifiers)),
+    )
+    .map((row) => row.id);
 }
 
 /** 200 `alreadyErased` when the audit log shows the erase, else 404. */

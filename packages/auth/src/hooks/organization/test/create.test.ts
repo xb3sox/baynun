@@ -15,6 +15,10 @@ const { seed, logError, startTrial } = vi.hoisted(() => ({
 vi.mock("../../../lib/canned-defaults", () => ({
   seedDefaultCannedResponses: seed,
 }));
+vi.mock("../../../lib/invitation-email", () => ({
+  consumeInvitationEmailLimit: vi.fn<() => Promise<void>>(),
+  sendNewInvitationEmail: vi.fn<() => Promise<void>>(),
+}));
 vi.mock("../../../lib/signup-attribution", () => ({
   linkSignupAttribution: vi.fn<() => Promise<void>>(),
 }));

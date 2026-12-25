@@ -27,7 +27,12 @@ import {
   threadMessagesQuery,
 } from "../lib/collision";
 import { dayKey, formatDayLabel } from "../lib/format";
-import { actionsFor, deliveryThreadOf, isReplyCollision } from "../lib/state";
+import {
+  actionsFor,
+  deliveryThreadOf,
+  isReplyCollision,
+  isUnseenByVisitor,
+} from "../lib/state";
 import { isTranslating } from "../lib/translation";
 import { useAutoTranslate } from "../lib/use-auto-translate";
 import { useConversationActions } from "../lib/use-conversation-actions";
@@ -530,6 +535,11 @@ export function Thread({
                           collision.messageId === message.id
                         }
                         onReviewCollision={reviewCollision}
+                        notSeen={isUnseenByVisitor(
+                          message,
+                          { id: conversationId, channel: conversation.channel },
+                          messages,
+                        )}
                       />
                     </Fragment>
                   );

@@ -19,6 +19,9 @@ import { useEffect } from "react";
  * fonts have loaded (a face that loads later looks again), as soon as the
  * user takes over, or after a few seconds. Does nothing without a hash, so
  * the normal first load is untouched.
+ *
+ * A clicked hash link needs its own start: `next/link` changes the address
+ * with `pushState`, which fires no `hashchange` and sets no `:target`.
  */
 export function HashScroll() {
   useEffect(() => {
@@ -28,12 +31,21 @@ export function HashScroll() {
     let resting = 0;
     let landed = 0;
     let tookOver = false;
+    /** The hash of a clicked link, until the address carries it. */
+    let awaited: string | null = null;
     const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
     const settle = (now: number) => {
+      if (Number.isNaN(startedAt)) startedAt = now;
+      if (awaited !== null && window.location.hash !== awaited) {
+        if (!tookOver && now - startedAt <= MAX_MS) {
+          frame = requestAnimationFrame(settle);
+        }
+        return;
+      }
+      awaited = null;
       const id = decodeURIComponent(window.location.hash.slice(1));
       const target = id ? document.getElementById(id) : null;
-      if (Number.isNaN(startedAt)) startedAt = now;
       if (!target || tookOver || now - startedAt > MAX_MS) return;
 
       const y = window.scrollY;
@@ -63,7 +75,14 @@ export function HashScroll() {
       resting = 0;
       landed = 0;
       tookOver = false;
+      awaited = null;
       frame = requestAnimationFrame(settle);
+    };
+    const landClicked = (event: MouseEvent) => {
+      const hash = clickedHash(event);
+      if (!hash) return;
+      land();
+      awaited = hash;
     };
     // A face can start loading after the rest (WebKit requests some only
     // once their text paints): when it lands, look again, within the budget.
@@ -83,6 +102,7 @@ export function HashScroll() {
       window.addEventListener(type, stop, { passive: true });
     }
     window.addEventListener("hashchange", land);
+    window.addEventListener("click", landClicked);
     document.fonts.addEventListener("loadingdone", resume);
     return () => {
       cancelAnimationFrame(frame);
@@ -90,12 +110,22 @@ export function HashScroll() {
         window.removeEventListener(type, stop);
       }
       window.removeEventListener("hashchange", land);
+      window.removeEventListener("click", landClicked);
       document.fonts.removeEventListener("loadingdone", resume);
     };
   }, []);
 
   return null;
 }
+
+/** The hash of a plainly clicked link to a place on this same page. */
+const clickedHash = (event: MouseEvent) => {
+  if (event.button || event.ctrlKey || event.metaKey) return null;
+  if (event.shiftKey || event.altKey) return null;
+  const link =
+    event.target instanceof Element ? event.target.closest("a") : null;
+  return link && link.pathname === window.location.pathname ? link.hash : null;
+};
 
 /**
  * The target's top is at its scroll margin, or the page cannot scroll any

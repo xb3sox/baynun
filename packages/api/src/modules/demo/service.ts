@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { auth } from "@workspace/auth/server";
+import { auth, hasReachedWorkspaceLimit } from "@workspace/auth/server";
 import { and, count, desc, eq, gte, inArray, or, sql } from "@workspace/db";
 import {
   agent,
@@ -821,6 +821,11 @@ export const claimDemoBotForUser = async ({
       claimToken,
       now: new Date(),
     });
+    if (await hasReachedWorkspaceLimit(userId)) {
+      throw new HttpException(HttpStatusCode.FORBIDDEN, {
+        code: "organization:error.maximumNumberOfOrganizations",
+      });
+    }
     const name = demoStoreName(demo.storeUrl);
     const created = await auth.api.createOrganization({
       body: {

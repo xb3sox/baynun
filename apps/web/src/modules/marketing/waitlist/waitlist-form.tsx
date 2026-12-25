@@ -1,6 +1,7 @@
 "use client";
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
+import { useEffect, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import {
@@ -51,6 +52,17 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
     resolver: standardSchemaResolver(joinWaitlistSchema),
     defaultValues: { email: "", storeUrl: "" },
   });
+  const { isSubmitting, isSubmitSuccessful, submitCount } = form.formState;
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
+
+  // The button is disabled while sending, then the form can be replaced:
+  // both drop keyboard focus to the page. Give it back, unless it moved on.
+  useEffect(() => {
+    if (submitCount === 0 || isSubmitting) return;
+    if (document.activeElement !== document.body) return;
+    (successRef.current ?? submitRef.current)?.focus();
+  }, [submitCount, isSubmitting]);
 
   const platforms = WAITLIST_PLATFORMS.map((value) => ({
     value,
@@ -58,16 +70,22 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
   }));
 
   const onSubmit = async (data: JoinWaitlistInput) => {
-    const { error } = await joinWaitlistAction(data, i18n.language);
+    // The call itself can fail too, on a server error. Without a connection
+    // Next.js holds it and sends it again later (`useOffline`).
+    const { error } = await joinWaitlistAction(data, i18n.language).catch(
+      () => ({ error: t("error.general") }),
+    );
     if (error) {
       toast.add({ title: error, type: "error" });
       throw new Error(error);
     }
   };
 
-  if (form.formState.isSubmitSuccessful) {
+  if (isSubmitSuccessful) {
     return (
       <div
+        ref={successRef}
+        tabIndex={-1}
         role="status"
         className="flex flex-col items-center gap-3 text-center"
         data-testid="waitlist-success"
@@ -114,7 +132,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
               aria-invalid={fieldState.invalid}
               placeholder={t("marketing:contact.form.email.placeholder")}
             />
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.email")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -140,7 +162,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
               aria-invalid={fieldState.invalid}
               placeholder={t("marketing:waitlist.form.storeUrlPlaceholder")}
             />
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.storeUrl")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -176,7 +202,11 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
                 ))}
               </SelectContent>
             </Select>
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.platform")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
@@ -235,13 +265,17 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
                 {t("marketing:waitlist.form.consent")}
               </FieldLabel>
             </div>
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError>
+                {t("marketing:waitlist.form.errors.consent")}
+              </FieldError>
+            )}
           </Field>
         )}
       />
 
-      <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
-        {form.formState.isSubmitting ? (
+      <Button ref={submitRef} type="submit" size="lg" disabled={isSubmitting}>
+        {isSubmitting ? (
           <Spinner className="size-5" />
         ) : (
           t("marketing:waitlist.form.submit")

@@ -82,12 +82,12 @@
       "success_one": "Member invited successfully!",
       "success_other": "Members invited successfully!",
       "email": {
-        "subject": "You have been invited to join an organization",
-        "preview": "Join {{inviter}} on Baynun",
-        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on Baynun.",
-        "or": "Or, copy and paste this link into your browser:",
-        "cta": "Join {{organization}}",
-        "disclaimer": "If you were not expecting this invitation, there's nothing to worry about, you can safely ignore this email."
+        "subject": "You're invited to a workspace on Baynun",
+        "preview": "{{inviter}} sent you this invitation.",
+        "body": "<bold>{{inviter}}</bold> invited you to join the workspace <bold>{{organization}}</bold> on Baynun.",
+        "or": "Or copy this link into your browser:",
+        "cta": "Open the invitation",
+        "disclaimer": "If you were not expecting this invitation, ignore this email."
       }
     },
     "update": {
@@ -243,7 +243,7 @@
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
     "cannotCreateNew": "You cannot create a new organization.",
-    "maximumNumberOfOrganizations": "You have reached the maximum number of organizations.",
+    "maximumNumberOfOrganizations": "You have reached the maximum number of workspaces for one account.",
     "alreadyExists": "An organization with this name already exists.",
     "notFound": "We couldn't find the organization.",
     "userNotMember": "You are not a member of this organization.",
@@ -291,7 +291,8 @@
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "You have reached the invitation limit for this organization."
+      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan.",
+      "emailLimitReached": "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",
