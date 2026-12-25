@@ -1,25 +1,25 @@
 # Launch plan
 
-Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-24.
+Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-25.
 
-**Status: approved by the owner on 2026-12-24; building.** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
+**Status: built and checked on `release-candidate`; no-go until the owner's items in [section 11](#11-where-things-stand) are done.** Approved by the owner on 2026-12-24. Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10, D13 and D16 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
 
 ## 1. Readiness
 
-Overall today: **not ready**. The product works in the browser; what is missing is mostly delivery to the customer, operations and owner decisions.
+"Before" is the first audit (2026-12-24). "Now" is the final one, by three fresh reviewers who read commit `569ba7f5` (2026-12-25). They found no new P0 or P1 in the product, and one in the release steps, since corrected. One small layout fix came after it ([#1165](https://github.com/xb3sox/baynun/pull/1165)). Overall: **no-go today**. What is left needs the owner: the AI model, accounts and hosting, legal text and the first live payment.
 
-| Area                     | Score /10 | Main evidence                                                                                                                                                                                                                                                                                         |
-| ------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product and business     | 4         | Prices and margins are sound. Default AI model ends 14 Jan. Founding price cannot be reached at checkout. One paid feature cannot be used                                                                                                                                                             |
-| UX and UI                | 6.5       | Main journeys work and pass automatic accessibility checks. The conversation limit is invisible ([#1028](https://github.com/xb3sox/baynun/issues/1028)). The cookie card covers the message box, waiting customers sit below AI chats, and a phone screen gives messages only about 40% of its height |
-| Brand and visuals        | 6         | Mark, colour and paper are sound. The landing page has no idea of its own, emails carry two logos, Arabic mixes formal and dialect, and the message sells only answers                                                                                                                                |
-| Growth and launch        | 5         | Pages, search basics and claims control are good. No live site, no accounts; the first post waits for the site                                                                                                                                                                                        |
-| Logic and backend        | 5         | Chat, handoff and takeover work live. Staff replies by email are never sent; usage resets when an agent is deleted                                                                                                                                                                                    |
-| Security, privacy, legal | 6         | Tenant checks, encryption and dependency audit are good. No accepted agreement, erase leaves copies, no legal answer on hosting                                                                                                                                                                       |
-| DevOps and operations    | 4         | Tests and CI are good. No production release has succeeded; no approval step, no alert, no worker host, no tested restore                                                                                                                                                                             |
-| Tracker matches reality  | 4         | Before the plan, most launch blockers had no issue. They do now                                                                                                                                                                                                                                       |
+| Area                     | Before | Now | What still holds it back                                                                                                                                                                                                                                                    |
+| ------------------------ | ------ | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product and business     | 4      | 6   | AI model ([#136](https://github.com/xb3sox/baynun/issues/136)), live payment ([#1043](https://github.com/xb3sox/baynun/issues/1043)), tax wording ([#1049](https://github.com/xb3sox/baynun/issues/1049))                                                                   |
+| UX and UI                | 6.5    | 7.5 | Small gaps on phones; screen reader pass ([#1048](https://github.com/xb3sox/baynun/issues/1048))                                                                                                                                                                            |
+| Brand and visuals        | 6      | 7.5 | Trademark check ([#947](https://github.com/xb3sox/baynun/issues/947))                                                                                                                                                                                                       |
+| Growth and launch        | 5      | 6.5 | No live site or social accounts yet ([#505](https://github.com/xb3sox/baynun/issues/505))                                                                                                                                                                                   |
+| Logic and backend        | 5      | 8   | Never run with a real model, mail server or payment                                                                                                                                                                                                                         |
+| Security, privacy, legal | 6      | 7   | Agreement and acceptance ([#118](https://github.com/xb3sox/baynun/issues/118), [#1031](https://github.com/xb3sox/baynun/issues/1031)), hosting answer ([#1044](https://github.com/xb3sox/baynun/issues/1044)), scan ([#1046](https://github.com/xb3sox/baynun/issues/1046)) |
+| DevOps and operations    | 4      | 6   | No live host yet: worker, alerts, restore ([#1037](https://github.com/xb3sox/baynun/issues/1037), [#1038](https://github.com/xb3sox/baynun/issues/1038), [#1041](https://github.com/xb3sox/baynun/issues/1041))                                                             |
+| Tracker matches reality  | 4      | 7   | The mismatches it found were corrected or are listed in section 11                                                                                                                                                                                                          |
 
-**What I did myself:** ran the app locally and walked owner sign-in, agent creation, publish, hosted chat, the widget on an outside page, handoff, takeover and live reply. Opened every main screen as member, workspace admin and platform admin (69 screens): all load, automatic accessibility checks find nothing, and members are kept out of channel, integration and automation settings. Reproduced the P0 and P1 items marked "proven" below.
+**What I did myself for the first audit:** ran the app locally and walked owner sign-in, agent creation, publish, hosted chat, the widget on an outside page, handoff, takeover and live reply. Opened every main screen as member, workspace admin and platform admin (69 screens): all load, automatic accessibility checks find nothing, and members are kept out of channel, integration and automation settings. Reproduced the P0 and P1 items marked "proven" below.
 
 ## 2. Brand and positioning
 
@@ -77,6 +77,8 @@ The example names and messages in the inbox mockups are invented and are not fin
 ## 3. P0 and P1
 
 P0 = unsafe, data loss, or a core flow broken. P1 = blocks launch (in the Next milestone: first after launch).
+
+This is the list from the first audit (2026-12-24). **Fixed on `release-candidate` since:** 1, 3 to 8, and 10 to 12. Item 17 worked in a drill on a PC and still needs one on the real host ([#1041](https://github.com/xb3sox/baynun/issues/1041)). The rest wait for the owner ([section 11](#11-where-things-stand)).
 
 | #   | Problem                                                                                                                                     | Level | How we know                                                                                                    | Fix                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -179,7 +181,7 @@ Already open and kept in Launch: [#136](https://github.com/xb3sox/baynun/issues/
 | [#1083](https://github.com/xb3sox/baynun/issues/1083) | show what applies now and what waits for publish   | P2    | none                                                  |       |
 | [#1084](https://github.com/xb3sox/baynun/issues/1084) | new product video and stills                       | P2    | [#1057](https://github.com/xb3sox/baynun/issues/1057) |       |
 
-Already open: [#68](https://github.com/xb3sox/baynun/issues/68), [#140](https://github.com/xb3sox/baynun/issues/140), [#98](https://github.com/xb3sox/baynun/issues/98) (P1), [#996](https://github.com/xb3sox/baynun/issues/996), [#358](https://github.com/xb3sox/baynun/issues/358), [#1018](https://github.com/xb3sox/baynun/issues/1018) (P2).
+Already open: [#68](https://github.com/xb3sox/baynun/issues/68), [#140](https://github.com/xb3sox/baynun/issues/140), [#98](https://github.com/xb3sox/baynun/issues/98) (P1), [#358](https://github.com/xb3sox/baynun/issues/358) (P2).
 
 ### Later
 
@@ -210,7 +212,7 @@ Already open: [#68](https://github.com/xb3sox/baynun/issues/68), [#140](https://
 
 ## 7. Decisions for the owner
 
-Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. **Still open:** D3, D5, D9, D10, D13; a general yes does not cover spending, a named on-call person or legal text.
+Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D15. **Still open:** D3, D5, D9, D10, D13, D16; a general yes does not cover spending, a named on-call person or legal text.
 
 | #   | Decision                                                                                                                                                         | Recommendation                                                                                                                                                                                                            |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -229,6 +231,7 @@ Approved on 2026-12-24 as recommended: D1, D2, D4, D6, D7, D8, D11, D12, D14, D1
 | D13 | Legal: agreement text, how long chats are kept, counsel                                                                                                          | Approve the short agreement; 90 days, as the code does today; ask counsel about Ireland now                                                                                                                               |
 | D14 | Social posts from 5 January                                                                                                                                      | Move the first post to the day the site is live                                                                                                                                                                           |
 | D15 | Who the beta is for. The go-to-market draft targets Salla and Zid stores that live on WhatsApp and ask about order status; none of the three works on 26 January | Invite businesses whose customers already use their website: online stores first, then salons and other service businesses. Hold clinics until counsel has answered (D13). Salla and WhatsApp stores join when those work |
+| D16 | The founding price closes on 1 February: 6 days after launch and inside the 14-day trial, so a store must pay before its trial ends                              | Move it to 28 February, so an invited store can finish its trial first                                                                                                                                                    |
 
 ### Pricing options
 
@@ -260,6 +263,8 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 - Database connections under load (item 20).
 - Changing things as member, workspace admin or platform admin: their screens were opened, not used.
 - Items marked "Read" above, and most P2 findings, were read in code or docs, not run.
+- A native Arabic reader has not checked all wording.
+- The release workflow has never run: it only works from `main`.
 - Legal points are not legal advice.
 
 ## 10. How to continue in a fresh session
@@ -269,3 +274,35 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 3. One small PR per issue into `release-candidate`. Never merge to `main`.
 4. A push builds a preview only. Production goes live only through one approved run ([release and roll back](runbooks/supabase-vercel.md#8-release-and-roll-back)).
 5. Update sections 1, 3 and 9 after each merge.
+
+## 11. Where things stand
+
+As of 2026-12-25. Live status is in the issues and the board.
+
+**Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `53d97440` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51832360517), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51832364991), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51832369892) and [images](https://github.com/xb3sox/baynun/actions/runs/51832376081). Only runbooks and this file changed after that commit.
+
+**Waiting for the owner:**
+
+| What                                                                     | Issues                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Choose the AI model before 14 January, after one capped paid test (D3)   | [#136](https://github.com/xb3sox/baynun/issues/136)                                                                                                                                                                                                                             |
+| Costs, worker host, storage and a test environment (D5, D9)              | [#135](https://github.com/xb3sox/baynun/issues/135), [#1037](https://github.com/xb3sox/baynun/issues/1037), [#1040](https://github.com/xb3sox/baynun/issues/1040), [#1035](https://github.com/xb3sox/baynun/issues/1035), [#1100](https://github.com/xb3sox/baynun/issues/1100) |
+| Tests that need that environment                                         | [#1041](https://github.com/xb3sox/baynun/issues/1041), [#1045](https://github.com/xb3sox/baynun/issues/1045), [#1046](https://github.com/xb3sox/baynun/issues/1046), [#1047](https://github.com/xb3sox/baynun/issues/1047)                                                      |
+| Who is called when it is down (D10)                                      | [#1038](https://github.com/xb3sox/baynun/issues/1038)                                                                                                                                                                                                                           |
+| Agreement text, hosting answer, claims (D13)                             | [#118](https://github.com/xb3sox/baynun/issues/118), [#910](https://github.com/xb3sox/baynun/issues/910), [#1031](https://github.com/xb3sox/baynun/issues/1031), [#1044](https://github.com/xb3sox/baynun/issues/1044), [#121](https://github.com/xb3sox/baynun/issues/121)     |
+| Tax, then exact price wording, then the first live payment               | [#1042](https://github.com/xb3sox/baynun/issues/1042), [#1049](https://github.com/xb3sox/baynun/issues/1049), [#1043](https://github.com/xb3sox/baynun/issues/1043)                                                                                                             |
+| Trademark, mailbox, social accounts, design partners, screen reader pass | [#947](https://github.com/xb3sox/baynun/issues/947), [#863](https://github.com/xb3sox/baynun/issues/863), [#505](https://github.com/xb3sox/baynun/issues/505), [#131](https://github.com/xb3sox/baynun/issues/131), [#1048](https://github.com/xb3sox/baynun/issues/1048)       |
+| Founding price deadline (D16)                                            | [section 7](#7-decisions-for-the-owner)                                                                                                                                                                                                                                         |
+| Go-live checklist, last                                                  | [#142](https://github.com/xb3sox/baynun/issues/142)                                                                                                                                                                                                                             |
+
+**Tested on a PC, not in production:**
+
+- The production build of the same product code, on a new database: 32 main-journey browser tests passed and 3 were skipped, because they cover features that are off at launch. AI answers came from the offline stand-in.
+- Main journeys by hand in Arabic and English, on phone and desktop: no launch blocker. Smaller gaps: [#1126](https://github.com/xb3sox/baynun/issues/1126), [#1127](https://github.com/xb3sox/baynun/issues/1127), [#1128](https://github.com/xb3sox/baynun/issues/1128), [#1129](https://github.com/xb3sox/baynun/issues/1129), [#1130](https://github.com/xb3sox/baynun/issues/1130), [#1131](https://github.com/xb3sox/baynun/issues/1131), [#1132](https://github.com/xb3sox/baynun/issues/1132) and the list in [#1133](https://github.com/xb3sox/baynun/issues/1133).
+- Upgrade, old release on the new database, backup and restore, worker crash: all worked.
+
+**After launch (Next):** rare opt-out and mission cases ([#1152](https://github.com/xb3sox/baynun/issues/1152), [#1153](https://github.com/xb3sox/baynun/issues/1153), [#1155](https://github.com/xb3sox/baynun/issues/1155)), three public text and layout fixes ([#1160](https://github.com/xb3sox/baynun/issues/1160), [#1161](https://github.com/xb3sox/baynun/issues/1161), [#1162](https://github.com/xb3sox/baynun/issues/1162)), AI email drafts ([#1093](https://github.com/xb3sox/baynun/issues/1093)) and a second path to the production database ([#1163](https://github.com/xb3sox/baynun/issues/1163)).
+
+**To check with the owner:** [#131](https://github.com/xb3sox/baynun/issues/131) asks for real results from three partner stores, which cannot exist before launch; it fits better in Next.
+
+**To go live:** finish the owner's items above, then follow [supabase-vercel.md](./runbooks/supabase-vercel.md#8-release-and-roll-back) from "First release", and the [go-live checklist](./runbooks/go-live.md).
