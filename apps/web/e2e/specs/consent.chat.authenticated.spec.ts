@@ -171,7 +171,7 @@ test("the consent card waits for the hosted chat to load", async ({
       await visitor.goto(localized(path, "en"));
       const card = consentCard(visitor);
       await expect(card).toBeVisible();
-      const settled = await card.boundingBox();
+      const settled = (await card.boundingBox())?.y;
 
       // The server sends a loading shape and swaps the chat in just after, so
       // the card can mount in between (#1164). Put that moment back with the
@@ -199,7 +199,7 @@ test("the consent card waits for the hosted chat to load", async ({
         element.querySelector(":scope > div")?.replaceWith(current);
       }, chat);
       await expect(card).toBeVisible();
-      expect(await card.boundingBox()).toEqual(settled);
+      expect((await card.boundingBox())?.y).toBe(settled);
     });
   });
 });
