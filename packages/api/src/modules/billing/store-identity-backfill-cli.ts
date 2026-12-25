@@ -9,8 +9,9 @@ import {
 
 /**
  * One-off backfill of `store_identity` for stores connected before #690
- * (issue #693). Idempotent: run it again at any time. Inserts identities
- * only; no trial or billing state changes. Prints counts, never ids.
+ * (issue #693). Idempotent: run it again at any time. Inserts identities,
+ * and writes one on a founding seat that has none (#1033); no trial, price
+ * or other billing state changes. Prints counts, never ids.
  * Run with the production env: the same BETTER_AUTH_SECRET (identity HMAC)
  * and SECRETS_ENCRYPTION_KEY (stored tokens) as the app. Exits 1 when no
  * stored token decrypts (a wrong vault key).

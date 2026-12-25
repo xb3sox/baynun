@@ -263,6 +263,8 @@
       "trial_one": "Your first workspace gets the {{plan}} plan free for {{count}} day, no card needed.",
       "trial_other": "Your first workspace gets the {{plan}} plan free for {{count}} days, no card needed.",
       "founding": "Founding 50: the first {{stores}} stores that start a paid plan before {{date}} get {{percent}}% off, with that price locked for {{months}} months, monthly or yearly. Plan limits aren't locked and may change.",
+      "foundingHow": "To get this price, ask us for a founding seat before you pay. Our team gives one seat per store, until all {{stores}} are taken.",
+      "foundingAsk": "Ask for a seat",
       "metaFees": "Meta's WhatsApp messaging fees are passed through at cost.",
       "compare": {
         "title": "What each plan includes",

@@ -9,6 +9,8 @@ import { logger } from "@workspace/shared/logger";
 
 import {
   FOUNDING_END_MARGIN_MS,
+  RESERVATION_TTL_MS,
+  fillSeatIdentity,
   foundingSeatOf,
   planOfVariant,
   reserveFoundingCheckout,
@@ -39,7 +41,7 @@ export const FOUNDING_METADATA_KEY = "founding";
 export const TRUE_UP_METADATA_KEY = "founding_true_up";
 
 /** Stripe Checkout's longest session; a reservation is payable as long. */
-export const CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000;
+export const CHECKOUT_TTL_MS = RESERVATION_TTL_MS;
 
 /** Stripe refuses a session expiring sooner than 30 minutes (plus slack). */
 const MIN_CHECKOUT_TTL_MS = 31 * 60 * 1000;
@@ -48,23 +50,30 @@ const MIN_CHECKOUT_TTL_MS = 31 * 60 * 1000;
  * Reserves a Founding-50 seat for a checkout of a recurring variant. Returns
  * when its checkout must expire, or null at list price. Only a new or held
  * reservation gets the coupon: a seat started earlier has less than the
- * coupon's 24 months left, so it is not discounted here.
+ * coupon's 24 months left, so it is not discounted here. `checkPrice` runs
+ * inside the reservation: when it throws, no seat is taken.
  */
 export const reserveStripeFounding = async (
   referenceId: string,
   variantId: string,
   interval: "day" | "week" | "month" | "year",
   now: Date = new Date(),
+  checkPrice: (isFounding: boolean) => void = () => undefined,
 ): Promise<{ planId: string; expiresAt: Date } | null> => {
   const planId = planOfVariant(variantId);
-  if (!planId) return null;
-  const quote = await db.transaction((tx) =>
-    reserveFoundingCheckout(tx, referenceId, variantId, {
+  if (!planId) {
+    checkPrice(false);
+    return null;
+  }
+  const quote = await db.transaction(async (tx) => {
+    const reserved = await reserveFoundingCheckout(tx, referenceId, variantId, {
       now,
       periodEndsAt: dayjs(now).add(1, interval).toDate(),
       invoiceTtlMs: CHECKOUT_TTL_MS,
-    }),
-  );
+    });
+    checkPrice(reserved.isFounding && !!reserved.payableUntil);
+    return reserved;
+  });
   if (!quote.isFounding || !quote.payableUntil) return null;
   return {
     planId,
@@ -118,7 +127,10 @@ export const startStripeFoundingSeat = async ({
           ),
         )
         .returning({ seat: foundingSeat.seat });
-    if ((await start()).length) return true;
+    if ((await start()).length) {
+      await fillSeatIdentity(tx, referenceId);
+      return true;
+    }
     if (await foundingSeatOf(tx, referenceId)) return true; // started
     const taken = await takeSeat(tx, referenceId, planId, paidAt);
     if (!taken) return false;

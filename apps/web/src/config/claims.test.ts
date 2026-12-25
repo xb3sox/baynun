@@ -145,6 +145,12 @@ describe("claims registry", () => {
       expect(founding).not.toMatch(CLAIM_PATTERNS.paymentsLive);
     });
 
+    it("says who qualifies for Founding-50 and how (#1033)", () => {
+      const how = strings.get("landing.pricing.foundingHow") ?? "";
+      expect(how).toMatch(/ask us.*before you pay|اطلب.*قبل الدفع/i);
+      expect(how).toMatch(/one seat per store|مقعدًا واحدًا لكل متجر/i);
+    });
+
     it("has both variants for every claim-backed key", () => {
       const missing = FLAGS.flatMap((flag) =>
         CLAIM_KEYS[flag].flatMap((key) => [key, claimKey(key, true)]),

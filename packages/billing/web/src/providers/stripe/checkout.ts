@@ -17,6 +17,8 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
+import { releaseUnboundReservation } from "../moyasar/founding";
+import { priceOf } from "../quote";
 import { BillingProvider } from "../types";
 import { createOrRetrieveCustomer } from "./customer";
 import {
@@ -26,6 +28,7 @@ import {
   reserveStripeFounding,
   startStripeFoundingSeat,
 } from "./founding";
+import { bindStripeFounding } from "./founding-checkouts";
 import { toPaymentStatus } from "./mappers/to-billing-status";
 import { toCheckoutMode } from "./mappers/to-checkout-mode";
 import { getPriceIdByVariantId, toVariantId } from "./price";
@@ -78,6 +81,36 @@ const expireOpenSubscriptionCheckouts = async (customerId: string) => {
     if (session.mode === "subscription") {
       await stripe().checkout.sessions.expire(session.id);
     }
+  }
+};
+
+/** Never charge a price the customer was not shown (#1033). */
+const refuseChangedPrice = (): never => {
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: "billing:error.priceChanged",
+  });
+};
+
+/**
+ * Closes a session whose link was never given out, then frees the seat
+ * reserved for it (`foundingFor`). If Stripe does not confirm the close, the
+ * session may still be payable, so the seat stays: the next checkout closes
+ * it first, or the reservation runs out after it.
+ */
+const closeRefusedSession = async (
+  sessionId: string,
+  foundingFor: string | null,
+) => {
+  try {
+    await stripe().checkout.sessions.expire(sessionId, undefined, {
+      timeout: 5_000,
+    });
+  } catch (e) {
+    logger.error(`[stripe] refused checkout ${sessionId} not closed`, e);
+    return;
+  }
+  if (foundingFor) {
+    await db.transaction((tx) => releaseUnboundReservation(tx, foundingFor));
   }
 };
 
@@ -178,6 +211,7 @@ export const checkout = async ({
   user,
   referenceId,
   variant: { id },
+  shownTotal,
   discount,
   redirect,
 }: CheckoutPayload & { user: BillingUser }) => {
@@ -230,10 +264,28 @@ export const checkout = async ({
     // Founding-50 (#942): the same seats as SAR; an eligible checkout gets
     // the founding coupon instead of a typed code (one discount, as on SAR)
     // and stays payable only while its reservation holds the seat.
-    const founding =
-      variant.model === BillingModel.RECURRING && "interval" in variant
-        ? await reserveStripeFounding(referenceId, variant.id, variant.interval)
-        : null;
+    const checkPrice = (isFounding: boolean) => {
+      if (
+        shownTotal !== undefined &&
+        (!("cost" in variant) ||
+          priceOf(variant.cost, variant.currency, isFounding).total !==
+            shownTotal)
+      ) {
+        refuseChangedPrice();
+      }
+    };
+    const hasFounding =
+      variant.model === BillingModel.RECURRING && "interval" in variant;
+    if (!hasFounding) checkPrice(false);
+    const founding = hasFounding
+      ? await reserveStripeFounding(
+          referenceId,
+          variant.id,
+          variant.interval,
+          new Date(),
+          checkPrice,
+        )
+      : null;
     const discounts = founding
       ? [{ coupon: foundingCouponId(founding.planId) }]
       : code
@@ -270,11 +322,29 @@ export const checkout = async ({
           }
         : {}),
       ...(discounts && { discounts }),
+      // The total compared below is final: an account default would add tax
+      // only once the customer gave an address.
+      ...(shownTotal !== undefined && { automatic_tax: { enabled: false } }),
       ...(founding && {
         expires_at: Math.ceil(founding.expiresAt.getTime() / 1000),
         metadata: { [FOUNDING_METADATA_KEY]: variant.id },
       }),
     });
+
+    if (shownTotal !== undefined && session.amount_total !== shownTotal) {
+      logger.error(
+        `[stripe] price ${variant.id} charges ${session.amount_total}, not the ${shownTotal} shown; checkout refused`,
+      );
+      await closeRefusedSession(session.id, founding ? referenceId : null);
+      // Our price is right and Stripe's is not: trying again cannot help.
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "billing:error.paymentUnavailable",
+      });
+    }
+    if (founding && !(await bindStripeFounding(referenceId, session.id))) {
+      await stripe().checkout.sessions.expire(session.id);
+      refuseChangedPrice();
+    }
 
     return { url: session.url };
   } catch (e) {

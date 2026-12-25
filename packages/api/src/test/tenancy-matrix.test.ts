@@ -497,6 +497,8 @@ const BILLING_ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /usage/:meterId", "member", 200],
   ["GET /invoices", "admin", 200],
   ["GET /invoices/:invoiceId", "admin", 404],
+  // The prices this workspace would pay (#1033): for those who can buy.
+  ["GET /founding", "admin", 200],
   ["POST /checkout", "admin", 200],
   ["GET /portal", "owner", 200],
   // Cancel flow (#585): owner-only like the portal; an unknown period is 404.
