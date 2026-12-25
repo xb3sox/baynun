@@ -1,11 +1,12 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { ltr, personal } from "../utils/personal";
 import { Button } from "./_components/button";
 import { Layout } from "./_components/layout/layout";
+import { Heading, Text } from "./_components/text";
 
 import type { CommonEmailProps, EmailTemplate, EmailVariables } from "../types";
 
@@ -31,29 +32,37 @@ export const AiMarginAlert = async ({
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
 
   return (
-    <Layout origin={getOrigin(url)} locale={i18n.language}>
-      <Preview>{t(`${KEY}.preview`, { period })}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t(`${KEY}.heading`, { period })}
-      </Heading>
+    <Layout
+      origin={getOrigin(url)}
+      locale={i18n.language}
+      preview={t(`${KEY}.preview`, { period: ltr(period) })}
+    >
+      <Heading>{t(`${KEY}.heading`, { period: ltr(period) })}</Heading>
       {workspaces.length > 0 && <Text>{t(`${KEY}.intro`, { threshold })}</Text>}
       {workspaces.map((workspace) => (
         <Text key={workspace.name} className="m-0">
-          {`• ${
-            workspace.margin
-              ? t(`${KEY}.workspace`, workspace)
-              : t(`${KEY}.workspaceNoRevenue`, workspace)
-          }`}
+          {`• ${t(
+            workspace.margin ? `${KEY}.workspace` : `${KEY}.workspaceNoRevenue`,
+            {
+              margin: workspace.margin,
+              revenue: ltr(workspace.revenue),
+              cost: ltr(workspace.cost),
+              name: personal(workspace.name),
+            },
+          )}`}
         </Text>
       ))}
       {totalSpend && (
         <Text>
-          {t(`${KEY}.totalSpend`, { total: totalSpend, cap: spendCap })}
+          {t(`${KEY}.totalSpend`, {
+            total: ltr(totalSpend),
+            cap: ltr(spendCap),
+          })}
         </Text>
       )}
       <Text />
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
-      <Text className="text-muted-foreground">{t(`${KEY}.note`)}</Text>
+      <Text muted>{t(`${KEY}.note`)}</Text>
     </Layout>
   );
 };

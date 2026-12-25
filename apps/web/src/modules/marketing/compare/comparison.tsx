@@ -7,6 +7,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@workspace/ui-web/breadcrumb";
+import { buttonVariants } from "@workspace/ui-web/button";
 import {
   Table,
   TableBody,
@@ -215,7 +216,7 @@ export const ComparisonPage = async ({
         <CtaButton
           initialSession={session}
           label={t("landing.final.cta")}
-          className="h-11 px-6"
+          className={buttonVariants({ className: "h-11 px-6" })}
         />
         <TurboLink
           href={pathsConfig.marketing[other](comparison.slug)}

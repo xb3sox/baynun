@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts (#1056), landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058) and emails (#1059) follow it. The wording (#1060) still has to catch up.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -27,7 +27,7 @@ The shared parts (#1056), landing page (#1057), inbox (#1058), emails (#1059) an
 **The rule:** mark first, then the name, on a plain surface, in the colours below. Change nothing else.
 
 - **Mark:** "Rotational Relay", two half-turn arms. It never mirrors, in either language.
-- **Name:** live text in the page's language, weight 600: `بينون` without vowel marks in IBM Plex Sans Arabic, or lowercase `baynun` in Albert Sans. Running text keeps بَيْنُون and Baynun.
+- **Name:** outlines in the page's language, drawn from weight 600: `بينون` without vowel marks in IBM Plex Sans Arabic, or lowercase `baynun` in Albert Sans. Outlines never wait for a font. Screen readers get the name as text. Running text keeps بَيْنُون and Baynun.
 - **Order:** the mark is on the right in Arabic and on the left in English.
 - **Clear space:** one arm width, 14% of the mark's width, on every side.
 - **Smallest mark:** 16 px. The "powered by" line is the one exception, at 12 px.
@@ -89,7 +89,7 @@ On a phone:
 
 1. customers waiting for a person
 2. questions the agent could not answer
-3. today's appointments
+3. new appointment requests, and today's confirmed appointments
 4. new leads to contact
 
 **Section headlines**
@@ -101,7 +101,7 @@ On a phone:
 | يتبع الخطوات التي كتبتها                    | It follows the steps you wrote                                |
 | يخبر العميل حين لا يجد إجابة، ثم تضيفها أنت | It tells the customer when it has no answer. Then you add it. |
 
-**Before publishing this message:** the live AI model (#136), the worker (#1037), appointment requests on every plan (#1032) and the owner's written claims approval (#121) must be in place. The panel shows only today's appointments until #1054.
+**Before publishing this message:** the live AI model (#136), the worker (#1037), appointment requests on every plan (#1032) and the owner's written claims approval (#121) must be in place.
 
 ## 2. Never say
 
@@ -242,8 +242,8 @@ Everything is `primary`. The thin line is always 2 px.
 | Landing, desktop                | 4 px            | 5 px               | Straight across an 88 px gutter, then 32 px into the panel to its first word (56 and 24 px below 1280 px) |
 | Landing, phone: opening picture | 3 px            | 3 px               | Still side by side: 10 px gutter, panel 54% wide, 10 px inside it                                         |
 | Landing, phone: other sections  | 3 px            | 3 px               | Stacked: a 24 px rail on the start side; the line runs down it and turns into the record                  |
-| Inbox, 1024 px and wider        | 3 px            | 4 px               | Straight into the record column: 316 px wide, 280 px below 1240 px, 24 px inside it                       |
-| Inbox, below 1024 px            | 3 px            | 4 px               | The record sits 8 px under the message, 24 px in; an elbow 12 px in from the start side joins them        |
+| Inbox, 1440 px and wider        | 3 px            | 4 px               | Straight into the record column: 316 px wide, 24 px inside it                                             |
+| Inbox, below 1440 px            | 3 px            | 4 px               | The record sits 8 px under the message, 24 px in; an elbow 12 px in from the start side joins them        |
 
 **Rules**
 
@@ -253,7 +253,7 @@ Everything is `primary`. The thin line is always 2 px.
 - **The whole conversation:** an elbow leaves the side of the customer's first message, passes the replies and ends under «المحادثة كاملة». Underline only that landing text, not the message.
 - **Wrapped message in the opening picture on a phone:** only the last line carries the underline and the join. Kept words on the line above are weight 700.
 - **Direction:** customer on the start side, record on the end side. Right to left in Arabic, left to right in English.
-- **Waiting state, inbox:** «أكلم موظف» joins to «بانتظار أحد من الفريق» in amber. Below 1024 px, drop this line and underline; the header and the notice in the chat already say it.
+- **Waiting state, inbox:** «أكلم موظف» joins to «بانتظار أحد من الفريق» in amber. Below 1440 px, drop this line and underline; the header and the notice in the chat already say it.
 - **Motion:** it draws once from the customer's words ([4.6](#46-icons-images-and-motion)).
 - **Access:** the line is decoration. The record is real text with a label. In forced-colours mode, kept words get a normal underline.
 
@@ -340,28 +340,26 @@ Emails use Segoe UI, then Arial, from the reader's device. The widget uses the d
 | File                                                  | Size               | Use                             |
 | ----------------------------------------------------- | ------------------ | ------------------------------- |
 | `packages/ui/shared/src/assets/svg/logo.svg`          | vector             | The mark, follows the theme     |
-| `apps/web/src/modules/common/wordmark.tsx`            | live text          | The name, and mark with name    |
+| `apps/web/src/modules/common/wordmark.tsx`            | vector             | The name, and mark with name    |
 | `apps/web/src/app/icon.svg`                           | vector             | Favicon on a paper tile         |
 | `apps/web/src/app/favicon.ico`                        | 16, 32, 48 px      | Favicon for older browsers      |
 | `apps/web/src/app/apple-icon.png`                     | 180 × 180          | Apple home screen               |
 | `apps/web/public/images/icon-192.png`, `icon-512.png` | 192, 512 px square | App icons                       |
 | `apps/web/public/images/icon-maskable-512.png`        | 512 × 512          | App icon the system crops       |
-| `apps/web/public/images/logo.png`                     | 180 × 180          | Emails                          |
-| `apps/web/public/images/logo-ar.png`, `logo-en.png`   | 179 × 56, 222 × 56 | Emails, per language            |
+| `apps/web/public/images/logo.png`                     | 180 × 180          | Blog covers                     |
+| `apps/web/public/images/logo-ar.png`, `logo-en.png`   | 196 × 72, 238 × 72 | Emails, per language, on paper  |
 | `MARK_PATHS` in `apps/web/widget/src/index.ts`        | vector             | "Powered by" line in the widget |
 
 **Images and video.** Made by the team from the product or from code in this repo. No separate licence is recorded.
 
-| File                                                    | Size                                  | Source                                                               |
-| ------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
-| `apps/web/src/assets/og/og-ar.png`                      | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                |
-| English share image                                     | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                  |
-| `apps/web/public/media/product-demo{,-dark}.{mp4,webm}` | 960 × 540, 20 s                       | recorded from the app: [product-video.md](./design/product-video.md) |
-| `apps/web/public/media/product-demo{,-dark}.webp`       | 960 × 540                             | still from the same recording                                        |
-| `docs/design/product-video-{15,30}.mp4`                 | 1080 × 1920, 15 and 30 s              | same recording, social cuts                                          |
-| `docs/design/mirsal-landing/*.webp` (10)                | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                  |
-| `docs/archive/design/audit-2026-12/*.webp` (28)         | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                  |
-| `apps/web/e2e/__screenshots__/**/*.png` (96)            | 390 and 1440 px screens               | written by the screenshot tests; not brand images                    |
+| File                                            | Size                                  | Source                                                               |
+| ----------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| `apps/web/src/assets/og/og-ar.png`              | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                |
+| English share image                             | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                  |
+| `docs/design/product-video-{15,30}.mp4`         | 1080 × 1920, 15 and 30 s              | recorded from the app: [product-video.md](./design/product-video.md) |
+| `docs/design/mirsal-landing/*.webp` (10)        | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                  |
+| `docs/archive/design/audit-2026-12/*.webp` (28) | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                  |
+| `apps/web/e2e/__screenshots__/**/*.png` (96)    | 390 and 1440 px screens               | written by the screenshot tests; not brand images                    |
 
 The 12 images under `.agents/skills/` belong to a third-party agent skill and are not brand assets.
 

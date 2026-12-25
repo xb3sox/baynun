@@ -27,7 +27,12 @@ import {
   threadMessagesQuery,
 } from "../lib/collision";
 import { dayKey, formatDayLabel } from "../lib/format";
-import { actionsFor, deliveryThreadOf, isReplyCollision } from "../lib/state";
+import {
+  actionsFor,
+  deliveryThreadOf,
+  isReplyCollision,
+  isUnseenByVisitor,
+} from "../lib/state";
 import { isTranslating } from "../lib/translation";
 import { useAutoTranslate } from "../lib/use-auto-translate";
 import { useConversationActions } from "../lib/use-conversation-actions";
@@ -35,9 +40,10 @@ import { usePresenceAnnouncer } from "../lib/use-presence";
 import { Composer } from "./composer";
 import { MessageItem } from "./message-item";
 import { Notice } from "./notice";
+import { ThreadPresence } from "./presence-indicator";
 import { useAnnounce, useInboxShortcuts } from "./shortcuts";
 import { TemplateComposer } from "./template-composer";
-import { ThreadHeader } from "./thread-header";
+import { ThreadBar, ThreadHeader } from "./thread-header";
 
 import type { CollisionCheck } from "../lib/api";
 import type { ReplyBaseline } from "../lib/collision";
@@ -56,6 +62,7 @@ export function Thread({
   panelOpen,
   onTogglePanel,
   onOpenSheet,
+  panel,
 }: {
   organizationId: string;
   conversationId: string;
@@ -65,6 +72,8 @@ export function Thread({
   panelOpen: boolean;
   onTogglePanel: () => void;
   onOpenSheet: () => void;
+  /** The record column beside the messages, under the shared header. */
+  panel: React.ReactNode;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const conversationQuery = useQuery(
@@ -346,6 +355,7 @@ export function Thread({
     const notFound = gone;
     return (
       <div className="flex flex-1 flex-col">
+        <ThreadBar backHref={backHref} className="lg:hidden" />
         <Notice
           title={
             notFound ? t("inbox.thread.notFoundTitle") : t("inbox.thread.error")
@@ -378,7 +388,9 @@ export function Thread({
   }
 
   if (!conversation) {
-    return <ThreadSkeleton label={t("inbox.thread.label")} />;
+    return (
+      <ThreadSkeleton label={t("inbox.thread.label")} backHref={backHref} />
+    );
   }
 
   const busy = action.isPending || assign.isPending;
@@ -393,7 +405,6 @@ export function Thread({
         onTogglePanel={onTogglePanel}
         onOpenSheet={onOpenSheet}
         conversation={conversation}
-        procedure={conversation.procedure}
         currentUserId={currentUserId}
         backHref={backHref}
         busy={busy}
@@ -412,162 +423,187 @@ export function Thread({
         }
       />
 
-      <div
-        ref={scrollRef}
-        role="log"
-        aria-label={t("inbox.thread.label")}
-        // A scroll container must take focus so keyboard users can scroll
-        // it (WCAG 2.1.1, axe scrollable-region-focusable): the documented
-        // exception to this rule.
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stickToBottom.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight <
-            STICK_TO_BOTTOM_PX;
-        }}
-        className="focus-visible:outline-ring relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
-      >
-        {messagesQuery.isError ? (
-          <Notice
-            title={t("inbox.thread.error")}
-            description={t("loadError.fix")}
-            action={
-              <Button
-                variant="outline"
-                onClick={() => void messagesQuery.refetch()}
-              >
-                {t("inbox.retry")}
-              </Button>
-            }
-          />
-        ) : messagesQuery.isPending ? (
-          <MessagesSkeleton />
-        ) : (
-          <>
-            {messagesQuery.hasNextPage ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="self-center"
-                disabled={messagesQuery.isFetchingNextPage}
-                onClick={loadOlder}
-              >
-                {messagesQuery.isFetchingNextPage
-                  ? t("inbox.thread.loadingOlder")
-                  : t("inbox.thread.loadOlder")}
-              </Button>
-            ) : null}
-            {messages.length === 0 ? (
-              <Notice title={t("inbox.noMessages")} />
-            ) : (
-              <AcknowledgeRead
-                unread={conversation.unreadCount}
-                newestId={messages[messages.length - 1]!.id}
-                acknowledge={acknowledge}
+      <div className="flex min-h-0 flex-1">
+        {/* With very large text the reply box can outgrow a phone: this column
+            then scrolls, and the messages keep some height. */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div
+            ref={scrollRef}
+            role="log"
+            aria-label={t("inbox.thread.label")}
+            // A scroll container must take focus so keyboard users can scroll
+            // it (WCAG 2.1.1, axe scrollable-region-focusable): the documented
+            // exception to this rule.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              stickToBottom.current =
+                el.scrollHeight - el.scrollTop - el.clientHeight <
+                STICK_TO_BOTTOM_PX;
+            }}
+            className="focus-visible:outline-ring relative flex min-h-[min(12rem,30dvh)] flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid md:gap-4 lg:px-5 lg:py-4"
+          >
+            {messagesQuery.isError ? (
+              <Notice
+                title={t("inbox.thread.error")}
+                description={t("loadError.fix")}
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => void messagesQuery.refetch()}
+                  >
+                    {t("inbox.retry")}
+                  </Button>
+                }
               />
-            )}
-            {messages.map((message, index) => {
-              const previous = messages[index - 1];
-              const newDay =
-                !previous ||
-                dayKey(previous.createdAt) !== dayKey(message.createdAt);
-              return (
-                <Fragment key={message.id}>
-                  {newDay ? (
-                    <Marker variant="separator">
-                      <MarkerContent>
-                        {formatDayLabel(message.createdAt, i18n.language)}
-                      </MarkerContent>
-                    </Marker>
-                  ) : null}
-                  <MessageItem
-                    message={message}
-                    organizationId={organizationId}
-                    channel={conversation.channel}
-                    currentUserId={currentUserId}
-                    assigneeId={conversation.assignee?.id}
-                    assigneeName={conversation.assignee?.name}
-                    delivery={delivery}
-                    retrying={
-                      retry.isPending &&
-                      retry.variables?.messageId === message.id
-                    }
-                    onRetry={(acceptDuplicateRisk) =>
-                      retry.mutate({
-                        organizationId,
-                        // A merged conversation's message is retried on its
-                        // own conversation (issue #518).
-                        conversationId: message.conversationId,
-                        messageId: message.id,
-                        acceptDuplicateRisk,
-                      })
-                    }
-                    approving={
-                      approveDraft.isPending &&
-                      approveDraft.variables?.messageId === message.id
-                    }
-                    onApprove={(content, acceptCollision) =>
-                      approveEmailDraft(message.id, content, acceptCollision)
-                    }
-                    collision={
-                      collision?.kind === "draft" &&
-                      collision.messageId === message.id
-                    }
-                    onReviewCollision={reviewCollision}
+            ) : messagesQuery.isPending ? (
+              <MessagesSkeleton />
+            ) : (
+              <>
+                {messagesQuery.hasNextPage ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-center"
+                    disabled={messagesQuery.isFetchingNextPage}
+                    onClick={loadOlder}
+                  >
+                    {messagesQuery.isFetchingNextPage
+                      ? t("inbox.thread.loadingOlder")
+                      : t("inbox.thread.loadOlder")}
+                  </Button>
+                ) : null}
+                {messages.length === 0 ? (
+                  <Notice title={t("inbox.noMessages")} />
+                ) : (
+                  <AcknowledgeRead
+                    unread={conversation.unreadCount}
+                    newestId={messages[messages.length - 1]!.id}
+                    acknowledge={acknowledge}
                   />
-                </Fragment>
-              );
-            })}
-          </>
-        )}
-      </div>
+                )}
+                {messages.map((message, index) => {
+                  const previous = messages[index - 1];
+                  const newDay =
+                    !previous ||
+                    dayKey(previous.createdAt) !== dayKey(message.createdAt);
+                  return (
+                    <Fragment key={message.id}>
+                      {newDay ? (
+                        <Marker variant="separator">
+                          <MarkerContent>
+                            {formatDayLabel(message.createdAt, i18n.language)}
+                          </MarkerContent>
+                        </Marker>
+                      ) : null}
+                      <MessageItem
+                        message={message}
+                        organizationId={organizationId}
+                        channel={conversation.channel}
+                        currentUserId={currentUserId}
+                        assigneeId={conversation.assignee?.id}
+                        assigneeName={conversation.assignee?.name}
+                        delivery={delivery}
+                        retrying={
+                          retry.isPending &&
+                          retry.variables?.messageId === message.id
+                        }
+                        onRetry={(acceptDuplicateRisk) =>
+                          retry.mutate({
+                            organizationId,
+                            // A merged conversation's message is retried on its
+                            // own conversation (issue #518).
+                            conversationId: message.conversationId,
+                            messageId: message.id,
+                            acceptDuplicateRisk,
+                          })
+                        }
+                        approving={
+                          approveDraft.isPending &&
+                          approveDraft.variables?.messageId === message.id
+                        }
+                        onApprove={(content, acceptCollision) =>
+                          approveEmailDraft(
+                            message.id,
+                            content,
+                            acceptCollision,
+                          )
+                        }
+                        collision={
+                          collision?.kind === "draft" &&
+                          collision.messageId === message.id
+                        }
+                        onReviewCollision={reviewCollision}
+                        notSeen={isUnseenByVisitor(
+                          message,
+                          { id: conversationId, channel: conversation.channel },
+                          messages,
+                        )}
+                      />
+                    </Fragment>
+                  );
+                })}
+              </>
+            )}
+          </div>
 
-      <Composer
-        // A new conversation starts with an empty draft and reply mode.
-        key={conversationId}
-        organizationId={organizationId}
-        canManage={canManage}
-        handleRef={composerRef}
-        status={conversation.status}
-        childTicket={conversation.parentConversationId !== null}
-        channel={conversation.channel}
-        whatsapp={conversation.whatsapp}
-        telegram={conversation.channel === "telegram"}
-        replyWindowClosed={conversation.meta?.windowOpen === false}
-        isSending={send.isPending}
-        canTranslate={translating}
-        templateComposer={
-          conversation.whatsapp ? (
-            <TemplateComposer
-              organizationId={organizationId}
-              connectionId={conversation.whatsapp.connectionId}
-              optedOut={conversation.whatsapp.optedOut}
-              isSending={sendTemplate.isPending}
-              onSend={sendTemplateMessage}
-              collision={collision?.kind === "template"}
-              onReviewCollision={reviewCollision}
-            />
-          ) : null
-        }
-        onSend={sendMessage}
-        onTyping={announceTyping}
-        collision={collision?.kind === "reply"}
-        onReviewCollision={reviewCollision}
-      />
+          <ThreadPresence conversationId={conversationId} />
+          <Composer
+            // A new conversation starts with an empty draft and reply mode.
+            key={conversationId}
+            organizationId={organizationId}
+            canManage={canManage}
+            handleRef={composerRef}
+            status={conversation.status}
+            childTicket={conversation.parentConversationId !== null}
+            channel={conversation.channel}
+            whatsapp={conversation.whatsapp}
+            telegram={conversation.channel === "telegram"}
+            replyWindowClosed={conversation.meta?.windowOpen === false}
+            isSending={send.isPending}
+            canTranslate={translating}
+            templateComposer={
+              conversation.whatsapp ? (
+                <TemplateComposer
+                  organizationId={organizationId}
+                  connectionId={conversation.whatsapp.connectionId}
+                  optedOut={conversation.whatsapp.optedOut}
+                  isSending={sendTemplate.isPending}
+                  onSend={sendTemplateMessage}
+                  collision={collision?.kind === "template"}
+                  onReviewCollision={reviewCollision}
+                />
+              ) : null
+            }
+            onSend={sendMessage}
+            onTyping={announceTyping}
+            collision={collision?.kind === "reply"}
+            onReviewCollision={reviewCollision}
+          />
+        </div>
+        {panel}
+      </div>
     </div>
   );
 }
 
-function ThreadSkeleton({ label }: { label: string }) {
+function ThreadSkeleton({
+  label,
+  backHref,
+}: {
+  label: string;
+  backHref: string;
+}) {
   return (
-    <div role="status" aria-label={label} className="flex flex-1 flex-col">
-      <div className="flex flex-col gap-2 border-b p-3">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-8 w-2/3" />
-      </div>
-      <div className="flex-1 p-4">
+    <div className="flex flex-1 flex-col">
+      <ThreadBar backHref={backHref}>
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      </ThreadBar>
+      <div role="status" aria-label={label} className="flex-1 p-4">
         <MessagesSkeleton />
       </div>
     </div>

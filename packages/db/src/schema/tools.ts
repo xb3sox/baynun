@@ -16,7 +16,7 @@ import { generateId } from "@workspace/shared/utils";
 import { createInsertSchema, createSelectSchema } from "../lib/zod";
 import { agent } from "./agents";
 import { organization, user } from "./auth";
-import { conversation } from "./conversations";
+import { contact, conversation } from "./conversations";
 
 import type * as z from "zod";
 
@@ -167,6 +167,11 @@ export const toolInvocation = pgTable(
     conversationId: text().references(() => conversation.id, {
       onDelete: "set null",
     }),
+    /**
+     * The contact this is about, written when its conversation is deleted
+     * (retention, agent delete) so a contact erase still finds it (#1027).
+     */
+    contactId: text().references(() => contact.id, { onDelete: "set null" }),
     status: toolInvocationStatusEnum().notNull(),
     riskLevel: toolRiskLevelEnum().notNull(),
     inputArgs: jsonb().$type<Record<string, unknown>>().notNull(),
@@ -187,6 +192,7 @@ export const toolInvocation = pgTable(
       t.status,
     ),
     index("tool_invocation_tool_idx").on(t.toolId),
+    index("tool_invocation_contact_idx").on(t.contactId),
   ],
 );
 

@@ -803,6 +803,7 @@ describe("Phase 2 Slice 2: Onboarding, Resync, Business Hours, Triage, Leads, Fe
         headers: {
           "content-type": "application/json",
           origin: ORIGIN,
+          "user-agent": "Visitor browser",
           "x-visitor-token": visitorToken,
         },
         body: JSON.stringify({
@@ -842,6 +843,8 @@ describe("Phase 2 Slice 2: Onboarding, Resync, Business Hours, Triage, Leads, Fe
     expect(auditDiffText).not.toContain("buyer@acme.test");
     expect(auditDiffText).not.toContain("+1-555-0199");
     expect(auditDiffText).not.toContain("Alice Buyer");
+    // The visitor's own device: the audit log outlives an erase (#1027).
+    expect(leadAudit).toMatchObject({ ipAddress: null, userAgent: null });
 
     const [visitorMsg] = await db
       .select({ id: message.id })

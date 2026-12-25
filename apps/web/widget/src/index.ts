@@ -56,6 +56,7 @@ interface PublicAgent {
     primaryColor?: unknown;
     avatarUrl?: unknown;
     position?: unknown;
+    theme?: unknown;
     showPoweredBy?: unknown;
   };
   suggestedPrompts?: unknown;
@@ -105,6 +106,11 @@ const HISTORY_READ_TIMEOUT_MS = 10_000;
 const MAX_CHARS = 4000;
 const COUNTER_FROM = 3600;
 const POLL_MIN_MS = 5000;
+/** A closed chat waiting on a person asks at most once a minute (#1025). */
+const CLOSED_POLL_MAX_MS = 60_000;
+/** After this long on one page, the closed chat asks every 5 minutes. */
+const LONG_WAIT_MS = 3_600_000;
+const LONG_WAIT_POLL_MS = 300_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 declare global {
@@ -216,7 +222,8 @@ function boot() {
       browser: navigator.languages,
     });
     const t: Strings = STRINGS[lang];
-    const nf = new Intl.NumberFormat(lang);
+    // Latin digits in Arabic too (BRAND §7.2); Safari would pick Arabic-Indic.
+    const nf = new Intl.NumberFormat(lang, { numberingSystem: "latn" });
     const store = getStore();
     const branding = agent.branding ?? {};
     const name =
@@ -253,7 +260,17 @@ function boot() {
     let expired = false;
     let historyLoaded = false;
     let pollDelay = POLL_MIN_MS;
+    let pollingSince = 0;
+    /** Times the chat was opened: an older count is out of date. */
+    let opens = 0;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Staff replies the visitor has not seen, marked on the closed launcher. */
+    let unread = 0;
+    /**
+     * Whether the closed chat still asks for them: once after a page load or
+     * a close, then only while a person is asked for or answering.
+     */
+    let watching = !!session;
     let built = false;
     /** The call button shows only where voice is on and the browser can record. */
     const voiceOn = agent.voice === true && canCall();
@@ -285,7 +302,7 @@ function boot() {
       {
         dir: dirOf(lang),
         lang,
-        "data-t": toTheme(attr("theme") ?? embed.theme),
+        "data-t": toTheme(attr("theme"), embed.theme, branding.theme),
       },
     );
     if (isHexColor(branding.primaryColor)) {
@@ -303,8 +320,13 @@ function boot() {
       icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z", "ic"),
       icon(X_PATH, "ix"),
     );
+    // The number is for the eye; the button's name says what it counts.
+    const badge = h("span", "new", { "aria-hidden": "true" });
+    badge.hidden = true;
+    launcher.append(badge);
+    const note = h("div", "sr", { role: "status" });
     launcher.addEventListener("click", () => (isOpen ? close() : open()));
-    root.appendChild(launcher);
+    root.append(launcher, note);
     shadow.appendChild(root);
     document.body.appendChild(hostEl);
 
@@ -669,17 +691,33 @@ function boot() {
     function open() {
       if (!built) build();
       isOpen = true;
+      opens += 1;
       panel.hidden = false;
       panel.setAttribute("aria-modal", String(isSmall()));
       root.classList.add("open");
       launcher.setAttribute("aria-expanded", "true");
-      launcher.setAttribute("aria-label", t.close);
       onInput();
       updateView();
       if (needsPre()) preInputs[preFields[0]?.key ?? "name"]?.focus();
       else input.focus();
-      if (session && !historyLoaded) void sync();
+      if (session && (!historyLoaded || unread)) void sync();
+      setUnread(0);
       schedulePoll(true);
+    }
+
+    function setUnread(count: number) {
+      const shown = nf.format(count);
+      const text = `${t.unread}: ${shown}`;
+      // Said once per new reply, not on every poll.
+      if (count > unread) note.textContent = text;
+      else if (!count) note.textContent = "";
+      unread = count;
+      badge.hidden = !count;
+      badge.textContent = shown;
+      launcher.setAttribute(
+        "aria-label",
+        isOpen ? t.close : count ? `${t.open}. ${text}` : t.open,
+      );
     }
 
     function close() {
@@ -689,8 +727,9 @@ function boot() {
       panel.hidden = true;
       root.classList.remove("open");
       launcher.setAttribute("aria-expanded", "false");
-      launcher.setAttribute("aria-label", t.open);
-      clearTimeout(pollTimer);
+      setUnread(0);
+      watching = !!session;
+      schedulePoll(true);
       launcher.focus();
     }
 
@@ -881,6 +920,8 @@ function boot() {
           { conversationId, token },
           Date.now(),
         );
+        // Closed mid-turn: that turn may have asked for a person.
+        watching = true;
       }
       // A handoff happened on this turn; the next read says who owns it now.
       if (res.headers.get("X-Escalated") === "true" && handling === "ai") {
@@ -907,6 +948,7 @@ function boot() {
       csat = null;
       expired = true;
       clearTimeout(pollTimer);
+      setUnread(0);
       for (const msg of messages) msg.el?.remove();
       messages = [];
       updateQuickReplies();
@@ -964,7 +1006,8 @@ function boot() {
       updateView();
     }
 
-    // ── Server sync: history on open, ids/citations after a reply, staff replies while open ──
+    // ── Server sync: history on open, ids/citations after a reply, staff
+    // replies while open, their number while closed ──
     /**
      * Appends stored messages after the cursor; returns the ones added, or
      * null. Calls run one after another, so a caller waits for any read
@@ -982,15 +1025,17 @@ function boot() {
       const readAt = csatClock.readStarted();
       const statusAt = statusClock.readStarted();
       try {
-        const query = lastId
-          ? `?afterMessageId=${encodeURIComponent(lastId)}`
-          : "";
+        const query = new URLSearchParams();
+        if (lastId) query.set("afterMessageId", lastId);
+        // A turn that ends after the panel closed: nobody is looking, so the
+        // server must not record its staff replies as seen.
+        if (!isOpen || document.hidden) query.set("seen", "0");
         // Headers and body both within the deadline (body buffered).
         const res = await withDeadline(
           HISTORY_READ_TIMEOUT_MS,
           async (signal) => {
             const raw = await fetch(
-              `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages${query}`,
+              `${api}/conversations/${encodeURIComponent(current.conversationId)}/messages?${query}`,
               {
                 headers: {
                   "X-Visitor-Token": current.token,
@@ -1121,8 +1166,15 @@ function boot() {
 
     function schedulePoll(reset = false) {
       clearTimeout(pollTimer);
-      if (reset) pollDelay = POLL_MIN_MS;
-      if (!isOpen || !session || document.hidden) return;
+      if (reset) {
+        pollDelay = POLL_MIN_MS;
+        pollingSince = Date.now();
+      }
+      if (!session || document.hidden) return;
+      if (!isOpen) {
+        if (watching) pollTimer = setTimeout(() => void peek(), pollDelay);
+        return;
+      }
       pollTimer = setTimeout(async () => {
         if (!busy) {
           const added = await sync();
@@ -1137,7 +1189,63 @@ function boot() {
       }, pollDelay);
     }
 
-    document.addEventListener("visibilitychange", () => schedulePoll(true));
+    /** The closed chat's poll: a count only, no history (issue #1025). */
+    async function peek() {
+      const current = liveSession();
+      if (!current || !navigator.onLine) return;
+      const openedAt = opens;
+      const statusAt = statusClock.readStarted();
+      try {
+        const { code, data } = await withDeadline(
+          HISTORY_READ_TIMEOUT_MS,
+          async (signal) => {
+            const res = await fetch(
+              `${api}/conversations/${encodeURIComponent(current.conversationId)}/unread`,
+              {
+                headers: {
+                  "X-Visitor-Token": current.token,
+                  ...identity.headers(),
+                },
+                credentials: "omit",
+                signal,
+              },
+            );
+            return {
+              code: res.status,
+              data: res.ok
+                ? ((await res.json()) as { status?: unknown; unread?: unknown })
+                : null,
+            };
+          },
+        );
+        // Opened, or another conversation or user, while this was in flight.
+        if (opens !== openedAt || session?.token !== current.token) return;
+        if (data && statusClock.isCurrent(statusAt)) {
+          handling = handlingOf(data.status);
+          watching = handling === "waiting" || handling === "human";
+          updateBanner();
+          setUnread(typeof data.unread === "number" ? data.unread : 0);
+        } else if (code >= 400 && code < 500 && code !== 429) {
+          // Refused: opening the chat deals with the session.
+          watching = false;
+        }
+      } catch {
+        // Offline or too slow: try again later.
+      }
+      if (opens !== openedAt) return;
+      pollDelay =
+        Date.now() - pollingSince > LONG_WAIT_MS
+          ? LONG_WAIT_POLL_MS
+          : Math.min(pollDelay * 1.5, CLOSED_POLL_MAX_MS);
+      schedulePoll();
+    }
+
+    schedulePoll(true);
+    document.addEventListener("visibilitychange", () => {
+      // Back on the tab: ask once, as after a page load.
+      if (!document.hidden) watching = !!session;
+      schedulePoll(true);
+    });
     window.addEventListener("online", () => {
       updateBanner();
       schedulePoll(true);
@@ -1293,6 +1401,7 @@ function boot() {
         if (!res.ok) throw new Error(String(res.status));
         statusClock.wrote();
         handling = "waiting";
+        watching = true;
         humanBusy = false;
         updateBanner();
         input.focus();

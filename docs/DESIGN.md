@@ -67,7 +67,13 @@ Ratios for the pairs that BRAND.md does not list, computed the same way:
   sits on (WCAG 1.4.11, #946). `theme-contrast.test.ts` in `packages/ui/web` enforces it.
 - Translucent tints such as `bg-primary/10` are not covered. Check them with axe.
 - Never use a translucent hover (`bg-primary/80`) on a filled button: it lowers the
-  label's contrast. BRAND.md has the hover mix.
+  label's contrast. Use `bg-primary-hover`.
+- `warning-tint` and `panel-edge` are mixed from the tokens above in `themes/brand.css`,
+  so they follow each theme. `bg-primary-hover` is mixed in the class itself
+  (`globals.css`), so it also follows a customer's brand colour set on one element, as in
+  hosted chat. The same test covers their pairs.
+- Forced colours drop fills. Filled buttons draw an edge there, and a selected chip or
+  source pill takes the system's selection colours.
 
 ## Typography
 
@@ -84,19 +90,31 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
   slowed phone). A slow first visit keeps the fallback for that view.
 - `font-heading` reads `--heading-face`, which names the real faces first, so the
   next/font Arial fallback does not draw Arabic headings.
-- `--font-sans` is a stack. Arabic pages lead with Plex, other languages with
-  Commissioner, and each keeps the other next. Digits on Arabic pages still draw
-  in Plex until #1056; the guide asks for Commissioner (BRAND.md §4.2).
+- `--font-sans` is one stack for both languages: Commissioner, then Plex. Commissioner
+  has no Arabic letters, so Arabic text falls to Plex while digits and Latin names stay
+  in Commissioner.
+- Sizes with a role are utilities: `type-h1`, `type-h2`, `type-band`, `type-closing`,
+  `type-quote`, `type-record`, `type-lead`, `type-body`, `type-title`, `type-message`.
+  Each sets size, line height and weight for the page's language. They are not named
+  `text-*` because `cn` would drop them as unknown colours. `type-message` sits in the
+  components layer, so a text size set on a bubble wins. Do not mix the other roles
+  with a `text-*` size.
+- Messages use `type-message` everywhere, the inbox too (#1058): 18 px on desktop, 16 px
+  on a phone (BRAND §4.2).
+- `data-surface="site"` on a region sets the site line height; the app is the default.
 - `[dir="rtl"]` resets `letter-spacing` to 0 and overrides `tracking-*`. Left-to-right
   islands such as phone and code fields keep theirs.
-- `text-2xs` and `text-3xs` are older sizes below the brand minimum. Do not use them in
-  new work.
-- Use `tabular-nums` for numbers.
+- `text-xs`, `text-2xs` and `text-3xs` are all the brand minimum, 0.8125rem. Use
+  `text-xs` in new work.
+- Numbers are tabular everywhere, from the base layer.
 
 ## Shape, elevation, motion
 
 - **Radius:** the base is `--radius: 0.375rem` (6 px, `rounded-lg`). BRAND.md says where
-  [each radius](./BRAND.md#43-spacing-and-radius) is used.
+  [each radius](./BRAND.md#43-spacing-and-radius) is used. `rounded-sm` is 4 px (tags);
+  `rounded-md` to `rounded-4xl` are all 6 px. Use `rounded-full` for round controls.
+  Chat bubbles use `rounded-bubble` with `bubble-corner-start` or `bubble-corner-end`:
+  the corner follows the page, not the direction of the message.
 - **Elevation:** `shadow-sm` and `shadow-lg` are hairlines, not drop shadows
   (`--elevation-sm`, `--elevation-lg` in `themes/brand.css`).
 - **Scrim:** dialogs, sheets and drawers use `bg-(--scrim)`, 40% black in both themes.
@@ -110,7 +128,7 @@ Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 
 ## Landing page
 
-The approved order, built in #1057. Copy: [BRAND.md](./BRAND.md#12-message).
+Built in #1057, in `apps/web/src/modules/marketing/home/`. Copy: [BRAND.md](./BRAND.md#12-message).
 
 1. **Header:** logo, links, language, sign in, "Request an invite".
 2. **Opening:** headline, text, two buttons, then the picture: four customer messages
@@ -121,7 +139,9 @@ The approved order, built in #1057. Copy: [BRAND.md](./BRAND.md#12-message).
 5. **Prices:** ruled rows, not cards. Wording follows
    [MARKETING_HONESTY.md](./MARKETING_HONESTY.md#prices-without-online-payment-121).
 6. **Questions.**
-7. **Closing** indigo band with the button, then the footer.
+7. **Invite form** (`#waitlist`). Every "Request an invite" button on the marketing pages leads
+   here, whether sign-up is open or invite-only. Signed-in visitors get the dashboard instead.
+8. **Closing** indigo band with the button, then the footer.
 
 Rules:
 
@@ -134,23 +154,58 @@ Rules:
 - The page renders in its finished state on the server. Motion only adds to it.
 - Review flags never work in production.
 
+## Evidence line
+
+One component: `EvidenceLine`, `EvidenceWords` and `EvidenceLanding`
+(`@workspace/ui-web/evidence-line`), drawn in `packages/ui/web/src/styles/evidence.css`.
+When and how to use it: [BRAND.md](./BRAND.md#44-the-evidence-line).
+
+- `place` picks the layout: `section`, `picture`, `no-source` or `inbox`.
+- `relation` is required: it is the sentence screen readers get. The drawing is CSS only.
+- Set `hasWordsAfter` when other words follow the last kept one.
+- The line is cut at the component's own edges. Do not put it in a scrolling row.
+- When the message wraps and the kept words are not on its last line, the fall starts at
+  the foot of the bubble, under the start of those words. It never crosses the text.
+
+Not in the component. The landing page draws the first three for itself, in
+`home/landing.module.css`; move them here when a second page needs them:
+
+- **Several fields from one message:** in the component, every kept phrase shares one run
+  and one record.
+- **The whole conversation:** the elbow from the first message past the replies.
+- **The closing band:** the last phrase running into the button.
+- **The inbox:** no record field stores which customer words it came from (leads and
+  appointments point at the AI's reply), so the inbox draws no line. It needs a stored link
+  first.
+- **Words after the last kept one outside the inbox:** `hasWordsAfter` works only with
+  `place="inbox"`, from 1024 px. Elsewhere the kept words must end the message.
+
+## Inbox
+
+- **Order:** the server puts waiting customers first, longest wait on top. The wait starts
+  at the latest handoff message (`WAIT_START_SYSTEM_MESSAGES`), or when the conversation
+  began if there is none. Pins only order the rest.
+- **Notices never cover the reply box**: toasts sit above it (`--composer-height`), so a
+  failed send can be tried again at once. Offline, a phone's open conversation starts
+  below the notice (`--offline-height`).
+- **Rows keep their place** while the pointer presses, moves or scrolls or keys are used in
+  the list, and 5 seconds after (`useHeldOrder`), so a tap opens the row it pressed. Opening a row ends it. New text shows at once. A button
+  under the list applies the new places, and says when a customer is waiting.
+- **Header:** one 64 px row; larger text may wrap it. The way back to the list is there in
+  every state (`ThreadBar`): loading, error, not found, no permission.
+  The main action stays visible, two more from 1280 px, and the rest is in the menu. The
+  record column (316 px) is inline from 1440 px, a sheet below.
+- **Phone:** an open conversation hides the dashboard's top bar, so messages get at least
+  60% of the screen. The same test thread shows 5 whole messages at 390 px (2 before) and
+  4 at 1440 px (3 before), with the larger text.
+- **Status:** `HandlingStatus`, a word in the status colour with an icon, not a badge.
+- **Sources:** a pill for each stored passage or web page. An AI answer without one has
+  no pill and no label.
+
 ## Brand surfaces
 
-The indigo band uses `--stage-indigo` with `--stage-indigo-ink`, flat, without the
-`.stage` pattern.
-
-**Older surfaces, still in code.** They are not part of the approved direction. Do not
-use them in new work. #1056 and #1057 replace or remove them.
-
-| Surface                    | Where it still runs                       |
-| -------------------------- | ----------------------------------------- |
-| `.night`                   | landing Saudi section, sign-in side panel |
-| `--glow`                   | agent avatar in the sample chats          |
-| `.stage` lattice and grain | landing closing band                      |
-| `stage-saffron`, `.paper`  | no use left in the web app                |
-
-Defined in `packages/ui/shared/src/styles/themes/brand.css`. Text directly on a
-`stage-saffron` pattern line falls to 4.33:1 in light, so keep only large or bold text there.
+The indigo band uses `--stage-indigo` with `--stage-indigo-ink`, flat. The older night, glow
+and pattern surfaces are gone (#1057); do not bring them back.
 
 ## Focus
 
@@ -213,13 +268,16 @@ reference page.
 - **Customer-facing (#293):** the hosted chat is full height: a slim bar
   (the business's logo or brand colour, its name, the "وكيل ذكي" chip),
   then the chat, with the empty state pinned just above the composer.
-  Suggested prompts and follow-ups are chips; sources use the brand source
-  pill (`[n]` still shows in the code until #1056). The widget (vanilla,
+  Suggested prompts and follow-ups are chips; sources use
+  `SourcePill` (page icon and name; the number stays in its accessible name). The widget (vanilla,
   ≤ 20 KB gz) mirrors this in its own CSS: AI chip in the header, the same
   greeting, source pills. Auth is `login-04`: the form, and the brand
   promise with a sample chat beside it (lg+).
 - **Empty states:** `EmptyState` (`@workspace/ui-web/empty-state`). The action
   is "create" for a fresh list and "clear filters" for a filtered one. Errors use the same shape with a retry action.
+- **Controls:** default and `sm` buttons are 40 px, `lg` 48 px, all at least 44 px on
+  phones. `xs` (32 px) is only for dense toolbars. Filters and suggestions use `Chip`,
+  counts use `Count`.
 - **Status:** in tables, `Badge` with one tinted style per meaning (`success`,
   `destructive`, `secondary` for neutral). In rows and headers, coloured text.
 - **Filters:** a search field plus a chip row that scrolls sideways with a

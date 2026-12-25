@@ -34,7 +34,14 @@ export default async function LocaleLayout({
       <Providers locale={locale}>
         <OfflineBanner />
         {children}
-        <Toaster viewport={{ "aria-label": t("common:notifications") }} />
+        {/* Above the reply box of an open inbox conversation (#1058). */}
+        <Toaster
+          viewport={{
+            "aria-label": t("common:notifications"),
+            className:
+              "bottom-[min(calc(var(--composer-height,0px)+1rem),calc(100dvh-8rem))]",
+          }}
+        />
       </Providers>
     </BaseLayout>
   );

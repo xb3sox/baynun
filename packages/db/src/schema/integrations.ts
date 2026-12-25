@@ -13,6 +13,7 @@ import {
 import { generateId } from "@workspace/shared/utils";
 
 import { organization, user } from "./auth";
+import { contact } from "./conversations";
 import { dataSource } from "./knowledge";
 
 /**
@@ -82,6 +83,11 @@ export const outboxEvent = pgTable(
     eventId: text().notNull(),
     type: text().notNull(),
     body: text().notNull(),
+    /**
+     * The contact this is about, written when its conversation is deleted
+     * (retention, agent delete) so a contact erase still finds it (#1027).
+     */
+    contactId: text().references(() => contact.id, { onDelete: "set null" }),
     status: outboxEventStatusEnum().notNull().default("pending"),
     attempts: integer().notNull().default(0),
     nextAttemptAt: timestamp().notNull().defaultNow(),
@@ -98,6 +104,7 @@ export const outboxEvent = pgTable(
     index("outbox_event_status_next_idx").on(t.status, t.nextAttemptAt),
     index("outbox_event_endpoint_created_idx").on(t.endpointId, t.createdAt),
     index("outbox_event_workspace_idx").on(t.workspaceId),
+    index("outbox_event_contact_idx").on(t.contactId),
   ],
 );
 

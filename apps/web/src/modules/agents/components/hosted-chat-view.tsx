@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
@@ -35,11 +36,14 @@ import {
   MessageScrollerViewport,
 } from "@workspace/ui-web/message-scroller";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 
 import { pathsConfig } from "~/config/paths";
 
 import { withDeadline } from "../../../../widget/src/deadline";
+import { isIdentityMismatch } from "../../../../widget/src/identity";
 import {
+  citationLabel,
   createLatestGate,
   createRetryTarget,
   createWriteClock,
@@ -53,6 +57,7 @@ import {
   readBrandTheme,
   type HostedAgentPublic as HostedAgent,
 } from "../lib/hosted-page";
+import { createHostedSession } from "../lib/hosted-session";
 import {
   createPreChatStore,
   preChatPayload,
@@ -83,6 +88,7 @@ import type { KeyboardEvent } from "react";
 // Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
 const MAX_MESSAGE_CHARS = 4000;
 const subscribeNothing = () => () => undefined;
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
 // Staff replies arrive by polling: quick while a teammate is asked for or
 // answering, slower otherwise (a takeover or an appointment notice can still
 // land on an AI-handled conversation).
@@ -91,22 +97,29 @@ const POLL_IDLE_MS = 15_000;
 // Same deadline as the widget's history read.
 const HISTORY_READ_TIMEOUT_MS = 10_000;
 
-function getOrCreateVisitorId(visitorStorageKey: string): string {
-  if (typeof window === "undefined") return "vis_hosted";
-  const existing = window.sessionStorage.getItem(visitorStorageKey);
-  if (existing) return existing;
-  const created = `vis_${window.crypto.randomUUID().replaceAll("-", "")}`;
-  window.sessionStorage.setItem(visitorStorageKey, created);
-  return created;
-}
+/**
+ * This device can no longer use its conversation: the token expired, or staff
+ * linked the visitor to a signed-in customer, whose identity this page never
+ * has (409). The next message starts a new conversation.
+ */
+const isSessionRefused = async (res: Response) =>
+  res.status === 401 || (await isIdentityMismatch(res));
 
-function HostedChatSession({ agent }: { agent: HostedAgent }) {
+function HostedChatSession({
+  agent,
+  isRestart,
+  onStartOver,
+}: {
+  agent: HostedAgent;
+  /** The visitor just started over: the composer takes the focus. */
+  isRestart: boolean;
+  onStartOver: (byVisitor: boolean) => void;
+}) {
   const { t, i18n } = useTranslation("dashboard");
   // Server notices (a timed-out turn) follow this page's language.
   const locale = i18n.language;
-  const storageKey = `baynun:hosted:${agent.id}`;
-  const tokenStorageKey = `baynun:hosted:tok:${agent.id}`;
-  const visitorStorageKey = `baynun:hosted:vis:${agent.id}`;
+  // Read by the transport and the polls: always the newest token.
+  const [session] = useState(() => createHostedSession(agent.id));
 
   const [input, setInput] = useState("");
   const [visitorEmail, setVisitorEmail] = useState("");
@@ -141,6 +154,11 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   // Follow-up replies for the newest AI answer (issue #101).
   const [followUps, setFollowUps] = useState<HostedFollowUps | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [isAskingRestart, setIsAskingRestart] = useState(false);
+  const restartRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (isRestart) composerRef.current?.focus();
+  }, [isRestart]);
   const [selectedCitation, setSelectedCitation] =
     useState<CitationSource | null>(null);
   // Pre-chat form: the visitor's answers, sent with the first message of
@@ -159,12 +177,9 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
   const [resendAfterForm, setResendAfterForm] = useState(false);
   // A stored conversation is being restored: no form until that settles.
   const [pendingHistory, setPendingHistory] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      !!window.sessionStorage.getItem(storageKey) &&
-      !!window.sessionStorage.getItem(tokenStorageKey),
+    () => session.get() !== null,
   );
-  // Match the server's greeting during hydration, then restore tab history.
+  // Match the server's greeting during hydration, then restore the history.
   const isRestoring = useSyncExternalStore(
     subscribeNothing,
     () => pendingHistory,
@@ -177,21 +192,31 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     setHandling("ai");
     setCsat(null);
     setFollowUps(null);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(storageKey);
-      window.sessionStorage.removeItem(tokenStorageKey);
-    }
-  }, [storageKey, tokenStorageKey]);
+    setIsAskingRestart(false);
+    session.drop();
+  }, [session]);
+
+  const startOver = useCallback(
+    (byVisitor: boolean) => {
+      session.forget();
+      onStartOver(byVisitor);
+    },
+    [session, onStartOver],
+  );
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (session.isForgottenBy(event)) startOver(false);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [session, startOver]);
 
   const fetchHistory = useCallback(
     async (convId: string, token: string): Promise<UIMessage[]> => {
-      // Storage holds the newest token for this conversation (re-issued on
-      // reads and turns); callers may still hold an older copy.
-      const isCurrent = () =>
-        window.sessionStorage.getItem(storageKey) === convId;
-      const sentToken =
-        (isCurrent() && window.sessionStorage.getItem(tokenStorageKey)) ||
-        token;
+      // The session holds the newest token for this conversation (re-issued
+      // on reads and turns); callers may still hold an older copy.
+      const isCurrent = () => session.get()?.conversationId === convId;
+      const sentToken = (isCurrent() && session.get()?.token) || token;
       const csatReadAt = csatClock.readStarted();
       const readId = historyGate.begin();
       // A stalled read must not stall polling: 10 s for headers and body.
@@ -199,7 +224,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         HISTORY_READ_TIMEOUT_MS,
         async (signal) => {
           const raw = await fetch(
-            `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(convId)}/messages`,
+            `/api/widget/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(convId)}/messages${
+              // Nobody is looking: staff replies in it are not seen yet.
+              document.hidden ? "?seen=0" : ""
+            }`,
             { headers: { "X-Visitor-Token": sentToken }, signal },
           );
           return new Response(await raw.text(), {
@@ -208,21 +236,16 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
           });
         },
       );
-      if (res.status === 401 || res.status === 404) {
+      if (res.status === 404 || (await isSessionRefused(res))) {
         // Only drop the credentials that failed, not a session started since.
-        if (
-          isCurrent() &&
-          window.sessionStorage.getItem(tokenStorageKey) === sentToken
-        ) {
-          clearSession();
-        }
+        if (isCurrent() && session.get()?.token === sentToken) clearSession();
         return [];
       }
       if (!res.ok) return [];
       const freshToken = res.headers.get("X-Visitor-Token");
       if (freshToken && isCurrent()) {
         setVisitorToken(freshToken);
-        window.sessionStorage.setItem(tokenStorageKey, freshToken);
+        session.save(convId, freshToken);
       }
       const history = toHostedHistory(await res.json());
       if (!history || !historyGate.isLatest(readId)) return [];
@@ -263,27 +286,14 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       setSelectedCitation((prev) => prev ?? latestTurnSources[0] ?? null);
       return history.messages;
     },
-    [
-      agent.id,
-      clearSession,
-      csatClock,
-      historyGate,
-      storageKey,
-      tokenStorageKey,
-      t,
-    ],
+    [agent.id, clearSession, csatClock, historyGate, session, t],
   );
 
   const transport = useMemo(() => {
     const customFetch: typeof fetch = async (url, init) => {
-      const currentConvId =
-        typeof window !== "undefined"
-          ? window.sessionStorage.getItem(storageKey)
-          : null;
-      const currentToken =
-        typeof window !== "undefined"
-          ? window.sessionStorage.getItem(tokenStorageKey)
-          : null;
+      const current = session.get();
+      const currentConvId = current?.conversationId ?? null;
+      const currentToken = current?.token ?? null;
 
       const nextHeaders = new Headers(init?.headers);
       if (currentToken) {
@@ -313,7 +323,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                 parsedBody.trigger,
                 currentConvId,
               ),
-              visitorId: getOrCreateVisitorId(visitorStorageKey),
+              visitorId: session.visitorId(),
               channel: "hosted",
               // Pre-chat answers until the server confirms them (a failed
               // save is retried on the next turn).
@@ -345,8 +355,8 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       if (res.headers.get("X-Pre-Chat-Stored") === "true") {
         preChatBox.markStored();
       }
-      if (res.status === 401 && currentConvId) {
-        // Expired or pre-rotation token: start a new conversation once.
+      if (currentConvId && (await isSessionRefused(res))) {
+        // Start a new conversation once, with the same message.
         clearSession();
         preChatBox.resend();
         return customFetch(url, init);
@@ -354,18 +364,10 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
       const headerConvId = res.headers.get("X-Conversation-Id");
       const headerToken = res.headers.get("X-Visitor-Token");
       retryTarget.record(headerConvId, res.headers.get("X-Visitor-Message-Id"));
-      if (headerConvId) {
-        setConversationId(headerConvId);
-        if (typeof window !== "undefined") {
-          window.sessionStorage.setItem(storageKey, headerConvId);
-        }
-      }
-      if (headerToken) {
-        setVisitorToken(headerToken);
-        if (typeof window !== "undefined") {
-          window.sessionStorage.setItem(tokenStorageKey, headerToken);
-        }
-      }
+      if (headerConvId) setConversationId(headerConvId);
+      if (headerToken) setVisitorToken(headerToken);
+      const token = headerToken ?? currentToken;
+      if (headerConvId && token) session.save(headerConvId, token);
       if (res.headers.get("X-Escalated") === "true") {
         // The next read says who owns it now.
         setHandling((prev) => (prev === "ai" ? "waiting" : prev));
@@ -381,34 +383,19 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         locale,
       },
     });
-  }, [
-    agent.id,
-    clearSession,
-    storageKey,
-    tokenStorageKey,
-    visitorStorageKey,
-    locale,
-    preChatBox,
-    retryTarget,
-  ]);
+  }, [agent.id, clearSession, session, locale, preChatBox, retryTarget]);
 
   const { messages, setMessages, sendMessage, status, error, regenerate } =
     useChat({
       transport,
       onFinish: async () => {
-        const activeConvId =
-          typeof window !== "undefined"
-            ? window.sessionStorage.getItem(storageKey)
-            : null;
-        const activeToken =
-          typeof window !== "undefined"
-            ? window.sessionStorage.getItem(tokenStorageKey)
-            : null;
-        if (activeConvId && activeToken) {
+        const active = session.get();
+        if (active) {
           // A failed read keeps what is shown; the next poll restores it.
-          const hydrated = await fetchHistory(activeConvId, activeToken).catch(
-            () => [],
-          );
+          const hydrated = await fetchHistory(
+            active.conversationId,
+            active.token,
+          ).catch(() => []);
           if (hydrated.length > 0) {
             setMessages(hydrated);
           }
@@ -417,14 +404,12 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     });
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const savedConv = window.sessionStorage.getItem(storageKey);
-    const savedToken = window.sessionStorage.getItem(tokenStorageKey);
-    if (!savedConv || !savedToken) return;
+    const saved = session.get();
+    if (!saved) return;
 
     let cancelled = false;
     async function hydrate(convId: string, token: string) {
-      let hydrated: UIMessage[] | null = null;
+      let hydrated: UIMessage[] = [];
       try {
         hydrated = await fetchHistory(convId, token);
       } catch {
@@ -434,20 +419,21 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
         if (!cancelled) setPendingHistory(false);
       }
       if (cancelled) return;
-      if (hydrated === null || hydrated.length > 0) {
+      // Gone only if the server refused it (fetchHistory drops it then); a
+      // server error or a dropped connection keeps the visitor's thread.
+      const kept = session.get();
+      if (kept?.conversationId === convId) {
         setConversationId(convId);
-        setVisitorToken(
-          window.sessionStorage.getItem(tokenStorageKey) ?? token,
-        );
-        if (hydrated) setMessages(hydrated);
+        setVisitorToken(kept.token);
+        if (hydrated.length > 0) setMessages(hydrated);
       }
     }
-    void hydrate(savedConv, savedToken);
+    void hydrate(saved.conversationId, saved.token);
 
     return () => {
       cancelled = true;
     };
-  }, [storageKey, tokenStorageKey, fetchHistory, setMessages]);
+  }, [session, fetchHistory, setMessages]);
 
   // A poll must not replace the list while a turn is in flight: the local
   // copy of that turn is not stored yet.
@@ -473,10 +459,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     async function poll() {
       try {
         if (!document.hidden && isChatIdle()) {
-          const token =
-            window.sessionStorage.getItem(tokenStorageKey) ??
-            visitorToken ??
-            "";
+          const token = session.get()?.token ?? visitorToken ?? "";
           const hydrated = await fetchHistory(convId, token);
           if (!cancelled && hydrated.length > 0 && isChatIdle()) {
             setMessages((prev) =>
@@ -502,7 +485,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
     fetchHistory,
     isChatIdle,
     setMessages,
-    tokenStorageKey,
+    session,
   ]);
 
   const messagesToDisplay = useMemo(
@@ -575,8 +558,9 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
           { text: t("agents.hostedSuggestedContact") },
           { body: { requestHandoff: true } },
         );
-        id = window.sessionStorage.getItem(storageKey);
-        token = window.sessionStorage.getItem(tokenStorageKey);
+        const started = session.get();
+        id = started?.conversationId ?? null;
+        token = started?.token ?? null;
       }
       if (!id || !token) {
         setEscalateError(t("agents.escalateError"));
@@ -599,12 +583,9 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
           },
         ),
       );
-      if (
-        res.status === 401 &&
-        window.sessionStorage.getItem(tokenStorageKey) === token
-      ) {
-        // Expired or pre-rotation token: the next message starts a new
-        // conversation, so this is not shown as an error.
+      if (session.get()?.token === token && (await isSessionRefused(res))) {
+        // The next message starts a new conversation, so this is not shown
+        // as an error.
         clearSession();
         return;
       }
@@ -626,8 +607,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
 
   const handleCsat = async (rating: Csat) => {
     if (!conversationId || isRating || rating === csat) return;
-    const token =
-      window.sessionStorage.getItem(tokenStorageKey) ?? visitorToken ?? "";
+    const token = session.get()?.token ?? visitorToken ?? "";
     setIsRating(true);
     setCsatError(false);
     try {
@@ -642,10 +622,7 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
           body: JSON.stringify({ rating }),
         },
       );
-      if (
-        res.status === 401 &&
-        window.sessionStorage.getItem(tokenStorageKey) === token
-      ) {
+      if (session.get()?.token === token && (await isSessionRefused(res))) {
         clearSession();
         return;
       }
@@ -758,7 +735,56 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
               </p>
             ) : null}
           </div>
+          {conversationId && !isAskingRestart ? (
+            <Button
+              ref={restartRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 shrink-0"
+              onClick={() => setIsAskingRestart(true)}
+            >
+              <Icons.Plus aria-hidden className="size-4" />
+              {t("agents.hostedNew")}
+            </Button>
+          ) : null}
         </div>
+        {/* The device keeps the conversation: this is how the next person on
+            a shared one starts without it. */}
+        {conversationId && isAskingRestart ? (
+          <div
+            role="group"
+            aria-labelledby="hosted-restart-label"
+            className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-4 pb-2.5 sm:px-6"
+          >
+            <p id="hosted-restart-label" className="basis-full text-sm">
+              {t("agents.hostedNewConfirm")}
+            </p>
+            <Button
+              // The button that opened this is gone: focus moves here.
+              ref={focusOnMount}
+              type="button"
+              size="sm"
+              className="min-h-11"
+              aria-describedby="hosted-restart-label"
+              onClick={() => startOver(true)}
+            >
+              {t("agents.hostedNewStart")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11"
+              onClick={() => {
+                flushSync(() => setIsAskingRestart(false));
+                restartRef.current?.focus();
+              }}
+            >
+              {t("agents.hostedNewKeep")}
+            </Button>
+          </div>
+        ) : null}
       </header>
 
       <div
@@ -917,37 +943,27 @@ function HostedChatSession({ agent }: { agent: HostedAgent }) {
                                       const isSelected =
                                         selectedCitation?.id === src.id;
                                       return (
-                                        <Button
+                                        <SourcePill
                                           key={src.id}
-                                          type="button"
-                                          size="xs"
-                                          data-slot="source-chip"
-                                          // The Mirsal source pill (#271): a
-                                          // book, then [n] and the name.
-                                          className="max-w-full rounded-full"
-                                          aria-pressed={isSelected}
-                                          variant={
-                                            isSelected ? "default" : "outline"
+                                          name={
+                                            src.sourceName ??
+                                            t("agents.citationsHeading")
                                           }
+                                          aria-label={citationLabel(
+                                            src,
+                                            (page) =>
+                                              t("agents.hostedCitationPage", {
+                                                page,
+                                              }),
+                                            t("agents.citationsHeading"),
+                                          )}
+                                          aria-pressed={isSelected}
                                           onClick={() =>
                                             setSelectedCitation(
                                               isSelected ? null : src,
                                             )
                                           }
-                                        >
-                                          <Icons.BookOpen aria-hidden />
-                                          <bdi className="tabular-nums">{`[${src.citationIndex}]`}</bdi>
-                                          <bdi className="truncate">
-                                            {src.sourceName ?? ""}
-                                          </bdi>
-                                          {src.pageNumber ? (
-                                            <span className="opacity-80">
-                                              {t("agents.hostedCitationPage", {
-                                                page: src.pageNumber,
-                                              })}
-                                            </span>
-                                          ) : null}
-                                        </Button>
+                                        />
                                       );
                                     })}
                                   </div>
@@ -1181,6 +1197,12 @@ export function HostedChatView({
   const agent = initialAgent ?? fetchedAgent;
   const [isLoading, setIsLoading] = useState(!initialAgent);
   const [notFoundState, setNotFoundState] = useState(false);
+  const [restart, setRestart] = useState({ count: 0, byVisitor: false });
+  const startOver = useCallback(
+    (byVisitor: boolean) =>
+      setRestart((prev) => ({ count: prev.count + 1, byVisitor })),
+    [],
+  );
 
   useEffect(() => {
     // The demo route has no server bootstrap. It still uses the public API.
@@ -1243,7 +1265,15 @@ export function HostedChatView({
     );
   }
 
-  return <HostedChatSession agent={agent} />;
+  return (
+    <HostedChatSession
+      // Starting over is a new session: nothing of the old one stays on screen.
+      key={restart.count}
+      agent={agent}
+      isRestart={restart.byVisitor}
+      onStartOver={startOver}
+    />
+  );
 }
 
 /** The page's shape while the agent loads: bar, then the composer. */

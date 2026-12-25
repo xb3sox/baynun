@@ -34,7 +34,7 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { inbox } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
-import { HandlingBadge } from "./conversation-meta";
+import { HandlingStatus } from "./conversation-meta";
 import { LabelChip } from "./label-chip";
 
 import type { ConversationDetail } from "../lib/types";
@@ -190,7 +190,7 @@ export function ConversationTickets({
                 >
                   {child.title ?? t("inbox.tickets.untitled")}
                 </Link>
-                <HandlingBadge status={child.status} />
+                <HandlingStatus status={child.status} />
               </li>
             ))}
           </ul>
@@ -482,7 +482,7 @@ function MergeDialog({
                       </time>
                     </span>
                   </span>
-                  <HandlingBadge status={candidate.status} />
+                  <HandlingStatus status={candidate.status} />
                 </label>
               ))}
             </fieldset>

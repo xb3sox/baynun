@@ -31,8 +31,13 @@ import {
 import { extractRequestAuditMeta } from "../audit/service";
 import { recordBillingAudit } from "./audit";
 import { cancelSubscription, getCancelOptions } from "./cancel";
-import { countActiveCredits, creditsRemaining } from "./credits";
 import {
+  countActiveCredits,
+  creditPeriodEnd,
+  creditsRemaining,
+} from "./credits";
+import {
+  enforcedConversationLimit,
   getOpenRenewal,
   getWorkspaceQuotaUsage,
   resolveBillingStatus,
@@ -107,6 +112,7 @@ export const billingRouter = new Hono()
     enforceAccessToReference(["read"]),
     async (c) => {
       const workspaceId = c.req.valid("query").referenceId ?? c.var.user.id;
+      const now = new Date();
       const [
         { plan, limits, customers, trial },
         quotaUsage,
@@ -114,9 +120,9 @@ export const billingRouter = new Hono()
         renewal,
         whatsappFees,
       ] = await Promise.all([
-        resolveWorkspaceEntitlements(workspaceId),
-        getWorkspaceQuotaUsage(workspaceId),
-        countActiveCredits(workspaceId),
+        resolveWorkspaceEntitlements(workspaceId, now),
+        getWorkspaceQuotaUsage(workspaceId, now),
+        countActiveCredits(workspaceId, now),
         getOpenRenewal(workspaceId),
         getWorkspaceWhatsAppFees(workspaceId),
       ]);
@@ -126,6 +132,10 @@ export const billingRouter = new Hono()
       const usage = {
         ...quotaUsage,
         activeCredits,
+        // Null while purchased credits lift the conversation limit.
+        conversationLimit: enforcedConversationLimit(limits, activeCredits),
+        // ISO start of the next UTC month, when both monthly limits reset.
+        resetsAt: creditPeriodEnd(now).toISOString(),
         creditsRemaining: creditsRemaining({
           used: quotaUsage.monthlyMessagesUsed,
           planLimit: limits.maxMonthlyMessages,

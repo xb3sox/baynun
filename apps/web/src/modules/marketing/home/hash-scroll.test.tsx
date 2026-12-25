@@ -178,6 +178,53 @@ describe("HashScroll", () => {
     expect(frames).toHaveLength(0);
   });
 
+  // Next's `<Link>` changes the hash with `pushState`: no `hashchange`, no
+  // `:target`. On WebKit the click then stopped short of the invite form.
+  it("lands a clicked hash link once the address changes", () => {
+    window.history.replaceState(null, "", "/ar");
+    const link = document.createElement("a");
+    link.href = "/ar#faq";
+    link.append(document.createElement("span"));
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.append(link);
+    mount();
+    runFrames(100);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event("pointerdown"));
+    link.firstElementChild?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    runFrames(20);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    window.history.pushState(null, "", "/ar#faq");
+    runFrames(100);
+    expect(page.y).toBe(page.top - MARGIN);
+    expect(frames).toHaveLength(0);
+  });
+
+  it("leaves a hash link opened in a new tab alone", () => {
+    page.y = page.top - MARGIN;
+    const link = document.createElement("a");
+    link.href = "#faq";
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.append(link);
+    mount();
+    runFrames(100);
+
+    page.y = 0;
+    link.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+      }),
+    );
+    runFrames(100);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("does not re-land on sub-pixel jitter of a landed target", () => {
     const jitter = [0, 0.4, -0.2, 0.25, -0.1, 0.1];
     const landedAt = page.top;

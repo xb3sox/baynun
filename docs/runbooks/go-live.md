@@ -55,7 +55,7 @@ Launch is a paid, invite-only beta on 2027-01-26, on Stripe ([DECISIONS.md](../D
 | G27 | Pentest or security scan          | Owner | Vendor report, or `gh workflow run security-scan-staging.yml` ([recipe](#staging-security-scan-zap))                 | Vercel's written answer first (see [load test](#load-test)); report saved privately; 0 open High or Critical (#1046)                              | blocked (test env)    |                                                   |
 | G28 | Supabase Data API off             | Owner | Supabase → Integrations → Data API → Overview ([test](#data-api-off))                                                | **Enable Data API** is off in every project Baynun uses; the public-key request returns no table data                                             | open (#1100)          |                                                   |
 | G29 | Outside monitor: worker           | Owner | Uptime service on `https://<domain>/api/worker-health` ([recipe](#uptime-alerts))                                    | 200 `{"status":"ok"}`; with the worker stopped about 7 min, a "worker" alert reaches a phone                                                      | blocked (worker host) |                                                   |
-| G30 | Sign-up is invite-only            | Owner | Open `/ar/auth/register` and try an address that was not invited                                                     | No account is created and the waitlist shows; an invited address can sign up                                                                      | blocked (#1030)       |                                                   |
+| G30 | Sign-up is invite-only            | Owner | [G30](#g30-sign-up-is-invite-only): account check, then try an uninvited address at `/ar/auth/register`              | No account is created and the waitlist shows; an invited address can sign up                                                                      | blocked (#1030)       |                                                   |
 
 ## Gate details
 
@@ -172,6 +172,24 @@ pnpm -F @workspace/db db:status   # "(none)" under "Pending migrations:", then "
 
 - `db:status` exits 0 with migrations pending: read its output. It exits 1 when `vector` is missing or older than 0.8.0.
 - Migrations are forward-only, and each one must also work with the release before it.
+
+### G30 Sign-up is invite-only
+
+Once, before production sign-up opens (#1030). Accounts with a password and an unconfirmed email from before password sign-up needed the invitation link should not stay. Production is expected to have none. In the Supabase SQL editor:
+
+```sql
+select u.id, u.created_at
+from "user" u
+where not u.email_verified
+  and exists (
+    select 1 from account a
+    where a.user_id = u.id and a.provider_id = 'credential'
+  )
+order by u.created_at;
+```
+
+- **No rows:** record the result as the evidence.
+- **Rows:** show the list to the owner. Remove an account only with the owner's approval, after a backup, by its id: `delete from "user" where id = '<id>' and not email_verified;`. Then run the check again.
 
 ### Postgres backup and restore drill
 
