@@ -3,7 +3,7 @@
 Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
 
 **Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) still have to catch up.
+The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The emails follow them too (#1059). The landing page (#1057), inbox (#1058) and wording (#1060) still have to catch up.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -346,8 +346,8 @@ Emails use Segoe UI, then Arial, from the reader's device. The widget uses the d
 | `apps/web/src/app/apple-icon.png`                     | 180 × 180          | Apple home screen               |
 | `apps/web/public/images/icon-192.png`, `icon-512.png` | 192, 512 px square | App icons                       |
 | `apps/web/public/images/icon-maskable-512.png`        | 512 × 512          | App icon the system crops       |
-| `apps/web/public/images/logo.png`                     | 180 × 180          | Emails                          |
-| `apps/web/public/images/logo-ar.png`, `logo-en.png`   | 179 × 56, 222 × 56 | Emails, per language            |
+| `apps/web/public/images/logo.png`                     | 180 × 180          | Blog covers                     |
+| `apps/web/public/images/logo-ar.png`, `logo-en.png`   | 196 × 72, 238 × 72 | Emails, per language, on paper  |
 | `MARK_PATHS` in `apps/web/widget/src/index.ts`        | vector             | "Powered by" line in the widget |
 
 **Images and video.** Made by the team from the product or from code in this repo. No separate licence is recorded.

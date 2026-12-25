@@ -1,12 +1,13 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { Trans } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { ESCAPE_VALUES, personal } from "../../utils/personal";
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
   EmailVariables,
@@ -17,16 +18,18 @@ import type {
 type Props = EmailVariables[typeof EmailTemplate.CHANGE_EMAIL] &
   CommonEmailProps;
 
-export const ChangeEmail = async ({ url, locale, newEmail }: Props) => {
+export const ChangeEmail = async ({ url, locale, ...props }: Props) => {
+  const newEmail = personal(props.newEmail);
   const { t, i18n } = await getTranslation({ locale, ns: "auth" });
   const origin = getOrigin(url);
 
   return (
-    <Layout origin={origin} locale={locale}>
-      <Preview>{t("account.email.change.email.preview", { newEmail })}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("account.email.change.email.subject")}
-      </Heading>
+    <Layout
+      origin={origin}
+      locale={locale}
+      preview={t("account.email.change.email.preview", { newEmail })}
+    >
+      <Heading>{t("account.email.change.email.subject")}</Heading>
 
       <Text>
         <Trans
@@ -34,22 +37,16 @@ export const ChangeEmail = async ({ url, locale, newEmail }: Props) => {
           ns="auth"
           i18nKey="account.email.change.email.body"
           values={{ newEmail }}
+          {...ESCAPE_VALUES}
           components={{
             bold: <strong />,
           }}
         />
       </Text>
       <Button href={url}>{t("account.email.change.email.cta")}</Button>
+      <CopyLink url={url} label={t("account.email.change.email.or")} />
 
-      <Text>{t("account.email.change.email.or")}</Text>
-
-      <code className="border-border bg-muted inline-block rounded-md border border-solid px-5 py-3.5 font-mono text-xs">
-        {url}
-      </code>
-
-      <Text className="text-muted-foreground">
-        {t("account.email.change.email.disclaimer")}
-      </Text>
+      <Text muted>{t("account.email.change.email.disclaimer")}</Text>
     </Layout>
   );
 };

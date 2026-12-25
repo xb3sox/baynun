@@ -113,7 +113,9 @@ describe("lifecycle email templates", () => {
     it.each(LIFECYCLE)("%s names the product Baynun (#658)", async (id) => {
       const { html, text, subject } = await render(id, locale);
 
-      expect(html).toContain(`alt="${BRAND.name}"`);
+      expect(html).toContain(
+        `alt="${locale === "ar" ? BRAND.nameAr : BRAND.name}"`,
+      );
       expect(`${subject}\n${html}\n${text}`).not.toMatch(
         /\b[W]asil\b|(?<!\p{L})[وبل]?واصل(?!\p{L})/u,
       );
