@@ -2,7 +2,7 @@
 
 Purpose: the state of the launch, in one place, so a fresh session can continue. Last reviewed: 2026-12-25.
 
-**Status: approved by the owner on 2026-12-24; built, waiting for the owner to approve the merges ([section 10](#10-where-things-stand)).** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
+**Status: approved by the owner on 2026-12-24; built, waiting for the owner to approve the merges ([section 11](#11-where-things-stand)).** Work lands on `release-candidate`, never on `main`. Still open with the owner: D3, D5, D9, D10 and D13 ([section 7](#7-decisions-for-the-owner)). Target: paid, invite-only beta on **2027-01-26** ([DECISIONS.md](./DECISIONS.md)).
 
 ## 1. Readiness
 
@@ -271,15 +271,15 @@ Paying stores needed to cover the $157: 9 founding Starter, 5 Starter, 3 foundin
 4. A push builds a preview only. Production goes live only through one approved run ([release and roll back](runbooks/supabase-vercel.md#8-release-and-roll-back)).
 5. Update sections 1, 3 and 9 after each merge.
 
-## 10. Where things stand
+## 11. Where things stand
 
 As of 2026-12-25. Live status is in the issues and the board.
 
 **Done, on `release-candidate`:** the other Launch fixes, all closed with evidence. At commit `34641979` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/51744845131), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/51744850917), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/51744857031) and [images](https://github.com/xb3sox/baynun/actions/runs/51744863053).
 
-**Finished, green, and waiting for the owner's approval.** Merge in this order, one at a time, each only after its checks are green on the new base:
+**Finished, green, and waiting for the owner's approval.** Merge in this order, one at a time, each only after its checks are green on the new base. Close the issues by hand: GitHub does not do it for merges outside `main`. Never release the landing page without the inbox; its sample shows the new inbox.
 
-| Order | PR                                                  | Outcome                                            | Closes                                                                                                       |
+| Order | PR                                                  | Outcome                                            | Issues                                                                                                       |
 | ----- | --------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 1     | [#1099](https://github.com/xb3sox/baynun/pull/1099) | shared design parts                                | [#1056](https://github.com/xb3sox/baynun/issues/1056)                                                        |
 | 2     | [#1091](https://github.com/xb3sox/baynun/pull/1091) | erasing a customer removes every copy              | [#1027](https://github.com/xb3sox/baynun/issues/1027)                                                        |
