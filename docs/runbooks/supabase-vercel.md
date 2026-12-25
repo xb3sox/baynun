@@ -50,6 +50,7 @@ Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` e
 1. Import the repo; root directory `apps/web`.
 2. **Settings → Functions → Function Region**: `Dublin, Ireland (dub1)`, next to the database.
 3. **Settings → Environment Variables** (tick **Production** only, never Preview: see [section 8](#8-release-and-roll-back)): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: a few clients need a session connection (inbox presence `LISTEN`, the rate limiter and hosted chat lookups with their own `statement_timeout`), and they use `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. `createDatabase` refuses startup settings on a transaction pooler URL. Session pooler slots are few on the free plan: keep those pools small.
+4. **File storage:** the bucket is private, and `S3_PUBLIC_READ=false` is set here and for the worker (the default is `true`). Check: open a customer file by its plain address, without signing in; it must be refused (#1037).
 
 ## 5. Run migrations
 
