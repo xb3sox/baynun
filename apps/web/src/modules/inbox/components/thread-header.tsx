@@ -239,13 +239,18 @@ export function ThreadHeader({
             {actionItems[layout.primary].label}
           </Button>
         ) : null}
-        {layout.visible.map((key) => (
+        {/* From 1280 px one more action fits beside the waiting state, from
+            1440 px two. */}
+        {layout.visible.map((key, index) => (
           <Button
             key={key}
             size="sm"
             variant="outline"
             focusableWhenDisabled
-            className={cn(disabledStyle, "max-xl:hidden")}
+            className={cn(
+              disabledStyle,
+              index === 0 ? "max-xl:hidden" : "max-[90rem]:hidden",
+            )}
             disabled={busy}
             onClick={actionItems[key].run}
           >
@@ -299,10 +304,10 @@ export function ThreadHeader({
             }
           />
           <DropdownMenuContent align="end" className="w-60">
-            {layout.visible.map((key) => (
+            {layout.visible.map((key, index) => (
               <DropdownMenuItem
                 key={key}
-                className="xl:hidden"
+                className={index === 0 ? "xl:hidden" : "min-[90rem]:hidden"}
                 disabled={busy}
                 onClick={actionItems[key].run}
               >
