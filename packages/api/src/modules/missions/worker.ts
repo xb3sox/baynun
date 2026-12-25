@@ -1018,7 +1018,8 @@ async function threadActivity(parent: MissionRow, threadKeys: string[]) {
         inArray(message.senderType, ["visitor", "agent", "human"]),
       ),
     )
-    .groupBy(conversation.visitorId);
+    .groupBy(conversation.visitorId)
+    .orderBy(conversation.visitorId);
   return {
     inboundAt: new Map(
       chats.flatMap((chat) =>
@@ -1224,10 +1225,31 @@ const VERDICTS: readonly Verdict["verdict"][] = [
   "open",
 ];
 
+const sentAt = ({ reply }: Verdict) =>
+  reply ? consentTimeOf(reply).getTime() : 0;
+
+/** Of equal ones the latest: a START between two stop requests is undone. */
 const strongest = (verdicts: Verdict[]): Verdict =>
-  verdicts.reduce((a, b) =>
-    VERDICTS.indexOf(b.verdict) < VERDICTS.indexOf(a.verdict) ? b : a,
-  );
+  verdicts.reduce((a, b) => {
+    const rank = VERDICTS.indexOf(b.verdict) - VERDICTS.indexOf(a.verdict);
+    return rank < 0 || (rank === 0 && sentAt(b) > sentAt(a)) ? b : a;
+  });
+
+/**
+ * Taken first by a send, as a merge and an erase lock the contact before its
+ * mission rows and chats. The claim's guard then sees what they changed.
+ */
+const lockContact = (tx: AuditTx, row: ContactRow) =>
+  tx
+    .select({ id: contact.id })
+    .from(contact)
+    .where(
+      and(
+        eq(contact.id, row.contactId),
+        eq(contact.workspaceId, row.workspaceId),
+      ),
+    )
+    .for("key share");
 
 /** A model-written follow-up; no text when the call fails (template then). */
 async function draftReply(
@@ -1284,6 +1306,7 @@ async function sendFollowUp(
   const refusal: { code: string | null } = { code: null };
   try {
     return await db.transaction(async (tx) => {
+      await lockContact(tx, row);
       // The number's throttle and Meta's messaging limit, shared with
       // campaigns and counted exactly under the workspace's send lock.
       await lockWhatsAppSends(tx, parent.workspaceId, { wait: true });
@@ -1419,6 +1442,7 @@ async function sendInThread(
     return "waiting";
   }
   return db.transaction(async (tx) => {
+    await lockContact(tx, row);
     const advanced = await updateClaimed(
       row,
       {

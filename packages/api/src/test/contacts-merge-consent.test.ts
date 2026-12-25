@@ -537,6 +537,7 @@ const countOf = async (missionId: string) => {
 const judge = () =>
   fakeAnalysisModel((prompt) => {
     const last = prompt.split("<conversation>")[1]?.split("Customer: ").pop();
+    if (last?.includes("unreadable")) return "no judgment";
     if (last?.includes("not interested")) return { status: "declined" };
     if (last?.includes("stop messaging me")) return { status: "opt_out" };
     return { status: "open" };
@@ -795,6 +796,146 @@ describe("missions of a merged contact", () => {
 
     expect(await missionRows(id)).toMatchObject([{ status: "declined" }]);
   });
+
+  // The chats are read in the order of their ids: a verdict must not depend
+  // on it.
+  const inBothOrders = async (olderFirst: boolean) => {
+    const one = await asked("both");
+    const [low, high] = [one.people.source, one.people.kept];
+    return {
+      ...one,
+      older: olderFirst ? low : high,
+      newer: olderFirst ? high : low,
+    };
+  };
+
+  it.each([true, false])(
+    "records the later of two stop requests, after a START (older first: %s)",
+    async (olderFirst) => {
+      const { source, kept, id, older, newer } = await inBothOrders(olderFirst);
+      await writes("telegram", older, "stop messaging me", new Date());
+      await writes("telegram", newer, "START", new Date());
+      await writes("telegram", newer, "stop messaging me", new Date());
+
+      await merge(kept, source);
+      await judgingPass();
+
+      expect(await missionRows(id)).toMatchObject([{ status: "opted_out" }]);
+      expect(await missionStatus("telegram", kept)).toBe("opted_out");
+    },
+  );
+
+  it.each([true, false])(
+    "reads both chats again when one could not be judged (first: %s)",
+    async (olderFirst) => {
+      const { source, kept, id, older, newer } = await inBothOrders(olderFirst);
+      await writes("telegram", older, "unreadable", new Date());
+      await writes("telegram", newer, "maybe later", new Date());
+      await merge(kept, source);
+      const [before] = await missionRows(id);
+
+      expect(await judgingPass()).toMatchObject({ failed: 1, judged: 0 });
+
+      expect(await missionRows(id)).toMatchObject([
+        {
+          status: "active",
+          judgeFailures: 1,
+          evaluatedAt: before!.evaluatedAt,
+          attempts: before!.attempts,
+        },
+      ]);
+    },
+  );
+
+  it.each([true, false])(
+    "hears a no next to an open reply (open one first: %s)",
+    async (olderFirst) => {
+      const { source, kept, id, older, newer } = await inBothOrders(olderFirst);
+      await writes("telegram", older, "maybe later", new Date());
+      await writes("telegram", newer, "not interested", new Date());
+
+      await merge(kept, source);
+      await judgingPass();
+
+      expect(await missionRows(id)).toMatchObject([{ status: "declined" }]);
+    },
+  );
+
+  it.each(["telegram", "whatsapp"] as const)(
+    "waits for a merge before it locks the row of a %s send",
+    async (channel) => {
+      const chat =
+        channel === "telegram"
+          ? await writes("telegram", next(), "hi", at(1))
+          : {
+              contactId: await addContact({
+                phone: `+9665${next().slice(-8)}`,
+              }),
+            };
+      const id = await addMission("telegram", [chat.contactId]);
+      if (channel === "whatsapp") {
+        const body = { name: `visit_${next()}`, languageCode: "en" };
+        const [template] = await db
+          .insert(whatsappTemplate)
+          .values({
+            ...body,
+            workspaceId: ws.id,
+            connectionId: ws.number.id,
+            category: "marketing",
+            bodyText: "Hello",
+            status: "approved",
+          })
+          .returning();
+        await db
+          .update(mission)
+          .set({
+            channel,
+            telegramChannelId: null,
+            openingText: null,
+            connectionId: ws.number.id,
+            templateId: template!.id,
+            templateName: body.name,
+            templateLanguage: body.languageCode,
+          })
+          .where(eq(mission.id, id));
+      }
+      await db
+        .update(mission)
+        .set({ approval: "none" })
+        .where(eq(mission.id, id));
+      // Only starts the mission: its contact is due, but not claimed.
+      await runMissionPass({ workspaceId: ws.id, batchSize: 0 });
+      const running: Promise<unknown>[] = [];
+      try {
+        await db.transaction(async (tx) => {
+          // As a merge does.
+          await tx
+            .select({ id: contact.id })
+            .from(contact)
+            .where(eq(contact.id, chat.contactId))
+            .for("update");
+          const [self] = await tx.execute<{ pid: number }>(
+            sql`select pg_backend_pid() as pid`,
+          );
+          running.push(judgingPass());
+          await waiterOn(self!.pid);
+          const rows = await tx
+            .select({ id: missionContact.id })
+            .from(missionContact)
+            .where(eq(missionContact.missionId, id))
+            .for("update", { noWait: true });
+          expect(rows).toHaveLength(1);
+        });
+      } finally {
+        await Promise.allSettled(running);
+      }
+      await Promise.all(running);
+      expect(await missionRows(id)).toMatchObject([
+        { status: "active", attempts: 1 },
+      ]);
+    },
+    20_000,
+  );
 
   it("keeps a no judged in a mission that ends for the other one", async () => {
     const one = await asked("source");
