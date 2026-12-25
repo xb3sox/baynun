@@ -13,8 +13,22 @@ const URL = "https://app.baynun.example/dashboard";
 const lifecycle = {
   [EmailTemplate.WELCOME]: { url: URL },
   [EmailTemplate.TRIAL_ENDING]: { url: URL, endsOn: "12 January 2030" },
-  [EmailTemplate.QUOTA_WARNING]: { url: URL, used: "800", limit: "1,000" },
-  [EmailTemplate.QUOTA_REACHED]: { url: URL },
+  [EmailTemplate.QUOTA_WARNING]: {
+    url: URL,
+    kind: "conversations",
+    used: "40",
+    limit: "50",
+    resetsOn: "1 January 2027",
+    hasHigherPlan: true,
+  },
+  [EmailTemplate.QUOTA_REACHED]: {
+    url: URL,
+    kind: "conversations",
+    used: "50",
+    limit: "50",
+    resetsOn: "1 January 2027",
+    hasHigherPlan: true,
+  },
   [EmailTemplate.HANDOFF_WAITING]: { url: URL, agent: "Al Reef Store" },
   [EmailTemplate.PAYMENT_FAILED]: { url: URL, amount: "SAR 449", plan: "Pro" },
   [EmailTemplate.PAYMENT_RECEIPT]: {
@@ -143,6 +157,69 @@ describe("lifecycle email templates", () => {
 
     expect(ar.subject).not.toBe(en.subject);
     expect(ar.subject).toMatch(/\p{Script=Arabic}/u);
+  });
+});
+
+describe("quota emails (issue #1028)", () => {
+  const QUOTA = [
+    EmailTemplate.QUOTA_WARNING,
+    EmailTemplate.QUOTA_REACHED,
+  ] as const;
+  const quota = (kind: "credits" | "conversations", hasHigherPlan = true) => ({
+    url: URL,
+    kind,
+    used: "1,600",
+    limit: "2,000",
+    resetsOn: "1 January 2027",
+    hasHigherPlan,
+  });
+
+  describe.each(LOCALES)("$locale", ({ locale }) => {
+    it.each(QUOTA)(
+      "%s says which limit, how much and until when",
+      async (id) => {
+        const [credits, conversations] = await Promise.all(
+          (["credits", "conversations"] as const).map((kind) =>
+            getTemplate({ id, locale, variables: quota(kind) }),
+          ),
+        );
+        for (const { text, subject } of [credits!, conversations!]) {
+          for (const value of ["1,600", "2,000", "1 January 2027"]) {
+            expect(text).toContain(value);
+          }
+          expect(text).not.toMatch(/\{\{|\}\}|lifecycleEmail/);
+          expect(subject.length).toBeLessThanOrEqual(60);
+        }
+        expect(credits!.subject).not.toBe(conversations!.subject);
+      },
+    );
+  });
+
+  it.each(QUOTA)("%s claims only what stops", async (id) => {
+    const text = async (kind: "credits" | "conversations") =>
+      (
+        await getTemplate({ id, locale: "en", variables: quota(kind) })
+      ).text.replace(/\s+/g, " ");
+    expect(await text("credits")).toMatch(/all automatic replies/i);
+    expect(await text("conversations")).toMatch(
+      /automatic replies in new conversations/i,
+    );
+    expect(await text("conversations")).not.toMatch(/all automatic replies/i);
+  });
+
+  it.each(QUOTA)("%s offers an upgrade only when one exists", async (id) => {
+    const [higher, highest] = await Promise.all(
+      [true, false].map((hasHigherPlan) =>
+        getTemplate({
+          id,
+          locale: "en",
+          variables: quota("conversations", hasHigherPlan),
+        }),
+      ),
+    );
+    expect(higher!.text).toContain("Upgrade plan");
+    expect(highest!.text).not.toMatch(/upgrade|higher plan/i);
+    expect(highest!.text).toContain("Open billing");
   });
 });
 

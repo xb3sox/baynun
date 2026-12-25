@@ -10,6 +10,7 @@ import { member, organization, quotaNotice, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import {
+  closestReachedLimit,
   notifyQuotaThresholds,
   quotaPeriod,
   reachedThreshold,
@@ -47,8 +48,20 @@ const capture = () => {
   return { sent, deps };
 };
 
+const creditsAt = (used: number, checkedAt: Date) => ({
+  used,
+  limit: 1000,
+  conversationsUsed: 0,
+  conversationLimit: 500,
+  hasHigherPlan: true,
+  checkedAt,
+});
+
 const notify = (used: number, now: Date, deps: QuotaNoticeDependencies) =>
-  notifyQuotaThresholds({ workspaceId: ORG_ID, used, limit: 1000, now }, deps);
+  notifyQuotaThresholds(
+    { workspaceId: ORG_ID, quota: creditsAt(used, now) },
+    deps,
+  );
 
 beforeAll(async () => {
   process.env.URL ??= "http://localhost:3000";
@@ -92,10 +105,55 @@ describe("reachedThreshold", () => {
     expect(reachedThreshold(5, 0)).toBeNull();
   });
 
-  it("keys the period by UTC month", () => {
-    expect(quotaPeriod(DEC)).toBe("2026-12");
-    expect(quotaPeriod(new Date("2026-12-31T23:59:59Z"))).toBe("2026-12");
-    expect(quotaPeriod(JAN)).toBe("2027-01");
+  it("keys the period by UTC month and the limits in force", () => {
+    const at = (checkedAt: Date) => quotaPeriod(creditsAt(0, checkedAt));
+    expect(at(DEC)).toBe("2026-12:1000/500");
+    expect(at(new Date("2026-12-31T23:59:59Z"))).toBe("2026-12:1000/500");
+    expect(at(JAN)).toBe("2027-01:1000/500");
+    expect(
+      quotaPeriod({
+        ...creditsAt(0, DEC),
+        limit: 1500,
+        conversationLimit: null,
+      }),
+    ).toBe("2026-12:1500/none");
+  });
+});
+
+const closest = (
+  used: number,
+  limit: number,
+  conversationsUsed: number,
+  conversationLimit: number | null,
+) => closestReachedLimit({ used, limit, conversationsUsed, conversationLimit });
+
+describe("closestReachedLimit (#1028)", () => {
+  it("picks the limit with the larger share used", () => {
+    expect(closest(10, 100, 39, 50)).toBeNull();
+    expect(closest(10, 100, 40, 50)).toEqual({
+      kind: "conversations",
+      used: 40,
+      limit: 50,
+      threshold: 80,
+    });
+    expect(closest(85, 100, 45, 50)?.kind).toBe("conversations");
+    expect(closest(95, 100, 45, 50)?.kind).toBe("credits");
+    expect(closest(80, 100, 40, 50)?.kind).toBe("credits");
+    expect(closest(99, 100, 50, 50)).toMatchObject({
+      kind: "conversations",
+      threshold: 100,
+    });
+  });
+
+  it("names the credits once they are used up: every reply stops", () => {
+    // After a downgrade the conversations can be far over their limit.
+    expect(closest(105, 100, 300, 50)?.kind).toBe("credits");
+  });
+
+  it("ignores a conversation limit that is lifted or not set", () => {
+    expect(closest(10, 100, 900, null)).toBeNull();
+    expect(closest(10, 100, 900, 0)).toBeNull();
+    expect(closest(80, 100, 900, null)?.kind).toBe("credits");
   });
 });
 
@@ -121,8 +179,11 @@ describe("notifyQuotaThresholds", () => {
         `/dashboard/${SLUG}/settings/billing`,
         process.env.URL,
       ).toString(),
+      kind: "credits",
       used: "800",
       limit: "1,000",
+      resetsOn: "1 يناير 2027",
+      hasHigherPlan: true,
     });
 
     expect(await notify(900, DEC, deps)).toBeNull();

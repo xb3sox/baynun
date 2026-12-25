@@ -1811,8 +1811,7 @@ async function runGroundedChatTurn(
     // 80% / 100% owner emails (#414): best effort, never blocks the turn.
     void notifyQuotaThresholds({
       workspaceId: input.workspaceId,
-      used: quota.used,
-      limit: quota.limit,
+      quota,
     }).catch((error: unknown) =>
       logger.error(error, `[billing] quota notice for ${input.workspaceId}`),
     );
