@@ -198,8 +198,10 @@ test("a closed chat asks once when the AI answers, and backs off while a person 
   server.counts = 0;
   await page.getByRole("button", { name: "Open chat" }).click();
   await page.keyboard.press("Escape");
-  await tick(page, 10 * 60_000);
-  // 5 s growing to one a minute: far below the 120 of a fixed 5 s.
+  // The widget asks once a minute by now, at 10:00 too: stop between two, so
+  // none is still on its way when the counter starts again below.
+  await tick(page, 10.5 * 60_000);
+  // 5 s growing to one a minute: far below the 126 of a fixed 5 s.
   expect(server.counts).toBeGreaterThan(8);
   expect(server.counts).toBeLessThan(20);
 
