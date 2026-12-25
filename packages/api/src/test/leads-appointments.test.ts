@@ -18,6 +18,7 @@ import {
 } from "vitest";
 
 import { auth } from "@workspace/auth/server";
+import { BillingPlan } from "@workspace/billing";
 import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
@@ -39,6 +40,7 @@ import { db } from "@workspace/db/server";
 import { getTranslation } from "@workspace/i18n/server";
 
 import { appRouter } from "../index";
+import { CHAT_MODEL_CATALOG } from "../modules/ai/model-catalog";
 import { applyChatDirectives } from "../modules/chat/directive-actions";
 import { parseDirectives } from "../modules/chat/directives";
 import {
@@ -49,6 +51,8 @@ import {
   recordVisitorMessage,
   transitionConversation,
 } from "../modules/escalation/handoff";
+
+import type { ChatModelEntry } from "../modules/ai/model-catalog";
 
 const spy = vi.hoisted(() => ({
   /** Text chunks the mock model streams for the next turn. */
@@ -1345,7 +1349,7 @@ describe("Issue #416: switching the model changes the credits per reply", () => 
     await db.insert(subscription).values({
       customerId,
       externalId: `sub_i416_${RUN_ID}`,
-      // Starter monthly: the plan that may pick gpt-4o.
+      // Starter monthly: a plan that may pick a dearer model.
       variantId: "starter-month-sar",
       status: "active",
       store: "stripe",
@@ -1379,16 +1383,25 @@ describe("Issue #416: switching the model changes the credits per reply", () => 
       return stored!.metadata;
     };
 
+    // No dearer model is on offer today (#136): add one for this test.
+    const catalog = CHAT_MODEL_CATALOG as ChatModelEntry[];
+    catalog.push({ id: "gpt-5.6-luna", minPlan: BillingPlan.STARTER });
     try {
-      expect(await replyWith(1, "gpt-4o-mini")).toMatchObject({
-        model: "gpt-4o-mini",
+      expect(await replyWith(1, "gpt-6-luna")).toMatchObject({
+        model: "gpt-6-luna",
         creditMultiplier: 1,
       });
-      expect(await replyWith(2, "gpt-4o")).toMatchObject({
-        model: "gpt-4o",
-        creditMultiplier: 17,
+      expect(await replyWith(2, "gpt-5.6-luna")).toMatchObject({
+        model: "gpt-5.6-luna",
+        creditMultiplier: 3,
+      });
+      // Saved before OpenAI retired it: the default model answers, 1 credit.
+      expect(await replyWith(3, "gpt-4o")).toMatchObject({
+        model: "gpt-6-luna",
+        creditMultiplier: 1,
       });
     } finally {
+      catalog.pop();
       await db.delete(customer).where(eq(customer.id, customerId));
     }
   });

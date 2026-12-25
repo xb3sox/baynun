@@ -33,6 +33,7 @@ import {
   insertWithGeneratedSlug,
   randomSlugSuffix,
 } from "../agents/slug";
+import { aiConfig } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { assertWorkspaceAgentQuota } from "../billing/entitlements";
 import { resolveCrawlSeed, STORE_POLICIES_FOCUS } from "../knowledge/crawler";
@@ -247,6 +248,7 @@ const createDemoBot = async (
           versionNumber: 1,
           systemPrompt: defaults.systemPrompt,
           refusalPhrase: defaults.refusalPhrase,
+          modelName: aiConfig.chatModel,
           createdBy: input.createdBy ?? null,
         });
 

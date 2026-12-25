@@ -968,6 +968,33 @@ describe("agent flows (issue #494)", () => {
     expect(latest.systemPrompt).toBe(emptied.systemPrompt);
   }, 60_000);
 
+  /** Issue #136: OpenAI retired the model the old version was saved with. */
+  it("restores a whole version saved with a retired model on the default one", async () => {
+    await db
+      .update(agentVersion)
+      .set({ modelName: "gpt-4o-mini" })
+      .where(eq(agentVersion.id, publishedVersionId));
+    const restored = await request(
+      owner,
+      "POST",
+      agentPath(`/versions/${publishedVersionId}/restore`),
+      { scope: "all" },
+    );
+    expect(restored.status).toBe(201);
+    const latest = await latestVersion();
+    const [target] = await db
+      .select()
+      .from(agentVersion)
+      .where(eq(agentVersion.id, publishedVersionId));
+    const [stored] = await db
+      .select({ modelName: agentVersion.modelName })
+      .from(agentVersion)
+      .where(eq(agentVersion.id, latest.id));
+    expect(stored?.modelName).toBe("gpt-6-luna");
+    expect(latest.systemPrompt).toBe(target!.systemPrompt);
+    expect(latest.flows.map((f) => f.name)).toEqual(["Menu", "Lead capture"]);
+  }, 60_000);
+
   it("keeps flows and versions to their workspace", async () => {
     const asStranger = (method: string, path: string, body?: unknown) =>
       request(stranger, method, path, body);

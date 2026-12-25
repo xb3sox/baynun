@@ -120,4 +120,31 @@ describe("ModelField", () => {
       "agents.create.settings.model.locked agents.create.settings.model.dataLocation.self_hosted agents.create.settings.model.credits",
     ]);
   });
+
+  /** Issue #136: one model on offer leaves nothing to compare. */
+  it("shows the hint about larger models only when there is a choice", () => {
+    const hint = "agents.create.settings.model.hint";
+    const render = (shown: typeof catalog) =>
+      act(() =>
+        root.render(
+          <ModelField
+            idPrefix="agent"
+            catalog={shown}
+            hasError={false}
+            liveModel="gpt-4o-mini"
+            isPublished={false}
+            value="gpt-4o-mini"
+            onChange={() => undefined}
+          />,
+        ),
+      );
+    render(catalog);
+    expect(host.textContent).toContain(hint);
+    render({
+      ...catalog,
+      models: catalog.models.slice(0, 1),
+      lockedModels: [],
+    });
+    expect(host.textContent).not.toContain(hint);
+  });
 });
