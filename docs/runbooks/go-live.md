@@ -212,7 +212,7 @@ Once, on a new production database (#1139). Sign-up needs an invitation, invitat
      -d '{"email":"<you@example.com>","callbackURL":"/dashboard"}'
    ```
 
-3. Open the link in the email. It creates your account, with the email confirmed.
+3. Open the link in the email within 5 minutes. It creates your account, with the email confirmed. If it shows an error, a mail scanner may have opened it first: go on to step 4. One row there means the account exists; no row means repeat step 2.
 4. Make that account an admin. It must answer with one row:
 
    ```sql
@@ -221,15 +221,15 @@ Once, on a new production database (#1139). Sign-up needs an invitation, invitat
    returning email, role;
    ```
 
-5. Sign out: the old session does not have the role. On the sign-in page choose **Forgot password**, set a password from the email, and sign in.
-6. Open `/admin`, then turn on two-factor sign-in in your account settings.
+5. Sign out if you are signed in: the old session can lack the role for up to 5 minutes. On the sign-in page choose **Forgot password**, set a password from the email, and sign in.
+6. Open `/admin`, then turn on two-factor sign-in under **Settings → Security**.
 7. Remove your invitation, so it cannot be used again: `delete from waitlist_entry where email = '<you@example.com>';`
 
-**Check:** ask for a sign-in link for an address nobody invited and open it. The address bar shows `SIGNUP_INVITE_REQUIRED`, and `select email, role from "user";` lists only you.
+**Check:** run step 2 with an address nobody invited, adding `"errorCallbackURL":"/auth/error"` to the JSON, and open the link. The address bar shows `SIGNUP_INVITE_REQUIRED` (`INVALID_TOKEN` means a scanner opened it first), and `select email, role from "user";` lists only you.
 
 From here, invite stores in **Admin → Waitlist**. Make another admin the same way as in step 4, after that person has an account.
 
-Run on 2026-12-25 on an empty local database, with invite-only on and a local mail catcher. Not run on Supabase or Vercel, and step 6's two-factor part was not run.
+Run on 2026-12-25 on an empty local database, with invite-only on and a local mail catcher. Not run: Supabase, Vercel, step 6's two-factor part, and the check with `errorCallbackURL` (it was run without it).
 
 ### Postgres backup and restore drill
 
