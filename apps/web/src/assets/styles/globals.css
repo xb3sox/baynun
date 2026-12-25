@@ -158,6 +158,13 @@ html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
   }
 }
 
+/* The card's place depends on the chat, or its form. While the loading shape
+   shows it waits: it would open at the bottom and then jump (#1164). */
+html:has([data-consent-placement="chat"] [data-slot="hosted-chat-skeleton"])
+  [data-testid="consent-banner-root"] {
+  display: none;
+}
+
 /* The conversation starts below the card, and keyboard focus on a suggestion
    moves the suggestions out from under it (WCAG 2.4.11). */
 html:has([data-testid="consent-banner-root"][data-variant="floating"])
