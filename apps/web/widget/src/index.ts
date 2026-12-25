@@ -222,7 +222,8 @@ function boot() {
       browser: navigator.languages,
     });
     const t: Strings = STRINGS[lang];
-    const nf = new Intl.NumberFormat(lang);
+    // Latin digits in Arabic too (BRAND §7.2); Safari would pick Arabic-Indic.
+    const nf = new Intl.NumberFormat(lang, { numberingSystem: "latn" });
     const store = getStore();
     const branding = agent.branding ?? {};
     const name =
