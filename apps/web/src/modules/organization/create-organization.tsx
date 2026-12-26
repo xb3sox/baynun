@@ -60,7 +60,6 @@ export const CreateOrganizationModal = ({
     ...user.queries.agreement(session?.user.id),
     enabled: CURRENT_AGREEMENT !== null && !!session,
   });
-  const isAgreementPending = CURRENT_AGREEMENT !== null && agreement.isPending;
   // When the check fails, ask again: accepting twice changes nothing.
   const asksAgreement = agreement.isError || agreement.data?.accepted === false;
   const queryClient = useQueryClient();
@@ -153,7 +152,7 @@ export const CreateOrganizationModal = ({
           <Button
             type="submit"
             form="create-organization-form"
-            disabled={form.formState.isSubmitting || isAgreementPending}
+            disabled={form.formState.isSubmitting || agreement.isLoading}
           >
             {form.formState.isSubmitting ? <Spinner /> : t("create.cta")}
           </Button>

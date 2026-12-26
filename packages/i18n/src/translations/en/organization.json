@@ -315,7 +315,7 @@
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
     },
-    "agreementNotAccepted": "Accept the current beta agreement before creating a workspace.",
+    "agreementNotAccepted": "Accept the current beta agreement before creating a workspace. If you do not see it, reload the page.",
     "agreementChanged": "The agreement has changed. Reload the page and read it again."
   },
   "ch": {
