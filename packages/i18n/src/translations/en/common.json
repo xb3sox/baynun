@@ -400,7 +400,7 @@
       "subject": "Your Baynun trial ends soon",
       "preview": "Choose a plan to keep your current limits.",
       "heading": "Your trial ends on {{date}}",
-      "body": "After that date your workspace moves to the Free plan and its lower limits, unless you choose a plan. Your sources and conversations stay saved.",
+      "body": "After that date your workspace moves to the Free plan and its lower limits, unless you choose a plan. The move itself deletes no sources or conversations.",
       "cta": "Choose a plan"
     },
     "quotaWarning": {

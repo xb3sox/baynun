@@ -319,7 +319,7 @@ kept until the account is deleted.
 
 ## 5. Retention defaults (customer-facing)
 
-- Default **180 days** (`dataRetentionDays`), selectable 90 / 180 / 365 in org
+- Default **90 days** (`conversationRetentionDays`), selectable 90 / 180 / 365 in org
   settings; the UI promise ("automatic deletion") is enforced by the 6h sweep.
 - Swept per-org past the cutoff: conversations (+messages), contacts, leads,
   appointment requests, usage records, notifications, analytics events.
