@@ -234,6 +234,7 @@ const TABLES: Record<string, string> = {
   passkey: ACCOUNT,
   payment_attempt: ACCOUNT,
   payment_event: ACCOUNT,
+  agreement_acceptance: ACCOUNT,
   session: ACCOUNT,
   signup_attribution: ACCOUNT,
   subscription: ACCOUNT,

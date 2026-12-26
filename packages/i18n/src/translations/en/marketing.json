@@ -536,6 +536,7 @@
       "verify": "Verify your email first, then open this link again to claim the agent.",
       "failed": "We could not claim this agent. Try again.",
       "quota": "That workspace has no room for another agent on its plan.",
+      "agreement": "Accept the beta agreement to create a new workspace.",
       "forbidden": "Only the person who built this demo can claim it: from the same browser, or with the claim link sales sent them."
     },
     "prompts": {

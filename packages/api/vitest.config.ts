@@ -6,6 +6,7 @@ export default mergeConfig(
   baseConfig,
   defineConfig({
     test: {
+      setupFiles: ["./src/test/agreement-off.setup.ts"],
       // The billing tests simulate Moyasar's API; the local `.env` defaults to
       // the in-app sandbox (`BILLING_PROVIDER="sandbox"`), so pin the provider
       // with test-format, NON-SECRET keys (as CI sets) so it runs locally too.

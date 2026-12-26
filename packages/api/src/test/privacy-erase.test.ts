@@ -371,6 +371,9 @@ const GLOBAL_TABLES = [
   "founding_seat",
   // When any background worker last beat (#1036): one row, only a time.
   "worker_heartbeat",
+  // Who accepted which agreement version, and when (#1031): a user id, no
+  // workspace; cascades with the account.
+  "agreement_acceptance",
 ];
 
 type Ws = "a" | "b";

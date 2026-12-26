@@ -1,9 +1,10 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 
 import { createOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
+import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { Button } from "@workspace/ui-web/button";
 import {
   Field,
@@ -26,7 +27,10 @@ import {
 import { Spinner } from "@workspace/ui-web/spinner";
 
 import { pathsConfig } from "~/config/paths";
+import { authClient } from "~/lib/auth/client";
+import { AgreementCheckbox } from "~/modules/agreement/agreement-checkbox";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
+import { user } from "~/modules/user/lib/api";
 
 import { organization } from "./lib/api";
 
@@ -51,6 +55,25 @@ export const CreateOrganizationModal = ({
     },
   });
 
+  const { data: session } = authClient.useSession();
+  const agreement = useQuery({
+    ...user.queries.agreement(session?.user.id),
+    enabled: CURRENT_AGREEMENT !== null && !!session,
+  });
+  const isAgreementPending = CURRENT_AGREEMENT !== null && agreement.isPending;
+  // When the check fails, ask again: accepting twice changes nothing.
+  const asksAgreement = agreement.isError || agreement.data?.accepted === false;
+  const queryClient = useQueryClient();
+  const acceptAgreement = useMutation({
+    ...user.mutations.acceptAgreement,
+    // Or the new workspace asks again from the cached answer.
+    onSuccess: (data) =>
+      queryClient.setQueryData(
+        user.queries.agreement(session?.user.id).queryKey,
+        data,
+      ),
+  });
+
   const getSlug = useMutation(organization.mutations.getSlug);
   const create = useMutation({
     ...organization.mutations.create,
@@ -60,6 +83,9 @@ export const CreateOrganizationModal = ({
   });
 
   const createOrganization = async (data: CreateOrganizationPayload) => {
+    if (CURRENT_AGREEMENT && asksAgreement) {
+      await acceptAgreement.mutateAsync(CURRENT_AGREEMENT.version);
+    }
     const { slug } = await getSlug.mutateAsync({
       query: data,
     });
@@ -84,6 +110,7 @@ export const CreateOrganizationModal = ({
         <ModalBody>
           <form
             id="create-organization-form"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit(createOrganization)}
           >
             <Controller
@@ -108,6 +135,9 @@ export const CreateOrganizationModal = ({
                 </Field>
               )}
             />
+            {asksAgreement && (
+              <AgreementCheckbox id="create-organization-agreement" />
+            )}
           </form>
         </ModalBody>
 
@@ -123,7 +153,7 @@ export const CreateOrganizationModal = ({
           <Button
             type="submit"
             form="create-organization-form"
-            disabled={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting || isAgreementPending}
           >
             {form.formState.isSubmitting ? <Spinner /> : t("create.cta")}
           </Button>

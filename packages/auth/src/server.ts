@@ -343,6 +343,7 @@ export {
   getDefaultCannedResponses,
   seedDefaultCannedResponses,
 } from "./lib/canned-defaults";
+export { acceptAgreement, hasAcceptedAgreement } from "./lib/agreement";
 export { hasReachedWorkspaceLimit } from "./lib/invitation-limits";
 export { runWithWaitUntil } from "./lib/background";
 export { isInviteOnlySignup } from "./lib/invite-only";

@@ -1,7 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { auth, hasReachedWorkspaceLimit } from "@workspace/auth/server";
+import {
+  auth,
+  hasAcceptedAgreement,
+  hasReachedWorkspaceLimit,
+} from "@workspace/auth/server";
 import { and, count, desc, eq, gte, inArray, or, sql } from "@workspace/db";
 import {
   agent,
@@ -826,6 +830,12 @@ export const claimDemoBotForUser = async ({
     if (await hasReachedWorkspaceLimit(userId)) {
       throw new HttpException(HttpStatusCode.FORBIDDEN, {
         code: "organization:error.maximumNumberOfOrganizations",
+      });
+    }
+    if (!(await hasAcceptedAgreement(userId))) {
+      throw new HttpException(HttpStatusCode.FORBIDDEN, {
+        code: "demo.agreement_required",
+        message: "Accept the current agreement to create a workspace",
       });
     }
     const name = demoStoreName(demo.storeUrl);

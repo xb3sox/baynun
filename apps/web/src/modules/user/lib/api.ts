@@ -8,6 +8,11 @@ import { authClient } from "~/lib/auth/client";
 const KEY = "user";
 
 const queries = {
+  agreement: (userId: string | undefined) =>
+    queryOptions({
+      queryKey: [KEY, "agreement", userId],
+      queryFn: () => handle(api.user.agreement.$get)(),
+    }),
   sessions: {
     getAll: (userId: string | undefined) =>
       queryOptions({
@@ -28,6 +33,11 @@ const queries = {
 };
 
 const mutations = {
+  acceptAgreement: mutationOptions({
+    mutationKey: [KEY, "agreement", "accept"],
+    mutationFn: (version: string) =>
+      handle(api.user.agreement.$post)({ json: { version } }),
+  }),
   sessions: {
     revoke: mutationOptions({
       mutationKey: [KEY, "sessions", "revoke"],
