@@ -223,6 +223,8 @@ the org but not exported (non-PII or secret) · `—` not applicable.
 **Retention**: `sweep` = purged past the org cutoff by `retention.ts` ·
 `global` = global hygiene sweep (independent of org settings) · `tenant` =
 kept for the life of the tenant · `session` = bounded by its own expiry.
+`agreement_acceptance` (who accepted which agreement version, and when) is
+kept until the account is deleted.
 
 ## 1. Prisma stores (27 models, plus the #480 contact tables)
 

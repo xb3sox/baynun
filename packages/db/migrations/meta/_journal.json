@@ -827,6 +827,13 @@
       "when": 1798122000115,
       "tag": "0117_erase_contact_links",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798248339821,
+      "tag": "0118_agreement_acceptance",
+      "breakpoints": true
     }
   ]
 }

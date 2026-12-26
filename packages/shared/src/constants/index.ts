@@ -6,3 +6,4 @@ export * from "./appointments";
 export * from "./knowledge";
 export * from "./agent-templates";
 export * from "./whatsapp-events";
+export * from "./agreement";

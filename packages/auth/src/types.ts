@@ -272,10 +272,12 @@ const ERROR_MESSAGES = {
   RESOLVED_USER_INVALID: "auth:error.user.invalid",
   RESOLVE_USER_REQUIRED: "auth:error.user.resolveRequired",
   SESSION_REQUIRED: "auth:error.session.required",
+  AGREEMENT_NOT_ACCEPTED: "organization:error.agreementNotAccepted",
 } as const satisfies Record<
   | Exclude<AuthErrorCode, keyof typeof BASE_ERROR_CODES>
   | typeof SIGNUP_CHECK_FAILED
-  | "INVITATION_EMAIL_LIMIT_REACHED",
+  | "INVITATION_EMAIL_LIMIT_REACHED"
+  | "AGREEMENT_NOT_ACCEPTED",
   TranslationKey
 > &
   Partial<Record<keyof typeof BASE_ERROR_CODES, TranslationKey>>;

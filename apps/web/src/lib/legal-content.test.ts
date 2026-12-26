@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { config } from "@workspace/i18n";
+import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 
 import { pathsConfig } from "~/config/paths";
 
@@ -35,6 +36,20 @@ describe("legal content", () => {
       expect(mdx).not.toMatch(/^(date|updated|lastUpdated):/m);
     }
   });
+
+  // The accept checkbox links to it (#1031): a draft page answers 404.
+  it.skipIf(!CURRENT_AGREEMENT)(
+    "publishes the agreement people accept in every locale",
+    () => {
+      for (const locale of config.locales) {
+        const mdx = readFileSync(
+          new URL(`${CURRENT_AGREEMENT?.slug}/${locale}.mdx`, contentDir),
+          { encoding: "utf8" },
+        );
+        expect(mdx).toMatch(/^status: published$/m);
+      }
+    },
+  );
 
   it("links every legal page from the footer", () => {
     const source = readFileSync(

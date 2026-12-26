@@ -5,6 +5,12 @@
     "cta": "Create organization",
     "info": "Your organization name should be unique and descriptive."
   },
+  "agreement": {
+    "title": "Review the beta agreement",
+    "description": "Please read and accept the current agreement for your workspace.",
+    "cta": "Accept",
+    "later": "Later"
+  },
   "join": {
     "title": "Join organization",
     "description": "Join an organization to collaborate with your team, manage projects efficiently, and access shared resources."
@@ -308,7 +314,9 @@
       "invalidResource": "The resource is invalid.",
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
-    }
+    },
+    "agreementNotAccepted": "Accept the current beta agreement before creating a workspace. If you do not see it, reload the page.",
+    "agreementChanged": "The agreement has changed. Reload the page and read it again."
   },
   "ch": {
     "title": "Channels",
