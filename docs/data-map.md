@@ -58,12 +58,13 @@ measured against.
 
 ### Conversation retention
 
-- `organization.conversation_retention_days`: `null` (default) keeps
-  conversations while the workspace is active, as the published privacy
-  policy says; 90, 180 or 365 turns the sweep on. Read by any member at
+- `organization.conversation_retention_days`: new workspaces start at 90
+  (#1173); 180 and 365 are longer windows and `null` keeps conversations while
+  the workspace is active. Workspaces older than migration 0119 kept the value
+  they had. Read by any member at
   `GET /api/organizations/:id/privacy/retention`; changed by the owner only
-  (`PUT`, audited as `workspace.retention_updated`). Turning on a default for
-  everyone is an owner and legal decision (the policy text changes with it).
+  (`PUT`, audited as `workspace.retention_updated`). Changing the default is an
+  owner and legal decision (the policy text changes with it).
 - The worker sweep (`runRetentionSweepLoop`, hourly, 100 per pass, a full
   batch runs the next pass at once, SKIP LOCKED so replicas can share it;
   conversations held by a contact erase or merge are left out until the next

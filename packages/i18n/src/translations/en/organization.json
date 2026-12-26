@@ -202,11 +202,11 @@
     },
     "retention": {
       "title": "Conversation retention",
-      "description": "Conversations are kept while the workspace is active unless you choose a window. With a window, conversations with no activity for that long are deleted automatically.",
+      "description": "New workspaces delete conversations automatically after 90 days without activity. You can choose a longer window, or keep conversations while the workspace is active.",
       "label": "Keep conversations",
       "options": {
-        "off": "While the workspace is active (default)",
-        "90": "Delete after 90 days without activity",
+        "off": "While the workspace is active",
+        "90": "Delete after 90 days without activity (default)",
         "180": "Delete after 180 days without activity",
         "365": "Delete after 365 days without activity"
       },

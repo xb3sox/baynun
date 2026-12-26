@@ -152,8 +152,11 @@ export const organization = pgTable(
     // Owners/admins must have TOTP enabled for org-scoped routes (issue #151).
     requireTwoFactor: boolean("require_two_factor").notNull().default(false),
     // Days a conversation is kept after its last activity (issue #76); null
-    // keeps it while the workspace is active. Enforced by the worker sweep.
-    conversationRetentionDays: integer("conversation_retention_days"),
+    // keeps it while the workspace is active. New workspaces start at 90
+    // (#1173). Enforced by the worker sweep.
+    conversationRetentionDays: integer("conversation_retention_days").default(
+      90,
+    ),
     // Inbox auto-translate (issue #516): off until an admin turns it on,
     // since every translation is a billed model call.
     inboxTranslationEnabled: boolean("inbox_translation_enabled")
