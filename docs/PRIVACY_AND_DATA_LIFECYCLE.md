@@ -44,13 +44,13 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 
 ## 1. Data Classification Scheme
 
-| Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                                                         |
-| :----------------- | :------------------------------------------------------- | :------------------------- | :-------------------------- | :------------------------------------------------------------------------ |
-| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public            | Standard AES-256            | Indefinite                                                                |
-| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL                 | AWS KMS / AES-256           | Lifetime of tenant                                                        |
-| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / PostgreSQL (pgvector) | AES-256 / SSE-S3            | Until the workspace deletes them                                          |
-| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot      | Field-level / DB Encryption | Kept until deleted; an owner can set conversations to 90, 180 or 365 days |
-| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL                 | Sealed Vault / AES-256-GCM  | Active duration                                                           |
+| Sensitivity Level  | Data Categories                                          | Storage Location           | Encryption at Rest          | Retention Default                                                                                         |
+| :----------------- | :------------------------------------------------------- | :------------------------- | :-------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| **Public**         | Marketing copy, public documentation, widget bundle      | CDN / S3 Public            | Standard AES-256            | Indefinite                                                                                                |
+| **Internal**       | Agent configurations, source metadata, model metrics     | PostgreSQL                 | AWS KMS / AES-256           | Lifetime of tenant                                                                                        |
+| **Confidential**   | Uploaded documents, chunk text, vector embeddings        | S3 / PostgreSQL (pgvector) | AES-256 / SSE-S3            | Until the workspace deletes them                                                                          |
+| **Personal / PII** | Visitor IP, email, names, phone numbers, chat logs       | PostgreSQL / Chatwoot      | Field-level / DB Encryption | Conversations: 90 days without activity in new workspaces; an owner can set 180 or 365 days, or keep them |
+| **Restricted**     | External API credentials, webhook secrets, auth passkeys | PostgreSQL                 | Sealed Vault / AES-256-GCM  | Active duration                                                                                           |
 
 ---
 

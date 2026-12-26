@@ -1,9 +1,9 @@
 /**
  * Per-workspace conversation retention (issue #76, docs/data-map.md §5).
  *
- * Off by default: conversations are kept while the workspace is active, as
- * the published privacy policy says. An owner may choose a window; the
- * worker then deletes every conversation whose last activity (its last
+ * New workspaces start at 90 days (#1173). An owner may pick another window,
+ * or none, which keeps conversations while the workspace is active. The
+ * worker deletes every conversation whose last activity (its last
  * message, attachment or appointment change) is older than that window,
  * with its messages and stored attachment files.
  */
