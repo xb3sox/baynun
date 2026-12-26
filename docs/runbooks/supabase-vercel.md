@@ -65,7 +65,9 @@ DATABASE_URL="<session pooler URL>" DATABASE_URL_UNPOOLED="<session pooler URL>"
 
 ## 6. Where the worker runs
 
-The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel functions cannot host it. Options:
+The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel functions cannot host it.
+
+**Chosen 2026-12-26:** AWS Lightsail in Ireland (`eu-west-1`), Linux, 1 GB, on new-customer credits ([limits](#7-free-plan-limits)). Not set up or tested yet. One server for production and one for the test environment, each running the same Dockerfile. Other options:
 
 | Option                                                 | Cost        | Notes                                                                        |
 | ------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
@@ -81,7 +83,18 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 - 500 MB database, limited pooler connections: keep Vercel and worker pool sizes small.
 - No automatic backups or point-in-time recovery (PITR) on free; take your own `pg_dump` backups.
 
-**Before launch** ([#135](https://github.com/xb3sox/baynun/issues/135#issuecomment-7958494434)): upgrade to Pro and turn on the PITR add-on.
+- At most 2 active free projects per account: one for production, one for tests. The test project pauses when nobody uses it.
+- Storage: 1 GB of files. Supabase does not support setting browser rules (CORS) through S3, so prove a real browser upload before relying on it ([#1037](https://github.com/xb3sox/baynun/issues/1037)).
+
+**AWS free plan** (worker), checked 2026-12-26 ([plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [FAQ](https://aws.amazon.com/free/free-tier-faqs/), [Lightsail prices](https://aws.amazon.com/lightsail/pricing/)):
+
+- Only for someone who has never had an AWS account. $100 in credits at sign-up. Two 1 GB servers at $7 use about $84 in 6 months. The approved $157 a month counts only one of them; after the credits the test server is $7 more, not approved yet.
+- **It ends 6 months after sign-up, or when the credits run out.** The account then closes and the servers stop. Upgrading to the paid plan before that day keeps them, but it starts billing once the credits are gone: ask the owner first. Write the day in [#1037](https://github.com/xb3sox/baynun/issues/1037) when the account is opened.
+- Not eligible? Ask the owner before paying $7 a month for each server.
+
+**Email:** Resend's free plan sends 100 emails a day and 3,000 a month (checked 2026-12-26). Enough for a few invited stores; watch the daily limit.
+
+**Paid database plan** ([#135](https://github.com/xb3sox/baynun/issues/135#issuecomment-7958494434)): upgrade to Pro and turn on the PITR add-on. The owner approved the cost on 2026-12-26 but wants no spending until there are clients. Recommended start, not decided: before the first real customer data. Until then the only copy is your own `pg_dump`.
 
 - Cost, checked 2026-12-22: about $130 a month ([Supabase's example](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery#one-project): Pro $25, Small compute $15, 7-day PITR $100, less a $10 credit). The Spend Cap does not cover PITR. Check the price again before buying.
 - PITR loses at most about 2 minutes of data, which meets the 1-hour RPO. It replaces the daily backups.
