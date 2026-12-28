@@ -838,6 +838,63 @@ for (const { locale } of MATRIX_LOCALES) {
   });
 }
 
+const MINUTE = 60_000;
+/** Short and long labels, singular and plural, in both languages. */
+const WAITING_TIMES = [1, 2, 11, 47, 2 * 60, 23 * 60];
+
+for (const { locale } of MATRIX_LOCALES) {
+  test(`${locale}: the waiting time never squeezes the name on a phone (#1183)`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await withWorkspace(page, "wait", async ({ id, agentId, routes }) => {
+      const { longest } = await seedInboxQueue({ workspaceId: id, agentId });
+      const time = threadHeader(page).locator("time").filter({ visible: true });
+      await page.setViewportSize(PHONE);
+      await page.clock.install();
+      await page.goto(localized(routes.inbox.conversation(longest), locale));
+      const since = Date.parse((await time.getAttribute("datetime"))!);
+      for (const minutes of WAITING_TIMES) {
+        // The label's width depends on the time, so the test sets the clock.
+        // The header reads it again once a minute.
+        await page.clock.setSystemTime(since + (minutes - 1) * MINUTE);
+        await page.clock.fastForward(MINUTE);
+        await expect(time).toHaveText(
+          new Intl.RelativeTimeFormat(`${locale}-u-nu-latn`, {
+            numeric: "auto",
+            style: "narrow",
+          }).format(
+            minutes < 60 ? -minutes : -minutes / 60,
+            minutes < 60 ? "minute" : "hour",
+          ),
+        );
+        for (const width of [320, PHONE.width]) {
+          await page.setViewportSize({ ...PHONE, width });
+          for (const percent of [100, 150, 200]) {
+            await page.evaluate((size) => {
+              document.documentElement.style.fontSize = `${size}%`;
+            }, percent);
+            // A short name shows in full, a longer one keeps at least 100 px.
+            await expect
+              .poll(
+                () =>
+                  threadHeader(page)
+                    .getByRole("heading")
+                    .evaluate(
+                      (name) =>
+                        name.getBoundingClientRect().width -
+                        Math.min(100, name.scrollWidth),
+                    ),
+                { message: `${minutes} min, ${width} px, ${percent}%` },
+              )
+              .toBeGreaterThan(-1);
+          }
+        }
+      }
+    });
+  });
+}
+
 test("offline, the notice leaves the conversation's controls free", async ({
   page,
   context,
