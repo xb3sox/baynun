@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { inArray } from "@workspace/db";
 import { agent, allowedDomain, organization } from "@workspace/db/schema";
@@ -98,6 +98,34 @@ describe("getHostedChatFrame", () => {
     expect(
       await getHostedChatFrame({ agentSlug: unique, workspaceSlug: orgB.slug }),
     ).toEqual(NONE);
+  });
+
+  it("resolves the same in a timed transaction behind a transaction pooler (#1045)", async () => {
+    const server = await vi.importActual<typeof import("@workspace/db/server")>(
+      "@workspace/db/server",
+    );
+    const timed = vi.fn<typeof server.withStatementTimeouts>(
+      server.withStatementTimeouts,
+    );
+    vi.resetModules();
+    vi.doMock("@workspace/db/server", () => ({
+      ...server,
+      IS_TRANSACTION_POOLED: true,
+      withStatementTimeouts: timed,
+    }));
+    try {
+      const pooled = await import("../lib/hosted-chat-frame");
+      expect(
+        await pooled.getHostedChatFrame({
+          agentSlug: shared,
+          workspaceSlug: orgA.slug,
+        }),
+      ).toEqual({ agentId: agents.aShared, domains: ["a.example.com"] });
+      expect(timed).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock("@workspace/db/server");
+      vi.resetModules();
+    }
   });
 });
 

@@ -148,80 +148,107 @@ describe("Postgres rate-limit store", () => {
 });
 
 describe("limiter pool deadline", () => {
-  it("cancels a limiter write stuck behind a row lock instead of letting it run on", async () => {
-    const spec = bucket("locked", 5);
+  // Behind a transaction pooler the pool sends no settings, so each
+  // transaction sets its own (#1045); `db` alone would wait 10 seconds.
+  it.each([
+    { via: "pool", database: rateLimitDb, options: {} },
+    { via: "transaction", database: db, options: { setTimeouts: true } },
+  ])(
+    "cancels a write stuck behind a row lock ($via settings)",
+    async ({ via, database, options }) => {
+      const spec = bucket(`locked-${via}`, 5);
+      const nowMs = futureWindowStart();
+      await consumeRateLimitBuckets(db, [spec], nowMs);
+
+      const held = deferred();
+      const locked = deferred();
+      const lock = secondDb.transaction(async (tx) => {
+        await tx
+          .select()
+          .from(rateLimitBucket)
+          .where(eq(rateLimitBucket.key, spec.key))
+          .for("update");
+        locked.resolve();
+        await held.promise;
+      });
+      await locked.promise;
+
+      try {
+        const startedAt = Date.now();
+        const error: unknown = await consumeRateLimitBuckets(
+          database,
+          [spec],
+          nowMs + 1,
+          options,
+        ).catch((e: unknown) => e);
+        // Postgres cancelled the statement (drizzle wraps the driver error).
+        expect(String((error as Error).cause)).toMatch(
+          /canceling statement due to (lock|statement) timeout/,
+        );
+        expect(Date.now() - startedAt).toBeLessThan(3000);
+      } finally {
+        held.resolve();
+        await lock;
+      }
+
+      // The cancelled write did not land: still one hit, four left.
+      const after = await consumeRateLimitBuckets(db, [spec], nowMs + 2);
+      expect(after[0]?.count).toBe(2);
+    },
+  );
+
+  it("counts and denies the same with transaction settings", async () => {
+    const specs = [bucket("tx-a", 1), bucket("tx-b", 5, "workspace")];
     const nowMs = futureWindowStart();
-    await consumeRateLimitBuckets(db, [spec], nowMs);
+    const consume = (buckets: RateLimitBucketSpec[]) =>
+      consumeRateLimitBuckets(db, buckets, nowMs, { setTimeouts: true });
 
-    const held = deferred();
-    const locked = deferred();
-    const lock = secondDb.transaction(async (tx) => {
-      await tx
-        .select()
-        .from(rateLimitBucket)
-        .where(eq(rateLimitBucket.key, spec.key))
-        .for("update");
-      locked.resolve();
-      await held.promise;
-    });
-    await locked.promise;
-
-    try {
-      const startedAt = Date.now();
-      const error: unknown = await consumeRateLimitBuckets(
-        rateLimitDb,
-        [spec],
-        nowMs + 1,
-      ).catch((e: unknown) => e);
-      // Postgres cancelled the statement (drizzle wraps the driver error).
-      expect(String((error as Error).cause)).toMatch(
-        /canceling statement due to (lock|statement) timeout/,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(3000);
-    } finally {
-      held.resolve();
-      await lock;
-    }
-
-    // The cancelled write did not land: still one hit, four left.
-    const after = await consumeRateLimitBuckets(db, [spec], nowMs + 2);
-    expect(after[0]?.count).toBe(2);
+    expect((await consume(specs)).map((s) => s.allowed)).toEqual([true, true]);
+    const denied = await consume(specs);
+    expect(denied.find((s) => s.scope === "ip")?.allowed).toBe(false);
+    // The denied request consumed nothing.
+    const [left] = await consume(specs.slice(1));
+    expect(left?.count).toBe(2);
   });
 });
 
 describe("expired bucket cleanup", () => {
-  it("prunes expired rows on write", async () => {
-    const expiredKey = `${KEY_PREFIX}expired`;
-    await db.insert(rateLimitBucket).values({
-      scope: "ip",
-      key: expiredKey,
-      windowStartMs: 0,
-      count: 1,
-      maxCount: 1,
-      expiresAt: new Date(Date.now() - 10 * 60_000),
-    });
+  it.each([false, true])(
+    "prunes expired rows on write (transaction settings: %s)",
+    async (setTimeouts) => {
+      const expiredKey = `${KEY_PREFIX}expired`;
+      await db.insert(rateLimitBucket).values({
+        scope: "ip",
+        key: expiredKey,
+        windowStartMs: 0,
+        count: 1,
+        maxCount: 1,
+        expiresAt: new Date(Date.now() - 10 * 60_000),
+      });
 
-    await consumeRateLimitBuckets(
-      db,
-      [bucket("cleanup-trigger", 5)],
-      futureWindowStart(),
-      {
-        cleanupProbability: 1,
-      },
-    );
+      await consumeRateLimitBuckets(
+        db,
+        [bucket("cleanup-trigger", 5)],
+        futureWindowStart(),
+        {
+          cleanupProbability: 1,
+          setTimeouts,
+        },
+      );
 
-    let remaining = 1;
-    for (let i = 0; i < 20 && remaining > 0; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      remaining = (
-        await db
-          .select({ key: rateLimitBucket.key })
-          .from(rateLimitBucket)
-          .where(eq(rateLimitBucket.key, expiredKey))
-      ).length;
-    }
-    expect(remaining).toBe(0);
-  });
+      let remaining = 1;
+      for (let i = 0; i < 20 && remaining > 0; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        remaining = (
+          await db
+            .select({ key: rateLimitBucket.key })
+            .from(rateLimitBucket)
+            .where(eq(rateLimitBucket.key, expiredKey))
+        ).length;
+      }
+      expect(remaining).toBe(0);
+    },
+  );
 });
 
 describe("limiter store failure modes", () => {

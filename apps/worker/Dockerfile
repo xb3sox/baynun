@@ -33,6 +33,7 @@ RUN corepack enable && corepack install
 # changes). The store is part of this layer, so a CI layer cache restores it.
 FROM base AS fetch
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 RUN pnpm fetch --store-dir /pnpm/store
 
 # ---------------------------------------------------------------------------

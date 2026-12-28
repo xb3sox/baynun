@@ -7,6 +7,7 @@ import {
   db,
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   DB_LOCK_TIMEOUT_MS,
+  withStatementTimeouts,
 } from "@workspace/db/server";
 
 // Dedicated single-connection pools with short timeouts, so a failure here
@@ -48,7 +49,7 @@ const sqlState = (error: unknown): string | undefined => {
   return undefined;
 };
 
-const settings = async (database: typeof db) => {
+const settings = async (database: Pick<typeof db, "execute">) => {
   const [row] = await database.execute<{
     lock_ms: string;
     idle_ms: string;
@@ -90,6 +91,20 @@ describe("connection pool timeout defaults", () => {
     expect(DB_IDLE_IN_TRANSACTION_TIMEOUT_MS).toBe(60_000);
     expect(await settings(db)).toEqual(expected);
     expect(await settings(holder)).toEqual(expected);
+  });
+
+  it("keeps a timed transaction's settings to that transaction (#1045)", async () => {
+    const inside = await withStatementTimeouts(
+      holder,
+      { statementMs: 1_000, lockMs: SHORT_MS },
+      (tx) => settings(tx),
+    );
+    expect(inside).toEqual({ lockMs: SHORT_MS, idleMs: 5_000 });
+    // The same single connection is back on its defaults.
+    expect(await settings(holder)).toEqual({
+      lockMs: DB_LOCK_TIMEOUT_MS,
+      idleMs: DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    });
   });
 
   it("keeps the other default when a pool overrides one setting", async () => {
