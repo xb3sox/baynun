@@ -1,10 +1,11 @@
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
 import { env } from "./env";
 import { getDatabaseUrl } from "./region";
 import * as schema from "./schema";
-import { connectionOptions, unpooledUrl } from "./url";
+import { connectionOptions, isTransactionPooler, unpooledUrl } from "./url";
 
 import type { Region } from "@workspace/shared/schema";
 
@@ -50,7 +51,7 @@ export const createDatabase = (
   const { prepare, sendStartupSettings } = connectionOptions(url);
   if (!sendStartupSettings && Object.keys(options?.connection ?? {}).length) {
     throw new Error(
-      "Startup settings do not stick behind a transaction pooler: use the session URL (SESSION_DATABASE_URL).",
+      "Startup settings do not stick behind a transaction pooler: use createTimedDatabase, or the session URL (SESSION_DATABASE_URL).",
     );
   }
   const startupSettings = sendStartupSettings
@@ -75,7 +76,9 @@ export const db = createDatabase();
 
 /**
  * Direct or session URL (#135): DATABASE_URL_UNPOOLED, else DATABASE_URL.
- * For clients that need a session: LISTEN, or their own startup timeouts.
+ * For clients that need a session, such as LISTEN. Supabase's session pooler
+ * takes few clients in all (15 on the free plan, #1045), so nothing that runs
+ * in every web instance may hold a pool there: use `createTimedDatabase`.
  */
 export const SESSION_DATABASE_URL = unpooledUrl(env);
 
@@ -86,6 +89,58 @@ export const sessionDb =
     : createDatabase(SESSION_DATABASE_URL);
 
 type Database = ReturnType<typeof createDatabase>;
+export type DatabaseTransaction = Parameters<
+  Parameters<Database["transaction"]>[0]
+>[0];
+
+export interface StatementTimeouts {
+  /** Postgres cancels a statement that runs longer. */
+  statementMs: number;
+  /** Postgres cancels a lock wait that lasts longer. */
+  lockMs?: number;
+}
+
+/** Whether DATABASE_URL drops startup settings (Supabase port 6543). */
+export const IS_TRANSACTION_POOLED = isTransactionPooler(env.DATABASE_URL);
+
+/**
+ * A small pool on DATABASE_URL whose statements must end within `timeouts`.
+ * They are startup settings where those stick; behind a transaction pooler
+ * they do not, so run its queries through `withStatementTimeouts`.
+ */
+export const createTimedDatabase = (
+  timeouts: StatementTimeouts,
+  options?: Omit<DatabaseOptions, "connection">,
+) =>
+  createDatabase(env.DATABASE_URL, {
+    ...options,
+    ...(IS_TRANSACTION_POOLED
+      ? {}
+      : {
+          connection: {
+            statement_timeout: timeouts.statementMs,
+            ...(timeouts.lockMs === undefined
+              ? {}
+              : { lock_timeout: timeouts.lockMs }),
+          },
+        }),
+  });
+
+/** One transaction whose own settings hold the timeouts, pooler or not. */
+export const withStatementTimeouts = <T>(
+  database: Database,
+  { statementMs, lockMs }: StatementTimeouts,
+  run: (tx: DatabaseTransaction) => Promise<T>,
+): Promise<T> =>
+  database.transaction(async (tx) => {
+    // SET takes no parameters; without them it also costs one round trip.
+    const settings = [`SET LOCAL statement_timeout = ${statementMs}`];
+    if (lockMs !== undefined) {
+      settings.push(`SET LOCAL lock_timeout = ${lockMs}`);
+    }
+    await tx.execute(sql.raw(settings.join("; ")));
+    return run(tx);
+  });
 
 const regionDatabases = new Map<Region, Database>();
 
