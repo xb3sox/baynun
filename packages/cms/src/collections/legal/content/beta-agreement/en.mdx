@@ -20,7 +20,7 @@ The assistant can be wrong or incomplete. Check your knowledge and test the assi
 
 - The plans are **Free**, **Starter (149 SAR a month)** and **Growth (449 SAR a month)**. If we offered you a founding price, that price applies to you.
 - You see the full amount, with any tax, before you pay. Stripe processes the payment.
-- You can cancel at any time in **Settings → Billing**. A paid plan then stays active until the end of the period you paid for.
+- Paid plans renew automatically until you cancel. You can cancel at any time in **Settings → Billing**. A paid plan then stays active until the end of the period you paid for.
 - For a billing mistake or a refund request, write to **support@baynun.com**.
 
 ## Your content and your customers' data
@@ -33,16 +33,17 @@ The assistant can be wrong or incomplete. Check your knowledge and test the assi
 
 ## Where the data is
 
-- The app, the database and uploaded files are hosted in **Ireland**, with Vercel and Supabase. They are not hosted in Saudi Arabia.
-- To write an answer, we send the customer's message and the relevant parts of your knowledge to **OpenAI** in the **United States**.
-- Service emails go through **Resend** and payments through **Stripe**, both in the United States. Usage and error reports go to **PostHog** in the European Union.
+- The app, database, files and background jobs are hosted in **Ireland**, with Vercel, Supabase and Amazon Web Services. They are not hosted in Saudi Arabia.
+- To answer and to analyse conversations, we send messages, images, related customer or order details and your knowledge to **OpenAI** in the **United States**.
+- Service emails and email replies to your customers go through **Resend** and payments through **Stripe**, both in the United States. Usage and error reports go to **PostHog** in the European Union.
 - By accepting, you instruct us to make these transfers. If you connect a service such as WhatsApp, data also goes to that service under its own terms.
 - We tell you before we change the hosting country or add a company that receives your customers' data.
 
 ## How long we keep it
 
 - A conversation is deleted **90 days** after its last activity. In **Settings → Data & privacy** the workspace owner can choose 180 or 365 days instead, or keep conversations while the workspace is active. Backup copies go when the backup expires.
-- The owner can export the workspace's data, erase one customer or delete the whole workspace at any time.
+- Contacts and leads stay until you erase them or delete the workspace.
+- The owner can export the workspace's records (not files; very large sections are shortened), erase one customer, or delete the workspace after cancelling any paid plan.
 - We keep billing records and the audit log for as long as the law requires or we need them to prove what happened.
 
 ## Fair use
