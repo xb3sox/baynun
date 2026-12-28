@@ -38,6 +38,7 @@ RUN corepack enable && corepack install
 # Download every package named in the lockfile (cached until the lockfile changes).
 FROM base AS fetch
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 # The store is part of this layer (not a cache mount), so a CI layer cache
 # restores it and the offline install below never hits the network.
 RUN pnpm fetch --store-dir /pnpm/store

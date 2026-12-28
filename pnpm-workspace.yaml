@@ -107,3 +107,7 @@ allowBuilds:
   sharp: true
   spawn-sync: true
   workerd: true
+# postgres 3.4.9 crashes the process when a connection drops inside a transaction
+# (#1045). Fixed upstream in 4.x, a rewrite; drop this patch with that upgrade.
+patchedDependencies:
+  postgres@3.4.9: patches/postgres@3.4.9.patch
