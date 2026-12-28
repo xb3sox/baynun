@@ -162,7 +162,7 @@ export function ThreadHeader({
             ref={titleRef}
             tabIndex={-1}
             dir="auto"
-            className="type-title max-w-max min-w-0 grow basis-18 truncate outline-none"
+            className="type-title max-w-max min-w-0 grow basis-25 truncate outline-none"
           >
             {name}
           </h2>
