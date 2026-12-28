@@ -126,6 +126,12 @@ export const createTimedDatabase = (
         }),
   });
 
+/**
+ * Longest a timed transaction may sit idle. Short, because a serverless
+ * instance can be frozen before it commits, still holding its locks.
+ */
+const DB_TIMED_IDLE_IN_TRANSACTION_MS = 5_000;
+
 /** One transaction whose own settings hold the timeouts, pooler or not. */
 export const withStatementTimeouts = <T>(
   database: Database,
@@ -134,7 +140,10 @@ export const withStatementTimeouts = <T>(
 ): Promise<T> =>
   database.transaction(async (tx) => {
     // SET takes no parameters; without them it also costs one round trip.
-    const settings = [`SET LOCAL statement_timeout = ${statementMs}`];
+    const settings = [
+      `SET LOCAL statement_timeout = ${statementMs}`,
+      `SET LOCAL idle_in_transaction_session_timeout = ${DB_TIMED_IDLE_IN_TRANSACTION_MS}`,
+    ];
     if (lockMs !== undefined) {
       settings.push(`SET LOCAL lock_timeout = ${lockMs}`);
     }
