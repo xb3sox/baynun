@@ -31,6 +31,15 @@ const drop = (reset = false) => {
   lines.clear();
 };
 
+const SHUTDOWN_FIELDS = Buffer.from(
+  "SFATAL\0VFATAL\0C57P01\0Mterminating connection\0\0",
+);
+/** The error Postgres sends to every connection when it restarts. */
+const SHUTDOWN_MESSAGE = Buffer.concat([
+  Buffer.from([0x45, 0, 0, 0, SHUTDOWN_FIELDS.length + 4]),
+  SHUTDOWN_FIELDS,
+]);
+
 beforeAll(
   () =>
     new Promise<void>((resolve) => {
@@ -138,9 +147,14 @@ describe("a connection dropped inside a transaction", () => {
     }
   });
 
-  it.each([3, 4, 5])(
-    "fails only the waiting query when the line resets while connecting (step %i, #1181)",
-    async (step) => {
+  it.each([
+    { step: 3, how: "reset" },
+    { step: 4, how: "reset" },
+    { step: 5, how: "reset" },
+    { step: 4, how: "database shutdown" },
+  ])(
+    "fails only the waiting query when connecting is cut off ($how at step $step, #1181)",
+    async ({ step, how }) => {
       const unhandled: unknown[] = [];
       const record = (error: unknown) => unhandled.push(error);
       process.on("unhandledRejection", record);
@@ -160,8 +174,9 @@ describe("a connection dropped inside a transaction", () => {
         }
         server.on("data", (data) => {
           steps += 1;
-          if (steps === step) socket.resetAndDestroy();
-          else socket.write(data);
+          if (steps !== step) socket.write(data);
+          else if (how === "reset") socket.resetAndDestroy();
+          else socket.end(SHUTDOWN_MESSAGE);
         });
       });
       await new Promise<void>((resolve) => {
