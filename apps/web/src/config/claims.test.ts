@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { getPricingPlans } from "~/modules/billing/pricing/plans";
 
+import { withoutApprovedHosting } from "./approved-hosting";
 import {
   CLAIM_FEATURES,
   CLAIM_KEYS,
@@ -286,10 +287,40 @@ describe("hosting location in help and legal copy (#911)", () => {
     (page) => {
       const lines = readFileSync(new URL(page, content), "utf8")
         .split("\n")
-        .filter((line) => CLAIM_PATTERNS.dataResidency.test(line));
+        .filter((line) =>
+          CLAIM_PATTERNS.dataResidency.test(withoutApprovedHosting(line)),
+        );
       expect(lines).toEqual([]);
     },
   );
+});
+
+it.each([
+  "Your data is hosted in Saudi Arabia.",
+  "The app is hosted in Ireland. Backups are stored in Saudi Arabia.",
+  "Your data is hosted in Germany.",
+  "تُستضاف بياناتك في أيرلندا. وتُحفظ النسخ داخل المملكة.",
+])("still fails a hosting claim the owner did not approve: %s", (line) => {
+  expect(withoutApprovedHosting(line)).toMatch(CLAIM_PATTERNS.dataResidency);
+});
+
+it.each(["ar", "en"])("says where data is hosted (%s)", (locale) => {
+  for (const page of [
+    `docs/content/privacy-and-data/${locale}.mdx`,
+    `blog/content/chatbase-vs-baynun/${locale}.mdx`,
+  ]) {
+    const text = readFileSync(
+      new URL(
+        `../../../../packages/cms/src/collections/${page}`,
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    expect(text).toMatch(/Ireland|أيرلندا/);
+    expect(text).not.toMatch(
+      /haven't published|hasn't published|لم ننشر|لم ينشر/,
+    );
+  }
 });
 
 /** The hosting-location claims in a Markdown text, wrapped lines joined. */

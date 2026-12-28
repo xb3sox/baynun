@@ -41,7 +41,7 @@ the claim (#121). Only PDPL wording has a flag (`pdplReviewed`):
 | `zatcaLive`        | `false` | Any ZATCA / e-invoicing wording (no copy uses it yet)                                                                                               | ZATCA e-invoicing (Fatoora) integration live and onboarded for production                                    | None: only a phase 1 format tax invoice exists in the dashboard; no marketing claim is made about it                |
 | `pdplReviewed`     | `false` | Any wording about a PDPL review of personal-data handling (no copy uses it now)                                                                     | A written legal review of personal-data handling against the Saudi PDPL, filed under `docs/`                 | None                                                                                                                |
 | `hasCustomerProof` | `false` | Any customer logos, quotes, ratings or usage numbers (none exist yet)                                                                               | Real customers' written consent to be named, and the quote, logo or number on file                           | None: the landing shows no customers and labels its examples as sample data                                         |
-| `dataResidency`    | `false` | Any hosting country or region in marketing, help or legal copy                                                                                      | Production and backups confirmed in the named location (#121)                                                | None: help `privacy-and-data` and the legal drafts say the location isn't published yet                             |
+| `dataResidency`    | `false` | Any hosting country or region in marketing, help or legal copy                                                                                      | Production and backups confirmed in the named location (#121)                                                | One exception: the approved beta agreement wording (see below). The legal drafts, hidden, still say unpublished     |
 | `orderStatusLive`  | `false` | "Salla order status" on the Starter and Growth plan cards, the plan comparison and the billing page                                                 | The Salla app live for customers (#98), order status answered from a real store end to end                   | None: the Salla app is not live for customers                                                                       |
 
 ## Prices without online payment (#121)
@@ -126,10 +126,13 @@ penetration tests, uptime SLAs, any certification.
 
 Data residency: owner decision 2026-12-19 (#121, #911). Marketing, help and
 legal copy and the support replies in `docs/runbooks` (#1034) name no hosting
-country or region until production and backups are confirmed; they say the
-location isn't published yet.
-`apps/web/src/config/claims.test.ts` fails on a hosting-location claim while
-`dataResidency` is off.
+country or region until production and backups are confirmed. One exception,
+from the approved beta agreement (#118, #910): the help page
+`privacy-and-data`, the launch blog and the agreement may say the app is
+hosted in Ireland and not in Saudi Arabia
+(`apps/web/src/config/approved-hosting.ts`).
+`apps/web/src/config/claims.test.ts` fails on any other hosting-location claim
+while `dataResidency` is off.
 
 ## Sub-processors
 

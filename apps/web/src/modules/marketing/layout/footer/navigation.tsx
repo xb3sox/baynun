@@ -36,47 +36,58 @@ const links = [
       { title: "marketing:nav.signUp", href: pathsConfig.auth.register },
     ],
   },
-  {
-    label: "legal.label",
-    items: [
-      {
-        title: "legal.privacy",
-        href: pathsConfig.marketing.legal("privacy-policy"),
-      },
-      {
-        title: "legal.terms",
-        href: pathsConfig.marketing.legal("terms-and-conditions"),
-      },
-      {
-        title: "legal.cookiePolicy",
-        href: pathsConfig.marketing.legal("cookie-policy"),
-      },
-      {
-        title: "legal.refund",
-        href: pathsConfig.marketing.legal("refund-policy"),
-      },
-      {
-        title: "legal.dpa",
-        href: pathsConfig.marketing.legal("data-processing-agreement"),
-      },
-      {
-        title: "legal.subProcessors",
-        href: pathsConfig.marketing.legal("sub-processors"),
-      },
-      {
-        title: "legal.cookies",
-        component: ConsentDialogLink,
-      },
-    ],
-  },
 ] as const;
 
-export const FooterNavigation = () => {
+/** A legal page is listed only while it is published. */
+const LEGAL_PAGES = [
+  { title: "legal.betaAgreement", slug: "beta-agreement" },
+  { title: "legal.privacy", slug: "privacy-policy" },
+  { title: "legal.terms", slug: "terms-and-conditions" },
+  { title: "legal.cookiePolicy", slug: "cookie-policy" },
+  { title: "legal.refund", slug: "refund-policy" },
+  { title: "legal.dpa", slug: "data-processing-agreement" },
+  { title: "legal.subProcessors", slug: "sub-processors" },
+] as const;
+
+interface LegalLink {
+  title: (typeof LEGAL_PAGES)[number]["title"] | "privacy";
+  href: string;
+}
+
+const getLegalColumn = (published: readonly string[]) => {
+  const pages: LegalLink[] = LEGAL_PAGES.filter(({ slug }) =>
+    published.includes(slug),
+  ).map(({ title, slug }) => ({
+    title,
+    href: pathsConfig.marketing.legal(slug),
+  }));
+  // The help page stands in for the privacy policy until that is published.
+  if (!published.includes("privacy-policy")) {
+    pages.push({
+      title: "privacy",
+      href: pathsConfig.marketing.docs.article("privacy-and-data"),
+    });
+  }
+
+  return {
+    label: "legal.label" as const,
+    items: [
+      ...pages,
+      { title: "legal.cookies" as const, component: ConsentDialogLink },
+    ],
+  };
+};
+
+export const FooterNavigation = ({
+  publishedLegal,
+}: {
+  publishedLegal: readonly string[];
+}) => {
   const { t } = useTranslation(["common", "marketing"]);
 
   return (
     <div className="grid w-full max-w-2xl grid-cols-2 gap-8 sm:grid-cols-3">
-      {links.map((link) => (
+      {[...links, getLegalColumn(publishedLegal)].map((link) => (
         <nav
           key={link.label}
           aria-label={t(link.label)}

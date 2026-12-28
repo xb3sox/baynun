@@ -1,7 +1,9 @@
+import { CollectionType } from "@workspace/cms";
 import { Icons } from "@workspace/ui-web/icons";
 import { Table } from "@workspace/ui-web/table";
 
 import { pathsConfig } from "~/config/paths";
+import { getContentLocales } from "~/lib/content-locales";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -40,8 +42,14 @@ const ICONS: Record<ControlKey, ComponentType<SVGProps<SVGSVGElement>>> = {
 const linkClassName = "text-primary font-medium underline underline-offset-4";
 
 export default async function SecurityPage() {
-  const { t } = await getTranslation({ ns: "marketing" });
+  const { t } = await getTranslation({ ns: ["marketing", "common"] });
   const locale = await getLocale();
+  // The agreement names the providers while the list's own page is a draft.
+  const providersSlug = "sub-processors";
+  const hasProvidersPage = getContentLocales(
+    CollectionType.LEGAL,
+    providersSlug,
+  ).includes(locale);
 
   return (
     <Section>
@@ -156,10 +164,14 @@ export default async function SecurityPage() {
             <span>
               {t("security.subProcessors.empty")}{" "}
               <TurboLink
-                href={pathsConfig.marketing.legal("sub-processors")}
+                href={pathsConfig.marketing.legal(
+                  hasProvidersPage ? providersSlug : "beta-agreement",
+                )}
                 className={linkClassName}
               >
-                {t("security.subProcessors.link")}
+                {hasProvidersPage
+                  ? t("security.subProcessors.link")
+                  : t("common:legal.betaAgreement")}
               </TurboLink>
             </span>
           </p>

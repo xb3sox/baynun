@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CollectionType, comparisons, content } from "@workspace/cms";
 
+import { withoutApprovedHosting } from "./approved-hosting";
 import { CLAIM_PATTERNS, claims } from "./claims";
 
 import type { ClaimFlag } from "./claims";
@@ -60,7 +61,7 @@ const findPost = (slug: string, locale: Locale) =>
   posts.find((post) => post.slug === slug && post.locale === locale);
 
 const sentences = (text: string) =>
-  text
+  withoutApprovedHosting(text)
     .split(/[.!?؟\n]+/)
     .map((sentence) => sentence.trim())
     .filter(Boolean);

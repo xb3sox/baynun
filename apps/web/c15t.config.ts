@@ -18,8 +18,8 @@ export default defineConsentConfig({
   options: {
     consentCategories: ["necessary", "measurement"],
     legalLinks: {
-      privacyPolicy: { href: "/legal/privacy-policy", target: "_self" },
-      cookiePolicy: { href: "/legal/cookie-policy", target: "_self" },
+      // The help page, until the privacy and cookie policies are published.
+      privacyPolicy: { href: "/docs/privacy-and-data", target: "_self" },
     },
     i18n: {
       detectBrowserLanguage: false,

@@ -2,13 +2,11 @@ import { notFound } from "next/navigation";
 
 import {
   CollectionType,
-  ContentStatus,
   getContentItemBySlug,
   getContentItems,
 } from "@workspace/cms";
 import { formatDate } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
@@ -31,21 +29,12 @@ interface PageParams {
   }>;
 }
 
-/**
- * Published text wins; a draft (awaiting counsel) is still served, but with a
- * visible banner and `noindex`. Drafts stay out of the sitemap and hreflang.
- */
+/** Only published text is served: a draft answers 404 until it is approved. */
 const getLegalItem = (slug: string, locale: string) =>
   getContentItemBySlug({
     collection: CollectionType.LEGAL,
     slug,
     locale,
-  }) ??
-  getContentItemBySlug({
-    collection: CollectionType.LEGAL,
-    slug,
-    locale,
-    status: ContentStatus.DRAFT,
   });
 
 export default async function Page({ params }: PageParams) {
@@ -88,14 +77,6 @@ export default async function Page({ params }: PageParams) {
             <TableOfContents title={t("legal.toc")} headings={item.headings} />
           )}
           <div className="flex min-w-0 flex-col gap-8">
-            {item.status === ContentStatus.DRAFT && (
-              <Alert role="note" variant="primary" className="max-w-[65ch]">
-                <AlertTitle>{t("legal.draft.title")}</AlertTitle>
-                <AlertDescription>
-                  {t("legal.draft.description")}
-                </AlertDescription>
-              </Alert>
-            )}
             <div lang={item.locale} dir={item.locale === "ar" ? "rtl" : "ltr"}>
               <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
             </div>
@@ -146,12 +127,9 @@ const TableOfContents = ({
 };
 
 export function generateStaticParams() {
-  const slugs = [ContentStatus.PUBLISHED, ContentStatus.DRAFT].flatMap(
-    (status) =>
-      getContentItems({ collection: CollectionType.LEGAL, status }).items.map(
-        ({ slug }) => slug,
-      ),
-  );
+  const slugs = getContentItems({
+    collection: CollectionType.LEGAL,
+  }).items.map(({ slug }) => slug);
   return [...new Set(slugs)].map((slug) => ({ slug }));
 }
 
@@ -168,6 +146,5 @@ export async function generateMetadata({ params }: PageParams) {
     description: item.description,
     canonical: pathsConfig.marketing.legal(item.slug),
     availableIn: getContentLocales(CollectionType.LEGAL, item.slug),
-    robots: item.status === ContentStatus.DRAFT ? "noindex" : undefined,
   })({ params });
 }
