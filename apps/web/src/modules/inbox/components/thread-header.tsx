@@ -156,8 +156,8 @@ export function ThreadHeader({
     <ThreadBar backHref={backHref}>
       {/* The name keeps some width; larger text moves the actions below it. */}
       <div className="flex min-w-0 flex-1 basis-20 flex-col">
-        {/* The waiting time goes below the name when both do not fit (#1183). */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 min-[90rem]:flex-nowrap">
+        {/* On a phone the waiting time goes below the name when both do not fit (#1183). */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 lg:flex-nowrap">
           <h2
             ref={titleRef}
             tabIndex={-1}
