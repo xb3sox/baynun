@@ -1,5 +1,5 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..64f7a531902814bbea7a88ba909463a523ddce7a 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..7094e54eb8f8c35a919ebf72187357d82e9506af 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
 @@ -156,6 +156,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -35,8 +35,58 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..64f7a531902814bbea7a88ba909463a5
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -563,7 +575,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+       if (needsTypes) {
+         initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        return fetchArrayTypes().catch(e => {
++          // A lost connection already failed the waiting query; types are
++          // fetched again on reconnect.
++          if (e.name === 'PostgresError')
++            throw e
++        })
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+diff --git a/cf/src/index.js b/cf/src/index.js
+index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..67c3fd1b549a7865bd7a2bffffd53f0319f49dd6 100644
+--- a/cf/src/index.js
++++ b/cf/src/index.js
+@@ -237,13 +237,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , closed = null
+       , prepare = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          // The connection is reused after this; the transaction must not follow.
++          closed = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -291,6 +298,9 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        if (closed)
++          return q.reject(closed)
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..1b14eecc488bacabe566951c6097f4636ef9058a 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..54cd7a4c4414fc3da7f0f700d8ca4b6504cd7c9b 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
 @@ -154,6 +154,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -72,8 +122,58 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..1b14eecc488bacabe566951c6097f463
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -561,7 +573,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+       if (needsTypes) {
+         initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        return fetchArrayTypes().catch(e => {
++          // A lost connection already failed the waiting query; types are
++          // fetched again on reconnect.
++          if (e.name === 'PostgresError')
++            throw e
++        })
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+diff --git a/cjs/src/index.js b/cjs/src/index.js
+index f09c61c7e998f411560b95c9a8e1ed6a97972c11..e202783fefd5f6714bff48785178fa4c22cc0105 100644
+--- a/cjs/src/index.js
++++ b/cjs/src/index.js
+@@ -236,13 +236,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , closed = null
+       , prepare = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          // The connection is reused after this; the transaction must not follow.
++          closed = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -290,6 +297,9 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        if (closed)
++          return q.reject(closed)
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fd1793e48cf1eca046f8cfb03a2fc5798d8058e6 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..73862e1e0ed5a2a543d7500606d9dd8a811f5921 100644
 --- a/src/connection.js
 +++ b/src/connection.js
 @@ -154,6 +154,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -109,3 +209,53 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fd1793e48cf1eca046f8cfb03a2fc579
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -561,7 +573,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+       if (needsTypes) {
+         initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        return fetchArrayTypes().catch(e => {
++          // A lost connection already failed the waiting query; types are
++          // fetched again on reconnect.
++          if (e.name === 'PostgresError')
++            throw e
++        })
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+diff --git a/src/index.js b/src/index.js
+index c7fba3dace20173f4cb13f3f138bb6d213b43683..24145f625286e3c992a71ea7e18671a1e3016776 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -236,13 +236,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , closed = null
+       , prepare = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          // The connection is reused after this; the transaction must not follow.
++          closed = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -290,6 +297,9 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        if (closed)
++          return q.reject(closed)
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
