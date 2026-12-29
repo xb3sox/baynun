@@ -81,6 +81,7 @@ beforeEach(() => {
       .mocked(respondToCaller)
       .mock.calls.some(([, , text]) => text === "agent"),
     assignedUserId: "user_9",
+    isAfterHours: false,
   }));
 });
 

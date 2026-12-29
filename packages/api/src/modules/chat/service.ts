@@ -71,6 +71,7 @@ import {
 } from "../escalation/helpdesk-service";
 import {
   customerLocale,
+  OUT_OF_HOURS_REASON,
   outOfHoursText,
   storeEscalationNotice,
   teammateWillReplyText,
@@ -1805,7 +1806,7 @@ async function runGroundedChatTurn(
             workspaceId: input.workspaceId,
             conversationId: convId,
             channel: input.channel,
-            reason: "out_of_hours",
+            reason: OUT_OF_HOURS_REASON,
           });
         }
         return saved;
