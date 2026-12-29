@@ -176,6 +176,10 @@ export async function syncMailbox(
     let handled = 0;
     let lastResumeAt: string | null = null;
     for (const change of listed.changes) {
+      if (runtime.signal?.aborted) {
+        cursor = change.resumeAt;
+        break;
+      }
       // The cap only stops between history records (Gmail) or pages
       // (Graph): a stop inside one would replay it forever.
       if (
@@ -266,6 +270,8 @@ export async function verifyGraphNotifications(
  * syncs a batch of mailboxes, oldest attempt first. That is the durable
  * retry: a push is acked before its sync runs, so mail a failed or capped
  * sync left behind is fetched here even if no more mail arrives.
+ *
+ * Replies run on `runtime.schedule`: the worker waits for them before it stops.
  */
 export async function runMailboxMaintenance(
   options: { workspaceId?: string; now?: Date; batchSize?: number } = {},
@@ -281,6 +287,7 @@ export async function runMailboxMaintenance(
   const renewal = await renewMailboxPush(options, runtime);
   let synced = 0;
   for (const { id } of catchUp) {
+    if (runtime.signal?.aborted) break;
     synced += await syncMailbox(id, runtime).catch((error: unknown) => {
       logFailure(error, "Mailbox catch-up sync failed", id);
       return 0;
