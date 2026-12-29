@@ -51,10 +51,15 @@ export default async function WaitlistPage() {
               pending: waitlist.launchPending,
             })}
           </p>
+          {waitlist.isInviteOnly && (
+            <p className="mt-1 max-w-prose text-sm">
+              {t("admin:waitlist.launch.inviteOnly")}
+            </p>
+          )}
         </div>
         <LaunchButton
           batch={Math.min(waitlist.launchPending, WAITLIST_LAUNCH_BATCH_SIZE)}
-          disabled={waitlist.launchPending === 0}
+          disabled={waitlist.launchPending === 0 || waitlist.isInviteOnly}
         />
       </div>
 
