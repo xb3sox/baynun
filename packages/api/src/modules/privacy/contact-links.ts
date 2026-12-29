@@ -168,6 +168,78 @@ export async function lockChatContacts(
   );
 }
 
+/**
+ * Locks a chat to write to it, its contact first (issue #1118). The one lock
+ * order is contact, chat, lead: a merge and an erase lock the contact, then
+ * its chats, so a transaction that locks the chat and then its contact (a
+ * foreign key to it is enough) deadlocks with them. Call it before the
+ * transaction writes anything about the chat; a second call is harmless.
+ *
+ * Waits for a running merge, then follows the chat to the kept contact. The
+ * share lock on the contact lets its other chats go on.
+ *
+ * `beforeUnlinked` runs before a chat with no contact is locked, for a caller
+ * about to link it to a contact others can see: lock that contact there. It
+ * is undone and repeated when the chat got a contact meanwhile.
+ *
+ * Returns whose chat it is, or null when the workspace has no such chat.
+ */
+export async function lockChatAfterContact(
+  tx: AuditTx,
+  input: { workspaceId: string; conversationId: string },
+  beforeUnlinked?: (tx: AuditTx) => Promise<void>,
+): Promise<{ contactId: string | null } | null> {
+  const { workspaceId, conversationId } = input;
+  const chat = (executor: AuditTx) =>
+    executor
+      .select({ contactId: conversation.contactId })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.id, conversationId),
+          eq(conversation.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
+
+  // Ends: a chat is linked once, and moves only when its contact is merged
+  // away or erased, which nobody can do while the contact is locked here.
+  for (;;) {
+    const [seen] = await chat(tx);
+    if (!seen) return null;
+
+    if (seen.contactId) {
+      const [locked] = await tx
+        .select({ id: contact.id })
+        .from(contact)
+        .where(
+          and(
+            eq(contact.id, seen.contactId),
+            eq(contact.workspaceId, workspaceId),
+          ),
+        )
+        .for("key share");
+      // Merged or erased while this waited: read whose chat it is now.
+      if (!locked) continue;
+      const [row] = await chat(tx).for("update");
+      return row ?? null;
+    }
+
+    const contactChanged = new Error("The chat got a contact meanwhile");
+    try {
+      // A savepoint: rolling back to it gives the chat's lock back.
+      return await tx.transaction(async (savepoint) => {
+        await beforeUnlinked?.(savepoint);
+        const [row] = await chat(savepoint).for("update");
+        if (!row || row.contactId) throw contactChanged;
+        return row;
+      });
+    } catch (error) {
+      if (error !== contactChanged) throw error;
+    }
+  }
+}
+
 export async function readChatContacts(
   tx: AuditTx,
   scope: SQL,
