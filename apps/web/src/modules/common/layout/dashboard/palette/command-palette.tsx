@@ -90,7 +90,10 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
     ...automation.queries.macros(organization?.id ?? ""),
     enabled: hasOpened && !!macroTarget,
   });
-  const runMacro = useRunMacro(organization?.id ?? "");
+  const { run: runMacro, isRunning: isMacroRunning } = useRunMacro(
+    organization?.id ?? "",
+    macroTarget ?? "",
+  );
 
   const entries = useMemo(() => {
     const translate = (title: string) =>
@@ -136,11 +139,7 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
   const run = (entry: PaletteEntry) => {
     toggle(false);
     if (!organization || !macroTarget) return;
-    runMacro.mutate({
-      organizationId: organization.id,
-      macroId: entry.id.slice("macro:".length),
-      conversationId: macroTarget,
-    });
+    runMacro(entry.id.slice("macro:".length));
   };
 
   const go = (href: string) => {
@@ -218,6 +217,7 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
                   <PaletteItem
                     key={entry.id}
                     entry={entry}
+                    disabled={isMacroRunning}
                     onSelect={() => run(entry)}
                   />
                 ))}
@@ -240,13 +240,16 @@ export const CommandPalette = ({ menu, organization }: CommandPaletteProps) => {
 
 const PaletteItem = ({
   entry,
+  disabled,
   onSelect,
 }: {
   entry: PaletteEntry;
+  disabled?: boolean;
   onSelect: (href: string) => void;
 }) => (
   <CommandItem
     value={entry.id}
+    disabled={disabled}
     onSelect={() => onSelect(entry.href)}
     className="min-h-11 md:min-h-9"
   >
