@@ -339,6 +339,9 @@ for (const locale of ["ar", "en"] as const) {
         ? "هل يناسبك أن نتصل بك يوم الاثنين؟"
         : "Can we call on Monday?";
     await page.setViewportSize({ width: 375, height: 812 });
+    // While a list still opens, Playwright tries again and scrolls the option
+    // to the middle. A smooth scroll then moves it away under the click (#1222).
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const health = watchPageHealth(page);
     await withWorkspace(page, "outreach", async ({ id, routes }) => {
       const requests: unknown[] = [];
@@ -381,25 +384,24 @@ for (const locale of ["ar", "en"] as const) {
       await page
         .getByLabel(t("missions.fields.goal"), { exact: true })
         .fill(locale === "ar" ? "حجز مكالمة" : "Book a call");
-      await page
-        .getByRole("combobox", {
-          name: t("missions.fields.channel"),
-          exact: true,
-        })
-        .click();
-      await page
-        .getByRole("option", {
-          name: t("missions.fields.channelOptions.telegram"),
-        })
-        .click();
+      const channel = page.getByRole("combobox", {
+        name: t("missions.fields.channel"),
+        exact: true,
+      });
+      const telegram = t("missions.fields.channelOptions.telegram");
+      await channel.click();
+      await page.getByRole("option", { name: telegram }).click();
+      await expect(channel).toContainText(telegram);
       const message = page.getByLabel(t("missions.fields.message"), {
         exact: true,
       });
       await message.fill(greeting);
-      await page
-        .getByRole("combobox", { name: t("missions.fields.segment") })
-        .click();
+      const segments = page.getByRole("combobox", {
+        name: t("missions.fields.segment"),
+      });
+      await segments.click();
       await page.getByRole("option", { name: segment }).click();
+      await expect(segments).toContainText(segment);
       const review = page.getByRole("button", {
         name: t("missions.review.title"),
       });

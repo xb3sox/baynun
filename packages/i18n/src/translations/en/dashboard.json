@@ -2205,6 +2205,7 @@
     "errorWindowClosed": "The 24-hour reply window has closed. Send an approved template instead.",
     "errorMetaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
     "errorOptedOut": "This customer opted out of WhatsApp messages from your business.",
+    "errorEmailUnconfirmed": "This email may have been sent. Check with the customer before sending it again.",
     "errorTemplate": "This template cannot be sent. Check it is approved and every value is filled.",
     "errorLabelConflict": "A label with this name already exists.",
     "errorCannedConflict": "A canned reply with this title already exists. Choose a different title.",
