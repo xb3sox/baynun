@@ -79,6 +79,7 @@ import {
 } from "../integrations/salla/order-reply";
 import { publishedSlugOf } from "../knowledge/help-center";
 import { upsertConversationLead } from "../leads/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
   DEFAULT_RETRIEVAL_LIMIT,
@@ -3686,6 +3687,7 @@ export async function executeConversationEscalation(input: {
   if (isBuiltin) {
     const statusText = await teammateWillReplyText(input.locale);
     await db.transaction(async (tx) => {
+      await lockChatAfterContact(tx, input);
       await transitionConversation(
         {
           workspaceId: input.workspaceId,
@@ -3729,6 +3731,7 @@ export async function executeConversationEscalation(input: {
   const accountId = env.CHATWOOT_ACCOUNT_ID ?? "acct_default";
 
   await db.transaction(async (tx) => {
+    await lockChatAfterContact(tx, input);
     // A helpdesk provider has already mapped its ticket (helpdesk_ticket).
     if (adapter.kind !== "helpdesk") {
       await tx
