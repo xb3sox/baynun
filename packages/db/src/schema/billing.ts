@@ -284,6 +284,8 @@ export const messageCredit = pgTable(
  * limit warns again; rows from before that hold the month alone, and the email
  * that credits ran out ends in `:credits`. The unique
  * key makes each email at most once per period, even when turns race.
+ * The trial-ending email (#1065) claims its trial here too: the period is
+ * `trial:<end of the trial>`, the threshold the days before it (3).
  */
 export const quotaNotice = pgTable(
   "quota_notice",

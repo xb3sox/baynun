@@ -305,3 +305,12 @@ Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the w
 - **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
 - **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
 - **Needs:** email configured. The link uses `URL`, else the address of the request.
+
+## 10. Trial-ending email
+
+The worker (`runTrialEndingLoop`, hourly, issue #1065) emails the owners and admins of a workspace in the last 3 days of its trial: the date and what changes on the Free plan.
+
+- **Who:** verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. The date is in the workspace's time zone.
+- **Once:** each trial is claimed in `quota_notice` (period `trial:<end>`) before the send, so several workers, or a restart, never send it twice. It is tried again only when the mail server refused it for everyone.
+- **Never:** a workspace that pays, canceled or was refunded, one whose trial already ended, and the demo workspace.
+- **Needs:** email configured and `URL` set on the worker. The log line `Trial-ending email pass` counts `sent`, `failed` and `skipped` (nobody to email).
