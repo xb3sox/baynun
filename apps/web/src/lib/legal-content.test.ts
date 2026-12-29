@@ -101,6 +101,21 @@ describe("legal content", () => {
     },
   );
 
+  // What people accept is stored as this date (#1031).
+  it.skipIf(!CURRENT_AGREEMENT).each(config.locales)(
+    "shows the version people accept (%s)",
+    (locale) => {
+      const { slug, version } = CURRENT_AGREEMENT!;
+      const shown = new Intl.DateTimeFormat(
+        locale === "ar" ? "ar-u-nu-latn-ca-gregory" : "en-GB",
+        { dateStyle: "long", timeZone: "UTC" },
+      ).format(new Date(version));
+      expect(read(new URL(`${slug}/${locale}.mdx`, contentDir))).toContain(
+        shown,
+      );
+    },
+  );
+
   it("links the published pages from the footer, and no hidden one", () => {
     const links = footerLinks(published);
     for (const slug of published) {

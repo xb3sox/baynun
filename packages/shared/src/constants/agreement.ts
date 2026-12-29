@@ -6,7 +6,11 @@ export interface Agreement {
 }
 
 /**
- * The agreement a person accepts before their first workspace (#1031). `null`
- * until the owner approves the text (#118): nothing is asked or refused.
+ * The agreement a person accepts before their first workspace (#1031). The
+ * version is the date on its page: a new text gets a new date in both. `null`
+ * turns it off: nothing is asked or refused.
  */
-export const CURRENT_AGREEMENT: Agreement | null = null;
+export const CURRENT_AGREEMENT: Agreement | null = {
+  version: "2026-12-29",
+  slug: "beta-agreement",
+};

@@ -411,3 +411,31 @@ export const removeDemoBot = async (token: string) =>
       )
       delete from agent where id in (select agent_id from removed)`;
   });
+
+/** Marks a fresh sign-up as verified, without its email. */
+export const verifyUser = async (email: string) =>
+  withSql(async (sql) => {
+    await sql`update "user" set email_verified = true where email = ${email}`;
+  });
+
+export const removeUser = async (email: string) =>
+  withSql(async (sql) => {
+    await sql`delete from "user" where email = ${email}`;
+  });
+
+/** The agreement versions a person accepted (#1031). */
+export const agreementAcceptances = async (email: string) =>
+  withSql(async (sql) => {
+    const rows = await sql<{ version: string }[]>`
+      select version from agreement_acceptance
+      where user_id = (select id from "user" where email = ${email})`;
+    return rows.map(({ version }) => version);
+  });
+
+/** As if the current version were new to this person. */
+export const forgetAgreement = async (email: string) =>
+  withSql(async (sql) => {
+    await sql`
+      delete from agreement_acceptance
+      where user_id = (select id from "user" where email = ${email})`;
+  });
