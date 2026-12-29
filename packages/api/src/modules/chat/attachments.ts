@@ -267,7 +267,7 @@ export async function analyzeImageForVision(
       ? trimmed.slice(0, 500)
       : `[Image attachment: ${input.filename} (${input.mimeType}, ${input.sizeBytes} bytes)]`;
   } catch (error) {
-    await reportModelFailure(error, aiConfig.chatModel);
+    await reportModelFailure(error, { model: aiConfig.chatModel });
     logger.warn(
       { error: error instanceof Error ? error.message : String(error) },
       "Vision image summary fell back to metadata description",

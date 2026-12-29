@@ -33,7 +33,7 @@ export const reportOutage = async (
 ): Promise<void> => {
   if (wasReportedAsOutage(error)) return;
   markReported(error);
-  markReported(rethrownAs);
+  rethrownAs?.forEach(markReported);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>((resolve) => {
@@ -60,6 +60,6 @@ interface OutageDetails {
   code?: string;
   /** The HTTP or SMTP status. */
   statusCode?: number;
-  /** The error the caller throws instead; not sent. */
-  rethrownAs?: Error;
+  /** Errors the caller may throw instead; not sent. */
+  rethrownAs?: readonly unknown[];
 }

@@ -1,4 +1,4 @@
-import { APICallError } from "ai";
+import { APICallError, RetryError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { gunzipSync } from "node:zlib";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendEmail, sendRawEmail } from "@workspace/email/server";
 import { flush } from "@workspace/monitoring-web/server";
 
+import { reportModelFailure } from "../modules/ai/outage";
 import { createVercelModelGateway } from "../modules/chat/model-gateway";
 import { createOpenAIEmbeddingProvider } from "../modules/knowledge/embeddings";
 import { onError } from "../utils/on-error";
@@ -196,7 +197,15 @@ describe("outage reports", () => {
     expect(report).toContain('"provider":"anthropic"');
   });
 
-  it("sends none when the visitor leaves", async () => {
+  // Next.js aborts a request with its own error, or with the socket's.
+  it.each([
+    ["a plain abort", undefined],
+    [
+      "a closed response",
+      Object.assign(new Error("closed"), { name: "ResponseAborted" }),
+    ],
+    ["a broken socket", new Error("ECONNRESET")],
+  ])("sends none when the visitor leaves with %s", async (_name, reason) => {
     const left = new AbortController();
     const gateway = createVercelModelGateway(() => stalledModel());
     const output = await gateway.streamText({
@@ -204,10 +213,29 @@ describe("outage reports", () => {
       abortSignal: left.signal,
     });
     const body = output.toUIMessageStreamResponse().text();
-    left.abort();
+    left.abort(reason);
     await body;
 
     expect(reports).toHaveLength(0);
+
+    // A whole-text call rejects with the reason itself.
+    await reportModelFailure(reason ?? new Error("stopped"), {
+      callerSignal: left.signal,
+    });
+    expect(reports).toHaveLength(0);
+  });
+
+  it("sends one for a call that failed after retries, thrown on", async () => {
+    const failed = new RetryError({
+      message: `Failed after 3 attempts for ${NAME}`,
+      reason: "maxRetriesExceeded",
+      errors: [providerDown(503), providerDown(503)],
+    });
+    await reportModelFailure(failed, { model: turn.model });
+    await onError(failed);
+    await flush(5000);
+
+    expect(onlyReport()).toContain('"statusCode":503');
   });
 
   it("sends one for a short text the model fails", async () => {

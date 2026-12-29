@@ -7,13 +7,14 @@ import { parseChatModelId } from "./model-id";
 /**
  * Reports a model call that finally failed to error tracking (#1071). Left
  * out: a call the caller stopped (the visitor left) and an answer that did
- * not fit the asked format. `rethrownAs` is the error thrown in its place.
+ * not fit the asked format.
  */
 export async function reportModelFailure(
   error: unknown,
-  model?: string,
-  rethrownAs?: Error,
+  { model, callerSignal, rethrownAs }: ModelFailureOptions = {},
 ): Promise<void> {
+  // The signal decides: its reason can be any error, e.g. the socket's.
+  if (callerSignal?.aborted) return;
   const cause = RetryError.isInstance(error) ? error.lastError : error;
   if (cause instanceof Error && cause.name === "AbortError") return;
   if (NoObjectGeneratedError.isInstance(cause)) return;
@@ -23,6 +24,14 @@ export async function reportModelFailure(
     ...(APICallError.isInstance(cause) && cause.statusCode !== undefined
       ? { statusCode: cause.statusCode }
       : {}),
-    ...(rethrownAs ? { rethrownAs } : {}),
+    rethrownAs: [error, rethrownAs],
   });
+}
+
+interface ModelFailureOptions {
+  model?: string;
+  /** Aborted when the caller stopped the call, not on a time limit. */
+  callerSignal?: AbortSignal;
+  /** The error thrown in its place. */
+  rethrownAs?: Error;
 }

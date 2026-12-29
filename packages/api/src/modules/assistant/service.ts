@@ -197,7 +197,11 @@ export async function askOwnerAssistant(
       code: "assistant.failed",
       message: "The assistant could not answer. Please try again.",
     });
-    await reportModelFailure(error, modelName, failure);
+    await reportModelFailure(error, {
+      model: modelName,
+      callerSignal: input.signal,
+      rethrownAs: failure,
+    });
     throw failure;
   }
 }

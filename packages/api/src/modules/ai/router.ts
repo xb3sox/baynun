@@ -191,7 +191,10 @@ export const aiRouter = new Hono().post(
       abortSignal: c.req.raw.signal,
       onError: async ({ error }) => {
         logger.warn(safeErrorSummary(error), "Assistant chat failed");
-        await reportModelFailure(error, modelName);
+        await reportModelFailure(error, {
+          model: modelName,
+          callerSignal: c.req.raw.signal,
+        });
       },
       onFinish: async ({ usage }) => {
         const promptTokens = usage.inputTokens ?? 0;

@@ -177,7 +177,10 @@ export function createOpenAIEmbeddingProvider(
           error instanceof Error ? error.message : "Embedding request failed",
           embeddingOutage(error),
         );
-        const report = reportModelFailure(error, model, failure);
+        const report = reportModelFailure(error, {
+          model,
+          rethrownAs: failure,
+        });
         // A call with a deadline is part of a chat turn, which goes on.
         if (parsed.timeoutMs === undefined) await report;
         throw failure;

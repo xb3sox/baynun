@@ -40,7 +40,7 @@ export const generateRerankText: LlmRerankGenerate = async (request) => {
     maxOutputTokens: request.maxOutputTokens,
   }).catch((error: unknown) => {
     // Not waited for: the search goes on without the new order.
-    void reportModelFailure(error, request.model);
+    void reportModelFailure(error, { model: request.model });
     throw error;
   });
   return {

@@ -966,12 +966,14 @@ export function createVercelModelGateway(
       const reportedModels = new Set<string>();
       let outageReports: Promise<void> = Promise.resolve();
       const reportFailure = (failedModel: string, error: unknown) => {
+        // The visitor left: whatever the stream ends with is no outage.
+        if (abortSignal.aborted && !timedOut) return;
         if (reportedModels.has(failedModel)) return;
         reportedModels.add(failedModel);
         const earlier = outageReports;
-        outageReports = reportModelFailure(error, failedModel).then(
-          () => earlier,
-        );
+        outageReports = reportModelFailure(error, {
+          model: failedModel,
+        }).then(() => earlier);
       };
       const fallbackModel = input.fallbackModel;
       const primaryModel = resolveModel(parsed.model);
@@ -1388,7 +1390,7 @@ export function createVercelModelGateway(
           { error, model: parsed.model },
           "Text generation did not complete",
         );
-        await reportModelFailure(error, parsed.model);
+        await reportModelFailure(error, { model: parsed.model });
         return {
           text: null,
           usage: usageOf(
@@ -1630,7 +1632,7 @@ export async function rewriteMultiTurnQuery(input: {
         : res.text.trim() || input.latestQuery;
   } catch (error) {
     // Not waited for: the turn goes on. Its short time limit is no outage.
-    if (!timeout.aborted) void reportModelFailure(error, modelName);
+    if (!timeout.aborted) void reportModelFailure(error, { model: modelName });
     // Timed out or failed: the provider may still bill the prompt.
     usage = {
       status: timeout.aborted ? "aborted" : "errored",

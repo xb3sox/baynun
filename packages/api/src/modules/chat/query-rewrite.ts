@@ -421,7 +421,7 @@ export async function rewriteFirstTurnQuery(input: {
     // Timed out or failed: the original query; the prompt may be billed.
     usageStatus = timeout.aborted ? "aborted" : "errored";
     // Not waited for: the turn goes on. Its short time limit is no outage.
-    if (!timeout.aborted) void reportModelFailure(error, model);
+    if (!timeout.aborted) void reportModelFailure(error, { model });
     result = {
       queries: [query],
       status: usageStatus,
