@@ -95,7 +95,11 @@ measured against.
   data: erase and retention leave it, and it is not in the export.
 - AI usage events (`ai_cost_event`) hold model, tokens and cost only. They
   outlive the agent, without its id.
-- Both go with the workspace.
+- Its charged WhatsApp template messages leave one `deleted_template_send`
+  row per UTC month and template category: workspace, month, category, count
+  (issue #1101). No text, template name, number, contact or conversation id,
+  so the same rules apply.
+- All of these go with the workspace.
 
 ### Phone calls (issues #526, #529)
 
