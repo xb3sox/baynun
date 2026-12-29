@@ -27,6 +27,9 @@ export function customerLocale(input: {
     : (input.agentLanguage ?? input.requestLocale);
 }
 
+/** Why a chat or call outside business hours went to staff. */
+export const OUT_OF_HOURS_REASON = "out_of_hours";
+
 /** The built-in reply outside business hours. */
 export async function outOfHoursText(locale?: string): Promise<string> {
   const { t } = await getTranslation({ locale, ns: "common" });
