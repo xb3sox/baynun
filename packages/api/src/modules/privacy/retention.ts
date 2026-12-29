@@ -181,6 +181,8 @@ function quietConversation(chat: typeof conversation, now: Date): SQL {
         .from(messageAttachment)
         .where(
           and(
+            // The index starts with the workspace.
+            eq(messageAttachment.workspaceId, chat.workspaceId),
             eq(messageAttachment.conversationId, chat.id),
             gte(messageAttachment.createdAt, cutoff),
           ),
