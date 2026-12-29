@@ -197,6 +197,23 @@ describe("outage reports", () => {
     expect(report).toContain('"provider":"anthropic"');
   });
 
+  it("sends one for each model when the fallback fails too", async () => {
+    const gateway = createVercelModelGateway((name) =>
+      failingModel(providerDown(name === turn.model ? 401 : 503)),
+    );
+    const output = await gateway.streamText({
+      ...turn,
+      fallbackModel: "gpt-test",
+    });
+    await output.toUIMessageStreamResponse().text();
+
+    expect(reports).toHaveLength(2);
+    const sent = reports.join("\n");
+    expect(sent).toMatch(/"provider":"anthropic","statusCode":401/);
+    expect(sent).toMatch(/"provider":"openai","statusCode":503/);
+    expect(sent).not.toMatch(PRIVATE);
+  });
+
   // Next.js aborts a request with its own error, or with the socket's.
   it.each([
     ["a plain abort", undefined],

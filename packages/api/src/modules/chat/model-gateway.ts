@@ -961,6 +961,8 @@ export function createVercelModelGateway(
       let firstChunkMs: number | undefined;
       // The model that answers: the fallback's once the primary failed.
       let answeredModel = parsed.model;
+      // The model being called: a failure is its own, also before any answer.
+      let calledModel = parsed.model;
       // Failed models of this turn, each reported once (#1071): the SDK
       // retries a call, and one failure can end more than one stream.
       const reportedModels = new Set<string>();
@@ -988,9 +990,11 @@ export function createVercelModelGateway(
                   "Chat model failed: the fallback model answers",
                 );
                 reportFailure(parsed.model, error);
+                calledModel = fallbackModel;
               },
               (usedFallback) => {
                 answeredModel = usedFallback ? fallbackModel : parsed.model;
+                calledModel = answeredModel;
               },
             )
           : primaryModel;
@@ -1023,6 +1027,7 @@ export function createVercelModelGateway(
               // The fallback's own report follows when the agent's model
               // streams.
               answeredModel = usedCheap ? cascadeModel : parsed.model;
+              calledModel = answeredModel;
             },
             onCheapFailed: (error) => reportFailure(cascadeModel, error),
             // The cheap call sends no parts: the agent's model gets a
@@ -1058,7 +1063,7 @@ export function createVercelModelGateway(
           "Chat generation hit the turn deadline",
         );
         reportFailure(
-          answeredModel,
+          calledModel,
           new DOMException("The model stopped responding", "TimeoutError"),
         );
         timeoutWrite = Promise.resolve()
@@ -1273,7 +1278,7 @@ export function createVercelModelGateway(
         onError: ({ error }) => {
           failure.failed = true;
           logger.warn({ error }, "Chat generation failed");
-          reportFailure(answeredModel, error);
+          reportFailure(calledModel, error);
           void settleIncomplete("errored");
         },
       });
@@ -1291,7 +1296,7 @@ export function createVercelModelGateway(
           stream,
           {
             onError: (error) => {
-              reportFailure(answeredModel, error);
+              reportFailure(calledModel, error);
               void settleIncomplete("errored");
             },
             onAbort: () => {
