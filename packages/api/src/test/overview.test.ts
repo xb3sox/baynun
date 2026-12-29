@@ -384,6 +384,28 @@ describe("Issue #89: workspace overview", () => {
     expect(services(after.todayAppointments)).toEqual(["Confirmed today"]);
   }, 60_000);
 
+  it("compares with an earlier period only while its chats are kept (#1177)", async () => {
+    const workspaceId = await createOrg(owner, `overview-r-${RUN_ID}`);
+    const now = new Date("2030-06-15T12:00:00.000Z");
+    const comparable = async (days: 7 | 30 | 90) =>
+      (await getWorkspaceOverview(workspaceId, days, now)).previousTotals !==
+      null;
+
+    // New workspaces keep chats 90 days: the 90 days before are deleted.
+    expect(await comparable(90)).toBe(false);
+    expect(await comparable(30)).toBe(true);
+    expect(await comparable(7)).toBe(true);
+
+    // 180 days reach the first day of the earlier period; null keeps all.
+    for (const conversationRetentionDays of [180, 365, null]) {
+      await db
+        .update(organization)
+        .set({ conversationRetentionDays })
+        .where(eq(organization.id, workspaceId));
+      expect(await comparable(90)).toBe(true);
+    }
+  }, 60_000);
+
   it("counts each number from its table within whole UTC days", async () => {
     const workspaceId = await createOrg(owner, `overview-c-${RUN_ID}`);
     const now = new Date("2030-06-15T12:00:00.000Z");
