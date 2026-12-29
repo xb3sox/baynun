@@ -28,7 +28,7 @@ import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
-import { agentModelsSchema, answeringModel } from "../lib/agent-models";
+import { agentModelsQuery, answeringModel } from "../lib/agent-models";
 import { toApiError } from "../lib/api-error";
 import { LanguageField } from "./language-field";
 import { ModelField } from "./model-field";
@@ -62,15 +62,8 @@ export function AgentSettingsSheet({
 
   const [open, setOpen] = useState(false);
   const modelsQuery = useQuery({
-    queryKey: ["agent-models", orgId],
+    ...agentModelsQuery(orgId),
     enabled: open && !!orgId,
-    queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/models`, {
-        credentials: "include",
-      });
-      if (!res.ok) throw await toApiError(res);
-      return agentModelsSchema.parse(await res.json());
-    },
   });
   // The draft's effective model: the stored one, or the plan default when
   // the stored one is off the plan or catalog.
@@ -130,7 +123,14 @@ export function AgentSettingsSheet({
     // questions that are still at a default; edited ones are kept.
     if (nextLanguage !== snapshot.language) body.language = nextLanguage;
     if (replyStyle !== snapshot.replyStyle) body.replyStyle = replyStyle;
-    if (model && model !== savedModel) body.modelName = model;
+    // Compared with the stored model, so that saving also replaces a model
+    // that is no longer offered (#1168).
+    const isStoredReplaced =
+      !!modelsQuery.data &&
+      answeringModel(storedModel, modelsQuery.data).replaced;
+    if (model && (model !== savedModel || isStoredReplaced)) {
+      body.modelName = model;
+    }
 
     if (Object.keys(body).length === 0) {
       setOpen(false);
@@ -252,6 +252,7 @@ export function AgentSettingsSheet({
               catalog={modelsQuery.data}
               hasError={modelsQuery.isError}
               liveModel={liveModel}
+              draftModel={storedModel}
               isPublished={!!agent.agent.currentReleaseId}
               value={model}
               onChange={setPickedModel}
