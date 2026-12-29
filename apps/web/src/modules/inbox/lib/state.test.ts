@@ -108,6 +108,15 @@ describe("inbox state rules", () => {
     );
   });
 
+  it("never asks to try an email again that may have been sent (#1093)", () => {
+    expect(
+      errorKeyFor({ status: 502, code: "email.delivery_unconfirmed" }),
+    ).toBe("errorEmailUnconfirmed");
+    expect(errorKeyFor({ status: 502, code: "email.send_failed" })).toBe(
+      "errorGeneric",
+    );
+  });
+
   it("sends staff to Chatwoot for Chatwoot conversations", () => {
     // Chatwoot hands them to a person; a reply here has no way out.
     expect(actionsFor("active", "chatwoot")).toEqual({
