@@ -83,7 +83,13 @@ const foundingSpan = (
 const atFoundingPrice = (priced: ReturnType<typeof pricedVariant>) =>
   priced && { ...priced, cost: foundingPrice(priced.cost) };
 
-/** What a store pays for `variantId` at the moment `at`. */
+/**
+ * What a store pays for `variantId` at the moment `at`.
+ *
+ * Known limits of this internal figure: a list-price period overlapping a new
+ * seat, and a re-subscription at list price while the seat still runs, both
+ * count at the founding price until that period or seat ends.
+ */
 export const paidVariant = (
   variantId: string,
   period: FoundingPeriod,
