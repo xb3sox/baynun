@@ -593,6 +593,44 @@ describe("Issue #512: owner assistant", () => {
     expect(qa?.status).toBe("open");
   });
 
+  it("compares with an earlier period only while its chats are kept (#1206)", async () => {
+    // New workspaces keep chats 90 days: the 90 days before are deleted.
+    const { workspaceId } = await createBareWorkspace("retention");
+    const fake = scriptedModel([
+      {
+        calls: [90, 30, 7].map((days) => ({
+          toolName: "workspace_summary",
+          args: { days },
+        })),
+      },
+      { text: "Done." },
+    ]);
+    await askOwnerAssistant(
+      {
+        workspaceId,
+        locale: "en",
+        messages: [{ role: "user", content: "Compare the last 90 days" }],
+        now: NOW,
+      },
+      { model: fake.model, modelName: MODEL },
+    );
+
+    const results = (
+      fake.prompts[1] as {
+        role: string;
+        content: { output: { value: { previous: object | null } } }[];
+      }[]
+    )
+      .filter((entry) => entry.role === "tool")
+      .flatMap((entry) => entry.content)
+      .map((part) => part.output.value.previous);
+    expect(results).toEqual([
+      null,
+      expect.objectContaining({ conversations: 0 }),
+      expect.objectContaining({ conversations: 0 }),
+    ]);
+  });
+
   it("refuses over the AI spend cap without calling the model", async () => {
     await db
       .insert(workspaceAbuseConfig)

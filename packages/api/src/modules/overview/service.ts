@@ -511,20 +511,29 @@ export async function listAnalyzedConversations(
 }
 
 /**
- * The numbers of the equal window before, or null when the workspace deletes
- * chats that old (#1177): a count of what is left is not a comparison.
+ * Whether the workspace still keeps the chats that started at `from`. A count
+ * of what is left of an older window is not a comparison (#1177).
  */
+export async function areChatsKeptSince(
+  workspaceId: string,
+  from: Date,
+  now: Date,
+) {
+  const retentionDays = await getConversationRetentionDays(workspaceId);
+  return (
+    retentionDays === null ||
+    from.getTime() >= now.getTime() - retentionDays * DAY_MS
+  );
+}
+
+/** The numbers of the equal window before, or null when not all are kept. */
 async function getPreviousNumbers(
   workspaceId: string,
   { previousFrom, from }: ReturnType<typeof periodWindow>,
   now: Date,
   agentId?: string,
 ) {
-  const retentionDays = await getConversationRetentionDays(workspaceId);
-  const isKept =
-    retentionDays === null ||
-    previousFrom.getTime() >= now.getTime() - retentionDays * DAY_MS;
-  return isKept
+  return (await areChatsKeptSince(workspaceId, previousFrom, now))
     ? getPeriodNumbers(workspaceId, previousFrom, from, agentId)
     : null;
 }
