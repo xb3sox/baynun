@@ -29,7 +29,10 @@ test("the waitlist keeps its Invite button and status badge whole", async ({
       for (const width of [390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(localized(pathsConfig.admin.waitlist.index, locale));
-        const table = page.getByTestId("waitlist-table");
+        // React streaming briefly keeps a hidden copy of the page (#S:n).
+        const table = page
+          .getByTestId("waitlist-table")
+          .filter({ visible: true });
         for (const state of ["confirmed", "invited"]) {
           const row = table
             .getByRole("row")

@@ -41,7 +41,7 @@ import { resolveTimeZone } from "@workspace/shared/utils";
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { getSlaReport } from "../inbox/sla";
-import { getConversationRetentionDays } from "../privacy/retention";
+import { getChatsKeptFrom } from "../privacy/retention";
 import { zonedDay } from "./performance";
 
 /**
@@ -519,11 +519,8 @@ export async function areChatsKeptSince(
   from: Date,
   now: Date,
 ) {
-  const retentionDays = await getConversationRetentionDays(workspaceId);
-  return (
-    retentionDays === null ||
-    from.getTime() >= now.getTime() - retentionDays * DAY_MS
-  );
+  const keptFrom = await getChatsKeptFrom(workspaceId, now);
+  return keptFrom === null || from >= keptFrom;
 }
 
 /** The numbers of the equal window before, or null when not all are kept. */

@@ -200,6 +200,7 @@ export type InboxErrorKey =
   | "errorTranslationUnavailable"
   | "errorSpendCap"
   | "errorQuota"
+  | "errorEmailUnconfirmed"
   | TicketErrorKey
   | "errorGeneric";
 
@@ -269,6 +270,9 @@ export function errorKeyFor(error: {
     return "errorMetaWindowClosed";
   }
   if (error.code === "whatsapp.contact_opted_out") return "errorOptedOut";
+  if (error.code === "email.delivery_unconfirmed") {
+    return "errorEmailUnconfirmed";
+  }
   if (error.code === "label.name_conflict") return "errorLabelConflict";
   if (error.code === "canned_response.title_conflict") {
     return "errorCannedConflict";
@@ -349,7 +353,7 @@ export const TELEGRAM_THREAD: DeliveryThreadInfo = {
   optedOut: false,
 };
 
-/** Email has no reply window either: a failed staff email can be re-sent. */
+/** Email has no reply window either: a failed email can be re-sent. */
 export const EMAIL_THREAD: DeliveryThreadInfo = {
   windowOpen: true,
   optedOut: false,
@@ -494,7 +498,7 @@ export type EmailFailureReasonKey =
   | (typeof EMAIL_FAILURE_REASONS)[keyof typeof EMAIL_FAILURE_REASONS]
   | "generic";
 
-/** Translation key (under `inbox.failure.email.reasons`) for a staff email. */
+/** Translation key (under `inbox.failure.email.reasons`) for an email reply. */
 export function emailFailureReasonKey(
   code: string | null | undefined,
 ): EmailFailureReasonKey {

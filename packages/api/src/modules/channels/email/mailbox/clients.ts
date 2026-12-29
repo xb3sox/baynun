@@ -34,6 +34,8 @@ export interface MailboxRuntime {
   ) => MailboxMailClient;
   /** Runs post-ack work (fetching mail, AI turns). */
   schedule?: (task: () => Promise<void>) => void;
+  /** Once aborted (worker shutdown), no further email is taken in. */
+  signal?: AbortSignal;
   send?: EmailSender;
 }
 
