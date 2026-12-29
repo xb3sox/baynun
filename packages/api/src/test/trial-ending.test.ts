@@ -13,6 +13,7 @@ import {
   vi,
 } from "vitest";
 
+import { config } from "@workspace/billing";
 import { eq, inArray } from "@workspace/db";
 import {
   customer,
@@ -122,14 +123,21 @@ const subscribe = async (
 const buy = async (
   workspaceId: string,
   status: (typeof order.$inferInsert)["status"],
+  variantId = "starter-monthly",
 ) =>
   db.insert(order).values({
     customerId: await addCustomer(workspaceId),
     externalId: `order-${workspaceId}`,
-    variantId: "starter-monthly",
+    variantId,
     status,
     store: "test",
   });
+
+const moveEnd = (workspaceId: string, trialEndsAt: Date) =>
+  db
+    .update(organization)
+    .set({ trialEndsAt })
+    .where(eq(organization.id, workspaceId));
 
 /** What nodemailer throws when the server answers with an error. */
 const refused = () =>
@@ -278,6 +286,57 @@ describe("trial-ending email (#1065)", () => {
       (await pass({ send: failWith(new Error("socket timeout")) })).failed,
     ).toBe(1);
     expect(await pass()).toEqual({ sent: 0, skipped: 0, failed: 0 });
+  });
+
+  it("still reminds an owner who bought only extra AI credits", async () => {
+    for (const { id: pack } of config.topUpPacks) {
+      await buy((await workspace()).id, "succeeded", pack);
+      await buy((await workspace()).id, "refunded", pack);
+    }
+    expect((await pass()).sent).toBe(config.topUpPacks.length * 2);
+  });
+
+  it("sends no second email when the end moves inside the last days", async () => {
+    const { id } = await workspace();
+    await pass();
+    for (const shift of [HOUR, -HOUR, 9 * HOUR]) {
+      await moveEnd(id, new Date(ENDS.getTime() + shift));
+      await pass({ now: new Date(NOW.getTime() + HOUR) });
+    }
+    expect(sent).toHaveLength(1);
+  });
+
+  it("reminds again when the trial was extended and nears its new end", async () => {
+    const { id } = await workspace();
+    await pass();
+    const end = new Date(NOW.getTime() + 10 * DAY);
+    await moveEnd(id, end);
+    await pass({ now: new Date(NOW.getTime() + DAY) });
+    expect(sent).toHaveLength(1);
+
+    const near = new Date(end.getTime() - 2 * DAY);
+    await Promise.all([pass({ now: near }), pass({ now: near })]);
+    await pass({ now: new Date(near.getTime() + HOUR) });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("tries only the refused address again, not the other owner's", async () => {
+    const { id, email } = await workspace();
+    const second = await addMember(id);
+    const refuseSecond = async (mail: TrialEndingEmail) => {
+      if (mail.to === second) throw refused();
+      sent.push(mail);
+    };
+    expect(await pass({ send: refuseSecond })).toMatchObject({
+      sent: 1,
+      failed: 1,
+    });
+    await pass({ send: refuseSecond });
+    expect(sent.map(({ to }) => to)).toEqual([email]);
+
+    await Promise.all([pass(), pass()]);
+    await pass();
+    expect(sent.map(({ to }) => to)).toEqual([email, second]);
   });
 
   it("claims nothing while email is not set up", async () => {
