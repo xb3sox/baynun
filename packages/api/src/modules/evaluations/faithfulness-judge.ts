@@ -1,3 +1,4 @@
+import { normalizeArabicText } from "./arabic-text";
 import { lexicalSupport } from "./golden-arabic";
 import { analyzeCitations } from "./ragas-evaluator";
 
@@ -27,6 +28,8 @@ export interface ClaimVerifier {
   verify(input: {
     claim: string;
     sources: string[];
+    /** The whole answer: shows what the claim is about, never evidence. */
+    answer?: string;
   }): Promise<{ supported: boolean }>;
 }
 
@@ -75,6 +78,32 @@ const TRAILING_CITATIONS = /([.!?؟;؛،])((?:\[\d+\])+)/g;
 const CLAIM_BOUNDARY =
   /(?<=[.!?؟;؛،])(?<!\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e)\.)(?=\s|$)|\n+/;
 
+/**
+ * An answer to a yes/no question says nothing a source could state: it is
+ * not a claim of its own (#1175). Written as `wordsOf` returns them.
+ */
+const BARE_ANSWERS = new Set([
+  "yes",
+  "no",
+  "نعم",
+  "لا",
+  "ايه",
+  "اي",
+  "ايوه",
+  "ايوا",
+  "اجل",
+  "كلا",
+]);
+
+/** Fewer words than this can be found in a source by chance. */
+const MIN_VERBATIM_WORDS = 3;
+/** Next to a quoted part, these can turn its meaning around. */
+const QUALIFIERS = new Set(
+  "not no never without unless except only if when after before over under above below لا ليس ليست لم لن ما غير بدون الا اذا لو فقط عند بعد قبل فوق تحت التي الذي اللي".split(
+    " ",
+  ),
+);
+
 /** Splits an answer into claims, each with the citation numbers it carries. */
 export function splitClaims(answer: string): Claim[] {
   const body = answer
@@ -89,6 +118,7 @@ export function splitClaims(answer: string): Claim[] {
       .replace(/[.!?؟;؛,،\s]+$/u, "")
       .replace(/\s+/g, " ")
       .trim();
+    if (isBareAnswer(text)) continue;
     const previous = claims.at(-1);
     if (text) claims.push({ text, citations: unique(citations) });
     else if (previous && citations.length > 0) {
@@ -125,8 +155,12 @@ export async function judgeAnswerFaithfulness(
       const { supported } = await verifier.verify({
         claim: claim.text,
         sources,
+        answer: input.answer,
       });
-      return { ...claim, supported };
+      return {
+        ...claim,
+        supported: supported || isWordForWord(claim.text, sources),
+      };
     }),
   );
   const unsupportedClaims = claims.filter((c) => !c.supported).length;
@@ -138,14 +172,72 @@ export async function judgeAnswerFaithfulness(
   };
 }
 
-/** Offline verifier: lexical overlap of the claim with its sources (Arabic aware). */
+function isBareAnswer(text: string): boolean {
+  const words = wordsOf(text);
+  return words.length === 1 && BARE_ANSWERS.has(words[0]!);
+}
+
+/** Words and numbers as compared: one spelling, Western digits. */
+function wordsOf(text: string): string[] {
+  return (
+    normalizeArabicText(text.replace(/اً|ًا/g, "")).match(
+      /\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{N}]+/gu,
+    ) ?? []
+  );
+}
+
+/**
+ * Whether one clause of a source holds the claim word for word (a leading
+ * Arabic "and" aside). A judge that calls such a claim unsupported is wrong
+ * (#1175). A part of a clause counts only while the rest cannot change its
+ * meaning ("delivery is free" of "delivery is free over 299 SAR").
+ */
+function isWordForWord(claim: string, sources: string[]): boolean {
+  const words = wordsOf(claim);
+  if (words.length < MIN_VERBATIM_WORDS) return false;
+  const [first = "", ...rest] = words;
+  const spellings = first.startsWith("و")
+    ? [words, [first.slice(1), ...rest]]
+    : [words];
+  return sources
+    .flatMap((source) => source.split(CLAIM_BOUNDARY))
+    .map(wordsOf)
+    .some((clause) =>
+      spellings.some((spelling) =>
+        clause.some((_, at) => {
+          const end = at + spelling.length;
+          return (
+            spelling.every((word, i) => clause[at + i] === word) &&
+            ![...clause.slice(0, at), ...clause.slice(end)].some((word) =>
+              QUALIFIERS.has(word),
+            )
+          );
+        }),
+      ),
+    );
+}
+
+/** Whether the sources hold every number of the claim. */
+function hasItsNumbers(claim: string, sources: string[]): boolean {
+  const known = new Set(sources.flatMap(wordsOf));
+  return wordsOf(claim)
+    .filter((word) => /\p{N}/u.test(word))
+    .every((number) => known.has(number));
+}
+
+/**
+ * Offline verifier: lexical overlap of the claim with its sources (Arabic
+ * aware). A number no source has is invented, however much else overlaps.
+ */
 export function createLexicalClaimVerifier(
   threshold = CLAIM_LEXICAL_THRESHOLD,
 ): ClaimVerifier {
   return {
     async verify({ claim, sources }) {
       return {
-        supported: lexicalSupport(claim, sources.join(" ")) >= threshold,
+        supported:
+          hasItsNumbers(claim, sources) &&
+          lexicalSupport(claim, sources.join(" ")) >= threshold,
       };
     },
   };

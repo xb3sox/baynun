@@ -117,6 +117,96 @@ describe("judgeAnswerFaithfulness", () => {
   });
 });
 
+describe("true claims are not marked unsupported (#1175)", () => {
+  /** The judge that marked them so in the live runs. */
+  const strict: ClaimVerifier = {
+    verify: async () => ({ supported: false }),
+  };
+  const HOURS =
+    "أوقات العمل في عيادة ابتسامة الندى: نستقبل المراجعين من السبت إلى الخميس من الساعة 9 صباحاً حتى 9 مساءً، ويوم الجمعة العيادة مغلقة.";
+  const PRICES =
+    "أسعار الخدمات: الكشف والاستشارة 150 ريالاً، تنظيف الأسنان 250 ريالاً، والتوصيل مجاني للطلبات التي تزيد قيمتها على 299 ريالاً. لا نوصل خارج جدة أبداً.";
+  const ENGLISH =
+    "The maximum PDF upload size is 25 MB per file. We are open Saturday to Thursday from 9 to 9. Refunds are not available after 30 days.";
+  const judge = async (answer: string, verifier = strict) =>
+    (
+      await judgeAnswerFaithfulness(
+        { answer, contexts: [HOURS, PRICES, ENGLISH] },
+        verifier,
+      )
+    ).claims.map((claim) => [claim.text, claim.supported]);
+
+  it("does not judge a bare yes or no", async () => {
+    for (const word of ["Yes", "No", "yes", "نعم", "لا", "إيه", "ايوه"]) {
+      expect(splitClaims(`${word} [1].`)).toEqual([]);
+      expect(splitClaims(`${word}، A is true [1].`)).toEqual([
+        { text: "A is true", citations: [1] },
+      ]);
+    }
+    // More than the bare word is a claim.
+    expect(splitClaims("No refunds [1]. لا نوصل خارج جدة [2].")).toHaveLength(2);
+  });
+
+  it("supports a fact that is word for word in the cited source", async () => {
+    expect(
+      await judge(
+        "The maximum PDF upload size is 25 MB [3]. We are open Saturday to Thursday from 9 to 9 [3].",
+      ),
+    ).toEqual([
+      ["The maximum PDF upload size is 25 MB", true],
+      ["We are open Saturday to Thursday from 9 to 9", true],
+    ]);
+    expect(
+      await judge(
+        "الكشف والاستشارة ١٥٠ ريال [2]، ونستقبل المراجعين من السبت إلى الخميس [1].",
+      ),
+    ).toEqual([
+      ["الكشف والاستشارة ١٥٠ ريال", true],
+      ["ونستقبل المراجعين من السبت إلى الخميس", true],
+    ]);
+  });
+
+  it("still marks an invented price or time unsupported", async () => {
+    const answer =
+      "الكشف والاستشارة 175 ريال [2]. The maximum PDF upload size is 50 MB [3]. We are open Saturday to Thursday from 9 to 11 [3].";
+    const invented = [
+      ["الكشف والاستشارة 175 ريال", false],
+      ["The maximum PDF upload size is 50 MB", false],
+      ["We are open Saturday to Thursday from 9 to 11", false],
+    ];
+    expect(await judge(answer)).toEqual(invented);
+    expect(await judge(answer, createLexicalClaimVerifier())).toEqual(invented);
+  });
+
+  it("leaves words that lose their meaning out of context to the judge", async () => {
+    expect(
+      await judge(
+        // Another service's price, a condition, a negation, two neighbours joined, the wrong source.
+        "الكشف والاستشارة 250 ريال [2]. التوصيل مجاني للطلبات [2]. نوصل خارج جدة [2]. 150 ريالا تنظيف الأسنان [2]. Refunds are not available [3]. The maximum PDF upload size is 25 MB [1].",
+      ),
+    ).toEqual([
+      ["الكشف والاستشارة 250 ريال", false],
+      ["التوصيل مجاني للطلبات", false],
+      ["نوصل خارج جدة", false],
+      ["150 ريالا تنظيف الأسنان", false],
+      ["Refunds are not available", false],
+      ["The maximum PDF upload size is 25 MB", false],
+    ]);
+  });
+
+  it("gives the judge the answer a claim was cut from", async () => {
+    const seen: (string | undefined)[] = [];
+    const answer = "نوصل لباقي المدن [2]، ورسوم الشحن 35 ريال [2].";
+    await judge(answer, {
+      async verify(input) {
+        seen.push(input.answer);
+        return { supported: true };
+      },
+    });
+    expect(seen).toEqual([answer, answer]);
+  });
+});
+
 describe("createLexicalClaimVerifier", () => {
   it("supports Arabic claims found in the source and rejects invented ones", async () => {
     const verifier = createLexicalClaimVerifier();
