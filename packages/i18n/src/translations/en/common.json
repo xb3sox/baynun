@@ -123,7 +123,8 @@
     "banner": "You're offline. Pending requests will retry when you reconnect."
   },
   "agreement": {
-    "accept": "I agree to the <agreement>beta agreement</agreement>."
+    "accept": "I agree to the <agreement>beta agreement</agreement>.",
+    "required": "Tick the box to continue."
   },
   "checkForUpdates": "Check for updates",
   "unverified": "Unverified",
