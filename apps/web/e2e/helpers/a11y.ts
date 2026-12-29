@@ -547,7 +547,10 @@ export const checkRoute = async (
 
   // i18n (#357): an Arabic page shows no Latin UI text beyond the allow-list.
   if (checkLatin && locale === "ar") {
-    const allowed = new Set(ARABIC_LATIN_ALLOWED);
+    const allowed = new Set([
+      ...ARABIC_LATIN_ALLOWED,
+      ...(route.latinNames ?? []),
+    ]);
     const latin = (await findLatinText(page)).filter(
       (word) => !allowed.has(word),
     );

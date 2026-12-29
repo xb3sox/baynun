@@ -855,7 +855,7 @@ function HostedChatSession({
             fields={preChatFields}
             initial={preChatDraft}
             serverErrors={preChatErrors}
-            privacyHref={`/${locale}${pathsConfig.marketing.legal("privacy-policy")}`}
+            privacyHref={`/${locale}${pathsConfig.marketing.docs.article("privacy-and-data")}`}
             onSubmit={submitPreChat}
           />
         ) : (

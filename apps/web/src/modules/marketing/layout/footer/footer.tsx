@@ -1,3 +1,5 @@
+import { CollectionType, getContentItems } from "@workspace/cms";
+
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { ThemeControls } from "~/modules/common/theme";
@@ -12,7 +14,12 @@ export const Footer = async () => {
   const { t } = await getTranslation({
     ns: ["common", "marketing", "billing"],
   });
-  const company = getCompanyIdentity(env, await getLocale());
+  const locale = await getLocale();
+  const company = getCompanyIdentity(env, locale);
+  const publishedLegal = getContentItems({
+    collection: CollectionType.LEGAL,
+    locale,
+  }).items.map(({ slug }) => slug);
   const identifiers = [
     { key: "cr", value: company.crNumber },
     { key: "vat", value: company.vatNumber },
@@ -38,7 +45,7 @@ export const Footer = async () => {
             <ThemeControls />
           </div>
 
-          <FooterNavigation />
+          <FooterNavigation publishedLegal={publishedLegal} />
         </div>
         <div className="mt-10 flex flex-col items-center gap-2 border-t pt-6 sm:items-start">
           <p className="text-muted-foreground text-sm" data-volatile>

@@ -410,7 +410,7 @@ function boot() {
           "a",
           "",
           {
-            href: `${host}/${lang}/legal/privacy-policy`,
+            href: `${host}/${lang}/docs/privacy-and-data`,
             target: "_blank",
             rel: "noopener noreferrer",
           },

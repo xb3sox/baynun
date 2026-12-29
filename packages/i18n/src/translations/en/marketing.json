@@ -356,7 +356,7 @@
     "subProcessors": {
       "title": "Sub-processors",
       "description": "Third parties that process data on our behalf.",
-      "empty": "The list is being prepared and reviewed. Until it is published, contact us with any question.",
+      "empty": "The beta agreement names the companies that process customer data. Contact us with any question.",
       "link": "Sub-processors page",
       "name": "Name",
       "purpose": "Purpose",
