@@ -166,6 +166,9 @@ Kept on purpose:
 
 - Team changes in `audit_event` (`team.*`, #1076) hold the member's user id
   and role, never the email address an invitation went to.
+- A workspace sees a fixed list of fields of its audit log, on the page, in the
+  API and in its export (`audit/log.ts`): never the IP address, user agent,
+  details or who at Baynun acted. Baynun's admins read the full entries.
 - Opt-outs (`whatsapp_opt_out`, `channel_opt_out`, `voice_opt_out`) are not
   kept: they hold only ids and go with the contact. If the person writes
   again they are a new contact without the earlier opt-out.
