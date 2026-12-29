@@ -853,6 +853,59 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(texts).toContain("Left behind");
   });
 
+  it("stops between emails when the worker stops, and the next pass answers the rest once (#1142)", async () => {
+    fixtures.gmailHistory = [
+      { id: "123", messages: ["stop-a"] },
+      { id: "124", messages: ["stop-b"] },
+    ];
+    fixtures.gmailMessages = {
+      "stop-a": { text: "First before the stop" },
+      "stop-b": { text: "Second after the stop" },
+    };
+    const passOnGmail = async (signal?: AbortSignal, onReply?: () => void) => {
+      await db
+        .update(emailMailbox)
+        .set({ updatedAt: new Date(0) })
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      await runMailboxMaintenance(
+        { workspaceId: orgId, batchSize: 1 },
+        {
+          ...runtime,
+          signal,
+          schedule: (task) => {
+            onReply?.();
+            pendingTasks.push(task());
+          },
+        },
+      );
+      await flush();
+    };
+    const answered = () =>
+      fixtures.sent.map(({ mime }) => mimeHeader(mime, "In-Reply-To"));
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "122" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+
+    // The worker is told to stop while the first reply is being written.
+    const stop = new AbortController();
+    await passOnGmail(stop.signal, () => stop.abort());
+    expect(answered()).toEqual([`<stop-a-${RUN_ID}@customer.example>`]);
+    const [held] = await db
+      .select({ syncCursor: emailMailbox.syncCursor })
+      .from(emailMailbox)
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    expect(held?.syncCursor).toBe("123");
+
+    // Gmail lists the first email again: it is not answered twice.
+    await passOnGmail();
+    await passOnGmail();
+    expect(answered()).toEqual([
+      `<stop-a-${RUN_ID}@customer.example>`,
+      `<stop-b-${RUN_ID}@customer.example>`,
+    ]);
+  });
+
   it("still catches up a mailbox whose push renewal keeps failing", async () => {
     // Batch of one: the Gmail mailbox (renewal refused, mail waiting) was
     // attempted longest ago. Renewal must not push it out of the catch-up
