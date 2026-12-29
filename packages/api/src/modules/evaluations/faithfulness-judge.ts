@@ -95,15 +95,6 @@ const BARE_ANSWERS = new Set([
   "كلا",
 ]);
 
-/** Fewer words than this can be found in a source by chance. */
-const MIN_VERBATIM_WORDS = 3;
-/** Next to a quoted part, these can turn its meaning around. */
-const QUALIFIERS = new Set(
-  "not no never without unless except only if when after before over under above below لا ليس ليست لم لن ما غير بدون الا اذا لو فقط عند بعد قبل فوق تحت التي الذي اللي".split(
-    " ",
-  ),
-);
-
 /** Splits an answer into claims, each with the citation numbers it carries. */
 export function splitClaims(answer: string): Claim[] {
   const body = answer
@@ -157,10 +148,7 @@ export async function judgeAnswerFaithfulness(
         sources,
         answer: input.answer,
       });
-      return {
-        ...claim,
-        supported: supported || isWordForWord(claim.text, sources),
-      };
+      return { ...claim, supported };
     }),
   );
   const unsupportedClaims = claims.filter((c) => !c.supported).length;
@@ -177,43 +165,26 @@ function isBareAnswer(text: string): boolean {
   return words.length === 1 && BARE_ANSWERS.has(words[0]!);
 }
 
-/** Words and numbers as compared: one spelling, Western digits. */
+/** Words and numbers as compared: one spelling each. */
 function wordsOf(text: string): string[] {
   return (
-    normalizeArabicText(text.replace(/اً|ًا/g, "")).match(
-      /\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{N}]+/gu,
-    ) ?? []
+    plainNumbers(text).match(/\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{N}]+/gu) ?? []
   );
 }
 
-/**
- * Whether one clause of a source holds the claim word for word (a leading
- * Arabic "and" aside). A judge that calls such a claim unsupported is wrong
- * (#1175). A part of a clause counts only while the rest cannot change its
- * meaning ("delivery is free" of "delivery is free over 299 SAR").
- */
-function isWordForWord(claim: string, sources: string[]): boolean {
-  const words = wordsOf(claim);
-  if (words.length < MIN_VERBATIM_WORDS) return false;
-  const [first = "", ...rest] = words;
-  const spellings = first.startsWith("و")
-    ? [words, [first.slice(1), ...rest]]
-    : [words];
-  return sources
-    .flatMap((source) => source.split(CLAIM_BOUNDARY))
-    .map(wordsOf)
-    .some((clause) =>
-      spellings.some((spelling) =>
-        clause.some((_, at) => {
-          const end = at + spelling.length;
-          return (
-            spelling.every((word, i) => clause[at + i] === word) &&
-            ![...clause.slice(0, at), ...clause.slice(end)].some((word) =>
-              QUALIFIERS.has(word),
-            )
-          );
-        }),
-      ),
+/** One spelling per number: ١٬٢٠٠ and 1,200 are 1200, 09:00 is 9. */
+function plainNumbers(text: string): string {
+  return normalizeArabicText(text)
+    .replace(/(?<=\d)٬(?=\d{3})/g, ",")
+    .replace(/(?<=\d)٫(?=\d)/g, ".")
+    .replace(/\d+(?:[.,:]\d+)*/g, (number) =>
+      (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(number)
+        ? number.replaceAll(",", "")
+        : number
+      )
+        .replace(/^(\d+)\.0+$/, "$1")
+        .replace(/^0(?=\d:)/, "")
+        .replace(/^(\d{1,2}):00$/, "$1"),
     );
 }
 
@@ -237,7 +208,10 @@ export function createLexicalClaimVerifier(
       return {
         supported:
           hasItsNumbers(claim, sources) &&
-          lexicalSupport(claim, sources.join(" ")) >= threshold,
+          lexicalSupport(
+            plainNumbers(claim),
+            plainNumbers(sources.join(" ")),
+          ) >= threshold,
       };
     },
   };

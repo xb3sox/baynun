@@ -232,7 +232,7 @@ describe("claim judge run", () => {
 
   it("lists the claims the judge found no source for", async () => {
     const report = await runClaimJudge({
-      answers: answers.slice(1),
+      answers: answers.slice(0, 1),
       gateway: fakeGateway(() => "UNSUPPORTED"),
       model: "m",
       budget: createEvalBudget(),

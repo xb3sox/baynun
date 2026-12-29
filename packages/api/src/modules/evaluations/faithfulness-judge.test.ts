@@ -147,23 +147,57 @@ describe("true claims are not marked unsupported (#1175)", () => {
     expect(splitClaims("No refunds [1]. لا نوصل خارج جدة [2].")).toHaveLength(2);
   });
 
-  it("supports a fact that is word for word in the cited source", async () => {
+  it("supports offline a fact that is word for word in the cited source", async () => {
     expect(
       await judge(
-        "The maximum PDF upload size is 25 MB [3]. We are open Saturday to Thursday from 9 to 9 [3].",
+        "The maximum PDF upload size is 25 MB [3]. الكشف والاستشارة ١٥٠ ريال [2]، ونستقبل المراجعين من السبت إلى الخميس [1].",
+        createLexicalClaimVerifier(),
       ),
     ).toEqual([
       ["The maximum PDF upload size is 25 MB", true],
-      ["We are open Saturday to Thursday from 9 to 9", true],
-    ]);
-    expect(
-      await judge(
-        "الكشف والاستشارة ١٥٠ ريال [2]، ونستقبل المراجعين من السبت إلى الخميس [1].",
-      ),
-    ).toEqual([
       ["الكشف والاستشارة ١٥٠ ريال", true],
       ["ونستقبل المراجعين من السبت إلى الخميس", true],
     ]);
+  });
+
+  it("reads one number in its usual spellings offline", async () => {
+    const offline = createLexicalClaimVerifier();
+    const holds = async (claim: string, source: string) =>
+      (await offline.verify({ claim, sources: [source] })).supported;
+    const hours = ["9", "9:00", "09:00", "٩", "٩:٠٠"];
+    const prices = [
+      "1200",
+      "1,200",
+      "1200.00",
+      "١٢٠٠",
+      "١٬٢٠٠",
+
+      "١٢٠٠٫٠٠",
+    ];
+    const pairs = [hours, prices].flatMap((spellings) =>
+      spellings.flatMap((claimed) =>
+        spellings.map((stated) => [claimed, stated]),
+      ),
+    );
+    const others = [
+      ["9:30", "9:00"],
+      ["9:30", "9"],
+      ["1200", "1,250"],
+      ["1200", "120"],
+      ["1.2", "1,200"],
+      ["12", "1,200"],
+      ["900", "9:00"],
+    ];
+    const held = async (list: string[][]) => {
+      const verdicts = await Promise.all(
+        list.map(([claimed, stated]) =>
+          holds(`نفتح أبواب المتجر ${claimed}`, `نفتح أبواب المتجر ${stated}`),
+        ),
+      );
+      return list.filter((_, i) => verdicts[i]);
+    };
+    expect(await held(pairs)).toEqual(pairs);
+    expect(await held(others)).toEqual([]);
   });
 
   it("still marks an invented price or time unsupported", async () => {
@@ -178,20 +212,21 @@ describe("true claims are not marked unsupported (#1175)", () => {
     expect(await judge(answer, createLexicalClaimVerifier())).toEqual(invented);
   });
 
-  it("leaves words that lose their meaning out of context to the judge", async () => {
-    expect(
-      await judge(
-        // Another service's price, a condition, a negation, two neighbours joined, the wrong source.
-        "الكشف والاستشارة 250 ريال [2]. التوصيل مجاني للطلبات [2]. نوصل خارج جدة [2]. 150 ريالا تنظيف الأسنان [2]. Refunds are not available [3]. The maximum PDF upload size is 25 MB [1].",
-      ),
-    ).toEqual([
-      ["الكشف والاستشارة 250 ريال", false],
-      ["التوصيل مجاني للطلبات", false],
-      ["نوصل خارج جدة", false],
-      ["150 ريالا تنظيف الأسنان", false],
-      ["Refunds are not available", false],
-      ["The maximum PDF upload size is 25 MB", false],
-    ]);
+  it("keeps the judge's no, also for words the source holds", async () => {
+    const source = [
+      "إلى الرياض، رسوم الشحن 35 ريال. إلى جدة، رسوم الشحن 20 ريال.",
+      "من السبت إلى الخميس، نستقبل المراجعين من الساعة 9 حتى 9.",
+      "مش كل الطلبات توصيلها مجاني. مو كل الفروع تفتح يوم الجمعة. We don't deliver to other cities.",
+      "Refunds are not available after 30 days. The Riyadh branch is open daily. It opens at 9 in the morning.",
+    ];
+    const answer =
+      "إلى جدة، رسوم الشحن 35 ريال [1]. يوم الجمعة، نستقبل المراجعين من الساعة 9 حتى 9 [2]. كل الطلبات توصيلها مجاني [3]. كل الفروع تفتح يوم الجمعة [3]. We deliver to other cities [3]. deliver to other cities [3]. Refunds are not available [4]. The Jeddah branch is open daily [4]. It opens at 9 in the morning [4].";
+    const { claims } = await judgeAnswerFaithfulness(
+      { answer, contexts: source },
+      strict,
+    );
+    expect(claims).toHaveLength(11);
+    expect(claims.filter(({ supported }) => supported)).toEqual([]);
   });
 
   it("gives the judge the answer a claim was cut from", async () => {
