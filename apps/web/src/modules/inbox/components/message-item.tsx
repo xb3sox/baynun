@@ -209,7 +209,9 @@ export function MessageItem({
             <span className="text-destructive">{t("inbox.thread.failed")}</span>
           ) : null}
           {/* A staff email is never a draft: it is queued, or it failed. */}
-          {emailReply && (isAi || emailReply.state !== "draft") ? (
+          {emailReply &&
+          message.deliveryStatus !== "failed" &&
+          (isAi || emailReply.state !== "draft") ? (
             <span>
               {t(`inbox.emailDraft.state.${emailReply.state}`, {
                 to: emailReply.to ?? "",
@@ -217,7 +219,10 @@ export function MessageItem({
             </span>
           ) : null}
         </MessageFooter>
-        {isAi && emailReply?.state === "draft" && onApprove ? (
+        {isAi &&
+        emailReply?.state === "draft" &&
+        message.deliveryStatus === "pending" &&
+        onApprove ? (
           <EmailDraftActions
             content={message.content}
             reply={emailReply}
@@ -243,7 +248,7 @@ export function MessageItem({
 
 /**
  * Approve / Edit & send for an AI email draft. Nothing reaches the customer
- * until staff send it; a failed send stays a draft with its error shown.
+ * until staff send it; a refused send stays a draft with its error shown.
  */
 function EmailDraftActions({
   content,
