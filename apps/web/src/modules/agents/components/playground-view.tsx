@@ -47,7 +47,9 @@ import { Switch } from "@workspace/ui-web/switch";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { agentBehaviourQuery } from "../behaviour/behaviour";
+import { fetchVersions, versionsKey } from "../flows/flows-api";
 import { useApiErrorText } from "../hooks/use-api-error-text";
+import { useTestDraft } from "../hooks/use-test-draft";
 import { apiErrorFromChatError } from "../lib/api-error";
 import { citationLabel } from "../lib/hosted-chat";
 import { correctionDraft } from "../lib/playground";
@@ -113,7 +115,12 @@ export function PlaygroundView({
   const [fixIndex, setFixIndex] = useState<number | null>(null);
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
-  const storageKey = `baynun:playground:${orgId}:${agentId}`;
+  const [wantsDraft, setWantsDraft] = useTestDraft();
+  const testsDraft = withPanel && wantsDraft;
+  // Each keeps its own conversation: one is never answered by two versions.
+  const liveKey = `baynun:playground:${orgId}:${agentId}`;
+  const draftKey = `${liveKey}:draft`;
+  const storageKey = testsDraft ? draftKey : liveKey;
   const behaviourQuery = useQuery({
     ...agentBehaviourQuery(orgId, agentId),
     enabled: withPanel && !suggestionsProp && !!orgId,
@@ -123,6 +130,14 @@ export function PlaygroundView({
 
   const [input, setInput] = useState("");
   const [strictGrounding, setStrictGrounding] = useState(false);
+  const versionsQuery = useQuery({
+    queryKey: versionsKey(orgId, agentId),
+    queryFn: () => fetchVersions(orgId, agentId),
+    enabled: withPanel && !!orgId,
+  });
+  // The newest version is a draft while another one is live.
+  const newest = versionsQuery.data?.versions[0];
+  const hasDraft = !!newest && !newest.isLive;
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   const [selectedCitation, setSelectedCitation] =
@@ -200,9 +215,18 @@ export function PlaygroundView({
       body: {
         minScoreThreshold: strictGrounding ? 0.75 : 0.25,
         locale,
+        ...(testsDraft ? { draft: true } : {}),
       },
     });
-  }, [orgId, agentId, strictGrounding, storageKey, conversationId, locale]);
+  }, [
+    orgId,
+    agentId,
+    strictGrounding,
+    storageKey,
+    conversationId,
+    locale,
+    testsDraft,
+  ]);
 
   const { messages, setMessages, sendMessage, status, error, regenerate } =
     useChat({
@@ -262,7 +286,8 @@ export function PlaygroundView({
     setTurnSources([]);
     setSelectedCitation(null);
     if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(storageKey);
+      window.sessionStorage.removeItem(liveKey);
+      window.sessionStorage.removeItem(draftKey);
     }
   };
 
@@ -304,6 +329,28 @@ export function PlaygroundView({
     </div>
   );
 
+  const draftToggle = (id: string) => (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col">
+        <Label htmlFor={id} className="font-medium">
+          {t("agents.draftToggle")}
+        </Label>
+        <span className="text-muted-foreground text-xs">
+          {t("agents.draftHint")}
+        </span>
+      </div>
+      <Switch
+        id={id}
+        checked={wantsDraft}
+        disabled={isLoading}
+        onCheckedChange={(checked) => {
+          resetConversation();
+          void setWantsDraft(checked);
+        }}
+      />
+    </div>
+  );
+
   const passage = selectedCitation && (
     <blockquote className="bg-muted text-muted-foreground rounded border-s-2 p-2 text-xs">
       {selectedCitation.quotedContent}
@@ -329,6 +376,7 @@ export function PlaygroundView({
         label={t("agents.playgroundLanguage.label")}
         hint={t("agents.playgroundLanguage.hint")}
       />
+      {hasDraft && draftToggle(`${idPrefix}-draft`)}
       {strictToggle(`${idPrefix}-strict`)}
       <section
         aria-labelledby={`${idPrefix}-sources`}

@@ -157,7 +157,10 @@ export const chatRouter = new Hono()
       });
 
       const response = await executeGroundedChatTurn({
-        foundAgent,
+        // Without a release the newest version answers: that is the draft.
+        foundAgent: body.draft
+          ? { ...foundAgent, currentReleaseId: null }
+          : foundAgent,
         workspaceId,
         visitorId: userId,
         channel: "playground",

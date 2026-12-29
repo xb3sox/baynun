@@ -47,7 +47,7 @@ import {
   fetchFlows,
   fetchVersions,
   flowsKey,
-  restoreFlows,
+  restoreVersion,
   saveFlows,
   versionsKey,
 } from "./flows-api";
@@ -115,7 +115,8 @@ export function AgentFlowsView({ agentId }: { agentId: string }) {
     },
   });
   const restoreMutation = useMutation({
-    mutationFn: (versionId: string) => restoreFlows(orgId, agentId, versionId),
+    mutationFn: (versionId: string) =>
+      restoreVersion(orgId, agentId, versionId, "flows"),
     onSuccess: async () => {
       toast.add({
         title: t("agents.flows.versions.restored"),
