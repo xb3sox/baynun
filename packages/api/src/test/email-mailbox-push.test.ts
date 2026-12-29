@@ -195,7 +195,8 @@ const fixtures = {
     mime: string;
     threadId?: string;
   }>,
-  sendFails: false,
+  /** The status the mailbox answers a send with; null: it sends. */
+  sendFails: null as number | null,
 };
 
 /** A promise and the function that settles it. */
@@ -291,7 +292,9 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
   }
   if (url === `${gmail}/stop`) return reply(undefined, 204);
   if (url === `${gmail}/messages/send` && method === "POST") {
-    if (fixtures.sendFails) return reply({ error: { code: 500 } }, 500);
+    if (fixtures.sendFails) {
+      return reply({ error: {} }, fixtures.sendFails);
+    }
     const { raw, threadId } = JSON.parse(bodyText(init)) as {
       raw: string;
       threadId?: string;
@@ -307,7 +310,9 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
     url === "https://graph.microsoft.com/v1.0/me/sendMail" &&
     method === "POST"
   ) {
-    if (fixtures.sendFails) return reply({ error: { code: "x" } }, 503);
+    if (fixtures.sendFails) {
+      return reply({ error: {} }, fixtures.sendFails);
+    }
     fixtures.sent.push({
       provider: "outlook",
       mime: Buffer.from(bodyText(init), "base64").toString("utf8"),
@@ -552,7 +557,7 @@ describe("Issue #523: mailbox push ingest", () => {
     fixtures.gmailHistory = [{ id: "125", messages: ["gm1"] }];
     fixtures.gmailMessages = {};
     fixtures.sent = [];
-    fixtures.sendFails = false;
+    fixtures.sendFails = null;
     spy.sent.length = 0;
   });
 
@@ -848,6 +853,59 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(texts).toContain("Left behind");
   });
 
+  it("stops between emails when the worker stops, and the next pass answers the rest once (#1142)", async () => {
+    fixtures.gmailHistory = [
+      { id: "123", messages: ["stop-a"] },
+      { id: "124", messages: ["stop-b"] },
+    ];
+    fixtures.gmailMessages = {
+      "stop-a": { text: "First before the stop" },
+      "stop-b": { text: "Second after the stop" },
+    };
+    const passOnGmail = async (signal?: AbortSignal, onReply?: () => void) => {
+      await db
+        .update(emailMailbox)
+        .set({ updatedAt: new Date(0) })
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      await runMailboxMaintenance(
+        { workspaceId: orgId, batchSize: 1 },
+        {
+          ...runtime,
+          signal,
+          schedule: (task) => {
+            onReply?.();
+            pendingTasks.push(task());
+          },
+        },
+      );
+      await flush();
+    };
+    const answered = () =>
+      fixtures.sent.map(({ mime }) => mimeHeader(mime, "In-Reply-To"));
+    await db
+      .update(emailMailbox)
+      .set({ syncCursor: "122" })
+      .where(eq(emailMailbox.id, gmailMailboxId));
+
+    // The worker is told to stop while the first reply is being written.
+    const stop = new AbortController();
+    await passOnGmail(stop.signal, () => stop.abort());
+    expect(answered()).toEqual([`<stop-a-${RUN_ID}@customer.example>`]);
+    const [held] = await db
+      .select({ syncCursor: emailMailbox.syncCursor })
+      .from(emailMailbox)
+      .where(eq(emailMailbox.id, gmailMailboxId));
+    expect(held?.syncCursor).toBe("123");
+
+    // Gmail lists the first email again: it is not answered twice.
+    await passOnGmail();
+    await passOnGmail();
+    expect(answered()).toEqual([
+      `<stop-a-${RUN_ID}@customer.example>`,
+      `<stop-b-${RUN_ID}@customer.example>`,
+    ]);
+  });
+
   it("still catches up a mailbox whose push renewal keeps failing", async () => {
     // Batch of one: the Gmail mailbox (renewal refused, mail waiting) was
     // attempted longest ago. Renewal must not push it out of the catch-up
@@ -1018,7 +1076,7 @@ describe("Issue #523: mailbox push ingest", () => {
         (r.metadata as { email?: { state?: string } }).email?.state === "draft",
     );
     expect(draft).toBeDefined();
-    fixtures.sendFails = true;
+    fixtures.sendFails = 403;
     await expect(
       sendEmailReply(
         { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
@@ -1034,6 +1092,54 @@ describe("Issue #523: mailbox push ingest", () => {
     });
     // Never falls back to the platform transport.
     expect(spy.sent).toEqual([]);
+  });
+
+  it("says the email may have been sent when the mailbox breaks mid-send (#1093)", async () => {
+    const [inbound] = await db
+      .select({ conversationId: message.conversationId })
+      .from(message)
+      .where(eq(message.content, "Will this fail?"))
+      .limit(1);
+    const [draft] = await db
+      .insert(message)
+      .values({
+        conversationId: inbound!.conversationId,
+        senderType: "agent",
+        content: "Maybe",
+        deliveryStatus: "pending",
+        metadata: {
+          email: {
+            state: "draft",
+            channelId: gmailInboxId,
+            to: `sara-${RUN_ID}@customer.example`,
+            subject: "Re: Opening hours?",
+            inReplyTo: null,
+            references: [],
+          },
+        },
+      })
+      .returning({ id: message.id });
+    fixtures.sendFails = 503;
+    await expect(
+      sendEmailReply(
+        { workspaceId: orgId, messageId: draft!.id, approvedBy: ownerId },
+        { send: runtime.send },
+      ),
+    ).rejects.toMatchObject({
+      status: 502,
+      code: "email.delivery_unconfirmed",
+    });
+    const [after] = await db
+      .select()
+      .from(message)
+      .where(eq(message.id, draft!.id));
+    expect(after).toMatchObject({
+      deliveryStatus: "failed",
+      metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+    });
+    // Never falls back to the platform transport.
+    expect(spy.sent).toEqual([]);
+    await db.delete(message).where(eq(message.id, draft!.id));
   });
 
   it("refuses to send while the feature is off, never through the platform", async () => {
