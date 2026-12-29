@@ -29,6 +29,7 @@ import {
   getWorkspaceOverview,
   periodWindow,
 } from "../modules/overview/service";
+import { updateConversationRetentionDays } from "../modules/privacy/retention";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -404,6 +405,55 @@ describe("Issue #89: workspace overview", () => {
         .where(eq(organization.id, workspaceId));
       expect(await comparable(90)).toBe(true);
     }
+  }, 60_000);
+
+  it("hides an earlier period deleted before retention was raised (#1221)", async () => {
+    const other = await createOrg(owner, `overview-rb-${RUN_ID}`);
+    const comparable = async (workspaceId: string, days: 30 | 90, now: Date) =>
+      (await getWorkspaceOverview(workspaceId, days, now)).previousTotals !==
+      null;
+    const raisedAt = new Date();
+    const daysLater = (days: number) =>
+      new Date(raisedAt.getTime() + days * 24 * 60 * 60_000);
+
+    for (const [index, raised] of ([180, 365, null] as const).entries()) {
+      const workspaceId = await createOrg(
+        owner,
+        `overview-r${index}-${RUN_ID}`,
+      );
+      await updateConversationRetentionDays({
+        workspaceId,
+        actorId: owner.id,
+        retentionDays: raised,
+      });
+      expect(await comparable(workspaceId, 90, raisedAt)).toBe(false);
+      expect(await comparable(workspaceId, 30, raisedAt)).toBe(true);
+      // Until every day of the earlier period was kept under the new setting.
+      expect(await comparable(workspaceId, 90, daysLater(80))).toBe(false);
+      expect(await comparable(workspaceId, 90, daysLater(100))).toBe(true);
+    }
+
+    // Another workspace that always kept its chats still compares.
+    await db
+      .update(organization)
+      .set({ conversationRetentionDays: null })
+      .where(eq(organization.id, other));
+    expect(await comparable(other, 90, raisedAt)).toBe(true);
+  }, 60_000);
+
+  it("keeps comparing after the first limit on chats that were all kept (#1221)", async () => {
+    const workspaceId = await createOrg(owner, `overview-rk-${RUN_ID}`);
+    await db
+      .update(organization)
+      .set({ conversationRetentionDays: null })
+      .where(eq(organization.id, workspaceId));
+    await updateConversationRetentionDays({
+      workspaceId,
+      actorId: owner.id,
+      retentionDays: 365,
+    });
+    const overview = await getWorkspaceOverview(workspaceId, 90, new Date());
+    expect(overview.previousTotals).not.toBeNull();
   }, 60_000);
 
   it("counts each number from its table within whole UTC days", async () => {
