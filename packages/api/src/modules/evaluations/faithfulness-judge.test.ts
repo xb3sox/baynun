@@ -174,7 +174,9 @@ describe("true claims are not marked unsupported (#1175)", () => {
 
       "١٢٠٠٫٠٠",
     ];
-    const pairs = [hours, prices].flatMap((spellings) =>
+    const decimals = ["12.5", "12.50", "12.500", "١٢٫٥", "١٢٫٥٠"];
+    const whole = ["12", "12.0", "12.00", "12.000"];
+    const pairs = [hours, prices, decimals, whole].flatMap((spellings) =>
       spellings.flatMap((claimed) =>
         spellings.map((stated) => [claimed, stated]),
       ),
@@ -187,6 +189,11 @@ describe("true claims are not marked unsupported (#1175)", () => {
       ["1.2", "1,200"],
       ["12", "1,200"],
       ["900", "9:00"],
+      ["1.200", "1,200"],
+      ["9:30", "930"],
+      ["12", "1,2"],
+      ["12.50", "12.05"],
+      ["120", "12"],
     ];
     const held = async (list: string[][]) => {
       const verdicts = await Promise.all(

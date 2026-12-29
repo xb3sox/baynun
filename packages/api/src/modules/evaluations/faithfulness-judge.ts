@@ -172,7 +172,7 @@ function wordsOf(text: string): string[] {
   );
 }
 
-/** One spelling per number: ١٬٢٠٠ and 1,200 are 1200, 09:00 is 9. */
+/** One spelling per number: ١٬٢٠٠ and 1,200 are 1200, 12.50 is 12.5, 09:00 is 9. */
 function plainNumbers(text: string): string {
   return normalizeArabicText(text)
     .replace(/(?<=\d)٬(?=\d{3})/g, ",")
@@ -183,6 +183,7 @@ function plainNumbers(text: string): string {
         : number
       )
         .replace(/^(\d+)\.0+$/, "$1")
+        .replace(/^(\d+\.\d*[1-9])0+$/, "$1")
         .replace(/^0(?=\d:)/, "")
         .replace(/^(\d{1,2}):00$/, "$1"),
     );
