@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runWorker } from "../index";
 
+import type * as NoticeEmails from "@workspace/api/appointment-email-outbox";
 import type * as MailboxPush from "@workspace/api/mailbox-push";
+import type * as WebhookOutbox from "@workspace/api/webhook-outbox";
+import type * as WhatsAppOutbox from "@workspace/api/whatsapp-outbox";
+import type * as Ingestion from "@workspace/api/worker";
 
 type Runtime = NonNullable<
   Parameters<typeof MailboxPush.runMailboxMaintenance>[1]
@@ -25,6 +29,31 @@ vi.mock("@workspace/api/mailbox-push", async (importOriginal) => ({
   },
 }));
 
+// The loops a platform-wide worker cannot turn off find nothing to do: they
+// would take the jobs of the test files that share this database.
+vi.mock("@workspace/api/worker", async (importOriginal) => ({
+  ...(await importOriginal<typeof Ingestion>()),
+  claimAndProcessNextJob: async () => null,
+}));
+vi.mock("@workspace/api/whatsapp-outbox", async (importOriginal) => ({
+  ...(await importOriginal<typeof WhatsAppOutbox>()),
+  processNextWhatsAppSendJob: async () => null,
+  sweepWhatsAppOutbox: async () => ({
+    enqueued: 0,
+    expired: 0,
+    unconfirmed: 0,
+  }),
+}));
+vi.mock("@workspace/api/webhook-outbox", async (importOriginal) => ({
+  ...(await importOriginal<typeof WebhookOutbox>()),
+  dispatchDueWebhookEvents: async () => ({ claimed: 0, delivered: 0 }),
+}));
+vi.mock("@workspace/api/appointment-email-outbox", async (importOriginal) => ({
+  ...(await importOriginal<typeof NoticeEmails>()),
+  sweepNoticeEmails: async () => ({ sent: 0, retry: 0, failed: 0 }),
+}));
+
+const ONE_YEAR_MS = 365 * 24 * 60 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A worker whose only work is the mailbox catch-up, as deployed. */
@@ -54,6 +83,8 @@ function startWorker(drainTimeoutMs: number, events: string[]) {
     weeklyReportDeps: null,
     winBack: null,
     livenessFile: null,
+    // Another file's expired job is not this worker's to requeue.
+    staleAfterMs: ONE_YEAR_MS,
     drainTimeoutMs,
     maxRssMb: Number.POSITIVE_INFINITY,
     closePool: async () => {
