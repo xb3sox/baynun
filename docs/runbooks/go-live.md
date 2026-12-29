@@ -8,13 +8,13 @@ Launch is a paid, invite-only beta on 2027-01-26, on Stripe ([DECISIONS.md](../D
 
 ## Hosting
 
-| Part                 | Where                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------- |
-| Web app and API      | Vercel, region `dub1` ([setup](supabase-vercel.md))                                                |
-| Database and storage | Supabase, `eu-west-1` (Ireland)                                                                    |
-| Background worker    | AWS Lightsail, Ireland, **not set up** ([#1037](https://github.com/xb3sox/baynun/issues/1037), D9) |
-| Test environment     | **Not set up** ([#1040](https://github.com/xb3sox/baynun/issues/1040), D9)                         |
-| Saudi host           | Not used. See [Later: Saudi host](#later-saudi-host)                                               |
+| Part                 | Where                                                                                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web app and API      | Vercel, region `dub1` ([setup](supabase-vercel.md))                                                                                                               |
+| Database and storage | Supabase, `eu-west-1` (Ireland)                                                                                                                                   |
+| Background worker    | AWS Lightsail, Ireland, **not set up** ([#1037](https://github.com/xb3sox/baynun/issues/1037), D9)                                                                |
+| Test environment     | Site, database and files ready ([address](supabase-vercel.md#test-environment)); worker has no server yet ([#1040](https://github.com/xb3sox/baynun/issues/1040)) |
+| Saudi host           | Not used. See [Later: Saudi host](#later-saudi-host)                                                                                                              |
 
 - Gates marked **(worker host)** or **(test env)** cannot pass until that exists.
 - The test environment has its own Supabase project and holds no production value or customer data.

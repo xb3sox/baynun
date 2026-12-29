@@ -77,6 +77,14 @@ The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel func
 
 Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DATABASE_URL` and the rest of the production config. The worker prefers `DATABASE_URL_UNPOOLED` (`apps/worker/src/database-url.ts`).
 
+### Test environment
+
+- **Address:** `https://baynun-git-release-candidate-xb3soxs-projects.vercel.app`, behind Vercel's login. It is a preview of `release-candidate`, updated by hand.
+- **Access:** people sign in to Vercel. Automated checks send the project's bypass secret (Vercel → Settings → Deployment Protection) as the `x-vercel-protection-bypass` header, to this address only. Never commit or print it.
+- **Holds:** its own Supabase project and private bucket in Ireland, test keys only, offline AI, invite-only sign-up. No customer data.
+- **Worker:** started by hand on the owner's PC until a server exists ([#1037](https://github.com/xb3sox/baynun/issues/1037)).
+- **Load tests and security scans:** only after [Vercel's written answer](go-live.md#load-test).
+
 ## 7. Free plan limits
 
 - **Free projects pause after 7 days with no activity.** A paused project refuses connections until restored from the dashboard. A running worker keeps it active; otherwise restore it by hand or upgrade before launch.

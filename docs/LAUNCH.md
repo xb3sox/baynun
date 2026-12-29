@@ -281,7 +281,15 @@ As of 2026-12-29. Live status is in the issues and the board.
 
 **Done, on `release-candidate`:** every Launch fix that needs no owner decision, except what goes in last by design ([First release](./runbooks/supabase-vercel.md#8-release-and-roll-back), step 1). At commit `d9dca40b` these all passed: [tests](https://github.com/xb3sox/baynun/actions/runs/52430481391), [browser tests in Chrome, Firefox and Safari](https://github.com/xb3sox/baynun/actions/runs/52430486661), [Lighthouse](https://github.com/xb3sox/baynun/actions/runs/52430491668) and [images](https://github.com/xb3sox/baynun/actions/runs/52430496777). The accept step ([#1186](https://github.com/xb3sox/baynun/pull/1186)) came after that commit and passed the same checks in Chrome.
 
-**Test environment so far ([#1040](https://github.com/xb3sox/baynun/issues/1040), [#1037](https://github.com/xb3sox/baynun/issues/1037)):** the second free Supabase project and a private file bucket in Ireland are ready, a test site is on Vercel behind its login, and a test worker runs on the owner's PC, not on a server. The worker stayed up through two dropped connections and a timeout ([#1045](https://github.com/xb3sox/baynun/issues/1045)). Still to do there: the full journeys, load, scan, restore and rollback.
+**Test environment so far ([#1040](https://github.com/xb3sox/baynun/issues/1040), [#1037](https://github.com/xb3sox/baynun/issues/1037)):** the second free Supabase project and a private file bucket in Ireland are ready, a test site is on Vercel behind its login, and a test worker runs on the owner's PC, not on a server. The worker stayed up through two dropped connections and a timeout ([#1045](https://github.com/xb3sox/baynun/issues/1045)).
+
+At commit `4471d41b` on that site (2026-12-29), with the offline AI:
+
+- **Passed:** the full customer journey in Arabic and English, sign-in and sign-out, accepting the agreement, a real file upload read by the worker in 8 seconds, inbox, leads, help and the hosted chat. Another customer (403) and a signed-out visitor (401) were refused the same data.
+- **Rollback rehearsed:** the test address went back to the previous version and forward again, about 8 seconds each way. No database change was involved, and it was not the release workflow.
+- **Restore rehearsed in part** ([#1041](https://github.com/xb3sox/baynun/issues/1041)): a dump of the test database took 41 seconds and its restore into a local Postgres 17 took 2; `restore:check` passed with the same counts. The database was almost empty, and no file or conversation was opened from the copy.
+- **Found and fixed:** in Firefox, a missed tick made the agreement box ignore the next click ([#1188](https://github.com/xb3sox/baynun/issues/1188)).
+- **Not run:** load test and security scan (Vercel must agree in writing first), test payments, real AI and email delivery.
 
 **Waiting for the owner:**
 
