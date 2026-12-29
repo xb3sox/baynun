@@ -21,8 +21,12 @@ export interface TeamChange {
     | "team.role_change"
     | "team.remove"
     | "team.leave";
-  /** Who did it; null when it was not a person of the workspace. */
+  /** Who did it; null when nobody was signed in. */
   actorUserId: string | null;
+  /** Baynun support did it, not a person of the workspace. */
+  isSupport?: boolean;
+  /** Whose account support was signed in to. */
+  onBehalfOfUserId?: string;
   /** The invitation's id, or the user id of the member it is about. */
   target: { type: "invitation" | "member"; id: string };
   /** The role invited to or given. Never the email address. */
@@ -49,6 +53,26 @@ export const recordTeamChange = async (change: TeamChange) => {
       `[audit] ${change.action} in ${change.workspaceId} was not recorded: ${String(error)}`,
     );
   }
+};
+
+interface SignedIn {
+  user: { id: string };
+  session: { id: string; impersonatedBy?: unknown };
+}
+
+/** Who is at the keyboard: support, when it is signed in as somebody. */
+export const actorOfSession = (
+  current: SignedIn | null | undefined,
+): Pick<TeamChange, "actorUserId" | "isSupport" | "onBehalfOfUserId"> => {
+  if (!current) return { actorUserId: null };
+  const { impersonatedBy } = current.session;
+  return typeof impersonatedBy === "string" && impersonatedBy
+    ? {
+        actorUserId: impersonatedBy,
+        isSupport: true,
+        onBehalfOfUserId: current.user.id,
+      }
+    : { actorUserId: current.user.id };
 };
 
 const invitationSchema = z.object({
@@ -106,10 +130,9 @@ export const teamChangeAfterHook = createAuthMiddleware(async (ctx) => {
   const { data: change } =
     CHANGES[ctx.path]?.safeParse(ctx.context.returned) ?? {};
   if (!change) return;
-  const session = await getSessionFromCtx(ctx);
   await recordTeamChange({
     ...change,
-    actorUserId: session?.user.id ?? null,
+    ...actorOfSession(await getSessionFromCtx(ctx)),
     headers: ctx.headers,
   });
 });

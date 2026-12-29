@@ -73,7 +73,11 @@ export async function AuditLog({
   };
 
   const actorOf = ({ actor }: AuditLogEntry) => {
-    if (actor.kind === "staff") return t("st.actorStaff");
+    if (actor.kind === "staff") {
+      return actor.onBehalfOf
+        ? t("st.actorStaffFor", { name: actor.onBehalfOf })
+        : t("st.actorStaff");
+    }
     if (actor.kind === "system") return t("st.actorSystem");
     return actor.name ?? t("st.actorGone");
   };

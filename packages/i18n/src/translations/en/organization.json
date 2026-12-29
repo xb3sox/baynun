@@ -669,7 +669,8 @@
       "team": "Change to the team",
       "other": "Other change"
     },
-    "actorStaff": "Baynun team",
+    "actorStaff": "Baynun support",
+    "actorStaffFor": "Baynun support, for {{name}}",
     "actorGone": "Unknown person",
     "auditDescription": "Who changed what in this workspace, newest first.",
     "auditTeamChange": "{{event}}: {{details}}",

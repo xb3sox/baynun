@@ -685,7 +685,8 @@
       "team": "تغيير في الفريق",
       "other": "تغيير آخر"
     },
-    "actorStaff": "فريق بَيْنُون",
+    "actorStaff": "دعم بَيْنُون",
+    "actorStaffFor": "دعم بَيْنُون، نيابةً عن {{name}}",
     "actorGone": "شخص غير معروف",
     "auditDescription": "من غيّر ماذا في مساحة العمل، والأحدث أولًا.",
     "auditTeamChange": "{{event}}: {{details}}",

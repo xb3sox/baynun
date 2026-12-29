@@ -12,7 +12,7 @@ import {
   eraseUserSignupAttribution,
   eraseUserWaitlistEntry,
 } from "../../lib/signup-attribution";
-import { recordTeamChange } from "../organization/audit";
+import { actorOfSession, recordTeamChange } from "../organization/audit";
 import { DatabaseHooks } from "../types";
 
 const organizationIdsByDeletedUser = new WeakMap<object, string[]>();
@@ -63,13 +63,17 @@ export const deleteUser = {
       ) ?? [],
     );
     // The memberships went with the account: a leave, or a removal by
-    // whoever deleted the account.
-    const actorUserId = ctx?.context.session?.user.id ?? user.id;
+    // Baynun's staff, the only others who can delete an account.
+    const session = ctx?.context.session;
+    const isOwn = !session || session.user.id === user.id;
+    const actor = session
+      ? { isSupport: !isOwn, ...actorOfSession(session) }
+      : { actorUserId: user.id };
     for (const workspaceId of organizationIds ?? []) {
       await recordTeamChange({
         workspaceId,
-        action: actorUserId === user.id ? "team.leave" : "team.remove",
-        actorUserId,
+        action: isOwn ? "team.leave" : "team.remove",
+        ...actor,
         target: { type: "member", id: user.id },
         headers: ctx?.headers,
       });

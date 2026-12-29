@@ -53,6 +53,16 @@ export interface RecordAuditEventInput {
   diff?: Record<string, unknown> | null;
 }
 
+/**
+ * In the diff of a change Baynun's staff made (#1076): workspaces see "Baynun
+ * support" as its actor, also after the person leaves. `onBehalfOf` is the
+ * user whose account support was signed in to.
+ */
+export const supportDiff = (onBehalfOf?: string) => ({
+  isSupport: true as const,
+  ...(onBehalfOf ? { onBehalfOf } : {}),
+});
+
 export interface AuditChainFailure {
   eventId: string;
   sequenceNumber: number;

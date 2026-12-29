@@ -1,4 +1,8 @@
-import { extractRequestAuditMeta, recordCommittedAuditEvent } from "./service";
+import {
+  extractRequestAuditMeta,
+  recordCommittedAuditEvent,
+  supportDiff,
+} from "./service";
 
 import type { TeamChangeRecorder } from "@workspace/auth/server";
 
@@ -7,6 +11,8 @@ export const recordTeamChangeEvent: TeamChangeRecorder = ({
   workspaceId,
   action,
   actorUserId,
+  isSupport,
+  onBehalfOfUserId,
   target,
   role,
   headers,
@@ -19,5 +25,11 @@ export const recordTeamChangeEvent: TeamChangeRecorder = ({
     resourceType: target.type,
     resourceId: target.id,
     ...(headers ? extractRequestAuditMeta(headers) : {}),
-    diff: role ? { role } : null,
+    diff:
+      role || isSupport
+        ? {
+            ...(role ? { role } : {}),
+            ...(isSupport ? supportDiff(onBehalfOfUserId) : {}),
+          }
+        : null,
   });

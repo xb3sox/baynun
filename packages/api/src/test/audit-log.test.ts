@@ -64,6 +64,17 @@ const ok = async <T>(res: Response) => {
 const people: Person[] = [];
 const workspaceIds: string[] = [];
 
+/** The cookies a browser would hold: the last value of each, none emptied. */
+const cookiesOf = (res: Response) => {
+  const jar = new Map(
+    res.headers.getSetCookie().map((entry) => {
+      const [pair = ""] = entry.split(";");
+      return [pair.slice(0, pair.indexOf("=")), pair] as const;
+    }),
+  );
+  return [...jar.values()].filter((pair) => !pair.endsWith("=")).join("; ");
+};
+
 async function person(label: string, role = "user"): Promise<Person> {
   const email = `audit-${label}-${RUN}@example.com`;
   const name = `Person ${label}`;
@@ -77,10 +88,7 @@ async function person(label: string, role = "user"): Promise<Person> {
     body: { email, password: PASSWORD },
   });
   expect(res.status).toBe(200);
-  const cookie = res.headers
-    .getSetCookie()
-    .map((entry) => entry.split(";")[0])
-    .join("; ");
+  const cookie = cookiesOf(res);
   const created = { id: row!.id, name, email, cookie };
   people.push(created);
   return created;
@@ -264,6 +272,130 @@ describe("audit log (#1076)", () => {
     ]);
   });
 
+  it("gives a workspace no details of who at Baynun acted, in any answer", async () => {
+    const org = await workspace(stranger);
+    const guest = await person("handled");
+    const memberId = await join(stranger, org, guest);
+    const path = `/admin/organizations/${org}/members/${memberId}`;
+    await ok(await call("DELETE", path, { cookie: staff.cookie }));
+    await recordAuditEvent({
+      workspaceId: org,
+      actorId: stranger.id,
+      action: "webhook_endpoint.created",
+      resourceType: "webhook_endpoint",
+      resourceId: "hook-1",
+      ipAddress: "203.0.113.9",
+      userAgent: "audit-log-test",
+      diff: { url: "https://hooks.example.net/T0K3N", reason: "free words" },
+    });
+
+    const exported = await call(
+      "POST",
+      `/organizations/${org}/privacy/export`,
+      { cookie: stranger.cookie },
+    );
+    expect(exported.status).toBe(200);
+    const { auditEvents } = (await exported.json()) as {
+      auditEvents: unknown[];
+    };
+    const { events } = await ok<{ events: unknown[] }>(
+      await call("GET", `/organizations/${org}/audit`, {
+        cookie: stranger.cookie,
+      }),
+    );
+    const { entries } = await ok<AuditLogPage>(await readLog(stranger, org));
+    for (const answer of [auditEvents, events, entries]) {
+      expect(answer).toContainEqual(
+        expect.objectContaining({
+          action: "team.remove",
+          actor: { kind: "staff", name: null, onBehalfOf: null },
+          member: guest.name,
+          role: "member",
+        }),
+      );
+      expect(answer).toContainEqual(
+        expect.objectContaining({
+          action: "webhook_endpoint.created",
+          actor: { kind: "person", name: stranger.name, onBehalfOf: null },
+        }),
+      );
+      const text = JSON.stringify(answer);
+      for (const hidden of [
+        staff.id,
+        staff.name,
+        "audit-log-test",
+        "203.0.113.9",
+        "hooks.example.net",
+        "free words",
+      ]) {
+        expect(text).not.toContain(hidden);
+      }
+    }
+  });
+
+  it("gives Baynun's own admins the full entries, and nobody else", async () => {
+    const path = `/admin/organizations/${orgA}/audit`;
+    for (const { cookie } of [owner, admin, plain, stranger]) {
+      expect((await call("GET", path, { cookie })).status).toBe(403);
+    }
+    const { events } = await ok<{ events: unknown[] }>(
+      await call("GET", path, { cookie: staff.cookie }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        workspaceId: orgA,
+        action: "team.invite",
+        actorId: owner.id,
+        userAgent: "audit-log-test",
+        diff: { role: "member" },
+      }),
+    );
+  });
+
+  it("names Baynun support, not the owner it signed in as", async () => {
+    const org = await workspace(stranger);
+    const guest = await person("helped");
+    const memberId = await join(stranger, org, guest);
+    const signedIn = await call("POST", "/auth/admin/impersonate-user", {
+      cookie: staff.cookie,
+      body: { userId: stranger.id },
+    });
+    expect(signedIn.status).toBe(200);
+    const cookie = cookiesOf(signedIn);
+    await ok(
+      await call("POST", "/auth/organization/update-member-role", {
+        cookie,
+        body: { organizationId: org, memberId, role: "admin" },
+      }),
+    );
+    // Support stays support when the person leaves Baynun.
+    await db.update(user).set({ role: "user" }).where(eq(user.id, staff.id));
+    try {
+      const { entries } = await ok<AuditLogPage>(await readLog(stranger, org));
+      expect(entries[0]).toMatchObject({
+        action: "team.role_change",
+        actor: { kind: "staff", name: null, onBehalfOf: stranger.name },
+        member: guest.name,
+        role: "admin",
+      });
+    } finally {
+      await db.update(user).set({ role: "admin" }).where(eq(user.id, staff.id));
+    }
+    const [stored] = await db
+      .select({ actorId: auditEvent.actorId, diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, org),
+          eq(auditEvent.action, "team.role_change"),
+        ),
+      );
+    expect(stored).toEqual({
+      actorId: staff.id,
+      diff: { role: "admin", isSupport: true, onBehalfOf: stranger.id },
+    });
+  });
+
   it("takes the audit chain before the row in a staff change", async () => {
     // The other order can deadlock with a workspace erase (#742).
     const org = await workspace(stranger);
@@ -355,6 +487,24 @@ describe("audit log (#1076)", () => {
     const ids = [...first.entries, ...rest.entries].map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThanOrEqual(51);
+  });
+
+  it("records a member whose account Baynun support deleted", async () => {
+    const org = await workspace(stranger);
+    const guest = await person("deleted");
+    await join(stranger, org, guest);
+    await ok(
+      await call("POST", "/auth/admin/remove-user", {
+        cookie: staff.cookie,
+        body: { userId: guest.id },
+      }),
+    );
+    expect((await teamEvents(stranger, org)).at(-1)).toEqual([
+      "team.remove",
+      "staff",
+      null,
+      null,
+    ]);
   });
 
   it("records the leave of a member who deletes their account", async () => {
