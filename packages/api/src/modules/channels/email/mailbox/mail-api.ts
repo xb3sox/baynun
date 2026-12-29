@@ -9,7 +9,7 @@ import * as z from "zod";
 
 import { isDeliveryReport, parseBounce } from "../bounce";
 import { htmlToText, parseInboundEmail } from "../parse";
-import { mailboxProviderError } from "./providers";
+import { isMailboxProviderError, mailboxProviderError } from "./providers";
 import { generateGraphClientState } from "./push-auth";
 
 import type { InboundEmail } from "../parse";
@@ -407,16 +407,39 @@ async function json<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
-/** Adds what a delivery report says; its raw text is read only for one. */
+/**
+ * Worth retrying (5xx, 429, network, or 401: the token expired mid-sync and
+ * the next sync refreshes it); anything else is skipped.
+ */
+export function isTransient(error: unknown): boolean {
+  if (!isMailboxProviderError(error)) return true;
+  if (error.code !== "http_error") return false;
+  return (
+    error.status === null ||
+    error.status === 401 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
+}
+
+/**
+ * Adds what a delivery report says; its raw text is read only for one. One
+ * that cannot be read stays an ordinary email.
+ */
 async function withBounce(
   email: InboundEmail | null,
   contentType: string | undefined,
   readRaw: () => Promise<Buffer>,
 ): Promise<InboundEmail | null> {
   if (!email || !isDeliveryReport(contentType)) return email;
-  const raw = (await readRaw()).subarray(0, MAX_BODY_BYTES);
-  const bounce = parseBounce(raw.toString("utf8"));
-  return bounce ? { ...email, bounce } : email;
+  try {
+    const raw = (await readRaw()).subarray(0, MAX_BODY_BYTES);
+    const bounce = parseBounce(raw.toString("utf8"));
+    return bounce ? { ...email, bounce } : email;
+  } catch (error) {
+    if (isTransient(error)) throw error;
+    return email;
+  }
 }
 
 function assertMessageId(id: string): void {

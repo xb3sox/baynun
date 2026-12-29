@@ -398,6 +398,11 @@ function failWith(code: EmailFailureCode) {
   };
 }
 
+const claimStamp = sql`${message.metadata} -> 'email' ->> 'sendingAt'`;
+const unclaimed = sql`(${claimStamp}) is null`;
+const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_interval(secs => ${STALE_CLAIM_MS / 1000})`;
+const isSending = sql`${message.metadata} -> 'email' ->> 'state' = 'sending'`;
+
 function bounceCode(status: string | null): EmailFailureCode {
   // RFC 3463: 1.x bad address, 2.1 mailbox disabled, 7.x security or policy.
   if (status?.startsWith("5.1.") || status === "5.2.1") {
@@ -409,7 +414,7 @@ function bounceCode(status: string | null): EmailFailureCode {
 /**
  * Fails the reply a bounce notice is about (issue #1094). Only one this inbox
  * sent to the address the notice names: anyone can write such a notice. Null
- * when there is none; "sending" while the reply is still being sent.
+ * when there is none; "sending" while its send may still be running.
  */
 export async function recordEmailBounce(
   channel: { id: string; workspaceId: string },
@@ -425,7 +430,7 @@ export async function recordEmailBounce(
   const [reply] = await db
     .select({
       id: message.id,
-      state: sql<string | null>`${message.metadata} -> 'email' ->> 'state'`,
+      isBeingSent: sql<boolean>`${isSending} and coalesce(not (${staleClaim}), false)`,
       bounceId: sql<
         string | null
       >`${message.metadata} -> 'email' ->> 'bounceId'`,
@@ -450,8 +455,8 @@ export async function recordEmailBounce(
   if (!reply) return null;
   // Read before, and maybe sent again since.
   if (reply.bounceId === email.messageId) return "recorded";
-  // Ends: the send is recorded, or the outbox gives it up in minutes.
-  if (reply.state === "sending") return "sending";
+  // Minutes at most: the caller holds back the mailbox's later email.
+  if (reply.isBeingSent) return "sending";
   const failed = failWith(bounceCode(bounce.status));
   await db
     .update(message)
@@ -462,15 +467,12 @@ export async function recordEmailBounce(
     .where(
       and(
         eq(message.id, reply.id),
-        inArray(message.deliveryStatus, ["sent", "failed"]),
+        // Not one waiting to be sent again.
+        or(inArray(message.deliveryStatus, ["sent", "failed"]), isSending),
       ),
     );
   return "recorded";
 }
-
-const claimStamp = sql`${message.metadata} -> 'email' ->> 'sendingAt'`;
-const unclaimed = sql`(${claimStamp}) is null`;
-const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_interval(secs => ${STALE_CLAIM_MS / 1000})`;
 
 /**
  * A staff reply still to be emailed. Never a note or an AI draft (it waits

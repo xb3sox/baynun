@@ -192,7 +192,9 @@ const fixtures = {
   /** Extra Gmail messages by id: a status alone fails the fetch. */
   gmailMessages: {} as Record<
     string,
-    { status: number } | { text: string } | { report: string }
+    | { status: number }
+    | { text: string }
+    | { report: string; rawStatus?: number }
   >,
   /** Replies the mailboxes sent, as the MIME they carried. */
   sent: [] as Array<{
@@ -350,6 +352,9 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
   ) {
     const fixture = fixtures.gmailMessages[extra];
     if ("report" in fixture) {
+      if (fixture.rawStatus && url.includes("format=raw")) {
+        return reply({}, fixture.rawStatus);
+      }
       return reply(
         url.includes("format=raw")
           ? { raw: b64(fixture.report) }
@@ -1243,13 +1248,13 @@ describe("Issue #523: mailbox push ingest", () => {
 
     /** The mailbox gets these notices, in one sync. */
     async function receive(notices: Record<string, string>) {
-      fixtures.gmailHistory = [{ id: "900", messages: Object.keys(notices) }];
+      fixtures.gmailHistory = [{ id: "110", messages: Object.keys(notices) }];
       fixtures.gmailMessages = Object.fromEntries(
         Object.entries(notices).map(([id, report]) => [id, { report }]),
       );
       await db
         .update(emailMailbox)
-        .set({ syncCursor: "899", status: "connected" })
+        .set({ syncCursor: "99", status: "connected" })
         .where(eq(emailMailbox.id, gmailMailboxId));
       await syncMailbox(gmailMailboxId, runtime);
       await flush();
@@ -1318,7 +1323,7 @@ describe("Issue #523: mailbox push ingest", () => {
         .update(message)
         .set({
           deliveryStatus: "pending",
-          metadata: sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`,
+          metadata: sql`jsonb_set(${message.metadata}, '{email}', (${message.metadata} -> 'email') || ${JSON.stringify({ state: "sending", sendingAt: new Date().toISOString() })}::jsonb)`,
         })
         .where(eq(message.id, reply.id));
       const notice = {
@@ -1335,7 +1340,7 @@ describe("Issue #523: mailbox push ingest", () => {
         .from(emailMailbox)
         .where(eq(emailMailbox.id, gmailMailboxId));
       // Held back: the next sync reads the notice again.
-      expect(mailbox?.cursor).toBe("899");
+      expect(mailbox?.cursor).toBe("99");
       await db
         .update(message)
         .set({
@@ -1345,6 +1350,64 @@ describe("Issue #523: mailbox push ingest", () => {
         .where(eq(message.id, reply.id));
       await receive(notice);
       expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
+    });
+
+    it.each([
+      ["long ago", { sendingAt: "2026-01-01T00:00:00.000Z" }],
+      ["at an unknown time", {}],
+    ])(
+      "settles a reply whose send began %s and never ended",
+      async (_when, claim) => {
+        const reply = await sentReply("stuck");
+        await db
+          .update(message)
+          .set({
+            deliveryStatus: "pending",
+            metadata: sql`jsonb_set(${message.metadata}, '{email}', (${message.metadata} -> 'email') || ${JSON.stringify({ state: "sending", ...claim })}::jsonb)`,
+          })
+          .where(eq(message.id, reply.id));
+        // Waiting for it would hold back every later email.
+        await receive({
+          "notice-stuck": bounceNotice({
+            ...reply,
+            id: "notice-stuck",
+            to: BOUNCED_TO,
+          }),
+        });
+        expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
+      },
+    );
+
+    it("keeps a notice it cannot read as an ordinary email", async () => {
+      const reply = await sentReply("unread");
+      const before = await noticesStored();
+      const unread = (id: string) =>
+        bounceNotice({ messageId: reply.messageId, id, to: BOUNCED_TO });
+      fixtures.gmailHistory = [
+        { id: "110", messages: ["unread"] },
+        { id: "111", messages: ["no-ids"] },
+      ];
+      fixtures.gmailMessages = {
+        unread: { report: unread("unread"), rawStatus: 400 },
+        "no-ids": {
+          report: unread("no-ids")
+            .replace(/^In-Reply-To: .*\r\n/m, "")
+            .replace(`Message-ID: ${reply.messageId}\r\n`, ""),
+        },
+      };
+      await db
+        .update(emailMailbox)
+        .set({ syncCursor: "99", status: "connected" })
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      await syncMailbox(gmailMailboxId, runtime);
+      await flush();
+      expect(await noticesStored()).toBe(before + 2);
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+      const [mailbox] = await db
+        .select({ cursor: emailMailbox.syncCursor })
+        .from(emailMailbox)
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      expect(mailbox?.cursor).toBe("130");
     });
 
     it("leaves a reply alone that the notice does not say failed", async () => {
