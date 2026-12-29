@@ -41,7 +41,7 @@ export function BehaviourCard({
           <h3 id={`${id}-title`} className="font-heading font-semibold">
             {title}
           </h3>
-          <Badge variant={needsPublish ? "warning" : "secondary"}>
+          <Badge variant={needsPublish ? "outline" : "secondary"}>
             {needsPublish
               ? t("agents.behaviour.applies.needsPublish")
               : t("agents.behaviour.applies.liveOnSave")}
