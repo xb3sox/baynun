@@ -16,7 +16,7 @@ const WEEKDAY_TO_INDEX: Record<string, number> = {
   Sat: 6,
 };
 
-export const DEFAULT_OUT_OF_HOURS_MESSAGE =
+const DEFAULT_OUT_OF_HOURS_MESSAGE =
   "We are currently outside of business hours. Please leave your contact details and we will follow up soon.";
 
 function parseHHMM(value: string): number | null {

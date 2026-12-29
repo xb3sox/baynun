@@ -6,9 +6,30 @@
 import { message } from "@workspace/db/schema";
 import { getTranslation } from "@workspace/i18n/server";
 
+import { clarifyLanguage } from "../chat/clarify-options";
 import { sendWhatsAppMessage } from "../whatsapp/outbox";
 
 import type { AuditTx } from "../audit/service";
+
+/**
+ * The language to write a fixed text to the customer in: that of their own
+ * words, else (a number, an emoji) the agent's, else the request's.
+ */
+export function customerLocale(input: {
+  text: string;
+  agentLanguage?: string;
+  requestLocale?: string;
+}): string | undefined {
+  return /\p{L}/u.test(input.text)
+    ? clarifyLanguage(input.text)
+    : (input.agentLanguage ?? input.requestLocale);
+}
+
+/** The built-in reply outside business hours. */
+export async function outOfHoursText(locale?: string): Promise<string> {
+  const { t } = await getTranslation({ locale, ns: "common" });
+  return t("handoff.outOfHours");
+}
 
 /** "A teammate will reply" in `locale` (default: the platform's). */
 export async function teammateWillReplyText(locale?: string): Promise<string> {
