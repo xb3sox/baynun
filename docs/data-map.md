@@ -164,6 +164,8 @@ Kept on purpose:
 | Baynun billing, tax and account records   | they concern the store and its staff, not its customers                                                                                                                                                          |
 | `webhook_delivery`, `rate_limit_bucket`   | no contact text: a delivery id with a hash of the body; IP addresses and ids for minutes                                                                                                                         |
 
+- Team changes in `audit_event` (`team.*`, #1076) hold the member's user id
+  and role, never the email address an invitation went to.
 - Opt-outs (`whatsapp_opt_out`, `channel_opt_out`, `voice_opt_out`) are not
   kept: they hold only ids and go with the contact. If the person writes
   again they are a new contact without the earlier opt-out.

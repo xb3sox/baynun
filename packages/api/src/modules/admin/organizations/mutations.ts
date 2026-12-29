@@ -1,14 +1,20 @@
+import { InvitationStatus } from "@workspace/auth";
 import { auth } from "@workspace/auth/server";
-import { and, eq } from "@workspace/db";
+import { and, eq, ne } from "@workspace/db";
 import { invitation, member, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
-import { purgeWorkspaceAuditEvents } from "../../audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  purgeWorkspaceAuditEvents,
+  recordAuditEvent,
+} from "../../audit/service";
 import { eraseWorkspace } from "../../privacy/service";
 
+import type { AuditTx, RecordAuditEventInput } from "../../audit/service";
 import type { PrivacyActor } from "../../privacy/service";
 import type {
   UpdateMemberPayload,
@@ -79,40 +85,109 @@ export const updateOrganization = async ({
   return db.update(organization).set(data).where(eq(organization.id, id));
 };
 
-export const deleteOrganizationInvitation = async ({
-  id,
-  organizationId,
-}: {
+interface TeamMutationInput {
   id: string;
   organizationId: string;
-}) =>
-  db
-    .delete(invitation)
-    .where(
-      and(eq(invitation.id, id), eq(invitation.organizationId, organizationId)),
-    );
+  actor: PrivacyActor;
+}
 
-export const deleteOrganizationMember = async ({
-  id,
-  organizationId,
-}: {
-  id: string;
-  organizationId: string;
-}) =>
-  db
-    .delete(member)
-    .where(and(eq(member.id, id), eq(member.organizationId, organizationId)));
+/**
+ * A change by Baynun's staff is in the workspace's audit log too (#1076). Each
+ * takes the audit chain before it touches a row (lock order: audit/service.ts).
+ */
+const auditTeamChange = (
+  tx: AuditTx,
+  { organizationId, actor }: TeamMutationInput,
+  event: Pick<
+    RecordAuditEventInput,
+    "action" | "resourceType" | "resourceId" | "diff"
+  >,
+) =>
+  recordAuditEvent(
+    {
+      ...event,
+      workspaceId: organizationId,
+      actorId: actor.userId,
+      ipAddress: actor.ipAddress,
+      userAgent: actor.userAgent,
+    },
+    tx,
+  );
+
+export const deleteOrganizationInvitation = async (input: TeamMutationInput) =>
+  db.transaction(async (tx) => {
+    await acquireWorkspaceAuditLock(tx, input.organizationId);
+    const deleted = await tx
+      .delete(invitation)
+      .where(
+        and(
+          eq(invitation.id, input.id),
+          eq(invitation.organizationId, input.organizationId),
+        ),
+      )
+      .returning({ status: invitation.status, role: invitation.role });
+    for (const { status, role } of deleted) {
+      if (status !== InvitationStatus.PENDING) continue;
+      await auditTeamChange(tx, input, {
+        action: "team.revoke",
+        resourceType: "invitation",
+        resourceId: input.id,
+        diff: { role },
+      });
+    }
+    return { count: deleted.length };
+  });
+
+export const deleteOrganizationMember = async (input: TeamMutationInput) =>
+  db.transaction(async (tx) => {
+    await acquireWorkspaceAuditLock(tx, input.organizationId);
+    const deleted = await tx
+      .delete(member)
+      .where(
+        and(
+          eq(member.id, input.id),
+          eq(member.organizationId, input.organizationId),
+        ),
+      )
+      .returning({ userId: member.userId, role: member.role });
+    for (const { userId, role } of deleted) {
+      await auditTeamChange(tx, input, {
+        action: "team.remove",
+        resourceType: "member",
+        resourceId: userId,
+        diff: { role },
+      });
+    }
+    return { count: deleted.length };
+  });
 
 export const updateOrganizationMember = async ({
-  id,
-  organizationId,
   data,
-}: {
-  id: string;
-  organizationId: string;
-  data: UpdateMemberPayload;
-}) =>
-  db
-    .update(member)
-    .set(data)
-    .where(and(eq(member.id, id), eq(member.organizationId, organizationId)));
+  ...input
+}: TeamMutationInput & { data: UpdateMemberPayload }) => {
+  const { role } = data;
+  if (!role) return { count: 0 };
+  return db.transaction(async (tx) => {
+    await acquireWorkspaceAuditLock(tx, input.organizationId);
+    const updated = await tx
+      .update(member)
+      .set({ role })
+      .where(
+        and(
+          eq(member.id, input.id),
+          eq(member.organizationId, input.organizationId),
+          ne(member.role, role),
+        ),
+      )
+      .returning({ userId: member.userId });
+    for (const { userId } of updated) {
+      await auditTeamChange(tx, input, {
+        action: "team.role_change",
+        resourceType: "member",
+        resourceId: userId,
+        diff: { role },
+      });
+    }
+    return { count: updated.length };
+  });
+};

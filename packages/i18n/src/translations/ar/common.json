@@ -394,6 +394,7 @@
   },
   "workspace": "مساحة العمل",
   "team": "الفريق",
+  "auditLog": "سجل التدقيق",
   "dataPrivacy": "البيانات والخصوصية",
   "typedConfirm": {
     "label": "للتأكيد، اكتب",

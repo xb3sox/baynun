@@ -6,6 +6,7 @@ import {
   enforceOrganizationPermission,
   validate,
 } from "../../middleware";
+import { listAuditLog } from "./log";
 import { listWorkspaceAuditEvents, verifyWorkspaceAuditChain } from "./service";
 
 const listAuditQuerySchema = z.object({
@@ -14,6 +15,11 @@ const listAuditQuerySchema = z.object({
   resourceType: z.string().trim().min(1).max(120).optional(),
   order: z.enum(["asc", "desc"]).default("desc"),
   cursorSequence: z.coerce.number().int().min(1).optional(),
+});
+
+const auditLogQuerySchema = z.object({
+  /** Entries older than this one (its sequence number). */
+  before: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
 });
 
 export const auditRouter = new Hono()
@@ -41,6 +47,22 @@ export const auditRouter = new Hono()
 
       return c.json(result);
     },
+  )
+  .get(
+    "/log",
+    (c, next) =>
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { audit: ["read"] },
+      })(c, next),
+    validate("query", auditLogQuerySchema),
+    async (c) =>
+      c.json(
+        await listAuditLog({
+          workspaceId: c.req.param("id") ?? "",
+          before: c.req.valid("query").before,
+        }),
+      ),
   )
   .get(
     "/verify",

@@ -117,6 +117,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
           id: c.req.param("memberId"),
           organizationId: c.req.param("id"),
           data: c.req.valid("json"),
+          actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
         }),
       ),
   )
@@ -125,6 +126,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       await deleteOrganizationMember({
         id: c.req.param("memberId"),
         organizationId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
       }),
     ),
   )
@@ -144,6 +146,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       await deleteOrganizationInvitation({
         id: c.req.param("invitationId"),
         organizationId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
       }),
     ),
   );

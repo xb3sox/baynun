@@ -12,6 +12,7 @@ import {
   eraseUserSignupAttribution,
   eraseUserWaitlistEntry,
 } from "../../lib/signup-attribution";
+import { recordTeamChange } from "../organization/audit";
 import { DatabaseHooks } from "../types";
 
 const organizationIdsByDeletedUser = new WeakMap<object, string[]>();
@@ -52,7 +53,7 @@ export const deleteUser = {
       ...new Set(memberships.map((membership) => membership.organizationId)),
     ]);
   },
-  after: async (user) => {
+  after: async (user, ctx) => {
     const organizationIds = organizationIdsByDeletedUser.get(user);
     organizationIdsByDeletedUser.delete(user);
 
@@ -61,5 +62,17 @@ export const deleteUser = {
         syncSubscriptionSeats(organizationId),
       ) ?? [],
     );
+    // The memberships went with the account: a leave, or a removal by
+    // whoever deleted the account.
+    const actorUserId = ctx?.context.session?.user.id ?? user.id;
+    for (const workspaceId of organizationIds ?? []) {
+      await recordTeamChange({
+        workspaceId,
+        action: actorUserId === user.id ? "team.leave" : "team.remove",
+        actorUserId,
+        target: { type: "member", id: user.id },
+        headers: ctx?.headers,
+      });
+    }
   },
 } satisfies NonNullable<DatabaseHooks["user"]>["delete"];

@@ -374,6 +374,7 @@
   },
   "workspace": "Workspace",
   "team": "Team",
+  "auditLog": "Audit log",
   "dataPrivacy": "Data & privacy",
   "typedConfirm": {
     "label": "To confirm, type",
