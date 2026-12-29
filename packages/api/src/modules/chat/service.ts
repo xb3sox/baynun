@@ -249,6 +249,8 @@ export const chatStreamRequestSchema = z.object({
   messages: z.array(incomingMessageSchema).min(1).max(50),
   attachmentIds: z.array(z.string().min(1).max(128)).max(3).optional(),
   minScoreThreshold: z.number().min(0).max(1).optional(),
+  /** Test chat only: answer with the newest version, published or not. */
+  draft: z.boolean().optional(),
   /** The page's UI language (the locale cookie may be another tab's). */
   locale: z.enum(["ar", "en"]).optional().catch(undefined),
 });
@@ -1130,6 +1132,8 @@ interface GroundedChatTurnInput {
    */
   outboundGoal?: string;
   foundAgent: AgentRow;
+  /** Test chat only: the newest version answers, published or not. */
+  draft?: boolean;
   workspaceId: string;
   visitorId: string;
   visitorToken?: string;
@@ -1245,7 +1249,12 @@ async function runGroundedChatTurn(
   lease: AiTurnLease,
 ): Promise<Response> {
   const start = Date.now();
-  const activeVersion = await resolveActiveVersion(input.foundAgent);
+  // Without a release the newest version answers: that is the draft.
+  const activeVersion = await resolveActiveVersion(
+    input.draft
+      ? { ...input.foundAgent, currentReleaseId: null }
+      : input.foundAgent,
+  );
   const uniqueAttachmentIds = input.attachmentIds
     ? [...new Set(input.attachmentIds)]
     : [];
@@ -1344,7 +1353,9 @@ async function runGroundedChatTurn(
     if (
       !existingConv ||
       existingConv.workspaceId !== input.workspaceId ||
-      existingConv.agentId !== input.foundAgent.id
+      existingConv.agentId !== input.foundAgent.id ||
+      // The test chat only continues test chats.
+      (input.channel === "playground" && existingConv.channel !== "playground")
     ) {
       throw new HttpException(HttpStatusCode.NOT_FOUND, {
         code: "error.not_found",
@@ -2529,8 +2540,13 @@ async function runGroundedChatTurn(
     });
     if (stored === null) return lostTurn();
     // Without embeddings a refusal is no knowledge gap, and recording it
-    // would reopen one the owner has resolved (#982).
-    if (refusal.reason === "no_grounded_chunks" && !retrieval.partDegraded) {
+    // would reopen one the owner has resolved (#982). A draft's refusal says
+    // nothing about the live agent.
+    if (
+      refusal.reason === "no_grounded_chunks" &&
+      !retrieval.partDegraded &&
+      !input.draft
+    ) {
       await recordUnresolvedInquiry({
         workspaceId: input.workspaceId,
         agentId: input.foundAgent.id,
@@ -3001,7 +3017,7 @@ async function runGroundedChatTurn(
           const normalizedText = visibleText;
           // The phrase, or its translation for the customer (issue #916).
           const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
-          if (isModelRefusal && !retrieval.partDegraded) {
+          if (isModelRefusal && !retrieval.partDegraded && !input.draft) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
               agentId: input.foundAgent.id,
