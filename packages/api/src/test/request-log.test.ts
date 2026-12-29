@@ -25,6 +25,9 @@ describe("request log", () => {
     "/api/channels/meta/oauth/callback?error=private-value",
     "/api/channels/email/mailbox/oauth/callback?state=abc&code=private-value",
     "/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=private-value",
+    "/api/demo/private-value",
+    "/api/auth/magic-link/verify%3Ftoken=private-value",
+    "/api/auth/Reset%2Dpassword/private-value",
     "/api/ready?private-value",
   ])("logs %s without its private part", async (path) => {
     const lines = await linesFor(path);
@@ -32,6 +35,6 @@ describe("request log", () => {
     expect(lines).toHaveLength(2);
     expect(lines.join("\n")).not.toContain("private-value");
     // The route itself stays readable.
-    expect(lines[0]).toContain(path.split(/private-value|\?/)[0]);
+    expect(lines[0]).toContain(path.split(/private-value|\?|%3F/)[0]);
   });
 });
