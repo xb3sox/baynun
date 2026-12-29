@@ -128,8 +128,8 @@ Data residency: owner decision 2026-12-19 (#121, #911). Marketing, help and
 legal copy and the support replies in `docs/runbooks` (#1034) name no hosting
 country or region until production and backups are confirmed. One exception,
 from the approved beta agreement (#118, #910): the help page
-`privacy-and-data`, the launch blog and the agreement may say the app is
-hosted in Ireland and not in Saudi Arabia
+`privacy-and-data`, the launch blog, the Chatbase comparison, the support
+reply on data location and the agreement may say the app is hosted in Ireland and not in Saudi Arabia
 (`apps/web/src/config/approved-hosting.ts`).
 `apps/web/src/config/claims.test.ts` fails on any other hosting-location claim
 while `dataResidency` is off.

@@ -70,9 +70,8 @@ templates beyond that window are §5 of `whatsapp-templates.md`.
 ## 5. Privacy policy URL
 
 - Marketing privacy page: `https://<production-domain>/docs/privacy-and-data`
-  (route live; content currently marked DRAFT pending legal review —
-  ISSUE-029/D45. The URL is stable; the copy un-drafts in place when
-  sign-off lands, so the review submission can reference it.)
+  (the published help page. The full privacy policy stays hidden until counsel
+  signs it, #950; use its URL here once it is published.)
 
 ## 6. Post-approval verification (the recorded blocked step)
 

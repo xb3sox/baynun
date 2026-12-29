@@ -42,6 +42,8 @@ export interface MatrixRoute {
    * form): leave it as a visitor first sees the page, or load it first.
    */
   lazySection?: "leave" | "load";
+  /** Names this page's Arabic text keeps in Latin, on top of the shared list. */
+  latinNames?: readonly string[];
   /** For a page with hardly any controls (a not-found state). */
   minTabStops?: number;
 }
@@ -96,6 +98,26 @@ const ADMIN_DETAIL_READY = "#account-section-0";
 const withoutTokens = (routes: readonly MatrixRoute[]): MatrixRoute[] =>
   routes.map((route) => ({ ...route, skipTokens: true }));
 
+/** The seller, its address and the providers the agreement names (#910). */
+const LEGAL_LATIN_NAMES: Readonly<Record<string, readonly string[]>> = {
+  "beta-agreement": [
+    "brngt",
+    "LLC",
+    "Broad",
+    "Suite",
+    "Middletown",
+    "Stripe",
+    "Vercel",
+    "Supabase",
+    "Amazon",
+    "Web",
+    "Services",
+    "OpenAI",
+    "Resend",
+    "PostHog",
+  ],
+};
+
 /** Signed-out pages: marketing, docs, blog, legal and auth. */
 export const publicRoutes: readonly MatrixRoute[] = [
   { name: "home", path: pathsConfig.index, lazySection: "leave" },
@@ -105,10 +127,13 @@ export const publicRoutes: readonly MatrixRoute[] = [
   ...firstCmsRoute("blog", pathsConfig.marketing.blog.post),
   { name: "docs", path: pathsConfig.marketing.docs.index },
   ...firstCmsRoute("docs", pathsConfig.marketing.docs.article),
-  ...cmsSlugs("legal").map((slug) => ({
-    name: `legal-${slug}`,
-    path: pathsConfig.marketing.legal(slug),
-  })),
+  ...withoutTokens(
+    cmsSlugs("legal").map((slug) => ({
+      name: `legal-${slug}`,
+      path: pathsConfig.marketing.legal(slug),
+      latinNames: LEGAL_LATIN_NAMES[slug],
+    })),
+  ),
   { name: "login", path: pathsConfig.auth.login },
   { name: "register", path: pathsConfig.auth.register },
   { name: "forgot-password", path: pathsConfig.auth.forgotPassword },
