@@ -142,21 +142,20 @@ export function PlaygroundView({
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   const [selectedCitation, setSelectedCitation] =
     useState<CitationSource | null>(null);
-  // Counts the changes between live and draft: details asked for before one
-  // are dropped.
-  const switches = useRef(0);
+  // Counts the new conversations: details asked for before one are dropped.
+  const resets = useRef(0);
 
   const fetchConversationDetails = useCallback(
     async (convId: string): Promise<UIMessage[]> => {
       if (!orgId) return [];
-      const startedAt = switches.current;
+      const startedAt = resets.current;
       const res = await fetch(
         `/api/organizations/${orgId}/agents/${agentId}/chat/conversations/${convId}`,
         { credentials: "include" },
       );
       if (!res.ok) return [];
       const parsed = conversationDetailSchema.safeParse(await res.json());
-      if (!parsed.success || startedAt !== switches.current) return [];
+      if (!parsed.success || startedAt !== resets.current) return [];
 
       const byAssistantTurn: CitationSource[][] = [];
       const uiMsgs: UIMessage[] = parsed.data.messages.map((m) => {
@@ -258,6 +257,8 @@ export function PlaygroundView({
   });
 
   const resetConversation = () => {
+    void stop();
+    resets.current += 1;
     setConversationId(null);
     setMessages([]);
     setTurnSources([]);
@@ -277,7 +278,6 @@ export function PlaygroundView({
     lastRender.current = { testsDraft, stop };
     if (last.testsDraft === testsDraft) return;
     void last.stop();
-    switches.current += 1;
     resetConversation();
   });
 

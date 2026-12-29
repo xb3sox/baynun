@@ -8,7 +8,7 @@ import { PlaygroundView } from "./playground-view";
 
 import type { Root } from "react-dom/client";
 
-const state = vi.hoisted(() => ({ newestIsLive: false }));
+const state = vi.hoisted(() => ({ newestIsLive: false, ignoresStop: false }));
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
@@ -108,75 +108,82 @@ describe("PlaygroundView, live and draft (#1074)", () => {
     );
     window.sessionStorage.clear();
     state.newestIsLive = false;
+    state.ignoresStop = false;
     answers = [];
     details = [];
-    vi.stubGlobal("fetch", (url: string, init?: { body?: string }) => {
-      if (!url.endsWith("/chat/stream")) {
-        return new Promise<Response>((resolve) => {
-          details.push({
-            url,
-            resolve: () =>
+    vi.stubGlobal(
+      "fetch",
+      (url: string, init?: { body?: string; signal?: AbortSignal }) => {
+        if (!url.endsWith("/chat/stream")) {
+          return new Promise<Response>((resolve) => {
+            details.push({
+              url,
+              resolve: () =>
+                resolve(
+                  Response.json({
+                    messages: [
+                      { id: "q", senderType: "visitor", content: "Saved?" },
+                      {
+                        id: "a",
+                        senderType: "agent",
+                        content: "Saved answer",
+                        sources: [
+                          {
+                            id: "s",
+                            citationIndex: 1,
+                            quotedContent: "Old passage",
+                            similarityScore: 1,
+                            sourceName: "Old source",
+                            pageNumber: null,
+                          },
+                        ],
+                      },
+                    ],
+                  }),
+                ),
+            });
+          });
+        }
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            if (!state.ignoresStop) reject(new DOMException("", "AbortError"));
+          });
+          const encoder = new TextEncoder();
+          let stream: ReadableStreamDefaultController<Uint8Array>;
+          let stopped = false;
+          const send = (part: object) => {
+            if (stopped) return;
+            stream.enqueue(encoder.encode(`data: ${JSON.stringify(part)}\n\n`));
+          };
+          const body = new ReadableStream<Uint8Array>({
+            start: (controller) => {
+              stream = controller;
+            },
+            cancel: () => {
+              stopped = true;
+            },
+          });
+          answers.push({
+            body: JSON.parse(init?.body ?? "{}") as Record<string, unknown>,
+            open: (conversationId) => {
               resolve(
-                Response.json({
-                  messages: [
-                    { id: "q", senderType: "visitor", content: "Saved?" },
-                    {
-                      id: "a",
-                      senderType: "agent",
-                      content: "Saved answer",
-                      sources: [
-                        {
-                          id: "s",
-                          citationIndex: 1,
-                          quotedContent: "Old passage",
-                          similarityScore: 1,
-                          sourceName: "Old source",
-                          pageNumber: null,
-                        },
-                      ],
-                    },
-                  ],
+                new Response(body, {
+                  headers: { "X-Conversation-Id": conversationId },
                 }),
-              ),
+              );
+              send({ type: "start" });
+              send({ type: "text-start", id: "1" });
+            },
+            write: (delta) => send({ type: "text-delta", id: "1", delta }),
+            finish: () => {
+              send({ type: "text-end", id: "1" });
+              send({ type: "finish" });
+              if (!stopped) stream.close();
+            },
           });
         });
-      }
-      return new Promise<Response>((resolve) => {
-        const encoder = new TextEncoder();
-        let stream: ReadableStreamDefaultController<Uint8Array>;
-        let stopped = false;
-        const send = (part: object) => {
-          if (stopped) return;
-          stream.enqueue(encoder.encode(`data: ${JSON.stringify(part)}\n\n`));
-        };
-        const body = new ReadableStream<Uint8Array>({
-          start: (controller) => {
-            stream = controller;
-          },
-          cancel: () => {
-            stopped = true;
-          },
-        });
-        answers.push({
-          body: JSON.parse(init?.body ?? "{}") as Record<string, unknown>,
-          open: (conversationId) => {
-            resolve(
-              new Response(body, {
-                headers: { "X-Conversation-Id": conversationId },
-              }),
-            );
-            send({ type: "start" });
-            send({ type: "text-start", id: "1" });
-          },
-          write: (delta) => send({ type: "text-delta", id: "1", delta }),
-          finish: () => {
-            send({ type: "text-end", id: "1" });
-            send({ type: "finish" });
-            if (!stopped) stream.close();
-          },
-        });
-      });
-    });
+      },
+    );
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -237,6 +244,8 @@ describe("PlaygroundView, live and draft (#1074)", () => {
   });
 
   it("drops an answer that had not started when the version changed", async () => {
+    // The response can be on its way when the request is stopped.
+    state.ignoresStop = true;
     await visit("?draft=true");
     const late = await ask();
     await visit("");
@@ -276,6 +285,46 @@ describe("PlaygroundView, live and draft (#1074)", () => {
     await settle();
     expect(host.textContent).not.toContain("Old passage");
   });
+
+  it.each(["not started", "streaming", "sources loading"])(
+    "'New conversation' drops an earlier answer: %s",
+    async (stage) => {
+      await visit("");
+      const late = await ask();
+      if (stage !== "not started") {
+        late.open("late");
+        late.write("Half ");
+        await settle();
+      }
+      if (stage === "sources loading") {
+        late.finish();
+        await settle();
+        expect(details).toHaveLength(1);
+      }
+      const button = [
+        ...host.querySelectorAll<HTMLButtonElement>("aside button"),
+      ].find((item) => item.textContent === "agents.newConversation");
+      act(() => button?.click());
+      await settle();
+      // The next question does not wait for the earlier answer to end.
+      const next = await ask();
+      expect(answers).toHaveLength(2);
+      expect(next.body.conversationId).toBeUndefined();
+
+      if (stage === "not started") late.open("late");
+      if (stage !== "sources loading") {
+        late.write("an answer");
+        late.finish();
+      }
+      details[0]?.resolve();
+      next.open("next");
+      next.write("New answer");
+      await settle();
+      expect(host.textContent).toContain("New answer");
+      expect(host.textContent).not.toMatch(/Half|an answer|Old passage/);
+      expect(window.sessionStorage.getItem(LIVE_KEY)).toBe("next");
+    },
+  );
 
   it("goes on when the draft is published: the same version answers", async () => {
     await visit("?draft=true");
