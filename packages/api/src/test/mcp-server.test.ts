@@ -3,7 +3,7 @@
  * limits, the audit log and knowledge queueing run for real against
  * Postgres, scoped to this run's workspaces (the database is shared).
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
@@ -392,10 +392,16 @@ describe("MCP server (issue #591)", () => {
   it("rate limits each key", async () => {
     const key = await createKey(["agents:read"]);
     const statuses: number[] = [];
-    for (let i = 0; i <= PUBLIC_V1_REQUESTS_PER_MINUTE; i += 1) {
-      const res = await mcp(key, "tools/list");
-      await res.body?.cancel();
-      statuses.push(res.status);
+    // The limit counts per clock minute: hold the clock so none starts midway.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    try {
+      for (let i = 0; i <= PUBLIC_V1_REQUESTS_PER_MINUTE; i += 1) {
+        const res = await mcp(key, "tools/list");
+        await res.body?.cancel();
+        statuses.push(res.status);
+      }
+    } finally {
+      clock.mockRestore();
     }
     expect(statuses.slice(0, -1).every((status) => status === 200)).toBe(true);
     expect(statuses.at(-1)).toBe(429);
