@@ -55,7 +55,8 @@ export const CreateOrganizationModal = ({
     },
   });
 
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending: isSessionPending } =
+    authClient.useSession();
   const agreement = useQuery({
     ...user.queries.agreement(session?.user.id),
     enabled: CURRENT_AGREEMENT !== null && !!session,
@@ -152,7 +153,11 @@ export const CreateOrganizationModal = ({
           <Button
             type="submit"
             form="create-organization-form"
-            disabled={form.formState.isSubmitting || agreement.isLoading}
+            disabled={
+              form.formState.isSubmitting ||
+              isSessionPending ||
+              agreement.isLoading
+            }
           >
             {form.formState.isSubmitting ? <Spinner /> : t("create.cta")}
           </Button>

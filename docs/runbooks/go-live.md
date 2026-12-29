@@ -56,6 +56,7 @@ Launch is a paid, invite-only beta on 2027-01-26, on Stripe ([DECISIONS.md](../D
 | G28 | Supabase Data API off             | Owner | Supabase → Integrations → Data API → Overview ([test](#data-api-off))                                                                                         | **Enable Data API** is off in every project Baynun uses; the public-key request returns no table data                                             | open (#1100)                 |                                                   |
 | G29 | Outside monitor: worker           | Owner | Uptime service on `https://<domain>/api/worker-health` ([recipe](#uptime-alerts))                                                                             | 200 `{"status":"ok"}`; with the worker stopped about 7 min, a "worker" alert reaches a phone                                                      | blocked (worker not set up)  |                                                   |
 | G30 | Sign-up is invite-only            | Owner | [G30](#g30-sign-up-is-invite-only): account check, then try an uninvited address at `/ar/auth/register`                                                       | No account is created and the waitlist shows; an invited address can sign up                                                                      | open                         |                                                   |
+| G31 | Agreement promises hold           | Owner | Go through [G31](#g31-agreement-promises-hold) before the first real customer accepts                                                                         | Every line there is true (#118)                                                                                                                   | open                         |                                                   |
 
 ## Gate details
 
@@ -193,6 +194,19 @@ order by u.created_at;
 
 - **No rows:** record the result as the evidence.
 - **Rows:** show the list to the owner. Remove an account only with the owner's approval, after a backup, by its id: `delete from "user" where id = '<id>' and not email_verified;`. Then run the check again.
+
+### G31 Agreement promises hold
+
+The beta agreement (`/legal/beta-agreement`) promises these, so each must be true before a real customer accepts it:
+
+- The worker runs on AWS in Ireland (#1037).
+- PostHog uses its EU address; the code defaults to the US one.
+- Resend is the live email sender.
+- No other AI provider and no tracing export is on.
+- Every backup copy has an expiry date.
+- One person owns the 30 days' notices and the refunds.
+- Stripe shows the full amount with any tax (#1042).
+- Counsel has answered on Saudi data in Ireland and the US (#1044).
 
 ### First admin
 

@@ -2,6 +2,7 @@
  * Issue #1031: no workspace is created before its creator accepts the current
  * agreement; who, when and which version are stored; a new version asks again.
  */
+import { readFileSync } from "node:fs";
 import {
   afterAll,
   beforeAll,
@@ -259,4 +260,21 @@ describe("agreement before a workspace (#1031)", () => {
     });
     expect(response.status).toBe(401);
   });
+});
+
+// #118: the agreement promises the number new workspaces really start with.
+it.each([
+  ["en", (days: number) => `is deleted **${days} days** after`],
+  ["ar", (days: number) => `تُحذف المحادثة بعد **${days} يومًا**`],
+])("names the default retention in the agreement (%s)", (locale, sentence) => {
+  const text = readFileSync(
+    new URL(
+      `../../../cms/src/collections/legal/content/beta-agreement/${locale}.mdx`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const days = organization.conversationRetentionDays.default;
+  expect(days).toEqual(expect.any(Number));
+  expect(text).toContain(sentence(Number(days)));
 });
