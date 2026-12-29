@@ -4112,7 +4112,7 @@
       "description": "نرسل طلب POST موقّعًا إلى عنوان HTTPS الخاص بك عند وقوع الأحداث التي تختارها. نعيد محاولة التسليم الفاشل بفواصل متزايدة.",
       "events": {
         "legend": "الأحداث المرسلة",
-        "message_created": "رد جديد من الوكيل",
+        "message_created": "رد على رسالة من الواجهة البرمجية",
         "conversation_created": "محادثة جديدة",
         "conversation_handed_off": "محادثة تحتاج إلى موظف",
         "conversation_resolved": "إغلاق المحادثة",

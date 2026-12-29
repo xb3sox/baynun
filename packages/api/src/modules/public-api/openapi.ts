@@ -326,6 +326,8 @@ export const PUBLIC_V1_OPENAPI = {
       },
       EventType: {
         type: "string",
+        description:
+          "message.created: the agent answered a message sent through this API. Customer chats do not fire it; conversation.created does.",
         enum: [
           "message.created",
           "conversation.created",

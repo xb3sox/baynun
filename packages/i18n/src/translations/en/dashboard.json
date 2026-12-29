@@ -4084,7 +4084,7 @@
       "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
       "events": {
         "legend": "Events to send",
-        "message_created": "New agent reply",
+        "message_created": "Reply to an API message",
         "conversation_created": "New conversation",
         "conversation_handed_off": "A conversation needs a person",
         "conversation_resolved": "Conversation resolved",
