@@ -1,3 +1,4 @@
 import { strategy } from "./providers/server";
 
-export const { captureException, flush, initialize, onRequestError } = strategy;
+export { captureException, reportOutage, wasReportedAsOutage } from "./outage";
+export const { flush, initialize, onRequestError } = strategy;

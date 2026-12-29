@@ -10,6 +10,7 @@ import {
 import { logger } from "@workspace/shared/logger";
 
 import { CASCADE_INSTRUCTION, judgeCascadeAnswer } from "../ai/model-cascade";
+import { reportModelFailure } from "../ai/outage";
 import {
   aiConfig,
   assertChatConfigured,
@@ -250,7 +251,7 @@ export const TURN_TIMEOUT_MESSAGE =
 function pumpStream<T>(
   stream: ReadableStream<T>,
   handlers: {
-    onError: () => void;
+    onError: (error: unknown) => void;
     onAbort: () => { frame?: T; error?: unknown } | undefined;
     onCancel: () => void;
     beforeEnd: () => Promise<void>;
@@ -307,7 +308,7 @@ function pumpStream<T>(
       } catch (error) {
         pending = null;
         // While draining, the provider failing on the abort just ends it.
-        if (phase === "running") handlers.onError();
+        if (phase === "running") handlers.onError(error);
         await toTerminal(phase === "running" ? { error } : ending);
         return;
       }
@@ -340,7 +341,7 @@ function pumpStream<T>(
   };
   pump().catch((error: unknown) => {
     try {
-      handlers.onError();
+      handlers.onError(error);
     } catch (handlerError) {
       logger.error({ error: handlerError }, "Settling a failed stream failed");
     }
@@ -814,6 +815,8 @@ export function withCascadeModel(
     onEscalate: (escalation: CascadeEscalation) => void;
     onAnswer: (usedCheap: boolean) => void;
     onCheapSettled?: () => void;
+    /** The cheap call failed or timed out; the visitor did not leave. */
+    onCheapFailed?: (error: unknown) => void;
   },
   timeoutMs: number = CASCADE_TIMEOUT_MS,
 ): LanguageModel {
@@ -865,6 +868,7 @@ export function withCascadeModel(
         } catch (error) {
           onCheapSettled?.();
           if (params.abortSignal?.aborted) throw error;
+          callbacks.onCheapFailed?.(error);
           logger.warn(
             { error, timedOut: timeout.aborted },
             "Cascade model failed: the agent's model answers",
@@ -957,6 +961,18 @@ export function createVercelModelGateway(
       let firstChunkMs: number | undefined;
       // The model that answers: the fallback's once the primary failed.
       let answeredModel = parsed.model;
+      // Failed models of this turn, each reported once (#1071): the SDK
+      // retries a call, and one failure can end more than one stream.
+      const reportedModels = new Set<string>();
+      let outageReports: Promise<void> = Promise.resolve();
+      const reportFailure = (failedModel: string, error: unknown) => {
+        if (reportedModels.has(failedModel)) return;
+        reportedModels.add(failedModel);
+        const earlier = outageReports;
+        outageReports = reportModelFailure(error, failedModel).then(
+          () => earlier,
+        );
+      };
       const fallbackModel = input.fallbackModel;
       const primaryModel = resolveModel(parsed.model);
       const agentModel =
@@ -969,6 +985,7 @@ export function createVercelModelGateway(
                   { error, model: parsed.model, fallbackModel },
                   "Chat model failed: the fallback model answers",
                 );
+                reportFailure(parsed.model, error);
               },
               (usedFallback) => {
                 answeredModel = usedFallback ? fallbackModel : parsed.model;
@@ -1005,6 +1022,7 @@ export function createVercelModelGateway(
               // streams.
               answeredModel = usedCheap ? cascadeModel : parsed.model;
             },
+            onCheapFailed: (error) => reportFailure(cascadeModel, error),
             // The cheap call sends no parts: the agent's model gets a
             // whole idle window of its own.
             onCheapSettled: () => {
@@ -1037,12 +1055,19 @@ export function createVercelModelGateway(
           { model: parsed.model, ...deadline },
           "Chat generation hit the turn deadline",
         );
+        reportFailure(
+          answeredModel,
+          new DOMException("The model stopped responding", "TimeoutError"),
+        );
         timeoutWrite = Promise.resolve()
           .then(() => input.onTimeout?.())
           .catch((error: unknown) => {
             logger.error({ error }, "Handling the turn deadline failed");
           });
-        keepAlive(input.waitUntil, timeoutWrite);
+        keepAlive(
+          input.waitUntil,
+          timeoutWrite.then(() => outageReports),
+        );
         cancelled.abort();
       };
       let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1134,7 +1159,10 @@ export function createVercelModelGateway(
         incompleteWrite = settle(status, usage).catch((error: unknown) => {
           logger.error({ error, status }, "Recording incomplete usage failed");
         });
-        keepAlive(input.waitUntil, incompleteWrite);
+        keepAlive(
+          input.waitUntil,
+          incompleteWrite.then(() => outageReports),
+        );
         return incompleteWrite;
       };
 
@@ -1243,6 +1271,7 @@ export function createVercelModelGateway(
         onError: ({ error }) => {
           failure.failed = true;
           logger.warn({ error }, "Chat generation failed");
+          reportFailure(answeredModel, error);
           void settleIncomplete("errored");
         },
       });
@@ -1259,7 +1288,10 @@ export function createVercelModelGateway(
         pumpStream(
           stream,
           {
-            onError: () => void settleIncomplete("errored"),
+            onError: (error) => {
+              reportFailure(answeredModel, error);
+              void settleIncomplete("errored");
+            },
             onAbort: () => {
               void settleIncomplete(abortStatus());
               if (!timedOut) return undefined;
@@ -1268,7 +1300,7 @@ export function createVercelModelGateway(
                 : { error: new Error("The model stopped responding") };
             },
             beforeEnd: () =>
-              Promise.all([incompleteWrite, timeoutWrite]).then(
+              Promise.all([incompleteWrite, timeoutWrite, outageReports]).then(
                 () => undefined,
               ),
             onEnd: stopDeadline,
@@ -1356,6 +1388,7 @@ export function createVercelModelGateway(
           { error, model: parsed.model },
           "Text generation did not complete",
         );
+        await reportModelFailure(error, parsed.model);
         return {
           text: null,
           usage: usageOf(
@@ -1595,7 +1628,9 @@ export async function rewriteMultiTurnQuery(input: {
       res.finishReason === "length"
         ? fallback
         : res.text.trim() || input.latestQuery;
-  } catch {
+  } catch (error) {
+    // Not waited for: the turn goes on. Its short time limit is no outage.
+    if (!timeout.aborted) void reportModelFailure(error, modelName);
     // Timed out or failed: the provider may still bill the prompt.
     usage = {
       status: timeout.aborted ? "aborted" : "errored",

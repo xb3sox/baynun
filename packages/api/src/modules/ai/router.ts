@@ -12,7 +12,7 @@ import { and, eq } from "@workspace/db";
 import { aiCostEvent, member } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
-import { logger } from "@workspace/shared/logger";
+import { logger, safeErrorSummary } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import {
@@ -35,6 +35,7 @@ import {
 } from "../abuse/service";
 import { calculateModelCostUsd } from "../chat/model-gateway";
 import { incomingMessageSchema } from "../chat/service";
+import { reportModelFailure } from "./outage";
 import {
   aiConfig,
   assistantNotConfiguredError,
@@ -188,6 +189,10 @@ export const aiRouter = new Hono().post(
       model: resolveLanguageModel(modelName),
       messages: await convertToModelMessages(messages),
       abortSignal: c.req.raw.signal,
+      onError: async ({ error }) => {
+        logger.warn(safeErrorSummary(error), "Assistant chat failed");
+        await reportModelFailure(error, modelName);
+      },
       onFinish: async ({ usage }) => {
         const promptTokens = usage.inputTokens ?? 0;
         const completionTokens = usage.outputTokens ?? 0;

@@ -1,5 +1,6 @@
 import { generateText } from "ai";
 
+import { reportModelFailure } from "../ai/outage";
 import {
   aiConfig,
   isChatLive,
@@ -37,6 +38,10 @@ export const generateRerankText: LlmRerankGenerate = async (request) => {
     system: request.system,
     prompt: request.prompt,
     maxOutputTokens: request.maxOutputTokens,
+  }).catch((error: unknown) => {
+    // Not waited for: the search goes on without the new order.
+    void reportModelFailure(error, request.model);
+    throw error;
   });
   return {
     text: res.text,

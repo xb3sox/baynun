@@ -2,6 +2,7 @@ import { APICallError, embedMany, RetryError } from "ai";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { reportModelFailure } from "../ai/outage";
 import {
   aiConfig,
   isEmbeddingLive,
@@ -172,10 +173,14 @@ export function createOpenAIEmbeddingProvider(
           })),
         };
       } catch (error) {
-        throw new EmbeddingProviderError(
+        const failure = new EmbeddingProviderError(
           error instanceof Error ? error.message : "Embedding request failed",
           embeddingOutage(error),
         );
+        const report = reportModelFailure(error, model, failure);
+        // A call with a deadline is part of a chat turn, which goes on.
+        if (parsed.timeoutMs === undefined) await report;
+        throw failure;
       }
     },
   };
